@@ -282,14 +282,19 @@ def _picture(name, entry):
 
 
 def _fitted(rgba, tile):
-    """...no wider or taller than `tile`, and whole halfwords across."""
+    """(picture no wider or taller than `tile` and whole halfwords across,
+    resampled?, (width, height) its UVs span). A width short of a halfword
+    is padded with its edge column, not resampled - every texel stays."""
     import numpy as np
     from PIL import Image
     height, width = rgba.shape[:2]
+    if width <= tile and height <= tile:
+        extra = -width % 4
+        if extra:
+            rgba = np.pad(rgba, ((0, 0), (0, extra), (0, 0)), mode="edge")
+        return rgba, False, (width, height)
     size = ((min(width, tile) + 3) // 4 * 4, min(height, tile))
-    if size == (width, height):
-        return rgba, False
-    return np.array(Image.fromarray(rgba).resize(size, Image.Resampling.LANCZOS)), True
+    return np.array(Image.fromarray(rgba).resize(size, Image.Resampling.LANCZOS)), True, size
 
 
 def _from_images(faces, images):
@@ -358,7 +363,7 @@ def _from_images(faces, images):
     summary['tile'] = tile
     across = 256 // tile
     for slot, members in enumerate(alone.values()):
-        rgba, resized = _fitted(pictures[members[0]], tile)
+        rgba, resized, (span_w, span_h) = _fitted(pictures[members[0]], tile)
         colour = tint(members[0])
         if colour != WHITE:
             rgba = rgba.copy()
@@ -369,7 +374,7 @@ def _from_images(faces, images):
         sheet(page, u, v, indices)
         clut = palette(words)
         for name in members:
-            placed[name] = (page, clut, u, v, rgba.shape[1], rgba.shape[0])
+            placed[name] = (page, clut, u, v, span_w, span_h)
         summary['copied' if exact and not resized else 'reduced'] += len(members)
         summary['resized'] += len(members) * resized
 

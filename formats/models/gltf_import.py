@@ -188,9 +188,46 @@ def _colour(doc, attributes):
     return first
 
 
-def read_gltf(path, colors=None, pair=True):
+def uv_spans(path):
+    """{material: (u0, v0, u1, v1)} for materials whose UVs leave 0..1 -
+    Blender repeats the picture there by default."""
+    doc = Document(path)
+    names = [_material_name(m.get("name", "").strip().replace(" ", "_"))
+             for m in doc.json.get("materials", [])]
+    spans = {}
+    for mesh in doc.json.get("meshes", []):
+        for primitive in mesh.get("primitives", []):
+            if "TEXCOORD_0" not in primitive["attributes"] or "material" not in primitive:
+                continue
+            uv = doc.accessor(primitive["attributes"]["TEXCOORD_0"])
+            name = names[primitive["material"]]
+            lo, hi = uv.min(axis=0), uv.max(axis=0)
+            if name in spans:
+                a = spans[name]
+                lo, hi = np.minimum(lo, a[:2]), np.maximum(hi, a[2:])
+            spans[name] = np.concatenate([lo, hi])
+    return {n: tuple(float(v) for v in s) for n, s in spans.items()
+            if s[0] < -1e-6 or s[1] < -1e-6 or s[2] > 1 + 1e-6 or s[3] > 1 + 1e-6}
+
+
+def tiled(picture, span):
+    """`picture` repeated over `span` (u0, v0, u1, v1), as a new image the
+    span maps onto 0..1."""
+    from PIL import Image
+    a = np.asarray(picture.convert("RGBA"))
+    h, w = a.shape[:2]
+    u0, v0, u1, v1 = span
+    width, height = max(1, round((u1 - u0) * w)), max(1, round((v1 - v0) * h))
+    xs = (np.floor((u0 + (np.arange(width) + 0.5) / width * (u1 - u0)) * w).astype(int)) % w
+    ys = (np.floor((v0 + (np.arange(height) + 0.5) / height * (v1 - v0)) * h).astype(int)) % h
+    return Image.fromarray(a[ys][:, xs])
+
+
+def read_gltf(path, colors=None, pair=True, spans=None):
     """[Face] with the file's own positions. `colors` turns a COLOR_0
-    value into what a face keeps; see obj_exchange.shades()."""
+    value into what a face keeps; see obj_exchange.shades(). `spans`
+    (uv_spans()) rescales those materials' UVs into their tiled pictures
+    instead of refusing them."""
     doc = Document(path)
     colors = colors or shades(False, True)
     # Spelt as Blender's OBJ writer spells them, so one model has one set
@@ -216,6 +253,9 @@ def read_gltf(path, colors=None, pair=True):
                 order = (doc.accessor(primitive["indices"]).reshape(-1) if "indices" in primitive
                          else np.arange(len(position)))
                 material = names[primitive["material"]] if "material" in primitive else ""
+                if uv is not None and spans and material in spans:
+                    u0, v0, u1, v1 = spans[material]
+                    uv = (uv - np.array([u0, v0])) / np.array([max(u1 - u0, 1e-9), max(v1 - v0, 1e-9)])
                 if uv is not None and ((uv < -1e-6) | (uv > 1 + 1e-6)).any():
                     raise ExchangeError(
                         f'Object "{label}", material "{material}": UVs leave the 0..1 square. '

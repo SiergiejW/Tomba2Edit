@@ -488,6 +488,62 @@ def plan(blob, free, pages=None, clut_pages=None,
     return out
 
 
+def plan_many(blobs, free, pages=None, clut_pages=None, split=True):
+    """plan() for several blobs at once - [Plan] in the same order.
+
+    Every patch of every blob goes in one queue, biggest first, so a large
+    patch of one model cannot carve the space up before a smaller but
+    awkward patch of another gets its turn."""
+    from psx import vram_map
+    taken = free.copy()
+    out = [Plan() for _ in blobs]
+    queue = []
+    for n, blob in enumerate(blobs):
+        boxes, _cluts = survey(blob)
+        for page in sorted(boxes):
+            if split:
+                own = packet_boxes(blob, page)
+                for box, packets in clusters(blob, page):
+                    queue.append((n, page, box, packets, own))
+            else:
+                packets = [ind for ind, _uvs in _packets(blob)
+                           if (blob[ind + PAGE_BYTE] & 0x1F) == page]
+                queue.append((n, page, boxes[page], packets, None))
+
+    def area(item):
+        rect = source_rect(item[1], item[2])
+        return rect[2] * rect[3]
+
+    while queue:
+        queue.sort(key=lambda item: -area(item))
+        n, page, box, packets, own = queue.pop(0)
+        _sx, _sy, w, h = source_rect(page, box)
+        spots = vram_map.free_rects(taken, w, h, pages=pages, limit=1)
+        if not spots:
+            if own is not None and len(packets) > 1:
+                halves = split_to_fit(blobs[n], page, packets, own, lambda _w, _h: False, depth=10)
+                if len(halves) > 1:
+                    queue.extend((n, page, b, p, own) for b, p in halves)
+                    continue
+            raise MigrationError(f"page {page} has a {w}x{h} halfword patch and there is nowhere free it fits")
+        dx, dy, dest_page = spots[0]
+        taken[dy:dy + h, dx:dx + w] = False
+        move = Move(page, box, packets, dest_page, dx, dy)
+        move.check()
+        out[n].moves.append(move)
+    for n, blob in enumerate(blobs):
+        for address in survey(blob)[1]:
+            spots = vram_map.free_rects(taken, 16, 1, pages=clut_pages if clut_pages is not None else pages,
+                                        limit=1, align=16)
+            if not spots:
+                raise MigrationError(f"palette 0x{address:X} needs 16 free halfwords on a 16-halfword "
+                                     f"boundary and there is nowhere it fits")
+            dx, dy, _p = spots[0]
+            taken[dy, dx:dx + 16] = False
+            out[n].cluts[address] = dx * 2 + dy * psx_vram.VRAM_STRIDE
+    return out
+
+
 def retarget(blob, plan_):
     """`blob` with every packet pointing at the plan's destinations.
 

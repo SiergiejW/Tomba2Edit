@@ -44,6 +44,56 @@ Every other SMST on the disc is checked to still read the same texels; one that 
   Everything else (repainted pictures, new materials) is copied. The install moves only those packets, places each body's art in turn from one shared pool, and treats reused packets as readers that must not change.
 - **Tested:** a pig snout with its own 32×32 picture was added in Blender to the installed Tabby and given to the Pig Suits only. 326 of 374 faces reused loaded art, and only 272 halfwords of VRAM were used (2,428 → 2,156 free in every area). In the emulator, all 11 costumes passed, and the Pig Suits draw the snout.
 
+## Outfits from Blender (2026-11-30)
+
+- **.blend files** go straight into **Import from Blender**. Blender runs headless (`formats/models/blend_export.py`):
+  - modifiers such as Mirror are applied;
+  - every mesh is split by the `bone_N` vertex groups a skinned export leaves, each face going to the group most of its corners carry;
+  - the result is written as a GLB with `part_NN` objects.
+
+  Blender is found in Program Files (newest version) or through `BLENDER`.
+- **Repeated textures.** UVs past 0..1 (Blender repeats the picture by default) are kept: the picture is tiled out to cover them, since a PS1 face can't wrap.
+- **Exported crops are recognised.** A material whose picture is, pixel for pixel, a crop `gltf_export` would write keeps that art instead of copying it as a new picture. The crop index is built for every costume model (and again without the spare heads and hands the viewer hides) and for every SMST on the disc against its own area's VRAM.
+  - A crop of resident art is reused in place.
+  - A crop of another area's art keeps its page, UVs and palette, and its texels are copied from that area, so they stay exact.
+
+  New pictures narrower than a halfword multiple are padded, not resampled.
+- **The rig is fitted to the body.** Each bone's reference part (the skeleton's own model) is slid into the faces of that bone, or into the unnamed faces, and the joint goes where it fits (median residual ≤ 10 units). Bones that don't fit keep their place relative to their parent. A re-proportioned outfit therefore bends where it was modelled.
+
+  The rig is picked by **shape**: each rig's parts are fitted, and the one whose parts then agree best wins. For example, the squirrel scored 4.1 against Squirrel Suit and 7.3 or more against everything else. `RETAIL_ROWS` keeps every retail costume table, because an install overwrites them.
+- **Variants** (`variant()`, the Make variant button): a body re-dressed the way costume A becomes costume B.
+  - Faces reusing A's art first look for A faces with exactly the same texture corners, picking among them by geometry; otherwise they're mapped barycentrically. They take the matching spot and palette of the corresponding B face.
+  - The method reproduces Tomba's own Water Pig Suit from his Pig Suit exactly (21/21 parts).
+- **Texture moves are grouped by where the art comes from** (resident, an area's chunk, a file's own pictures), so art shared by several bodies is copied once. `texture_migrate.plan_many` packs every patch of every group in one biggest-first queue.
+
+## A dress that follows the pants
+
+`f_RedrawPants` uploads five palettes per pants item from MAIN.EXE (`PANTS_TABLES`) to x=496 on rows `PANTS_ROWS`, when pants are equipped and when the player is set up. Item 0 is green, 1 blue, 2 red. Slot 4 (0xD9BE0) is read only by Invisible Clothes on the retail disc, so a body can take it.
+
+With **Dress follows the pants** ticked for a body:
+- the palette most of its pelvis faces read goes onto slot 4;
+- its coloured entries (saturation over 0.35) are recoloured onto each pants item's ramp (Tomba's shorts, slot 0 entries 0–5) by brightness;
+- greys and whites stay as they are;
+- the item nearest its own hue keeps the original.
+
+For Tabby: green pants give a green dress, blue pants her own, red pants red, checked in the emulator.
+
+An imported object whose median distance from the rig's own body exceeds 120 units is named in the import note, because it is usually a slip in Blender. The original squirrel file triggers it (the suit object was moved 3.7 units to one side).
+
+## Tomba where Tabby was
+
+`TABBY_TARGETS`: intro (chunk 3 file 19, table SOP.BIN 0x3A14), last pig boss and petrified (chunk 0x13 files 20/21, A0F 0x16294), outro (chunk 0x19 file 22, A0L 0xE39C, groups 15/16 = alternate head/chest). The tables were found by shape, and each is used by her alone. `prepare_npcs` does the following per target:
+- builds the composite in that area's SDAT;
+- writes the body's bone lengths into the overlay table;
+- keeps faces whose texels are still in place in that area's VRAM;
+- copies the rest into that area's own IMG chunk, over the replaced character's art first. A chunk near `MAX_CHUNK` is recompressed (`img_writer.recompressed`, every shard verified).
+
+Two targets have extras:
+- **Petrified:** gets stone palettes, learned per brightness level from Tabby's own normal/petrified pair.
+- **Intro:** wears Tomba's open-mouth head (group 17), because she falls into the vortex screaming.
+
+The body has to be captured with its art before a costume install paints over it. The dialog does this when "Tomba replaces Tabby" is ticked.
+
 ## Verified in an emulator (2026-11-24)
 
 A disc with Tabby on all 11 costumes was booted from scratch in the headless Beetle core (`work/blender_geometry/emulator/run_core.py`). It played 9,600 frames: the opening, walking around Town and the scripted dialogues, with no crash. Read back from the emulator's memory:
@@ -64,4 +114,6 @@ A disc with Tabby on all 11 costumes was booted from scratch in the headless Bee
 
 **Blender body.** A Tabby edited in Blender (joined into one mesh, renamed, 5% bigger, exported as GLB) passed the same checks on its own disc.
 
-Runtime VRAM uploads other than the pants palettes are only known from savestates you add. Areas other than Town of the Fishermen were not booted.
+**2026-11-30, the full mod** (squirrel, pink pig, water pig, Tabby on the rest, Tomba on every Tabby): boot to free play, then all 11 costume changes. Buffer, bones, parts and live VRAM all matched, and the intro vortex shows Tomba falling, mouth open. The last pig boss area (normal and petrified) and the outro were checked offline only (every texel read verified in the install), not in an emulator.
+
+Runtime VRAM uploads other than the pants palettes are only known from savestates you add.

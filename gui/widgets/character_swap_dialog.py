@@ -17,6 +17,8 @@ from game import character_swap as cs
 from gui.widgets.import_worker import run_import
 
 KEEP_LABEL = "Keep the costume's own part"
+ORIGINAL = "original"           # a costume row put back as the retail disc has it
+PANTS_NAMES = ("Green pants", "Blue pants", "Red pants")
 HIDE_LABEL = "Hide"
 
 
@@ -27,17 +29,21 @@ class FileBody:
     faces: list
     best: object            # the best-fitting Skeleton
     fits: dict              # skeleton name -> fit
+    texture: object = None  # obj_textures.Source of its pictures
 
 
 class CharacterSwapDialog(QDialog):
-    def __init__(self, host, paths, sources, skeletons=()):
+    def __init__(self, host, paths, sources, skeletons=(), originals=None):
         super().__init__(host)
         self.host = host
+        self.originals = originals  # cs.Originals of the source disc, or None
         self.paths = paths
         self.sources = list(sources)
         self.skeletons = list(skeletons)
         self._cuts = {}
         self._setups = {}           # id(body) -> (skeleton index, bone keys, merge)
+        self._dress = set()         # id(body) whose dress follows the pants
+        self._dress_colours = {}    # id(body) -> {pants item: rgb}
         self._resident = None
         self.states = []
         self.installed = False
@@ -74,9 +80,15 @@ class CharacterSwapDialog(QDialog):
         export_file.setToolTip("The body standing on its skeleton, one object per part, "
                                "with its texture pages as PNGs.")
         export_file.clicked.connect(self._export_file)
+        variant = QPushButton("Make variant…")
+        variant.setToolTip("A copy of this body re-dressed the way one costume becomes another - "
+                           "Pig Suit into Water Pig Suit: faces reusing the first costume's art take "
+                           "the matching spot of the second's.")
+        variant.clicked.connect(self._make_variant)
         files = QHBoxLayout()
         files.addWidget(import_file)
         files.addWidget(export_file)
+        files.addWidget(variant)
         self.area_box = QComboBox()
         names = host._area_names() if hasattr(host, "_area_names") else {}
         for chunk in range(4, 26):
@@ -98,24 +110,50 @@ class CharacterSwapDialog(QDialog):
         self.source_note.setWordWrap(True)
 
         # --- costumes ---
-        groups = cs.table_groups()
-        self.costumes = QTableWidget(len(groups), 2)
+        # one row per costume; costumes sharing a bone table must all change,
+        # with bodies on the same rig (a variant and its original are)
+        sharing = {c.slot: [o.name for o in g if o is not c] for g in cs.table_groups() for c in g}
+        self.costumes = QTableWidget(len(cs.COSTUMES), 2)
         self.costumes.setHorizontalHeaderLabels(["Costume", "Body"])
         self.costumes.verticalHeader().setVisible(False)
         self.costumes.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.costumes.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        for row, group in enumerate(groups):
-            item = _read_only(" + ".join(c.name for c in group))
-            item.setData(Qt.ItemDataRole.UserRole, [c.slot for c in group])
-            if len(group) > 1:
-                item.setToolTip("These share one skeleton in MAIN.EXE, so they change together.")
+        for row, c in enumerate(cs.COSTUMES):
+            others = sharing[c.slot]
+            item = _read_only(c.name + (" *" if others else ""))
+            item.setData(Qt.ItemDataRole.UserRole, [c.slot])
+            if others:
+                item.setToolTip(f"Shares one skeleton in MAIN.EXE with {', '.join(others)}: change "
+                                f"them together, with bodies on the same rig (a variant and its "
+                                f"original are).")
             self.costumes.setItem(row, 0, item)
             combo = QComboBox()
             combo.addItem("Leave as is", None)
+            combo.addItem("Original (retail)", ORIGINAL)
+            combo.setItemData(1, "The costume exactly as the retail disc has it - model, skeleton and "
+                                 "art - read from the original disc image.", Qt.ItemDataRole.ToolTipRole)
             self.costumes.setCellWidget(row, 1, combo)
         self.costumes.setMaximumHeight(240)
         everyone = QPushButton("Give every costume this body")
         everyone.clicked.connect(self._assign_all)
+        self.tomba_too = QCheckBox("Tomba replaces Tabby wherever she appears "
+                                   "(intro, last pig boss, petrified, outro)")
+        self._tomba = self._capture_tomba()
+        self.tomba_too.setEnabled(self._tomba is not None)
+        self.tomba_too.setToolTip(
+            "Tomba's body on every Tabby model, her bone tables set to his lengths, his art copied "
+            "into those areas; petrified gets stone palettes learned from her own pair, and the "
+            "intro's vortex fall wears his open-mouth head." if self._tomba is not None else
+            "This project has replaced Tomba; his original model and art come from the original "
+            "disc image, which was not found.")
+        self.tabby_back = QCheckBox("Put Tabby back where Tomba replaced her")
+        self.tabby_back.setToolTip(
+            "Her models, bone tables and art in the intro, the last pig boss area and the outro, "
+            "as the retail disc has them, read from the original disc image.")
+        retail_tabby = originals is None or host.npc_targets_retail(originals)
+        self.tabby_back.setEnabled(originals is not None and not retail_tabby)
+        self.tabby_back.toggled.connect(lambda on: on and self.tomba_too.setChecked(False))
+        self.tomba_too.toggled.connect(lambda on: on and self.tabby_back.setChecked(False))
         costumes_note = QLabel(
             "Each costume can have its own body - plain Tabby on most, a Blender edit "
             "on the Pig Suits. A body edited from one that is already installed only "
@@ -137,6 +175,26 @@ class CharacterSwapDialog(QDialog):
         self.merge = QCheckBox("Carry unmapped parts (tails, ears…) on their parent bone")
         self.merge.setChecked(True)
         self.merge.toggled.connect(self._bones_edited)
+        self.dress = QCheckBox("Dress follows the pants (green / blue / red, like Tomba's shorts)")
+        self.dress.setToolTip(
+            "The palette most of this body's pelvis faces read - a skirt or dress - goes on the "
+            "pants palette the game swaps when pants are equipped. Its coloured entries are re-"
+            "coloured onto each pants item's colours by brightness; greys and whites stay; the "
+            "pants nearest its own colour keeps it as it is.")
+        self.dress.toggled.connect(self._dress_toggled)
+        self.pants_buttons = []
+        pants_row = QHBoxLayout()
+        pants_row.addWidget(QLabel("Dress colour with"))
+        for k, label in enumerate(PANTS_NAMES):
+            button = QPushButton(f"{label}: auto")
+            button.setToolTip("Click to pick this pants item's dress colour; right-click for auto "
+                              "(Tomba's shorts colour for it, or the dress's own).")
+            button.clicked.connect(lambda _c=False, k=k: self._pick_pants_colour(k))
+            button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            button.customContextMenuRequested.connect(lambda _p, k=k: self._pick_pants_colour(k, auto=True))
+            pants_row.addWidget(button)
+            self.pants_buttons.append(button)
+        pants_row.addStretch(1)
 
         # --- savestates ---
         states = QPushButton("Add savestate(s)…")
@@ -160,12 +218,16 @@ class CharacterSwapDialog(QDialog):
         bl = QVBoxLayout(box)
         bl.addWidget(self.costumes)
         bl.addWidget(everyone)
+        bl.addWidget(self.tomba_too)
+        bl.addWidget(self.tabby_back)
         bl.addWidget(costumes_note)
         lay.addWidget(box)
         box = QGroupBox("Bone map of the body above")
         bl = QVBoxLayout(box)
         bl.addWidget(self.bones, 1)
         bl.addWidget(self.merge)
+        bl.addWidget(self.dress)
+        bl.addLayout(pants_row)
         lay.addWidget(box, 1)
         row = QHBoxLayout()
         row.addWidget(states)
@@ -250,6 +312,7 @@ class CharacterSwapDialog(QDialog):
             key = (str(body.path), skeleton.name, id(skeleton))
             if key not in self._cuts:
                 self._cuts[key] = cs.body_from_file(body.path, skeleton, faces=body.faces,
+                                                    texture_source=body.texture,
                                                     resident_art=self.resident_art())
             return self._cuts[key]
         if body is None or skeleton is None:
@@ -258,8 +321,18 @@ class CharacterSwapDialog(QDialog):
 
     def resident_art(self):
         if self._resident is None:
-            self._resident = cs.resident(self.paths["idx"], self.paths["img"])
+            self._resident = cs.resident(self.paths["idx"], self.paths["img"], self.paths["dat"])
+            if self.originals is not None and self._resident[0] != self.originals.resident_vram:
+                self._resident.retail = self.originals.resident()
         return self._resident
+
+    def _need_originals(self, why):
+        """The source disc's files, asking for the image if need be."""
+        if self.originals is None:
+            self.originals = self.host.swap_originals(ask=True)
+        if self.originals is None:
+            raise cs.SwapError(f"{why} needs the original disc image.")
+        return self.originals
 
     def _add_body(self, body, label):
         self.source_box.addItem(label, body)
@@ -268,6 +341,8 @@ class CharacterSwapDialog(QDialog):
 
     def _assign_all(self):
         body = self.source_box.currentData()
+        if body is None:
+            return
         for row in range(self.costumes.rowCount()):
             combo = self.costumes.cellWidget(row, 1)
             combo.setCurrentIndex(max(combo.findData(body), 0))
@@ -308,7 +383,56 @@ class CharacterSwapDialog(QDialog):
             widget.blockSignals(True)
             call()
             widget.blockSignals(False)
+        self.dress.blockSignals(True)
+        self.dress.setChecked(id(body) in self._dress)
+        self.dress.blockSignals(False)
+        self._show_pants_colours()
         self._source_changed(keys)
+
+    def _dress_toggled(self, on):
+        body = self.source_box.currentData()
+        if body is None:
+            return
+        (self._dress.add if on else self._dress.discard)(id(body))
+        if on:
+            try:
+                clut = cs.dress_palette(self.source())
+                self.source_note.setText(f"Dress palette: 0x{clut:X} (the one its pelvis reads). "
+                                         f"Only one body's dress can follow the pants.")
+            except Exception as error:
+                self.source_note.setText(f"No dress palette found: {error}")
+
+    def _pick_pants_colour(self, k, auto=False):
+        from PyQt6.QtGui import QColor
+        from PyQt6.QtWidgets import QColorDialog
+        body = self.source_box.currentData()
+        if body is None:
+            return
+        picked = self._dress_colours.setdefault(id(body), {})
+        if auto:
+            picked.pop(k, None)
+        else:
+            start = QColor(*picked[k]) if k in picked else QColor(255, 255, 255)
+            colour = QColorDialog.getColor(start, self, f"Dress colour with {PANTS_NAMES[k].lower()}")
+            if not colour.isValid():
+                return
+            picked[k] = (colour.red(), colour.green(), colour.blue())
+            if not self.dress.isChecked():
+                self.dress.setChecked(True)
+        self._show_pants_colours()
+
+    def _show_pants_colours(self):
+        body = self.source_box.currentData()
+        picked = self._dress_colours.get(id(body), {})
+        for k, button in enumerate(self.pants_buttons):
+            if k in picked:
+                r, g, b = picked[k]
+                button.setText(f"{PANTS_NAMES[k]}: picked")
+                button.setStyleSheet(f"background: rgb({r},{g},{b}); color: "
+                                     + ("black" if r * .299 + g * .587 + b * .114 > 140 else "white"))
+            else:
+                button.setText(f"{PANTS_NAMES[k]}: auto")
+                button.setStyleSheet("")
 
     def _bones_edited(self, *_args):
         self._save_setup()
@@ -415,18 +539,25 @@ class CharacterSwapDialog(QDialog):
     def _import_file(self):
         path, _ = QFileDialog.getOpenFileName(
             self, "A whole character from Blender", "",
-            "Blender exports (*.glb *.gltf *.obj);;glTF 2.0 (*.glb *.gltf);;Wavefront OBJ (*.obj)")
+            "Blender files (*.blend *.glb *.gltf *.obj);;Blender scene (*.blend);;"
+            "glTF 2.0 (*.glb *.gltf);;Wavefront OBJ (*.obj)")
         if not path:
             return
         try:
-            faces = cs.read_body_faces(path)
-            if not self.skeletons:
-                raise cs.SwapError("No skeleton to fit it to.")
-            fits = {s.name: cs.fit(faces, s) for s in self.skeletons}
-            best = min(self.skeletons, key=lambda s: fits[s.name])
-            body = FileBody(Path(path), faces, best, fits)
-            cs.body_from_file(body.path, best, faces=faces,        # errors now, not later
-                              resident_art=self.resident_art())
+            def task(progress, cancelled):
+                progress("Reading the file" + (" through Blender…" if path.lower().endswith(".blend") else "…"))
+                faces, texture = cs.read_body(path)
+                if not self.skeletons:
+                    raise cs.SwapError("No skeleton to fit it to.")
+                progress("Finding the rig it was built on…")
+                fits = {s.name: cs.fit(faces, s) for s in self.skeletons}
+                best = min(self.skeletons, key=lambda s: fits[s.name])
+                body = FileBody(Path(path), faces, best, fits, texture)
+                progress("Cutting it onto the rig…")
+                cs.body_from_file(body.path, best, faces=faces, texture_source=texture,
+                                  resident_art=self.resident_art())    # errors now, not later
+                return body
+            body = run_import(task, self, reporting=True)
         except Exception as error:
             QMessageBox.warning(self, "Import from Blender", str(error))
             return
@@ -434,6 +565,63 @@ class CharacterSwapDialog(QDialog):
         self._add_body(body, f"{Path(path).name} (file)")
         self.skeleton_box.setCurrentIndex(0)
         self.source_box.setCurrentIndex(self.source_box.count() - 1)
+
+    def _capture_tomba(self):
+        """Tomba as he is now - model and resident art - or None once replaced."""
+        from dataclasses import replace
+        body = cs.installed(self.exe, self.dat, self.idx, 0)
+        if self.originals is not None and body.model != self.originals.costume_model(0):
+            return self.originals.tomba()
+        if [tuple(r) for r in body.bones] != cs.TOMBA_ROWS:
+            return None
+        return replace(body, name="Tomba", chunk=None, vram=self.resident_art()[0])
+
+    def _make_variant(self):
+        from PyQt6.QtWidgets import QInputDialog
+        try:
+            source = self.source()
+        except Exception as error:
+            QMessageBox.warning(self, "Make variant", str(error))
+            return
+        if source is None:
+            return
+        pairs = []
+        for group in cs.table_groups():
+            for a in group:
+                for b in group:
+                    if a is not b:
+                        pairs.append((a, b))
+        for a in cs.COSTUMES:
+            if a.slot != 0:
+                pairs.append((cs.COSTUMES[0], a))
+        if self.originals is not None:      # only costumes with the same faces read as each other
+            faces = {c.slot: len(cs._uv_faces(self.originals.costume_model(c.slot))) for c in cs.COSTUMES}
+            pairs = [(a, b) for a, b in pairs if faces[a.slot] == faces[b.slot]]
+        labels = [f"{a.name} -> {b.name}" for a, b in pairs]
+        label, ok = QInputDialog.getItem(self, "Make variant", "Re-dress the body the way:", labels, 0, False)
+        if not ok:
+            return
+        a, b = pairs[labels.index(label)]
+        sa, ea = self.trail[a.slot]
+        sb, eb = self.trail[b.slot]
+        model_a, model_b, art = self.dat[sa:ea], self.dat[sb:eb], None
+        o = self.originals
+        try:
+            if o is not None or len(cs.smst_edit.bodies_of(model_a)) != len(cs.smst_edit.bodies_of(model_b)) \
+                    or model_a == model_b:
+                o = self._need_originals("Reading the costumes as the retail disc has them")
+                model_a, model_b = o.costume_model(a.slot), o.costume_model(b.slot)
+                if self.dat[sb:eb] != model_b:      # B's art may be gone from VRAM here
+                    art = o.resident_vram
+            made, moved = cs.variant(source, model_a, model_b, name=f"{source.name} ({b.name})",
+                                     art=art, resident=self.resident_art()[0] if art is not None else None)
+        except Exception as error:
+            QMessageBox.warning(self, "Make variant", str(error))
+            return
+        self.sources.append(made)
+        self._add_body(made, made.name)
+        self.source_box.setCurrentIndex(self.source_box.count() - 1)
+        self.source_note.setText(f"{made.name}: {moved} face(s) re-dressed. Give it a costume row below.")
 
     def _export_file(self):
         source = self.source()
@@ -535,14 +723,25 @@ class CharacterSwapDialog(QDialog):
     def _prepare(self, install):
         self._save_setup()
         assigned = self.assignments()
-        if not assigned:
+        npc_only = not assigned and (self.tomba_too.isChecked() or self.tabby_back.isChecked())
+        if not assigned and not npc_only:
             self.report.setPlainText("No costume has a body yet - pick one in the Body column, "
                                      "or use Give every costume this body.")
             return
-        sources, plans, slots = {}, {}, []
+        sources, plans, slots, dress, colours = {}, {}, [], [], None
         try:
             for group, body in assigned:
+                if body == ORIGINAL:
+                    o = self._need_originals("Putting a costume back")
+                    for slot in group:
+                        sources[slot] = o.costume(slot)
+                        plans[slot] = cs.default_plan(sources[slot], cs.COSTUMES[slot])
+                        slots.append(slot)
+                    continue
                 source, keys, merge = self._setup_for(body)
+                if id(body) in self._dress and not any(source is d for d in dress):
+                    dress.append(source)
+                    colours = self._dress_colours.get(id(body)) or None
                 for slot in group:
                     c = cs.COSTUMES[slot]
                     sources[slot] = source
@@ -553,27 +752,41 @@ class CharacterSwapDialog(QDialog):
             return
         paths, states = self.paths, list(self.states)
         names = sorted({s.name for s in sources.values()})
+        retail_exe = self.originals.exe if self.originals is not None else None
+        costume_art = ([self.originals.costume_model(s) for s in range(len(cs.COSTUMES))]
+                       if self.originals is not None else ())
 
         def task(progress, cancelled):
             return cs.prepare(paths["exe"], paths["dat"], paths["idx"], paths["img"],
-                              sources, slots, plans, state_paths=states, progress=progress)
-        try:
-            prepared = run_import(task, self, reporting=True)
-        except Exception as error:
-            self.report.setPlainText(f"Not possible as set up: {error}\n\nNothing was written.")
-            return
-        self.report.setPlainText(prepared.report)
+                              sources, slots, plans, state_paths=states, progress=progress,
+                              dress=dress, dress_colours=colours, retail_exe=retail_exe,
+                              costume_art=costume_art)
+        prepared = None
+        if not npc_only:
+            try:
+                prepared = run_import(task, self, reporting=True)
+            except Exception as error:
+                self.report.setPlainText(f"Not possible as set up: {error}\n\nNothing was written.")
+                return
+            self.report.setPlainText(prepared.report)
+        else:
+            self.report.setPlainText("No costume changes; only Tabby's targets.")
         if not install:
             return
-        answer = QMessageBox.question(
-            self, "Install?",
-            f"{', '.join(names)} replace {len(slots)} costume(s) in the working project:\n\n"
-            f"{prepared.report}\n\nTOMBA2.DAT, .IDX, .IMG and MAIN.EXE are rewritten. "
-            f"Save the project afterwards to keep it.")
+        npc = ("Tomba then replaces Tabby in the intro, the last pig boss area and the outro "
+               "(SOP.BIN, A0F.BIN, A0L.BIN are rewritten too).\n\n" if self.tomba_too.isChecked() else
+               "Tabby is then put back in the intro, the last pig boss area and the outro, as the "
+               "retail disc has her.\n\n" if self.tabby_back.isChecked() else "")
+        head = (f"{', '.join(names)} replace {len(slots)} costume(s) in the working project:\n\n"
+                f"{prepared.report}\n\nTOMBA2.DAT, .IDX, .IMG and MAIN.EXE are rewritten.\n\n"
+                if prepared is not None else "")
+        answer = QMessageBox.question(self, "Install?", head + npc + "Save the project afterwards to keep it.")
         if answer != QMessageBox.StandardButton.Yes:
             return
         try:
-            self.host.install_character_swap(prepared)
+            self.host.install_character_swap(
+                prepared, npc_source=self._tomba if self.tomba_too.isChecked() else None,
+                npc_restore=self.tabby_back.isChecked())
         except Exception as error:
             QMessageBox.critical(self, "Install failed", f"Nothing was kept:\n\n{error}")
             return

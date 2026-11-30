@@ -100,6 +100,23 @@ def _bodies(chunk):
     return list(shards), bodies
 
 
+def recompressed(chunk):
+    """`chunk` with every shard recompressed - this compressor packs tighter
+    than the disc's (~83% of its size), which is room for a chunk near
+    MAX_CHUNK. Each shard must decode back to exactly its old pixels."""
+    shards, at = img_codec.read_chunk_header(chunk)
+    records, bodies = [], []
+    for x, y, w, h, packed in shards:
+        pixels = bytes(img_codec.decompress(chunk, at, packed, w)[:w * h * 2])
+        body = _pack(w, h, pixels)
+        if bytes(img_codec.decompress(body, 0, len(body), w)[:w * h * 2]) != pixels:
+            raise IMGWriteError(f"shard at ({x}, {y}) does not survive recompression")
+        records.append((x, y, w, h, 0))
+        bodies.append(body)
+        at += packed
+    return _assemble(records, bodies)
+
+
 def add_shards(chunk, new_shards):
     """`chunk` with `new_shards` appended.
 

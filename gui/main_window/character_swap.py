@@ -3,7 +3,7 @@ from pathlib import Path
 
 from PyQt6.QtWidgets import QMessageBox
 
-from game import character_swap, game_build
+from game import character_swap, game_build, texture_migrate
 from gui.main_window.npcs import remap_project_state
 
 
@@ -21,6 +21,24 @@ class CharacterSwapMixin:
         return dict(exe=Path(exe), dat=cd / "TOMBA2.DAT", idx=cd / "TOMBA2.IDX",
                     img=cd / "TOMBA2.IMG", a0f=Path(a0f) if a0f else None)
 
+    def swap_originals(self, ask=True):
+        """The retail files from the disc this project was made from
+        (character_swap.Originals), or None without one."""
+        image = self.require_source_disc(
+            "read Tomba's, the costumes' and Tabby's original models and art", ask=ask)
+        if not image:
+            return None
+        cached = getattr(self, "_swap_originals_cache", None)
+        if cached and cached[0] == image:
+            return cached[1]
+        try:
+            originals = character_swap.Originals(image)
+        except (OSError, character_swap.SwapError) as error:
+            print(f"Source disc unusable for originals: {error}")
+            return None
+        self._swap_originals_cache = (image, originals)
+        return originals
+
     def open_character_swap(self):
         from gui.widgets.character_swap_dialog import CharacterSwapDialog
         try:
@@ -31,20 +49,31 @@ class CharacterSwapMixin:
             paths = self._swap_paths()
             dat, idx = paths["dat"].read_bytes(), paths["idx"].read_bytes()
             exe = paths["exe"].read_bytes()
+            originals = self.swap_originals(ask=False)
             current = character_swap.installed(exe, dat, idx, 0)
             current.name = "Tomba slot as installed"
             sources = [current]
-            skeletons = [character_swap.tomba_skeleton(exe, dat, idx)]
+            # every retail costume rig, its model as the reference: from the
+            # source disc once an install has replaced them here
+            skeletons = (originals.skeletons() if originals is not None
+                         else character_swap.costume_skeletons(exe, dat, idx))
+            if originals is not None and current.model != originals.costume_model(0):
+                sources.append(originals.tomba())
+            tabby = None
             if paths["a0f"] is not None and paths["a0f"].name.upper() == "A0F.BIN":
                 try:
                     tabby = character_swap.tabby(dat, idx, paths["a0f"].read_bytes())
-                    sources.append(tabby)
-                    skeletons.append(character_swap.skeleton_of(tabby))
                 except character_swap.SwapError as error:
-                    print(f"Tabby unavailable: {error}")
+                    print(f"Tabby unavailable here: {error}")
+            if originals is not None and (tabby is None or tabby.model != originals.tabby().model
+                                          or self._tabby_art_changed(originals)):
+                tabby = originals.tabby()
+            if tabby is not None:
+                sources.append(tabby)
+                skeletons.append(character_swap.skeleton_of(tabby))
             if current.bones != skeletons[0].bones:     # a swapped body's own rig
                 skeletons.append(character_swap.skeleton_of(current))
-            dialog = CharacterSwapDialog(self, paths, sources, skeletons)
+            dialog = CharacterSwapDialog(self, paths, sources, skeletons, originals=originals)
             found, failed = self._swap_catalogue()
             added = sum(dialog._add_recipes(recipes) for _chunk, recipes in found)
             if found or failed:
@@ -56,6 +85,31 @@ class CharacterSwapMixin:
             QMessageBox.warning(self, "Play as another character", str(error))
             return
         dialog.exec()
+
+    def _tabby_art_changed(self, originals):
+        """Whether chunk 0x13's art under Tabby is no longer the retail one."""
+        from psx import vram_map
+        paths = self._swap_paths()
+        shards = vram_map.chunk_shards(str(paths["idx"]), str(paths["img"]))
+        reader = character_swap._vram_reader(paths["idx"].read_bytes(), paths["img"].read_bytes())
+        here = bytes(vram_map.loaded_vram(shards, reader, 0x13))
+        model = originals.model(0x13, 20)
+        return bool(texture_migrate.verify(model, model, originals.area_vram(0x13), here)[1])
+
+    def npc_targets_retail(self, originals):
+        """Whether every Tabby target is still exactly as the retail disc has it."""
+        paths = self._swap_paths()
+        dat, idx = paths["dat"].read_bytes(), paths["idx"].read_bytes()
+        from formats.archive import repacker
+        chunks = repacker.parse_idx_bytes(idx)
+        for t in character_swap.TABBY_TARGETS:
+            try:
+                here = character_swap._trim(character_swap._chunk_file(dat, chunks, t.chunk, t.file_id))
+            except Exception:
+                return False
+            if here != originals.model(t.chunk, t.file_id):
+                return False
+        return True
 
     def _swap_catalogue(self):
         """Every area's characters, searched once per opened game/project."""
@@ -72,36 +126,79 @@ class CharacterSwapMixin:
         self._swap_catalogue_cache = (key, result)
         return result
 
-    def install_character_swap(self, prepared):
-        """Write a prepared swap into the working project and rebase on it."""
-        idx = next(p for p in prepared.files if p.name.upper() == "TOMBA2.IDX")
+    def install_character_swap(self, prepared, npc_source=None, npc_restore=False):
+        """Write a prepared swap into the working project and rebase on it.
+        With `npc_source` (Tomba, captured with his art before the costumes
+        painted over it) that body then replaces Tabby wherever she is; with
+        `npc_restore` Tabby is put back from the source disc. `prepared` may
+        be None for a change to the Tabby targets alone."""
+        paths = self._swap_paths()
+        idx = paths["idx"]
         state = self._translation_project_state()
-        before_idx = prepared.originals[idx]
+        before_idx = prepared.originals[idx] if prepared is not None else idx.read_bytes()
         active = getattr(self.level_panel, "chunk", None)
         root = self._npc_project_root()
-        character_swap.commit(prepared)
+        if prepared is not None:
+            character_swap.commit(prepared)
+        npcs = None
+        if npc_source is not None or npc_restore:
+            npcs = self._install_npc_swap(npc_source, restore=npc_restore)
         # Trail files moved; edit markers follow their files.
         state = remap_project_state(state, before_idx, idx.read_bytes())
         state["img_dirty"] = True
         manifest = self._npc_write_manifest(root, state)
         self._npc_reload_project(root, manifest, state, active)
-        self._mark_swapped(idx, prepared)
+        self._mark_swapped(idx, prepared, npcs)
         self._npc_write_manifest(root, self._translation_project_state())
         self.statusBar().showMessage(
             "Character swap installed in the working project. Save the project to keep it.", 15000)
 
-    def _mark_swapped(self, idx, prepared):
-        """Stage the new costume files as edits, so Build Disc ships this
-        DAT/IDX, and flag the IMG - neither goes out otherwise."""
+    def _install_npc_swap(self, source, restore=False):
+        """Run character_swap.prepare_npcs (or restore_npcs) on the project's
+        files as they are now, and commit it. Returns its targets."""
+        from gui.widgets.import_worker import run_import
+        paths = self._swap_paths()
+        exe, dat, idx, img = paths["exe"], paths["dat"], paths["idx"], paths["img"]
+        sop = getattr(self.bins_viewer.sop_viewer, "sop_path", None)
+        overlays = {"SOP.BIN": sop, "A0F.BIN": self.overlay_for_area(0x13),
+                    "A0L.BIN": self.overlay_for_area(0x19)}
+        missing = [n for n, p in overlays.items() if not p]
+        if missing:
+            raise ValueError(f"Changing Tabby needs {', '.join(missing)} in this project.")
+        overlays = {n: Path(p) for n, p in overlays.items()}
+        originals = self.swap_originals(ask=restore)
+        if restore and originals is None:
+            raise ValueError("Putting Tabby back needs the original disc image.")
+
+        def task(progress, cancelled):
+            if restore:
+                return character_swap.restore_npcs(dat, idx, img, overlays, originals, progress=progress)
+            return character_swap.prepare_npcs(exe, dat, idx, img, overlays, source, progress=progress,
+                                               originals=originals)
+        done = run_import(task, self, reporting=True)
+        character_swap.commit(done)
+        print(done.report)
+        return character_swap.TABBY_TARGETS
+
+    def _mark_swapped(self, idx, prepared, npcs=None):
+        """Stage the new costume files (and NPC models) as edits, so Build
+        Disc ships this DAT/IDX, and flag the IMG - neither goes out otherwise.
+        Overlays need nothing: a project's BIN folder always ships."""
         from formats.archive import repacker
-        trail = repacker.parse_idx_bytes(idx.read_bytes())[character_swap.SYSTEM_CHUNK]["trail_ranges"]
-        for slot in prepared.models:
-            start = trail[slot][0]
+        chunks = repacker.parse_idx_bytes(idx.read_bytes())
+        trail = chunks[character_swap.SYSTEM_CHUNK]["trail_ranges"]
+        marks = [(trail[slot][0], f"{character_swap.COSTUMES[slot].name} (swapped body)")
+                 for slot in (prepared.models if prepared is not None else ())]
+        for t in npcs or ():
+            c = chunks[t.chunk]
+            for fid, off in c["sdat_pointers"]:
+                if fid == t.file_id:
+                    marks.append((c["dat_start"] + off, f"{t.name} (changed)"))
+        for start, label in marks:
             item = self.address_item.get(start)
             entry = self._entry_of(item)
             if entry is None:
                 continue
-            label = f"{character_swap.COSTUMES[slot].name} (swapped body)"
             self.pending_file_edits[entry["key"]] = dict(entry, data=self._entry_bytes(item), label=label)
             self._colour_address(start, "edited")
         self.img_dirty = True
