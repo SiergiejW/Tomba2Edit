@@ -82,6 +82,7 @@ class VoicePanel(QWidget):
     # the voice track - the TXTD viewer's Play button - can pick it up
     # whichever order the user does things in.
     image_opened = pyqtSignal(str)
+    txtd_requested = pyqtSignal(int, int, int, int)   # area, address, master, entry
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -147,6 +148,9 @@ class VoicePanel(QWidget):
         self.transport.renamed.connect(self._renamed)
         self.transport.save_requested.connect(self._save)
         self.transport.set_timeline_text_provider(self._text_at)
+        self.transport.set_timeline_target_provider(self._target_at)
+        self.transport.timeline_link_requested.connect(
+            lambda target: self.txtd_requested.emit(*target))
 
         self.export_all = QPushButton("Save all as WAV...")
         self.export_all.setToolTip("Write every channel into a folder, "
@@ -262,7 +266,7 @@ class VoicePanel(QWidget):
                 for (area, _address), timed in rows.items():
                     bin_name = self._area_bin.get(area)
                     if bin_name:
-                        for _label, channel, _start, _end, _text in timed:
+                        for _label, channel, *_ in timed:
                             caption_areas.setdefault(channel, set()).add(bin_name)
                 self._caption_areas = caption_areas
                 self._refresh_heard_in()
@@ -518,6 +522,15 @@ class VoicePanel(QWidget):
         if not self._text_catalog:
             return "", "Open a disc with TOMBA2.DAT and TOMBA2.IDX to show dialogue text."
         return "", "No TXTD line at this point."
+
+    def _target_at(self, fraction):
+        """(area, address, master, entry) of the line under the cursor."""
+        key = self.transport.current_key()
+        if key not in self._by_key:
+            return None
+        block = int(max(0.0, min(1.0, fraction)) * self._by_key[key])
+        return voice_link.transcript_target_at(
+            self.image, self._channel_of(key), block)
 
     def _wanted(self, key):
         """The transport asked for a key; decode it if it is not cached."""

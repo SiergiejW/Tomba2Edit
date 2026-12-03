@@ -21,6 +21,19 @@ from formats.executable.sop_editor import repack_pool as sop_repack_pool
 from game import labels as labels_module
 
 
+def _replace(source, destination, tries=40):
+    """os.replace that waits out a file Windows briefly holds - a virus
+    scanner or the indexer reading a file just written - instead of failing."""
+    import time
+    for attempt in range(tries):
+        try:
+            return os.replace(source, destination)
+        except PermissionError:
+            if attempt == tries - 1:
+                raise
+            time.sleep(0.25)
+
+
 class ProjectMixin:
     """A session saved to disk and opened again.
 
@@ -207,6 +220,9 @@ class ProjectMixin:
         project_state = self._translation_project_state()
         overlay_sources = list(dict.fromkeys(filter(None, (
             self.overlay_for_area(chunk) for chunk in range(4, 26)))))
+        # files a boot mod patched (gui/main_window/skip_intro.py)
+        overlay_sources += [p for p in self.mod_overlay_files() if p not in overlay_sources]
+        boot_exe = self.mod_boot_exe()
         in_place = (os.path.normcase(os.path.abspath(source_cd))
                     == os.path.normcase(os.path.abspath(cd_dir)))
 
@@ -278,6 +294,11 @@ class ProjectMixin:
                     else:
                         shutil.copy2(sop_path, stage_sop)
 
+                stage_boot = None
+                if boot_exe:
+                    stage_boot = os.path.join(stage, os.path.basename(boot_exe))
+                    shutil.copy2(boot_exe, stage_boot)
+
                 from formats.text import translation
                 translation.save(stage_cd, translation.active())
 
@@ -331,6 +352,7 @@ class ProjectMixin:
                     "sop_bin": "BIN/SOP.BIN" if sop_path else None,
                     "overlays": [relative for _, relative in stage_overlays],
                     "snd": "TOMBA2.SND" if stage_snd else None,
+                    "boot_exe": os.path.basename(stage_boot) if stage_boot else None,
                     "labels": "labels.json" if stage_labels else None,
                     "voice_index": ("voice/edits.json"
                                     if stage_voice_index else None),
@@ -348,34 +370,36 @@ class ProjectMixin:
                 with open(stage_manifest, "w", encoding="utf-8") as f:
                     json.dump(manifest, f, ensure_ascii=False, indent=2)
 
-                os.replace(stage_dat, output_dat)
-                os.replace(stage_idx, output_idx)
-                os.replace(stage_img, output_img)
-                os.replace(os.path.join(stage_cd, "tombadict.json"),
+                _replace(stage_dat, output_dat)
+                _replace(stage_idx, output_idx)
+                _replace(stage_img, output_img)
+                _replace(os.path.join(stage_cd, "tombadict.json"),
                            os.path.join(cd_dir, "tombadict.json"))
                 if stage_exe:
-                    os.replace(stage_exe, output_exe)
+                    _replace(stage_exe, output_exe)
                 if stage_sop:
                     os.makedirs(os.path.dirname(output_sop), exist_ok=True)
-                    os.replace(stage_sop, output_sop)
+                    _replace(stage_sop, output_sop)
                 for staged_overlay, relative in stage_overlays:
                     destination = os.path.join(project_dir, relative)
                     os.makedirs(os.path.dirname(destination), exist_ok=True)
-                    os.replace(staged_overlay, destination)
+                    _replace(staged_overlay, destination)
+                if stage_boot:
+                    _replace(stage_boot, os.path.join(project_dir, os.path.basename(stage_boot)))
                 if stage_snd:
-                    os.replace(stage_snd,
+                    _replace(stage_snd,
                                os.path.join(project_dir, "TOMBA2.SND"))
                 if stage_labels:
-                    os.replace(stage_labels,
+                    _replace(stage_labels,
                                os.path.join(project_dir, "labels.json"))
                 if stage_voice_index:
                     out_voice = os.path.join(project_dir, "voice")
                     os.makedirs(out_voice, exist_ok=True)
-                    os.replace(stage_voice_index,
+                    _replace(stage_voice_index,
                                os.path.join(out_voice, "edits.json"))
-                    os.replace(stage_voice_blob,
+                    _replace(stage_voice_blob,
                                os.path.join(out_voice, "edits.bin"))
-                os.replace(stage_manifest,
+                _replace(stage_manifest,
                            os.path.join(project_dir, "tomba2project.json"))
 
         except Exception as exc:
@@ -458,6 +482,17 @@ class ProjectMixin:
     # directory and opens that as a folder, saving writes the folder and
     # packs it up. Everything between still deals in folders.
 
+    def _restore_project_audio(self, project_root, manifest):
+        relative = manifest.get("snd")
+        if relative:
+            path = os.path.join(project_root, relative)
+            if os.path.isfile(path):
+                try:
+                    with open(path, "rb") as f:
+                        self.snd_edits.set_source(f.read(), from_project=True)
+                except OSError:
+                    pass
+
     def _restore_project_extras(self, project_root, manifest):
         """Bring back the parts of a project that are not disc files.
 
@@ -465,16 +500,6 @@ class ProjectMixin:
         inside the TOMBA2.DAT this project just opened. The tree's names
         and any staged voice are the two things with nowhere on the disc
         to live, so they travel as files of their own."""
-        relative = manifest.get("snd")
-        if relative:
-            path = os.path.join(project_root, relative)
-            if os.path.isfile(path):
-                try:
-                    with open(path, "rb") as f:
-                        self.snd_edits.set_source(f.read())
-                except OSError:
-                    pass
-
         relative = manifest.get("labels")
         if relative:
             path = os.path.join(project_root, relative)

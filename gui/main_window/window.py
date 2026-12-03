@@ -78,6 +78,7 @@ from gui.main_window.labels import LabelsMixin
 from gui.main_window.models import ModelsMixin
 from gui.main_window.npcs import NpcMixin
 from gui.main_window.character_swap import CharacterSwapMixin
+from gui.main_window.skip_intro import SkipIntroMixin
 from gui.main_window.files import FileEditsMixin
 from gui.main_window.textures import TextureMigrationMixin
 from gui.main_window.text import TextMixin
@@ -86,7 +87,7 @@ from gui.main_window.disc import DiscMixin
 from gui.main_window.project import ProjectMixin
 
 
-class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMixin, CharacterSwapMixin, FileEditsMixin, TextureMigrationMixin, TextMixin, VramMixin, DiscMixin, ProjectMixin, QMainWindow):
+class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMixin, CharacterSwapMixin, SkipIntroMixin, FileEditsMixin, TextureMigrationMixin, TextMixin, VramMixin, DiscMixin, ProjectMixin, QMainWindow):
     # Overlay ids run six ahead of the IDX chunk they belong to: chunk 0
     # is START.BIN's id 6, so chunk 4 is id 10, which is A00.BIN. Every
     # one of the 22 chunks carrying a TXTD lines up with an Axx.BIN this
@@ -237,6 +238,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         # whichever order the user does the two things in.
         self.voice_panel.image_opened.connect(
             lambda path: self.txtd_viewer.set_voice_source(path, None))
+        self.voice_panel.txtd_requested.connect(self._show_txtd_entry)
         self.main_tabs.addTab(self.voice_panel, "Dialogues")
         self.music_panel = MusicPanel()
         self.main_tabs.addTab(self.music_panel, "Music")
@@ -656,6 +658,19 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
             "builds) on Tomba's costumes, playing all of his animations")
         swap_action.triggered.connect(self.open_character_swap)
         mods_menu.addAction(swap_action)
+        self.skip_logos_action = QAction("Boot Straight to the Title", self, checkable=True)
+        self.skip_logos_action.setToolTip(
+            "No Whoopee Camp logo (LOGO.STR) and no opening movie (OP.STR): "
+            "the game boots to the New Game / Load Game menu")
+        self.skip_logos_action.triggered.connect(self.toggle_skip_logos)
+        mods_menu.addAction(self.skip_logos_action)
+        self.skip_intro_action = QAction("Skip the Story Intro", self, checkable=True)
+        self.skip_intro_action.setToolTip(
+            "New Game goes straight from the title screen to the first area, "
+            "without the letter / vortex story intro")
+        self.skip_intro_action.triggered.connect(self.toggle_skip_intro)
+        mods_menu.addAction(self.skip_intro_action)
+        mods_menu.aboutToShow.connect(self.refresh_boot_mod_actions)
 
         settings_menu = self.menuBar().addMenu("&Settings")
         theme_menu = settings_menu.addMenu("Theme")

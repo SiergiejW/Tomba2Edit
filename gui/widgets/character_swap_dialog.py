@@ -134,6 +134,22 @@ class CharacterSwapDialog(QDialog):
                                  "art - read from the original disc image.", Qt.ItemDataRole.ToolTipRole)
             self.costumes.setCellWidget(row, 1, combo)
         self.costumes.setMaximumHeight(240)
+        # other characters a body can replace (the outro's tuxedo Tomba)
+        self.others = QTableWidget(len(cs.TUXEDO_TARGETS), 2)
+        self.others.setHorizontalHeaderLabels(["Character", "Body"])
+        self.others.verticalHeader().setVisible(False)
+        self.others.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.others.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        for row, t in enumerate(cs.TUXEDO_TARGETS):
+            item = _read_only(f"Outro: {t.name}")
+            item.setToolTip("The ending shows one of the two; both are built on one skeleton, so give "
+                            "them bodies on the same rig (a body and its recolour are).")
+            self.others.setItem(row, 0, item)
+            combo = QComboBox()
+            combo.addItem("Leave as is", None)
+            combo.addItem("Original (retail)", ORIGINAL)
+            self.others.setCellWidget(row, 1, combo)
+        self.others.setMaximumHeight(90)
         everyone = QPushButton("Give every costume this body")
         everyone.clicked.connect(self._assign_all)
         self.tomba_too = QCheckBox("Tomba replaces Tabby wherever she appears "
@@ -221,6 +237,10 @@ class CharacterSwapDialog(QDialog):
         bl.addWidget(self.tomba_too)
         bl.addWidget(self.tabby_back)
         bl.addWidget(costumes_note)
+        lay.addWidget(box)
+        box = QGroupBox("Other characters")
+        bl = QVBoxLayout(box)
+        bl.addWidget(self.others)
         lay.addWidget(box)
         box = QGroupBox("Bone map of the body above")
         bl = QVBoxLayout(box)
@@ -336,8 +356,21 @@ class CharacterSwapDialog(QDialog):
 
     def _add_body(self, body, label):
         self.source_box.addItem(label, body)
-        for row in range(self.costumes.rowCount()):
-            self.costumes.cellWidget(row, 1).addItem(label, body)
+        for table in (self.costumes, self.others):
+            for row in range(table.rowCount()):
+                table.cellWidget(row, 1).addItem(label, body)
+
+    def npc_choices(self):
+        """({NpcTarget: Source}, [NpcTarget put back]) from Other characters."""
+        bodies, back = {}, []
+        for row, t in enumerate(cs.TUXEDO_TARGETS):
+            body = self.others.cellWidget(row, 1).currentData()
+            if body == ORIGINAL:
+                self._need_originals("Putting a character back")
+                back.append(t)
+            elif body is not None:
+                bodies[t] = self._setup_for(body)[0]
+        return bodies, back
 
     def _assign_all(self):
         body = self.source_box.currentData()
@@ -723,7 +756,13 @@ class CharacterSwapDialog(QDialog):
     def _prepare(self, install):
         self._save_setup()
         assigned = self.assignments()
-        npc_only = not assigned and (self.tomba_too.isChecked() or self.tabby_back.isChecked())
+        try:
+            npc_bodies, npc_back = self.npc_choices()
+        except Exception as error:
+            self.report.setPlainText(f"Not possible as set up: {error}\n\nNothing was written.")
+            return
+        npc_only = not assigned and (self.tomba_too.isChecked() or self.tabby_back.isChecked()
+                                     or npc_bodies or npc_back)
         if not assigned and not npc_only:
             self.report.setPlainText("No costume has a body yet - pick one in the Body column, "
                                      "or use Give every costume this body.")
@@ -770,13 +809,16 @@ class CharacterSwapDialog(QDialog):
                 return
             self.report.setPlainText(prepared.report)
         else:
-            self.report.setPlainText("No costume changes; only Tabby's targets.")
+            self.report.setPlainText("No costume changes; only the characters chosen elsewhere.")
         if not install:
             return
         npc = ("Tomba then replaces Tabby in the intro, the last pig boss area and the outro "
                "(SOP.BIN, A0F.BIN, A0L.BIN are rewritten too).\n\n" if self.tomba_too.isChecked() else
                "Tabby is then put back in the intro, the last pig boss area and the outro, as the "
                "retail disc has her.\n\n" if self.tabby_back.isChecked() else "")
+        if npc_bodies or npc_back:
+            npc += ("".join(f"{t.name} <- {src.name}\n" for t, src in npc_bodies.items())
+                    + "".join(f"{t.name}: back as the retail disc has it\n" for t in npc_back) + "\n")
         head = (f"{', '.join(names)} replace {len(slots)} costume(s) in the working project:\n\n"
                 f"{prepared.report}\n\nTOMBA2.DAT, .IDX, .IMG and MAIN.EXE are rewritten.\n\n"
                 if prepared is not None else "")
@@ -786,7 +828,7 @@ class CharacterSwapDialog(QDialog):
         try:
             self.host.install_character_swap(
                 prepared, npc_source=self._tomba if self.tomba_too.isChecked() else None,
-                npc_restore=self.tabby_back.isChecked())
+                npc_restore=self.tabby_back.isChecked(), npc_bodies=npc_bodies, npc_back=npc_back)
         except Exception as error:
             QMessageBox.critical(self, "Install failed", f"Nothing was kept:\n\n{error}")
             return

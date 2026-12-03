@@ -11,9 +11,9 @@ disc is opened and kept.
 """
 import os
 
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QMessageBox,
-                             QPushButton, QVBoxLayout, QWidget)
+                             QMenu, QPushButton, QStyledItemDelegate, QVBoxLayout, QWidget)
 
 from formats.audio import audio_export
 from formats.audio import sfx
@@ -21,7 +21,7 @@ from formats.audio import voice
 from formats.audio import xa
 from gui.widgets.waveform import peaks
 from gui.widgets import mascot
-from formats.audio.audio_transport import AudioTransport
+from formats.audio.audio_transport import AudioTransport, KEY
 from gui.widgets.name_store import NameStore
 
 
@@ -30,6 +30,17 @@ def seconds(samples, rate):
     m:ss the other panels use would read 0:00 for nearly all of them."""
     value = samples / rate
     return f"{value:4.1f}s" if value >= 10 else f"{value:4.2f}s"
+
+
+class SoundNameDelegate(QStyledItemDelegate):
+    def __init__(self, table, edited_keys):
+        super().__init__(table)
+        self.edited_keys = edited_keys
+
+    def initStyleOption(self, option, index):
+        super().initStyleOption(option, index)
+        if index.data(KEY) in self.edited_keys:
+            option.text += " *"
 
 
 class SfxPanel(QWidget):
@@ -62,6 +73,11 @@ class SfxPanel(QWidget):
         # a decode of a few kilobytes with no disc read behind it. They
         # fill in one at a time, for the rows on screen only, on a
         # worker thread - scrolling never waits for them.
+        table = self.transport.list
+        self._edited_keys = set()
+        table.setItemDelegateForColumn(table.name_col, SoundNameDelegate(table, self._edited_keys))
+        table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        table.customContextMenuRequested.connect(self._sound_menu)
         self.transport.enable_previews(self._preview)
         self.transport.wanted.connect(self._wanted)
         self.transport.renamed.connect(self._renamed)
@@ -131,6 +147,7 @@ class SfxPanel(QWidget):
             return
         # A project's edited copy wins over the disc's, so a swapped
         # sound is the one that plays and the one that gets listed.
+        original = data
         if self.snd_edits is not None and self.snd_edits.loaded():
             try:
                 data = self.snd_edits.rebuild()
@@ -151,6 +168,11 @@ class SfxPanel(QWidget):
         except Exception:
             self._rates = {}
         slots = sfx.samples(data)
+        self._edited_keys.clear()
+        if data != original:
+            source = {(b, i): original[o:o+n] for b, i, o, n in sfx.samples(original)}
+            self._edited_keys.update(f"{b}:{i}" for b, i, o, n in slots
+                                     if data[o:o+n] != source.get((b, i)))
         self.image = path
         disc = self.names.load(path)
 
@@ -226,6 +248,18 @@ class SfxPanel(QWidget):
             self.status.setText(f"Could not save: {exc}")
             return
         self.status.setText(f"Wrote {os.path.basename(path)}.")
+
+    def _sound_menu(self, pos):
+        table = self.transport.list
+        row = table.rowAt(pos.y())
+        if row < 0:
+            return
+        table.setCurrentCell(row, table.name_col)
+        menu = QMenu(self)
+        replace = menu.addAction(self.replace_btn.text())
+        replace.setEnabled(self.replace_btn.isEnabled())
+        if menu.exec(table.viewport().mapToGlobal(pos)) is replace:
+            self._replace()
 
     def _replace(self):
         """Swap the selected waveform for a WAV file."""
@@ -310,8 +344,19 @@ class SfxPanel(QWidget):
             return
         self.edits_changed.emit()
 
+        self.transport.stop()
+        self._snd = self.snd_edits.rebuild()
+        for b, i, at, length in sfx.samples(self._snd):
+            slot = f"{b}:{i}"
+            self._by_key[slot] = (at, length, self._by_key[slot][2])
         self._cache.pop(key, None)
-        self.set_image(self.image)
+        self._edited_keys.add(key)
+        table = self.transport.list
+        table.item(table.currentRow(), table.name_col + 4).setText(
+            seconds(sfx.length(len(blob)), target))
+        wav = self._wav(key)
+        self.transport.show_wave(wav, self._caption(key))
+        self.transport.set_preview(key, peaks(wav))
         self.status.setText(
             f"Sound {key} replaced from {os.path.basename(path)} - "
             f"{len(samples):,} samples at {target} Hz"

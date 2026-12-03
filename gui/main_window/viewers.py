@@ -57,8 +57,9 @@ class ViewerDispatchMixin:
         for label, panel in self._playback_tabs:
             playing = (_panel_player(panel).playbackState()
                       == QMediaPlayer.PlaybackState.PlayingState)
-            self.main_tabs.setTabText(self.main_tabs.indexOf(panel),
-                                      f"{label} ♫" if playing else label)
+            index = self.main_tabs.indexOf(panel)
+            dirty = "*" if "*" in self.main_tabs.tabText(index) else ""
+            self.main_tabs.setTabText(index, label + dirty + (" ♫" if playing else ""))
 
     def _refresh_edit_status(self):
         """Status bar text AND the tabs' own "*" unsaved-marker, both
@@ -89,7 +90,8 @@ class ViewerDispatchMixin:
                 (self.sfx_panel, "SFX", n_sfx)):
             at = self.main_tabs.indexOf(widget)
             if at >= 0:
-                self.main_tabs.setTabText(at, label + ("*" if dirty else ""))
+                playing = " ♫" if "♫" in self.main_tabs.tabText(at) else ""
+                self.main_tabs.setTabText(at, label + ("*" if dirty else "") + playing)
 
         renamed = " Names have been changed - File > Export Labels to keep them."             if getattr(self, "labels_dirty", False) else ""
 

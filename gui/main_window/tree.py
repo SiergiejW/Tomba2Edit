@@ -1,6 +1,6 @@
 """The file tree down the left, and its context menu.
 """
-from PyQt6.QtCore import QItemSelectionModel, Qt
+from PyQt6.QtCore import QItemSelectionModel, QTimer, Qt
 from PyQt6.QtGui import QStandardItemModel
 from PyQt6.QtWidgets import QAbstractItemView, QMenu
 from formats.archive.idx_parser import LabelNameDelegate, row_label_data, area_index_of
@@ -114,6 +114,16 @@ class TreeMixin:
             | QItemSelectionModel.SelectionFlag.Rows)
         self.tree_view.scrollTo(target_index)
         return True
+
+    def _show_txtd_entry(self, area, address, master, entry):
+        """Open a TXTD file in the Indexed View on one entry - the
+        Dialogues tab's button for the line being spoken."""
+        prefer = next((tuple(l) for l in self.address_locations.get(address, ())
+                       if tuple(l)[0] == area), None)
+        if not self.reveal_address(address, prefer):
+            return
+        QTimer.singleShot(
+            0, lambda: self.txtd_viewer.select_entry(master, entry))
 
     def count_items(self, item):
         count = 0

@@ -264,6 +264,8 @@ def read_gltf(path, colors=None, pair=True, spans=None):
                 texels = ([(min(255, max(0, round(float(u) * 256 - .5))),
                             min(255, max(0, round(float(v) * 256 - .5)))) for u, v in uv]
                           if uv is not None else None)
+                fine = ([(min(1.0, max(0.0, float(u))), min(1.0, max(0.0, float(v)))) for u, v in uv]
+                        if uv is not None else None)
                 tints = [colors(tuple(float(v) for v in c)) for c in colour] if colour is not None else None
                 flip = np.linalg.det(world[:3, :3]) < 0
                 for a, b, c in order[:len(order) // 3 * 3].reshape(-1, 3):
@@ -271,7 +273,7 @@ def read_gltf(path, colors=None, pair=True, spans=None):
                     faces.append(Face(tuple(points[i] for i in ring),
                                       tuple(texels[i] if texels else None for i in ring),
                                       tuple(tints[i] if tints else None for i in ring),
-                                      material, label))
+                                      material, label, tuple(fine[i] for i in ring) if fine else None))
                 if len(faces) > 2 * MAX_FACES:
                     raise ExchangeError(f"More than {2 * MAX_FACES} triangles; simplify the model first.")
         for child in node.get("children", []):
@@ -341,6 +343,7 @@ def pair_quads(faces, flatness=0.95):
         # first is (a, b, apex), second (b, a, apex'): the ring a, apex', b,
         # apex has the shared edge where the game cuts a quad.
         ring = [(first, i), (second, (j + 2) % 3), (first, (i + 1) % 3), (first, (i + 2) % 3)]
+        fine = (tuple(f.fine[k] for f, k in ring) if all(f.fine for f, _k in ring) else None)
         joined[n] = Face(tuple(f.vertices[k] for f, k in ring), tuple(f.uvs[k] for f, k in ring),
-                         tuple(f.colors[k] for f, k in ring), first.material, first.object)
+                         tuple(f.colors[k] for f, k in ring), first.material, first.object, fine)
     return [joined.get(n, face) for n, face in enumerate(faces) if n in joined or n not in used]

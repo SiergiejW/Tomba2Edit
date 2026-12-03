@@ -675,15 +675,95 @@ def _closest(centres, skeleton):
     return which, dist
 
 
+HANGING = 12        # units off the reference surface: the face hangs from its top corner
+HANGING_CARD = 60   # so does a face this big whose corners touch different bones
+HANGING_TIE = 6     # bones this close to its top corner all count as where it hangs from
+
+
+def _bone_distances(point, skeleton):
+    """{bone: distance from `point` to that bone's reference surface (or segment)}."""
+    point = np.asarray(point, float)
+    if skeleton.reference is not None:
+        points, owners = _reference(skeleton)
+        if len(points):
+            d = np.linalg.norm(points - point, axis=1)
+            return {int(b): float(d[owners == b].min()) for b in np.unique(owners)}
+    out = {}
+    for b, (a, e) in enumerate(_segments(skeleton.bones)):
+        seg = e - a
+        t = np.clip(float((point - a) @ seg) / max(float(seg @ seg), 1e-9), 0, 1)
+        out[b] = float(np.linalg.norm(point - (a + t * seg)))
+    return out
+
+
 def assign(faces, skeleton):
     """Bone per face: its object's part_NN, else the bone of the nearest
     surface of the skeleton's own body (or the nearest bone)."""
     centres = np.array([np.mean(f.vertices, axis=0) for f in faces], float)
-    which, _d = _closest(centres, skeleton)
+    which, dist = _closest(centres, skeleton)
+    # a face hanging off the body, or a big card across it (hair), hangs
+    # from its highest corner (mesh y is up)
+    corners = [np.array(f.vertices, float) for f in faces]
+    bone, _cd = _closest(np.concatenate(corners), skeleton)
+    at = 0
+    for n, c in enumerate(corners):
+        mine = bone[at:at + len(c)]
+        big = float(np.ptp(c, axis=0).max()) > HANGING_CARD and len(set(mine.tolist())) > 1
+        if dist[n] > HANGING or big:
+            # of the bones at its top (a skirt's waist is chest and pelvis
+            # both), the one nearest to where the face hangs
+            top = c[int(np.argmax(c[:, 1]))]
+            near = _bone_distances(top, skeleton)
+            best = min(near.values())
+            low = _bone_distances(centres[n], skeleton)
+            which[n] = min((b for b, d in near.items() if d <= best + HANGING_TIE), key=lambda b: low[b])
+        at += len(c)
+    # a loose accessory (an object mostly on one bone): a face of it as near
+    # that bone as another goes with the rest - a skirt's flat top ring at the
+    # waist, between chest and pelvis. A joined body has no such bone.
+    from collections import Counter
+    votes = {}
+    for n, f in enumerate(faces):
+        if not PART_NAME.search(f.object or ""):
+            votes.setdefault(f.object, Counter())[int(which[n])] += 1
+    for n, f in enumerate(faces):
+        if PART_NAME.search(f.object or ""):
+            continue
+        main, count = votes[f.object].most_common(1)[0]
+        if main == which[n] or count < 0.75 * sum(votes[f.object].values()):
+            continue
+        near = _bone_distances(centres[n], skeleton)
+        if near.get(main, np.inf) <= min(near.values()) + HANGING_TIE:
+            which[n] = main
+    joints = _joints(skeleton.bones)
+    partner = _mirror_partners(skeleton.bones)
     out = []
     for n, f in enumerate(faces):
         m = PART_NAME.search(f.object or "")
-        out.append(int(m[1]) if m and int(m[1]) < len(skeleton.bones) else int(which[n]))
+        if m and int(m[1]) < len(skeleton.bones):
+            b = int(m[1])
+            # a Mirror modifier copies bone_N groups to the other side unrenamed
+            x, jx = centres[n][0], joints[b][0]
+            if b in partner and x * jx < 0 and abs(x) >= abs(jx) / 2:
+                b = partner[b]
+            out.append(b)
+        else:
+            out.append(int(which[n]))
+    return out
+
+
+def _mirror_partners(bones):
+    """{bone: its mirror image} for bones off the middle (mesh x is sideways)."""
+    joints = _joints(bones)
+    out = {}
+    for b, j in enumerate(joints):
+        if abs(j[0]) < 5:
+            continue
+        image = np.array([-j[0], j[1], j[2]])
+        d = [float(np.linalg.norm(joints[k] - image)) if k != b else np.inf for k in range(len(bones))]
+        k = int(np.argmin(d))
+        if d[k] < max(4.0, abs(j[0]) * 0.2):
+            out[b] = k
     return out
 
 
@@ -978,8 +1058,28 @@ def body_from_file(path, skeleton, texture_source=None, faces=None, resident_art
             + f"{summary['copied'] + summary['reduced']} new picture(s)"
             + (f" ({summary['reduced']} reduced to 16 colours)" if summary['reduced'] else "")
             + (f". CHECK IN BLENDER - far from the body: {', '.join(far)}" if far else ""))
-    return Source(Path(path).stem, model, list(rig.bones), None, note, vram, str(path),
+    body = Source(Path(path).stem, model, list(rig.bones), None, note, vram, str(path),
                   frozenset(keep), tuple((c, frozenset(v)) for c, v in sorted(native_packets.items())))
+    # the file's own see-through cards (hair) cost only their opaque texels
+    staged = {body_[at:at + size] for body_ in smst_edit.bodies_of(model)
+              for _k, at, size in smst_edit.packet_slots(body_)} - set(keep)
+    staged -= {p for _c, v in native_packets.items() for p in v}
+    body, slim = slimmed(body, staged)
+    if slim:
+        body.note += f"; {slim} see-through card(s) cut to their opaque strips"
+    # and everything it carries cut into short bands, which fit where tall
+    # art cannot (another area's art is in its staging too, so a cut face
+    # simply travels with the staged pictures)
+    staged = {body_[at:at + size] for body_ in smst_edit.bodies_of(body.model)
+              for _k, at, size in smst_edit.packet_slots(body_)} - set(keep)
+    body, cut = banded(body, staged)
+    if cut:
+        from dataclasses import replace
+        now = {body_[at:at + size] for body_ in smst_edit.bodies_of(body.model)
+               for _k, at, size in smst_edit.packet_slots(body_)}
+        body = replace(body, native=tuple((c, frozenset(v & now)) for c, v in body.native if v & now))
+        body.note += f"; {cut} face(s) cut into {BAND_ROWS}-row bands"
+    return body
 
 
 def _uv_faces(model):
@@ -1840,13 +1940,19 @@ def prepare(exe_path, dat_path, idx_path, img_path, source, slots, plans,
     for key, g in groups.items():
         for part, moved in zip(g["order"], smst_edit.bodies_of(g["moved"])):
             moved_of[(key, part)] = _in_order(part, g["back_set"], moved)
+    # every body back together in its own face order, moved packets swapped in
+    from formats.models.obj_exchange import _body
     renamed = {}
     for k, pieces in pieces_of.items():
-        out = None
+        body, swap = k[1], {}
         for key, part in pieces:
-            piece = part if key is None or struct.unpack_from("<HH", part, 0) == (0, 0) else moved_of[(key, part)]
-            out = piece if out is None else _joined(out, piece)
-        renamed[k] = out
+            if key is None or struct.unpack_from("<HH", part, 0) == (0, 0):
+                continue
+            piece = moved_of[(key, part)]
+            for (_ka, aa, sa), (_kb, ab, sb) in zip(smst_edit.packet_slots(part), smst_edit.packet_slots(piece)):
+                swap[part[aa:aa + sa]] = piece[ab:ab + sb]
+        renamed[k] = _body([swap.get(body[at:at + size], body[at:at + size])
+                            for _kind, at, size in smst_edit.packet_slots(body)], body[:smst_edit.GROUP_HEADER])
 
     # 3. models and skeletons
     progress("Building the costumes…")
@@ -2039,6 +2145,323 @@ TABBY_TARGETS = (
 )
 
 
+# The outro's Tomba in a tuxedo: A0L picks file 38 (black) or 39 (red), both
+# built on the table at 0x801178E0 (code at 0x801093D0 / 0x801094FC).
+# Groups 17-20 are his spare heads and open hands, as on a costume.
+TUXEDO_TARGETS = (
+    NpcTarget("Tuxedo Tomba (black)", 0x19, 38, "A0L.BIN", 0xE944, bones=17, spare_map=tuple(SPARES.items())),
+    NpcTarget("Tuxedo Tomba (red)", 0x19, 39, "A0L.BIN", 0xE944, bones=17, spare_map=tuple(SPARES.items())),
+)
+
+
+SLIM_FROM = 256     # halfwords a quad must sample before it is worth slimming
+
+
+def slimmed(source, packets=None):
+    """`source` with each big textured quad that is mostly see-through (a
+    hair card) cut into strips on the BAND_ROWS grid: strips with no
+    opaque texel are dropped, the rest trimmed to their opaque columns. It
+    draws the same, but needs far less VRAM, in pieces that fit between
+    other art. Only quads in `packets` (all when None) whose UVs are an
+    upright rectangle and whose corners map affinely are touched.
+    Returns (Source, quads slimmed)."""
+    from dataclasses import replace
+    from formats.animation import uv_anim
+    from formats.models.obj_exchange import _body
+    from psx import gpu_packet as gp
+    if source.vram is None:
+        return source, 0
+    pages, slim, out = {}, 0, []
+    for body in smst_edit.bodies_of(source.model):
+        body = _faces_only(body)
+        kept = []
+        for kind, at, size in smst_edit.packet_slots(body):
+            raw = body[at:at + size]
+            strips = None
+            if kind == "quad" and (packets is None or raw in packets):
+                strips = _strips(raw, source.vram, pages, uv_anim, gp)
+            if strips is None:
+                kept.append(raw)
+            else:
+                kept += strips
+                slim += 1
+        out.append(_body(kept, body[:smst_edit.GROUP_HEADER]))
+    if not slim:
+        return source, 0
+    return replace(source, model=smst_edit.rebuild(None, out)), slim
+
+
+def _strips(raw, vram, pages, uv_anim, gp):
+    """The strips a quad is cut into (see slimmed), or None to keep it. The
+    quad's top and bottom edges must each be level in the picture (one v);
+    its sides may slant (a trapezoid). A point (u, v) of a strip is placed
+    on the card by v giving how far down, u how far across between the
+    sides at that height."""
+    uvs = gp.read_uvs(raw, 0, "quad")
+    vs = sorted({v for _u, v in uvs})
+    if len(vs) != 2 or sorted(v for _u, v in uvs) != [vs[0], vs[0], vs[1], vs[1]]:
+        return None
+    v0, v1 = vs
+    top = sorted((i for i in range(4) if uvs[i][1] == v0), key=lambda i: uvs[i][0])
+    bot = sorted((i for i in range(4) if uvs[i][1] == v1), key=lambda i: uvs[i][0])
+    if uvs[top[0]][0] == uvs[top[1]][0] or uvs[bot[0]][0] == uvs[bot[1]][0]:
+        return None
+    u_lo, u_hi = min(u for u, _v in uvs), max(u for u, _v in uvs)
+    if (u_hi - u_lo + 4) // 4 * (v1 - v0 + 1) < SLIM_FROM:
+        return None
+    page, _blend = gp.read_page(raw, 0, "quad")
+    if page not in pages:
+        pages[page] = uv_anim.page_texels(vram, page)
+    words = np.array(struct.unpack_from("<16H", vram, gp.read_clut(raw, 0, "quad")))
+    opaque = words[pages[page][v0:v1 + 1, u_lo:u_hi + 1]] != 0
+    if opaque.all():
+        return None
+    pos = np.array(gp.read_vertices(raw, 0, "quad"), float)
+    col = np.array(gp.read_colors(raw, 0, "quad"), float)
+
+    def side(v, which):
+        t = (v - v0) / (v1 - v0)
+        a, b = uvs[top[which]][0], uvs[bot[which]][0]
+        return a + (b - a) * t
+
+    def place(u, v, values):
+        t = (v - v0) / (v1 - v0)
+        lo, hi = side(v, 0), side(v, 1)
+        s_ = (u - lo) / (hi - lo)
+        left = values[top[0]] + (values[bot[0]] - values[top[0]]) * t
+        right = values[top[1]] + (values[bot[1]] - values[top[1]]) * t
+        return left + (right - left) * s_
+
+    roles = [(i in (top[1], bot[1]), i in bot) for i in range(4)]
+    out = []
+    edges = [v0] + list(range((v0 // BAND_ROWS + 1) * BAND_ROWS, v1, BAND_ROWS)) + [v1]
+    for start, edge in zip(edges, edges[1:]):
+        last = edge     # banded() gives each strip its own copy of its rows
+        lo = int(np.floor(min(side(start, 0), side(edge, 0))))
+        hi = int(np.ceil(max(side(start, 1), side(edge, 1))))
+        band = opaque[start - v0:last - v0 + 1, max(lo, u_lo) - u_lo:min(hi, u_hi) - u_lo + 1]
+        cols = np.flatnonzero(band.any(axis=0))
+        if not len(cols):
+            continue
+        left, right = max(lo, u_lo) + int(cols[0]), max(lo, u_lo) + int(cols[-1])
+        if right == left:
+            right = min(left + 1, 255)
+        stored = [((right if r else left), (last if b else start)) for r, b in roles]
+        spots = [((right if r else left), (edge if b else start)) for r, b in roles]
+        piece = bytearray(raw)
+        gp.write_uvs(piece, 0, "quad", stored)
+        gp.write_vertices(piece, 0, "quad", [tuple(place(u, v, pos)) for u, v in spots])
+        gp.write_colors(piece, 0, "quad", [tuple(place(u, v, col)) for u, v in spots])
+        out.append(bytes(piece))
+    return out
+
+
+BAND_ROWS = 10      # texel rows per band: with its closing row, 11 - what areas' short holes allow
+
+
+def banded(source, packets=None):
+    """`source` with each textured face in `packets` (all when None) cut
+    along the picture's BAND_ROWS-row grid, and each band's texels given a
+    copy of their own in the body's staging VRAM, so no patch of its art is
+    taller than BAND_ROWS + 1 and every band can go into a different short
+    hole. A triangle maps its texture affinely and a quad is cut as two
+    triangles, and each band keeps its closing row, so the picture stays put
+    to within a texel: a new corner where a cut crosses a face has its UV and
+    position rounded to whole units, which shifts the pieces beside it by up
+    to half a texel. The source must carry its art (vram). Returns (Source,
+    faces cut)."""
+    from dataclasses import replace
+    from formats.models.obj_exchange import _body
+    from psx import gpu_packet as gp
+    if source.vram is None:
+        return source, 0
+    vram = np.frombuffer(bytes(source.vram), "<u2").reshape(512, 1024).copy()
+    used = sampled(source.model)
+    bodies = [_faces_only(b) for b in smst_edit.bodies_of(source.model)]
+    # 1. cut, remembering each piece's page and band
+    plan, cut = [], 0
+    for body in bodies:
+        rows = []
+        for kind, at, size in smst_edit.packet_slots(body):
+            raw = body[at:at + size]
+            if packets is not None and raw not in packets:
+                rows.append((raw, None))
+                continue
+            pieces = _bands(raw, kind)
+            cut += pieces is not None
+            for piece in (pieces or [raw]):
+                k = gp.read_uvs(piece, 0, "tri" if len(piece) == 36 else "quad")
+                lo, hi = min(v for _u, v in k), max(v for _u, v in k)
+                band = lo // BAND_ROWS if hi > lo or lo % BAND_ROWS else max(lo - 1, 0) // BAND_ROWS
+                rows.append((piece, (gp.read_page(piece, 0, "tri" if len(piece) == 36 else "quad")[0], band)))
+        plan.append(rows)
+    if not cut:
+        return source, 0
+    # 2. a copy of each (page, band)'s texels, rows e..e+BAND_ROWS, in staging
+    boxes = {}
+    for rows in plan:
+        for piece, key in rows:
+            if key is None:
+                continue
+            us = [u for u, _v in gp.read_uvs(piece, 0, "tri" if len(piece) == 36 else "quad")]
+            a = boxes.setdefault(key, [255, 0])
+            a[0], a[1] = min(a[0], min(us)), max(a[1], max(us))
+    free_pages = [pg for pg in range(32) if pg not in (30, 31)
+                  and not used[pg // 16 * 256:pg // 16 * 256 + 256, pg % 16 * 64:pg % 16 * 64 + 64].any()
+                  and not vram[pg // 16 * 256:pg // 16 * 256 + 256, pg % 16 * 64:pg % 16 * 64 + 64].any()]
+    shelf = BAND_ROWS + 1
+    cursor, moved = [0, 0, 0], {}            # free page index, halfword x, row
+    for (page, band), (u0, u1) in sorted(boxes.items()):
+        px, py = page % 16 * 64, page // 16 * 256
+        top = band * BAND_ROWS
+        h0, h1 = u0 // 4, u1 // 4
+        width, height = h1 - h0 + 1, min(shelf, 256 - top)
+        if cursor[1] + width > 64:
+            cursor[1], cursor[2] = 0, cursor[2] + shelf
+        if cursor[2] + shelf > 256:
+            cursor[0], cursor[1], cursor[2] = cursor[0] + 1, 0, 0
+        if cursor[0] >= len(free_pages):
+            raise SwapError("No staging room to give each band its own copy.")
+        dest = free_pages[cursor[0]]
+        dx, dy = dest % 16 * 64 + cursor[1], dest // 16 * 256 + cursor[2]
+        vram[dy:dy + height, dx:dx + width] = vram[py + top:py + top + height, px + h0:px + h0 + width]
+        moved[(page, band)] = (dest, cursor[1] * 4 - h0 * 4, cursor[2] - top)
+        cursor[1] += width
+    out = []
+    for body, rows in zip(bodies, plan):
+        kept = []
+        for piece, key in rows:
+            if key is not None:
+                dest, du, dv = moved[key]
+                kind = "tri" if len(piece) == 36 else "quad"
+                piece = bytearray(piece)
+                gp.write_uvs(piece, 0, kind, [(u + du, v + dv) for u, v in gp.read_uvs(piece, 0, kind)])
+                gp.write_page(piece, 0, kind, dest)
+                piece = bytes(piece)
+            kept.append(piece)
+        out.append(_body(kept, body[:smst_edit.GROUP_HEADER]))
+    return (replace(source, model=smst_edit.rebuild(None, out), vram=vram.astype("<u2").tobytes()), cut)
+
+
+def _bands(raw, kind):
+    """The pieces of one face cut on the band grid (each keeps its exact
+    rows), or None if it lies within one band."""
+    from formats.models.obj_exchange import ExchangeError, Face, _encode, _face
+    face = _face(raw, kind, 0, "band")
+    vs = [v for _u, v in face.uvs]
+    lo, hi = min(vs), max(vs)
+    cuts = list(range((lo // BAND_ROWS + 1) * BAND_ROWS, hi, BAND_ROWS))
+    if not cuts:
+        return None
+    ring = [(np.array(p, float), np.array(uv, float), np.array(c if c is not None else (0, 0, 0), float))
+            for p, uv, c in zip(face.vertices, face.uvs, face.colors)]
+    # a quad as two triangles across its first and third corners, as the
+    # viewer and the glTF export draw it
+    tris = [ring] if kind == "tri" else [[ring[0], ring[1], ring[2]], [ring[0], ring[2], ring[3]]]
+    edges = [lo] + cuts + [hi]
+    pieces = []
+    for tri in tris:
+        for top, bottom in zip(edges, edges[1:]):
+            poly = _clip_v(_clip_v(tri, top, True), bottom, False)
+            if len(poly) < 3:
+                continue
+            corners = [(tuple(int(round(x)) for x in p), (int(round(uv[0])), int(round(uv[1]))), tuple(c))
+                       for p, uv, c in poly]
+            fans = [corners[:4]] + [[corners[0], corners[k], corners[k + 1]] for k in range(3, len(corners) - 1)]                 if len(corners) >= 4 else [corners]
+            for part in fans:
+                if len({p for p, _uv, _c in part}) < 3:
+                    continue
+                try:
+                    pieces.append(_encode(Face(tuple(p for p, _uv, _c in part), tuple(uv for _p, uv, _c in part),
+                                               tuple(c for _p, _uv, c in part), face.material), {}))
+                except ExchangeError:
+                    continue
+    return pieces or None
+
+
+def _clip_v(poly, edge, keep_below):
+    """Sutherland-Hodgman: the part of `poly` at v >= edge (keep_below) or v <= edge."""
+    def inside(pt):
+        return pt[1][1] >= edge - 1e-9 if keep_below else pt[1][1] <= edge + 1e-9
+    out = []
+    for k, cur in enumerate(poly):
+        prev = poly[k - 1]
+        if inside(cur):
+            if not inside(prev):
+                out.append(_lerp(prev, cur, edge))
+            out.append(cur)
+        elif inside(prev):
+            out.append(_lerp(prev, cur, edge))
+    return out
+
+
+def _lerp(a, b, edge):
+    t = (edge - a[1][1]) / (b[1][1] - a[1][1])
+    return tuple(x + (y - x) * t for x, y in zip(a, b))
+
+
+def flattened(source, resident_vram):
+    """`source` with every texel it reads in its own VRAM - reused resident
+    art laid under its staged pictures - so it travels anywhere as one."""
+    from dataclasses import replace
+    if source.vram is None:
+        return source
+    return replace(source, vram=bytes(preview_vram(source, resident_vram)) if source.keep else source.vram,
+                   keep=frozenset(), native=())
+
+
+def recoloured(source, change, bones=None, name=None):
+    """A copy whose palettes go through `change` (rgb 0-255 -> rgb, None for
+    as is), on the parts in `bones` (all when None). Each changed palette is
+    written once, to a spot of the body's VRAM it never reads; the source
+    must carry its art (flattened)."""
+    from dataclasses import replace
+    if source.vram is None:
+        raise SwapError("Recolouring needs a body that carries its own art.")
+    vram = bytearray(source.vram)
+    used = sampled(source.model)
+    new_of, spots = {}, []
+    hw = np.frombuffer(bytes(source.vram), "<u2").reshape(512, 1024)
+    for y in range(511, 255, -1):
+        for x in range(0, 1024, 16):
+            if not used[y, x:x + 16].any() and not hw[y, x:x + 16].any():
+                spots.append((x, y))
+    out = []
+    for g, body in enumerate(smst_edit.bodies_of(source.model)):
+        body = bytearray(_faces_only(body))
+        if bones is None or g in bones:
+            for _kind, at, _size in smst_edit.packet_slots(bytes(body)):
+                ind = at + 3
+                word = struct.unpack_from("<H", body, ind + texture_migrate.CLUT_WORD)[0]
+                clut = texture_migrate._clut_address(word)
+                if clut not in new_of:
+                    words = struct.unpack_from("<16H", source.vram, clut)
+                    changed = []
+                    for w in words:
+                        rgb = change(((w & 31) * 255 // 31, (w >> 5 & 31) * 255 // 31, (w >> 10 & 31) * 255 // 31)) \
+                            if w else None
+                        if rgb is None:
+                            changed.append(w)
+                            continue
+                        r, g_, b = (min(31, max(0, int(round(c * 31 / 255)))) for c in rgb)
+                        changed.append(((r | g_ << 5 | b << 10) or 0x8000) | (w & 0x8000))
+                    if changed == list(words):
+                        new_of[clut] = clut
+                    else:
+                        if not spots:
+                            raise SwapError("No room for another palette.")
+                        x, y = spots.pop(0)
+                        address = y * psx_vram.VRAM_STRIDE + x * 2
+                        struct.pack_into("<16H", vram, address, *changed)
+                        new_of[clut] = address
+                if new_of[clut] != clut:
+                    struct.pack_into("<H", body, ind + texture_migrate.CLUT_WORD,
+                                     texture_migrate._clut_word(new_of[clut], word))
+        out.append(bytes(body))
+    return replace(source, name=name or source.name + " (recoloured)", model=smst_edit.rebuild(None, out),
+                   vram=bytes(vram), keep=frozenset(), native=())
+
+
 def head_swap(source, group):
     """`source` wearing its group `group` (a spare head) as its head."""
     from dataclasses import replace
@@ -2120,15 +2543,19 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
     """A body (normally Tomba) on every target model: composite SMST in its
     area's SDAT, its bone table in the overlay set to the body's lengths,
     its art copied into that area's own IMG chunk - over the replaced
-    character's art first - and, for a petrified target, stone palettes
+    characters' art first - and, for a petrified target, stone palettes
     learned from the character's own normal/petrified pair (the retail
     one, given `originals`, so a second install learns from Tabby again).
 
-    `overlays` is {file name: path}. Nothing is written; see commit()."""
+    `source` is one Source for every target in `targets`, or {NpcTarget:
+    Source} - a body per target, all of an area placed in one pass so the
+    art of every replaced model there is free at once. `overlays` is {file
+    name: path}. Nothing is written; see commit()."""
     from formats.archive import repacker
-    from formats.images import img_writer
     from formats.models.obj_exchange import _body
     from psx import state_vram, vram_map
+    bodies_for = dict(source) if isinstance(source, dict) else {t: source for t in targets}
+    targets = list(bodies_for)
     paths = [Path(x) for x in (dat_path, idx_path, img_path)] + [Path(overlays[t.overlay]) for t in targets]
     paths = list(dict.fromkeys(paths))
     read = {x: x.read_bytes() for x in paths}
@@ -2136,8 +2563,20 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
     chunks = repacker.parse_idx_bytes(idx)
     shards = vram_map.chunk_shards(str(idx_path), str(img_path))
     reader = _vram_reader(idx, img)
-    src_vram = (bytes(source.vram) if source.vram is not None
-                else bytes(vram_map.loaded_vram(shards, reader, source.chunk)))
+    art_of = {}
+    resident_now = None
+    for src in bodies_for.values():
+        if id(src) in art_of:
+            continue
+        if src.vram is None:
+            art_of[id(src)] = bytes(vram_map.loaded_vram(shards, reader, src.chunk))
+        elif src.keep:
+            # faces reusing resident art read it here too: lay it under the staging
+            if resident_now is None:
+                resident_now = bytes(vram_map.loaded_vram(shards, reader, SYSTEM_CHUNK))
+            art_of[id(src)] = bytes(preview_vram(src, resident_now))
+        else:
+            art_of[id(src)] = bytes(src.vram)
     lines = []
     new_dat = bytearray(dat)
     edit_chunks = repacker.parse_idx_bytes(idx)
@@ -2150,28 +2589,73 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
 
     for chunk in sorted({t.chunk for t in targets}):
         group = [t for t in targets if t.chunk == chunk]
-        progress(f"Placing {source.name} in chunk 0x{chunk:X}…")
+        sources = list({id(bodies_for[t]): bodies_for[t] for t in group}.values())
+        progress(f"Placing {', '.join(s.name for s in sources)} in chunk 0x{chunk:X}…")
         area_before = bytes(vram_map.loaded_vram(shards, reader, chunk))
-        # the body per target (a target may wear a spare head); their art packed once
-        plans = {t: default_plan(source, t.costume) for t in group}
+        area_hw = np.frombuffer(area_before, "<u2").reshape(512, 1024)
+        # the body per target (a target may wear a spare head); each source's art packed once
+        plans = {t: default_plan(bodies_for[t], t.costume) for t in group}
         per_target = {}
         for t in group:
-            body = head_swap(source, t.head_group) if t.head_group is not None else source
+            src = bodies_for[t]
+            body = head_swap(src, t.head_group) if t.head_group is not None else src
             per_target[t] = source_bodies(body, plans[t])[0]
-        order = list(dict.fromkeys(b for t in group for b in per_target[t].values()))
-        # a face whose texels and palette are still exactly where it reads them,
-        # in this area's VRAM, keeps reading them: nothing to copy
-        src_hw = np.frombuffer(src_vram, "<u2").reshape(512, 1024)
-        area_hw = np.frombuffer(area_before, "<u2").reshape(512, 1024)
-        live = set()
-        for body in order:
-            for _k, at, size in smst_edit.packet_slots(body):
-                pkt = body[at:at + size]
-                cells = sampled(smst_edit.rebuild(None, [_body([pkt], bytes(16))]))
-                if (src_hw[cells] == area_hw[cells]).all():
-                    live.add(pkt)
-        halves = {body: _split(body, live) for body in order}
-        packed = smst_edit.rebuild(None, [halves[b][1] for b in order])
+        # a face installed here before (the same body put on again, its shading
+        # changed) takes over the installed face's texture: nothing to copy
+        installed = {}
+        for t in group:
+            for b in smst_edit.bodies_of(model_of(chunk, t.file_id)):
+                for _k, at, size in smst_edit.packet_slots(b):
+                    raw = b[at:at + size]
+                    installed.setdefault(_shape_key(raw), []).append(raw)
+        taken_over = set()
+        for t in group:
+            art = art_of[id(bodies_for[t])]
+            per_target[t] = {b: _take_over(body, installed, art, area_before, taken_over)
+                             for b, body in per_target[t].items()}
+        # bodies whose art agrees wherever both read it (a body and its
+        # recolour) share one copy of it
+        shared = []
+        for src in sources:
+            cells = vram_map.empty_map()
+            for t in group:
+                if bodies_for[t] is src:
+                    for body in per_target[t].values():
+                        _kept, rest = _split(body, taken_over)
+                        sampled(smst_edit.rebuild(None, [rest]), cells)
+            hw = np.frombuffer(art_of[id(src)], "<u2").reshape(512, 1024)
+            for g in shared:
+                if not (cells & g["cells"] & (hw != g["hw"])).any():
+                    g["hw"] = g["hw"].copy()
+                    g["hw"][cells] = hw[cells]
+                    g["cells"] |= cells
+                    g["srcs"].append(src)
+                    break
+            else:
+                shared.append(dict(srcs=[src], hw=hw.copy(), cells=cells))
+        work = []           # per art group: dict(srcs, name, vram, order, live, halves, packed, reused)
+        for g in shared:
+            srcs = g["srcs"]
+            order = list(dict.fromkeys(b for t in group if any(bodies_for[t] is x for x in srcs)
+                                       for b in per_target[t].values()))
+            # a face whose texels and palette are still exactly where it reads
+            # them, in this area's VRAM, keeps reading them: nothing to copy
+            src_hw = g["hw"]
+            live = set()
+            for body in order:
+                for _k, at, size in smst_edit.packet_slots(body):
+                    pkt = body[at:at + size]
+                    if pkt in taken_over:
+                        live.add(pkt)
+                        continue
+                    cells = sampled(smst_edit.rebuild(None, [_body([pkt], bytes(16))]))
+                    if (src_hw[cells] == area_hw[cells]).all():
+                        live.add(pkt)
+            halves = {body: _split(body, live) for body in order}
+            work.append(dict(srcs=srcs, name=", ".join(x.name for x in srcs), vram=src_hw.astype("<u2").tobytes(),
+                             order=order, live=live, halves=halves,
+                             packed=smst_edit.rebuild(None, [halves[b][1] for b in order]),
+                             reused=smst_edit.rebuild(None, [halves[b][0] for b in order])))
         # where it may go: the replaced models' own art, then what this area leaves free
         replaced = vram_map.empty_map()
         for t in group:
@@ -2193,9 +2677,9 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
         trail = chunks[SYSTEM_CHUNK]["trail_ranges"]
         for s_, e_ in trail[:len(COSTUMES)]:
             keepers.append(("costume", bytes(dat[s_:e_])))
-        reused_blob = smst_edit.rebuild(None, [halves[b][0] for b in order])
-        if live:
-            keepers.append((f"{source.name} (art still in place)", reused_blob))
+        for w in work:
+            if w["live"]:
+                keepers.append((f"{w['name']} (art still in place)", w["reused"]))
         for _n, blob in keepers:
             try:
                 sampled(blob, kept)
@@ -2217,25 +2701,33 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
         if occupied is not None:
             own &= ~occupied
             space &= ~occupied
+        # every source's patches in one biggest-first queue, split where a
+        # patch is too tall or wide for the holes left
+        blobs = [w["packed"] for w in work]
         try:
-            found = texture_migrate.plan(packed, own, pages=vram_map.USABLE_PAGES)
+            found_all = texture_migrate.plan_many(blobs, own, pages=vram_map.USABLE_PAGES)
         except texture_migrate.MigrationError:
             try:
-                found = texture_migrate.plan(packed, space, pages=vram_map.USABLE_PAGES)
+                # whatever fits in the replaced art still goes there: free space
+                # means new shards, and the chunk is read only up to MAX_CHUNK
+                found_all = texture_migrate.plan_many(blobs, space, pages=vram_map.USABLE_PAGES, prefer=own)
             except texture_migrate.MigrationError as error:
-                raise SwapError(f"{source.name}'s art does not fit in chunk 0x{chunk:X} "
-                                f"({int(own.sum())} halfwords of the replaced art, {int(space.sum())} "
-                                f"in all): {error}") from error
-        moved = texture_migrate.retarget(packed, found)
-        additions = texture_migrate.shards_for(found, src_vram)
-        taken = vram_map.empty_map()
-        for m in found.moves:
-            x, y, w, h = m.dest_rect
-            taken[y:y + h, x:x + w] = True
-        for new in found.cluts.values():
-            x, y = psx_vram.clut_address_xy(new)
-            taken[y, x:x + 16] = True
-        renamed = {body: _joined(halves[body][0], smst_edit.bodies_of(moved)[n]) for n, body in enumerate(order)}
+                raise SwapError(f"{', '.join(w['name'] for w in work)}: the art does not fit in chunk "
+                                f"0x{chunk:X} ({int(own.sum())} halfwords of the replaced art, "
+                                f"{int(space.sum())} in all): {error}") from error
+        additions, taken = [], vram_map.empty_map()
+        for w, found in zip(work, found_all):
+            w["found"] = found
+            w["moved"] = texture_migrate.retarget(w["packed"], found)
+            additions += texture_migrate.shards_for(found, w["vram"])
+            for m in found.moves:
+                x, y, wd, h = m.dest_rect
+                taken[y:y + h, x:x + wd] = True
+            for new in found.cluts.values():
+                x, y = psx_vram.clut_address_xy(new)
+                taken[y, x:x + 16] = True
+            w["renamed"] = {body: _joined(w["halves"][body][0], smst_edit.bodies_of(w["moved"])[n])
+                            for n, body in enumerate(w["order"])}
         # stone palettes for a petrified target, beside the rest
         stone_cluts = {}
         for t in group:
@@ -2247,8 +2739,10 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
             else:
                 curve = _stone_curve(model_of(chunk, t.stone_of), model_of(chunk, t.file_id), area_before)
             after = texture_migrate.patch(area_before, additions)
+            w = next(w for w in work if any(x is bodies_for[t] for x in w["srcs"]))
             used = sorted({texture_migrate._clut_address(struct.unpack_from("<H", blob, i + 7)[0])
-                           for blob in (moved, reused_blob) for i, _u in texture_migrate._packets(blob)})
+                           for blob in (w["moved"], w["reused"]) for i, _u in texture_migrate._packets(blob)}
+                          - set(stone_cluts))
             free16 = vram_map.free_rects(own & ~taken, 16, 1, pages=vram_map.USABLE_PAGES,
                                          limit=len(used), align=16)
             if len(free16) < len(used):
@@ -2261,9 +2755,10 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
                 stone_cluts[address] = x * 2 + y * psx_vram.VRAM_STRIDE
                 additions.append((x, y, 16, 1, _stone_palette(after, address, curve)))
         area_after = texture_migrate.patch(area_before, additions)
-        _n, bad = texture_migrate.verify(packed, moved, src_vram, bytes(area_after))
-        if bad:
-            raise SwapError(f"{len(bad)} texel reads of {source.name} would change in chunk 0x{chunk:X}.")
+        for w in work:
+            _n, bad = texture_migrate.verify(w["packed"], w["moved"], w["vram"], bytes(area_after))
+            if bad:
+                raise SwapError(f"{len(bad)} texel reads of {w['name']} would change in chunk 0x{chunk:X}.")
         for name, blob in keepers:
             try:
                 _n, bad = texture_migrate.verify(blob, blob, area_before, bytes(area_after))
@@ -2273,14 +2768,22 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
                 raise SwapError(f"{name} would lose {len(bad)} texels in chunk 0x{chunk:X}.")
         chunk_paint[chunk] = additions
         for t in group:
+            src = bodies_for[t]
+            w = next(w for w in work if any(x is src for x in w["srcs"]))
             target_model = model_of(chunk, t.file_id)
-            rows = [tuple(r) for r in skeleton_tree.read_table(overlay_bytes[t.overlay], t.table_at, t.bones)]
-            mine = {b: renamed[body] for b, body in per_target[t].items()}
+            # the table as it was: targets sharing one must agree on it
+            rows = [tuple(r) for r in skeleton_tree.read_table(read[Path(overlays[t.overlay])], t.table_at, t.bones)]
+            mine = {b: w["renamed"][body] for b, body in per_target[t].items()}
             if t.stone_of is not None:
                 mine = {b: _restone(body, stone_cluts) for b, body in mine.items()}
             model = compose(t.costume, target_model, plans[t], mine)
-            new_rows, lift = bone_table(t.costume, rows, target_model, source, plans[t], mine)
+            new_rows, lift = bone_table(t.costume, rows, target_model, src, plans[t], mine)
             at = t.table_at
+            written = overlay_bytes[t.overlay][at:at + len(new_rows) * 8]
+            if any(o is not t and o.overlay == t.overlay and o.table_at == at for o in group[:group.index(t)]) \
+                    and bytes(written) != pack_table(new_rows):
+                raise SwapError(f"{t.name} shares its bone table with another target and needs other lengths: "
+                                f"give them bodies on the same rig (a recolour of one body is).")
             overlay_bytes[t.overlay][at:at + len(new_rows) * 8] = pack_table(new_rows)
             k = _chunk_index(edit_chunks, chunk, t.file_id)
             new_dat = repacker._apply_single_replacement(new_dat, edit_chunks, chunk, k, model)
@@ -2288,17 +2791,56 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
             grown = edit_chunks[chunk]["dat_end"] - edit_chunks[chunk]["dat_start"]
             if grown > 0x73000:
                 raise SwapError(f"Chunk 0x{chunk:X} would outgrow the area buffer.")
-            lines.append(f"{t.name} <- {source.name}: {len(model)} bytes, feet lifted {lift:+d}"
+            lines.append(f"{t.name} <- {src.name}: {len(model)} bytes, feet lifted {lift:+d}"
                          + (", stone palettes learned from the petrified original" if t.stone_of is not None else "") + ".")
-        lines.append(f"chunk 0x{chunk:X}: {len(live)} face(s) read art still in place, "
-                     f"{len(found.moves)} texture patch(es), {len(found.cluts)} palette(s)"
-                     + (f", {len(stone_cluts)} stone palette(s)" if stone_cluts else "") + ".")
+        for w in work:
+            lines.append(f"chunk 0x{chunk:X}, {w['name']}: {len(w['live'])} face(s) read art still in place, "
+                         f"{len(w['found'].moves)} texture patch(es), {len(w['found'].cluts)} palette(s).")
+        if stone_cluts:
+            lines.append(f"chunk 0x{chunk:X}: {len(stone_cluts)} stone palette(s).")
     new_idx = repacker._idx_bytes_from_chunks(edit_chunks, idx)
     new_idx, new_img = _paint_chunks(new_idx, img, chunk_paint, lines)
     out = {Path(dat_path): bytes(new_dat), Path(idx_path): new_idx, Path(img_path): new_img}
     for t in targets:
         out[Path(overlays[t.overlay])] = bytes(overlay_bytes[t.overlay])
     return Prepared(out, read, "\n".join(lines), files, {})
+
+
+def _shape_key(raw):
+    from psx import gpu_packet as gp
+    kind = "tri" if len(raw) == 36 else "quad"
+    return kind, tuple(gp.read_vertices(raw, 0, kind))
+
+
+def _take_over(body, installed, art, area, taken_over):
+    """`body` with each face that matches an installed one - same corners,
+    the same texels read (its art in `art`, the installed one's in `area`) -
+    pointed at the installed face's page, palette and UVs; those are added
+    to `taken_over`."""
+    from formats.models.obj_exchange import _body
+    from psx import gpu_packet as gp
+    out = []
+    changed = False
+    for kind, at, size in smst_edit.packet_slots(body):
+        raw = body[at:at + size]
+        for old in installed.get(_shape_key(raw), ()):
+            mine = smst_edit.rebuild(None, [_body([raw], bytes(16))])
+            theirs = smst_edit.rebuild(None, [_body([old], bytes(16))])
+            try:
+                same = not texture_migrate.verify(mine, theirs, art, area)[1]
+            except Exception:
+                same = False
+            if same:
+                new = bytearray(raw)
+                gp.write_uvs(new, 0, kind, gp.read_uvs(old, 0, kind))
+                gp.write_page(new, 0, kind, gp.read_page(old, 0, kind)[0])
+                gp.write_clut(new, 0, kind, gp.read_clut(old, 0, kind))
+                raw = bytes(new)
+                taken_over.add(raw)
+                changed = True
+                break
+        out.append(raw)
+    return _body(out, body[:smst_edit.GROUP_HEADER]) if changed else body
 
 
 def _paint_chunks(idx, img, chunk_paint, lines):

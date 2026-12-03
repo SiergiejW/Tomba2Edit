@@ -39,7 +39,12 @@ class VramMixin:
         """The Axx.BIN belonging to an area, or None if there isn't one
         or the disc was opened somewhere without a BIN folder."""
         name = self.overlay_name_for_area(chunk_index)
-        if not name or not self.dat_file:
+        return self.bin_file_path(name) if name else None
+
+    def bin_file_path(self, name):
+        """Where BIN/`name` is for the open game or project, taken out of
+        the disc image if need be, or None."""
+        if not self.dat_file:
             return None
         root = os.path.dirname(os.path.dirname(os.path.dirname(self.dat_file)))
         for folder in (os.path.join(root, "BIN"),

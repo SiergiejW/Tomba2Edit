@@ -145,7 +145,7 @@ def _timed_rows(masters, tables, label):
         if found is None:
             continue
         rows, channel = found
-        for entry in master.get("entries", ()):
+        for entry_index, entry in enumerate(master.get("entries", ())):
             extra = entry.get("extra")
             if extra in (None, NO_VOICE):
                 continue
@@ -160,7 +160,8 @@ def _timed_rows(masters, tables, label):
                     boxes[n] if n < len(boxes) else "", color)
                 if text:
                     start, length = rows[first + n]
-                    rows_out.append((label, channel, start, start + length, text))
+                    rows_out.append((label, channel, start, start + length,
+                                     text, master_index, entry_index))
     return rows_out
 
 
@@ -308,7 +309,7 @@ def transcript_at(image, channel, block):
         if replacement and any(c == channel and first <= block < last
                                for c, first, last in replacement[1]):
             rows = replacement[0]
-        for area, row_channel, first, last, text in rows:
+        for area, row_channel, first, last, text, *_ in rows:
             if row_channel == channel and first <= block < last:
                 matches.append((area, text))
     if not matches:
@@ -316,6 +317,28 @@ def transcript_at(image, channel, block):
     areas = ", ".join(dict.fromkeys(area for area, _text in matches))
     text = "<br/>".join(dict.fromkeys(text for _area, text in matches))
     return areas, text
+
+
+def transcript_target_at(image, channel, block):
+    """(area, DAT address, master, entry) of the line spoken at a
+    channel-block position, or None. The first match, as the caption's
+    first line."""
+    if not image:
+        return None
+    path = os.path.abspath(image)
+    sources = _TRANSCRIPTS.get(path, {})
+    overrides = _TRANSCRIPT_OVERRIDES.get(path, {})
+    for source in sorted(sources.keys() | overrides.keys(), key=repr):
+        replacement = overrides.get(source)
+        rows = sources.get(source, ())
+        if replacement and any(c == channel and first <= block < last
+                               for c, first, last in replacement[1]):
+            rows = replacement[0]
+        for row in rows:
+            if (len(row) >= 7 and row[1] == channel
+                    and row[2] <= block < row[3]):
+                return source[0], source[1], row[5], row[6]
+    return None
 
 
 class VoiceLink:

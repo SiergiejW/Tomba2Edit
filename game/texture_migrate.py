@@ -253,22 +253,24 @@ def clusters(blob, page):
     if not cells:
         return []
 
-    # Flood fill the used cells into patches.
-    seen = set()
+    # Faces that read a cell in common move together; faces that only sit
+    # side by side can move apart (none reads the other's texels), which is
+    # what lets strips of one tall card go into separate holes.
+    parent = {}
+
+    def root(i):
+        while parent.setdefault(i, i) != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for owners in cells.values():
+        for ind in owners[1:]:
+            parent[root(ind)] = root(owners[0])
+    groups = {}
+    for cell, owners in cells.items():
+        groups.setdefault(root(owners[0]), []).append(cell)
     out = []
-    for start in cells:
-        if start in seen:
-            continue
-        stack, group = [start], []
-        seen.add(start)
-        while stack:
-            x, y = stack.pop()
-            group.append((x, y))
-            for step in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                near = (x + step[0], y + step[1])
-                if near in cells and near not in seen:
-                    seen.add(near)
-                    stack.append(near)
+    for group in groups.values():
         xs = [c[0] for c in group]
         ys = [c[1] for c in group]
         packets = sorted({ind for cell in group for ind in cells[cell]})
@@ -488,14 +490,24 @@ def plan(blob, free, pages=None, clut_pages=None,
     return out
 
 
-def plan_many(blobs, free, pages=None, clut_pages=None, split=True):
+def plan_many(blobs, free, pages=None, clut_pages=None, split=True, prefer=None):
     """plan() for several blobs at once - [Plan] in the same order.
 
     Every patch of every blob goes in one queue, biggest first, so a large
     patch of one model cannot carve the space up before a smaller but
-    awkward patch of another gets its turn."""
+    awkward patch of another gets its turn. With `prefer` (a part of `free`,
+    e.g. art being replaced, inside shards that already exist) each patch
+    and palette goes there when it fits and into the rest of `free` only
+    when it does not."""
     from psx import vram_map
     taken = free.copy()
+
+    def find(w, h, page_set, align=1):
+        if prefer is not None:
+            spots = vram_map.free_rects(taken & prefer, w, h, pages=page_set, limit=1, align=align)
+            if spots:
+                return spots
+        return vram_map.free_rects(taken, w, h, pages=page_set, limit=1, align=align)
     out = [Plan() for _ in blobs]
     queue = []
     for n, blob in enumerate(blobs):
@@ -518,7 +530,7 @@ def plan_many(blobs, free, pages=None, clut_pages=None, split=True):
         queue.sort(key=lambda item: -area(item))
         n, page, box, packets, own = queue.pop(0)
         _sx, _sy, w, h = source_rect(page, box)
-        spots = vram_map.free_rects(taken, w, h, pages=pages, limit=1)
+        spots = find(w, h, pages)
         if not spots:
             if own is not None and len(packets) > 1:
                 halves = split_to_fit(blobs[n], page, packets, own, lambda _w, _h: False, depth=10)
@@ -533,8 +545,7 @@ def plan_many(blobs, free, pages=None, clut_pages=None, split=True):
         out[n].moves.append(move)
     for n, blob in enumerate(blobs):
         for address in survey(blob)[1]:
-            spots = vram_map.free_rects(taken, 16, 1, pages=clut_pages if clut_pages is not None else pages,
-                                        limit=1, align=16)
+            spots = find(16, 1, clut_pages if clut_pages is not None else pages, align=16)
             if not spots:
                 raise MigrationError(f"palette 0x{address:X} needs 16 free halfwords on a 16-halfword "
                                      f"boundary and there is nowhere it fits")

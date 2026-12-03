@@ -85,11 +85,7 @@ def encode_block(samples, old=0, older=0):
 def encode(samples, loop_start=None, repeat=False):
     """A whole waveform as SPU ADPCM.
 
-    `loop_start` is the sample the sound returns to when it sustains;
-    `repeat` says whether it sustains at all. A waveform always opens
-    with the silent block the hardware expects to land on, which is what
-    every waveform on this disc does and what makes a loop point land
-    where the size table says it does."""
+    `loop_start` is the sample the sound returns to when it sustains."""
     data = bytearray()
     old = older = 0
     count = max(1, -(-len(samples) // BLOCK_SAMPLES))

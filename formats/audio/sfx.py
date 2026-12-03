@@ -15,8 +15,8 @@ stored in units of 8 bytes and entry 0 is unused.
 
 Where the waveforms sit took measuring rather than reading:
 
-  - Each bank's waveform area opens with one blank 16-byte block, so the
-    first sample starts 16 bytes after the header ends.
+  - Each retail waveform starts with a silent 16-byte block. This block
+    belongs to the sample and counts toward its size-table entry.
   - Banks are not always header-then-body. The first two in this file
     have their headers back to back, and only then do both bodies
     follow, in bank order. So headers are grouped: a run of banks whose
@@ -119,7 +119,7 @@ def samples(data):
                   and banks[n + 1]["offset"] == bank["end"])
         if packed:
             continue
-        position = group[-1][1]["end"] + BLANK
+        position = group[-1][1]["end"]
         for number, member in group:
             for index, length in enumerate(sizes(data, member), start=1):
                 out.append((number, index, position, length))

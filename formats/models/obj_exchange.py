@@ -42,6 +42,7 @@ class Face:
     colors: tuple
     material: str
     object: str = ""
+    fine: tuple = None      # the file's own UVs, 0..1 down, for pictures of any size
 
 
 @dataclass
@@ -156,6 +157,7 @@ def read_obj(path, scale=SCALE, place=None, *, raw_positions=False, colors=None)
     """
     colors = colors or shades(True, False)
     vertices, uvs, tints, faces = [], [], [], []
+    fine_uvs = []
     material, obj = "", ""
     path = Path(path)
     if path.stat().st_size > 64 * 1024 * 1024:
@@ -203,6 +205,7 @@ def read_obj(path, scale=SCALE, place=None, *, raw_positions=False, colors=None)
                 texel = tuple(max(0, min(255, v)) for v in
                               (round(uv[0] * 256 - .5), round((1 - uv[1]) * 256 - .5)))
                 uvs.append(texel)
+                fine_uvs.append((max(0.0, min(1.0, uv[0])), max(0.0, min(1.0, 1 - uv[1]))))
             elif op in ("o", "g"):
                 obj = " ".join(values)
             elif op == "usemtl":
@@ -210,14 +213,17 @@ def read_obj(path, scale=SCALE, place=None, *, raw_positions=False, colors=None)
             elif op == "f":
                 if len(values) not in (3, 4):
                     raise ExchangeError("Only triangles and quads are supported. Triangulate n-gons in Blender first.")
-                points, texels, rgb = [], [], []
+                points, texels, rgb, fine = [], [], [], []
                 for token in values:
                     corner = token.split("/")
                     vi = index(corner[0], len(vertices))
                     points.append(vertices[vi])
                     rgb.append(tints[vi])
-                    texels.append(uvs[index(corner[1], len(uvs))] if len(corner) > 1 and corner[1] else None)
-                faces.append(Face(tuple(points), tuple(texels), tuple(rgb), material, obj))
+                    ti = index(corner[1], len(uvs)) if len(corner) > 1 and corner[1] else None
+                    texels.append(uvs[ti] if ti is not None else None)
+                    fine.append(fine_uvs[ti] if ti is not None else None)
+                faces.append(Face(tuple(points), tuple(texels), tuple(rgb), material, obj,
+                                  tuple(fine) if None not in fine else None))
                 if len(faces) > MAX_FACES:
                     raise ExchangeError(f"More than {MAX_FACES} polygons; simplify the model first.")
         except (ValueError, IndexError) as exc:

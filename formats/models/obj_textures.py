@@ -245,6 +245,40 @@ def _shared(pictures):
     return inverse.reshape(pictures[0].shape[:2]).astype(np.uint16), palettes
 
 
+def _sixteen(rgb, count):
+    """(count 5-bit centres, centre per pixel) for opaque `rgb` pixels.
+    Every distinct colour has a say (weight: the square root of how often it
+    appears) and seeds go farthest first, so a small, clearly different
+    detail - a gold zipper on a white dress - keeps its own entry instead of
+    being outvoted by many near-identical shades."""
+    import numpy as np
+    five = (rgb.reshape(-1, 3) >> 3).astype(np.float64)
+    if not len(five):
+        return np.zeros((count, 3)), np.zeros(0, np.int64)
+    cols, inverse, seen = np.unique(five, axis=0, return_inverse=True, return_counts=True)
+    inverse = inverse.reshape(-1)
+    if len(cols) <= count:
+        centres = np.zeros((count, 3))
+        centres[:len(cols)] = cols
+        return centres, inverse
+    weight = np.sqrt(seen)
+    chosen = [int(np.argmax(weight))]
+    gap = ((cols - cols[chosen[0]]) ** 2).sum(axis=1)
+    for _ in range(count - 1):
+        k = int(np.argmax(gap))
+        chosen.append(k)
+        gap = np.minimum(gap, ((cols - cols[k]) ** 2).sum(axis=1))
+    centres = cols[chosen].copy()
+    for _ in range(12):
+        near = ((cols[:, None, :] - centres[None]) ** 2).sum(axis=2).argmin(axis=1)
+        for k in range(count):
+            mine = near == k
+            if mine.any():
+                centres[k] = (cols[mine] * weight[mine, None]).sum(axis=0) / weight[mine].sum()
+    near = ((cols[:, None, :] - centres[None]) ** 2).sum(axis=2).argmin(axis=1)
+    return centres, near[inverse]
+
+
 def _reduced(rgba):
     """(indices, palette, exact) for one picture."""
     import numpy as np
@@ -254,11 +288,10 @@ def _reduced(rgba):
         return shared[0], shared[1][0], True
     opaque = rgba[..., 3] >= 128
     count = 16 if opaque.all() else 15
-    quant = Image.fromarray(rgba[..., :3]).quantize(colors=count, method=Image.Quantize.MEDIANCUT)
-    indices = np.array(quant, dtype=np.uint16) + (16 - count)
-    indices[~opaque] = 0
-    entries = quant.getpalette()[:count * 3]
-    colours = np.array(entries + [0] * (count * 3 - len(entries)), dtype=np.uint16).reshape(count, 3) >> 3
+    centres, which = _sixteen(rgba[..., :3][opaque], count)
+    indices = np.zeros(rgba.shape[:2], np.uint16)
+    indices[opaque] = which + (16 - count)
+    colours = np.clip(np.round(centres), 0, 31).astype(np.uint16)
     words = colours[:, 0] | colours[:, 1] << 5 | colours[:, 2] << 10
     words[words == 0] = 0x8000
     palette = np.zeros(16, np.uint16)
@@ -401,7 +434,7 @@ def _from_images(faces, images):
         page, clut, u, v, width, height = placed[face.material]
         if width and any(uv is None for uv in face.uvs):
             raise ExchangeError(f'Object "{face.object}" needs UVs for material "{face.material}". Unwrap it in Blender.')
-        uvs = (tuple((u + int(p[0] * width // 256), v + int(p[1] * height // 256)) for p in face.uvs)
+        uvs = (tuple((u + x, v + y) for x, y in _texels(face, width, height))
                if width else ((u, v),) * len(face.vertices))
         code = 0x34 if len(face.vertices) == 3 else 0x3c
         converted.append(replace(face, uvs=uvs, material=f'T2_{code:02X}_00_{clut:04X}_{page:04X}'))
@@ -442,6 +475,83 @@ def _from_vram(faces, source_vram):
                                     'resized': 0, 'tile': 256}
 
 
+def _texels(face, width, height):
+    """Each corner's texel in a `width` x `height` picture. A page picture
+    (256 x 256, a PS1 tool's) keeps the page texels; any other is read from
+    the file's own UVs, once, so a narrow picture's edge column is reached
+    exactly - a UV on a texel's corner or centre is that texel, 1.0 the last."""
+    if face.fine is None or (width, height) == (256, 256):
+        return tuple((min(width - 1, max(0, int(p[0] * width // 256))),
+                      min(height - 1, max(0, int(p[1] * height // 256)))) for p in face.uvs)
+    return tuple((min(width - 1, max(0, int(fu * width + 1e-4))),
+                  min(height - 1, max(0, int(fv * height + 1e-4)))) for fu, fv in face.fine)
+
+
+def _split_rich(faces, images):
+    """A picture with more colours than one palette: a material per island of
+    its faces (overlapping UV boxes), cropped to the island, so a small
+    detail (a zipper) gets its own 16 colours instead of being merged away.
+    Returns (faces, images), unchanged where nothing needs it."""
+    import numpy as np
+    from PIL import Image
+    index = _index(images)
+    by = {}
+    for n, f in enumerate(faces):
+        by.setdefault(f.material, []).append(n)
+    faces, images = list(faces), dict(images)
+    for name, members in by.items():
+        entry = _lookup(index, name)
+        if not entry or entry.get('image') is None or PS1_MATERIAL.fullmatch(spelt(name)):
+            continue
+        if any(None in faces[n].uvs for n in members):
+            continue
+        picture = _picture(name, entry)
+        if picture is None:
+            continue
+        h, w = picture.shape[:2]
+        opaque = picture[..., 3] >= 128
+        colours = len(np.unique((picture[..., :3][opaque] >> 3).astype(np.uint16) @ np.array([1, 32, 1024], np.uint16)))
+        if colours + (0 if opaque.all() else 1) <= 16:
+            continue
+        boxes = []
+        for n in members:
+            corners = _texels(faces[n], w, h)
+            xs, ys = [x for x, _y in corners], [y for _x, y in corners]
+            boxes.append([min(xs), min(ys), max(xs), max(ys)])
+        parent = list(range(len(boxes)))
+
+        def root(i):
+            while parent[i] != i:
+                parent[i] = parent[parent[i]]
+                i = parent[i]
+            return i
+        for i in range(len(boxes)):
+            for j in range(i):
+                a, b = boxes[i], boxes[j]
+                if a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]:
+                    parent[root(i)] = root(j)
+        islands = {}
+        for i in range(len(boxes)):
+            islands.setdefault(root(i), []).append(i)
+        if len(islands) < 2:
+            continue
+        for k, group in enumerate(islands.values()):
+            x0 = min(boxes[i][0] for i in group)
+            y0 = min(boxes[i][1] for i in group)
+            x1 = max(boxes[i][2] for i in group) + 1
+            y1 = max(boxes[i][3] for i in group) + 1
+            sub = f"{name}~{k}"
+            images[sub] = dict(entry, image=Image.fromarray(np.ascontiguousarray(picture[y0:y1, x0:x1])))
+            cw, ch = x1 - x0, y1 - y0
+            for i in group:
+                n = members[i]
+                corners = _texels(faces[n], w, h)
+                fine = tuple(((x - x0 + 0.5) / cw, (y - y0 + 0.5) / ch) for x, y in corners)
+                faces[n] = replace(faces[n], material=sub, fine=fine,
+                                   uvs=tuple((int(a * 256), int(b * 256)) for a, b in fine))
+    return faces, images
+
+
 def build(faces, source):
     """(SMST-shaped packets, their 4-bit staging VRAM, summary, order).
 
@@ -454,6 +564,8 @@ def build(faces, source):
         images = source.images or {}
         if source.kind == 'flat':
             images = {name: {'color': entry['color']} for name, entry in images.items()}
+        else:
+            faces, images = _split_rich(faces, images)
         converted, vram, summary = _from_images(faces, images)
     order = sorted(range(len(faces)), key=lambda i: len(faces[i].vertices))
     packets = [_encode(f, {}) for f in converted]

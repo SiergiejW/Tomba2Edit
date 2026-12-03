@@ -232,6 +232,8 @@ class WaveView(QWidget):
     transport does not need to know which one is on screen."""
 
     scrubbed = pyqtSignal(float)        # 0..1, where the cursor was put
+    link_clicked = pyqtSignal()         # the little "go to" button
+    LINK_RECT = QRect(6, 3, 38, 16)
     HEIGHT = 64
     MIN_HEIGHT = 30
 
@@ -259,6 +261,22 @@ class WaveView(QWidget):
         self._drawn = None              # what those two were built for
         self.caption = ""
         self._dragging = False
+        # A button drawn in the corner, always in the same place so it
+        # does not move as the text beside it changes. None = not shown,
+        # False = shown but nothing to go to, True = clickable.
+        self.link_label = None
+        self.link_enabled = False
+        self.setMouseTracking(True)
+
+    def set_link(self, label, enabled=False):
+        """Show (or hide, with None) the corner button."""
+        if (label, enabled) != (self.link_label, self.link_enabled):
+            self.link_label, self.link_enabled = label, bool(enabled)
+            self.update(self.LINK_RECT.adjusted(-2, -2, 2, 2))
+
+    def _on_link(self, pos):
+        return (self.link_label is not None
+                and self.LINK_RECT.contains(pos.toPoint()))
 
     # -- what it is showing --------------------------------------------
 
@@ -315,7 +333,13 @@ class WaveView(QWidget):
         return max(0.0, min(1.0, x / max(1.0, float(self.width()))))
 
     def mousePressEvent(self, event):
-        if event.button() != Qt.MouseButton.LeftButton or not self.has_content():
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        if self._on_link(event.position()):
+            if self.link_enabled:
+                self.link_clicked.emit()
+            return
+        if not self.has_content():
             return
         self._dragging = True
         self.set_position(self._at(event.position().x()))
@@ -323,6 +347,10 @@ class WaveView(QWidget):
 
     def mouseMoveEvent(self, event):
         if not self._dragging:
+            over = self._on_link(event.position())
+            self.setCursor(Qt.CursorShape.PointingHandCursor if not over
+                           or self.link_enabled
+                           else Qt.CursorShape.ArrowCursor)
             return
         self.set_position(self._at(event.position().x()))
         self.scrubbed.emit(self.position)
@@ -378,9 +406,19 @@ class WaveView(QWidget):
         painter.drawPixmap(0, 0, self._behind)
         painter.restore()
 
+        left = 6
+        if self.link_label is not None:
+            box = self.LINK_RECT
+            live = self.link_enabled
+            painter.setPen(QPen(colours["cursor"] if live else colours["line"]))
+            painter.setBrush(colours["ground"])
+            painter.drawRoundedRect(box, 3, 3)
+            painter.setPen(QPen(colours["cursor"] if live else colours["text"]))
+            painter.drawText(box, Qt.AlignmentFlag.AlignCenter, self.link_label)
+            left = box.right() + 8
         if self.caption:
             painter.setPen(QPen(colours["text"]))
-            painter.drawText(self.rect().adjusted(6, 2, -136, -2),
+            painter.drawText(self.rect().adjusted(left, 2, -136, -2),
                              Qt.AlignmentFlag.AlignTop
                              | Qt.AlignmentFlag.AlignLeft, self.caption)
         if self.clock:

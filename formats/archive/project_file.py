@@ -40,7 +40,7 @@ FILTER = "Tomba 2 project (*.t2p)"
 # is how the voice edits and the tree's names got in, and is where
 # anything similar should go rather than growing a second container.
 EXTRA_KEYS = ("main_exe", "sop_bin", "snd", "labels",
-              "voice_index", "voice_blob")
+              "voice_index", "voice_blob", "boot_exe")
 
 # Deflate, not store. The DAT and IMG are mostly tables and indexed
 # artwork and give up about half their size; a project comes out around

@@ -24,8 +24,17 @@ class CharacterSwapMixin:
     def swap_originals(self, ask=True):
         """The retail files from the disc this project was made from
         (character_swap.Originals), or None without one."""
-        image = self.require_source_disc(
-            "read Tomba's, the costumes' and Tabby's original models and art", ask=ask)
+        # Found, not attached: attaching restarts the music and voice loaders,
+        # and an install's project reload then pulls the disc image away from
+        # the voice thread mid-read (an access violation).
+        import os
+        from disc import source_disc
+        image = getattr(self, "current_iso_path", None)
+        if not (image and os.path.exists(image)):
+            image = source_disc.locate(self.source_disc, self._disc_hints()) if self.source_disc else None
+        if not image and ask:
+            image = self.require_source_disc(
+                "read Tomba's, the costumes' and Tabby's original models and art", ask=True)
         if not image:
             return None
         cached = getattr(self, "_swap_originals_cache", None)
@@ -126,12 +135,15 @@ class CharacterSwapMixin:
         self._swap_catalogue_cache = (key, result)
         return result
 
-    def install_character_swap(self, prepared, npc_source=None, npc_restore=False):
+    def install_character_swap(self, prepared, npc_source=None, npc_restore=False, npc_bodies=None,
+                               npc_back=()):
         """Write a prepared swap into the working project and rebase on it.
         With `npc_source` (Tomba, captured with his art before the costumes
         painted over it) that body then replaces Tabby wherever she is; with
-        `npc_restore` Tabby is put back from the source disc. `prepared` may
-        be None for a change to the Tabby targets alone."""
+        `npc_restore` Tabby is put back from the source disc. `npc_bodies`
+        {NpcTarget: Source} puts bodies on other characters (the outro's
+        tuxedo Tomba) in the same pass; `npc_back` are targets put back as the
+        retail disc has them. `prepared` may be None for character changes alone."""
         paths = self._swap_paths()
         idx = paths["idx"]
         state = self._translation_project_state()
@@ -140,9 +152,11 @@ class CharacterSwapMixin:
         root = self._npc_project_root()
         if prepared is not None:
             character_swap.commit(prepared)
-        npcs = None
-        if npc_source is not None or npc_restore:
-            npcs = self._install_npc_swap(npc_source, restore=npc_restore)
+        bodies = dict(npc_bodies or {})
+        if npc_source is not None:
+            bodies.update({t: npc_source for t in character_swap.TABBY_TARGETS})
+        back = list(npc_back) + (list(character_swap.TABBY_TARGETS) if npc_restore else [])
+        npcs = self._install_npc_swap(bodies, back) if bodies or back else None
         # Trail files moved; edit markers follow their files.
         state = remap_project_state(state, before_idx, idx.read_bytes())
         state["img_dirty"] = True
@@ -153,32 +167,38 @@ class CharacterSwapMixin:
         self.statusBar().showMessage(
             "Character swap installed in the working project. Save the project to keep it.", 15000)
 
-    def _install_npc_swap(self, source, restore=False):
-        """Run character_swap.prepare_npcs (or restore_npcs) on the project's
-        files as they are now, and commit it. Returns its targets."""
+    def _install_npc_swap(self, bodies, back=()):
+        """character_swap.prepare_npcs for `bodies` {NpcTarget: Source}, then
+        restore_npcs for `back`, on the project's files as they are now, each
+        committed. Returns the targets changed."""
         from gui.widgets.import_worker import run_import
         paths = self._swap_paths()
         exe, dat, idx, img = paths["exe"], paths["dat"], paths["idx"], paths["img"]
         sop = getattr(self.bins_viewer.sop_viewer, "sop_path", None)
         overlays = {"SOP.BIN": sop, "A0F.BIN": self.overlay_for_area(0x13),
                     "A0L.BIN": self.overlay_for_area(0x19)}
-        missing = [n for n, p in overlays.items() if not p]
+        needed = {t.overlay for t in list(bodies) + list(back)}
+        missing = [n for n in needed if not overlays.get(n)]
         if missing:
-            raise ValueError(f"Changing Tabby needs {', '.join(missing)} in this project.")
-        overlays = {n: Path(p) for n, p in overlays.items()}
-        originals = self.swap_originals(ask=restore)
-        if restore and originals is None:
-            raise ValueError("Putting Tabby back needs the original disc image.")
+            raise ValueError(f"Changing those characters needs {', '.join(sorted(missing))} in this project.")
+        overlays = {n: Path(p) for n, p in overlays.items() if p}
+        originals = self.swap_originals(ask=bool(back))
+        if back and originals is None:
+            raise ValueError("Putting characters back needs the original disc image.")
+        for job in ("bodies", "back"):
+            if not (bodies if job == "bodies" else back):
+                continue
 
-        def task(progress, cancelled):
-            if restore:
-                return character_swap.restore_npcs(dat, idx, img, overlays, originals, progress=progress)
-            return character_swap.prepare_npcs(exe, dat, idx, img, overlays, source, progress=progress,
-                                               originals=originals)
-        done = run_import(task, self, reporting=True)
-        character_swap.commit(done)
-        print(done.report)
-        return character_swap.TABBY_TARGETS
+            def task(progress, cancelled, job=job):
+                if job == "back":
+                    return character_swap.restore_npcs(dat, idx, img, overlays, originals, targets=list(back),
+                                                       progress=progress)
+                return character_swap.prepare_npcs(exe, dat, idx, img, overlays, bodies, progress=progress,
+                                                   originals=originals)
+            done = run_import(task, self, reporting=True)
+            character_swap.commit(done)
+            print(done.report)
+        return list(bodies) + list(back)
 
     def _mark_swapped(self, idx, prepared, npcs=None):
         """Stage the new costume files (and NPC models) as edits, so Build

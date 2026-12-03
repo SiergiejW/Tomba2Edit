@@ -60,6 +60,7 @@ class SndEdits:
     """The disc's TOMBA2.SND with staged replacements over the top."""
 
     def __init__(self):
+        self.from_project = False
         self.data = None            # the file as the project holds it
         self.sequences = {}         # slot -> replacement SEQ bytes
         self.sounds = {}            # (bank, index) -> replacement VAG bytes
@@ -67,9 +68,10 @@ class SndEdits:
 
     # -- loading -------------------------------------------------------
 
-    def set_source(self, data):
+    def set_source(self, data, *, from_project=False):
         """Take a TOMBA2.SND. Staged edits are dropped: a sequence slot
         on a different disc is a different piece of music."""
+        self.from_project = from_project
         self.data = bytes(data) if data else None
         self.sequences.clear()
         self.sounds.clear()
@@ -77,6 +79,9 @@ class SndEdits:
 
     def loaded(self):
         return self.data is not None
+
+    def needs_export(self):
+        return self.from_project or bool(self.count())
 
     def slots(self):
         return sorted(self._offsets)
@@ -124,6 +129,8 @@ class SndEdits:
             raise SndEditError("No TOMBA2.SND is loaded.")
         if self.sound(bank, index) is None:
             raise SndEditError(f"There is no sound {index} in bank {bank}.")
+        if not blob or len(blob) % sfx.BLOCK or len(blob) // 8 > 0xFFFF:
+            raise SndEditError("A waveform must fit the VAB size entry in whole ADPCM blocks.")
         was = self.sounds.get((bank, index))
         self.sounds[(bank, index)] = bytes(blob)
         state = self.compute_sounds(bank)
@@ -146,12 +153,8 @@ class SndEdits:
     def compute_sounds(self, bank):
         """{"used", "capacity", "free"} for one bank's waveform area."""
         members, start, end = _group_of(self.data, bank)
-        used = 0
-        for b, i, _at, size in self.waveforms():
-            if b not in members:
-                continue
-            blob = self.sound(b, i)
-            used += len(blob) if blob is not None else size
+        used = sum(len(self.sounds[b, i]) if (b, i) in self.sounds else size
+                   for b, i, _at, size in self.waveforms() if b in members)
         return {"used": used, "capacity": end - start,
                 "free": (end - start) - used}
 
@@ -228,6 +231,11 @@ class SndEdits:
         if not self.sequences and not self.sounds:
             return self.data
 
+        if not self.sequences:
+            out = bytearray(self.data)
+            self._rebuild_sounds(out)
+            return bytes(out)
+
         state = self.compute()
         if state["free"] < 0:
             raise SndEditError(
@@ -284,14 +292,20 @@ class SndEdits:
             for bank, index, _at, size in self.waveforms():
                 if bank not in members:
                     continue
-                blob = self.sound(bank, index)
-                blob = self.data[_at:_at + size] if blob is None else blob
+                blob = self.sounds.get((bank, index), self.data[_at:_at + size])
                 lengths.setdefault(bank, []).append(len(blob))
                 region += blob
-            region += bytes((end - start) - len(region))
-            out[start:end] = region
+            out[start:start + len(region)] = region
 
+            body = start
             for bank in members:
+                header = sfx.find_banks(self.data)[bank]
+                size = sum(lengths[bank])
+                struct.pack_into("<I", out, header["offset"] + 12, header["head"] + size)
+                if len(members) > 1:
+                    # Resident footer: ten SEQs, two VHs, then the two VBs.
+                    struct.pack_into("<I", out, end + 4 * (TABLE_ENTRIES + len(members) + bank), body)
+                body += size
                 table = _size_table(self.data, bank)
                 for position, size in enumerate(lengths.get(bank, []), start=1):
                     struct.pack_into("<H", out, table + position * 2, size // 8)
@@ -326,11 +340,10 @@ def groups(data):
                   and banks[n + 1]["offset"] == bank["end"])
         if packed:
             continue
-        start = group[-1][1]["end"] + sfx.BLANK
-        # Everything up to the next group's header belongs to this
-        # group's waveforms; the last group runs to the end of the file.
+        start = group[-1][1]["end"]
+        # The last sector of every span belongs to the audio loader.
         following = banks[n + 1]["offset"] if n + 1 < len(banks) else len(data)
-        out.append(([number for number, _b in group], start, following))
+        out.append(([number for number, _b in group], start, following - SECTOR))
         group = []
     return out
 

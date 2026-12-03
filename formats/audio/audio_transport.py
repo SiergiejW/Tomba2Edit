@@ -48,7 +48,7 @@ from PyQt6.QtCore import (QBuffer, QByteArray, QEvent, QThread, QTimer,
 from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QFileDialog,
                              QHBoxLayout, QHeaderView, QLabel, QPushButton,
-                             QSlider, QSpinBox, QTableWidget, QTableWidgetItem,
+                             QSizePolicy, QSlider, QSpinBox, QTableWidget, QTableWidgetItem,
                              QVBoxLayout, QWidget)
 
 from formats.audio import audio_export
@@ -135,6 +135,7 @@ class AudioTransport(QWidget):
     wanted = pyqtSignal(str)
     renamed = pyqtSignal(str, str)          # key, new name ("" clears it)
     save_requested = pyqtSignal(str, str)   # key, path
+    timeline_link_requested = pyqtSignal(object)    # the caption's target
 
     def __init__(self, parent=None, columns=None, pitch=False,
                  source="Audio", autoplay_default=False,
@@ -163,6 +164,8 @@ class AudioTransport(QWidget):
         # a line before it was going to be used.
         self._syncing = False
         self._timeline_text_provider = None
+        self._timeline_target_provider = None
+        self._timeline_target = None
         self._buffer = None
         self._current = -1
         self._looping = False
@@ -341,6 +344,9 @@ class AudioTransport(QWidget):
             "What is playing, drawn end to end. Click or drag to jump "
             "to a moment.")
         self.wave.scrubbed.connect(self._wave_scrubbed)
+        self.wave.link_clicked.connect(
+            lambda: self._timeline_target is not None
+            and self.timeline_link_requested.emit(self._timeline_target))
         self.timeline_caption = QWidget()
         self.timeline_caption.setStyleSheet("background: #000;")
         caption_layout = QVBoxLayout(self.timeline_caption)
@@ -359,6 +365,13 @@ class AudioTransport(QWidget):
         caption_font = self.timeline_text.font()
         caption_font.setBold(True)
         self.timeline_text.setFont(caption_font)
+        # The text changes with every seek; a label's minimum size follows
+        # its text, so without this a long line widens the whole window.
+        for label in (self.timeline_area, self.timeline_text):
+            label.setMinimumWidth(0)
+            label.setSizePolicy(QSizePolicy.Policy.Ignored,
+                                QSizePolicy.Policy.Preferred)
+        self.timeline_area.setWordWrap(False)
         caption_layout.addWidget(self.timeline_area, 0,
                                  Qt.AlignmentFlag.AlignTop)
         caption_layout.addWidget(self.timeline_text, 1)
@@ -470,7 +483,16 @@ class AudioTransport(QWidget):
             job.deleteLater()
         self._peak_timer.start()
 
+    def set_preview(self, key, preview):
+        if self._peak_job is not None and self._peak_job.key == key:
+            self._peak_job.superseded = True
+        self._store_preview(key, preview)
+
     def _got_peak(self, key, preview):
+        if not getattr(self.sender(), "superseded", False):
+            self._store_preview(key, preview)
+
+    def _store_preview(self, key, preview):
         # False rather than None for "tried and there is nothing", so
         # the row is not asked about again on every scroll.
         self._peak_cache[key] = preview or False
@@ -501,7 +523,24 @@ class AudioTransport(QWidget):
         self.timeline_caption.setVisible(provider is not None)
         self._update_timeline_text(self.wave.position)
 
+    def set_timeline_target_provider(self, provider):
+        """`provider(fraction)` -> whatever the caption's text came from
+        (or None). Adds a "TXTD" button in the waveform's corner that
+        emits timeline_link_requested with it."""
+        self._timeline_target_provider = provider
+        self.wave.set_link("TXTD" if provider else None)
+        self.wave.setToolTip(self.wave.toolTip() + (
+            "\nThe TXTD button opens the line being spoken." if provider
+            else ""))
+        self._update_timeline_text(self.wave.position)
+
     def _update_timeline_text(self, fraction):
+        if self._timeline_target_provider is not None:
+            try:
+                self._timeline_target = self._timeline_target_provider(fraction)
+            except Exception:
+                self._timeline_target = None
+            self.wave.set_link("TXTD", self._timeline_target is not None)
         if self._timeline_text_provider is None:
             return
         try:

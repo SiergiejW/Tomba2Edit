@@ -94,6 +94,60 @@ Two targets have extras:
 
 The body has to be captured with its art before a costume install paints over it. The dialog does this when "Tomba replaces Tabby" is ticked.
 
+## Originals from the source disc (2026-11-30)
+
+An install overwrites what it replaces, so anything that needs the game as it was reads the retail files from the disc image the project records (`Originals`, cached under `%TEMP%\tomba2edit-retail`). `Originals.from_paths` takes extracted files instead. With the disc found:
+
+- **Original (retail)** in a costume row puts that costume back exactly: model, bone table and art.
+  - Each packet's art is painted back at its own coordinates when nothing still drawn reads what is there now. Otherwise it moves like any new art.
+  - Retail costume cells that nothing reads any more count as reclaimable (`costume_art`).
+  - Putting a dressed costume back also puts back the pants slot the dress took (`retail_exe`).
+  - Verified on the Play-as-Tabby project: all 11 back gives retail models and a byte-identical MAIN.EXE. Tomba alone did not fit there (Tabby's art sits in 782 of his cells, still drawn by 7 costumes); with Tabby re-placed on the rest in the same install it does.
+- **Put Tabby back where Tomba replaced her** (`restore_npcs`): her files, overlay tables and texels where they were, for every `TABBY_TARGETS` entry. Other models in each area are checked to still draw the same. SOP/A0F/A0L come out byte-identical.
+- **Tomba replaces Tabby** works on a project that has replaced Tomba: his model and art come from the disc. The petrified stone palettes are always learned from her retail pair.
+- **Rigs** keep their reference models (for fitting Blender imports), and **Tabby** is offered from the disc once her area has changed.
+- **Exported retail art is recognised** after an install: T2 pages and crops matching the retail resident VRAM keep their page, UVs and palette, with texels copied from the disc. A retail Tomba export came back with 170 faces from the disc, instead of 8 new pictures.
+- **Variants** read the retail costume pair. Faces moved onto art the project no longer has bring it from the disc (`variant(..., art=, resident=)`). Only pairs with the same faces are offered.
+
+Bodies are rebuilt in their own face order, whichever of their packets were reused, painted back or moved.
+
+## A dress colour per pants item
+
+The three pants buttons under **Dress follows the pants** pick a colour for that item. Each coloured entry takes the colour's hue; its saturation and brightness are scaled so the dress's middle tone lands on the picked colour. Right-click goes back to auto (Tomba's shorts ramp, or the dress's own).
+
+## The outro's tuxedo Tomba (2026-12-01)
+
+The ending shows Tomba in a black (chunk 0x19 file 38) or red (file 39) tuxedo. A0L builds both on the table at 0x801178E0 (A0L 0xE944, code at 0x801093D0 / 0x801094FC), and they have a costume's spare heads and hands (groups 17–20). `TUXEDO_TARGETS` lists them, and **Other characters** in the dialog gives each one a body (or "Original (retail)"). Because they share a skeleton, the two bodies must be on the same rig; a body and its recolour are.
+
+`prepare_npcs` takes a body per target and places every target of an area in one pass, so all the replaced models' art is free at once. Bodies whose art agrees wherever both read it (a body and its recolour) share one copy, and all patches go in one split, biggest-first queue (`plan_many`).
+
+`recoloured(source, change, bones)` makes such a copy: a palette goes through `change` (rgb → rgb) on the chosen parts, and changed palettes are written once to empty spots of the body's VRAM. The Play-as-Tabby mod uses it for the red tuxedo: the white dress becomes black (one black range for whites and their pale-blue shading), blues become pink, and the sandals become black with pink bows.
+
+### Making it fit: chunk 0x19's free VRAM is short bands
+
+Chunk 0x19's free VRAM is 64-halfword bands only 11–16 rows tall (pages 9–13, 29). The imported dress needed about 7,000 halfwords and had 3,270 in a single hair card. On import a file body is now:
+- **slimmed:** a big textured quad that is mostly see-through (a hair card) is cut into strips; strips with no opaque texel are dropped and the rest are trimmed to their opaque columns. Its top and bottom edges must be level in the picture; its sides may slant.
+- **banded:** every face is cut along the picture's 10-row grid, and each band gets its own copy of its rows (closing row included) in staging. No patch is taller than 11 rows, and faces sharing texels move together band by band. A triangle maps affinely and a quad is cut as two triangles, so the picture stays put to within a texel. New corners on a cut are rounded to whole units, which shifts the pieces beside them by up to half a texel.
+- `texture_migrate.clusters` now joins only faces that read a texel in common, not faces that merely touch. Neighbouring bands and strips can then go into different holes.
+
+The dress then needed 4,608 halfwords of patches plus 26 palettes, with 1,016 halfwords of chunk 0x19 left over.
+
+### Import fixes found on the dress
+
+- **Mirrored arms:** a Mirror modifier copies `bone_N` groups to the other side unrenamed. A named face on the far side of the body from its bone goes to that bone's mirror partner (`_mirror_partners`).
+- **Hanging cards:** a face off the body, or a big card across it, belongs to the bone at its highest corner. Of the bones at that corner (a skirt's waist is both chest and pelvis), it takes the one nearest where the face hangs.
+- **Loose accessories:** in an object that is 75% or more on one bone, a face as near that bone as another joins it. A joined body has no such bone, so it is unaffected.
+- **Narrow pictures:** faces carry the file's own UVs (`Face.fine`). A picture that isn't a 256×256 page reads them at its own size and rounds once, so a seam on a one-pixel border column lands on the right texel. A UV of 1.0 is the last texel.
+- **16 colours:** reduction gives every distinct colour a say (weight: the square root of its count) and seeds farthest first, so a small, clearly different detail keeps its own entry. A gold zipper on a white dress kept its gold; median cut had merged it into skin. A picture over 16 colours whose faces form separate UV islands gets a palette per island.
+
+**Putting a body on again** (the same dress with its bow's baked shading set to neutral) copies nothing: each new face that has the same corners as an installed face, and reads the same texels, takes over that face's page, palette and UVs (`_take_over`). Whatever does need copying goes into the replaced art first (`plan_many(prefer=)`), because free space means new shards and chunk 0x19 is near the size the game reads. The rebuild changed only TOMBA2.DAT.
+
+Two app fixes came out of scripting the installs:
+- Reading the originals finds the source disc without attaching it. Attaching restarts the voice loader, and the install's project reload then pulls the disc image away from that thread mid-read, which caused a Windows access violation.
+- The project save waits out a file Windows briefly holds, such as one being virus-scanned (`project._replace`).
+
+Verified on the built disc: both tuxedos read their dress's texels (4,881 each, 0 differ), spares alias Tabby's head and hands, everything else matches the previous disc, and the outro's Tomba reads the same texels as before. The ending itself was not reached in an emulator.
+
 ## Verified in an emulator (2026-11-24)
 
 A disc with Tabby on all 11 costumes was booted from scratch in the headless Beetle core (`work/blender_geometry/emulator/run_core.py`). It played 9,600 frames: the opening, walking around Town and the scripted dialogues, with no crash. Read back from the emulator's memory:

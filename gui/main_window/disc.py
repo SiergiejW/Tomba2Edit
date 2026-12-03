@@ -101,7 +101,7 @@ class DiscMixin:
 
         A project's own copy wins: it is the one with the edits in it,
         and the disc is only ever the place the first copy came from."""
-        if self.snd_edits.loaded() and self.snd_edits.count():
+        if self.snd_edits.from_project or self.snd_edits.count():
             return
         try:
             data = voice.extract_file(track, "TOMBA2.SND")
@@ -231,6 +231,8 @@ class DiscMixin:
             unsaved.append(f"{len(self.mainexe_viewer.pending_edits())} MAIN.EXE text edit(s)")
         if self.bins_viewer.has_pending_edits():
             unsaved.append(f"{len(self.bins_viewer.pending_edits())} SOP.BIN edit(s)")
+        if self.snd_edits.count():
+            unsaved.append(f"{self.snd_edits.count()} audio edit(s)")
         level = self.level_panel.unsaved_summary()
         if level:
             unsaved.append(level)
@@ -259,6 +261,7 @@ class DiscMixin:
         if not self.level_panel.apply_changes():
             return
         level_replacements = self.level_panel.disc_replacements()
+        level_replacements.update(self.mod_disc_files())  # boot mods
 
         # A project holds the game's files, not the disc they came from,
         # so this asks for the image rather than refusing outright the
@@ -296,7 +299,7 @@ class DiscMixin:
                 # edit to TOMBA2.SND, which this writes further down -
                 # leaving it out of the count made Build Disc refuse a
                 # disc it was perfectly able to build.
-                and not self.snd_edits.count()):
+                and not self.snd_edits.needs_export()):
             QMessageBox.information(self, "Nothing to save",
                                     "No edits are pending.")
             return
@@ -327,6 +330,13 @@ class DiscMixin:
                                  edits, dat, idx)
                     replacements["TOMBA2.DAT"] = open(dat, "rb").read()
                     replacements["TOMBA2.IDX"] = open(idx, "rb").read()
+                # Reopened projects carry baked character geometry and textures.
+                # Pending edits above take precedence over the saved files.
+                if self._project_snapshot_path:
+                    for name in ("TOMBA2.DAT", "TOMBA2.IDX", "TOMBA2.IMG"):
+                        if name not in replacements:
+                            with open(os.path.join(os.path.dirname(self.dat_file), name), "rb") as f:
+                                replacements[name] = f.read()
                 img = self._edited_img()
                 if img is not None:
                     replacements["TOMBA2.IMG"] = img
@@ -345,7 +355,7 @@ class DiscMixin:
                 # The music and sound effects live in TOMBA2.SND, not
                 # in the DAT, so an edited sequence reaches the disc
                 # the same way MAIN.EXE's text does - as a whole file.
-                if self.snd_edits.count():
+                if self.snd_edits.needs_export():
                     replacements["TOMBA2.SND"] = self.snd_edits.rebuild()
             except Exception as exc:
                 QMessageBox.critical(self, "Save failed",
@@ -503,6 +513,7 @@ class DiscMixin:
         if not self.level_panel.apply_changes():
             return
         level_replacements = self.level_panel.disc_replacements()
+        level_replacements.update(self.mod_disc_files())  # boot mods
         # all_edits(), not pending_edits() - every export runs against
         # the untouched source exe fresh, so it must reapply every
         # change made since load (edited AND already-exported alike),
@@ -510,7 +521,7 @@ class DiscMixin:
         # would silently get dropped from this one.
         mainexe_edits = self.mainexe_viewer.all_edits()
         sop_edits = self.bins_viewer.all_edits()
-        snd_edited = self.snd_edits.count()
+        snd_edited = self.snd_edits.needs_export()
         if (not self.pending_txtd_edits and not self.pending_file_edits
                 and not mainexe_edits and not sop_edits
                 and not self.img_dirty and not snd_edited and not level_replacements):
@@ -548,7 +559,7 @@ class DiscMixin:
 
         output_paths = [output_dat, output_idx]
         for name, payload in level_replacements.items():
-            folder = out_dir if name.upper() == "MAIN.EXE" else os.path.join(out_dir, "BIN")
+            folder = os.path.join(out_dir, "BIN") if name.upper().endswith(".BIN") else out_dir
             os.makedirs(folder, exist_ok=True)
             output = os.path.join(folder, name)
             with open(output, "wb") as f:
@@ -668,6 +679,7 @@ class DiscMixin:
         # Starting a fresh ISO always throws away whatever was extracted
         # for the previous one.
         self.voice_panel.reset_disc()
+        self.snd_edits.set_source(None)
         if self.iso_handler:
             self.iso_handler.cleanup()
         self.iso_handler = ISOHandler()
@@ -789,6 +801,7 @@ class DiscMixin:
         # No extracted-file tree can stand in for the image, so
         # export_iso() still has to refuse until one is attached.
         self.voice_panel.reset_disc()
+        self.snd_edits.set_source(None)
         if self.iso_handler:
             self.iso_handler.cleanup()
         self.iso_handler = None
@@ -802,6 +815,8 @@ class DiscMixin:
                             or self._legacy_source_disc(manifest))
         self._disc_search_failed = False
         self._project_snapshot_path = project_root
+        if project_root:
+            self._restore_project_audio(project_root, manifest)
         self.pending_txtd_edits.clear()
         self.pending_file_edits.clear()
         self.txtd_file_states.clear()
@@ -899,6 +914,7 @@ class DiscMixin:
         if not self.level_panel.apply_changes():
             return
         level_replacements = self.level_panel.disc_replacements()
+        level_replacements.update(self.mod_disc_files())  # boot mods
         if not self.current_iso_path or not self.iso_handler or not getattr(self, 'dat_file', None):
             QMessageBox.critical(self, "Error", "No TOMBA2 ISO is open.")
             return
@@ -913,7 +929,7 @@ class DiscMixin:
         # own comment on this for why.
         mainexe_edits = self.mainexe_viewer.all_edits()
         sop_edits = self.bins_viewer.all_edits()
-        has_any_edits = (bool(edits) or bool(mainexe_edits)
+        has_any_edits = (self.snd_edits.needs_export() or bool(edits) or bool(mainexe_edits)
                          or bool(sop_edits) or self.img_dirty or bool(level_replacements))
 
         default_name = os.path.splitext(os.path.basename(self.current_iso_path))[0]
@@ -932,6 +948,8 @@ class DiscMixin:
         replacements = dict(level_replacements)
         tmp_repack_dir = None
         try:
+            if self.snd_edits.needs_export():
+                replacements["TOMBA2.SND"] = self.snd_edits.rebuild()
             if edits or mainexe_edits or sop_edits:
                 tmp_repack_dir = tempfile.mkdtemp(prefix="tomba2edit_repack_")
 
