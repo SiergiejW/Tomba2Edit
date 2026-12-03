@@ -679,6 +679,7 @@ class DiscMixin:
         # Starting a fresh ISO always throws away whatever was extracted
         # for the previous one.
         self.voice_panel.reset_disc()
+        self.sfx_panel.reset_bank()
         self.snd_edits.set_source(None)
         if self.iso_handler:
             self.iso_handler.cleanup()
@@ -801,6 +802,7 @@ class DiscMixin:
         # No extracted-file tree can stand in for the image, so
         # export_iso() still has to refuse until one is attached.
         self.voice_panel.reset_disc()
+        self.sfx_panel.reset_bank()
         self.snd_edits.set_source(None)
         if self.iso_handler:
             self.iso_handler.cleanup()
@@ -875,6 +877,10 @@ class DiscMixin:
                     overlays.append({"name": name.upper(), "size": os.path.getsize(full)})
                     if name.upper() == "SOP.BIN":
                         sop_path = full
+        if self.snd_edits.from_project:
+            track = self.current_iso_path or (self.source_disc or {}).get("path")
+            self.sfx_panel.set_project_bank(mainexe_path, bin_dir,
+                                            track if track and os.path.isfile(track) else None)
         self._load_bins(overlays, sop_path)
         self._load_level_editor()
         self._load_img_browser()

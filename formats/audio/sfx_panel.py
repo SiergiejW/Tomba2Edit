@@ -10,6 +10,7 @@ there is no worker thread here - the whole bank is decoded once when the
 disc is opened and kept.
 """
 import os
+from pathlib import Path
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QMessageBox,
@@ -133,8 +134,7 @@ class SfxPanel(QWidget):
 
     def set_image(self, path):
         """Read the sound banks off the disc and list every waveform."""
-        self.transport.stop()
-        self._cache.clear()
+        self.reset_bank()
         try:
             data = voice.extract_file(path, "TOMBA2.SND")
         except Exception as exc:
@@ -151,8 +151,9 @@ class SfxPanel(QWidget):
         if self.snd_edits is not None and self.snd_edits.loaded():
             try:
                 data = self.snd_edits.rebuild()
-            except Exception:
-                pass
+            except Exception as exc:
+                self.status.setText(f"Could not load the edited sound bank: {exc}")
+                return
         elif self.snd_edits is not None:
             self.snd_edits.set_source(data)
         self._snd = data
@@ -167,9 +168,40 @@ class SfxPanel(QWidget):
             self._rates = sfx.default_rates(exe, data, overlays) if exe else {}
         except Exception:
             self._rates = {}
+        self._show_bank(data, original, path, os.path.basename(path))
+
+    def reset_bank(self):
+        self.transport.stop()
+        self.transport.clear_wave()
+        self.transport.set_entries([])
+        self._cache.clear()
+        self._by_key.clear()
+        self._edited_keys.clear()
+        self._snd = self.image = None
+        self._rates = {}
+        self.export_all.setEnabled(False)
+        self.replace_btn.setEnabled(False)
+        self.status.setText("Open a sound bank from a project or disc.")
+
+    def set_project_bank(self, exe_path, bin_dir, track):
+        self.reset_bank()
+        data = self.snd_edits.rebuild()
+        overlays = {}
+        if bin_dir:
+            for area, name in enumerate(sfx.OVERLAYS):
+                overlay = Path(bin_dir) / name
+                if overlay.is_file():
+                    overlays[area] = overlay.read_bytes()
+        if exe_path:
+            self._rates = sfx.default_rates(Path(exe_path).read_bytes(), data, overlays)
+        original = voice.extract_file(track, "TOMBA2.SND") if track else None
+        self._show_bank(data, original, track, "Project TOMBA2.SND")
+
+    def _show_bank(self, data, original, path, label):
+        self._snd = data
         slots = sfx.samples(data)
         self._edited_keys.clear()
-        if data != original:
+        if original and data != original:
             source = {(b, i): original[o:o+n] for b, i, o, n in sfx.samples(original)}
             self._edited_keys.update(f"{b}:{i}" for b, i, o, n in slots
                                      if data[o:o+n] != source.get((b, i)))
@@ -195,7 +227,7 @@ class SfxPanel(QWidget):
         self.replace_btn.setEnabled(self.snd_edits is not None)
         named = len(self.names.names())
         self.status.setText(
-            f"{os.path.basename(path)}: {len(slots)} waveforms in "
+            f"{label}: {len(slots)} waveforms in "
             f"{1 + max(s[0] for s in slots)} banks"
             + (f", {named} named ({disc})." if disc else ".")
             + " Select one and press F2, or Rename, to name it. A looping "
@@ -217,7 +249,12 @@ class SfxPanel(QWidget):
         """This waveform's envelope, for the thumbnail column."""
         if key not in self._by_key or self._snd is None:
             return None
-        return peaks(self._wav(key))
+        # Thumbnail workers must never populate the playback cache after
+        # switching projects, since both projects use the same slot keys.
+        data = self._snd
+        offset, length, _ = self._by_key[key]
+        return peaks(xa.wav_bytes(sfx.decode(data, offset, length),
+                                  self._rates.get(key, sfx.RATE), 1))
 
     def _wanted(self, key):
         if key not in self._by_key or self._snd is None:
