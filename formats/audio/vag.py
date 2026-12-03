@@ -149,6 +149,18 @@ def _mono(body, channels, bits):
     return out
 
 
+def resample_voice(samples, rate, target):
+    """Filter frequencies above the new Nyquist limit before downsampling."""
+    if target >= rate or not samples:
+        return resample(samples, rate, target)
+    import numpy as np
+    ratio = target / rate
+    half = int(np.ceil(12 / ratio))
+    taps = ratio * np.sinc(ratio * np.arange(-half, half + 1)) * np.hamming(2 * half + 1)
+    filtered = np.convolve(samples, taps / taps.sum(), mode="full")[half:half + len(samples)]
+    return resample(np.rint(filtered).clip(-32768, 32767).astype(int).tolist(), rate, target)
+
+
 def resample(samples, rate, target):
     """Linear resampling. Good enough for a sound effect, and the SPU
     resamples again on playback anyway when a tone is keyed off its

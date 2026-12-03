@@ -64,6 +64,7 @@ class SndEdits:
         self.data = None            # the file as the project holds it
         self.sequences = {}         # slot -> replacement SEQ bytes
         self.sounds = {}            # (bank, index) -> replacement VAG bytes
+        self.tone_shifts = {}        # (bank, index) -> added centre-note semitones
         self._offsets = {}          # slot -> where it is in self.data
 
     # -- loading -------------------------------------------------------
@@ -75,6 +76,7 @@ class SndEdits:
         self.data = bytes(data) if data else None
         self.sequences.clear()
         self.sounds.clear()
+        self.tone_shifts.clear()
         self._offsets = (dict(seq.resident(self.data)) if self.data else {})
 
     def loaded(self):
@@ -122,7 +124,27 @@ class SndEdits:
     def sound_is_edited(self, bank, index):
         return (bank, index) in self.sounds
 
-    def stage_sound(self, bank, index, blob):
+    def _tone_centers(self, bank, index):
+        header = sfx.find_banks(self.data)[bank]
+        start = header["offset"] + sfx.HEADER + sfx.PROGRAM_TABLE
+        return [at + 4 for at in range(start, start + header["programs"] * sfx.TONE_TABLE, 32)
+                if struct.unpack_from("<h", self.data, at + 22)[0] == index]
+
+    def full_length_rate(self, bank, index, rate, source_rate, count, room):
+        """Highest whole-semitone playback rate whose complete waveform fits."""
+        centers = self._tone_centers(bank, index)
+        if not centers:
+            return None
+        current = self.tone_shifts.get((bank, index), 0)
+        maximum = min(127 - self.data[at] for at in centers) - current
+        capacity = room // sfx.BLOCK * sfx.BLOCK_SAMPLES
+        for steps in range(1, maximum + 1):
+            hz = round(rate * 2 ** (-steps / 12))
+            if hz > 0 and max(1, count * hz // source_rate) <= capacity:
+                return hz, steps
+        return None
+
+    def stage_sound(self, bank, index, blob, *, lower_by=0):
         """Replace one waveform. Raises if the bank's sounds would no
         longer fit in front of the next one."""
         if self.data is None:
@@ -131,6 +153,11 @@ class SndEdits:
             raise SndEditError(f"There is no sound {index} in bank {bank}.")
         if not blob or len(blob) % sfx.BLOCK or len(blob) // 8 > 0xFFFF:
             raise SndEditError("A waveform must fit the VAB size entry in whole ADPCM blocks.")
+        shift = self.tone_shifts.get((bank, index), 0) + lower_by
+        if lower_by:
+            centers = self._tone_centers(bank, index)
+            if lower_by < 0 or not centers or any(self.data[at] + shift > 127 for at in centers):
+                raise SndEditError("This tone cannot represent that playback rate.")
         was = self.sounds.get((bank, index))
         self.sounds[(bank, index)] = bytes(blob)
         state = self.compute_sounds(bank)
@@ -145,9 +172,12 @@ class SndEdits:
                 "one begins, and the banks cannot move. Use a shorter "
                 "sample - a lower-rate one is resampled back up to the "
                 "rate the slot plays at and comes out the same size.")
+        if lower_by:
+            self.tone_shifts[bank, index] = shift
         return state
 
     def clear_sound(self, bank, index):
+        self.tone_shifts.pop((bank, index), None)
         self.sounds.pop((bank, index), None)
 
     def compute_sounds(self, bank):
@@ -277,6 +307,9 @@ class SndEdits:
         next one."""
         if not self.sounds:
             return
+        for (bank, index), shift in self.tone_shifts.items():
+            for at in self._tone_centers(bank, index):
+                out[at] = self.data[at] + shift
         touched = {bank for bank, _index in self.sounds}
         for members, start, end in groups(self.data):
             if not touched & set(members):

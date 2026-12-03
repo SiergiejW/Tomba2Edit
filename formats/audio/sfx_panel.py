@@ -331,6 +331,8 @@ class SfxPanel(QWidget):
         # replacement comes out at the pitch and length the sound was
         # asked for rather than at whatever the file happened to be.
         target = self._rates.get(key) or sfx.RATE
+        original = samples
+        lower_by = 0
         samples = vag.resample(samples, rate, target)
         blob = vag.encode(samples, loop_start=0 if held else None,
                           repeat=held)
@@ -354,28 +356,32 @@ class SfxPanel(QWidget):
             ask.setText(
                 f"That sound is {len(blob) - room:,} byte(s) too big for "
                 f"bank {bank}.")
-            ask.setInformativeText(
-                f"The waveforms in this bank share {room:,} bytes before "
-                "the next bank begins, and the banks cannot move.\n\n"
-                f"It can be cut to the first {kept / float(target):.2f} "
-                f"seconds, losing {lost:.2f} seconds off the end.")
-            cut = ask.addButton("Cut it to fit",
-                                QMessageBox.ButtonRole.AcceptRole)
+            fit = (self.snd_edits.full_length_rate(bank, index, target, rate, len(original), room)
+                   if key in self._rates else None)
+            detail = (f"Keep the entire recording at {fit[0]:,} Hz with reduced high frequencies, "
+                      "or trim it at the current rate. " if fit else "")
+            ask.setInformativeText(detail + f"Trimming keeps {kept / target:.2f} seconds "
+                                   f"and removes {lost:.2f} seconds from the end.")
+            full = ask.addButton("Keep full length", QMessageBox.ButtonRole.AcceptRole) if fit else None
+            cut = ask.addButton("Cut it to fit", QMessageBox.ButtonRole.AcceptRole)
             ask.addButton(QMessageBox.StandardButton.Cancel)
-            ask.setDefaultButton(cut)
+            ask.setDefaultButton(full or cut)
             ask.exec()
-            if ask.clickedButton() is not cut:
-                self.status.setText("Left alone - the sound was too long.")
+            if full is not None and ask.clickedButton() is full:
+                target, lower_by = fit
+                samples = vag.resample_voice(original, rate, target)
+            elif ask.clickedButton() is cut:
+                samples = samples[:kept]
+            else:
                 return
-            samples = samples[:kept]
             blob = vag.encode(samples, loop_start=0 if held else None,
                               repeat=held)
-            trimmed = True
+            trimmed = not lower_by
         else:
             trimmed = False
 
         try:
-            state = self.snd_edits.stage_sound(bank, index, blob)
+            state = self.snd_edits.stage_sound(bank, index, blob, lower_by=lower_by)
         except snd_edit.SndEditError as exc:
             self.status.setText(str(exc))
             return
@@ -386,9 +392,12 @@ class SfxPanel(QWidget):
         for b, i, at, length in sfx.samples(self._snd):
             slot = f"{b}:{i}"
             self._by_key[slot] = (at, length, self._by_key[slot][2])
+        self._rates[key] = target
         self._cache.pop(key, None)
         self._edited_keys.add(key)
         table = self.transport.list
+        if lower_by:
+            table.item(table.currentRow(), table.name_col + 6).setText(f"{target} Hz")
         table.item(table.currentRow(), table.name_col + 4).setText(
             seconds(sfx.length(len(blob)), target))
         wav = self._wav(key)
