@@ -130,13 +130,13 @@ class SndEdits:
         return [at + 4 for at in range(start, start + header["programs"] * sfx.TONE_TABLE, 32)
                 if struct.unpack_from("<h", self.data, at + 22)[0] == index]
 
-    def full_length_rate(self, bank, index, rate, source_rate, count, room):
+    def full_length_rate(self, bank, index, rate, source_rate, count, room, *, initial_shift=0):
         """Highest whole-semitone playback rate whose complete waveform fits."""
         centers = self._tone_centers(bank, index)
         if not centers:
             return None
         current = self.tone_shifts.get((bank, index), 0)
-        maximum = min(127 - self.data[at] for at in centers) - current
+        maximum = min(127 - self.data[at] for at in centers) - current - initial_shift
         capacity = room // sfx.BLOCK * sfx.BLOCK_SAMPLES
         for steps in range(1, maximum + 1):
             hz = round(rate * 2 ** (-steps / 12))
@@ -156,7 +156,7 @@ class SndEdits:
         shift = self.tone_shifts.get((bank, index), 0) + lower_by
         if lower_by:
             centers = self._tone_centers(bank, index)
-            if lower_by < 0 or not centers or any(self.data[at] + shift > 127 for at in centers):
+            if not centers or any(not 0 <= self.data[at] + shift <= 127 for at in centers):
                 raise SndEditError("This tone cannot represent that playback rate.")
         was = self.sounds.get((bank, index))
         self.sounds[(bank, index)] = bytes(blob)

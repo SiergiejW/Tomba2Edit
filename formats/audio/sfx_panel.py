@@ -56,6 +56,7 @@ class SfxPanel(QWidget):
         self.image = None
         self._by_key = {}           # "bank:index" -> (offset, length, loops)
         self._snd = None
+        self._source_rates = {}
         self._rates = {}            # "bank:index" -> Hz, from MAIN.EXE's sound table
         self._cache = {}
         self.names = NameStore("sfx")
@@ -166,6 +167,7 @@ class SfxPanel(QWidget):
                 if blob:
                     overlays[area] = blob
             self._rates = sfx.default_rates(exe, data, overlays) if exe else {}
+            self._source_rates = sfx.default_rates(exe, original, overlays) if exe else {}
         except Exception:
             self._rates = {}
         self._show_bank(data, original, path, os.path.basename(path))
@@ -179,6 +181,7 @@ class SfxPanel(QWidget):
         self._edited_keys.clear()
         self._snd = self.image = None
         self._rates = {}
+        self._source_rates.clear()
         self.export_all.setEnabled(False)
         self.replace_btn.setEnabled(False)
         self.status.setText("Open a sound bank from a project or disc.")
@@ -195,6 +198,8 @@ class SfxPanel(QWidget):
         if exe_path:
             self._rates = sfx.default_rates(Path(exe_path).read_bytes(), data, overlays)
         original = voice.extract_file(track, "TOMBA2.SND") if track else None
+        if original and exe_path:
+            self._source_rates = sfx.default_rates(Path(exe_path).read_bytes(), original, overlays)
         self._show_bank(data, original, track, "Project TOMBA2.SND")
 
     def _show_bank(self, data, original, path, label):
@@ -331,9 +336,17 @@ class SfxPanel(QWidget):
         # replacement comes out at the pitch and length the sound was
         # asked for rather than at whatever the file happened to be.
         target = self._rates.get(key) or sfx.RATE
+        # Undo a previous full-length rate reduction before sizing a new take.
+        # The source disc also recovers the normal rate in older saved projects.
+        import math
+        current = target
+        baseline = self._source_rates.get(key, target)
+        restore = round(12 * math.log2(baseline / current))
+        lower_by = -restore if restore > 0 else 0
+        if lower_by:
+            target = baseline
         original = samples
-        lower_by = 0
-        samples = vag.resample(samples, rate, target)
+        samples = vag.resample_voice(samples, rate, target)
         blob = vag.encode(samples, loop_start=0 if held else None,
                           repeat=held)
 
@@ -356,7 +369,7 @@ class SfxPanel(QWidget):
             ask.setText(
                 f"That sound is {len(blob) - room:,} byte(s) too big for "
                 f"bank {bank}.")
-            fit = (self.snd_edits.full_length_rate(bank, index, target, rate, len(original), room)
+            fit = (self.snd_edits.full_length_rate(bank, index, target, rate, len(original), room, initial_shift=lower_by)
                    if key in self._rates else None)
             detail = (f"Keep the entire recording at {fit[0]:,} Hz with reduced high frequencies, "
                       "or trim it at the current rate. " if fit else "")
@@ -368,7 +381,8 @@ class SfxPanel(QWidget):
             ask.setDefaultButton(full or cut)
             ask.exec()
             if full is not None and ask.clickedButton() is full:
-                target, lower_by = fit
+                target, steps = fit
+                lower_by += steps
                 samples = vag.resample_voice(original, rate, target)
             elif ask.clickedButton() is cut:
                 samples = samples[:kept]
@@ -376,7 +390,7 @@ class SfxPanel(QWidget):
                 return
             blob = vag.encode(samples, loop_start=0 if held else None,
                               repeat=held)
-            trimmed = not lower_by
+            trimmed = ask.clickedButton() is cut
         else:
             trimmed = False
 
@@ -392,11 +406,12 @@ class SfxPanel(QWidget):
         for b, i, at, length in sfx.samples(self._snd):
             slot = f"{b}:{i}"
             self._by_key[slot] = (at, length, self._by_key[slot][2])
+        self._source_rates.setdefault(key, current)
         self._rates[key] = target
         self._cache.pop(key, None)
         self._edited_keys.add(key)
         table = self.transport.list
-        if lower_by:
+        if target != current:
             table.item(table.currentRow(), table.name_col + 6).setText(f"{target} Hz")
         table.item(table.currentRow(), table.name_col + 4).setText(
             seconds(sfx.length(len(blob)), target))
