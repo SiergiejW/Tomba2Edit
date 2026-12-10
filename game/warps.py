@@ -159,6 +159,138 @@ def _field_destinations(flow, image, at, store):
     return sorted(found)
 
 
+def area_name(number):
+    """The printed name of area `number`, or ''."""
+    from game import labels
+    import json
+    from pathlib import Path
+    names = json.loads((Path(labels.labels_dir()) / 'us-retail.json').read_text(encoding='utf-8'))['bins']
+    tag = 'A0' + '0123456789ABCDEFGHIJKL'[number] + '.BIN' if 0 <= number < 22 else ''
+    return names.get(tag, '')
+
+
+# Actor fields a boundary test reads: Tomba's position, and the collision plane he is on.
+_AXES = {0x2E: 'x', 0x32: 'height', 0x36: 'depth'}
+_PLANE = 0x2A
+_EXITS = {}
+
+
+def _functions(exe, overlay):
+    """[(start, end)] of the overlay's routines, by call targets and stack frames."""
+    from psx import mips
+    from game.event_script import BASE
+    end = BASE + len(overlay)
+    starts = set()
+    for data in (overlay, exe[0x800:]):
+        for at in range(0, len(data) - 3, 4):
+            word = struct.unpack_from('<I', data, at)[0]
+            if word >> 26 == 3:
+                target = 0x80000000 | (word & 0x3FFFFFF) << 2
+                if BASE <= target < end:
+                    starts.add(target)
+    for at in range(0, len(overlay) - 3, 4):
+        word = struct.unpack_from('<I', overlay, at)[0]
+        if word >> 16 == 0x27BD and word & 0x8000:          # addiu sp, sp, -n
+            starts.add(BASE + at)
+    ordered = sorted(starts)
+    return list(zip(ordered, ordered[1:] + [end]))
+
+
+def _may_leave(overlay, start, end):
+    """A cheap look: does this routine read a position and touch the game's state?"""
+    from game.event_script import BASE
+    position = state = False
+    for at in range(start - BASE, min(end - BASE, len(overlay) - 3), 4):
+        word = struct.unpack_from('<I', overlay, at)[0]
+        position = position or (word >> 26 in (0x21, 0x25) and word & 0xFFFF in _AXES)
+        state = state or word & 0xFC00FFFF == 0x3C00800C     # lui reg, 0x800C
+    return position and state
+
+
+def boundary_exits(exe, overlay, area):
+    """[(area, arrival, bounds, plane, tests)] - the ways out of resident area
+    `area` that are a region of the map rather than a door: a routine writes
+    the destination after comparing Tomba's position. `bounds` is
+    {axis: [lowest, highest]} (None: open), `tests` the conditions in words."""
+    key = (area, overlay)
+    if key in _EXITS:
+        return _EXITS[key]
+    from game import native_decode
+    from game.event_preview import _plain_call
+    from game.event_script import _global, _symbol
+    found = {}
+    for start, end in _functions(exe, overlay):
+        if not _may_leave(overlay, start, end):
+            continue
+        try:
+            paths = native_decode.structured(exe, overlay, start, _plain_call, _symbol, _global)
+        except (ValueError, IndexError, KeyError, TypeError, RecursionError):
+            continue
+        for path in paths:
+            values = [e[3] for e in path['effects'] if e[0] == 'global' and e[1] == DESTINATION]
+            if not values or values[-1][0] != 'c':
+                continue
+            packed = values[-1][1] & 0xFFFF
+            target, arrival = packed >> 8, packed & 0xFF
+            if target == area or target >= 22 or not area_name(target):
+                continue
+            if target < AREAS and arrival >= len(spawns(exe, target)):
+                continue
+            bounds = {axis: [None, None] for axis in _AXES.values()}
+            plane = None
+            limited = False
+            tests = []
+            for left, op, right in path['conds']:
+                tests.append(f'{native_decode.text(left, _global)} {op} {native_decode.text(right, _global)}')
+                if left[0] != 'f' or left[1] != ('arg',) or right[0] != 'c':
+                    continue
+                value = right[1] - 0x100000000 if right[1] >= 0x80000000 else right[1]
+                if left[2] == _PLANE and op == '==':
+                    plane = value
+                if left[2] not in _AXES:
+                    continue
+                low_high = bounds[_AXES[left[2]]]
+                if op in ('>', '>='):
+                    low, high = value + (op == '>'), None
+                elif op in ('<', '<='):
+                    low, high = None, value - (op == '<')
+                else:
+                    continue
+                low = max((v for v in (low, low_high[0]) if v is not None), default=None)
+                high = min((v for v in (high, low_high[1]) if v is not None), default=None)
+                if low is not None and high is not None and low > high:
+                    continue        # a later test of a position the routine has since moved
+                low_high[0], low_high[1] = low, high
+                limited = True
+            if limited:
+                found.setdefault((target, arrival), (target, arrival, bounds, plane, tests))
+    _EXITS[key] = list(found.values())
+    return _EXITS[key]
+
+
+def exit_point(exe, area, bounds, plane):
+    """A point just inside an exit's region, as (x, height, depth): the nearest
+    arrival record of the area (on the exit's plane, if it names one), moved in."""
+    def inside(point):
+        out = []
+        for value, axis in zip(point, ('x', 'height', 'depth')):
+            low, high = bounds[axis]
+            if low is not None:
+                value = max(value, low)
+            if high is not None:
+                value = min(value, high)
+            out.append(value)
+        return tuple(out)
+
+    rows = spawns(exe, area)
+    if plane is not None:
+        rows = [r for r in rows if r[4] & 0xFF == plane] or rows
+    if not rows:
+        return None
+    best = min((r[1:4] for r in rows), key=lambda p: sum((a - b) ** 2 for a, b in zip(p, inside(p))))
+    return inside(best)
+
+
 def destinations(exe, overlay, handler, interior=None, area=None, scene=None, slot=None, hints=None):
     """Native destinations on reachable paths; conditions remain alternatives.
 
@@ -170,13 +302,6 @@ def destinations(exe, overlay, handler, interior=None, area=None, scene=None, sl
     if handler < 0x80108F9C and handler not in (0x800732C0, 0x80073328):
         return []
     from game.event_script import Flow
-    def area_name(number):
-        from game import labels
-        import json
-        from pathlib import Path
-        names = json.loads((Path(labels.labels_dir()) / 'us-retail.json').read_text(encoding='utf-8'))['bins']
-        tag = 'A0' + '0123456789ABCDEFGHIJKL'[number] + '.BIN' if 0 <= number < 22 else ''
-        return names.get(tag, '')
     state = {}
 
     def room_destination(number):

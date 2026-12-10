@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QComboBox,
     QTabBar,QGroupBox,QLineEdit,QFrame,QGridLayout,QStyle,QStyledItemDelegate,QMenu,QInputDialog,
     QTreeWidget,QTreeWidgetItem,QStackedWidget)
 from game import native_blocks
-from gui.level import script_blocks
+from gui.level import c_syntax,script_blocks
 from game import event_script as script, game_build
 from gui import theme
 
@@ -136,6 +136,7 @@ class PathPreview(QWidget):
 
 
 ROW_ROLE = Qt.ItemDataRole.UserRole+1
+CODE_ROLE=Qt.ItemDataRole.UserRole+40     # a line of C: whether it starts inside a comment
 
 
 def row_colour(opcode):
@@ -165,6 +166,8 @@ class RowDelegate(QStyledItemDelegate):
         return index.data(ROW_ROLE)
     def paint(self,painter,option,index):
         parts=self._parts(index)
+        code=index.data(CODE_ROLE)
+        if code is not None:return self._paint_code(painter,option,index,code)
         if not parts:return super().paint(painter,option,index)
         number,indent,text,suffix,colour=parts
         pal=option.palette;r=option.rect
@@ -219,8 +222,24 @@ class RowDelegate(QStyledItemDelegate):
             (widget.style() if widget else self.parent().style()).drawPrimitive(
                 QStyle.PrimitiveElement.PE_FrameFocusRect,focus,painter,widget)
         painter.restore()
+    def _paint_code(self,painter,option,index,in_comment):
+        from PyQt6.QtWidgets import QStyleOptionViewItem
+        blank=QStyleOptionViewItem(option);self.initStyleOption(blank,index)
+        line,blank.text=blank.text,''
+        widget=option.widget
+        style=widget.style() if widget else self.parent().style()
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem,blank,painter,widget)
+        modern=not theme.is_grey() and theme.current_theme() in ('modern','modern_bright','modern_pink')
+        plain=QColor(theme.colours()['text']) if modern else option.palette.text().color()
+        painter.save();painter.setFont(option.font)
+        c_syntax.paint_line(painter,option.rect,option.fontMetrics,line,in_comment,plain)
+        painter.restore()
     def sizeHint(self,option,index):
         parts=self._parts(index)
+        if index.data(CODE_ROLE) is not None:
+            size=super().sizeHint(option,index)
+            size.setWidth(10);size.setHeight(script_blocks.line_height(option.fontMetrics))
+            return size
         size=super().sizeHint(option,index)
         if parts:
             size.setWidth(10)          # rows take the list's width; paint() shortens what does not fit
@@ -1354,6 +1373,7 @@ class EventEditor(QDialog):
         self.code_preview=QPlainTextEdit();self.code_preview.setReadOnly(True)
         self.code_preview.setFont(QFont('Consolas',9))
         self.code_preview.setUndoRedoEnabled(True)
+        c_syntax.CHighlighter(self.code_preview)
         self.code_undo.clicked.connect(self.code_undo_step);self.code_redo.clicked.connect(self.code_redo_step)
         code_layout.addWidget(self.code_preview,1)
         # Editing: a table where only each instruction's number can change.
@@ -1617,8 +1637,13 @@ class EventEditor(QDialog):
                 lines=[f'Signpost: Tomba walks up and presses the action button; sign text {sign[0]} is shown:']+['    '+part for part in sign[1].split(chr(10))]
             note=self._item_summary()
             if note:lines+=['',note]
-            for line in lines:
-                item=QListWidgetItem(line);item.setFlags(Qt.ItemFlag.ItemIsEnabled);self.actions.addItem(item)
+            coded=min(len(body),400) if sign is None else 0
+            in_comment=False
+            for n,line in enumerate(lines):
+                item=QListWidgetItem(line);item.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                if n<coded:
+                    item.setData(CODE_ROLE,in_comment);in_comment=c_syntax.spans(line,in_comment)[1]
+                self.actions.addItem(item)
             self.actions.blockSignals(False)
             if sign is not None:
                 shown=sign[1].replace(chr(10),' / ')
@@ -2204,6 +2229,7 @@ class EventEditor(QDialog):
         mono=QFont('Consolas',9)
         for title,text in (('Decompiled C',c or 'The project’s decompiler export has no entry for this routine. The disassembly tab has its code.'),('Disassembly',asm)):
             box=QPlainTextEdit();box.setReadOnly(True);box.setFont(mono);box.setPlainText(text);box.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap);tabs.addTab(box,title)
+            if title=='Decompiled C' and c:c_syntax.CHighlighter(box)
         note=QLabel(self._item_summary() or '');note.setWordWrap(True);layout.addWidget(note)
         close=QPushButton('Close');close.clicked.connect(dialog.accept);layout.addWidget(close)
         dialog.exec()

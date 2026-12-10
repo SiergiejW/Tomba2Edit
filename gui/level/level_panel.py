@@ -777,12 +777,14 @@ class LevelEditorPanel(QWidget):
 
     def _sync_motion_animation(self, checked):
         """Make Animate the master switch for every kind of level motion."""
-        # The cursed Kujara Ranch's own snow (area effect 0x500, chunk 8) - see gui/level/native_snow.py.
-        if self.chunk == 8 or getattr(self.viewer, "native_snow", None) is not None:
-            from gui.level.native_snow import SnowOverlay
-            if getattr(self.viewer, "native_snow", None) is None:
-                self.viewer.native_snow = SnowOverlay(self.viewer)
-            self.viewer.native_snow.run(bool(checked) and self.chunk == 8)
+        # The cursed areas' own snow and rain - see gui/level/native_snow.py.
+        from gui.level import native_snow
+        weather = getattr(self.viewer, "native_snow", None)
+        if weather is None and self.chunk in native_snow.EFFECTS:
+            weather = self.viewer.native_snow = native_snow.WeatherOverlay(
+                self.viewer, self.view_box.currentData)
+        if weather is not None:
+            weather.run(self.chunk, bool(checked))
         if checked:
             if self.viewer.animating:
                 self._sprite_timer.start(max(20, round(1000 / TICK_HZ)))

@@ -47,8 +47,19 @@ def function_text(tag, address, symbol_name=None):
             rows = [l for l in _lines[first:end + 1] if not l.startswith('// WARNING')]
             while rows and not rows[0].strip():          # the export's blank lines before its comment
                 rows.pop(0)
-            return '\n'.join(rows)
+            return _defined('\n'.join(rows))
     return None
+
+
+_SIZES = {None: 'u8', '1': 'u8', '2': 'u16', '4': 'u32', '8': 'u64'}
+_FIELD_CAST = re.compile(r'\*\(undefined([1248])? \*\)&(\w+(?:(?:->|\.)\w+)*(?:->|\.)field_0x[0-9a-fA-F]+)\b')
+
+
+def _defined(c):
+    """Ghidra's "undefinedN" is N bytes of no known type: shown as uN, and a cast of a
+    field's address as that field read at that width."""
+    c = _FIELD_CAST.sub(lambda m: f'{m[2]}.{_SIZES[m[1]]}', c)
+    return re.sub(r'\bundefined([1248])?\b', lambda m: _SIZES[m[1]], c)
 
 
 _names = {}

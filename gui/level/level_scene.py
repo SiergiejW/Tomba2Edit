@@ -2894,6 +2894,29 @@ class LevelScene:
                             note='Native walking boundary: game x > 10000 and depth < 2800. '
                                  'Marker shows a point in that region, at arrival #0 height; '
                                  'the trigger is a region, not a single point. Destination arrival #2.'))
+                # Ways out that are a region of the map: no door, no actor.
+                shown = {d[:3] for i in instances for d in (i.warp_destinations or ())
+                         if i.name == 'walking area exit'}
+                for target, arrival, bounds, plane, tests in warps.boundary_exits(
+                        exe, overlay, self.area_index) if self.area_index < warps.AREAS else ():
+                    point = warps.exit_point(exe, self.area_index, bounds, plane)
+                    if point is None or ('area', target, arrival) in shown:
+                        continue
+                    destination = ('area', target, arrival, warps.area_name(target))
+                    label = warps.destination_label(destination)
+                    region = ', '.join(
+                        f'{axis} {low}..{high}' if None not in (low, high)
+                        else f'{axis} >= {low}' if low is not None else f'{axis} <= {high}'
+                        for axis, (low, high) in bounds.items() if (low, high) != (None, None))
+                    vx, vy, vz = view_point(point)
+                    instances.append(Instance(
+                        index=len(instances), role='spawned', marker=True, label=label,
+                        x=vx, y=vy, z=vz, name='walking area exit',
+                        warp_labels=(label,), warp_destinations=(destination,),
+                        note=f'Leaving the area: game {region}'
+                             + (f', on plane {plane}' if plane is not None else '')
+                             + '. The marker is one point of that region. All its tests: '
+                             + '; '.join(tests) + '.'))
                 # Room-side entrance anchor from the native entry flags: bit
                 # 11 enters a room, bits 12..15 are its ID. This is a room
                 # location marker, not a claim about the departure boundary.

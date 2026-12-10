@@ -932,6 +932,14 @@ class LevelViewer(SMSTViewer):
         return [tuple(spans[n]) for n in members
                 if 0 <= n < len(spans) and spans[n]]
 
+    def _frame_shown(self, instance):
+        """The instance standing for `instance` this tick: a recorded animation
+        is a run of instances shown one at a time."""
+        for frames in self._flips:
+            if instance.index in frames:
+                return self.instances[frames[self._sprite_tick % len(frames)]]
+        return instance
+
     def _draw_selection_outline(self):
         """The selected object's silhouette ringed in its class colour, over
         everything: faces (cut-out texels left out) and billboards alike are
@@ -941,9 +949,12 @@ class LevelViewer(SMSTViewer):
         if self.selected is None or self.selected >= len(self.instances):
             return
         instance = self.instances[self.selected]
+        if instance.index in self.hidden_groups:
+            return
+        instance = self._frame_shown(instance)
         ranges = self._outline_ranges(instance)
         sprites = self._outline_sprites(instance)
-        if not (ranges or sprites) or instance.index in self.hidden_groups:
+        if not (ranges or sprites):
             return
         from gui.level.level_scene import instance_color
         mesh, billboard = self.shader_program, self.sprite_program

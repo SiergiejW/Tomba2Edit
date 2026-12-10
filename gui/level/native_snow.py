@@ -1,4 +1,5 @@
-"""The cursed Kujara Ranch's falling snow, as the game makes it (US retail A04).
+"""Weather the game draws live: the cursed Kujara Ranch's snow (US retail A04) and the cursed
+Water Temple's rain (A08). Neither falls indoors.
 
 Area effect 0x500 (spawned by the ranch's scene controller 0x801169E8) has two routines:
 
@@ -17,6 +18,8 @@ Area effect 0x500 (spawned by the ranch's scene controller 0x801169E8) has two r
 Nothing here is invented: the numbers are the routines' own. The editor's Animate switch runs it.
 """
 import random
+
+import numpy as np
 
 M = 0x7D2B89DD
 SEED = -0x758DEF36
@@ -89,25 +92,64 @@ class KujaraSnow:
         return out
 
 
-from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QColor, QPainter
+class TempleRain:
+    """Area effect 0x901: update 0x8011B398 drifts it by (-12, +101, +56) a tick; draw 0x80116904
+    places 32 drops of one LCG sequence in the same camera cube as the snow, each a half-transparent
+    line from white to grey reaching twice the last tick's motion back."""
+
+    DRIFT = (-12, 101, 56)
+
+    def __init__(self):
+        self.x = self.y = self.z = 0
+
+    def tick(self):
+        self.x, self.y, self.z = (_s16(v + d) for v, d in zip((self.x, self.y, self.z), self.DRIFT))
+
+    def drops(self, camera, forward):
+        """[(head, tail)] in game (x, height, depth) for a camera as KujaraSnow.flakes takes it."""
+        origin = [_s16(int(camera[k]) - 0x400 + int(forward[k] * 0x800)) for k in range(3)]
+        drift = (self.x, self.y, self.z)
+        state, out = 0, []
+        for _ in range(32):
+            point = []
+            for k in range(3):
+                point.append(origin[k] + (((state >> 16) + _s16(drift[k] - origin[k])) & CUBE))
+                state = _s32(state * M + 1)
+            out.append((tuple(point), tuple(v - 2 * d for v, d in zip(point, self.DRIFT))))
+        return out
+
+
+from PyQt6.QtCore import QPointF, Qt, QTimer
+from PyQt6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPen
 from PyQt6.QtWidgets import QWidget
 
+# By chunk: the cursed areas only.
+EFFECTS = {8: KujaraSnow, 12: TempleRain}
 
-class SnowOverlay(QWidget):
-    """Paints KujaraSnow's flakes over a LevelViewer, projected with its own camera, ticking at 30 Hz."""
 
-    def __init__(self, viewer):
+class WeatherOverlay(QWidget):
+    """Paints the area's weather over a LevelViewer, projected with its own camera, ticking at 30 Hz.
+    `view` says what the Rooms box shows: a room's scene number, "all", or something outdoors."""
+
+    def __init__(self, viewer, view):
         super().__init__(viewer)
         self.viewer = viewer
-        self.snow = KujaraSnow()
+        self.view = view
+        self.effect = None
+        self._rooms = None
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
         self.hide()
 
-    def run(self, on):
+    def run(self, chunk, on):
+        kind = EFFECTS.get(chunk)
+        if kind is None:
+            on = False
+        elif not isinstance(self.effect, kind):
+            self.effect = kind()
+        self._rooms = None
         if on:
             self.setGeometry(0, 0, self.viewer.width(), self.viewer.height())
             self.show(); self.raise_(); self.timer.start(33)
@@ -115,36 +157,63 @@ class SnowOverlay(QWidget):
             self.timer.stop(); self.hide()
 
     def _tick(self):
-        self.snow.tick()
+        self.effect.tick()
         self.setGeometry(0, 0, self.viewer.width(), self.viewer.height())
         self.update()
 
+    def _room_boxes(self):
+        """[(low, high)] in GL units of every room, to keep the weather out of them."""
+        scene = self.viewer.scene
+        if self._rooms is None or self._rooms[0] is not scene:
+            points, rooms = self.viewer._positions(), {}
+            for i in scene.instances:
+                if (getattr(i, "scene", 0) or 0) > 0 and i.vertex_count:
+                    rooms.setdefault(i.scene, []).append(points[i.first_vertex:i.first_vertex + i.vertex_count])
+            self._rooms = scene, [(v.min(axis=0), v.max(axis=0))
+                                  for v in map(np.concatenate, rooms.values())]
+        return self._rooms[1]
+
     def paintEvent(self, _event):
-        import numpy as np
         from gui.level.level_viewer import UNIT_SCALE
+        view = self.view()
+        if self.effect is None or self.viewer.scene is None or isinstance(view, int):
+            return                                      # one room: indoors
         cam = self.viewer.camera_controls
         e, f = cam._eye(), cam._forward()
         camera = (e[2] * UNIT_SCALE, -e[1] * UNIT_SCALE, e[0] * UNIT_SCALE)      # GL -> game axes
         forward = (f[2], -f[1], f[0])
-        points = self.snow.flakes(camera, forward)
-        if not points:
+        rain = isinstance(self.effect, TempleRain)
+        shapes = (self.effect.drops(camera, forward) if rain
+                  else [(p,) for p in self.effect.flakes(camera, forward)])
+        if not shapes:
             return
-        world = np.array([(p[2], -p[1], p[0]) for p in points], dtype=np.float64) / UNIT_SCALE
+        world = np.array([[(p[2], -p[1], p[0]) for p in s] for s in shapes], dtype=np.float64) / UNIT_SCALE
+        if view == "all":
+            for low, high in self._room_boxes():
+                world = world[~((world[:, 0] >= low) & (world[:, 0] <= high)).all(axis=1)]
         mvp = np.array(self.viewer._model_view_projection().data(), dtype=np.float64).reshape(4, 4).T
-        clip = np.c_[world, np.ones(len(world))] @ mvp.T
+        clip = np.concatenate([world, np.ones(world.shape[:2] + (1,))], axis=2) @ mvp.T
         w, h = self.width(), self.height()
         scale = max(1, round(w / 320))                   # the game's pixels on a 320-wide screen
         eye = np.array(e)
         painter = QPainter(self)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(255, 255, 255))
-        for (x, y, z, cw), point in zip(clip, world):
-            if cw <= 1e-6:
+        for ends, point in zip(clip, world[:, 0] if len(world) else ()):
+            if (ends[:, 3] <= 1e-6).any():
                 continue
-            sx, sy = (x / cw + 1) * 0.5 * w, (1 - y / cw) * 0.5 * h
-            if not (0 <= sx < w and 0 <= sy < h):
+            on_screen = [QPointF((x / cw + 1) * 0.5 * w, (1 - y / cw) * 0.5 * h) for x, y, _z, cw in ends]
+            head = on_screen[0]
+            if not (0 <= head.x() < w and 0 <= head.y() < h):
                 continue
-            near = np.linalg.norm(point - eye) * UNIT_SCALE < 0x600
-            size = (2 if near else 1) * scale
-            painter.drawRect(int(sx), int(sy), size, size)
+            if rain:
+                shade = QLinearGradient(head, on_screen[1])
+                shade.setColorAt(0, QColor(255, 255, 255, 128))
+                shade.setColorAt(1, QColor(128, 128, 128, 128))
+                painter.setPen(QPen(QBrush(shade), scale))
+                painter.drawLine(head, on_screen[1])
+            else:
+                near = np.linalg.norm(point - eye) * UNIT_SCALE < 0x600
+                size = (2 if near else 1) * scale
+                painter.drawRect(int(head.x()), int(head.y()), size, size)
         painter.end()
