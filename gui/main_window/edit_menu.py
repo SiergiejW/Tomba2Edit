@@ -97,4 +97,17 @@ def add_view_menu(window):
     action = _action(window, menu, "&Full Screen", lambda:
                      window.showNormal() if window.isFullScreen() else window.showFullScreen())
     action.setShortcut("F11")
+    panel = window.level_panel
+    view = panel.viewer
+    show = menu.addMenu("&Show")
+    view.animate_action.setText("&Animations")
+    show.addAction(view.animate_action)
+    for text, slot in (("&Weather Effects", panel.set_weather), ("&Collider IDs", view.set_collider_ids)):
+        item = QAction(text, window, checkable=True)
+        item.toggled.connect(slot)
+        show.addAction(item)
+    faces = QAction("Select &Triangles and Quads", window, checkable=True)
+    menu.addAction(faces)
+    faces.setToolTip("Level editor: a click selects one triangle or quad and names it")
+    faces.toggled.connect(view.set_face_mode)
     return menu

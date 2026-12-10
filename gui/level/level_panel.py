@@ -775,8 +775,13 @@ class LevelEditorPanel(QWidget):
     def _next_sprite_tick(self):
         self.viewer.advance_sprites()
 
+    def set_weather(self, checked):
+        self.viewer.show_weather = checked
+        self._sync_motion_animation(self.viewer.animate_action.isChecked())
+
     def _sync_motion_animation(self, checked):
-        """Make Animate the master switch for every kind of level motion."""
+        """Make Animate the master switch for every kind of level motion
+        but the weather, which View > Show has of its own."""
         # The cursed areas' own snow and rain - see gui/level/native_snow.py.
         from gui.level import native_snow
         weather = getattr(self.viewer, "native_snow", None)
@@ -784,7 +789,7 @@ class LevelEditorPanel(QWidget):
             weather = self.viewer.native_snow = native_snow.WeatherOverlay(
                 self.viewer, self.view_box.currentData)
         if weather is not None:
-            weather.run(self.chunk, bool(checked))
+            weather.run(self.chunk, self.viewer.show_weather)
         if checked:
             if self.viewer.animating:
                 self._sprite_timer.start(max(20, round(1000 / TICK_HZ)))

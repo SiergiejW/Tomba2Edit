@@ -136,6 +136,7 @@ class PathPreview(QWidget):
 
 
 ROW_ROLE = Qt.ItemDataRole.UserRole+1
+GROUP_ROLE=Qt.ItemDataRole.UserRole+41    # where the row stands in an animation-and-text run
 CODE_ROLE=Qt.ItemDataRole.UserRole+40     # a line of C: whether it starts inside a comment
 
 
@@ -200,7 +201,8 @@ class RowDelegate(QStyledItemDelegate):
         plain=text_colour
         dim=plain if selected else QColor('#808080')
         fm=option.fontMetrics;x=r.left()+3
-        for piece,pen in ((f'{number:02d} ',dim),(indent,dim),('@>',plain),
+        group=index.data(GROUP_ROLE)
+        for piece,pen in ((f'{number:02d} ',dim),(indent,dim),('    ' if group else '',dim),('@>',plain),
                           (text,plain if selected or not colour else readable(QColor(colour),ground)),
                           ('   '+suffix if suffix else '',dim)):
             if not piece:continue
@@ -214,6 +216,15 @@ class RowDelegate(QStyledItemDelegate):
                              Qt.AlignmentFlag.AlignVCenter|Qt.AlignmentFlag.AlignLeft,shown)
             if shown!=piece:break
             x+=fm.horizontalAdvance(piece)
+        if group:
+            # A bracket down the run, in the gap before "@>".
+            at=r.left()+3+fm.horizontalAdvance(f'{number:02d} {indent}')+fm.horizontalAdvance(' ')
+            top=r.center().y() if group=='first' else full.top()
+            bottom=r.center().y() if group=='last' else full.bottom()+1
+            pen=painter.pen();pen.setColor(plain if selected else readable(QColor(row_colour(30)),ground));pen.setWidth(2)
+            painter.setPen(pen);painter.drawLine(at,top,at,bottom)
+            for end in ('first','last'):
+                if group==end:painter.drawLine(at,r.center().y(),at+fm.horizontalAdvance(' '),r.center().y())
         if option.state&QStyle.StateFlag.State_HasFocus:
             from PyQt6.QtWidgets import QStyleOptionFocusRect
             focus=QStyleOptionFocusRect();focus.rect=full;focus.palette=pal
@@ -2126,6 +2137,7 @@ class EventEditor(QDialog):
         c=nodes[n-1] if 0<n<=len(nodes) else None
         block=self.script_block(c).rows if c is not None and c.opcode==62 and self.expand_blocks.isChecked() else None
         item.setData(script_blocks.BLOCK_ROLE,block)
+        item.setData(GROUP_ROLE,script.presentation_runs(nodes).get(n-1))
 
     def populate(self,selected=0):
         self.actions.blockSignals(True);self.actions.clear()

@@ -468,6 +468,38 @@ def _redirect(commands, old, new, skip=None):
 CONTINUE = 0x1000          # header: run the next command in the same tick
 
 
+def presentation_runs(commands):
+    """{row: 'first' | 'middle' | 'last'} for each run of "play an animation,
+    show text, (back to rest)" rows, which read as one piece of acting."""
+    talk, along = (0, 1, 40), (46, 47, 55)
+    targets = {c.branch for c in commands if c.branch is not None}
+    out, n = {}, 0
+    while n < len(commands):
+        head = commands[n]
+        if not (head.opcode in (30, 57) and head.operands[1] >= 0 and head.branch is None):
+            n += 1
+            continue
+        zippo = head.operands[0] & 1 if head.opcode == 30 else 0
+        end, spoken, k = n, False, n + 1
+        while k < len(commands) and commands[k].address not in targets and commands[k].branch is None:
+            c = commands[k]
+            if c.opcode in talk:
+                spoken, end = True, k
+            elif c.opcode == 30 and c.operands[0] & 1 == zippo:
+                if c.operands[1] < 0:           # back to rest closes the run
+                    end = k
+                    break
+            elif c.opcode not in along:
+                break
+            k += 1
+        if spoken:
+            out.update({i: 'middle' for i in range(n, end + 1)})
+            out[n], out[end] = 'first', 'last'
+            n = end + 1
+        else:
+            n += 1
+    return out
+
 def split_presentation(commands, selected):
     """Replace an "Animate presentation" (1) by its three parts:
     Play animation X, Show text, Play animation -1 (back to rest).

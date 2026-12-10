@@ -266,6 +266,7 @@ CHEST_HANDLER = 0x80040558          # f_HandlePersistentChestActor
 SECONDARY_ITEM_HANDLER = 0x8004C238
 CHEST_KIND = 8
 PICKUP_BIT = 0x0E
+TOMBA = 0x800E7E80                  # src_Tomba's actor
 PLANE = 0x2A
 PICKUP_BEHAVIOUR = 0x5E
 CHEST_CONTENTS, CHEST_EFFECT, EFFECT_FLAGS = 0x60, 0x62, 0x64
@@ -2213,6 +2214,12 @@ class World:
             return False
         return self.mem.read(address, 4) >> 16 == PROLOGUE
 
+    def _standing(self):
+        """((x, height, depth), plane) of Tomba."""
+        read = self.mem.read
+        values = (read(TOMBA + at, 2) for at in (0x2E, 0x32, 0x36))
+        return (tuple(v - 0x10000 if v & 0x8000 else v for v in values), read(TOMBA + PLANE, 1))
+
     def enter_scene(self, spawner, area_number, scene, budget=BUDGET):
         """Stand in the room whose scene index is `scene` the way the game
         arrives there, and spawn what its table holds. The actors made, or
@@ -2220,6 +2227,7 @@ class World:
         area whose spawner stands everything up (the outro)."""
         write, read = self.mem.write, self.mem.read
         if scene:
+            before = self._standing()
             write(INTERIOR, 1, scene - 1)
             write(INSIDE, 1, 1)
             write(TRANSITION, 1, 2)
@@ -2232,6 +2240,10 @@ class World:
                     pass
                 finally:
                     self.entering = False
+            # Where the room's own code put Tomba: its collision starts there.
+            after = self._standing()
+            self.room_entry[scene] = (after[0] if after[0] != before[0] else None,
+                                      after[1] if after[1] != before[1] else 0)
         controller = self._alloc(ACTOR_SIZE + MAX_PARTS * 4)
         first = len(self.actors)
         self.running, self.running_scene = None, scene or None
@@ -2400,6 +2412,7 @@ class World:
         """Every room the area's scene spawner has a table for, each run
         from the state the area opened in, into `rooms`."""
         base = self.snapshot()
+        self.room_entry = {}
         rooms, tables = {}, {}
         found = self._scene_tables(spawner)
         for scene in range(1, MAX_SCENES):

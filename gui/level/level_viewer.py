@@ -41,6 +41,8 @@ from formats.models.smst_viewer import SMSTViewer, WEIGHTS
 from gui import gl_profile
 from gui import theme
 from gui.widgets import collision_overlay, export_dialog, polygon_pick
+from gui.level.view_tags import TagOverlay
+from dataclasses import replace
 from gui.widgets.collision_options import CollisionOptions, add_menu_button
 
 # World units per GL unit. A room is thousands of units across, so it
@@ -323,6 +325,13 @@ class LevelViewer(SMSTViewer):
             "stands once an event is done, or only in one phase of a scene.")
         self.badge_action.toggled.connect(self._toggle_badges)
         self.toolbar.insertAction(self.sprite_action, self.badge_action)
+
+        # View > Show and the face selection - see gui/main_window/edit_menu.py.
+        self.show_weather = False
+        self.show_collider_ids = False
+        self.face_mode = False
+        self.selected_face = None
+        self.animate_wanted = False
 
         self.show_collision = True
         self.collision_action = QAction(
@@ -632,6 +641,8 @@ class LevelViewer(SMSTViewer):
             self.collision.clear()
             return
         style = self.collision_options.style
+        if self.show_collider_ids:
+            style = replace(style, numbers=True)
         # The load worker built the default style's lines; any other is built here.
         lines = (getattr(self.scene, "_prepared_collision", {}).get(self.view)
                  if style == collision_overlay.CollisionStyle() else None)
@@ -639,6 +650,54 @@ class LevelViewer(SMSTViewer):
             lines = self.scene.collision(self.view, self._room_bounds(), style)
         self.collision.set(lines, UNIT_SCALE)
         self._collision_lines = lines
+
+    def set_collider_ids(self, checked):
+        self.show_collider_ids = checked
+        if checked and not self.show_collision:
+            self.collision_action.setChecked(True)
+        self._rebuild_collision()
+        self.update()
+
+    def _sync_collider_ids(self):
+        tags = ()
+        if self.show_collider_ids and self.show_collision and self.scene is not None:
+            tags = [(tuple(c / UNIT_SCALE for c in position), f"P{text}" if text.isdigit() else text, rgb)
+                    for position, text, rgb in getattr(getattr(self, "_collision_lines", None), "labels", ())]
+        overlay = self.__dict__.get("_tag_overlay")
+        if overlay is None:
+            if not tags:
+                return
+            overlay = self._tag_overlay = TagOverlay(self)
+        mvp = np.array(self._model_view_projection().data(), dtype=np.float64).reshape(4, 4).T
+        overlay.sync(tags, mvp, max(self.width(), 1), max(self.height(), 1))
+
+    def set_face_mode(self, checked):
+        self.face_mode = checked
+        self.selected_face = None
+        self._build_selection()
+        self._update_stats_label()
+        self.update()
+
+    def pick_face(self, x, y):
+        """Select the triangle or quad under the point, and say which it is."""
+        index = self.pick(x, y)
+        face = self._last_face
+        self.select(index)
+        polygons = (self.model_data or {}).get("polygons") or ()
+        self.selected_face = None
+        if face is not None:
+            self.selected_face = next((p for p in polygons if 0 <= face - p["first_face"] < p["face_count"]), None)
+        self._build_selection()
+        line = self.describe_face()
+        print(f"selected: {line}" if line else "selected: nothing")
+        self._update_stats_label()
+        self.update()
+
+    def describe_face(self):
+        face = self.selected_face
+        if face is None:
+            return None
+        return f"{self.export_name or 'area'}  {polygon_pick.describe_polygon(face, owner=face['owner'])}"
 
     def _collision_style_changed(self):
         self._rebuild_collision()
@@ -876,6 +935,7 @@ class LevelViewer(SMSTViewer):
             index = None
         self.selected = index
         self.selected_part = None
+        self.selected_face = None
         self._part_exact = False
         self._build_selection()
         self.update()
@@ -901,6 +961,14 @@ class LevelViewer(SMSTViewer):
             part = self._part_box(instance, self.selected_part)
             if part is not None and not self._outline_ranges(instance):
                 self._box_lines(part, PART_COLOR, positions, colors)
+        face = self.selected_face
+        if face is not None and self._pick_vertices is not None:
+            ring = [tuple(v * UNIT_SCALE) for v in
+                    self._pick_vertices[face["first_vertex"]:face["first_vertex"] + face["vertex_count"]]]
+            for n, corner in enumerate(ring):
+                positions.extend(corner)
+                positions.extend(ring[(n + 1) % len(ring)])
+                colors.extend((1.0, 1.0, 0.2) * 2)
         self._selection_arrays = (
             np.array(positions, dtype=np.float32) / UNIT_SCALE,
             np.array(colors, dtype=np.float32))
@@ -1602,6 +1670,9 @@ class LevelViewer(SMSTViewer):
             return
         self.setFocus(Qt.FocusReason.MouseFocusReason)
         point = event.position().toPoint()
+        if self.face_mode:
+            self.pick_face(point.x(), point.y())
+            return
         index = self.pick(point.x(), point.y())
         if index is not None and index == self.selected:
             part = self._part_under(index)
@@ -2455,6 +2526,7 @@ class LevelViewer(SMSTViewer):
         if self.show_markers and any(getattr(i, 'warp_labels', ()) and i.index not in self.hidden_groups for i in self.instances):
             depth = self._read_warp_depth()
         self._sync_badges()
+        self._sync_collider_ids()
         self._sync_warp_labels(depth)
         self.translation_gizmo.sync()
 
@@ -2939,6 +3011,8 @@ class LevelViewer(SMSTViewer):
             line += f"  Animated: {', '.join(what)}"
             if self.anim_timer.isActive():
                 line += f", tick {self.anim_tick}"
+        if self.face_mode:
+            line += "\n" + (self.describe_face() or "Click a triangle or quad to select it")
         self.stats_label.setText(line + "\n"
                                  + self.camera_controls.status_text())
         self._place_labels()
