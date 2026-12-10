@@ -327,11 +327,10 @@ class LevelViewer(SMSTViewer):
         self.toolbar.insertAction(self.sprite_action, self.badge_action)
 
         # View > Show and the face selection - see gui/main_window/edit_menu.py.
-        self.show_weather = False
+        self.show_weather = True
         self.show_collider_ids = False
         self.face_mode = False
         self.selected_face = None
-        self.animate_wanted = False
 
         self.show_collision = True
         self.collision_action = QAction(

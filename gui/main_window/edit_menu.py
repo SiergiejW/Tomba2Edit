@@ -101,9 +101,15 @@ def add_view_menu(window):
     view = panel.viewer
     show = menu.addMenu("&Show")
     view.animate_action.setText("&Animations")
-    show.addAction(view.animate_action)
+    # The toolbar's own actions, so button and menu tick stay in step.
+    for button in (view.background_action, view.sprite_action, view.marker_action,
+                   view.collision_action, view.animate_action):
+        button.setIconVisibleInMenu(False)      # an icon would hide the tick
+        show.addAction(button)
+    show.addSeparator()
     for text, slot in (("&Weather Effects", panel.set_weather), ("&Collider IDs", view.set_collider_ids)):
         item = QAction(text, window, checkable=True)
+        item.setChecked(slot == panel.set_weather and view.show_weather)
         item.toggled.connect(slot)
         show.addAction(item)
     faces = QAction("Select &Triangles and Quads", window, checkable=True)
