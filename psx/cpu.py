@@ -14,6 +14,8 @@ them. Register layout and command maths follow psx-spx.
 
 import struct
 
+from psx import native
+
 # Loads and stores that land in RAM are read and written straight out of the
 # bytearray in run(), which is most of what the interpreter does.
 _U32 = struct.Struct("<I")
@@ -35,6 +37,8 @@ CAPTURE_STRIDE = 7919
 PASS = object()
 CAPTURE_DEPTH = 1000
 CAPTURE_NCLIP = 0x10000
+# Why the C core came back (psx/native/r3000.c).
+_DONE, _BUDGET, _HOOK, _BADJUMP, _BREAK, _SPECIAL, _OPCODE, _GTE = range(8)
 
 
 class EmuError(RuntimeError):
@@ -55,6 +59,9 @@ class Memory:
         self.ram = bytearray(RAM_SIZE)
         self.scratch = bytearray(SCRATCH_SIZE)
         self.unmapped = 0
+        # A scratchpad address to watch: a read of it sets watch_hit.
+        self.watch = 0
+        self.watch_hit = False
 
     def _where(self, address):
         a = address & 0x1FFFFFFF
@@ -72,6 +79,8 @@ class Memory:
         buf[at:at + len(data)] = data
 
     def read(self, address, size):
+        if self.watch and 0 <= (address & 0x1FFFFFFF) - (self.watch & 0x1FFFFFFF) < 2:
+            self.watch_hit = True
         buf, at = self._where(address)
         if buf is None or at + size > len(buf):
             # GPU status: always ready, so draw-command waits finish.
@@ -308,6 +317,8 @@ class CPU:
         self.hooks = {}
         self._cache = {}
         self.steps = 0
+        self._hooked = set()        # the addresses marked in _marks
+        self._marks = None
 
     def call(self, address, args=(), budget=2_000_000, sp=None):
         """Run the routine at `address` with a0.. = args; returns v0."""
@@ -324,6 +335,84 @@ class CPU:
         return r[2]
 
     def run(self, pc, budget):
+        library = native.library()
+        if library is None:
+            self._run_python(pc, budget)
+        else:
+            self._run_native(library, pc, budget)
+
+    def _run_native(self, library, pc, budget):
+        r, mem, gte, hooks = self.r, self.mem, self.gte, self.hooks
+        s = native.State()
+        ram = (native.Byte * len(mem.ram)).from_buffer(mem.ram)
+        scratch = (native.Byte * len(mem.scratch)).from_buffer(mem.scratch)
+        if self._marks is None:
+            self._marks = bytearray(RAM_SIZE // 4)
+        marks = (native.Byte * len(self._marks)).from_buffer(self._marks)
+        s.ram, s.scratch, s.hooked = ram, scratch, marks
+        s.pc, s.npc, s.budget = pc, (pc + 4) & MASK, budget
+
+        def enter():
+            """Python's state into the core's."""
+            s.r[:] = [v & MASK for v in r]
+            s.hi, s.lo = self.hi, self.lo
+            s.cop0[:] = self.cop0
+            s.d[:] = gte.d
+            s.c[:] = gte.c
+            s.capture = gte.capture is not None
+            s.watch, s.watch_hit = mem.watch, 0
+            if hooks.keys() != self._hooked:
+                for address in self._hooked - hooks.keys():
+                    self._marks[(address & (RAM_SIZE - 1)) >> 2] = 0
+                self._hooked = set(hooks)
+                for address in self._hooked:
+                    self._marks[(address & (RAM_SIZE - 1)) >> 2] = 1
+
+        def leave():
+            r[:] = s.r
+            self.hi, self.lo = s.hi, s.lo
+            self.cop0[:] = s.cop0
+            gte.d[:] = s.d
+            gte.c[:] = s.c
+            mem.unmapped += s.unmapped
+            s.unmapped = 0
+            if s.watch_hit:
+                mem.watch_hit = True
+
+        enter()
+        while True:
+            why = library.r3000_run(s)
+            leave()
+            if why == _DONE:
+                break
+            if why == _HOOK:
+                hook = hooks.get(s.pc)
+                if hook is not None:
+                    value = hook(self)
+                    if value is not PASS:
+                        r[2] = value & MASK
+                        s.pc = r[31]
+                        s.npc = (s.pc + 4) & MASK
+                        s.steps += 1
+                        enter()
+                        continue
+                s.skip_hook = 1
+            elif why == _GTE:
+                gte.command(s.word)
+            elif why == _SPECIAL:
+                raise EmuError(f"special {s.word & 63} at 0x{s.cur:08X}")
+            else:
+                self.steps += s.steps
+                raise EmuError({
+                    _BUDGET: f"ran out of budget at 0x{s.pc:08X}",
+                    _BADJUMP: f"jumped to 0x{s.pc:08X}",
+                    _BREAK: f"break at 0x{s.cur:08X}",
+                    _OPCODE: f"opcode {s.word >> 26} at 0x{s.cur:08X}",
+                }[why])
+            enter()
+        self.steps += s.steps
+
+    def _run_python(self, pc, budget):
         r, mem, gte, hooks, cache = self.r, self.mem, self.gte, self.hooks, self._cache
         read, write, ram = mem.read, mem.write, mem.ram
         npc = (pc + 4) & MASK

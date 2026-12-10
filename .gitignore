@@ -2,6 +2,9 @@
 __pycache__/
 *.py[cod]
 
+# python -m psx.native.build
+psx/native/_r3000.*
+
 # PyInstaller: main.spec builds both a bare executable and the .app
 build/
 dist/

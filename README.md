@@ -205,7 +205,14 @@ python main.py
 Optional: `lameenc` for MP3 export, and `ffmpeg` on PATH for finished
 video files.
 
-To build a standalone executable:
+Optional, much faster level loading (needs Visual Studio's C++ tools on
+Windows, or `cc` elsewhere; without it the Python CPU is used):
+
+```bash
+python -m psx.native.build
+```
+
+To build a standalone executable (run the line above first):
 
 ```bash
 pyinstaller main.spec

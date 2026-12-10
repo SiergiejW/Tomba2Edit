@@ -10,6 +10,8 @@ from PyQt6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QComboBox,
     QListWidget,QListWidgetItem,QFormLayout,QSpinBox,QPushButton,QMessageBox,QCheckBox,QWidget,QPlainTextEdit,QSplitter,QTabWidget,
     QTabBar,QGroupBox,QLineEdit,QFrame,QGridLayout,QStyle,QStyledItemDelegate,QMenu,QInputDialog,
     QTreeWidget,QTreeWidgetItem,QStackedWidget)
+from game import native_blocks
+from gui.level import script_blocks
 from game import event_script as script, game_build
 from gui import theme
 
@@ -180,6 +182,18 @@ class RowDelegate(QStyledItemDelegate):
                 QColor(theme._mix(pal.base().color().name(),pal.text().color().name(),0.06)) if index.row()%2 and not theme.is_grey() else pal.base().color())
             text_colour=pal.text().color()
         painter.save();painter.fillRect(r,ground);painter.setFont(option.font)
+        block=index.data(script_blocks.BLOCK_ROLE)
+        full=r
+        if block:
+            # Only the command line takes the selection colour; its rows stay readable in their own.
+            r=r.adjusted(0,0,0,-len(block)*script_blocks.line_height(option.fontMetrics))
+            below=ground
+            if selected:
+                below=QColor(theme.colours()['panel']) if modern else pal.base().color()
+                painter.fillRect(full.adjusted(0,r.height(),0,0),below)
+                painter.fillRect(full.adjusted(0,r.height(),3-full.width(),0),ground)
+            script_blocks.paint_rows(painter,full,option.fontMetrics,block,index.data(script_blocks.ACTIVE_ROLE) or (),
+                full.left()+3+option.fontMetrics.horizontalAdvance(f'{number:02d} {indent}  '),None,readable,below)
         plain=text_colour
         dim=plain if selected else QColor('#808080')
         fm=option.fontMetrics;x=r.left()+3
@@ -199,7 +213,7 @@ class RowDelegate(QStyledItemDelegate):
             x+=fm.horizontalAdvance(piece)
         if option.state&QStyle.StateFlag.State_HasFocus:
             from PyQt6.QtWidgets import QStyleOptionFocusRect
-            focus=QStyleOptionFocusRect();focus.rect=r;focus.palette=pal
+            focus=QStyleOptionFocusRect();focus.rect=full;focus.palette=pal
             focus.backgroundColor=ground;focus.state=option.state
             widget=option.widget
             (widget.style() if widget else self.parent().style()).drawPrimitive(
@@ -210,8 +224,18 @@ class RowDelegate(QStyledItemDelegate):
         size=super().sizeHint(option,index)
         if parts:
             size.setWidth(10)          # rows take the list's width; paint() shortens what does not fit
-        size.setHeight(option.fontMetrics.height()+4)
+        block=index.data(script_blocks.BLOCK_ROLE)
+        size.setHeight(script_blocks.line_height(option.fontMetrics)*(1+len(block or ())))
         return size
+    def helpEvent(self,event,view,option,index):
+        """A block row's tooltip says exactly what its words stand for."""
+        block=index.data(script_blocks.BLOCK_ROLE) if index.isValid() else None
+        row=script_blocks.row_at(block,option.rect,option.fontMetrics,event.pos().y()) if block else None
+        if row is None:return super().helpEvent(event,view,option,index)
+        from PyQt6.QtWidgets import QToolTip
+        if row.tip:QToolTip.showText(event.globalPos(),row.tip,view)
+        else:QToolTip.hideText()
+        return True
 
 
 class EventCommandDialog(QDialog):
@@ -505,6 +529,15 @@ class DragSpinBox(QSpinBox):
             if moved:return True
         return super().eventFilter(watched,event)
 
+
+class BlockDecode(VoiceDecode):
+    def __init__(self,scene,instance,command,animations,conversation,parent):
+        QObject.__init__(self,parent);self.args=(scene,instance,deepcopy(command),animations,conversation);self.worker=None
+    def run(self):
+        try:
+            from game.block_preview import simulate
+            self.emit_result((simulate(*self.args),None))
+        except Exception as exc:self.emit_result((None,str(exc)))
 
 class CommandDialog(QDialog):
     """Editing one command: its parameters, then only the panes it needs
@@ -1242,6 +1275,10 @@ class EventEditor(QDialog):
         self.timeline_box.setToolTip('Timeline: selecting a row leaves the entity and camera as the events up to that row '
                                      'leave them. Closing the editor puts everything back.')
         self.timeline_box.toggled.connect(self.timeline_toggled)
+        self.expand_blocks=QCheckBox('Expand blocks');self.expand_blocks.setChecked(True)
+        self.expand_blocks.setToolTip('Show the actions inside each script block (◆). Untick for one line each.')
+        self.expand_blocks.toggled.connect(self.toggle_blocks)
+        self.block_player=script_blocks.BlockPlayer(self);self.block_job=None;self._simulated={}
         play_row.addWidget(self.play_button);play_row.addWidget(self.autoplay);play_row.addWidget(self.timeline_box);play_row.addStretch()
         command.addLayout(play_row)
         edit_grid=QGridLayout();edit_grid.setSpacing(4)
@@ -1264,7 +1301,7 @@ class EventEditor(QDialog):
         self.actions.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.actions.customContextMenuRequested.connect(self.row_menu)
         self.actions.itemDoubleClicked.connect(lambda *_:self.edit_row())
-        contents.addWidget(self.actions);right.addWidget(contents_box)
+        contents.addWidget(self.actions);contents.addWidget(self.expand_blocks);right.addWidget(contents_box)
         preview_box=QGroupBox('Preview');preview_layout=QVBoxLayout(preview_box);preview_layout.setContentsMargins(4,4,4,4)
         self.preview_tabs=QTabWidget();preview_layout.addWidget(self.preview_tabs)
         # Editing happens in a popup (CommandDialog): the parameters and
@@ -1955,14 +1992,19 @@ class EventEditor(QDialog):
                 name=self.item_name(c.operands[1])
                 if name:text+=f' — {name}'
             elif c.opcode==62:
-                from game.event_preview import native_plain
-                said=native_plain(self.exe,self.overlay,script.code_pointer(c))
-                if said:text+=' — '+'; '.join(said)
+                text='◆ '+self.script_block(c).title
             elif c.opcode==40 and c.operands[0] in (0,1):
                 line=self.system_message(c.operands[1])
                 if line:text+=f' — “{line}”'
         except (ValueError,OSError,KeyError,IndexError,TypeError):pass
         return text
+
+    def script_block(self,c):
+        """The routine a command runs, as grouped actions (game/native_blocks.py)."""
+        cache=self.__dict__.setdefault('_blocks',{})
+        key=(script.code_pointer(c),hash(self.overlay))
+        if key not in cache:cache[key]=native_blocks.build(self.exe,self.overlay,key[0])
+        return cache[key]
 
     def _first_line(self,address):
         """The first dialogue line a script shows, if it shows one."""
@@ -2055,6 +2097,10 @@ class EventEditor(QDialog):
         n,indent,text,notes,_=parts
         item.setText(f'{n:02d} {indent}@>{text}'+(f'   {notes}' if notes else ''))
         item.setData(ROW_ROLE,parts)
+        nodes=self.drafts.get(self.active,())
+        c=nodes[n-1] if 0<n<=len(nodes) else None
+        block=self.script_block(c).rows if c is not None and c.opcode==62 and self.expand_blocks.isChecked() else None
+        item.setData(script_blocks.BLOCK_ROLE,block)
 
     def populate(self,selected=0):
         self.actions.blockSignals(True);self.actions.clear()
@@ -2307,7 +2353,7 @@ class EventEditor(QDialog):
         self.show_code(c)
         self.preview_model_button.setText('Play on entity model' if c.opcode in ANIMATION_OPS else 'Show selected entity model')
         self.tomba_button.setEnabled(c.opcode in TOMBA_OPS)
-        tab=(0 if c.opcode in TEXT_TAB_OPS or c.opcode in MODEL_TAB_OPS else
+        tab=(0 if c.opcode in TEXT_TAB_OPS or c.opcode in MODEL_TAB_OPS or c.opcode==62 else
              1 if c.opcode in PATH_TAB_OPS else 2)
         self.preview_tabs.setCurrentIndex(tab)
         labels=script.FIELDS.get(c.opcode,())
@@ -2344,7 +2390,8 @@ class EventEditor(QDialog):
         elif c.opcode in self.PROGRESS_OPS:
             self.status.setText(self.progress_note(c))
         elif c.opcode==62:
-            self.status.setText('This action calls native code. Its disassembly is in the Native code tab; it is kept verbatim.')
+            self.status.setText('Script block: the actions the game’s routine performs. Play simulates it; hover a row for the exact '
+                'test or routine. It is read-only here (the Native code tab edits its numbers).')
         elif c.opcode in PATH_TAB_OPS:
             self.status.setText('Scene path follows the rows as listed (branches are not chosen). Positions are game units; 30 ticks ≈ 1 s.')
         elif c.opcode not in script.FIELDS:
@@ -2681,6 +2728,13 @@ class EventEditor(QDialog):
         self.text_choices.blockSignals(True);self.text_choices.clear();self.text_choices.blockSignals(False)
         self.text_preview.blockSignals(True);self.text_preview.clear();self.text_preview.blockSignals(False)
         self.text_preview.setReadOnly(True);self.play_voice.setEnabled(False)
+        if c.opcode==62:
+            block=self.script_block(c)
+            self.text_preview.blockSignals(True)
+            self.text_preview.setPlainText('◆ '+block.title+'\n\n'+'\n'.join('    '*r.depth+'@>'+r.text for r in block.rows)
+                +'\n\nPlay runs the routine and lists what happens.')
+            self.text_preview.blockSignals(False)
+            return
         if c.opcode==11:
             self.text_preview.blockSignals(True)
             self.text_preview.setPlainText(script.summary(c)+'\n\nStart stops the area track, letterboxes the view and plays this '
@@ -3074,6 +3128,44 @@ class EventEditor(QDialog):
         if self.timeline_box.isChecked():self.apply_timeline(row)
         elif self.autoplay.isChecked():self.play_selected()
 
+    # --- script blocks ---
+
+    def toggle_blocks(self,_on):
+        self.block_player.stop()
+        nodes=self.drafts.get(self.active,())
+        for n,parts in enumerate(self.row_parts(nodes)):
+            item=self.actions.item(n)
+            if item is not None:self._fill_row(item,parts)
+        self.actions.doItemsLayout()
+
+    def run_block(self,row):
+        """Simulate the selected block's routine and play it back."""
+        nodes=self.drafts.get(self.active,())
+        c=nodes[row]
+        key=(c.raw,hash(self.overlay),self.is_conversation())
+        if key in self._simulated:self._show_block(row,self._simulated[key]);return
+        if self.block_job is not None and self.block_job.isRunning():return
+        animations=self.bindings[self.active].animations if self.active is not None else None
+        job=BlockDecode(self.panel.scene,self.instance,c,animations,self.is_conversation(),self)
+        job.key,job.row=key,(self.active,row)
+        self.block_job=job;job.decoded.connect(self._block_decoded);job.start()
+        self.status.setText('Previewing: setting up the area to run this block…')
+
+    def _block_decoded(self,result):
+        job=self.sender();result,error=result
+        if job is not self.block_job:return
+        self.block_job=None
+        if not self.isVisible() and result is None:return
+        if result is None:self.status.setText(f'Block not simulated: {error}');return
+        self._simulated[job.key]=result
+        if job.row==(self.active,self.selected):self._show_block(self.selected,result)
+        elif self.selected is not None and self.drafts[self.active][self.selected].opcode==62:self.run_block(self.selected)
+
+    def _show_block(self,row,result):
+        self.text_preview.setPlainText(script_blocks.log_text(result))
+        self.status.setText(f'Previewing {result["ticks"] / 30:.1f} s of this block: {result["ended"]}.')
+        self.block_player.play(row,result)
+
     # --- simulation: where the events so far leave things ---
 
     def start_yaw(self):
@@ -3266,6 +3358,7 @@ class EventEditor(QDialog):
         """Stand everything as of the row before, then play this row."""
         nodes=self.drafts.get(self.active,())
         if not 0<=row<len(nodes):return
+        self.block_player.stop()
         self.store_operands()
         position,yaw=self.state_at(nodes,row-1)
         self.viewport.show_state(position,self.start_yaw() if yaw is None else yaw)
@@ -3280,6 +3373,7 @@ class EventEditor(QDialog):
             self._camera_key=key;self.run_camera(row)
         self.simulate_actors(nodes,row,row-1 if turning else None)
         c=nodes[row]
+        if c.opcode==62:self.run_block(row);return
         if self.autoplay.isChecked():
             if c.opcode in TOMBA_OPS and c.opcode!=57 and c.opcode!=58:self.preview_tomba_animation()
             elif c.opcode in ANIMATION_OPS:self.preview_model_action()
@@ -3420,6 +3514,8 @@ class EventEditor(QDialog):
         self.store_operands()
         nodes=self.drafts[self.active];c=nodes[self.selected]
         if self.timeline_box.isChecked():self.apply_timeline(self.selected);return
+        if c.opcode==62:self.viewport.reset();self.run_block(self.selected);return
+        self.block_player.stop()
         tomba,_=self.tomba_position(nodes,self.selected)
         if c.opcode in CAMERA_OPS:self.run_camera(self.selected);return
         if self.viewport.play(nodes,self.selected,tomba):
@@ -3507,7 +3603,7 @@ class EventEditor(QDialog):
         self.player.setSourceDevice(self.voice_buffer);self.player.play()
 
     def stop_preview(self):
-        self.viewport.reset()
+        self.block_player.stop();self.viewport.reset()
 
     def delete(self):
         row=self.selected
@@ -3788,7 +3884,7 @@ class EventEditor(QDialog):
         self.model_viewer.update()
 
     def done(self,result):
-        self.viewport.reset()
+        self.block_player.stop();self.viewport.reset()
         self.preview_generation+=1
         self.animation_timer.stop();self.player.stop();super().done(result)
 

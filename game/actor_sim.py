@@ -2542,13 +2542,9 @@ class World:
                     mem.write(actor.address + RENDER_KIND, 1, min(QUEUED5_KINDS))
                     passes.append((None, CLASS5_QUEUE))
                 # Only a drawer that reads the frame counter is probed for UV steps.
-                counted = [False]
+                mem.watch_hit = False
                 if actor.uv_frames is None:
-                    def watched(address, size, read=type(mem).read, counted=counted):
-                        if 0 <= (address & 0x1FFFFFFF) - ANIMATION_FRAME < 2:
-                            counted[0] = True
-                        return read(mem, address, size)
-                    mem.read = watched
+                    mem.watch = ANIMATION_FRAME
                 updated = None           # (before, after) the update pass
                 for offset, routine in passes:
                     # A pass that has drawn nothing twice since its actor ran
@@ -2582,11 +2578,12 @@ class World:
                         actor.silent[offset] = None
                     elif actor.ran and quiet is not None:
                         actor.silent[offset] = quiet + 1
-                mem.__dict__.pop("read", None)
+                counted = mem.watch_hit
+                mem.watch = 0
                 if painters and actor.uv_frames is None:
                     actor.uv_frames = self._uv_frames(
                         lambda: [p for o, r in painters for p in draw(actor, o, r)[1]]
-                    ) if counted[0] else {}
+                    ) if counted else {}
                 if (lines or polys) and actor.position is not None:
                     # Drawn frames after the pose was read: moved back with the
                     # actor, and a point nowhere near it is a misread vertex.

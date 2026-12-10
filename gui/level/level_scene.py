@@ -767,27 +767,38 @@ def _box(polys):
 def _near_groups(boxes, gap):
     """Indices of `boxes` (x0, y0, x1, y1) linked by coming within `gap`."""
     boxes = np.asarray(boxes, dtype=np.float64).reshape(-1, 4)
-    parent = list(range(len(boxes)))
+    if not len(boxes):
+        return []
+    # An animation repeats most boxes frame after frame: flood each once.
+    unique, inverse = np.unique(boxes, axis=0, return_inverse=True)
 
-    def root(i):
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
+    def near(box, others):
+        return ((others[:, 0] <= box[2] + gap) & (others[:, 2] >= box[0] - gap)
+                & (others[:, 1] <= box[3] + gap) & (others[:, 3] >= box[1] - gap))
 
-    for i in range(len(boxes)):
-        near = np.nonzero((boxes[i + 1:, 0] <= boxes[i, 2] + gap)
-                          & (boxes[i + 1:, 2] >= boxes[i, 0] - gap)
-                          & (boxes[i + 1:, 1] <= boxes[i, 3] + gap)
-                          & (boxes[i + 1:, 3] >= boxes[i, 1] - gap))[0] + i + 1
-        for j in near:
-            a, b = root(i), root(int(j))
-            if a != b:
-                parent[b] = a
+    label = np.zeros(len(unique), dtype=np.int64)
+    left = np.arange(len(unique))
+    count = 0
+    while len(left):
+        queue, left = [left[0]], left[1:]
+        label[queue[0]] = count
+        reach = unique[queue[0]].copy()         # the group's whole extent
+        while queue and len(left):
+            hit = near(unique[queue.pop()], unique[left])
+            found = left[hit]
+            if len(found):
+                label[found] = count
+                queue.extend(found.tolist())
+                left = left[~hit]
+                reach[:2] = np.minimum(reach[:2], unique[found, :2].min(axis=0))
+                reach[2:] = np.maximum(reach[2:], unique[found, 2:].max(axis=0))
+            elif not near(reach, unique[left]).any():
+                break
+        count += 1
     groups = {}
-    for i in range(len(boxes)):
-        groups.setdefault(root(i), []).append(i)
-    return sorted(groups.values())
+    for i, name in enumerate(label[inverse.reshape(-1)].tolist()):
+        groups.setdefault(name, []).append(i)
+    return list(groups.values())
 
 
 def family_groups(polys, families, clips, gap=1024.0):

@@ -12,12 +12,18 @@ they are recovered the way a person would:
     with the same target - each pair is a vote for "this name lives
     there".
 
+Call order in the C is not always call order in the code, so a vote is
+only believed when the code at the address agrees with the body: its
+labels lie inside, it calls what is already known to be called, it touches
+the same DAT_s. A name left without an address beats a wrong one.
+
 A name settled that way makes its own body a source of votes, so it runs
 to a fixed point. Starts come from `jal` targets, the FUN_ names and the
-labels (a named overlay function starts at the last known start at or
-before its lowest label). Overlays all load at the same address, so
+labels (a named function starts at the last known start before its
+lowest label, with no return in between). Overlays all load at the same address, so
 every address is qualified by its image: "MAIN" or "A00".."A0L".
 """
+import bisect
 import collections
 import json
 import os
@@ -35,7 +41,15 @@ _CALL = re.compile(r"\b([A-Za-z_]\w*)\s*\(")
 _LABEL = re.compile(r"\b(?:LAB|switchD|code_r0x|FUN|DAT|PTR_DAT)_(A[0-9A-L]{2})__([0-9a-f]{8})")
 _FUN_MAIN = re.compile(r"^FUN_(8[0-9a-f]{7})$")
 _FUN_OVL = re.compile(r"^FUN_(A[0-9A-L]{2})__([0-9a-f]{8})$")
-_LOCAL_LABEL = re.compile(r"\b(?:LAB|switchD|code_r0x)_(A[0-9A-L]{2})__([0-9a-f]{8})")
+_LOCAL_LABEL = re.compile(r"\b(?:LAB|switchD|code_r0x|DAT|PTR_DAT)_(A[0-9A-L]{2})__([0-9a-f]{8})")
+# Only labels the body defines or jumps to: Ghidra also calls data LAB_.
+_CODE_LABEL = re.compile(
+    r"(?:\bgoto\s+|^[ \t]*(?=[\w:]+:[ \t]*$))(?:LAB|switchD|code_r0x|joined_r0x)_"
+    r"(?:(A[0-9A-L]{2})__)?([0-9a-f]{8})", re.M)
+_DATA = re.compile(r"DAT_(?:(A[0-9A-L]{2})__)?([0-9a-f]{8})")
+_COMMENT = re.compile(r"^[ \t]*//.*\n", re.M)
+# libgpu's packet macros read as calls and have no `jal`.
+_MACRO = re.compile(r"^set(Poly|Sprt|Line|Tile|SemiTrans|ShadeTex|RGB|UV|XY|WH)")
 _NOT_CALLS = frozenset((
     "if", "while", "for", "switch", "return", "sizeof", "trap", "halt_baddata",
     "code", "void", "int", "uint", "short", "ushort", "char", "uchar", "byte",
@@ -46,39 +60,49 @@ _NOT_CALL_PREFIX = ("gte_", "CONCAT", "SUB", "ZEXT", "SEXT", "CARRY", "SBORROW",
 
 
 class Function:
-    __slots__ = ("name", "image", "calls", "labels")
+    __slots__ = ("name", "image", "calls", "labels", "data", "recurses")
 
-    def __init__(self, name, image, calls, labels):
+    def __init__(self, name, image, calls, labels, data=(), recurses=False):
         self.name, self.image, self.calls, self.labels = name, image, calls, labels
+        self.data, self.recurses = data, recurses
 
 
 def parse(decomp_text):
     """[Function, ...] out of the decomp, in file order."""
+    # A comment with a "(" in it would otherwise pass for a header.
+    decomp_text = _COMMENT.sub("", decomp_text)
     out = []
-    heads = list(_HEADER.finditer(decomp_text))
-    for n, m in enumerate(heads):
+    for m in _HEADER.finditer(decomp_text):
         name = m.group(2)
         start = m.end()
         stop = decomp_text.find("\n}\n", start)
         if stop < 0:
             continue
         body = decomp_text[start:stop]
-        calls = [c for c in _CALL.findall(body)
+        found = [c for c in _CALL.findall(body)
                  if c not in _NOT_CALLS and not c.startswith(_NOT_CALL_PREFIX)
-                 and c != name]
+                 and not _MACRO.match(c)]
+        calls = [c for c in found if c != name]
         labels = collections.defaultdict(list)
-        for tag, address in _LOCAL_LABEL.findall(body):
+        for tag, address in _CODE_LABEL.findall(body):
             # Ghidra may keep an overlay at 0x00xxxxxx (the JP demo's does).
-            labels[tag].append(int(address, 16) | 0x80000000)
+            labels[tag or MAIN].append(int(address, 16) | 0x80000000)
+        data = {int(address, 16) for _tag, address in _DATA.findall(body)}
+        # The overlay a body belongs to shows in anything it names there.
+        tags = collections.Counter(
+            tag for tag, _address in _LOCAL_LABEL.findall(body))
         image = None
         fm, fo = _FUN_MAIN.match(name), _FUN_OVL.match(name)
         if fo:
             image = fo.group(1)
         elif fm:
             image = MAIN
+        elif tags:
+            image = tags.most_common(1)[0][0]
         elif labels:
-            image = max(labels, key=lambda t: len(labels[t]))
-        out.append(Function(name, image, calls, dict(labels)))
+            image = MAIN
+        out.append(Function(name, image, calls, dict(labels), data,
+                            len(found) > len(calls)))
     return out
 
 
@@ -105,6 +129,25 @@ def _owner(images, tag, address):
 
 
 JR_RA = 0x03E00008
+
+
+def _data_refs(image, start, end):
+    """Addresses the code in start..end builds out of lui + offset."""
+    high, out = {}, set()
+    for at in range(start, min(end, image.base + len(image.data) - 3), 4):
+        word = image.word(at)
+        op, rs, rt = word >> 26, (word >> 21) & 31, (word >> 16) & 31
+        low = word & 0xFFFF
+        low -= (low & 0x8000) << 1
+        if op == 0x0F:
+            high[rt] = (word & 0xFFFF) << 16
+        elif (op == 0x09 or 0x20 <= op <= 0x2E) and rs in high:
+            out.add((high[rs] + low) & 0xFFFFFFFF)
+        elif op == 0 and (word & 0x3F) == 0x21:     # addu: an indexed table
+            rd = (word >> 11) & 31
+            if rs in high or rt in high:
+                high[rd] = high.get(rs, high.get(rt))
+    return out
 
 
 def _starts(images):
@@ -142,89 +185,189 @@ def _calls_in(image, tag, images, start, end):
     return out
 
 
-def resolve(decomp_path, exe_path, bin_folder, rounds=12, overlay_base=OVERLAY_BASE):
+def resolve(decomp_path, exe_path, bin_folder, rounds=40, overlay_base=OVERLAY_BASE):
     """{name: (image tag, address)}. `overlay_base` is where the build's
     overlays load - see game/game_build.overlay_base."""
     with open(decomp_path, encoding="utf-8", errors="replace") as f:
         functions = parse(f.read())
     images = load_images(exe_path, bin_folder, overlay_base)
     starts = _starts(images)
-    known = {}
+    defs = collections.defaultdict(list)
     for fn in functions:
-        fm, fo = _FUN_MAIN.match(fn.name), _FUN_OVL.match(fn.name)
+        defs[fn.name].append(fn)
+    known = {}
+    for name in defs:
+        fm, fo = _FUN_MAIN.match(name), _FUN_OVL.match(name)
         if fm:
-            known[fn.name] = (MAIN, int(fm.group(1), 16))
+            known[name] = (MAIN, int(fm.group(1), 16))
         elif fo and fo.group(1) in images:
-            known[fn.name] = (fo.group(1), int(fo.group(2), 16) | 0x80000000)
+            known[name] = (fo.group(1), int(fo.group(2), 16) | 0x80000000)
+    # A FUN_ name that is only ever called says its address all the same.
+    for fn in functions:
+        for callee in fn.calls:
+            fm, fo = _FUN_MAIN.match(callee), _FUN_OVL.match(callee)
+            if fm:
+                known[callee] = (MAIN, int(fm.group(1), 16))
+            elif fo and fo.group(1) in images:
+                known[callee] = (fo.group(1), int(fo.group(2), 16) | 0x80000000)
+    pinned = set(known)
     for tag, addresses in list(starts.items()):
         addresses.update(a for t, a in known.values() if t == tag)
     ordered = {tag: sorted(a) for tag, a in starts.items()}
+    # Where a return is followed by more code, a routine ends - including
+    # before the frameless ones nothing calls by `jal`.
+    returns = {}
+    for tag, image in images.items():
+        words = struct.unpack_from(f"<{len(image.data) // 4}I", image.data)
+        returns[tag] = [image.base + n * 4 for n, w in enumerate(words) if w == JR_RA]
 
-    def start_before(tag, address):
-        seq = ordered.get(tag, [])
-        lo, hi = 0, len(seq)
-        while lo < hi:
-            mid = (lo + hi) // 2
-            if seq[mid] <= address:
-                lo = mid + 1
-            else:
-                hi = mid
-        return seq[lo - 1] if lo else None
+    def after(seq, address):
+        n = bisect.bisect_right(seq, address)
+        return seq[n] if n < len(seq) else None
 
-    for fn in functions:
-        if fn.name in known or not fn.labels or fn.image not in images:
-            continue
-        first = min(fn.labels[fn.image])
-        at = start_before(fn.image, first)
-        if at is not None:
-            known[fn.name] = (fn.image, at)
+    def returns_within(tag, start, end):
+        at = after(returns[tag], start - 1)
+        return at is not None and at < end
 
     def extent(tag, start):
-        seq = ordered.get(tag, [])
-        for a in seq:
-            if a > start:
-                return a
-        return start + 0x4000
+        end = after(ordered.get(tag, []), start) or start + 0x4000
+        back = after(returns[tag], start - 1)
+        return min(end, back + 8) if back is not None else end
 
-    by_name = {fn.name: fn for fn in functions}
-    for _round in range(rounds):
+    def holds(fn, tag, start):
+        """Whether the code at `start` can be this body."""
+        labels = fn.labels.get(tag)
+        if fn.labels and not labels:
+            return False
+        if fn.image not in (None, tag) and tag != MAIN:
+            return False
+        image = images[tag]
+        end = extent(tag, start)
+        if labels:
+            first, last = min(labels), max(labels)
+            limit = after(ordered.get(tag, []), start) or start + 0x4000
+            if first < start or last >= limit:
+                return False
+            end = max(end, min(limit, last + 4))
+        # Up to the next known start, which can take in a neighbour, and up
+        # to the first return, which can stop short: each question is asked
+        # of the reading that cannot wrongly say no.
+        limit = after(ordered.get(tag, []), start) or start + 0x4000
+        jals = _calls_in(image, tag, images, start, limit)
+        near = _calls_in(image, tag, images, start, end)
+        if fn.recurses and (tag, start) not in jals:
+            return False
+        if not fn.recurses and (tag, start) in near:
+            return False
+        others = {t for t in jals if t != (tag, start)}
+        if (fn.calls and not others) or (not fn.calls and any(
+                t != (tag, start) for t in near)):
+            return False
+        expected = {known[c] for c in fn.calls if c in known}
+        if expected and len(expected & others) * 2 < len(expected):
+            return False
+        # A DAT_ is often a field the code reaches from its struct's base,
+        # so only code that works somewhere else altogether is refused.
+        if fn.data:
+            refs = _data_refs(image, start, limit)
+            if refs and not any(abs(d - r) < 0x400 for d in fn.data for r in refs):
+                return False
+        return True
+
+    def fits(name, target):
+        return target[0] in images and target[1] in images[target[0]] and (
+            name not in defs or any(holds(fn, *target) for fn in defs[name]))
+
+    def by_labels():
+        claims = {}
+        for fn in functions:
+            if fn.name in known or fn.image not in images or fn.image not in fn.labels:
+                continue
+            tag = fn.image
+            first = min(fn.labels[tag])
+            seq = ordered.get(tag, [])
+            n = bisect.bisect_right(seq, first)
+            # A return on the way there means the start is a routine short.
+            if n and not returns_within(tag, seq[n - 1], first - 4) \
+                    and holds(fn, tag, seq[n - 1]):
+                claims.setdefault(fn.name, (tag, seq[n - 1]))
+        held = collections.Counter(claims.values())
+        taken = set(known.values())
+        return {name: t for name, t in claims.items() if held[t] == 1 and t not in taken}
+
+    def by_votes():
         votes = collections.defaultdict(collections.Counter)
         for name, (tag, start) in known.items():
-            fn = by_name.get(name)
-            if fn is None or not fn.calls:
-                continue
             image = images[tag]
-            jals = _calls_in(image, tag, images, start, extent(tag, start))
-            if len(jals) != len(fn.calls):
-                continue
-            pairs = {}
-            consistent = True
-            for callee, target in zip(fn.calls, jals):
-                if pairs.setdefault(callee, target) != target:
-                    consistent = False
-                    break
-            if not consistent or len(set(pairs.values())) != len(pairs):
-                continue
-            for callee, target in pairs.items():
-                votes[callee][target] += 1
+            end = after(ordered.get(tag, []), start) or start + 0x4000
+            jals = None
+            for fn in defs.get(name, ()):
+                if not fn.calls or fn.image not in (None, tag):
+                    continue
+                if jals is None:
+                    jals = [t for t in _calls_in(image, tag, images, start, end)
+                            if t != (tag, start)]
+                if len(jals) != len(fn.calls):
+                    continue
+                # One call known to be out of place and the order is not
+                # the code's: none of this body's pairs can be trusted.
+                if any(known.get(c, t) != t for c, t in zip(fn.calls, jals)):
+                    continue
+                pairs = {}
+                consistent = True
+                for callee, target in zip(fn.calls, jals):
+                    if pairs.setdefault(callee, target) != target:
+                        consistent = False
+                        break
+                if not consistent or len(set(pairs.values())) != len(pairs):
+                    continue
+                for callee, target in pairs.items():
+                    votes[callee][target] += 1
+        return votes
+
+    # Names with two witnesses go in before names with one, so that what
+    # they settle can catch a lone vote that is wrong.
+    least = 2
+    for _round in range(rounds):
         added = 0
         taken = collections.Counter(known.values())
-        for callee, counter in votes.items():
+        for callee, counter in by_votes().items():
             if callee in known:
                 continue
-            (target, best), *rest = counter.most_common(2) + [(None, 0)]
+            good = collections.Counter(
+                {t: n for t, n in counter.items() if not taken[t] and fits(callee, t)})
+            (target, best), *rest = good.most_common(2) + [(None, 0)]
             second = rest[0][1] if rest else 0
-            if best >= 1 and best > second and taken[target] == 0:
+            # And most of what was said about it, so a scatter of
+            # misordered calls cannot pick an address by plurality.
+            if best >= least and best > second and best * 2 > sum(counter.values()):
                 known[callee] = target
                 taken[target] += 1
                 added += 1
-                tag, address = target
-                if address not in starts[tag]:
-                    starts[tag].add(address)
-                    ordered[tag] = sorted(starts[tag])
-        if not added:
+        for name, target in by_labels().items():
+            if name not in known:
+                known[name] = target
+                added += 1
+        for tag, address in list(known.values()):
+            if address not in starts[tag]:
+                starts[tag].add(address)
+                ordered[tag] = sorted(starts[tag])
+        if added:
+            continue
+        if least == 1:
             break
-    return known
+        least = 1
+    # What was believed early is checked again against all that is known now.
+    while True:
+        wrong = {name for name, target in known.items()
+                 if name not in pinned and not fits(name, target)}
+        held = collections.Counter(known.values())
+        wrong.update(name for name, target in known.items()
+                     if name not in pinned and held[target] > 1)
+        if not wrong:
+            return known
+        for name in wrong:
+            del known[name]
 
 
 def load(cache_path, decomp_path, exe_path, bin_folder):

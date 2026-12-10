@@ -137,10 +137,20 @@ APP_ICON = os.path.join(BUILD_DIR, "icons", "tomba",
                         "tomba1.png" if sys.platform == "darwin" else "tomba1.ico")
 
 
+def _native_core():
+    """psx/native's compiled CPU, when it was built (python -m psx.native.build)."""
+    from glob import glob
+    found = [p for ext in ("dll", "so", "dylib")
+             for p in glob(os.path.join(BUILD_DIR, "psx", "native", "_r3000." + ext))]
+    if not found:
+        print("spec: psx/native not built - level loads will be slower")
+    return [(p, os.path.join("psx", "native")) for p in found]
+
+
 a = Analysis(
     ['main.py'],
     pathex=['.'],
-    binaries=[],
+    binaries=_native_core(),
     # labels/ names files inside TOMBA2.DAT; audio_names/ names the
     # streamed audio; fonts/ is the console's 16x15 font, which is what
     # the Japanese disc draws with (see formats/text/biosfont.py). All three

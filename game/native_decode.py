@@ -31,6 +31,11 @@ STORES = {'sw': 4, 'sh': 2, 'sb': 1}
 RETURNS = {0: 'keeps waiting (returns 0)', 1: 'finishes (returns 1)', 2: 'falls through (returns 2)', 3: 'jumps (returns 3)'}
 
 
+def _raw():
+    """Keep tests, writes and calls as values, for game/native_blocks.py."""
+    return getattr(_mode, 'raw', False)
+
+
 def _signed(v):
     return v - 0x100000000 if v is not None and v >= 0x80000000 else v
 
@@ -174,12 +179,13 @@ def decode(exe, overlay, start, plain_call, symbol, glob, depth=0, shown=None):
                     index = _table_index(image, at, i.rs, st)
                     for k, target in enumerate(index[1] if index else ()):
                         other = st.fork()
-                        other.conds.append((text(index[0], glob), '==', str(k)))
+                        other.conds.append((index[0], '==', ('c', k)) if _raw() else (text(index[0], glob), '==', str(k)))
                         work.append((target, other))
                     break
                 if i.rs == 31:
                     v0 = st.regs.get(2)
-                    if _c(): result = f'return {text(v0, glob)};' if v0 else 'return;'
+                    if _raw(): result = v0 or ('unk',)
+                    elif _c(): result = f'return {text(v0, glob)};' if v0 else 'return;'
                     elif v0 and v0[0] == 'c': result = RETURNS.get(v0[1], f'returns {v0[1]}')
                     elif v0 and v0[0] == 'cmp': result = f'finishes once {text(v0, glob)}, waits until then'
                     else: result = f'returns {text(v0, glob)}' if v0 else 'returns'
@@ -218,20 +224,22 @@ def _branch(i, st, glob):
     """((left, op, right) if taken, the same if not), or None when it always branches."""
     n = i.name
     a = _unshift(_val(st, i.rs))
+    word = (lambda v: v) if _raw() else (lambda v: text(v, glob))
+    zero = ('c', 0) if _raw() else '0'
     if n in ('beq', 'bne'):
         b = _unshift(_val(st, i.rt))
         if i.rs == i.rt: return None if n == 'beq' else (('never', '', ''), ('always', '', ''))
         eq = n == 'beq'
         for x, y in ((a, b), (b, a)):
             if x[0] == 'cmp' and y == ('c', 0):         # an slt result tested against zero
-                held = (text(x[2], glob), x[1], text(x[3], glob))
+                held = (word(x[2]), x[1], word(x[3]))
                 gone = (held[0], _negate(x[1]), held[2])
                 return (gone, held) if eq else (held, gone)
-        t = (text(a, glob), '==', text(b, glob))
+        t = (word(a), '==', word(b))
         f = (t[0], '!=', t[2])
         return (t, f) if eq else (f, t)
     ops = {'blez': ('<=', '>'), 'bgtz': ('>', '<='), 'bltz': ('<', '>='), 'bgez': ('>=', '<')}[n]
-    return ((text(a, glob), ops[0], '0'), (text(a, glob), ops[1], '0'))
+    return ((word(a), ops[0], zero), (word(a), ops[1], zero))
 
 
 def _table_index(image, at, reg, st):
@@ -271,7 +279,7 @@ def _simplify(conds):
     conds = list(dict.fromkeys(conds))
     exact = {l for l, op, r in conds if op == '=='}
     kept = [c for c in conds if c[1] == '==' or c[0] not in exact]
-    return [f'{l} {op} {r}'.strip() for l, op, r in kept]
+    return kept if _raw() else [f'{l} {op} {r}'.strip() for l, op, r in kept]
 
 
 def _const(v):
@@ -339,8 +347,11 @@ def _step(i, st, plain_call, symbol, glob):
         if a[0] == 'sp': st.stack[a[1] + i.imm] = v
         elif a[0] == 'c' and a[1] + i.imm >= 0x80000000:
             where = (a[1] + i.imm) & 0xffffffff
-            if _c(): _emit(st, f'{_gname(where, STORES[n])} = {text(v, glob)};')
+            if _raw(): _emit(st, ('global', where, STORES[n], v))
+            elif _c(): _emit(st, f'{_gname(where, STORES[n])} = {text(v, glob)};')
             else: _emit(st, f'set {GLOBAL_WORDS.get(where) or glob(where)} to {text(v, glob)}')
+        elif a[0] in ('arg', 'f', 'g', 'ret') and _raw():
+            _emit(st, ('field', a, i.imm & 0xffff, v))
         elif a[0] in ('arg', 'f', 'g', 'ret') and _c():
             base = text(a, glob)
             if a[0] == 'g': base = f'((Tomba2PickupObject *){base})'
@@ -358,6 +369,19 @@ def _call(i, st, plain_call, symbol, glob):
     target = i.target if i.name == 'jal' else None
     name = symbol(target) if target is not None else 'a routine in a register'
     args = [_val(st, k) for k in (4, 5, 6, 7)]
+    if _raw():
+        sub = ()
+        if st.ctx and target is not None and args[0] == ('arg',) and st.ctx[2] < 1 and plain_call(name, [_const(a) for a in args]) is None:
+            from game import event_script
+            exe, overlay, depth, shown = st.ctx
+            if event_script.BASE <= target < event_script.BASE + len(overlay):
+                sub = tuple(decode(exe, overlay, target, plain_call, symbol, glob, depth + 1, shown))
+                sub = tuple((tuple(p['conds']), tuple(p['effects']), p['result']) for p in sub)
+        _emit(st, ('call', name, target, tuple(args), sub))
+        for k in list(range(1, 16)) + [24, 25]: st.regs[k] = ('unk',)
+        st.regs[2] = ('ret', name, tuple(args))
+        st.regs[31] = ('unk',)
+        return
     if _c():
         _call_c(i, st, target, name, args, symbol, glob)
         return
@@ -408,7 +432,7 @@ def _tidy(paths):
     """Drop what does nothing and waits; merge paths with the same effects."""
     out, index = [], {}
     for p in paths:
-        if not p['effects'] and p['result'].startswith('keeps waiting'):
+        if not p['effects'] and (p['result'] == ('c', 0) if _raw() else p['result'].startswith('keeps waiting')):
             continue
         key = (tuple(p['effects']), p['result'])
         if key in index:
@@ -417,6 +441,15 @@ def _tidy(paths):
         index[key] = len(out)
         out.append(dict(conds=p['conds'], effects=p['effects'], result=p['result'], alternatives=[]))
     return out
+
+
+def structured(exe, overlay, start, plain_call, symbol, glob):
+    """decode() with tests, writes, calls and results left as values."""
+    _mode.raw = True
+    try:
+        return decode(exe, overlay, start, plain_call, symbol, glob)
+    finally:
+        _mode.raw = False
 
 
 def lines(paths):
