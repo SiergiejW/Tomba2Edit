@@ -1380,6 +1380,8 @@ class EventEditor(QDialog):
         self.code_undo=QPushButton('Undo');self.code_redo=QPushButton('Redo')
         self.code_discard=QPushButton('Discard');self.code_discard.clicked.connect(lambda:self.code_edit.setChecked(False))
         for b in (self.code_edit,self.code_save,self.code_undo,self.code_redo,self.code_discard):code_bar.addWidget(b)
+        # One Play button per sound the shown routine makes - see _sound_buttons.
+        self.code_sounds=QHBoxLayout();code_bar.addLayout(self.code_sounds)
         code_bar.addStretch();code_layout.addLayout(code_bar)
         self.code_preview=QPlainTextEdit();self.code_preview.setReadOnly(True)
         self.code_preview.setFont(QFont('Consolas',9))
@@ -1397,6 +1399,7 @@ class EventEditor(QDialog):
         self.code_table.itemChanged.connect(self._code_cell_changed)
         self.code_table.hide();code_layout.addWidget(self.code_table,1)
         self._code_rows=[];self._code_done=[];self._code_undone=[];self._code_replaying=False;self._code_last={}
+        self._code_calls=[]
         self.code_tab=code_tab
         self.preview_tabs.addTab(code_tab,'Native code')
         for b in (self.code_save,self.code_undo,self.code_redo,self.code_discard):b.setEnabled(False)
@@ -2234,7 +2237,7 @@ class EventEditor(QDialog):
         c=decomp_view.function_text(tag,handler,name)
         from game import fun_names
         c=fun_names.rename(c,self.exe,self.overlay) if c else c
-        try:asm=native_code_at(self.exe,self.overlay,handler,400,tag=self._overlay_tag())
+        try:asm=native_code_at(self.exe,self.overlay,handler,400,with_c=False)
         except ValueError as exc:asm=str(exc)
         dialog=QDialog(self);dialog.setWindowTitle(f'Handler code - {name or hex(handler)} (0x{handler:08X}, {tag})');dialog.resize(1000,720)
         layout=QVBoxLayout(dialog);tabs=QTabWidget();layout.addWidget(tabs)
@@ -2733,6 +2736,27 @@ class EventEditor(QDialog):
                 except (ValueError,struct.error):pass
             self.code_preview.setPlainText(text)
         except (ValueError,IndexError) as exc:self.code_preview.setPlainText(str(exc))
+        self._sound_buttons()
+
+    def _sound_buttons(self):
+        # The dispatcher's listing under a native call is not the block's own code.
+        self._code_calls=script.sound_calls(self.code_preview.toPlainText().split('— dispatcher —')[0])
+        while self.code_sounds.count():self.code_sounds.takeAt(0).widget().deleteLater()
+        for call in self._code_calls:
+            button=QPushButton(f'▶ Sound 0x{call[0]:02X}')
+            button.setAutoDefault(False)
+            button.clicked.connect(lambda _=False,c=call:self.play_call(c))
+            self.code_sounds.addWidget(button)
+
+    def play_call(self,call):
+        """Play one (sound ID, pitch, volume) a routine asks for."""
+        try:
+            from game.event_preview import sound_samples
+            samples,rate,note=sound_samples(self.exe,self.overlay,self._snd(),self.panel.scene.area_index,call[0],call[1])
+            self.audio.setVolume(max(0.,min(1.,1+call[2]/127)))
+            self.voice_ready((samples,rate,note))
+        except Exception as exc:
+            QMessageBox.information(self,'Sound',str(exc))
 
     def update_path(self,row):
         from game.event_preview import trace
@@ -3563,7 +3587,10 @@ class EventEditor(QDialog):
         self.store_operands()
         nodes=self.drafts[self.active];c=nodes[self.selected]
         if self.timeline_box.isChecked():self.apply_timeline(self.selected);return
-        if c.opcode==62:self.viewport.reset();self.run_block(self.selected);return
+        if c.opcode==62:
+            self.viewport.reset();self.run_block(self.selected)
+            if manual and self._code_calls:self.play_call(self._code_calls[0])
+            return
         self.block_player.stop()
         tomba,_=self.tomba_position(nodes,self.selected)
         if c.opcode in CAMERA_OPS:self.run_camera(self.selected);return

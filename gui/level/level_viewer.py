@@ -252,17 +252,8 @@ class LevelViewer(SMSTViewer):
         # Below the main toolbar row (index 0 in the base viewer's layout).
         self.layout().insertWidget(self.layout().indexOf(self.toolbar) + 1,
                                    self.mode_bar)
-        # The main row is full here; the Camera menu rides with the modes.
-        from PyQt6.QtWidgets import QToolButton, QSizePolicy, QWidget
+        # The Camera menu is under View - see gui/main_window/edit_menu.py.
         self.toolbar.removeAction(self.camera_action)
-        spacer = QWidget(self.mode_bar)
-        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        spacer.setStyleSheet("background: transparent;")
-        self.mode_bar.addWidget(spacer)
-        self.mode_bar.addAction(self.camera_action)
-        button = self.mode_bar.widgetForAction(self.camera_action)
-        if isinstance(button, QToolButton):
-            button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
 
         self.gif_action.setToolTip(
             "Record the selected row alone, framed, over one loop of whatever "
@@ -329,7 +320,7 @@ class LevelViewer(SMSTViewer):
         # View > Show and the face selection - see gui/main_window/edit_menu.py.
         self.show_weather = True
         self.show_collider_ids = False
-        self.face_mode = False
+        self.face_mode = True
         self.selected_face = None
 
         self.show_collision = True
@@ -677,18 +668,18 @@ class LevelViewer(SMSTViewer):
         self._update_stats_label()
         self.update()
 
-    def pick_face(self, x, y):
-        """Select the triangle or quad under the point, and say which it is."""
-        index = self.pick(x, y)
-        face = self._last_face
-        self.select(index)
+    def _select_face(self, face):
+        """In face mode, also select the clicked triangle or quad, and say which it is."""
+        if not self.face_mode:
+            return
         polygons = (self.model_data or {}).get("polygons") or ()
         self.selected_face = None
         if face is not None:
             self.selected_face = next((p for p in polygons if 0 <= face - p["first_face"] < p["face_count"]), None)
         self._build_selection()
         line = self.describe_face()
-        print(f"selected: {line}" if line else "selected: nothing")
+        if line:
+            print(f"selected: {line}")
         self._update_stats_label()
         self.update()
 
@@ -807,6 +798,11 @@ class LevelViewer(SMSTViewer):
     def _selection_box(self):
         """(x0, x1, y0, y1, z0, z1) round what is selected - the picked
         part of it if there is one - or None."""
+        face = self.selected_face
+        if face is not None and self._pick_vertices is not None:
+            ring = self._pick_vertices[face["first_vertex"]:face["first_vertex"] + face["vertex_count"]] * UNIT_SCALE
+            (x0, y0, z0), (x1, y1, z1) = ring.min(axis=0), ring.max(axis=0)
+            return x0, x1, y0, y1, z0, z1
         if self.selected is None or self.selected >= len(self.instances):
             return None
         instance = self.instances[self.selected]
@@ -1669,15 +1665,15 @@ class LevelViewer(SMSTViewer):
             return
         self.setFocus(Qt.FocusReason.MouseFocusReason)
         point = event.position().toPoint()
-        if self.face_mode:
-            self.pick_face(point.x(), point.y())
-            return
         index = self.pick(point.x(), point.y())
+        face = self._last_face
         if index is not None and index == self.selected:
             part = self._part_under(index)
             self.select_part(None if part == self.selected_part else part)
+            self._select_face(face)
             return
         self.select(index)
+        self._select_face(face)
         if index is None and self.show_collision and getattr(self, "_collision_lines", None):
             hit = collision_overlay.pick_sample(
                 self._collision_lines, self._model_view_projection(), UNIT_SCALE,

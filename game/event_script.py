@@ -1800,3 +1800,22 @@ def _tidy(conditions):
     return [c for c in out if not (re.fullmatch(r'(.+) < -?\d+', c)
                                    and re.fullmatch(r'(.+) < -?\d+', c).group(1) in exact)]
 
+
+def sound_calls(text):
+    """[(sound ID, pitch offset, volume offset)] of the f_PlaySoundEffect calls in a C listing."""
+    import ast, re
+
+    def number(word):
+        word = word.strip()
+        try:
+            value = ord(ast.literal_eval(word)) if word.startswith("'") else int(word, 0)
+        except (ValueError, SyntaxError, TypeError):
+            return 0                # a variable: no offset
+        return (value + 128 & 255) - 128
+
+    calls = []
+    for sound, pitch, volume in re.findall(r"f_PlaySoundEffect\(\s*(0x[0-9a-fA-F]+|\d+)\s*,([^,]+),([^)]+)\)", text):
+        call = (int(sound, 0) & 255, number(pitch), number(volume))
+        if call not in calls:
+            calls.append(call)
+    return calls

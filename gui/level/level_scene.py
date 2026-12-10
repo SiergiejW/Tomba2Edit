@@ -980,7 +980,7 @@ class LevelScene:
         # scene -> records in its table, None for no table - see
         # actor_sim.World.run_rooms; rooms with nothing drawn still listed.
         self.room_tables = {}
-        self.room_entry = {}        # scene -> (where Tomba is put, his collision plane)
+        self.room_entry = {}        # scene -> where the room's own code puts Tomba
         # {room (src_Interior): the name the game prints at its door}, from the System hint table
         self.room_names = {}
         # {drawn model id: the captured polygons it was built from} - what a
@@ -3250,11 +3250,16 @@ class LevelScene:
             # fills slot 15), so what it stands on is the area's SCLD where
             # the room is.
             chosen = self._room_planes(view, rooms[view])
-            overlay.add_scld(lines, chosen, style=style, all_entries=self.planes)
+            low, high = rooms[view]
+            overlay.add_scld(lines, chosen, style=style, all_entries=self.planes, bounds=(
+                low[0] - ROOM_REACH, high[0] + ROOM_REACH,
+                low[2] - ROOM_REACH, high[2] + ROOM_REACH))
         datasets = town_collision.find(self.overlay_data) if self.overlay_data else ()
         inside = ()
         if datasets and rooms and view in rooms:
-            inside = self._room_town_planes(view, [p for d in datasets[1:] for p in d.planes])
+            number = town_collision.room_dataset((self.chunk_index - 4) % 22, view - 1)
+            if number < len(datasets):
+                inside = self._room_town_planes(view, datasets[number].planes)
         for number, dataset in enumerate(datasets):
             for plane in dataset.planes:
                 if number == 0:
@@ -3264,59 +3269,70 @@ class LevelScene:
                 if shown:
                     overlay.add_town(lines, (plane,), view_point, plain=True)
                     middle = np.array(plane.outline(), dtype=float).mean(axis=0)
-                    lines.labels.append((view_point(tuple(middle)), f"{number}:{plane.name}",
+                    lines.labels.append((view_point(tuple(middle)), f"{plane.kind} {number}.{plane.index}",
                                          (1.0, 1.0, 1.0)))
         return lines
 
     def _room_planes(self, view, box):
-        """The SCLD planes a room stands on. The game keeps Tomba on one plane
-        at a time: the one the room's enter routine puts him on, and those it
-        links to. A room that sets none keeps the planes lying wholly inside
-        it - never one that only passes by."""
+        """The SCLD planes with a floor in this room: across its box, and at a
+        height something in it stands on. (The door code does not reliably say:
+        most rooms set Tomba's plane only once he is walking.)"""
         from formats.collision.scld_geometry import geometry
         low, high = (np.asarray(v) for v in box)
-        planes = {e.index + 1: e for e in self.planes}
+        heights = [i.game_position[1] for i in self.instances if i.scene == view]
+        if not heights:
+            return []
+        top, bottom = min(heights) - 64, max(heights) + 700     # heights grow downward
 
-        def inside(entry):
-            g = geometry(entry)
-            ends = [p for s in g.segments for p in (s.a, s.b)]
-            if not ends:
+        def under(segment):
+            if segment.role != "floor":
                 return False
-            at = np.array([view_point(p) for p in ends])[:, [0, 2]]
-            return bool(np.all(at >= low[[0, 2]] - ROOM_REACH) and np.all(at <= high[[0, 2]] + ROOM_REACH))
+            a, b = np.array(segment.a, dtype=float), np.array(segment.b, dtype=float)
+            steps = max(2, int(np.linalg.norm(b - a) // 32))
+            for point in a + (b - a) * np.linspace(0.0, 1.0, steps)[:, None]:
+                at = np.array(view_point(tuple(point)))[[0, 2]]
+                if (top <= point[1] <= bottom and np.all(at >= low[[0, 2]] - ROOM_REACH)
+                        and np.all(at <= high[[0, 2]] + ROOM_REACH)):
+                    return True
+            return False
 
-        entry = self.room_entry.get(view, (None, 0))[1]
-        if entry not in planes:
-            return [e for e in self.planes if inside(e)]
-        chosen, todo = {entry}, [entry]
-        while todo:
-            for j in geometry(planes[todo.pop()]).junctions:
-                if j.dest in planes and j.dest not in chosen and inside(planes[j.dest]):
-                    chosen.add(j.dest)
-                    todo.append(j.dest)
-        return [planes[n] for n in sorted(chosen)]
+        return [e for e in self.planes if any(under(s) for s in geometry(e).segments)]
 
     def _room_town_planes(self, view, planes):
-        """The town planes of a room: the floor under each thing in it and under
-        Tomba as he comes in, then whatever stands on those floors. (A town's
-        interiors share one space; each room has floors of its own.)"""
+        """The planes of a room within the set the game loads for it (see
+        town_collision.room_dataset - it has no per-room list, so this part is
+        by place): the floor under each thing in it and under Tomba as he comes
+        in, galleries above those, then whatever stands on any of them."""
         def box(plane):
             points = np.array(plane.outline(), dtype=float)
             return points.min(axis=0), points.max(axis=0)
 
         boxed = [(p, *box(p)) for p in planes]
         floors = [b for b in boxed if b[0].name.lower().startswith(("yuka", "uka"))]
-        points = [i.game_position for i in self.instances if i.scene == view]
-        entry = self.room_entry.get(view, (None, 0))[0]
-        if entry is not None:
-            points.append(entry)
-        mine = {}
-        for x, y, z in points:
-            under = [(low[1] - y, p, low, high) for p, low, high in floors
-                     if low[0] - 4 <= x <= high[0] + 4 and low[2] - 4 <= z <= high[2] + 4
-                     and -64 <= low[1] - y <= 700]            # heights grow downward
-            if under:
-                _drop, p, low, high = min(under, key=lambda u: u[0])
+
+        def standing(room):
+            points = [i.game_position for i in self.instances if i.scene == room]
+            if self.room_entry.get(room) is not None:
+                points.append(self.room_entry[room])
+            found = {}
+            for x, y, z in points:
+                under = [(low[1] - y, p, low, high) for p, low, high in floors
+                         if low[0] - 4 <= x <= high[0] + 4 and low[2] - 4 <= z <= high[2] + 4
+                         and -64 <= low[1] - y <= 700]            # heights grow downward
+                if under:
+                    _drop, p, low, high = min(under, key=lambda u: u[0])
+                    found[id(p)] = (p, low, high)
+            return found
+
+        mine = standing(view)
+        # A floor no room stands on is a gallery of the room it hangs over.
+        taken = {key for room in {i.scene for i in self.instances if i.scene} for key in standing(room)}
+        ground = list(mine.values())
+        for p, low, high in floors:
+            middle = (low + high) / 2
+            if id(p) not in taken and any(
+                    f_low[0] - 64 <= middle[0] <= f_high[0] + 64 and f_low[2] - 64 <= middle[2] <= f_high[2] + 64
+                    and f_low[1] - 1100 <= middle[1] <= f_low[1] + 64 for _p, f_low, f_high in ground):
                 mine[id(p)] = (p, low, high)
         out = [p for p, _low, _high in mine.values()]
         for plane, low, high in boxed:
@@ -3324,7 +3340,7 @@ class LevelScene:
                 continue
             middle = (low + high) / 2
             if any(f_low[0] - 64 <= middle[0] <= f_high[0] + 64 and f_low[2] - 64 <= middle[2] <= f_high[2] + 64
-                   and f_low[1] - 700 <= middle[1] <= f_low[1] + 64 for _p, f_low, f_high in mine.values()):
+                   and f_low[1] - 700 <= middle[1] <= f_high[1] + 64 for _p, f_low, f_high in mine.values()):
                 out.append(plane)
         return out
 

@@ -104,6 +104,14 @@ def _plane(data, address, index):
                  tuple(zip(edges[0::2], edges[1::2])))
 
 
+def room_dataset(area, room):
+    """The dataset the game collides with in room `room` (src_Interior), from
+    the code that picks the pointer triple (A02 0x801258F4, A07's twin):
+    streets while outside, Coal Mining Town's room 7 on its own, every other
+    room in the one interiors set."""
+    return 2 if area == 2 and room == 7 else 1
+
+
 def find(data):
     """[Dataset] in an overlay's bytes, in the order the overlay holds them."""
     base, end = OVERLAY_BASE, OVERLAY_BASE + len(data)

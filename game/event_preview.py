@@ -460,7 +460,7 @@ def native_plain(exe,overlay,callback):
     from game import native_decode
     return native_decode.summary(native_paths(exe,overlay,callback))
 
-def native_code_at(exe,overlay,callback,count=64,tag=None):
+def native_code_at(exe,overlay,callback,count=64,tag=None,with_c=True):
     from psx.mips import Image
     data,base=(overlay,event_script.BASE) if callback>=event_script.BASE else (exe[0x800:],struct.unpack_from('<I',exe,24)[0])
     image=Image(data,base)
@@ -471,6 +471,7 @@ def native_code_at(exe,overlay,callback,count=64,tag=None):
         if ins.name=='jr' and ins.rs==31:
             if ins.address+4 in image:lines.extend(image.text(ins.address+4,1))
             break
+    if not with_c:return '\n'.join(lines)
     c,source='',''
     if tag:
         from game import decomp_view

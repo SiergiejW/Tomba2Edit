@@ -112,8 +112,11 @@ def add_view_menu(window):
         item.setChecked(slot == panel.set_weather and view.show_weather)
         item.toggled.connect(slot)
         show.addAction(item)
+    view.camera_action.setIconVisibleInMenu(False)
+    menu.addAction(view.camera_action)
     faces = QAction("Select &Triangles and Quads", window, checkable=True)
     menu.addAction(faces)
     faces.setToolTip("Level editor: a click selects one triangle or quad and names it")
+    faces.setChecked(view.face_mode)
     faces.toggled.connect(view.set_face_mode)
     return menu
