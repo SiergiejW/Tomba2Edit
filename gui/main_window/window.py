@@ -74,6 +74,7 @@ from psx.vram_viewer import VRAMViewer
 from gui.main_window.common import _panel_player
 from gui.main_window.tree import TreeMixin
 from gui.main_window.viewers import ViewerDispatchMixin
+from gui.main_window import edit_menu
 from gui.main_window.labels import LabelsMixin
 from gui.main_window.models import ModelsMixin
 from gui.main_window.npcs import NpcMixin
@@ -594,6 +595,14 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         advanced_menu.addAction(export_files_action)
         advanced_menu.addAction(export_action)
         advanced_menu.addAction(export_iso_action)
+        file_menu.addSeparator()
+        exit_action = QAction("E&xit", self)
+        exit_action.setShortcut("Ctrl+Q")
+        exit_action.triggered.connect(self.close)
+        file_menu.addAction(exit_action)
+
+        edit_menu.add_edit_menu(self)
+        edit_menu.add_view_menu(self)
 
         font_menu = self.menuBar().addMenu("F&ont Page")
         export_font_action = QAction("Export Font Page...", self)

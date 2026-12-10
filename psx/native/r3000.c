@@ -166,6 +166,23 @@ static void push_rgb(State *s)
     s->d[20] = s->d[21]; s->d[21] = s->d[22]; s->d[22] = s->d[6];
 }
 
+/* Fade `base` (4.12 colour) toward the far colour by IR0, and push it. */
+static void depth_cue(State *s, const int64_t base[3], int sf, int lm)
+{
+    uint32_t *d = s->d, *c = s->c, rgb = d[6] & 0xFF000000u;
+    int64_t ir0 = S16(d[8]), mac[3];
+    for (int k = 0; k < 3; k++) {
+        int64_t ir = ((int64_t)S32(c[21 + k]) * 0x1000 - base[k]) >> sf;
+        if (ir < -0x8000) ir = -0x8000;
+        if (ir > 0x7FFF) ir = 0x7FFF;
+        mac[k] = (ir * ir0 + base[k]) >> sf;
+        int64_t v = mac[k] >> 4;
+        rgb |= (uint32_t)(v < 0 ? 0 : v > 255 ? 255 : v) << (8 * k);
+    }
+    set_mac_ir(s, mac, lm);
+    d[20] = d[21]; d[21] = d[22]; d[22] = rgb;
+}
+
 static void rtp(State *s, int v, int sf, int lm, int64_t m[3][3], const int64_t tr[3])
 {
     uint32_t *d = s->d, *c = s->c;
@@ -261,7 +278,18 @@ static int gte_command(State *s, uint32_t word)
         d[24] = (uint32_t)mac0;
         d[7] = (uint32_t)clamp(mac0 >> 12, 0, 0xFFFF);
         break;
-    default:                                                /* colour ops */
+    case 0x10: case 0x2A:                                   /* DPCS / DPCT */
+        for (int n = 0; n < (cmd == 0x10 ? 1 : 3); n++) {
+            uint32_t rgb = cmd == 0x10 ? d[6] : d[20];
+            for (int k = 0; k < 3; k++) vec[k] = (int64_t)((rgb >> (8 * k)) & 0xFF) << 16;
+            depth_cue(s, vec, sf, lm);
+        }
+        break;
+    case 0x11:                                              /* INTPL */
+        for (int k = 0; k < 3; k++) vec[k] = (int64_t)S16(d[9 + k]) * 0x1000;
+        depth_cue(s, vec, sf, lm);
+        break;
+    default:                                                /* lit colour ops */
         push_rgb(s);
     }
     return 1;

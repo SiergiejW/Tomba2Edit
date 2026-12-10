@@ -484,7 +484,8 @@ def native_code_at(exe,overlay,callback,count=64,tag=None):
     head=(f'As C, {source}; a routine like this runs every tick until it returns 1:'+chr(10)+c+chr(10)+chr(10)) if c else ''
     return f'Callback 0x{callback:08X}\n\n'+head+'\n'.join(lines)
 
-def sound_samples(exe,overlay,snd,area,sound_id,pitch_offset=0):
+def sound_wave(exe,overlay,snd,area,sound_id,pitch_offset=0):
+    """(bank, waveform, rate, sample) behind a sound-command ID; ValueError if none."""
     from game import game_build
     if game_build.current().name!='us-retail':raise ValueError('Sound-command previews require the verified US layout.')
     from formats.audio import sfx
@@ -512,7 +513,12 @@ def sound_samples(exe,overlay,snd,area,sound_id,pitch_offset=0):
     sample=next(((o,n) for b,i,o,n in sfx.samples(snd) if b==bank and i==vag),None)
     if sample is None:raise ValueError('The sound’s waveform is unresolved.')
     rate=min(sfx.SPU_MAX_RATE,round(sfx.SPU_RATE*2**((note-center+fine/128-shift/100+pitch_offset)/12)))
-    return sfx.decode(snd,*sample),rate,f'Sound {number}: bank {bank}, waveform {vag}; SPU envelope and game mixing are not simulated.'
+    return bank,vag,rate,sample
+
+def sound_samples(exe,overlay,snd,area,sound_id,pitch_offset=0):
+    from formats.audio import sfx
+    bank,vag,rate,sample=sound_wave(exe,overlay,snd,area,sound_id,pitch_offset)
+    return sfx.decode(snd,*sample),rate,f'Sound {sound_id&255}: bank {bank}, waveform {vag}; SPU envelope and game mixing are not simulated.'
 
 def resident_voice_samples(exe,image,voice_id):
     from formats.audio import voice,xa

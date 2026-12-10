@@ -2996,6 +2996,7 @@ class EventEditor(QDialog):
         nodes=self.drafts[self.active];row=self.selected;c=nodes[row]
         before=(self._snapshot(),len(self._undo),list(self._redo))
         self.select_action(row)
+        if c.opcode==46:self.open_sound(row);return
         tabs=self.preview_tabs
         wanted={0:c.opcode in TEXT_TAB_OPS or c.opcode in MODEL_TAB_OPS or c.opcode in ANIMATION_OPS,
                 1:c.opcode in PATH_TAB_OPS,2:True}
@@ -3026,6 +3027,16 @@ class EventEditor(QDialog):
             entry=self.text_choices.currentData()
             if entry is not None:self.apply_text(c,self.linked_master,entry,self.text_preview.toPlainText());return
         keep=self.selected if self.selected is not None else row;self.selected=None;self.populate(keep)
+
+    def open_sound(self,row):
+        """"Play sound" needs no previews: a list of sounds and a Play button."""
+        from gui.level.sound_picker import SoundDialog
+        o=self.drafts[self.active][row].operands
+        dialog=SoundDialog(self,o[0],o[1],o[2])
+        if not dialog.exec() or dialog.number() is None:return
+        for box,value in zip(self.fields,((o[0]&~255)|dialog.number(),dialog.pitch.value(),dialog.volume.value())):
+            box.setValue(value)
+        self.store_operands();self.selected=None;self.populate(row)
 
     def row_menu(self,pos):
         item=self.actions.itemAt(pos)

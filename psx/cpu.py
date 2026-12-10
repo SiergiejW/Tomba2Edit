@@ -194,6 +194,17 @@ class GTE:
         d[20], d[21] = d[21], d[22]
         d[22] = d[6]
 
+    def _depth_cue(self, base, sf, lm):
+        """Fade `base` (4.12 colour) toward the far colour by IR0, and push it."""
+        d, c = self.d, self.c
+        ir0 = s16(d[8])
+        mac = [((max(-0x8000, min(0x7FFF, ((s32(c[21 + k]) << 12) - base[k]) >> sf))
+                 * ir0 + base[k]) >> sf) for k in range(3)]
+        self._set_mac_ir(mac, lm)
+        r, g, b = (max(0, min(255, v >> 4)) for v in mac)
+        d[20], d[21] = d[21], d[22]
+        d[22] = r | g << 8 | b << 16 | (d[6] & 0xFF000000)
+
     # --- commands -------------------------------------------------------
 
     def command(self, word):
@@ -257,7 +268,13 @@ class GTE:
             mac0 = s16(c[30]) * sum(d[16 + k] & 0xFFFF for k in range(4))
             d[24] = mac0 & MASK
             d[7] = max(0, min(0xFFFF, mac0 >> 12))
-        else:                                             # colour ops
+        elif cmd in (0x10, 0x2A):                         # DPCS / DPCT
+            for _ in range(1 if cmd == 0x10 else 3):
+                rgb = d[6] if cmd == 0x10 else d[20]
+                self._depth_cue([((rgb >> shift) & 0xFF) << 16 for shift in (0, 8, 16)], sf, lm)
+        elif cmd == 0x11:                                 # INTPL
+            self._depth_cue([s16(d[9 + k]) << 12 for k in range(3)], sf, lm)
+        else:                                             # lit colour ops
             self._push_rgb()
 
     def _rtp(self, v, sf, lm, m=None, tr=None):
@@ -271,6 +288,7 @@ class GTE:
         mac = [value >> sf for value in exact]
         self._set_mac_ir(mac, lm)
         if self.capture is not None:
+            d[8] = 0                    # no depth to fade by; a draw may load its own
             self._name(tuple(value / 4096.0 for value in exact))
             return
         z = max(0, min(0xFFFF, mac[2] >> (12 - sf) if sf == 0 else mac[2]))

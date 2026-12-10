@@ -1,0 +1,100 @@
+"""The Edit and View menus. Every editor keeps its own undo history; Edit
+drives whichever one is being worked in."""
+from PyQt6.QtGui import QAction
+from PyQt6.QtWidgets import QLineEdit, QPlainTextEdit, QTextEdit, QWidget
+
+
+def _text_history(widget):
+    """(undo, redo, can undo, can redo) of an editable text box with something to take back."""
+    if isinstance(widget, QLineEdit):
+        can = widget.isUndoAvailable(), widget.isRedoAvailable()
+    elif isinstance(widget, (QTextEdit, QPlainTextEdit)):
+        can = widget.document().isUndoAvailable(), widget.document().isRedoAvailable()
+    else:
+        return None
+    if widget.isReadOnly() or not any(can):
+        return None
+    return (widget.undo, widget.redo, *can)
+
+
+def _editor_history(widget):
+    from formats.sprites.sprt_edit_panel import SpriteEditPanel
+    from formats.text.font_page_view import FontPageView
+    from gui.level.level_panel import LevelEditorPanel
+    if isinstance(widget, LevelEditorPanel):
+        history = widget.undo
+        return history.undo, history.redo, bool(history.undo_stack), bool(history.redo_stack)
+    if isinstance(widget, SpriteEditPanel):
+        return widget.undo, None, widget.undo_button.isEnabled(), False
+    if isinstance(widget, FontPageView):
+        return widget.undo, None, True, False
+    return None
+
+
+def history_for(window):
+    """The history Edit acts on: the focused text box, else the editor holding
+    the focus, else the editor on screen. None where there is none."""
+    focus = window.focusWidget()
+    found = _text_history(focus)
+    widget = focus
+    while found is None and widget is not None:
+        found, widget = _editor_history(widget), widget.parentWidget()
+    if found is None:
+        for widget in window.findChildren(QWidget):
+            if widget.window() is window and widget.isVisible():
+                found = _editor_history(widget)
+                if found is not None:
+                    break
+    return found
+
+
+def _action(window, menu, text, slot):
+    action = QAction(text, window)
+    action.triggered.connect(slot)
+    menu.addAction(action)
+    return action
+
+
+def add_edit_menu(window):
+    menu = window.menuBar().addMenu("&Edit")
+
+    def step(which):
+        found = history_for(window)
+        if found and found[which] is not None:
+            found[which]()
+
+    def clipboard(name):
+        method = getattr(window.focusWidget(), name, None)
+        if callable(method):
+            method()
+
+    # The keys after the tab are only shown: each editor binds its own, and a
+    # second binding here would make Qt run neither.
+    undo = _action(window, menu, "&Undo\tCtrl+Z", lambda: step(0))
+    redo = _action(window, menu, "&Redo\tCtrl+Y", lambda: step(1))
+    menu.addSeparator()
+    edits = [(name, _action(window, menu, f"{text}\t{keys}", lambda _=False, n=name: clipboard(n)))
+             for name, text, keys in (("cut", "Cu&t", "Ctrl+X"), ("copy", "&Copy", "Ctrl+C"),
+                                      ("paste", "&Paste", "Ctrl+V"),
+                                      ("selectAll", "Select &All", "Ctrl+A"))]
+
+    def refresh():
+        found = history_for(window)
+        undo.setEnabled(bool(found and found[2]))
+        redo.setEnabled(bool(found and found[3]))
+        focus = window.focusWidget()
+        read_only = bool(getattr(focus, "isReadOnly", lambda: False)())
+        for name, action in edits:
+            action.setEnabled(callable(getattr(focus, name, None))
+                              and not (read_only and name in ("cut", "paste")))
+
+    menu.aboutToShow.connect(refresh)
+    return menu
+
+
+def add_view_menu(window):
+    menu = window.menuBar().addMenu("&View")
+    action = _action(window, menu, "&Full Screen", lambda:
+                     window.showNormal() if window.isFullScreen() else window.showFullScreen())
+    action.setShortcut("F11")
+    return menu
