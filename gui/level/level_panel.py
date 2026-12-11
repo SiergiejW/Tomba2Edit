@@ -1479,8 +1479,25 @@ class LevelEditorPanel(QWidget):
         self.texture.setVisible(face is not None)
         self.texture.show_polygon(face)
 
+    def _show_sprite_texture(self, index):
+        """A selected sprite has no faces to pick: show the page its pieces
+        come from instead (gui/level/sprite_uv.py)."""
+        instance = self._instance(index)
+        if instance is None or self.scene is None:
+            return
+        from gui.level import sprite_uv
+        try:
+            polygon = sprite_uv.polygon_for(self.scene, instance,
+                                            getattr(self.viewer, "_sprite_tick", 0))
+        except Exception as exc:
+            print(f"sprite UV preview: {exc}", flush=True)
+            return
+        if polygon is not None:
+            self._show_face_texture(polygon)
+
     def _on_view_selection(self, index):
         self._show_details(index)
+        self._show_sprite_texture(index)
         if self._filling:
             return
         self._filling = True

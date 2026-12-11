@@ -53,22 +53,29 @@ class UVCanvas(PixelCanvas):
 
     def __init__(self, parent=None):
         super().__init__(zoom=1, parent=parent)
-        self.ring = ()
+        self.rings = ()
+
+    @property
+    def ring(self):
+        return self.rings[0] if self.rings else ()
 
     def set_ring(self, ring):
-        self.ring = tuple(ring)
+        self.set_rings([ring])
+
+    def set_rings(self, rings):
+        """Several outlines at once - a sprite is a few pieces of one page."""
+        self.rings = tuple(tuple(r) for r in rings if len(r) >= 2)
         self.update()
 
     def paint_overlays(self, painter, area):
-        if len(self.ring) < 2:
-            return
-        points = [(self.scaled(u) + self.scaled(1) // 2,
-                   self.scaled(v) + self.scaled(1) // 2) for u, v in self.ring]
-        for width, color in ((3, UV_SHADOW), (1, UV_OUTLINE)):
-            painter.setPen(QPen(color, width))
-            for i, (x, y) in enumerate(points):
-                nx, ny = points[(i + 1) % len(points)]
-                painter.drawLine(x, y, nx, ny)
+        for ring in self.rings:
+            points = [(self.scaled(u) + self.scaled(1) // 2,
+                       self.scaled(v) + self.scaled(1) // 2) for u, v in ring]
+            for width, color in ((3, UV_SHADOW), (1, UV_OUTLINE)):
+                painter.setPen(QPen(color, width))
+                for i, (x, y) in enumerate(points):
+                    nx, ny = points[(i + 1) % len(points)]
+                    painter.drawLine(x, y, nx, ny)
 
 
 def swatch(palette, height):
@@ -243,8 +250,9 @@ class TexturePanel(QGroupBox):
             self.uv_canvas.set_zoom(
                 fit_zoom((PAGE, PAGE), self._page_scroll.viewport().size()))
         du, dv = self._uv_offset(polygon, uv_frame)
-        self.uv_canvas.set_ring([((u + du) % PAGE, (v + dv) % PAGE)
-                                 for u, v in polygon["texels"]])
+        self.uv_canvas.set_rings(
+            [((u + du) % PAGE, (v + dv) % PAGE) for u, v in ring]
+            for ring in (polygon.get("rings") or [polygon["texels"]]))
 
     # --- export ---------------------------------------------------------
 

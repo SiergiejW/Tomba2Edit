@@ -12,7 +12,6 @@ PRESETS = (("chest", N_("Chest"), N_("Red chest")),
            ("weapon", N_("Weapon"), N_("Wooden Boomerang")),
            ("npc", N_("NPC"), N_("New NPC (model chosen on drop)")),
            ("enemy", N_("Enemy"), N_("Another of one of the area's creatures (chosen on drop)")),
-           ("copy", N_("Copy object"), N_("Another of the selected object, or one chosen on drop")),
            ("sign", N_("Signpost"), N_("New signpost with your text (edits a selected custom one)")),
            ("warp", N_("Warp pair"), N_("Two linked warp posts: drop one, then drop the other")))
 
