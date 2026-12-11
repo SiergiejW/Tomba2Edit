@@ -1,0 +1,141 @@
+"""A private Coal Mining Town resource page and a reciprocal walking exit (US).
+
+Both maps use native area 2 so that actors, collision and arrival records keep
+their native interpretation. The portal requests one alternate full load.
+MAIN always loads A02 first. Its small dispatcher then reads the private IDX
+page and tail-calls the resident CD reader to replace A02 with the clone.
+"""
+import struct
+
+from formats.archive import repacker
+from game import area_settings, game_build, pickup_edit
+from psx import mips
+
+CHUNK = 48
+BASE = game_build.US_OVERLAY_BASE
+START = 0x80153E00
+TAG = b"T2TOWN01"
+SIDE = START + 8
+BOOT = START + 0x10
+PORTALS = START + 0xC0
+END = START + 0x180
+HELPER = 0x80045080
+DISPATCH = HELPER + 28
+REQUEST = 0x800450B4
+INDEX = 0x80044F58
+CD_READ = 0x8001DC40
+RESOURCE_CODE = bytes.fromhex(
+    "e8ffbd27 0c80033c 18e16324 ff00a230 c0100200 21104300 1000bfaf "
+    "0000458c 0400468c 1077000c 00000000 1000bf8f 00000000 0800e003 1800bd27")
+
+
+def _code(address, rows):
+    return b"".join(struct.pack("<I", mips.assemble(row, address + i * 4))
+                    for i, row in enumerate(rows))
+
+
+def _main(exe):
+    area_settings.music_offset(exe, 2, False)
+    off = HELPER - 0x80010000 + 2048
+    hook = 0x800453F0 - 0x80010000 + 2048
+    if exe[off:off+60] != RESOURCE_CODE or exe[hook:hook+8] != _code(0x800453F0, [f"jal {INDEX}", "nop"]):
+        raise ValueError("The area loader has already been modified.")
+    out = bytearray(exe)
+    # Tail call preserves the original return value and caller's return address.
+    code = _code(HELPER, [
+        "andi t0,a1,255", "sll t0,t0,3", "lui t1,0x800c", "addu t1,t0,t1",
+        "lw a2,-7908(t1)", f"j {CD_READ}", "lw a1,-7912(t1)",
+        "lbu t0,-1936(s0)", "addiu t1,zero,2", f"bne t0,t1,{INDEX}", "nop",
+        f"j {BOOT}", "nop", "nop", "nop"])
+    out[off:off+60] = code
+    out[hook:hook+4] = _code(0x800453F0, [f"jal {DISPATCH}"])
+    return bytes(out)
+
+
+def side(overlay):
+    at = START - BASE
+    if overlay[at:at+8] == TAG and overlay[at+8] in (0, 1):
+        return overlay[at+8]
+    return None
+
+
+def _overlay(original, clone, trail_slot):
+    at = START - BASE
+    if area_settings.town_exit(original) is None or any(original[at:END-BASE]):
+        raise ValueError("The town exit or its reserved patch space has been modified.")
+    if len(original) > pickup_edit.WINDOW_LIMIT:
+        raise ValueError("The town overlay exceeds the US runtime allocation.")
+    out = bytearray(original.ljust(END-BASE, b"\0"))
+    out[at:at+9] = TAG + bytes([clone])
+    # The generic IDX reader accepts an explicit page in worker mode 1.
+    # Restore the worker's native area/mode before handing off to gameplay.
+    trail = -2952 + repacker.HEADER_SIZE + trail_slot * 8
+    rows = ["lui t0,0x8004", "lw t1,0x50b4(t0)", "nop",
+            f"bne t1,zero,{BOOT+28}", "sw zero,0x50b4(t0)", f"j {INDEX}", "nop"]
+    rows += ["addiu sp,sp,-24", "sw ra,20(sp)", "lui t0,0x1f80",
+             "lw t1,0x138(t0)", "addiu t2,zero,1", "sb t2,109(t1)",
+             f"addiu t2,zero,{CHUNK}", "sb t2,110(t1)", f"jal {INDEX}", "nop",
+             "lui t0,0x1f80", "lw t1,0x138(t0)", "addiu t2,zero,2",
+             "sb t2,109(t1)", "sb t2,110(t1)", "lui t0,0x800f",
+             f"lw t1,{trail}(t0)", f"lw a2,{trail+4}(t0)", "lui t2,0x800c",
+             "subu a2,a2,t1", "lw a1,-7936(t2)", "srl t1,t1,11", "addu a1,a1,t1",
+             "lui a0,0x8011", "addiu a0,a0,-28772", "lw ra,20(sp)",
+             f"j {CD_READ}", "addiu sp,sp,24"]
+    boot = _code(BOOT, rows)
+    assert BOOT + len(boot) <= PORTALS
+    out[BOOT-BASE:BOOT-BASE+len(boot)] = boot
+    for i, (site, _, _) in enumerate(area_settings.EXIT_SITES):
+        entry = PORTALS + i * 48
+        reg = "v1" if i == 2 else "v0"
+        # Use a data byte for the two sides. All executed words are identical
+        # even when the CD reader replaces the overlay at the same address.
+        stub = _code(entry, ["lui t0,0x8015", f"lbu t1,{SIDE & 0xffff}(t0)",
+                            "lui t0,0x8004", "xori t1,t1,1", "sw t1,0x50b4(t0)",
+                            "lui t0,0x1f80", "addiu t1,zero,255", "sb t1,511(t0)",
+                            f"j {site+8}", f"addiu {reg},zero,512"])
+        out[entry-BASE:entry-BASE+len(stub)] = stub
+        out[site-BASE:site-BASE+4] = _code(site, [f"j {entry}"])
+    return bytes(out)
+
+
+def build(dat, idx, img, exe, overlay):
+    """Return a self-contained patched project file set without touching inputs."""
+    if len(idx) != CHUNK * 2048:
+        raise ValueError("Cloning needs a 48-page US project without an existing clone.")
+    main = _main(exe)
+    chunks = repacker._idx_chunks_from_bytes(idx, len(dat))
+    town = chunks[6]
+    split = max(c["dat_end"] for c in chunks)
+    source_trails = [(s,e) for s,e in town["trail_ranges"] if s]
+    if (split % 2048 or len(img) % 2048 or town["img_end"] > len(img)
+            or any(s < split for c in chunks for s,e in c["trail_ranges"] if s)
+            or any(s % 2048 for s,e in source_trails)):
+        raise ValueError("The town archives do not have the expected sector layout.")
+    # Place private SDAT before all TRAILs to preserve the editor's repack layout.
+    geometry = dat[town["dat_start"]:town["dat_end"]]
+    data = bytearray(repacker.pad_to_sector(dat[:split] + geometry + dat[split:]))
+    for c in chunks:
+        c["trail_ranges"] = [(s+len(geometry), e+len(geometry)) if s else (0,0)
+                             for s,e in c["trail_ranges"]]
+    trails = []
+    for s,e in source_trails:
+        trails.append((len(data), len(data)+e-s))
+        data.extend(repacker.pad_to_sector(dat[s:e]))
+    source = _overlay(overlay, 0, len(trails))
+    clone = _overlay(overlay, 1, len(trails))
+    trails.append((len(data), len(data)+len(clone)))
+    data.extend(repacker.pad_to_sector(clone))
+    textures = img[town["img_start"]:town["img_end"]]
+    chunks.append(dict(town, dat_start=split, dat_end=split+len(geometry),
+                       img_start=len(img), img_end=len(img)+len(textures), trail_ranges=trails))
+    index = repacker._idx_bytes_from_chunks(chunks, idx + bytes(2048))
+    repacker._idx_chunks_from_bytes(index, len(data))
+    return {"TOMBA2.IDX":index, "TOMBA2.DAT":bytes(data), "TOMBA2.IMG":img+textures,
+            "MAIN.EXE":main, "A02.BIN":source}
+
+
+def clone_record(idx):
+    if len(idx) != (CHUNK+1)*2048:
+        return None
+    pairs = struct.iter_unpack("<II",idx[CHUNK*2048+repacker.HEADER_SIZE:])
+    return next(reversed([(s,e) for s,e in pairs if s]), None)

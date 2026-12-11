@@ -1,0 +1,141 @@
+"""Another one of an object the area already has: an enemy, a prop, a villager.
+
+An area stands its objects up from two native lists, and a copy goes in the
+one the original came from:
+
+    placement table   20-byte records, pointed at by MAIN.EXE's per-area
+                      array (game/placement.py). A longer one moves into the
+                      free-RAM window and the pointer follows it, as grown
+                      pickup tables do.
+    scene list        16-byte records in the overlay, the one NPCs use
+                      (game/new_npc.py).
+
+The copy keeps the original's whole record - handler, slot, gate - and only
+moves, so it behaves as the original does, shared save flags included.
+"""
+import struct
+
+from game import new_npc, pickup_edit, placement
+
+CAPACITY = 128                      # records a moved placement table holds
+SLOT_BYTES = (CAPACITY + 1) * placement.RECORD_SIZE
+
+
+# The walker (0x80072A78) reads the array only where an area has one table;
+# sections of areas 1, 5, 6, 8 and 21 are lui/addiu immediates in its code.
+WALKER = range(0x80072A78, 0x80072C60, 4)
+
+
+def _references(exe):
+    """[(address, writer), ...] for every place MAIN.EXE names a placement
+    table; writer(exe, new_address) repoints it."""
+    base = struct.unpack_from("<I", exe, placement.EXE_BASE_AT)[0]
+
+    def where(address):
+        return address - base + placement.EXE_TEXT
+
+    def word(address):
+        return struct.unpack_from("<I", exe, where(address))[0]
+
+    refs = []
+    for area in range(placement.AREA_COUNT):
+        at = placement.AREA_TABLES + area * 4
+        refs.append((word(at), lambda out, new, at=at: struct.pack_into("<I", out, where(at), new)))
+    upper = None
+    for at in WALKER:
+        ins = word(at)
+        if ins >> 16 == 0x3C02:                     # lui v0
+            upper = at
+        elif ins >> 16 == 0x2442 and upper:         # addiu v0,v0
+            low = (ins & 0xFFFF) - (0x10000 if ins & 0x8000 else 0)
+            address = ((word(upper) & 0xFFFF) << 16) + low
+
+            def write(out, new, hi=upper, lo=at):
+                struct.pack_into("<H", out, where(hi), (new + 0x8000) >> 16)
+                struct.pack_into("<H", out, where(lo), new & 0xFFFF)
+            refs.append((address, write))
+            upper = None
+    return refs
+
+
+def moved_slots(exe):
+    """[(start, end), ...] overlay offsets the moved tables hold in the window."""
+    out = set()
+    for address, _write in _references(exe):
+        at = address - placement.OVERLAY_BASE
+        if pickup_edit.TABLES_OFFSET <= at < pickup_edit.WINDOW_LIMIT:
+            out.add((at, at + SLOT_BYTES))
+    return sorted(out)
+
+
+def _free_slot(exe):
+    pickups = pickup_edit._exe_table(exe)[1]
+    taken = [(a - placement.OVERLAY_BASE, a - placement.OVERLAY_BASE + pickup_edit.TABLE_CAPACITY)
+             for a in pickups if a]
+    taken += [(pickup_edit.CUSTOM_OFFSET, pickup_edit.TABLES_OFFSET)] + moved_slots(exe)
+    at = pickup_edit.TABLES_OFFSET
+    while True:
+        over = [end for start, end in taken if at < end and at + SLOT_BYTES > start]
+        if not over:
+            break
+        at = (max(over) + 0xF) & ~0xF
+    if at + SLOT_BYTES > pickup_edit.TABLES_LIMIT:
+        raise placement.PlacementError("The free RAM window has no room for another object table.")
+    return at
+
+
+def copy_placement(overlay, exe, source, position, slot=None, handler=None):
+    """(overlay, MAIN.EXE) with a copy of the placement record at overlay
+    offset `source` standing at `position`, in the same table. `slot` and
+    `handler` replace the original's."""
+    if not pickup_edit.window_supported():
+        raise placement.PlacementError("Adding objects needs free RAM measured for this build; "
+                                       "only US retail has been.")
+    out, exe = bytearray(overlay), bytearray(exe)
+    size = placement.RECORD_SIZE
+    references = _references(exe)
+
+    def length(start):
+        count = 0
+        while placement._record(overlay, start + count * size) is not None:
+            count += 1
+        return count if count and overlay[start + count * size] == placement.END else 0
+
+    for address, _write in references:
+        start = address - placement.OVERLAY_BASE
+        if 0 <= start <= source and not (source - start) % size:
+            count = length(start)
+            if source < start + count * size:
+                break
+    else:
+        raise placement.PlacementError("The game's pointer to this object's table was not found.")
+    if count >= CAPACITY:
+        raise placement.PlacementError(f"The placement table is full ({CAPACITY} objects).")
+    record = bytearray(overlay[source:source + size])
+    struct.pack_into("<3h", record, placement.POSITION_AT, *(int(round(v)) for v in position))
+    if slot is not None:
+        record[9] = slot
+    if handler is not None:
+        struct.pack_into("<I", record, size - 4, handler)
+    payload = bytes(overlay[start:start + count * size]) + bytes(record) + bytes([placement.END])
+    if start >= pickup_edit.TABLES_OFFSET:              # already moved: grows in place
+        target = start
+    else:
+        target = _free_slot(exe)
+        for original, write in references:
+            if original == address:
+                write(exe, placement.OVERLAY_BASE + target)
+    if len(out) < target + SLOT_BYTES:
+        out.extend(bytes(target + SLOT_BYTES - len(out)))
+    out[target:target + SLOT_BYTES] = payload.ljust(SLOT_BYTES, b"\0")
+    return bytes(out), bytes(exe)
+
+
+def copy_scene_record(overlay, table_at, source, position):
+    """The overlay with a copy of the scene record at offset `source` standing
+    at `position`, appended to the area's own list (scene 0)."""
+    record = bytearray(overlay[source:source + new_npc.RECORD])
+    struct.pack_into("<3h", record, 4, *(int(round(v)) for v in position))
+    out = new_npc._editable_overlay(overlay)
+    new_npc.append_record(out, table_at, 0, bytes(record))
+    return bytes(out)

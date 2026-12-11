@@ -4,6 +4,7 @@ from PyQt6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QMessageBox, QPushButton, QSplitter, QVBoxLayout, QWidget)
+from gui.i18n import tr as _tr
 
 
 class NpcCatalogueDialog(QDialog):
@@ -13,7 +14,7 @@ class NpcCatalogueDialog(QDialog):
         self.imported_model = None
         self.imported_destination = None
         self.preferred_data = preferred_data
-        self.setWindowTitle('NPC models / Import NPC')
+        self.setWindowTitle(_tr('NPC models / Import NPC'))
         self.resize(900, 620)
         names = host._area_names()
         areas = [(chunk, names.get(chunk, f'AREA_{chunk:02X}'))
@@ -28,15 +29,15 @@ class NpcCatalogueDialog(QDialog):
             if index >= 0:
                 combo.setCurrentIndex(index)
         form = QFormLayout()
-        form.addRow('NPCs available in', self.destination)
+        form.addRow(_tr('NPCs available in'), self.destination)
         source_row = QHBoxLayout()
         source_row.addWidget(self.source, 1)
-        self.scan_button = QPushButton('Find characters')
+        self.scan_button = QPushButton(_tr('Find characters'))
         self.scan_button.clicked.connect(self.scan)
         source_row.addWidget(self.scan_button)
-        form.addRow('Characters from', source_row)
+        form.addRow(_tr('Characters from'), source_row)
         self.search = QLineEdit()
-        self.search.setPlaceholderText('Search characters…')
+        self.search.setPlaceholderText(_tr('Search characters…'))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.filter)
         self.available = QListWidget()
@@ -46,7 +47,7 @@ class NpcCatalogueDialog(QDialog):
         left = QWidget()
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)
-        left_layout.addWidget(QLabel('Complete characters in the source area'))
+        left_layout.addWidget(QLabel(_tr('Complete characters in the source area')))
         left_layout.addWidget(self.search)
         left_layout.addWidget(self.available, 1)
         left_layout.addWidget(self.details)
@@ -55,9 +56,9 @@ class NpcCatalogueDialog(QDialog):
         right = QWidget()
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.addWidget(QLabel('Available in New NPC / Change NPC model'))
+        right_layout.addWidget(QLabel(_tr('Available in New NPC / Change NPC model')))
         right_layout.addWidget(self.registered, 1)
-        self.use_button = QPushButton('Use selected model')
+        self.use_button = QPushButton(_tr('Use selected model'))
         self.use_button.setEnabled(False)
         self.use_button.clicked.connect(self.use_selected)
         right_layout.addWidget(self.use_button)
@@ -66,19 +67,19 @@ class NpcCatalogueDialog(QDialog):
         splitter.addWidget(right)
         splitter.setSizes([550, 300])
         self.name = QLineEdit()
-        self.name.setPlaceholderText('Name in the NPC picker')
+        self.name.setPlaceholderText(_tr('Name in the NPC picker'))
         self.state_path = QLineEdit()
         self.state_path.setPlaceholderText('Only needed when the character needs additional textures')
         self.state_path.setToolTip('A savestate taken while standing in the destination area.')
         state_row = QHBoxLayout()
         state_row.addWidget(self.state_path, 1)
-        browse = QPushButton('Browse…')
+        browse = QPushButton(_tr('Browse…'))
         browse.clicked.connect(self.browse_state)
         state_row.addWidget(browse)
         fields = QFormLayout()
-        fields.addRow('NPC model name', self.name)
-        fields.addRow('Destination savestate', state_row)
-        self.import_button = QPushButton('Register for this area')
+        fields.addRow(_tr('NPC model name'), self.name)
+        fields.addRow(_tr('Destination savestate'), state_row)
+        self.import_button = QPushButton(_tr('Register for this area'))
         self.import_button.setEnabled(False)
         self.import_button.clicked.connect(self.import_selected)
         self.status = QLabel('')

@@ -5,13 +5,14 @@ from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QLabel, QLi
 
 from formats.audio import audio_names, sfx
 from game.event_preview import sound_samples, sound_wave
+from gui.i18n import tr as _tr
 
 
 class SoundDialog(QDialog):
     def __init__(self, editor, number, pitch, volume):
         super().__init__(editor)
         self.editor = editor
-        self.setWindowTitle("Play Sound")
+        self.setWindowTitle(_tr("Play Sound"))
         self.resize(460, 560)
         layout = QVBoxLayout(self)
         self.search = QLineEdit(placeholderText="Search by name or number")
@@ -30,7 +31,7 @@ class SoundDialog(QDialog):
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        play = QPushButton("▶ Play")
+        play = QPushButton(_tr("▶ Play"))
         buttons.addButton(play, QDialogButtonBox.ButtonRole.ActionRole)
         play.setDefault(True)           # Enter plays; OK is a click
         play.clicked.connect(self.play)

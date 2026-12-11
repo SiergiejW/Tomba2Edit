@@ -291,7 +291,7 @@ class EventCommandDialog(QDialog):
         if rest:self._page('Other',rest)
         self.tabs.setCurrentIndex(min(EventCommandDialog.last_tab,self.tabs.count()-1))
         row=QHBoxLayout();row.addStretch()
-        cancel=QPushButton('Cancel');cancel.setFixedWidth(88);cancel.clicked.connect(self.reject)
+        cancel=QPushButton(_tr('Cancel'));cancel.setFixedWidth(88);cancel.clicked.connect(self.reject)
         row.addWidget(cancel);layout.addLayout(row)
     def _page(self,name,picked):
         page=QWidget();grid=QGridLayout(page);grid.setSpacing(0);grid.setContentsMargins(6,6,6,6)
@@ -309,11 +309,11 @@ class EventCommandDialog(QDialog):
 class MoveTurnDialog(QDialog):
     """The Move / Turn action: who moves or turns, then how."""
     def __init__(self,parent,command=None):
-        super().__init__(parent);self.setWindowTitle('Move / Turn');self.choice=None
+        super().__init__(parent);self.setWindowTitle(_tr('Move / Turn'));self.choice=None
         layout=QVBoxLayout(self);form=QFormLayout();layout.addLayout(form)
         self.who=QComboBox();self.what=QComboBox()
         for who in dict.fromkeys(w for w,_a,_o,_v in script.MOVE_TURN):self.who.addItem(who)
-        form.addRow('Who',self.who);form.addRow('What',self.what)
+        form.addRow(_tr('Who'),self.who);form.addRow(_tr('What'),self.what)
         self.who.currentIndexChanged.connect(self.fill)
         key=script.move_turn_key(command) if command is not None else None
         if key:self.who.setCurrentText(key[0])
@@ -322,8 +322,8 @@ class MoveTurnDialog(QDialog):
         note=QLabel('Only combinations the game has a command for are offered. Positions and angles are set afterwards in the '
                     'command’s parameters.');note.setWordWrap(True);layout.addWidget(note)
         row=QHBoxLayout();row.addStretch()
-        ok=QPushButton('OK');ok.setDefault(True);ok.clicked.connect(self.accept)
-        cancel=QPushButton('Cancel');cancel.clicked.connect(self.reject)
+        ok=QPushButton(_tr('OK'));ok.setDefault(True);ok.clicked.connect(self.accept)
+        cancel=QPushButton(_tr('Cancel'));cancel.clicked.connect(self.reject)
         row.addWidget(ok);row.addWidget(cancel);layout.addLayout(row)
     def fill(self):
         self.what.clear()
@@ -344,11 +344,11 @@ class ConditionEditDialog(QDialog):
     HOW=('has at least','has at most','has exactly','has none')
     STATES=('is not started','has started','is cleared','is not cleared','is exactly step','is at least step','is at most step')
     def __init__(self,parent,test=None,kind='item',variant=None):
-        super().__init__(parent);self.setWindowTitle('Condition');self.resize(480,260)
+        super().__init__(parent);self.setWindowTitle(_tr('Condition'));self.resize(480,260)
         layout=QVBoxLayout(self);form=QFormLayout();layout.addLayout(form)
         self.kind=QComboBox()
         for key,text in self.KINDS:self.kind.addItem(text,key)
-        form.addRow('Condition',self.kind)
+        form.addRow(_tr('Condition'),self.kind)
         self.stack=QStackedWidget();layout.addWidget(self.stack)
         def page(*rows):
             box=QWidget();inner=QFormLayout(box);inner.setContentsMargins(0,0,0,0)
@@ -379,8 +379,8 @@ class ConditionEditDialog(QDialog):
         self.how.currentIndexChanged.connect(lambda i:self.count.setEnabled(i!=3))
         self.state.currentIndexChanged.connect(lambda i:self.step.setEnabled(i>=4))
         buttons=QHBoxLayout();buttons.addStretch()
-        ok=QPushButton('OK');ok.setDefault(True);ok.clicked.connect(self.accept)
-        cancel=QPushButton('Cancel');cancel.clicked.connect(self.reject)
+        ok=QPushButton(_tr('OK'));ok.setDefault(True);ok.clicked.connect(self.accept)
+        cancel=QPushButton(_tr('Cancel'));cancel.clicked.connect(self.reject)
         buttons.addWidget(ok);buttons.addWidget(cancel);layout.addLayout(buttons)
         self._load(test,kind);self.step.setEnabled(self.state.currentIndex()>=4);self.count.setEnabled(self.how.currentIndex()!=3)
     def _select(self,combo,number):
@@ -440,7 +440,7 @@ class PageConditionDialog(QDialog):
     do not, the NPC runs the page it ran before (the Else). With `tests` given it
     changes the conditions of a page already made."""
     def __init__(self,parent,variant=None,tests=None):
-        super().__init__(parent);self.setWindowTitle('Page conditions');self.resize(560,420);self.variant=variant
+        super().__init__(parent);self.setWindowTitle(_tr('Page conditions'));self.resize(560,420);self.variant=variant
         layout=QVBoxLayout(self)
         editing=tests is not None
         note=QLabel(('This page runs only when ALL of these are true. Otherwise the NPC runs the page it ran before (the “Else”). '
@@ -456,11 +456,11 @@ class PageConditionDialog(QDialog):
             b=QPushButton(text);b.clicked.connect(lambda _=False,k=kind:self.add(k));row.addWidget(b)
         layout.addLayout(row)
         row=QHBoxLayout()
-        change=QPushButton('Change selected…');change.clicked.connect(self.edit);row.addWidget(change)
-        remove=QPushButton('Remove selected');remove.clicked.connect(self.remove)
+        change=QPushButton(_tr('Change selected…'));change.clicked.connect(self.edit);row.addWidget(change)
+        remove=QPushButton(_tr('Remove selected'));remove.clicked.connect(self.remove)
         row.addWidget(remove);row.addStretch()
-        ok=QPushButton('OK');ok.setDefault(True);ok.clicked.connect(self.accept)
-        cancel=QPushButton('Cancel');cancel.clicked.connect(self.reject)
+        ok=QPushButton(_tr('OK'));ok.setDefault(True);ok.clicked.connect(self.accept)
+        cancel=QPushButton(_tr('Cancel'));cancel.clicked.connect(self.reject)
         row.addWidget(ok);row.addWidget(cancel);layout.addLayout(row)
         for test in tests or ():self._add(test)
     @property
@@ -491,16 +491,16 @@ class LogicDialog(QDialog):
     the way to each page (outermost first), merged into a tree, with what the
     page does at the end. Double-click a page to open it."""
     def __init__(self,editor):
-        super().__init__(editor);self.setWindowTitle('NPC logic - which page runs when');self.resize(900,640)
+        super().__init__(editor);self.setWindowTitle(_tr('NPC logic - which page runs when'));self.resize(900,640)
         self.choice=None
         layout=QVBoxLayout(self)
         note=QLabel('Read from this NPC’s native code. Each branch is a test the code makes before it starts a page; '
                     'a “?” is a value the editor cannot work out. Pages for other NPCs of the same handler are included '
                     'unless hidden.');note.setWordWrap(True);layout.addWidget(note)
-        self.tree=QTreeWidget();self.tree.setHeaderLabels(['If … then …','Rows']);self.tree.setColumnWidth(0,700)
+        self.tree=QTreeWidget();self.tree.setHeaderLabels([_tr('If … then …'),_tr('Rows')]);self.tree.setColumnWidth(0,700)
         layout.addWidget(self.tree,1)
         self.tree.itemDoubleClicked.connect(self._open)
-        close=QPushButton('Close');close.clicked.connect(self.reject)
+        close=QPushButton(_tr('Close'));close.clicked.connect(self.reject)
         row=QHBoxLayout();row.addStretch();row.addWidget(close);layout.addLayout(row)
         self._build(editor)
         self.tree.expandAll()
@@ -574,15 +574,15 @@ class CommandDialog(QDialog):
     (the line and its voice, the model and its animation, the path, the
     native code). OK keeps the edits, Cancel puts the command back."""
     def __init__(self,editor):
-        super().__init__(editor);self.setWindowTitle('Edit Command');self.resize(980,700)
+        super().__init__(editor);self.setWindowTitle(_tr('Edit Command'));self.resize(980,700)
         layout=QVBoxLayout(self)
         self.title=QLabel();self.title.setWordWrap(True)
         font=self.title.font();font.setBold(True);self.title.setFont(font)
         layout.addWidget(self.title)
         self.body=QVBoxLayout();layout.addLayout(self.body,1)
         row=QHBoxLayout();row.addStretch()
-        ok=QPushButton('OK');ok.setFixedWidth(88);ok.setDefault(True);ok.clicked.connect(self.accept)
-        cancel=QPushButton('Cancel');cancel.setFixedWidth(88);cancel.clicked.connect(self.reject)
+        ok=QPushButton(_tr('OK'));ok.setFixedWidth(88);ok.setDefault(True);ok.clicked.connect(self.accept)
+        cancel=QPushButton(_tr('Cancel'));cancel.setFixedWidth(88);cancel.clicked.connect(self.reject)
         row.addWidget(ok);row.addWidget(cancel);layout.addLayout(row)
 
     def showEvent(self,event):
@@ -605,9 +605,9 @@ class ShowTextDialog(QDialog):
         self.where=QLabel();layout.addWidget(self.where)
         self.text=QPlainTextEdit();self.text.setFont(QFont('Consolas',10));layout.addWidget(self.text,1)
         row=QHBoxLayout()
-        pick=QPushButton('Choose line…');pick.clicked.connect(self.choose);row.addWidget(pick);row.addStretch()
-        ok=QPushButton('OK');ok.setFixedWidth(88);ok.clicked.connect(self.accept)
-        cancel=QPushButton('Cancel');cancel.setFixedWidth(88);cancel.clicked.connect(self.reject)
+        pick=QPushButton(_tr('Choose line…'));pick.clicked.connect(self.choose);row.addWidget(pick);row.addStretch()
+        ok=QPushButton(_tr('OK'));ok.setFixedWidth(88);ok.clicked.connect(self.accept)
+        cancel=QPushButton(_tr('Cancel'));cancel.setFixedWidth(88);cancel.clicked.connect(self.reject)
         row.addWidget(ok);row.addWidget(cancel);layout.addLayout(row)
         self.show_entry()
     def show_entry(self):
@@ -622,20 +622,20 @@ class ShowTextDialog(QDialog):
 class MessagePicker(QDialog):
     """Choose one of the resident System messages (command 40, modes 0/1)."""
     def __init__(self,parent,messages,current=0):
-        super().__init__(parent);self.setWindowTitle('Choose system message');self.resize(560,460)
+        super().__init__(parent);self.setWindowTitle(_tr('Choose system message'));self.resize(560,460)
         layout=QVBoxLayout(self);self.list=QListWidget();layout.addWidget(self.list,1)
         for n,text in enumerate(messages):self.list.addItem(f'{n:3d}  '+plain_line(text))
         if 0<=current<len(messages):self.list.setCurrentRow(current)
         self.list.itemDoubleClicked.connect(lambda *_:self.accept())
         row=QHBoxLayout();row.addStretch()
-        ok=QPushButton('OK');ok.clicked.connect(self.accept);cancel=QPushButton('Cancel');cancel.clicked.connect(self.reject)
+        ok=QPushButton(_tr('OK'));ok.clicked.connect(self.accept);cancel=QPushButton(_tr('Cancel'));cancel.clicked.connect(self.reject)
         row.addWidget(ok);row.addWidget(cancel);layout.addLayout(row)
 
 
 class DialoguePicker(QDialog):
     """Choose a dialogue master and entry from the area's TXTD."""
     def __init__(self,parent,bank,master=None,entry=None):
-        super().__init__(parent);self.setWindowTitle('Choose dialogue');self.resize(720,520)
+        super().__init__(parent);self.setWindowTitle(_tr('Choose dialogue'));self.resize(720,520)
         self.bank=bank;layout=QVBoxLayout(self)
         self.masters=QComboBox()
         for n,m in enumerate(bank['entries']):
@@ -645,7 +645,7 @@ class DialoguePicker(QDialog):
         self.entries=QListWidget();layout.addWidget(self.entries,1)
         self.text=QPlainTextEdit();self.text.setReadOnly(True);self.text.setMaximumHeight(110);layout.addWidget(self.text)
         row=QHBoxLayout();row.addStretch()
-        ok=QPushButton('Use this line');ok.clicked.connect(self.accept);cancel=QPushButton('Cancel');cancel.clicked.connect(self.reject)
+        ok=QPushButton(_tr('Use this line'));ok.clicked.connect(self.accept);cancel=QPushButton(_tr('Cancel'));cancel.clicked.connect(self.reject)
         row.addWidget(ok);row.addWidget(cancel);layout.addLayout(row)
         self.masters.currentIndexChanged.connect(self.fill)
         self.entries.currentRowChanged.connect(self.show_line)
@@ -771,6 +771,7 @@ def yaw_toward(source,target):
 
 import numpy as np
 from game import actor_sim
+from gui.i18n import tr as _tr
 
 
 # The stand-in Tomba's model id in the level scene: past any real trail id.
@@ -1205,7 +1206,7 @@ class EventEditor(QDialog):
         style=self.style();icon=QStyle.StandardPixmap
         outer=QVBoxLayout(self);outer.setContentsMargins(6,6,6,6);outer.setSpacing(4)
         top=QHBoxLayout();top.setSpacing(6)
-        name_box=QGroupBox('Name');name_layout=QVBoxLayout(name_box);name_layout.setContentsMargins(6,2,6,6)
+        name_box=QGroupBox(_tr('Name'));name_layout=QVBoxLayout(name_box);name_layout.setContentsMargins(6,2,6,6)
         self.name_field=QLineEdit(instance.label);self.name_field.setReadOnly(True);self.name_field.setFixedWidth(240)
         name_layout.addWidget(self.name_field);top.addWidget(name_box)
         def big(text,pixmap,tip):
@@ -1223,7 +1224,7 @@ class EventEditor(QDialog):
         self.pages.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu);self.pages.customContextMenuRequested.connect(self.page_tab_menu)
         for n,binding in enumerate(self.bindings):self._add_page_tab(n,binding)
         if not self.bindings:
-            self.pages.addTab('Handler');self.pages.setTabToolTip(0,'No event script; behaviour is native handler code.')
+            self.pages.addTab(_tr('Handler'));self.pages.setTabToolTip(0,'No event script; behaviour is native handler code.')
         # Tabs flush on a raised pane, as a tab widget draws them.
         paged=QVBoxLayout();paged.setSpacing(0);paged.addWidget(self.pages)
         page_frame=QFrame();page_frame.setFrameShape(QFrame.Shape.Panel);page_frame.setFrameShadow(QFrame.Shadow.Raised)
@@ -1232,7 +1233,7 @@ class EventEditor(QDialog):
         left_widget=QWidget();left_widget.setFixedWidth(360);left=QVBoxLayout(left_widget);left.setContentsMargins(0,0,0,0)
         body.addWidget(left_widget)
         # Page: where the script lives.
-        page_box=QGroupBox('Page');page_form=QFormLayout(page_box)
+        page_box=QGroupBox(_tr('Page'));page_form=QFormLayout(page_box)
         self.page_fields={}
         for key,label in (('script','Script'),('caller','Loaded at'),('count','Commands'),('handler','Handler'),('music','Music')):
             field=QLineEdit();field.setReadOnly(True);self.page_fields[key]=field
@@ -1248,15 +1249,15 @@ class EventEditor(QDialog):
         self.talk_filter=QComboBox();self.talk_filter.setToolTip('Show only the pages that speak from one dialogue (a shared handler '
             'serves several NPCs, each with its own dialogue). Pages that show no text stay.')
         self.talk_filter.currentIndexChanged.connect(lambda _=0:self._apply_page_filter())
-        page_form.addRow('Talks from',self.talk_filter)
-        self.show_others=QCheckBox('Show hidden pages');self.show_others.toggled.connect(self._apply_page_filter)
+        page_form.addRow(_tr('Talks from'),self.talk_filter)
+        self.show_others=QCheckBox(_tr('Show hidden pages'));self.show_others.toggled.connect(self._apply_page_filter)
         self.show_others.setToolTip('A handler shared by several NPCs can start pages meant for the others; they are told apart by '
                                     'the scene record’s variant. Tick to show those pages too.')
         page_form.addRow('',self.show_others)
-        self.logic_button=QPushButton('Event conditions…');self.logic_button.clicked.connect(self.show_logic)
+        self.logic_button=QPushButton(_tr('Event conditions…'));self.logic_button.clicked.connect(self.show_logic)
         self.logic_button.setToolTip('The tests this NPC’s code makes before it starts each page, as a tree.')
         page_form.addRow('',self.logic_button)
-        self.handler_code_button=QPushButton('Handler code…')
+        self.handler_code_button=QPushButton(_tr('Handler code…'))
         self.handler_code_button.setToolTip('The code that runs this NPC: the decompiled C (where the project has it) and the disassembly. '
                                             'The dialogue, item and recipe logic that has no page is here.')
         self.handler_code_button.clicked.connect(self.show_handler_code)
@@ -1264,13 +1265,13 @@ class EventEditor(QDialog):
         left.addWidget(page_box)
         # RPG Maker's Graphic and Conditions, side by side as there.
         looks=QHBoxLayout();looks.setSpacing(6)
-        graphic_box=QGroupBox('Graphic');graphic=QVBoxLayout(graphic_box);graphic.setContentsMargins(4,4,4,4)
+        graphic_box=QGroupBox(_tr('Graphic'));graphic=QVBoxLayout(graphic_box);graphic.setContentsMargins(4,4,4,4)
         from formats.models.smst_viewer import SMSTViewer
         self.avatar=SMSTViewer(graphic_box);self.avatar.spread=False;self.avatar.spread_action.setVisible(False)
         for extra in (self.avatar.toolbar,self.avatar.stats_label,self.avatar.controls_label):extra.hide()
         self.avatar.setFixedSize(112,112);graphic.addWidget(self.avatar)
         looks.addWidget(graphic_box)
-        conditions_box=QGroupBox('Conditions');conditions=QVBoxLayout(conditions_box);conditions.setContentsMargins(4,4,4,4)
+        conditions_box=QGroupBox(_tr('Conditions'));conditions=QVBoxLayout(conditions_box);conditions.setContentsMargins(4,4,4,4)
         self.conditions=QListWidget();self.conditions.setWordWrap(True)
         self.conditions.setToolTip('What the native handler tests before it starts this page - read from its code. '
                                    '“?” is a value set on another path.')
@@ -1279,7 +1280,7 @@ class EventEditor(QDialog):
         self.items_label.setToolTip('What this NPC’s code does with items, from a static scan of it (docs/npc-item-scan.md lists every area). '
                                     '“Checks” reads the inventory: a test or a display.')
         conditions.addWidget(self.items_label)
-        self.edit_conditions_button=QPushButton('Change conditions…');self.edit_conditions_button.setEnabled(False)
+        self.edit_conditions_button=QPushButton(_tr('Change conditions…'));self.edit_conditions_button.setEnabled(False)
         self.edit_conditions_button.setToolTip('Change when this page runs, from lists of items, events and story bytes. '
                                                'Works on pages made with “Add a copy of this page that runs only if…”; '
                                                'conditions read from the NPC’s own code are shown but are part of that code.')
@@ -1287,43 +1288,43 @@ class EventEditor(QDialog):
         conditions.addWidget(self.edit_conditions_button);looks.addWidget(conditions_box,1)
         left.addLayout(looks)
         # Command: the selected row's parameters and preview.
-        command_box=QGroupBox('Command');command=QVBoxLayout(command_box)
+        command_box=QGroupBox(_tr('Command'));command=QVBoxLayout(command_box)
         self.flow=QLabel();self.flow.setWordWrap(True);command.addWidget(self.flow)
         self.form_widget=QWidget();self.form=QFormLayout(self.form_widget);self.form.setContentsMargins(0,0,0,0)
         command.addWidget(self.form_widget)
-        self.raw=QCheckBox('Edit raw parameters of undecoded actions')
+        self.raw=QCheckBox(_tr('Edit raw parameters of undecoded actions'))
         self.raw.toggled.connect(lambda _:self.select_action(self.actions.currentRow()))
         command.addWidget(self.raw)
         self.fields=[]
         play_row=QHBoxLayout()
-        self.play_button=QPushButton('Play');self.play_button.setIcon(style.standardIcon(icon.SP_MediaPlay))
+        self.play_button=QPushButton(_tr('Play'));self.play_button.setIcon(style.standardIcon(icon.SP_MediaPlay))
         self.play_button.setToolTip('Preview the selected action again: moves and camera in the level viewport, text, voice, sound and animation here.')
         self.play_button.clicked.connect(lambda:self.play_selected(manual=True))
-        self.autoplay=QCheckBox('Autoplay');self.autoplay.setChecked(True)
+        self.autoplay=QCheckBox(_tr('Autoplay'));self.autoplay.setChecked(True)
         self.autoplay.setToolTip('Preview each action as soon as it is selected.')
-        self.timeline_box=QCheckBox('Simulation preview')
+        self.timeline_box=QCheckBox(_tr('Simulation preview'))
         self.timeline_box.setToolTip('Timeline: selecting a row leaves the entity and camera as the events up to that row '
                                      'leave them. Closing the editor puts everything back.')
         self.timeline_box.toggled.connect(self.timeline_toggled)
-        self.expand_blocks=QCheckBox('Expand blocks');self.expand_blocks.setChecked(True)
+        self.expand_blocks=QCheckBox(_tr('Expand blocks'));self.expand_blocks.setChecked(True)
         self.expand_blocks.setToolTip('Show the actions inside each script block (◆). Untick for one line each.')
         self.expand_blocks.toggled.connect(self.toggle_blocks)
         self.block_player=script_blocks.BlockPlayer(self);self.block_job=None;self._simulated={}
         play_row.addWidget(self.play_button);play_row.addWidget(self.autoplay);play_row.addWidget(self.timeline_box);play_row.addStretch()
         command.addLayout(play_row)
         edit_grid=QGridLayout();edit_grid.setSpacing(4)
-        self.add_after=QPushButton('Insert After…');self.add_after.clicked.connect(self.insert_after)
-        self.remove=QPushButton('Delete');self.remove.clicked.connect(self.delete)
-        self.up=QPushButton('Move Up');self.up.clicked.connect(lambda:self.move(-1))
-        self.down=QPushButton('Move Down');self.down.clicked.connect(lambda:self.move(1))
-        self.edit_button=QPushButton('Edit…');self.edit_button.clicked.connect(self.edit_row)
+        self.add_after=QPushButton(_tr('Insert After…'));self.add_after.clicked.connect(self.insert_after)
+        self.remove=QPushButton(_tr('Delete'));self.remove.clicked.connect(self.delete)
+        self.up=QPushButton(_tr('Move Up'));self.up.clicked.connect(lambda:self.move(-1))
+        self.down=QPushButton(_tr('Move Down'));self.down.clicked.connect(lambda:self.move(1))
+        self.edit_button=QPushButton(_tr('Edit…'));self.edit_button.clicked.connect(self.edit_row)
         self.edit_button.setToolTip('Edit the command: its parameters and previews (double-click or Space).')
         for n,b in enumerate((self.edit_button,self.add_after,self.remove,self.up,self.down)):edit_grid.addWidget(b,n//2,n%2)
         command.addLayout(edit_grid)
         left.addWidget(command_box);left.addStretch()
         # Contents and the previews that follow the selection.
         right=QSplitter(Qt.Orientation.Vertical);body.addWidget(right,1)
-        contents_box=QGroupBox('Contents');contents=QVBoxLayout(contents_box);contents.setContentsMargins(4,4,4,4)
+        contents_box=QGroupBox(_tr('Contents'));contents=QVBoxLayout(contents_box);contents.setContentsMargins(4,4,4,4)
         self.actions=QListWidget()
         self.actions.setFont(QFont('Verdana',9) if theme.is_grey() else QFont('Consolas',9))
         self.actions.setItemDelegate(RowDelegate(self.actions))
@@ -1332,7 +1333,7 @@ class EventEditor(QDialog):
         self.actions.customContextMenuRequested.connect(self.row_menu)
         self.actions.itemDoubleClicked.connect(lambda *_:self.edit_row())
         contents.addWidget(self.actions);contents.addWidget(self.expand_blocks);right.addWidget(contents_box)
-        preview_box=QGroupBox('Preview');preview_layout=QVBoxLayout(preview_box);preview_layout.setContentsMargins(4,4,4,4)
+        preview_box=QGroupBox(_tr('Preview'));preview_layout=QVBoxLayout(preview_box);preview_layout.setContentsMargins(4,4,4,4)
         self.preview_tabs=QTabWidget();preview_layout.addWidget(self.preview_tabs)
         # Editing happens in a popup (CommandDialog): the parameters and
         # previews live there, made now so the GL views are never re-hosted.
@@ -1341,15 +1342,15 @@ class EventEditor(QDialog):
         self.command_dialog.body.insertWidget(0,self.form_widget)
         self.command_dialog.body.insertWidget(1,self.raw)
         text_tab=QWidget();text_layout=QVBoxLayout(text_tab)
-        self.preview_tabs.addTab(text_tab,'Dialogue / voice')
+        self.preview_tabs.addTab(text_tab,_tr('Dialogue / voice'))
         self.model_tab=QWidget();self.model_layout=QVBoxLayout(self.model_tab)
-        self.preview_model_button=QPushButton('Preview selected entity / action')
+        self.preview_model_button=QPushButton(_tr('Preview selected entity / action'))
         self.preview_model_button.clicked.connect(self.preview_model_action)
-        self.tomba_button=QPushButton('Play on Tomba');self.tomba_button.clicked.connect(self.preview_tomba_animation)
+        self.tomba_button=QPushButton(_tr('Play on Tomba'));self.tomba_button.clicked.connect(self.preview_tomba_animation)
         self.tomba_button.setToolTip('Tomba’s animation from this command, on Tomba’s model.')
         model_buttons=QHBoxLayout();model_buttons.addWidget(self.preview_model_button,1);model_buttons.addWidget(self.tomba_button,1)
         self.model_layout.addLayout(model_buttons)
-        self.model_note=QLabel('Model previews run only when requested.');self.model_note.setWordWrap(True)
+        self.model_note=QLabel(_tr('Model previews run only when requested.'));self.model_note.setWordWrap(True)
         self.model_layout.addWidget(self.model_note)
         self.sprite_preview=QLabel();self.sprite_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.model_layout.addWidget(self.sprite_preview)
@@ -1360,7 +1361,7 @@ class EventEditor(QDialog):
         self.model_viewer=SMSTViewer(self.model_tab);self.model_viewer.spread=False
         self.model_viewer.spread_action.setVisible(False);self._vram_set=False
         self.model_layout.addWidget(self.model_viewer,1)
-        self.preview_tabs.addTab(self.model_tab,'Model / animation')
+        self.preview_tabs.addTab(self.model_tab,_tr('Model / animation'))
         # Animation on the left, the line and its voice on the right.
         self.preview_tabs.removeTab(self.preview_tabs.indexOf(self.model_tab))
         self.preview_tabs.removeTab(self.preview_tabs.indexOf(text_tab))
@@ -1368,17 +1369,17 @@ class EventEditor(QDialog):
         self.both_tab.addWidget(self.model_tab);self.both_tab.addWidget(text_tab);self.both_tab.setSizes([520,460])
         # A page taken out of a tab widget stays hidden; show both in the splitter.
         self.model_tab.show();text_tab.show()
-        self.preview_tabs.addTab(self.both_tab,'Model and dialogue')
+        self.preview_tabs.addTab(self.both_tab,_tr('Model and dialogue'))
         self.path_preview=PathPreview()
-        self.preview_tabs.addTab(self.path_preview,'Scene path')
+        self.preview_tabs.addTab(self.path_preview,_tr('Scene path'))
         code_tab=QWidget();code_layout=QVBoxLayout(code_tab);code_layout.setContentsMargins(0,0,0,0)
         code_bar=QHBoxLayout()
-        self.code_edit=QPushButton('Edit code');self.code_edit.setCheckable(True)
+        self.code_edit=QPushButton(_tr('Edit code'));self.code_edit.setCheckable(True)
         self.code_edit.setToolTip('Edit the instructions shown, in place: a changed line is assembled at its own address.')
         self.code_edit.toggled.connect(self.edit_code)
-        self.code_save=QPushButton('Save code');self.code_save.clicked.connect(self.save_code)
-        self.code_undo=QPushButton('Undo');self.code_redo=QPushButton('Redo')
-        self.code_discard=QPushButton('Discard');self.code_discard.clicked.connect(lambda:self.code_edit.setChecked(False))
+        self.code_save=QPushButton(_tr('Save code'));self.code_save.clicked.connect(self.save_code)
+        self.code_undo=QPushButton(_tr('Undo'));self.code_redo=QPushButton(_tr('Redo'))
+        self.code_discard=QPushButton(_tr('Discard'));self.code_discard.clicked.connect(lambda:self.code_edit.setChecked(False))
         for b in (self.code_edit,self.code_save,self.code_undo,self.code_redo,self.code_discard):code_bar.addWidget(b)
         # One Play button per sound the shown routine makes - see _sound_buttons.
         self.code_sounds=QHBoxLayout();code_bar.addLayout(self.code_sounds)
@@ -1391,7 +1392,7 @@ class EventEditor(QDialog):
         code_layout.addWidget(self.code_preview,1)
         # Editing: a table where only each instruction's number can change.
         from PyQt6.QtWidgets import QTableWidget,QHeaderView,QAbstractItemView
-        self.code_table=QTableWidget(0,3);self.code_table.setHorizontalHeaderLabels(['Address','Instruction','Value'])
+        self.code_table=QTableWidget(0,3);self.code_table.setHorizontalHeaderLabels([_tr('Address'),_tr('Instruction'),_tr('Value')])
         self.code_table.setFont(QFont('Consolas',9));self.code_table.verticalHeader().setVisible(False)
         self.code_table.horizontalHeader().setSectionResizeMode(1,QHeaderView.ResizeMode.Stretch)
         self.code_table.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked|QAbstractItemView.EditTrigger.EditKeyPressed
@@ -1401,7 +1402,7 @@ class EventEditor(QDialog):
         self._code_rows=[];self._code_done=[];self._code_undone=[];self._code_replaying=False;self._code_last={}
         self._code_calls=[]
         self.code_tab=code_tab
-        self.preview_tabs.addTab(code_tab,'Native code')
+        self.preview_tabs.addTab(code_tab,_tr('Native code'))
         for b in (self.code_save,self.code_undo,self.code_redo,self.code_discard):b.setEnabled(False)
         self.animation_job=None;self.animation_frames=[];self.animation_tick=0
         self.animation_loop=None;self.animation_kind='actor';self.tomba_job=None;self.camera_job=None;self._tomba_cache={}
@@ -1413,14 +1414,14 @@ class EventEditor(QDialog):
         self.text_choices=QComboBox();self.text_choices.currentIndexChanged.connect(self.choose_text)
         text_layout.addWidget(self.text_choices)
         text_buttons=QHBoxLayout()
-        self.pick_text=QPushButton('Choose dialogue…');self.pick_text.clicked.connect(self.choose_for_row)
+        self.pick_text=QPushButton(_tr('Choose dialogue…'));self.pick_text.clicked.connect(self.choose_for_row)
         self.pick_text.setToolTip('Pick the dialogue master and entry this action shows, from the area’s TXTD.')
-        self.goto_txtd=QPushButton('Go to TXTD in IDX');self.goto_txtd.clicked.connect(self.go_to_txtd)
+        self.goto_txtd=QPushButton(_tr('Go to TXTD in IDX'));self.goto_txtd.clicked.connect(self.go_to_txtd)
         self.goto_txtd.setToolTip('Open this area’s dialogue file in the Indexed View, on this entry.')
-        self.split_text=QPushButton('Separate text and animation')
+        self.split_text=QPushButton(_tr('Separate text and animation'))
         self.split_text.setToolTip('Turn this action into Play animation, Show text and Play animation -1 (back to rest) - the same behaviour as separate blocks.')
         self.split_text.clicked.connect(self.split_presentation)
-        self.music_button=QPushButton('Play music cue');self.music_button.setIcon(style.standardIcon(icon.SP_MediaPlay))
+        self.music_button=QPushButton(_tr('Play music cue'));self.music_button.setIcon(style.standardIcon(icon.SP_MediaPlay))
         self.music_button.clicked.connect(self.play_music)
         for b in (self.pick_text,self.goto_txtd,self.split_text,self.music_button):text_buttons.addWidget(b)
         text_buttons.addStretch();text_layout.addLayout(text_buttons)
@@ -1432,8 +1433,8 @@ class EventEditor(QDialog):
         self.text_preview.setToolTip('The line this command shows. Edit it here; OK writes it.')
         text_layout.addWidget(self.text_preview,1)
         voice_row=QHBoxLayout()
-        self.play_voice=QPushButton('Play linked voice');self.play_voice.clicked.connect(self.decode_voice)
-        self.sound_button=QPushButton('Play action sound');self.sound_button.clicked.connect(self.play_sound)
+        self.play_voice=QPushButton(_tr('Play linked voice'));self.play_voice.clicked.connect(self.decode_voice)
+        self.sound_button=QPushButton(_tr('Play action sound'));self.sound_button.clicked.connect(self.play_sound)
         voice_row.addWidget(self.play_voice);voice_row.addWidget(self.sound_button);voice_row.addStretch()
         text_layout.addLayout(voice_row)
         self.play_voice.setEnabled(False);self.sound_button.setEnabled(False)
@@ -1460,10 +1461,10 @@ class EventEditor(QDialog):
         left_bottom=QVBoxLayout();left_bottom.addWidget(self.shared)
         self.status=QLabel('');self.status.setWordWrap(True);left_bottom.addWidget(self.status)
         bottom.addLayout(left_bottom,1)
-        self.ok_button=QPushButton('OK');self.ok_button.clicked.connect(self.ok)
-        close=QPushButton('Cancel');close.clicked.connect(self.reject)
-        self.save=QPushButton('Apply');self.save.clicked.connect(lambda:self.apply(close=False))
-        help_button=QPushButton('Help');help_button.clicked.connect(self.show_help)
+        self.ok_button=QPushButton(_tr('OK'));self.ok_button.clicked.connect(self.ok)
+        close=QPushButton(_tr('Cancel'));close.clicked.connect(self.reject)
+        self.save=QPushButton(_tr('Apply'));self.save.clicked.connect(lambda:self.apply(close=False))
+        help_button=QPushButton(_tr('Help'));help_button.clicked.connect(self.show_help)
         for b in (self.ok_button,close,self.save,help_button):
             b.setFixedWidth(88);bottom.addWidget(b,0,Qt.AlignmentFlag.AlignBottom)
         outer.addLayout(bottom)
@@ -1718,24 +1719,24 @@ class EventEditor(QDialog):
         n=self.pages.tabAt(pos)
         menu=QMenu(self)
         if n>=0 and n<len(self.bindings) and self.pages.isTabVisible(n):
-            hide=menu.addAction('Hide this page for this NPC')
+            hide=menu.addAction(_tr('Hide this page for this NPC'))
             hide.triggered.connect(lambda _=False,i=n:self._hide_page(i))
         if 0<=n<len(self.bindings):
             binding=self.bindings[n]
             if getattr(binding,'tests',None):
                 menu.addSeparator()
-                change=menu.addAction('Change this page’s conditions…')
+                change=menu.addAction(_tr('Change this page’s conditions…'))
                 change.triggered.connect(lambda _=False,i=n:self._edit_conditions(i))
                 gone=menu.addAction('Remove this conditional page (back to the page it came from)')
                 gone.triggered.connect(lambda _=False,i=n:self._remove_specific(i))
             elif not binding.table and getattr(binding,'selector',None) is None:
                 menu.addSeparator()
-                make=menu.addAction('Add a copy of this page that runs only if…')
+                make=menu.addAction(_tr('Add a copy of this page that runs only if…'))
                 make.triggered.connect(lambda _=False,i=n:self._make_specific(i))
         mine=self._user_hidden()
         restore=menu.addAction(f'Show the pages I hid again ({len(mine)})');restore.setEnabled(bool(mine))
         restore.triggered.connect(self._restore_pages)
-        menu.addAction('Show hidden pages').setCheckable(True)
+        menu.addAction(_tr('Show hidden pages')).setCheckable(True)
         menu.actions()[-1].setChecked(self.show_others.isChecked())
         menu.actions()[-1].triggered.connect(lambda on:self.show_others.setChecked(bool(on)))
         menu.exec(self.pages.mapToGlobal(pos))
@@ -2187,7 +2188,7 @@ class EventEditor(QDialog):
             elif c.opcode in (60,61,38) and len(self.fields)>=3:self._item_picker(c)
         if c.opcode in TOMBA_OPS and not self.raw.isChecked() and len(self.fields)>(1 if c.opcode==55 else 2):
             tomba_box=self.fields[1 if c.opcode==55 else 2]
-            tomba_button=QPushButton('Browse Tomba’s animations, playing…')
+            tomba_button=QPushButton(_tr('Browse Tomba’s animations, playing…'))
             tomba_button.clicked.connect(lambda:self.browse_animations('tomba',tomba_box,'Pick a Tomba animation'))
             self.form.insertRow(0,'Tomba animation',tomba_button)
         if c.opcode not in self.FRIENDLY_WHO or len(self.fields)<3 or self.raw.isChecked():return
@@ -2202,14 +2203,14 @@ class EventEditor(QDialog):
         self.form.insertRow(0,'Plays on',who)
         row=1
         if c.opcode==30:
-            wait=QCheckBox('Wait until it has finished')
+            wait=QCheckBox(_tr('Wait until it has finished'))
             wait.setChecked(bool(flags.value()&2))
             wait.toggled.connect(lambda on:flags.setValue(signed((flags.value()&0xffff&~2)|(2 if on else 0))))
             self.form.insertRow(row,'',wait);row+=1
         combo=QComboBox();combo.setMaxVisibleItems(24);combo.setMinimumWidth(260)
         self._anim_combo=(combo,anim,who)
         self.form.insertRow(row,'Animation',combo)
-        browse=QPushButton('Browse animations, playing…')
+        browse=QPushButton(_tr('Browse animations, playing…'))
         browse.clicked.connect(lambda:self.browse_animations('zippo' if who.currentIndex()==1 else 'self',anim,'Pick an animation'))
         self.form.insertRow(row+1,'',browse)
         def chosen(i):
@@ -2246,7 +2247,7 @@ class EventEditor(QDialog):
             box=QPlainTextEdit();box.setReadOnly(True);box.setFont(mono);box.setPlainText(text);box.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap);tabs.addTab(box,title)
             if title=='Decompiled C' and c:c_syntax.CHighlighter(box)
         note=QLabel(self._item_summary() or '');note.setWordWrap(True);layout.addWidget(note)
-        close=QPushButton('Close');close.clicked.connect(dialog.accept);layout.addWidget(close)
+        close=QPushButton(_tr('Close'));close.clicked.connect(dialog.accept);layout.addWidget(close)
         dialog.exec()
 
     def browse_animations(self,who,box,title):
@@ -2417,7 +2418,7 @@ class EventEditor(QDialog):
                 self.store_operands();self.remember();script.set_branch_target(command,rows[n].address)
                 keep=self.selected;self.selected=None;self.populate(keep)
             jump.editingFinished.connect(retarget)
-            self.form.addRow('Jump to row',jump)
+            self.form.addRow(_tr('Jump to row'),jump)
         targets=', '.join(('Next' if p is None else 'Jump')+f': 0x{a:X}' for a,p in c.edges)
         extra=' Branch form: this action always takes its jump.' if c.dead_tail else ''
         self.flow.setText(f'{c.label} — native command 0x{c.opcode:02X}, flags 0x{c.header&0xf800:04X}. '+(targets or 'Ends this script.')+extra)
@@ -2598,7 +2599,7 @@ class EventEditor(QDialog):
         except Exception:have={}
         dialog=getattr(self,'_music_dialog',None)
         if dialog is not None:dialog.close()
-        dialog=self._music_dialog=QDialog(self);dialog.setWindowTitle('Conversation music');dialog.resize(380,300)
+        dialog=self._music_dialog=QDialog(self);dialog.setWindowTitle(_tr('Conversation music'));dialog.resize(380,300)
         layout=QVBoxLayout(dialog)
         note=QLabel('This NPC starts '+(f'cue {default}.' if default else 'no fixed cue (its page can start one with “Start conversation music”).')+
                     '  Cues that open an empty SEQ slot play nothing in this area.');note.setWordWrap(True);layout.addWidget(note)
@@ -2614,10 +2615,10 @@ class EventEditor(QDialog):
             listing.addItem(item)
         if default:listing.setCurrentRow(default-1)
         status=QLabel('');layout.addWidget(status)
-        row=QHBoxLayout();play=QPushButton('Play');stop=QPushButton('Stop');close=QPushButton('Close')
+        row=QHBoxLayout();play=QPushButton(_tr('Play'));stop=QPushButton(_tr('Stop'));close=QPushButton(_tr('Close'))
         for b in (play,stop,close):row.addWidget(b)
         layout.addLayout(row)
-        use=QHBoxLayout();this=QPushButton('Use for this NPC…');every=QPushButton('Use for every NPC here…')
+        use=QHBoxLayout();this=QPushButton(_tr('Use for this NPC…'));every=QPushButton(_tr('Use for every NPC here…'))
         this.setToolTip('Make the selected cue the one this NPC’s code starts. NPCs sharing its handler change with it.')
         every.setToolTip('Make the selected cue the one every NPC in this area starts when it talks.')
         use.addWidget(this);use.addWidget(every);layout.addLayout(use)
@@ -4038,7 +4039,7 @@ class EventEditor(QDialog):
         self.pages.blockSignals(True)
         while self.pages.count():self.pages.removeTab(0)
         for n,binding in enumerate(bindings):self._add_page_tab(n,binding)
-        if not bindings:self.pages.addTab('Handler')
+        if not bindings:self.pages.addTab(_tr('Handler'))
         page=min(page,self.pages.count()-1);self.pages.setCurrentIndex(page)
         self.pages.blockSignals(False)
         self._apply_page_filter(initial=True)

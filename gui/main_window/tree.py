@@ -4,6 +4,7 @@ from PyQt6.QtCore import QItemSelectionModel, QTimer, Qt
 from PyQt6.QtGui import QStandardItemModel
 from PyQt6.QtWidgets import QAbstractItemView, QMenu
 from formats.archive.idx_parser import LabelNameDelegate, row_label_data, area_index_of
+from gui.i18n import tr as _tr
 
 
 class TreeMixin:
@@ -183,7 +184,7 @@ class TreeMixin:
 
         menu = QMenu(self)
         renameable = bool(item.flags() & Qt.ItemFlag.ItemIsEditable)
-        rename = menu.addAction("Rename\tF2")
+        rename = menu.addAction(_tr("Rename\tF2"))
         rename.setEnabled(renameable)
         rename.triggered.connect(lambda _checked=False: view.edit(index))
         if not renameable:
@@ -201,7 +202,7 @@ class TreeMixin:
             row = row_label_data(item)
             if area_index_of(item) is not None or (row and row[1] == 'SMST'):
                 menu.addSeparator()
-                npcs = menu.addAction('NPC models / Import NPC…')
+                npcs = menu.addAction(_tr('NPC models / Import NPC…'))
                 preferred = self._entry_bytes(item) if row and row[1] == 'SMST' else None
                 npcs.triggered.connect(
                     lambda _checked=False, chunk=npc_chunk, data=preferred:
@@ -209,26 +210,26 @@ class TreeMixin:
 
         if item.data(Qt.ItemDataRole.UserRole):
             menu.addSeparator()
-            export = menu.addAction("Export File...")
+            export = menu.addAction(_tr("Export File..."))
             export.triggered.connect(
                 lambda _checked=False: self.export_selected_bytes(item))
             entry = self._entry_of(item)
             if entry is not None:
-                replace = menu.addAction("Replace File...")
+                replace = menu.addAction(_tr("Replace File..."))
                 replace.setToolTip(
                     "Put the bytes of a file from disk here. Staged like a "
                     "text edit - exporting rebuilds the DAT and IDX around "
                     "whatever size it is.")
                 replace.triggered.connect(
                     lambda _checked=False: self.import_selected_bytes(item))
-                swap = menu.addAction("Swap With...")
+                swap = menu.addAction(_tr("Swap With..."))
                 swap.setToolTip(
                     "Put another entry of the same type here - one model "
                     "where another was.")
                 swap.triggered.connect(
                     lambda _checked=False: self.swap_selected_bytes(item))
                 if entry["key"] in self.pending_file_edits:
-                    revert = menu.addAction("Undo Replacement")
+                    revert = menu.addAction(_tr("Undo Replacement"))
                     revert.triggered.connect(
                         lambda _checked=False: self._revert_file_edit(item))
 

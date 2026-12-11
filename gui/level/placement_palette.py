@@ -9,12 +9,17 @@ PRESETS = (("chest", "Chest", "Red chest"),
            ("item", "Item", "Red Key"),
            ("apple", "Health", "Red apple"),
            ("weapon", "Weapon", "Wooden Boomerang"),
-           ("npc", "NPC", "New NPC (model chosen on drop)"))
+           ("npc", "NPC", "New NPC (model chosen on drop)"),
+           ("enemy", "Enemy", "Another of one of the area's creatures (chosen on drop)"),
+           ("copy", "Copy object", "Another of the selected object, or one chosen on drop"),
+           ("sign", "Signpost", "New signpost with your text (edits a selected custom one)"),
+           ("warp", "Warp pair", "Two linked warp posts: drop one, then drop the other"))
 
 
 def preset_icon(kind):
     """Shared palette art, bundled with the app."""
     from icons import icons
+    kind = {"enemy": "npc", "sign": "item", "warp": "item"}.get(kind, kind)
     return QIcon(getattr(icons, "icon_palette_" + kind, icons.icon_palette_item))
 
 

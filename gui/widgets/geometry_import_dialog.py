@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox,
 from formats.models.obj_exchange import MATERIAL, ExchangeError, read_obj, shades, _key
 from formats.models.obj_placement import bounds, fit, place, subdivide
 from formats.models.obj_textures import Source, discover, merged, open_source, own_images, untextured
+from gui.i18n import tr as _tr
 
 GLTF = ('.glb', '.gltf')
 # (key, label, file filter for the ones that need a file)
@@ -97,12 +98,12 @@ class GeometryImportDialog(QDialog):
         self.scale=self.number(.000001,1000000,100,6)
         self.yaw=self.number(-360,360,0,2)
         self.offset=[self.number(-65536,65536,0,3) for _ in range(3)]
-        form=QFormLayout();form.addRow('Scale (game units per file unit)',self.scale);form.addRow('Turn around vertical axis',self.yaw)
+        form=QFormLayout();form.addRow(_tr('Scale (game units per file unit)'),self.scale);form.addRow(_tr('Turn around vertical axis'),self.yaw)
         for a,spin in zip('XYZ',self.offset):form.addRow(f'Move {a}',spin)
-        fit_button=QPushButton('Fit selected objects to target');fit_button.clicked.connect(self.fit_target)
-        reset=QPushButton('Keep exported placement');reset.clicked.connect(self.reset_placement)
-        only=QPushButton('Only highlighted object');only.clicked.connect(self.only_highlighted)
-        all_button=QPushButton('All objects');all_button.clicked.connect(lambda:self.set_checked(None))
+        fit_button=QPushButton(_tr('Fit selected objects to target'));fit_button.clicked.connect(self.fit_target)
+        reset=QPushButton(_tr('Keep exported placement'));reset.clicked.connect(self.reset_placement)
+        only=QPushButton(_tr('Only highlighted object'));only.clicked.connect(self.only_highlighted)
+        all_button=QPushButton(_tr('All objects'));all_button.clicked.connect(lambda:self.set_checked(None))
         select=QHBoxLayout();select.addWidget(only);select.addWidget(all_button)
         left=QWidget();left_layout=QVBoxLayout(left)
         left_layout.addWidget(QLabel('Blender object names — click to highlight, tick to import'))
@@ -137,10 +138,10 @@ class GeometryImportDialog(QDialog):
 
     def material_box(self):
         """The two choices a foreign model needs made, and what was found."""
-        box=QGroupBox('Textures and vertex colours');layout=QVBoxLayout(box)
+        box=QGroupBox(_tr('Textures and vertex colours'));layout=QVBoxLayout(box)
         self.own=Source('images',self.path.name,images={},origin='model')
         self.auto=self.own;self.picked={};self.texture_mode='auto'
-        self.textures=QComboBox();self.choose=QPushButton('Choose file…')
+        self.textures=QComboBox();self.choose=QPushButton(_tr('Choose file…'))
         if self.foreign:
             names={f.material for f in self.faces if not MATERIAL.fullmatch(f.material)}
             self.own=Source('images',self.path.name,images=own_images(self.path),origin='model')
@@ -151,7 +152,7 @@ class GeometryImportDialog(QDialog):
         self.textures.activated.connect(self.texture_mode_picked)
         self.choose.clicked.connect(lambda:self.choose_file(self.texture_mode))
         self.choose.setVisible(False)
-        row=QHBoxLayout();row.addWidget(QLabel('Textures'));row.addWidget(self.textures,1);row.addWidget(self.choose)
+        row=QHBoxLayout();row.addWidget(QLabel(_tr('Textures')));row.addWidget(self.textures,1);row.addWidget(self.choose)
         self.texture_hint=QLabel();self.texture_hint.setWordWrap(True)
         self.texture_hint.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         # Where they go. A savestate is the only evidence that VRAM no file
@@ -161,12 +162,12 @@ class GeometryImportDialog(QDialog):
         self.room.addItem('Only what the replaced model frees (recommended)','freed')
         self.room.addItem('Also VRAM a savestate shows the game leaves empty…','state')
         self.room.setEnabled(self.foreign);self.room.activated.connect(self.room_picked)
-        room_row=QHBoxLayout();room_row.addWidget(QLabel('Texture room'));room_row.addWidget(self.room,1)
+        room_row=QHBoxLayout();room_row.addWidget(QLabel(_tr('Texture room')));room_row.addWidget(self.room,1)
         self.room_hint=QLabel();self.room_hint.setWordWrap(True)
         self.shading=QComboBox()
         self.shading.addItem('Automatic (recommended)','auto');self.shading.addItem('Ignore: light every face evenly','none')
         self.shading.currentIndexChanged.connect(self.refresh)
-        shade_row=QHBoxLayout();shade_row.addWidget(QLabel('Vertex colours'));shade_row.addWidget(self.shading,1)
+        shade_row=QHBoxLayout();shade_row.addWidget(QLabel(_tr('Vertex colours')));shade_row.addWidget(self.shading,1)
         self.shading_hint=QLabel();self.shading_hint.setWordWrap(True)
         layout.addLayout(row);layout.addWidget(self.texture_hint)
         layout.addLayout(room_row);layout.addWidget(self.room_hint)

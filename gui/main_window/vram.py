@@ -38,6 +38,25 @@ class VramMixin:
     def overlay_for_area(self, chunk_index):
         """The Axx.BIN belonging to an area, or None if there isn't one
         or the disc was opened somewhere without a BIN folder."""
+        from game import town_clone
+        if chunk_index == town_clone.CHUNK and self.dat_file:
+            import tempfile
+            from pathlib import Path
+            dat = Path(self.dat_file)
+            record = town_clone.clone_record(dat.with_suffix(".IDX").read_bytes())
+            if record:
+                cached = getattr(self, "_town_clone_file", None)
+                if cached is None:
+                    with dat.open("rb") as stream:
+                        stream.seek(record[0])
+                        overlay = stream.read(record[1] - record[0])
+                    if town_clone.side(overlay) != 1:
+                        return None
+                    self._town_clone_work = tempfile.TemporaryDirectory(prefix="tomba-town-")
+                    cached = Path(self._town_clone_work.name) / "TOWNCLONE.BIN"
+                    cached.write_bytes(overlay)
+                    self._town_clone_file = cached
+                return str(cached)
         name = self.overlay_name_for_area(chunk_index)
         return self.bin_file_path(name) if name else None
 

@@ -659,6 +659,8 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
                  address - placement.OVERLAY_BASE + TABLE_CAPACITY)
                 for address in addresses if address]
     reserved.append((CUSTOM_OFFSET, TABLES_OFFSET))
+    from game import object_copy
+    reserved.extend(object_copy.moved_slots(exe))
     groups = {}
     for record in pickups:
         if not 0 <= record.table < placement.PICKUP_TABLE_COUNT:

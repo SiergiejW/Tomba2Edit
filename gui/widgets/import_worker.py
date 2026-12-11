@@ -1,6 +1,7 @@
 """Run the CPU-heavy texture allocator while keeping the dialog responsive."""
 from PyQt6.QtCore import QThread, Qt, pyqtSignal
 from PyQt6.QtWidgets import QProgressDialog
+from gui.i18n import tr as _tr
 
 
 class ImportWorker(QThread):
@@ -21,7 +22,7 @@ class ImportWorker(QThread):
 
 def run_import(task, parent, reporting=False):
     progress = QProgressDialog('Packing model textures into available game VRAM…', '', 0, 0, parent)
-    progress.setWindowTitle('Preparing model import')
+    progress.setWindowTitle(_tr('Preparing model import'))
     progress.setWindowModality(Qt.WindowModality.ApplicationModal)
     if not reporting:
         progress.setCancelButton(None)

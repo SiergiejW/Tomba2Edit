@@ -150,7 +150,7 @@ class ProjectMixin:
         self.img_dirty = bool(state.get("img_dirty"))
         self._refresh_edit_status()
 
-    def save_translation_project(self, project_dir=None, announce=True):
+    def save_translation_project(self, project_dir=None, announce=True, snapshot_only=False):
         """Snapshot translation work into a reopenable project folder.
 
         `project_dir` is the folder to write, or None to ask for one.
@@ -427,6 +427,8 @@ class ProjectMixin:
             self.mainexe_viewer.reload_preview_font(
                 cd_dir, self.preview_glyph_top())
 
+        if snapshot_only:
+            return True
         self._project_snapshot_path = project_dir
         self.level_panel.mark_saved()
         if not announce:

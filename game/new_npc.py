@@ -322,7 +322,10 @@ def _block_index(handler):
 def is_generated(overlay, handler):
     """Whether `handler` is one of this area's editor-created NPCs."""
     index = _block_index(handler)
-    return index is not None and index in used_blocks(overlay)
+    from game import signs, warp_posts
+    return (index is not None and index in used_blocks(overlay)
+            and signs.custom_text(overlay, handler) is None
+            and warp_posts.partner(overlay, handler) is None)
 
 
 def allocation_pool(model):
@@ -367,6 +370,33 @@ def read_list(overlay, pointer):
     raise ValueError("The NPC scene list is outside the area file or has no terminator.")
 
 
+def append_record(out, table_at, scene, record):
+    """Add one record to `scene`'s list in the editor's own copy of it. A list
+    past LIST_CAP moves into a spare NPC block, which holds a few more."""
+    pointer_at = table_at + scene * 4
+    if pointer_at < 0 or pointer_at + 4 > len(out):
+        raise ValueError("The scene pointer is outside the area file.")
+    pointer = struct.unpack_from("<I", out, pointer_at)[0]
+    block = _block_index(pointer)
+    if pointer != BASE + LIST_AT and block is None and any(out[LIST_AT:LIST_AT + RECORD]):
+        raise ValueError("Another scene already uses this area's custom object list.")
+    records = read_list(out, pointer) + [bytes(record)]
+    if block is None and len(records) <= LIST_CAP:
+        at, size = LIST_AT, (LIST_CAP + 1) * RECORD
+    else:
+        if block is None:
+            free = [n for n in range(MAX_NPCS) if n not in used_blocks(out)]
+            if not free:
+                raise ValueError("This area has no room for a longer object list.")
+            block = free[-1]
+        at, size = BLOCKS_AT + block * BLOCK, BLOCK
+    if (len(records) + 1) * RECORD > size:
+        raise ValueError("This area's object list is full.")
+    blob = b"".join(records) + b"\xFF" + bytes(RECORD - 1)
+    out[at:at + len(blob)] = blob
+    struct.pack_into("<I", out, pointer_at, BASE + at)
+
+
 def add_npc(overlay, table_at, scene, model, position, yaw=0, template=None,
             replace_at=None):
     """(new overlay, handler address, variant) with one new NPC in `scene`.
@@ -384,17 +414,6 @@ def add_npc(overlay, table_at, scene, model, position, yaw=0, template=None,
                 or overlay[replace_at] == 0xFF):
             raise ValueError("The NPC scene record is outside the area file.")
         template = overlay[replace_at:replace_at + RECORD]
-        records = None
-    else:
-        pointer_at = table_at + scene * 4
-        if pointer_at < 0 or pointer_at + 4 > len(overlay):
-            raise ValueError("The NPC scene pointer is outside the area file.")
-        pointer = struct.unpack_from("<I", out, pointer_at)[0]
-        if (pointer != BASE + LIST_AT and any(out[LIST_AT:LIST_AT + RECORD])):
-            raise ValueError("Another scene already uses this area's custom NPC list.")
-        records = read_list(out, pointer)
-        if len(records) >= LIST_CAP:
-            raise ValueError("This scene has no room for another record.")
     free = [n for n in range(MAX_NPCS) if n not in used_blocks(out)]
     if not free:
         raise ValueError(f"An area holds at most {MAX_NPCS} new NPCs.")
@@ -417,10 +436,7 @@ def add_npc(overlay, table_at, scene, model, position, yaw=0, template=None,
     if replace_at is not None:
         out[replace_at:replace_at + RECORD] = base
     else:
-        records.append(bytes(base))
-        blob = b"".join(records) + b"\xFF" + bytes(RECORD - 1)
-        out[LIST_AT:LIST_AT + len(blob)] = blob
-        struct.pack_into("<I", out, pointer_at, BASE + LIST_AT)
+        append_record(out, table_at, scene, bytes(base))
     return bytes(out), address, variant
 
 

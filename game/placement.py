@@ -576,7 +576,15 @@ def load_placements(overlay_path):
             data = f.read()
     except OSError:
         return []
-    return [record for table in find_tables(data) for record in table]
+    tables = find_tables(data)
+    # A table grown by game/object_copy.py leaves its old self behind: drop it.
+    from game import pickup_edit
+    moved = [t for t in tables if t[0].offset >= pickup_edit.TABLES_OFFSET]
+    same = lambda a, b: (a.object_flags, a.alloc, a.kind, a.slot, a.handler) == (
+        b.object_flags, b.alloc, b.kind, b.slot, b.handler)
+    tables = [t for t in tables if t in moved or not any(
+        len(m) > len(t) and all(map(same, t, m)) for m in moved)]
+    return [record for table in tables for record in table]
 
 
 def patch(data, placements):

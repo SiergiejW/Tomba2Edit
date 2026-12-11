@@ -2,6 +2,7 @@
 drives whichever one is being worked in."""
 from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import QLineEdit, QPlainTextEdit, QTextEdit, QWidget
+from gui.i18n import tr as _tr
 
 
 def _text_history(widget):
@@ -56,7 +57,7 @@ def _action(window, menu, text, slot):
 
 
 def add_edit_menu(window):
-    menu = window.menuBar().addMenu("&Edit")
+    menu = window.menuBar().addMenu(_tr("&Edit"))
 
     def step(which):
         found = history_for(window)
@@ -93,13 +94,13 @@ def add_edit_menu(window):
 
 
 def add_view_menu(window):
-    menu = window.menuBar().addMenu("&View")
+    menu = window.menuBar().addMenu(_tr("&View"))
     action = _action(window, menu, "&Full Screen", lambda:
                      window.showNormal() if window.isFullScreen() else window.showFullScreen())
     action.setShortcut("F11")
     panel = window.level_panel
     view = panel.viewer
-    show = menu.addMenu("&Show")
+    show = menu.addMenu(_tr("&Show"))
     view.animate_action.setText("&Animations")
     # The toolbar's own actions, so button and menu tick stay in step.
     for button in (view.background_action, view.sprite_action, view.marker_action,
@@ -114,7 +115,7 @@ def add_view_menu(window):
         show.addAction(item)
     view.camera_action.setIconVisibleInMenu(False)
     menu.addAction(view.camera_action)
-    faces = QAction("Select &Triangles and Quads", window, checkable=True)
+    faces = QAction(_tr("Select &Triangles and Quads"), window, checkable=True)
     menu.addAction(faces)
     faces.setToolTip("Level editor: a click selects one triangle or quad and names it")
     faces.setChecked(view.face_mode)

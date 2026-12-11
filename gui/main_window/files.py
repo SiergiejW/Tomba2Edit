@@ -395,6 +395,19 @@ class FileEditsMixin:
             else:
                 out.append({"area": info["area"], "file_idx": info["file_idx"],
                             "data": info["data"]})
+        cached = getattr(self, "_town_clone_file", None)
+        if cached is not None:
+            from pathlib import Path
+            from game import town_clone
+            dat = Path(self.dat_file)
+            record = town_clone.clone_record(dat.with_suffix(".IDX").read_bytes())
+            if record:
+                with dat.open("rb") as stream:
+                    stream.seek(record[0])
+                    stored = stream.read(record[1] - record[0])
+                edited = cached.read_bytes()
+                if edited != stored:
+                    out.append({"trail": record[0], "data": edited})
         return out
 
     def export_selected_bytes(self, item=None):

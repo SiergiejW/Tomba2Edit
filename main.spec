@@ -53,6 +53,8 @@ import os
 import re
 import sys
 
+from PyInstaller.utils.hooks import collect_submodules
+
 BUILD_DIR = os.path.abspath(SPECPATH)
 
 
@@ -171,7 +173,8 @@ a = Analysis(
     # QtMultimedia is imported inside the functions that play audio, so
     # the analysis does not always see it; naming it here is what gets
     # its DLLs collected.
-    hiddenimports=['gui', 'PyQt6.QtMultimedia', 'lameenc', 'gui.level.done_worker'],
+    hiddenimports=['gui', 'PyQt6.QtMultimedia', 'lameenc', 'gui.level.done_worker']
+                  + collect_submodules('gui.i18n'),
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

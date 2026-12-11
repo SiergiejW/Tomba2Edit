@@ -27,6 +27,7 @@ from game import texture_window
 from formats.animation import uv_anim
 from formats.animation.clut_animation import TICK_HZ, UV_TICKS_PER_FRAME
 from gui.widgets.pixel_canvas import PixelCanvas, fit_zoom
+from gui.i18n import tr as _tr
 
 UV_OUTLINE = QColor(255, 235, 40)
 UV_SHADOW = QColor(0, 0, 0, 160)
@@ -109,12 +110,12 @@ class TexturePanel(QGroupBox):
         self._page_scroll.setWidget(self.uv_canvas)
         self._page_scroll.setMinimumHeight(180)
 
-        self.png_button = QPushButton("Save PNG...", self)
+        self.png_button = QPushButton(_tr("Save PNG..."), self)
         self.png_button.setToolTip(
             "Write this polygon's texture page out as it is coloured here "
             "- 256x256, with its palette applied.")
         self.png_button.clicked.connect(self._save_png)
-        self.gif_button = QPushButton("Save GIF...", self)
+        self.gif_button = QPushButton(_tr("Save GIF..."), self)
         self.gif_button.setToolTip(
             "Write the polygon's texture out as an animated GIF, one frame "
             "per step of whatever animates it - the palette being swapped, "

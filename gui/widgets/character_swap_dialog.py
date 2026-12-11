@@ -15,6 +15,7 @@ from formats.animation import game_rest, skeleton_tree
 from formats.archive import repacker
 from game import character_swap as cs
 from gui.widgets.import_worker import run_import
+from gui.i18n import tr as _tr
 
 KEEP_LABEL = "Keep the costume's own part"
 ORIGINAL = "original"           # a costume row put back as the retail disc has it
@@ -47,7 +48,7 @@ class CharacterSwapDialog(QDialog):
         self._resident = None
         self.states = []
         self.installed = False
-        self.setWindowTitle("Play as another character")
+        self.setWindowTitle(_tr("Play as another character"))
         self.resize(1250, 780)
 
         self.exe = paths["exe"].read_bytes()
@@ -70,17 +71,17 @@ class CharacterSwapDialog(QDialog):
             "The rig the body moves on: its bone lengths go into MAIN.EXE. Any body can "
             "use any rig - a Blender edit of Tabby can still take Tabby's.")
         self.skeleton_box.currentIndexChanged.connect(self._source_changed)
-        import_file = QPushButton("Import from Blender…")
+        import_file = QPushButton(_tr("Import from Blender…"))
         import_file.setToolTip(
             "An OBJ or GLB of a whole character standing at rest. Parts named part_NN "
             "go to that bone; anything else goes to the bone of the nearest surface of "
             "the chosen skeleton's own body.")
         import_file.clicked.connect(self._import_file)
-        export_file = QPushButton("Export for Blender…")
+        export_file = QPushButton(_tr("Export for Blender…"))
         export_file.setToolTip("The body standing on its skeleton, one object per part, "
                                "with its texture pages as PNGs.")
         export_file.clicked.connect(self._export_file)
-        variant = QPushButton("Make variant…")
+        variant = QPushButton(_tr("Make variant…"))
         variant.setToolTip("A copy of this body re-dressed the way one costume becomes another - "
                            "Pig Suit into Water Pig Suit: faces reusing the first costume's art take "
                            "the matching spot of the second's.")
@@ -94,11 +95,11 @@ class CharacterSwapDialog(QDialog):
         for chunk in range(4, 26):
             if host.overlay_for_area(chunk):
                 self.area_box.addItem(names.get(chunk, f"AREA_{chunk:02X}"), chunk)
-        find = QPushButton("Find characters")
+        find = QPushButton(_tr("Find characters"))
         find.setToolTip("Run the area's own code and list every character it builds "
                         "with a verified skeleton.")
         find.clicked.connect(self._find_characters)
-        find_all = QPushButton("Find in every area")
+        find_all = QPushButton(_tr("Find in every area"))
         find_all.setToolTip("Runs every area's own code in turn - slow, but lists every "
                             "character the game builds that has a verified skeleton.")
         find_all.clicked.connect(self._find_all_characters)
@@ -114,7 +115,7 @@ class CharacterSwapDialog(QDialog):
         # with bodies on the same rig (a variant and its original are)
         sharing = {c.slot: [o.name for o in g if o is not c] for g in cs.table_groups() for c in g}
         self.costumes = QTableWidget(len(cs.COSTUMES), 2)
-        self.costumes.setHorizontalHeaderLabels(["Costume", "Body"])
+        self.costumes.setHorizontalHeaderLabels([_tr("Costume"), _tr("Body")])
         self.costumes.verticalHeader().setVisible(False)
         self.costumes.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.costumes.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
@@ -136,7 +137,7 @@ class CharacterSwapDialog(QDialog):
         self.costumes.setMaximumHeight(240)
         # other characters a body can replace (the outro's tuxedo Tomba)
         self.others = QTableWidget(len(cs.TUXEDO_TARGETS), 2)
-        self.others.setHorizontalHeaderLabels(["Character", "Body"])
+        self.others.setHorizontalHeaderLabels([_tr("Character"), _tr("Body")])
         self.others.verticalHeader().setVisible(False)
         self.others.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.others.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
@@ -150,7 +151,7 @@ class CharacterSwapDialog(QDialog):
             combo.addItem("Original (retail)", ORIGINAL)
             self.others.setCellWidget(row, 1, combo)
         self.others.setMaximumHeight(90)
-        everyone = QPushButton("Give every costume this body")
+        everyone = QPushButton(_tr("Give every costume this body"))
         everyone.clicked.connect(self._assign_all)
         self.tomba_too = QCheckBox("Tomba replaces Tabby wherever she appears "
                                    "(intro, last pig boss, petrified, outro)")
@@ -162,7 +163,7 @@ class CharacterSwapDialog(QDialog):
             "intro's vortex fall wears his open-mouth head." if self._tomba is not None else
             "This project has replaced Tomba; his original model and art come from the original "
             "disc image, which was not found.")
-        self.tabby_back = QCheckBox("Put Tabby back where Tomba replaced her")
+        self.tabby_back = QCheckBox(_tr("Put Tabby back where Tomba replaced her"))
         self.tabby_back.setToolTip(
             "Her models, bone tables and art in the intro, the last pig boss area and the outro, "
             "as the retail disc has them, read from the original disc image.")
@@ -178,7 +179,7 @@ class CharacterSwapDialog(QDialog):
 
         # --- bones ---
         self.bones = QTableWidget(17, 2)
-        self.bones.setHorizontalHeaderLabels(["Tomba's bone", "Becomes"])
+        self.bones.setHorizontalHeaderLabels([_tr("Tomba's bone"), _tr("Becomes")])
         self.bones.verticalHeader().setVisible(False)
         self.bones.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.bones.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
@@ -200,7 +201,7 @@ class CharacterSwapDialog(QDialog):
         self.dress.toggled.connect(self._dress_toggled)
         self.pants_buttons = []
         pants_row = QHBoxLayout()
-        pants_row.addWidget(QLabel("Dress colour with"))
+        pants_row.addWidget(QLabel(_tr("Dress colour with")))
         for k, label in enumerate(PANTS_NAMES):
             button = QPushButton(f"{label}: auto")
             button.setToolTip("Click to pick this pants item's dress colour; right-click for auto "
@@ -213,24 +214,24 @@ class CharacterSwapDialog(QDialog):
         pants_row.addStretch(1)
 
         # --- savestates ---
-        states = QPushButton("Add savestate(s)…")
+        states = QPushButton(_tr("Add savestate(s)…"))
         states.setToolTip("Optional. US savestates show what the game uploads into VRAM "
                           "at runtime, which nothing on the disc records.")
         states.clicked.connect(self._add_states)
-        self.states_label = QLabel("No savestates.")
+        self.states_label = QLabel(_tr("No savestates."))
         self.states_label.setWordWrap(True)
 
         left = QWidget()
         lay = QVBoxLayout(left)
         lay.setContentsMargins(0, 0, 0, 0)
         form = QFormLayout()
-        form.addRow("Body", self.source_box)
-        form.addRow("Skeleton", self.skeleton_box)
-        form.addRow("From a file", files)
-        form.addRow("From an area", more)
+        form.addRow(_tr("Body"), self.source_box)
+        form.addRow(_tr("Skeleton"), self.skeleton_box)
+        form.addRow(_tr("From a file"), files)
+        form.addRow(_tr("From an area"), more)
         lay.addLayout(form)
         lay.addWidget(self.source_note)
-        box = QGroupBox("Which body each costume gets")
+        box = QGroupBox(_tr("Which body each costume gets"))
         bl = QVBoxLayout(box)
         bl.addWidget(self.costumes)
         bl.addWidget(everyone)
@@ -238,11 +239,11 @@ class CharacterSwapDialog(QDialog):
         bl.addWidget(self.tabby_back)
         bl.addWidget(costumes_note)
         lay.addWidget(box)
-        box = QGroupBox("Other characters")
+        box = QGroupBox(_tr("Other characters"))
         bl = QVBoxLayout(box)
         bl.addWidget(self.others)
         lay.addWidget(box)
-        box = QGroupBox("Bone map of the body above")
+        box = QGroupBox(_tr("Bone map of the body above"))
         bl = QVBoxLayout(box)
         bl.addWidget(self.bones, 1)
         bl.addWidget(self.merge)
@@ -267,7 +268,7 @@ class CharacterSwapDialog(QDialog):
         idle = self.clip_box.findData(2)
         self.clip_box.setCurrentIndex(max(idle, 0))
         self.clip_box.currentIndexChanged.connect(self._clip_changed)
-        self.play = QCheckBox("Play")
+        self.play = QCheckBox(_tr("Play", "animation preview"))
         self.play.setChecked(True)
         self.play.toggled.connect(lambda on: self.timer.start() if on and self._frames else self.timer.stop())
         self.timer = QTimer(self)
@@ -276,9 +277,9 @@ class CharacterSwapDialog(QDialog):
         self.preview_note = QLabel()
         self.preview_note.setWordWrap(True)
         controls = QHBoxLayout()
-        controls.addWidget(QLabel("Costume"))
+        controls.addWidget(QLabel(_tr("Costume")))
         controls.addWidget(self.preview_costume)
-        controls.addWidget(QLabel("Animation"))
+        controls.addWidget(QLabel(_tr("Animation")))
         controls.addWidget(self.clip_box, 1)
         controls.addWidget(self.play)
         right = QWidget()
@@ -297,12 +298,12 @@ class CharacterSwapDialog(QDialog):
         self.report.setReadOnly(True)
         self.report.setMaximumHeight(140)
         self.report.setPlaceholderText("Check works out where everything goes without writing anything.")
-        check = QPushButton("Check")
+        check = QPushButton(_tr("Check", "dry run button"))
         check.clicked.connect(lambda: self._prepare(install=False))
-        self.apply_button = QPushButton("Install")
+        self.apply_button = QPushButton(_tr("Install"))
         self.apply_button.setToolTip("Writes the working project's DAT, IDX, IMG and MAIN.EXE.")
         self.apply_button.clicked.connect(lambda: self._prepare(install=True))
-        close = QPushButton("Close")
+        close = QPushButton(_tr("Close"))
         close.clicked.connect(self.reject)
         buttons = QHBoxLayout()
         buttons.addStretch(1)

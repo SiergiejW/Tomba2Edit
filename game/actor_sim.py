@@ -642,6 +642,7 @@ class World:
         # it stood once the room was entered.
         self.trail_slots = {}
         self.room_trails = {}
+        self.room_entry = {}                    # scene -> where Tomba was put
 
     # --- setup ----------------------------------------------------------
 

@@ -369,6 +369,7 @@ class Instance:
     warp_labels: tuple = ()
     warp_destinations: tuple = ()
     warp_return_position: tuple = None
+    editable_town_exit: bool = False
     area_part: int = None
     marker: bool = False
     # A code-drawn effect played as a flipbook: the head row carries every
@@ -2069,6 +2070,8 @@ class LevelScene:
         if self.chunk_index is None:
             return None
         chunk = self.chunk_index
+        if chunk == 48 and self.overlay_path and os.path.basename(self.overlay_path).upper() == "TOWNCLONE.BIN":
+            return 2
         if chunk in PURIFIED_CHUNKS:
             # The purified copy is the same area to the game (src_CurrentArea):
             # its per-area tables - A04's area-bank Potato sprite - are that one's.
@@ -2885,17 +2888,27 @@ class LevelScene:
                 # represented by an actor. The native boundary is x > 10000,
                 # depth < 2800 (FUN_A02__801122a4 and its actor equivalents).
                 if self.area_index == 2:
-                    exits = warps.destinations(exe, overlay, 0x801122A4)
-                    if any(d[:3] == ('area', 1, 2) for d in exits):
-                        destination = next(d for d in exits if d[:3] == ('area', 1, 2))
+                    from game.area_settings import town_exit
+                    from game import town_clone
+                    target = town_exit(overlay)
+                    editable_exit = target is not None
+                    linked = town_clone.side(overlay)
+                    if linked is not None:
+                        target = (2 if linked else town_clone.CHUNK - FIRST_AREA_CHUNK, 0)
+                    if target is None and any(d[:3] == ('area', 1, 2) for d in
+                                              warps.destinations(exe, overlay, 0x801122A4)):
+                        target = (1, 2)
+                    if target is not None:
+                        destination = ('area', *target, "Coal Mining Town (clone)" if linked == 0 else warps.area_name(target[0]))
                         label = warps.destination_label(destination)
                         instances.append(Instance(
                             index=len(instances), role='spawned', label=label,
                             x=2799.0, y=2000.0, z=10573.0, marker=True,
                             warp_labels=(label,), warp_destinations=(destination,), name='walking area exit',
+                            editable_town_exit=editable_exit,
                             note='Native walking boundary: game x > 10000 and depth < 2800. '
                                  'Marker shows a point in that region, at arrival #0 height; '
-                                 'the trigger is a region, not a single point. Destination arrival #2.'))
+                                 f'the trigger is a region, not a single point. Destination arrival #{target[1]}.'))
                 # Ways out that are a region of the map: no door, no actor.
                 shown = {d[:3] for i in instances for d in (i.warp_destinations or ())
                          if i.name == 'walking area exit'}
@@ -3019,6 +3032,7 @@ class LevelScene:
                             instance.note += ('<br>Opens toward Large Mine Underground arrival #28 '
                                               'when that area is purified (src_PurifiedAreas bit 1). '
                                               'Otherwise shows the locked-door message.')
+                return_markers += self._other_doorways(return_markers)
                 for marker in return_markers:
                     if any(i.scene == marker.scene and i.warp_destinations == marker.warp_destinations
                            and np.linalg.norm(np.array(i.game_position) - marker.game_position) < 200
@@ -3273,13 +3287,47 @@ class LevelScene:
                                          (1.0, 1.0, 1.0)))
         return lines
 
+    def _other_doorways(self, markers):
+        """Exit markers for a town room's further doorways. A door plane's low
+        five flag bits are its room, and the plane with the same flags in the
+        streets is where it comes out (Circus Village's Pig Tribe's Hall has a
+        door at each end, but one door actor)."""
+        from formats.collision import town_collision
+        datasets = town_collision.find(self.overlay_data) if self.overlay_data else ()
+        out = []
+        for marker in {m.scene: m for m in markers}.values():
+            room = marker.scene - 1
+            number = town_collision.room_dataset(self.area_index, room)
+            if number >= len(datasets):
+                continue
+            streets = {p.flags: p for p in datasets[0].planes if p.kind == "door"}
+            at = marker.game_position
+            doors = [(np.mean(p.outline(), axis=0), p) for p in datasets[number].planes
+                     if p.kind == "door" and p.flags & 31 == room and p.flags in streets]
+            # The door nearest the actor's own marker is the one already marked.
+            doors.sort(key=lambda d: float(np.hypot(d[0][0] - at[0], d[0][2] - at[2])))
+            for (x, _y, z), plane in doors[1:]:
+                vx, vy, vz = view_point((x, at[1], z))
+                came_out = tuple(float(c) for c in view_point(tuple(np.mean(streets[plane.flags].outline(), axis=0))))
+                out.append(Instance(index=-1, role='spawned', marker=True, scene=marker.scene,
+                    label=marker.label, name='room exit', x=vx, y=vy, z=vz, warp_return_position=came_out,
+                    warp_destinations=marker.warp_destinations, warp_labels=marker.warp_labels,
+                    note='A second doorway of this room, read from the town collision: it has no door actor of its own.'))
+        return out
+
+    def _standing_in(self, room):
+        """The room's things that can be standing on its floor - not what only
+        its draw code put out, which may hang anywhere."""
+        return [i for i in self.instances if i.scene == room
+                and not (i.sources and DRAWN_ID <= i.sources[0][0] < DRAWN_END)]
+
     def _room_planes(self, view, box):
         """The SCLD planes with a floor in this room: across its box, and at a
         height something in it stands on. (The door code does not reliably say:
         most rooms set Tomba's plane only once he is walking.)"""
         from formats.collision.scld_geometry import geometry
         low, high = (np.asarray(v) for v in box)
-        heights = [i.game_position[1] for i in self.instances if i.scene == view]
+        heights = [i.game_position[1] for i in self._standing_in(view)]
         if not heights:
             return []
         top, bottom = min(heights) - 64, max(heights) + 700     # heights grow downward
@@ -3311,7 +3359,7 @@ class LevelScene:
         floors = [b for b in boxed if b[0].name.lower().startswith(("yuka", "uka"))]
 
         def standing(room):
-            points = [i.game_position for i in self.instances if i.scene == room]
+            points = [i.game_position for i in self._standing_in(room)]
             if self.room_entry.get(room) is not None:
                 points.append(self.room_entry[room])
             found = {}
@@ -3339,8 +3387,10 @@ class LevelScene:
             if plane.name.lower().startswith(("yuka", "uka")):
                 continue
             middle = (low + high) / 2
-            if any(f_low[0] - 64 <= middle[0] <= f_high[0] + 64 and f_low[2] - 64 <= middle[2] <= f_high[2] + 64
-                   and f_low[1] - 700 <= middle[1] <= f_high[1] + 64 for _p, f_low, f_high in mine.values()):
+            # A town wall is stored 64 below its floor's height (86 of 86 in Circus
+            # Village), so a storey above never matches. It may reach past the floor's edge.
+            if any(low[0] < f_high[0] and high[0] > f_low[0] and low[2] < f_high[2] and high[2] > f_low[2]
+                   and f_low[1] - 4 <= middle[1] <= f_high[1] + 68 for _p, f_low, f_high in mine.values()):
                 out.append(plane)
         return out
 

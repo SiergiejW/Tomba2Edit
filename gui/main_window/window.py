@@ -86,6 +86,8 @@ from gui.main_window.text import TextMixin
 from gui.main_window.vram import VramMixin
 from gui.main_window.disc import DiscMixin
 from gui.main_window.project import ProjectMixin
+from gui import i18n
+from gui.i18n import tr as _tr
 
 
 class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMixin, CharacterSwapMixin, SkipIntroMixin, FileEditsMixin, TextureMigrationMixin, TextMixin, VramMixin, DiscMixin, ProjectMixin, QMainWindow):
@@ -139,6 +141,9 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
     TEXT_FILTER = ("JSON (*.json);;Plain text (*.txt);;All files (*)")
 
     WORK_PREFIX = "tomba2project-"
+
+    def _choose_language(self, code):
+        i18n.set_language(code)
 
     def __init__(self):
         super().__init__()
@@ -224,13 +229,13 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         self.bins_viewer = BinsViewer()
         self.main_tabs = QTabWidget()
         self.level_panel = LevelEditorPanel()
-        self.main_tabs.addTab(self.level_panel, "Level Editor")
-        self.main_tabs.addTab(self.splitter, "Indexed View (IDX)")
-        self.main_tabs.addTab(dat_panel, "Data View (DAT)")
+        self.main_tabs.addTab(self.level_panel, _tr("Level Editor"))
+        self.main_tabs.addTab(self.splitter, _tr("Indexed View (IDX)"))
+        self.main_tabs.addTab(dat_panel, _tr("Data View (DAT)"))
         self.img_browser = IMGBrowser()
-        self.main_tabs.addTab(self.img_browser, "Image View (IMG)")
-        self.main_tabs.addTab(self.mainexe_viewer, "MAIN.EXE")
-        self.main_tabs.addTab(self.bins_viewer, "BINs")
+        self.main_tabs.addTab(self.img_browser, _tr("Image View (IMG)"))
+        self.main_tabs.addTab(self.mainexe_viewer, _tr("MAIN.EXE"))
+        self.main_tabs.addTab(self.bins_viewer, _tr("BINs"))
         # Its own tab rather than beside the text: the voice track has to
         # be opened from a raw BIN, which is a different file from the
         # disc the rest of the tool is working on.
@@ -240,16 +245,16 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         self.voice_panel.image_opened.connect(
             lambda path: self.txtd_viewer.set_voice_source(path, None))
         self.voice_panel.txtd_requested.connect(self._show_txtd_entry)
-        self.main_tabs.addTab(self.voice_panel, "Dialogues")
+        self.main_tabs.addTab(self.voice_panel, _tr("Dialogues"))
         self.music_panel = MusicPanel()
-        self.main_tabs.addTab(self.music_panel, "Music")
+        self.main_tabs.addTab(self.music_panel, _tr("Music"))
         self.sfx_panel = SfxPanel()
-        self.main_tabs.addTab(self.sfx_panel, "SFX")
+        self.main_tabs.addTab(self.sfx_panel, _tr("SFX"))
         # The three STR movies. Beside Music and SFX rather than in the
         # file tree because they are not in TOMBA2.DAT at all - they sit
         # in the disc's own MOVIE folder, which the tree never sees.
         self.movie_panel = MoviePanel()
-        self.main_tabs.addTab(self.movie_panel, "Movies")
+        self.main_tabs.addTab(self.movie_panel, _tr("Movies"))
 
         # Translation: the font page, whole, and everything selected
         # from it. One view rather than two - the page IS the index, so
@@ -287,7 +292,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         # is not the same as "never touched" - see _set_twin_edits.
         self.exported_addresses = set()
         self.translation_tab = self.font_page_view
-        self.main_tabs.addTab(self.translation_tab, "Translation")
+        self.main_tabs.addTab(self.translation_tab, _tr("Translation"))
         # Loaded when the tab is first looked at rather than when a disc
         # opens: working out which codes the disc's own text uses means
         # reading every text file, which takes about a minute, and most
@@ -424,38 +429,38 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         # toolbar. The other two stay in the File menu for when they are
         # genuinely wanted.
 
-        open_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DriveDVDIcon), "Open BIN", self)
+        open_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DriveDVDIcon), _tr("Open BIN"), self)
         open_action.setToolTip(
             "Open the disc's data track (Track 1 of a bin/cue). This is the "
             "only source that carries the voice track intact")
 
-        open_folder_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DialogOpenButton), "Open Project Folder / Game Folder...", self)
+        open_folder_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DialogOpenButton), _tr("Open Project Folder / Game Folder..."), self)
         open_folder_action.setToolTip(
             "Resume a project saved as a folder, or open an already-extracted "
             "game-files folder directly. 'Save ISO' is unavailable for folders."
         )
         open_folder_action.triggered.connect(self.open_folder_dialog)
 
-        export_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton), "Export raw binary", self)
+        export_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton), _tr("Export raw binary"), self)
         export_action.setToolTip(
             "Write the selected row's bytes out as they sit in the DAT - "
             "one file, unpacked and unchanged")
         export_action.triggered.connect(self.export_selected_bytes)
-        export_files_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DriveFDIcon), "Save IDX/DAT", self)
+        export_files_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DriveFDIcon), _tr("Save IDX/DAT"), self)
         export_files_action.setToolTip("Rebuild TOMBA2.DAT and TOMBA2.IDX with all pending TXTD/TXT2 edits applied")
         export_files_action.triggered.connect(self.export_all_files)
         self.export_files_action = export_files_action
 
         open_project_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_DirOpenIcon),
-            "Open Project...", self)
+            _tr("Open Project..."), self)
         open_project_action.setShortcut("Ctrl+O")
         open_project_action.setToolTip(
             "Open a .t2p project - one file holding every edit made here: "
             "text, font page, swapped models and textures, MAIN.EXE")
         open_project_action.triggered.connect(lambda: self.open_project_file())
 
-        save_project_file_action = QAction("Save Project", self)
+        save_project_file_action = QAction(_tr("Save Project"), self)
         save_project_file_action.setShortcut("Ctrl+S")
         save_project_file_action.setToolTip(
             "Save every edit back to the project it came from")
@@ -463,7 +468,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
 
         save_project_as_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton),
-            "Save Project As...", self)
+            _tr("Save Project As..."), self)
         save_project_as_action.setShortcut("Ctrl+Shift+S")
         save_project_as_action.setToolTip(
             "Save everything - text, font page, swapped models and textures, "
@@ -471,14 +476,14 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         save_project_as_action.triggered.connect(
             lambda: self.save_project_file())
 
-        save_project_action = QAction("Save as Project Folder...", self)
+        save_project_action = QAction(_tr("Save as Project Folder..."), self)
         save_project_action.setToolTip(
             "Create a persistent working folder containing the current "
             "text, font page, MAIN.EXE and character assignments")
         save_project_action.triggered.connect(
             lambda: self.save_translation_project())
 
-        attach_disc_action = QAction("Attach Disc Image...", self)
+        attach_disc_action = QAction(_tr("Attach Disc Image..."), self)
         attach_disc_action.setToolTip(
             "Point the editor at the disc this project was made from. "
             "Needed for the spoken dialogue, the CD music and Build Disc, "
@@ -487,7 +492,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         attach_disc_action.triggered.connect(self.attach_disc_dialog)
         self.attach_disc_action = attach_disc_action
 
-        export_bin_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DriveHDIcon), "Build Disc (BIN/CUE/CAR)...", self)
+        export_bin_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DriveHDIcon), _tr("Build Disc (BIN/CUE/CAR)..."), self)
         export_bin_action.setToolTip(
             "Write the edits into a copy of the disc's data track and put a "
             "cue sheet and the audio track beside it. Only the edited files' "
@@ -496,7 +501,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         export_bin_action.triggered.connect(self.export_bin)
         self.export_bin_action = export_bin_action
 
-        export_iso_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DriveDVDIcon), "Save ISO", self)
+        export_iso_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DriveDVDIcon), _tr("Save ISO"), self)
         export_iso_action.setToolTip(
             "Rebuild the opened disc as a new .iso, with any pending TXTD/TXT2 edits applied. "
             "Note this writes 2048-byte sectors, so the XA music and voice do not survive it - "
@@ -506,7 +511,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         self.export_iso_action = export_iso_action
         open_action.triggered.connect(lambda: self.open_iso_dialog())
 
-        open_iso_action = QAction("Open ISO/IMG...", self)
+        open_iso_action = QAction(_tr("Open ISO/IMG..."), self)
         open_iso_action.setToolTip(
             "Open a 2048-byte ISO. Everything except the streamed audio "
             "works; the XA music and voice are not in an ISO to begin with")
@@ -542,7 +547,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         toolbar.setFloatable(False)
         self.addToolBar(toolbar)
 
-        import_labels_action = QAction("Import Labels...", self)
+        import_labels_action = QAction(_tr("Import Labels..."), self)
         import_labels_action.setToolTip(
             "Import a labels file - the JSON that names this build's files "
             "in the tree. One ships for each build the tool knows; this is "
@@ -550,7 +555,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         )
         import_labels_action.triggered.connect(self.load_labels_dialog)
 
-        export_labels_action = QAction("Export Labels...", self)
+        export_labels_action = QAction(_tr("Export Labels..."), self)
         export_labels_action.setToolTip(
             "Write the names now on the tree out as a labels file. Rename a "
             "row with F2 or the right-click menu; only the name changes - "
@@ -558,7 +563,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         )
         export_labels_action.triggered.connect(self.export_labels_dialog)
 
-        builtin_labels_action = QAction("Use Built-in Labels", self)
+        builtin_labels_action = QAction(_tr("Use Built-in Labels"), self)
         builtin_labels_action.setToolTip(
             "Go back to the labels file that matches the open disc"
         )
@@ -572,7 +577,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         # sit under Advanced rather than beside the two that most people
         # need - and "Save ISO" in particular is easy to reach for and
         # quietly drops the soundtrack.
-        file_menu = self.menuBar().addMenu("&File")
+        file_menu = self.menuBar().addMenu(_tr("&File"))
         file_menu.addAction(open_project_action)
         file_menu.addSeparator()
         file_menu.addAction(open_action)
@@ -589,14 +594,14 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         file_menu.addAction(export_labels_action)
         file_menu.addAction(builtin_labels_action)
         file_menu.addSeparator()
-        advanced_menu = file_menu.addMenu("Advanced")
+        advanced_menu = file_menu.addMenu(_tr("Advanced"))
         advanced_menu.addAction(save_project_action)
         advanced_menu.addSeparator()
         advanced_menu.addAction(export_files_action)
         advanced_menu.addAction(export_action)
         advanced_menu.addAction(export_iso_action)
         file_menu.addSeparator()
-        exit_action = QAction("E&xit", self)
+        exit_action = QAction(_tr("E&xit"), self)
         exit_action.setShortcut("Ctrl+Q")
         exit_action.triggered.connect(self.close)
         file_menu.addAction(exit_action)
@@ -604,19 +609,19 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         edit_menu.add_edit_menu(self)
         edit_menu.add_view_menu(self)
 
-        font_menu = self.menuBar().addMenu("F&ont Page")
-        export_font_action = QAction("Export Font Page...", self)
+        font_menu = self.menuBar().addMenu(_tr("F&ont Page"))
+        export_font_action = QAction(_tr("Export Font Page..."), self)
         export_font_action.setToolTip(
             "Write chunk 0 - the font and menu page - out as an indexed PNG")
         export_font_action.triggered.connect(self.export_font_page)
         font_menu.addAction(export_font_action)
-        import_font_action = QAction("Import Font Page...", self)
+        import_font_action = QAction(_tr("Import Font Page..."), self)
         import_font_action.setToolTip(
             "Read an edited page back in, re-compressing it in place")
         import_font_action.triggered.connect(self.import_font_page)
         font_menu.addAction(import_font_action)
         font_menu.addSeparator()
-        translate_action = QAction("Font && Translation...", self)
+        translate_action = QAction(_tr("Font && Translation..."), self)
         translate_action.setToolTip(
             "Draw glyphs and say what each code means, for a translation")
         translate_action.triggered.connect(self.open_font_editor)
@@ -625,16 +630,16 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         # The script leaves as one file to be translated elsewhere and
         # comes back as one file - see import_text() and
         # formats/text/translation_io.
-        text_menu = self.menuBar().addMenu("T&ranslation")
-        export_text_menu = text_menu.addMenu("Export Text")
+        text_menu = self.menuBar().addMenu(_tr("T&ranslation"))
+        export_text_menu = text_menu.addMenu(_tr("Export Text"))
         for label, tip, slot in (
-                ("Selected Entry...",
+                (_tr("Selected Entry..."),
                  "The one entry picked in the text file on screen",
                  self.export_text_entry),
-                ("Current File...",
+                (_tr("Current File..."),
                  "Every entry in the text file on screen",
                  self.export_text_file),
-                ("Whole Script...",
+                (_tr("Whole Script..."),
                  "Every TXTD, TXT1 and TXT2 on the disc, plus MAIN.EXE "
                  "and SOP.BIN",
                  self.export_text_all)):
@@ -642,38 +647,38 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
             action.setToolTip(tip)
             action.triggered.connect(slot)
             export_text_menu.addAction(action)
-        import_text_action = QAction("Import Translated Text...", self)
+        import_text_action = QAction(_tr("Import Translated Text..."), self)
         import_text_action.setToolTip(
             "Read a translated export back in as pending edits")
         import_text_action.triggered.connect(self.import_text)
         text_menu.addAction(import_text_action)
         text_menu.addSeparator()
-        export_letters_action = QAction("Export Letter Assignments...", self)
+        export_letters_action = QAction(_tr("Export Letter Assignments..."), self)
         export_letters_action.setToolTip(
             "Which cell each new letter was given, as a file you can keep "
             "or carry to another disc")
         export_letters_action.triggered.connect(self.export_letters)
         text_menu.addAction(export_letters_action)
-        import_letters_action = QAction("Import Letter Assignments...", self)
+        import_letters_action = QAction(_tr("Import Letter Assignments..."), self)
         import_letters_action.setToolTip(
             "Take a saved set of letter-to-cell assignments")
         import_letters_action.triggered.connect(self.import_letters)
         text_menu.addAction(import_letters_action)
 
-        mods_menu = self.menuBar().addMenu("&Mods")
-        swap_action = QAction("Play as Another Character...", self)
+        mods_menu = self.menuBar().addMenu(_tr("&Mods"))
+        swap_action = QAction(_tr("Play as Another Character..."), self)
         swap_action.setToolTip(
             "Put another character's body (Tabby, or any character an area "
             "builds) on Tomba's costumes, playing all of his animations")
         swap_action.triggered.connect(self.open_character_swap)
         mods_menu.addAction(swap_action)
-        self.skip_logos_action = QAction("Boot Straight to the Title", self, checkable=True)
+        self.skip_logos_action = QAction(_tr("Boot Straight to the Title"), self, checkable=True)
         self.skip_logos_action.setToolTip(
             "No Whoopee Camp logo (LOGO.STR) and no opening movie (OP.STR): "
             "the game boots to the New Game / Load Game menu")
         self.skip_logos_action.triggered.connect(self.toggle_skip_logos)
         mods_menu.addAction(self.skip_logos_action)
-        self.skip_intro_action = QAction("Skip the Story Intro", self, checkable=True)
+        self.skip_intro_action = QAction(_tr("Skip the Story Intro"), self, checkable=True)
         self.skip_intro_action.setToolTip(
             "New Game goes straight from the title screen to the first area, "
             "without the letter / vortex story intro")
@@ -681,8 +686,8 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         mods_menu.addAction(self.skip_intro_action)
         mods_menu.aboutToShow.connect(self.refresh_boot_mod_actions)
 
-        settings_menu = self.menuBar().addMenu("&Settings")
-        theme_menu = settings_menu.addMenu("Theme")
+        settings_menu = self.menuBar().addMenu(_tr("&Settings"))
+        theme_menu = settings_menu.addMenu(_tr("Theme"))
         theme_group = QActionGroup(self)
         theme_group.setExclusive(True)
         self._theme_settings = QSettings("Tomba2Edit", "Tomba2Edit")
@@ -697,7 +702,16 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
             theme_menu.addAction(action)
         theme.apply_theme(QApplication.instance(), current_theme)
 
-        self.folder_info_label = QLabel("Select a Tomba! 2 ISO file to begin")
+        language_menu = settings_menu.addMenu(_tr("Language"))
+        language_group = QActionGroup(self)
+        for code, native_name in i18n.LANGUAGES.items():
+            action = QAction(native_name, self, checkable=True)
+            action.setChecked(code == i18n.language)
+            action.triggered.connect(lambda checked, c=code: self._choose_language(c))
+            language_group.addAction(action)
+            language_menu.addAction(action)
+
+        self.folder_info_label = QLabel(_tr("Select a Tomba! 2 ISO file to begin"))
         self.statusBar().addPermanentWidget(self.folder_info_label)
 
         # Fixed to match the left-pane width used by MainExeViewer/BinsViewer
@@ -774,6 +788,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         if not self.dat_file:
             return
         cd_folder = os.path.dirname(self.dat_file)
+        self._town_clone_file = None
         self.level_panel.set_disc(
             self.dat_file, os.path.join(cd_folder, "TOMBA2.IDX"),
             self.overlay_for_area,
@@ -828,8 +843,8 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         # the record it was read from - see formats/geometry/mdat_panel.py.
         self.mdat_panel = MDATPanel(self.mdat_viewer)
         self.mdat_tabs = QTabWidget()
-        self.mdat_tabs.addTab(self.mdat_panel, "3D View")
-        self.mdat_tabs.addTab(self.drwa_viewer, "Drawmap (DRWA)")
+        self.mdat_tabs.addTab(self.mdat_panel, _tr("3D View"))
+        self.mdat_tabs.addTab(self.drwa_viewer, _tr("Drawmap (DRWA)"))
         # DRWB, unlike DRWA, IS a file of its own - four of them - so
         # it gets the tree rows the IDX already labels DRWB.
         self.drwb_viewer = DRWBViewer()
@@ -849,7 +864,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         self.img_viewer = IMGViewer()
 
         self.widgets = {
-            "Folder": QLabel("This is a folder"),
+            "Folder": QLabel(_tr("This is a folder")),
             "SPRT": self.sprt_viewer,
             "BGMP": self.bgmp_viewer,
             "TXTD": self.txtd_viewer,
@@ -867,7 +882,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
             "SCLD": self.scld_panel,
             "VRAM": self.vram_viewer,  # Add this line
             "IMG": self.img_viewer,
-            "DEFAULT": QLabel("File Viewer"),
+            "DEFAULT": QLabel(_tr("File Viewer")),
         }
         for widget in self.widgets.values():
             widget.setAlignment(Qt.AlignmentFlag.AlignCenter) if isinstance(widget, QLabel) else None

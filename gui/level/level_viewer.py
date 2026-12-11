@@ -44,6 +44,7 @@ from gui.widgets import collision_overlay, export_dialog, polygon_pick
 from gui.level.view_tags import TagOverlay
 from dataclasses import replace
 from gui.widgets.collision_options import CollisionOptions, add_menu_button
+from gui.i18n import tr as _tr
 
 # World units per GL unit. A room is thousands of units across, so it
 # gets the level scale formats/collision/scld_render.py uses rather than the
@@ -182,6 +183,7 @@ class LevelViewer(SMSTViewer):
     # (instance, part) when a part of the selection is picked, part None
     # when it goes back to the whole.
     part_changed = pyqtSignal(object, object)
+    face_changed = pyqtSignal(object)           # the selected triangle or quad, or None
     pickup_dropped = pyqtSignal(str, object)
     # Around a drag, so the panel's undo takes one step per drag.
     edit_starting = pyqtSignal()
@@ -234,11 +236,11 @@ class LevelViewer(SMSTViewer):
         self.mode_bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         modes = QActionGroup(self)
         modes.setExclusive(True)
-        self.preview_action = QAction("Simulation mode", self)
+        self.preview_action = QAction(_tr("Simulation mode"), self)
         self.preview_action.setToolTip(
             "The area as the game runs it: every actor's code run, effects "
             "and idle poses recorded. Slow to load; nothing can be added.")
-        self.edit_action = QAction("Edit mode", self)
+        self.edit_action = QAction(_tr("Edit mode"), self)
         self.edit_action.setToolTip(
             "Initialise NPCs, objects and interiors without recording animation "
             "or effects. Drag pickups from the palette and use the selection gizmo.")
@@ -263,7 +265,7 @@ class LevelViewer(SMSTViewer):
         self.show_markers = True
         self.marker_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogInfoView),
-            "Symbols", self)
+            _tr("Symbols"), self)
         self.marker_action.setCheckable(True)
         self.marker_action.setChecked(True)
         self.marker_action.setToolTip(
@@ -277,7 +279,7 @@ class LevelViewer(SMSTViewer):
         self.show_background = True
         self.background_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_DesktopIcon),
-            "Background", self)
+            _tr("Background"), self)
         self.background_action.setCheckable(True)
         self.background_action.setChecked(True)
         self.background_action.setToolTip(
@@ -292,7 +294,7 @@ class LevelViewer(SMSTViewer):
 
         self.sprite_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogContentsView),
-            "Pickups", self)
+            _tr("Pickups"), self)
         self.sprite_action.setCheckable(True)
         self.sprite_action.setChecked(True)
         self.sprite_action.setToolTip(
@@ -308,7 +310,7 @@ class LevelViewer(SMSTViewer):
         self.show_badges = True
         self.badge_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_BrowserReload),
-            "Timed", self)
+            _tr("Timed", "viewport toggle"), self)
         self.badge_action.setCheckable(True)
         self.badge_action.setChecked(True)
         self.badge_action.setToolTip(
@@ -326,7 +328,7 @@ class LevelViewer(SMSTViewer):
         self.show_collision = True
         self.collision_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_DriveNetIcon),
-            "Collision", self)
+            _tr("Collision"), self)
         self.collision_action.setCheckable(True)
         self.collision_action.setChecked(True)
         self.collision_action.setToolTip(
@@ -350,7 +352,7 @@ class LevelViewer(SMSTViewer):
         self.show_lines = True
         self.lines_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_ArrowRight),
-            "Lines", self)
+            _tr("Lines", "viewport toggle"), self)
         self.lines_action.setCheckable(True)
         self.lines_action.setChecked(True)
         self.lines_action.setToolTip(
@@ -664,6 +666,7 @@ class LevelViewer(SMSTViewer):
     def set_face_mode(self, checked):
         self.face_mode = checked
         self.selected_face = None
+        self.face_changed.emit(None)
         self._build_selection()
         self._update_stats_label()
         self.update()
@@ -680,6 +683,7 @@ class LevelViewer(SMSTViewer):
         line = self.describe_face()
         if line:
             print(f"selected: {line}")
+        self.face_changed.emit(self.selected_face)
         self._update_stats_label()
         self.update()
 
@@ -934,6 +938,7 @@ class LevelViewer(SMSTViewer):
         self._part_exact = False
         self._build_selection()
         self.update()
+        self.face_changed.emit(None)
         self.selection_changed.emit(index)
 
     def _build_selection(self):
@@ -1621,10 +1626,10 @@ class LevelViewer(SMSTViewer):
             if destinations:
                 from game.warps import destination_label
                 if len(destinations) == 1:
-                    action = menu.addAction('Go to warp destination')
+                    action = menu.addAction(_tr('Go to warp destination'))
                     action.triggered.connect(lambda checked=False, d=destinations[0]: self.warp_requested.emit(d))
                 else:
-                    submenu = menu.addMenu('Go to warp destination')
+                    submenu = menu.addMenu(_tr('Go to warp destination'))
                     for destination in destinations:
                         action = submenu.addAction(destination_label(destination))
                         action.triggered.connect(lambda checked=False, d=destination: self.warp_requested.emit(d))

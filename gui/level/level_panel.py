@@ -13,6 +13,7 @@ be kept in labels/placements.json.
 """
 import json
 import os
+from pathlib import Path
 import re
 import time
 from math import gcd
@@ -20,6 +21,7 @@ from math import gcd
 import numpy as np
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (
+    QApplication,
     QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
     QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QMessageBox,
     QPushButton, QMenu,
@@ -40,8 +42,10 @@ from gui.level import row_delegate
 from gui.level.row_delegate import ROW_HEIGHT, RowDelegate
 from gui.level import pickup_sprites
 from gui.level.level_viewer import LevelViewer
+from gui.widgets.texture_panel import TexturePanel
 from gui.widgets.panel_title import make_panel_title
 from gui.level.placement_palette import PlacementPalette
+from gui.i18n import tr as _tr
 
 COLUMNS = ["Instance", "Model", "X", "Y", "Z", "Angle"]
 # How many of an interior's rows the Rooms box names.
@@ -198,7 +202,7 @@ class LevelEditorPanel(QWidget):
             "while time runs left out.")
         self.progress_box.currentIndexChanged.connect(self._on_progress_changed)
 
-        self.summary = QLabel("Open a disc to pick an area.", self)
+        self.summary = QLabel(_tr("Open a disc to pick an area."), self)
         self.summary.setWordWrap(True)
 
         self.table = QTableWidget(0, len(COLUMNS), self)
@@ -240,7 +244,7 @@ class LevelEditorPanel(QWidget):
         self.table.setShowGrid(False)
         self.table.setMouseTracking(True)
 
-        self.details = QLabel("Click something in the view, or pick a row.", self)
+        self.details = QLabel(_tr("Click something in the view, or pick a row."), self)
         self.details.setWordWrap(True)
         self.details.setMinimumHeight(72)
         self.details.setAlignment(Qt.AlignmentFlag.AlignTop)
@@ -258,7 +262,7 @@ class LevelEditorPanel(QWidget):
         self.boxes = {}
         form = QFormLayout()
         form.setContentsMargins(0, 0, 0, 0)
-        form.addRow("Model", self.model_box)
+        form.addRow(_tr("Model"), self.model_box)
         for name, limit, step in (("X", 32767, 16.0), ("Y", 32767, 16.0),
                                   ("Z", 32767, 16.0), ("Angle", 360, 5.0)):
             box = QDoubleSpinBox(self)
@@ -269,36 +273,40 @@ class LevelEditorPanel(QWidget):
             self.boxes[name] = box
             form.addRow(name, box)
 
-        edit = QGroupBox("Selected", self)
+        edit = QGroupBox(_tr("Selected"), self)
         edit_layout = QVBoxLayout(edit)
         edit_layout.setContentsMargins(6, 6, 6, 6)
         edit_layout.addWidget(self.details)
         edit_layout.addLayout(form)
-        self.events_button = QPushButton('Events / actions…', self)
+        self.events_button = QPushButton(_tr('Events / actions…'), self)
         self.events_button.setEnabled(False)
         self.events_button.clicked.connect(self._open_events)
         edit_layout.addWidget(self.events_button)
-        self.npc_model_button = QPushButton('Change NPC model…', self)
+        self.npc_model_button = QPushButton(_tr('Change NPC model…'), self)
         self.npc_model_button.setEnabled(False)
         self.npc_model_button.setToolTip(
             'Choose a registered NPC model. Native story actors can be explicitly '
             'converted to custom NPCs with their own editable event page.')
         self.npc_model_button.clicked.connect(self._change_npc_model)
         edit_layout.addWidget(self.npc_model_button)
-        self.warp_button = QPushButton('Go to warp destination', self)
+        self.warp_button = QPushButton(_tr('Go to warp destination'), self)
         self.warp_button.setEnabled(False)
         self.warp_button.clicked.connect(self._go_to_warp)
         edit_layout.addWidget(self.warp_button)
+        self.redirect_button = QPushButton(_tr("Change exit destination…"), self)
+        self.redirect_button.setVisible(False)
+        self.redirect_button.clicked.connect(self._redirect_town_exit)
+        edit_layout.addWidget(self.redirect_button)
         # Scripts that belong to the area rather than to anything placed:
         # the conversations area code starts (f_HandleAreaScriptActor).
-        self.area_scripts_button = QPushButton('Area scripts…', self)
+        self.area_scripts_button = QPushButton(_tr('Area scripts…'), self)
         self.area_scripts_button.setEnabled(False)
         self.area_scripts_button.setToolTip('Event pages the area itself runs - conversations and cutscenes its own '
                                             'code starts, on the area script actor, which is not placed in the level.')
         self.area_scripts_button.clicked.connect(self._open_area_scripts)
         edit_layout.addWidget(self.area_scripts_button)
 
-        self.pickup_options = QGroupBox("Pickup", self)
+        self.pickup_options = QGroupBox(_tr("Pickup"), self)
         pickup_form = QFormLayout(self.pickup_options)
         self.pickup_kind = QComboBox(self)
         self.pickup_reward = QComboBox(self)
@@ -306,18 +314,18 @@ class LevelEditorPanel(QWidget):
         self.pickup_category.setEnabled(False)
         self.pickup_kind.currentIndexChanged.connect(self._on_pickup_option)
         self.pickup_reward.currentIndexChanged.connect(self._on_pickup_option)
-        pickup_form.addRow("Type", self.pickup_kind)
-        pickup_form.addRow("Contents / item", self.pickup_reward)
-        pickup_form.addRow("Item category", self.pickup_category)
+        pickup_form.addRow(_tr("Type"), self.pickup_kind)
+        pickup_form.addRow(_tr("Contents / item"), self.pickup_reward)
+        pickup_form.addRow(_tr("Item category"), self.pickup_category)
         edit_layout.addWidget(self.pickup_options)
         self.pickup_options.hide()
 
-        self.keep_button = QPushButton("Keep models", self)
+        self.keep_button = QPushButton(_tr("Keep models"), self)
         self.keep_button.setToolTip(
             "Write the models picked by hand into labels/placements.json, "
             "so this area opens with them next time.")
         self.keep_button.clicked.connect(self._keep_models)
-        self.name_button = QPushButton("Name model...", self)
+        self.name_button = QPushButton(_tr("Name model..."), self)
         self.name_button.setToolTip(
             "Call the selected object's model something.\n\n"
             "A whole character is named under its file id, so every "
@@ -325,7 +333,7 @@ class LevelEditorPanel(QWidget):
             "asset pack is named under its own group. Kept in "
             "labels/placements.json beside the bindings.")
         self.name_button.clicked.connect(self._name_model)
-        self.gif_button = QPushButton("Save GIF...", self)
+        self.gif_button = QPushButton(_tr("Save GIF..."), self)
         self.gif_button.setToolTip(
             "Record the selected row - an effect, a sprite, anything with an "
             "animated texture - alone and framed, as an animated GIF over one "
@@ -334,10 +342,10 @@ class LevelEditorPanel(QWidget):
         from gui.level.level_undo import LevelUndo
         from PyQt6.QtGui import QKeySequence, QShortcut
         self.undo = LevelUndo(self)
-        self.undo_button = QPushButton("Undo", self)
+        self.undo_button = QPushButton(_tr("Undo"), self)
         self.undo_button.setToolTip("Undo the last level edit (Ctrl+Z).")
         self.undo_button.clicked.connect(self.undo.undo)
-        self.redo_button = QPushButton("Redo", self)
+        self.redo_button = QPushButton(_tr("Redo"), self)
         self.redo_button.setToolTip("Redo (Ctrl+Y or Ctrl+Shift+Z).")
         self.redo_button.clicked.connect(self.undo.redo)
         for keys, slot in (("Ctrl+Z", self.undo.undo), ("Ctrl+Y", self.undo.redo),
@@ -349,10 +357,10 @@ class LevelEditorPanel(QWidget):
         self._undo_changed()
         self.viewer.edit_starting.connect(lambda: self.undo.remember())
         self.viewer.edit_cancelled.connect(self.undo.forget_last)
-        self.apply_button = QPushButton("Apply changes", self)
+        self.apply_button = QPushButton(_tr("Apply changes"), self)
         self.apply_button.setToolTip("Apply level changes to the working game files for project/disc saving.")
         self.apply_button.clicked.connect(lambda: self.apply_changes(announce=True))
-        self.save_button = QPushButton("Export overlay...", self)
+        self.save_button = QPushButton(_tr("Export overlay..."), self)
         self.save_button.setToolTip(
             "Write a copy of this area's Axx.BIN with the positions and "
             "pickup options as they are here. Apply changes first when adding records.")
@@ -384,6 +392,17 @@ class LevelEditorPanel(QWidget):
             top.addWidget(label)
             top.addWidget(box, stretch)
 
+        self.settings_button = QPushButton(_tr("Level settings"), self)
+        settings = QMenu(self.settings_button)
+        self.clone_action = settings.addAction("Clone Coal Mining Town and link exits…", self._clone_town)
+        settings.addAction(_tr("Export level template…"), self._export_level_template)
+        self.geometry_action = settings.addAction(_tr("Edit level geometry…"), self._open_geometry)
+        self.music_action = settings.addAction(_tr("Background music…"), self._choose_area_music)
+        self.weather_action = settings.addAction(_tr("Outdoor weather…"), self._choose_area_weather)
+        self.weather_action.setVisible(False)
+        self.settings_button.setMenu(settings)
+        top.addWidget(self.settings_button)
+
         left = QWidget(self)
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)
@@ -399,7 +418,7 @@ class LevelEditorPanel(QWidget):
         palette_panel = QWidget(self)
         palette_layout = QVBoxLayout(palette_panel)
         palette_layout.setContentsMargins(6, 3, 6, 0)
-        self.palette_label = QLabel("Add objects — drag into the level", self)
+        self.palette_label = QLabel(_tr("Add objects — drag into the level"), self)
         palette_layout.addWidget(self.palette_label)
         palette_layout.addWidget(self.palette)
         viewport_splitter = QSplitter(Qt.Orientation.Vertical, self)
@@ -409,9 +428,19 @@ class LevelEditorPanel(QWidget):
         viewport_splitter.setStretchFactor(1, 0)
         viewport_splitter.setSizes([700, 150])
         splitter.addWidget(viewport_splitter)
+        # The selected face's palette and page with its UVs, as in the MDAT and
+        # SMST views - on the right, there only while a face is selected.
+        self.texture = TexturePanel(self.viewer, stem=lambda f: f"area{self.chunk:02X}_packet{f['address']:X}",
+                                    parent=self)
+        self.texture.setMinimumWidth(290)
+        self.texture.hide()
+        self.viewer.face_changed.connect(self._show_face_texture)
+        splitter.addWidget(self.texture)
+        splitter.setStretchFactor(2, 0)
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
-        splitter.setSizes([420, 900])
+        splitter.setSizes([420, 900, 300])
+        splitter.setCollapsible(2, False)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -454,6 +483,8 @@ class LevelEditorPanel(QWidget):
         rooms = self._areas_with_rooms()
         for chunk in rooms:
             name = (area_names or {}).get(chunk)
+            if chunk == 48 and self.overlay_for_area(chunk):
+                name = "Coal Mining Town (clone)"
             self.area_box.addItem(name or f"AREA_{chunk:02X}", chunk)
         self._filling = False
         self._enable(bool(rooms))
@@ -486,6 +517,8 @@ class LevelEditorPanel(QWidget):
         return out
 
     def _enable(self, on):
+        self.settings_button.setEnabled(on)
+        self.music_action.setEnabled(on and bool(self.exe_path))
         for widget in (self.table, self.model_box,
                        self.keep_button, self.save_button,
                        *self.boxes.values()):
@@ -784,12 +817,15 @@ class LevelEditorPanel(QWidget):
         but the weather, which View > Show has of its own."""
         # The cursed areas' own snow and rain - see gui/level/native_snow.py.
         from gui.level import native_snow
+        from game import area_settings
+        enabled = area_settings.weather_enabled(getattr(self.scene, "overlay_data", b""), self.chunk)
+        self.weather_action.setVisible(enabled is not None)
         weather = getattr(self.viewer, "native_snow", None)
         if weather is None and self.chunk in native_snow.EFFECTS:
             weather = self.viewer.native_snow = native_snow.WeatherOverlay(
                 self.viewer, self.view_box.currentData)
         if weather is not None:
-            weather.run(self.chunk, self.viewer.show_weather)
+            weather.run(self.chunk, self.viewer.show_weather and enabled is not False)
         if checked:
             if self.viewer.animating:
                 self._sprite_timer.start(max(20, round(1000 / TICK_HZ)))
@@ -1407,6 +1443,10 @@ class LevelEditorPanel(QWidget):
             self.viewer.select(index)
         self.viewer.frame_selection()
 
+    def _show_face_texture(self, face):
+        self.texture.setVisible(face is not None)
+        self.texture.show_polygon(face)
+
     def _on_view_selection(self, index):
         self._show_details(index)
         if self._filling:
@@ -1491,6 +1531,10 @@ class LevelEditorPanel(QWidget):
     def sign_for(self, placement):
         """(id, text) a signpost object (resident handler 0x80073CD8) shows, or None."""
         from game import signs
+        overlay = getattr(self.scene, 'overlay_data', None)
+        own = None if overlay is None else signs.custom_text(overlay, placement.handler)
+        if own is not None:
+            return signs.OWN_SLOT, own
         if placement.handler != signs.HANDLER or not self.exe_path or not self.dat_path:
             return None
         try:
@@ -1515,11 +1559,196 @@ class LevelEditorPanel(QWidget):
         from types import SimpleNamespace
         return self.sign_for(SimpleNamespace(handler=handler, slot=slot))
 
+    def _clone_town(self):
+        import tempfile
+        from formats.archive import project_file
+        from game import town_clone
+        path, _ = QFileDialog.getSaveFileName(self,
+            "Create project with linked original and cloned town",
+            "Coal Mining Town clone.t2p", project_file.FILTER)
+        if not path:
+            return
+        if not path.lower().endswith(".t2p"):
+            path += ".t2p"
+        window = self.window()
+        try:
+            with tempfile.TemporaryDirectory() as stage:
+                if not window.save_translation_project(stage, announce=False, snapshot_only=True):
+                    return
+                root = Path(stage)
+                manifest = json.loads((root / project_file.MANIFEST).read_text(encoding="utf-8"))
+                cd = root / manifest["cd_folder"]
+                files = town_clone.build(*[(cd / ("TOMBA2." + ext)).read_bytes()
+                                           for ext in ("DAT", "IDX", "IMG")],
+                                         (root / "MAIN.EXE").read_bytes(),
+                                         (root / "BIN/A02.BIN").read_bytes())
+                for name, blob in files.items():
+                    folder = cd if name.startswith("TOMBA2.") else root / "BIN" if name.endswith(".BIN") else root
+                    (folder / name).write_bytes(blob)
+                project_file.pack(stage, path, manifest)
+            if window.open_project_file(path):
+                row = self.area_box.findData(town_clone.CHUNK)
+                if row >= 0:
+                    self.area_box.setCurrentIndex(row)
+                    window.main_tabs.setCurrentWidget(self)
+        except (ValueError, OSError, project_file.ProjectFileError) as exc:
+            QMessageBox.warning(self, "Town clone", str(exc))
+
+    def _export_level_template(self):
+        import tempfile
+        from formats.archive import repacker
+        from game import level_template
+        if self.scene is None or self._loading:
+            return
+        if not self.scene.overlay_path or not self.exe_path:
+            QMessageBox.information(self, "Level template", "Open a US retail gameplay area first.")
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Export level template",
+            f"Level {self.scene.area_index} template.zip", "Level template (*.zip)")
+        if not path or not self.apply_changes():
+            return
+        window = self.window()
+        try:
+            edits = window._pack_pending_txtd_edits()
+            if edits is None:
+                return
+            edits += window._pack_pending_file_edits()
+            with tempfile.TemporaryDirectory() as stage:
+                dat, idx = Path(self.dat_path), Path(self.idx_path)
+                if edits:
+                    packed_dat, packed_idx = Path(stage) / dat.name, Path(stage) / idx.name
+                    repacker.repack_files(dat, idx, edits, packed_dat, packed_idx)
+                    dat, idx = packed_dat, packed_idx
+                img = window._edited_img()
+                if img is None:
+                    img = Path(self.dat_path).with_name("TOMBA2.IMG").read_bytes()
+                level_template.export(path, dat.read_bytes(), idx.read_bytes(), img,
+                    Path(self.scene.overlay_path).read_bytes(), Path(self.exe_path).read_bytes(),
+                    self.chunk, self.scene.area_index, self.chunk in level_scene.PURIFIED_CHUNKS)
+            self.viewer.show_status(f"Level template exported to {path}.", done=True)
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self, "Level template export failed", str(exc))
+
+    def _open_geometry(self):
+        if self.scene is None or self._loading:
+            return
+        window = self.window()
+        entries = room_entries(self.idx_path, self.dat_path, self.chunk)
+        if not entries:
+            QMessageBox.information(self, "Level geometry", "This area has no indexed level mesh.")
+            return
+        labels = []
+        for n, (address, size, source) in enumerate(entries, 1):
+            item = window.address_item.get(address)
+            labels.append(f"{n}. {item.text() if item else source}")
+        index = 0
+        if len(entries) > 1:
+            picked, ok = QInputDialog.getItem(self, "Level geometry", "Mesh to edit:", labels, 0, False)
+            if not ok:
+                return
+            index = labels.index(picked)
+        address = entries[index][0]
+        prefer = next((loc for loc in window.address_locations.get(address, ()) if loc[0] == self.chunk), None)
+        if not window.reveal_address(address, prefer):
+            QMessageBox.information(self, "Level geometry", "The mesh could not be located in the Indexed View.")
+
+    def _choose_area_weather(self):
+        from game import area_settings
+        if self.scene is None or self._loading:
+            return
+        try:
+            path = self.scene.overlay_path
+            effect = area_settings.WEATHER[self.chunk][0]
+            active = area_settings.weather_enabled(Path(path).read_bytes(), self.chunk)
+            if active is None:
+                raise ValueError("This level has an unfamiliar weather controller.")
+            label, ok = QInputDialog.getItem(self, "Level weather", "Outdoor weather in game:",
+                                            ["Clear", effect], int(active), False)
+            if not ok or not self.apply_changes():
+                return
+            overlay = area_settings.set_weather(Path(path).read_bytes(), self.chunk, label == effect)
+            self._write_placement_files({path: overlay})
+            self._placement_files[os.path.basename(path)] = overlay
+            self.scene.overlay_data = overlay
+            self._scene_memory_cache.clear()
+            self._sync_motion_animation(self.viewer.animate_action.isChecked())
+            self.viewer.show_status(f"Level weather set to {label}.", done=True)
+        except (OSError, ValueError) as exc:
+            QMessageBox.information(self, "Level weather", str(exc))
+
+    def _choose_area_music(self):
+        from formats.audio import audio_names
+        from game import area_settings
+        if self.scene is None or self._loading:
+            return
+        try:
+            area = self.scene.area_index
+            purified = self.chunk in level_scene.PURIFIED_CHUNKS
+            exe = Path(self.exe_path).read_bytes()
+            at = area_settings.music_offset(exe, area, purified)
+            names = audio_names.load("SCUS_944.54")["music"]
+            ids = area_settings.TRACKS
+            labels = []
+            for track in ids:
+                channel, ordinal = divmod(track, 8)
+                name = names.get(f"BGM.XA:{channel}:{ordinal+1}", "Unnamed track")
+                labels.append(f"{name}  (channel {channel}, track {ordinal+1})")
+            state = "purified" if purified else "normal"
+            picked, ok = QInputDialog.getItem(self, "Background music",
+                f"Default track for this area's {state} version:", labels,
+                ids.index(exe[at]) if exe[at] in ids else 0, False)
+            if not ok or not self.apply_changes():
+                return
+            exe = bytearray(Path(self.exe_path).read_bytes())
+            at = area_settings.music_offset(exe, area, purified)
+            exe[at] = ids[labels.index(picked)]
+            self._write_placement_files({self.exe_path: exe})
+            self._placement_files["MAIN.EXE"] = bytes(exe)
+            self.viewer.show_status(f"Background music set to {picked}.", done=True)
+        except (OSError, ValueError) as exc:
+            QMessageBox.information(self, "Background music", str(exc))
+
+    def _redirect_town_exit(self):
+        from game import area_settings, warps
+        if self.scene is None or self.scene.area_index != 2 or self._loading:
+            return
+        try:
+            path = self.scene.overlay_path
+            current = area_settings.town_exit(Path(path).read_bytes())
+            if current is None:
+                raise ValueError("This overlay has an unfamiliar walking exit.")
+            exe = Path(self.exe_path).read_bytes()
+            areas = [i for i in range(warps.AREAS) if area_settings.arrivals(exe, i)]
+            names = [f"{warps.area_name(i)} (area {i})" for i in areas]
+            name, ok = QInputDialog.getItem(self, "Change exit destination", "Area:", names,
+                areas.index(current[0]) if current[0] in areas else 0, False)
+            if not ok:
+                return
+            area = areas[names.index(name)]
+            rows = area_settings.arrivals(exe, area)
+            labels = [f"{n} · {section or name}  ({x}, {y}, {z})"
+                      for n, x, y, z, flags, section in rows]
+            initial = current[1] if area == current[0] and current[1] < len(rows) else 0
+            picked, ok = QInputDialog.getItem(self, "Change exit destination",
+                                             "Arrival point:", labels, initial, False)
+            if not ok or not self.apply_changes():
+                return
+            overlay = area_settings.redirect_town_exit(Path(path).read_bytes(),
+                Path(self.exe_path).read_bytes(), area, labels.index(picked))
+            self._write_placement_files({path: overlay})
+            self._placement_files[os.path.basename(path)] = overlay
+            self._scene_memory_cache.clear()
+            self.load_area(self.chunk, keep_camera=True, keep_view=None)
+        except (OSError, ValueError) as exc:
+            QMessageBox.information(self, "Change exit destination", str(exc))
+
     def _frame_arrival(self, area, arrival):
         """Fly the camera to where Tomba arrives (native spawn record `arrival`
         of resident area `area`), close enough to see his surroundings."""
         from game import warps
         from pathlib import Path
+        if self.chunk == 48 and area == 44:
+            area = 2
         if area >= warps.AREAS or not self.exe_path:
             return
         rows = warps.spawns(Path(self.exe_path).read_bytes(), area)
@@ -1592,6 +1821,7 @@ class LevelEditorPanel(QWidget):
 
     def _show_details(self, index):
         instance = self._instance(index)
+        self.redirect_button.setVisible(bool(getattr(instance, "editable_town_exit", False)))
         self.warp_button.setEnabled(bool(instance and instance.warp_destinations) and not getattr(self, "_loading", False))
         self.events_button.setEnabled(instance is not None and bool(self.exe_path)
                                       and bool(self.scene and self.scene.overlay_path)
@@ -2031,12 +2261,170 @@ class LevelEditorPanel(QWidget):
         self.viewer.show_status(
             f"NPC added (variant {variant}); select it and open Events to edit its talk.", done=True)
 
+    def _copyable(self, instance):
+        """Whether the area's own lists hold a record to copy for `instance`."""
+        return (instance is not None and instance.scene is None and instance.flip is None
+                and (instance.placement is not None
+                     or getattr(instance, "native_scene_offset", None) is not None))
+
+    def _choose_copy(self, category):
+        """The object to copy: the selected one for "copy", else picked from a list."""
+        selected = self._instance(self.viewer.selected)
+        if category == "copy" and self._copyable(selected):
+            return selected
+        overlay = Path(self.scene.overlay_path).read_bytes()
+        choices = {}
+        for instance in self.scene.instances:
+            if not self._copyable(instance):
+                continue
+            record = instance.placement
+            if record is not None:
+                creature, key = record.type == 3, (record.handler, record.kind, record.slot)
+            else:
+                at = instance.native_scene_offset
+                creature, key = overlay[at + 1] == 2, overlay[at:at + 4] + overlay[at + 12:at + 16]
+            if category == "enemy" and not creature:
+                continue
+            choices.setdefault(key, [instance, 0])[1] += 1
+        if not choices:
+            raise ValueError("This area has nothing of that sort to copy.")
+        names = {f"{n}. {i.label}" + (f"   (x{count})" if count > 1 else ""): i
+                 for n, (i, count) in enumerate(sorted(choices.values(), key=lambda c: c[0].label), 1)}
+        name, ok = QInputDialog.getItem(self, "Add an enemy" if category == "enemy" else "Copy an object",
+                                        "Another one of:", list(names), 0, False)
+        return names[name] if ok else None
+
+    def _add_copy(self, category, point):
+        """Drop another of one of the area's objects - see game/object_copy.py."""
+        from game import new_npc, object_copy
+        try:
+            if self.view_box.currentData() is not None:
+                raise ValueError("New objects go in the Area view, not inside a room.")
+            if not self.scene.overlay_path or not self.apply_changes():
+                return
+            source = self._choose_copy(category)
+            if source is None:
+                return
+            scene = self.scene
+            overlay_path = scene.overlay_path
+            overlay = Path(overlay_path).read_bytes()
+            position = level_scene.view_point(scene.pickup_position(point, 0, snap_ground=True, view=None)[0])
+            files = {}
+            if source.placement is not None:
+                exe = Path(self.exe_path).read_bytes()
+                overlay, exe = object_copy.copy_placement(overlay, exe, source.placement.offset, position)
+                files[self.exe_path] = exe
+            else:
+                spawner = scene._scene_spawner()
+                QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+                try:
+                    _handlers, table, _pointer = new_npc.probe(scene, spawner)
+                finally:
+                    QApplication.restoreOverrideCursor()
+                if table is None:
+                    raise ValueError("This area's scene record lists were not found.")
+                overlay = object_copy.copy_scene_record(overlay, table - new_npc.BASE,
+                                                        source.native_scene_offset, position)
+            files[overlay_path] = overlay
+            self._write_placement_files(files)
+            for path, data in files.items():
+                self._placement_files[os.path.basename(path)] = data
+            self._scene_memory_cache.clear()
+        except (ValueError, OSError) as exc:
+            QMessageBox.information(self, "Couldn't add the object", str(exc))
+            return
+        self.load_area(self.chunk, keep_camera=True, keep_view=None)
+        self.viewer.show_status(f"Added another {source.label}.", done=True)
+
+    def _add_sign(self, point):
+        """A new signpost with the user's own text, or new text for the selected
+        one that was made here - see game/signs.py."""
+        from game import signs
+        try:
+            if self.view_box.currentData() is not None:
+                raise ValueError("New objects go in the Area view, not inside a room.")
+            if not self.scene.overlay_path or not self.apply_changes():
+                return
+            scene = self.scene
+            overlay = Path(scene.overlay_path).read_bytes()
+            selected = self._instance(self.viewer.selected)
+            record = getattr(selected, "placement", None)
+            old = None if record is None else signs.custom_text(overlay, record.handler)
+            sources = [p for p in scene.placements
+                       if p.handler == signs.HANDLER or signs.custom_text(overlay, p.handler) is not None]
+            if old is None and not sources:
+                raise ValueError("This area has no signpost to model a new one on.")
+            text, ok = QInputDialog.getMultiLineText(
+                self, "Signpost text", "What the signpost says:", old or "")
+            if not ok:
+                return
+            files = {}
+            if old is not None:
+                files[scene.overlay_path] = signs.set_text(overlay, record.handler, text)
+            else:
+                position = level_scene.view_point(
+                    scene.pickup_position(point, 0, snap_ground=True, view=None)[0])
+                files[scene.overlay_path], files[self.exe_path] = signs.add_sign(
+                    overlay, Path(self.exe_path).read_bytes(), sources[0].offset, position, text)
+            self._write_placement_files(files)
+            for path, data in files.items():
+                self._placement_files[os.path.basename(path)] = data
+            self._scene_memory_cache.clear()
+        except (ValueError, OSError) as exc:
+            QMessageBox.information(self, "Couldn't add the signpost", str(exc))
+            return
+        self.load_area(self.chunk, keep_camera=True, keep_view=None)
+        self.viewer.show_status("Signpost text saved.", done=True)
+
+    def _add_warp(self, point):
+        """Two drops make a pair of linked warp posts - see game/warp_posts.py."""
+        from game import signs, warp_posts
+        try:
+            if self.view_box.currentData() is not None:
+                raise ValueError("New objects go in the Area view, not inside a room.")
+            if not self.scene.overlay_path or not self.apply_changes():
+                return
+            scene = self.scene
+            if scene.area_index > 8:
+                raise ValueError("Warp posts work in the nine main areas only.")
+            source = next((p for p in scene.placements if p.handler == signs.HANDLER), None)
+            if source is None:
+                raise ValueError("This area has no signpost to model a warp post on.")
+            position, plane = scene.pickup_position(point, 0, snap_ground=True, view=None)
+            spot = (level_scene.view_point(position), plane)
+            first = getattr(self, "_warp_first", None)
+            if first is None or first[0] != self.chunk:
+                self._warp_first = (self.chunk, spot)
+                self.viewer.show_status("First warp post set - now drop Warp pair where it should lead.",
+                                        done=True)
+                return
+            overlay, exe = warp_posts.add_pair(
+                Path(scene.overlay_path).read_bytes(), Path(self.exe_path).read_bytes(),
+                source.offset, first[1], spot)
+            self._warp_first = None
+            files = {scene.overlay_path: overlay, self.exe_path: exe}
+            self._write_placement_files(files)
+            for path, data in files.items():
+                self._placement_files[os.path.basename(path)] = data
+            self._scene_memory_cache.clear()
+        except (ValueError, OSError) as exc:
+            QMessageBox.information(self, "Couldn't add the warp posts", str(exc))
+            return
+        self.load_area(self.chunk, keep_camera=True, keep_view=None)
+        self.viewer.show_status("Added a pair of warp posts.", done=True)
+
     def _add_pickup(self, category, point):
         if (self.scene is None or not self.viewer.edit_mode
                 or getattr(self, "_loading", False)):
             return
         if category == "npc":
             return self._add_npc(point)
+        if category == "warp":
+            return self._add_warp(point)
+        if category == "sign":
+            return self._add_sign(point)
+        if category in ("enemy", "copy"):
+            return self._add_copy(category, point)
         from game import pickup_edit
         try:
             overlays = self._all_overlay_paths()
@@ -2184,6 +2572,7 @@ class LevelEditorPanel(QWidget):
     def disc_replacements(self):
         """Current staged files, including edits restored from a project."""
         replacements = dict(self._placement_files)
+        replacements.pop("TOWNCLONE.BIN", None)  # stored inside the clone's private DAT interval
         # Folder projects hold the full overlay files; their source image
         # still has the unedited originals. Include those files on rebuild.
         if self.dat_path:
@@ -2226,7 +2615,10 @@ class LevelEditorPanel(QWidget):
                 if expected is not None and struct.unpack_from('<I',native,offset+12)[0]!=expected:
                     raise ValueError('The NPC scene binding changed. Reload the area before applying its position.')
                 struct.pack_into('<hhh',native,offset+4,*(int(round(v)) for v in instance.game_position))
-            overlay=bytes(native)
+            from game import warp_posts
+            overlay = warp_posts.refresh(
+                bytes(native), self.scene.placements,
+                lambda at: self.scene.pickup_position(level_scene.view_point(at), 0, view=None)[1])
             overlay, exe, records = pickup_edit.stage_pickups(
                 overlay, old_exe, self.scene.pickups)
             self._write_placement_files({overlay_path: overlay, self.exe_path: exe})

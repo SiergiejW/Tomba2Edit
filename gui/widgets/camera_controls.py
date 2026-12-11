@@ -25,6 +25,7 @@ import math
 import sys
 
 import numpy as np
+from gui.i18n import tr as _tr
 
 # What the camera is looking at, when nothing has said otherwise.
 DEFAULT_SCENE_RADIUS = 5.0
@@ -910,7 +911,7 @@ def install_camera_tools(viewer, selected_points=None, before=None):
     settings = camera_settings()
     if selected_points is not None:
         orbit = QAction(viewer.style().standardIcon(QStyle.StandardPixmap.SP_BrowserReload),
-                        "Orbit selection", viewer)
+                        _tr("Orbit selection"), viewer)
         orbit.setCheckable(True)
         orbit.setChecked(True)
         orbit.setToolTip("Middle-drag circles the selected faces instead of whatever is "
@@ -962,7 +963,7 @@ def install_camera_tools(viewer, selected_points=None, before=None):
     sync()
 
     camera = QAction(viewer.style().standardIcon(QStyle.StandardPixmap.SP_DesktopIcon),
-                     "Camera", viewer)
+                     _tr("Camera"), viewer)
     camera.setToolTip("Mouse sensitivity for orbiting and looking around - shared by every 3D view.")
     camera.setMenu(menu)
     toolbar.insertAction(before, camera) if before is not None else toolbar.addAction(camera)

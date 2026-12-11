@@ -20,6 +20,7 @@ from formats.executable.mainbin_editor import (
 from formats.executable.sop_editor import (
     SopEditError,
     repack_pool as sop_repack_pool)
+from gui.i18n import tr as _tr
 
 
 class DiscMixin:
@@ -481,7 +482,7 @@ class DiscMixin:
             return True                 # not a Town this can read: build as asked
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle("Town is too heavy for the game's frame buffer")
+        box.setWindowTitle(_tr("Town is too heavy for the game's frame buffer"))
         box.setText(
             forecast.text() + "\n\nThe frame-buffer patch changes MAIN.EXE so a heavy "
             f"frame may use {frame_budget.PATCHED:,} bytes: it waits for the GPU before "

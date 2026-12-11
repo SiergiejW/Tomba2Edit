@@ -12,6 +12,7 @@ from PyQt6.QtGui import QAction, QActionGroup
 from PyQt6.QtWidgets import QLabel, QMenu, QToolButton, QWidgetAction
 
 from gui.widgets import collision_overlay as overlay
+from gui.i18n import tr as _tr
 
 SETTINGS = ("Tomba2Edit", "Tomba2Edit")
 PREFIX = "collision/"
@@ -123,7 +124,7 @@ class CollisionOptions(QObject):
             menu.addAction(action)
             actions[name] = action
         menu.addSeparator()
-        colour = menu.addMenu("Colour by")
+        colour = menu.addMenu(_tr("Colour by"))
         colour.setToolTipsVisible(True)
         group = QActionGroup(colour)
         group.setExclusive(True)
@@ -145,7 +146,7 @@ class CollisionOptions(QObject):
         holder.setDefaultWidget(legend)
         menu.addAction(holder)
         menu.addSeparator()
-        menu.addAction("Reset to defaults").triggered.connect(self.reset)
+        menu.addAction(_tr("Reset to defaults")).triggered.connect(self.reset)
         self._menus.append((actions, modes, legend))
         self._sync()
         return menu

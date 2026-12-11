@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import QFileDialog, QMessageBox
 
 from formats.models.obj_exchange import MATERIAL, ExchangeError, export_obj, import_faces, records
 from gui.widgets.geometry_import_dialog import GeometryImportDialog
+from gui.i18n import tr as _tr
 
 
 def prepare_import(faces, source, blob, kind, part, *, library=(), growth=0, cell_size=None, install=None,
@@ -156,8 +157,8 @@ def install_exchange(panel, kind):
         except (ValueError, OSError) as exc:
             QMessageBox.critical(panel, 'Geometry import failed — original retained', str(exc))
 
-    panel.obj_export_action = QAction('Export Blender OBJ', panel)
-    panel.obj_import_action = QAction('Import from Blender', panel)
+    panel.obj_export_action = QAction(_tr('Export Blender OBJ'), panel)
+    panel.obj_import_action = QAction(_tr('Import from Blender'), panel)
     panel.obj_export_action.setToolTip('Export the whole MDAT' if kind == 'MDAT' else 'Export only the selected SMST part in its local coordinates')
     panel.obj_import_action.setToolTip(('Replace all MDAT geometry; collision stays original' if kind == 'MDAT' else 'Replace only the selected part; all other part bodies stay byte-identical')
                                        + '. Takes an OBJ, or a glTF (.glb), which also carries a foreign model’s textures and vertex colours.')
