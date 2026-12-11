@@ -12,6 +12,7 @@ import re
 from collections import Counter, namedtuple
 
 from game import event_script as script
+from gui.i18n import tr as _tr, N_
 
 Row = namedtuple('Row', 'depth kind text tip')
 Block = namedtuple('Block', 'title rows')
@@ -35,6 +36,76 @@ ASKS = {'f_IsEventPresentationComplete': 'the event banner has finished',
         'f_StepActorYawTowardAngle': 'the turn is done',
         'f_StepWrappedAngleToward': 'the turn is done'}
 KINDS = ('item', 'event', 'message', 'anim', 'sound', 'camera', 'spawn', 'move', 'run', 'state')
+
+
+# The builder above writes English, and its logic reads that English. These
+# patterns turn finished rows into the current language at the end.
+_PATTERNS = [(re.compile(p), t) for p, t in (
+    (r'Set a timer of (\d+) ticks', N_('Set a timer of {0} ticks')),
+    (r'Change how (.+) behaves', N_('Change how {0} behaves')),
+    (r'Update how (.+) is moving \(speed, path\)', N_('Update how {0} is moving (speed, path)')),
+    (r'Update internal values \((\d+)\)', N_('Update internal values ({0})')),
+    (r'Set position of (.+): (.+)', N_('Set position of {0}: {1}')),
+    (r'Move (.+) \((.+)\)', N_('Move {0} ({1})')),
+    (r'Turn (.+) to (\d+)°', N_('Turn {0} to {1}°')),
+    (r'Turn (.+)', N_('Turn {0}')),
+    (r'Area routine: (.+)', N_('Area routine: {0}')),
+    (r'Add (\S+) to (.+)', N_('Add {0} to {1}')),
+    (r'Subtract (\S+) from (.+)', N_('Subtract {0} from {1}')),
+    (r'Set flags (\S+) in (.+)', N_('Set flags {0} in {1}')),
+    (r'Set (.+) to (.+)', N_('Set {0} to {1}')),
+    (r'(X|height|depth) (\S+)', N_('{0} {1}')),
+    (r'(\d+) ticks have passed', N_('{0} ticks have passed')),
+    (r'fewer than (\d+) ticks have passed', N_('fewer than {0} ticks have passed')),
+    (r'(\d+) ticks have run out', N_('{0} ticks have run out')),
+    (r'(\d+) ticks have not run out', N_('{0} ticks have not run out')),
+    (r'there is no spawned pickup', N_('there is no spawned pickup')),
+    (r'there is a spawned pickup', N_('there is a spawned pickup')),
+    (r'Tomba has no (.+)', N_('Tomba has no {0}')),
+    (r'Tomba has (.+)', N_('Tomba has {0}')),
+    (r'(.+) passes its flag test', N_('{0} passes its flag test')),
+    (r'(.+) fails its flag test', N_('{0} fails its flag test')),
+    (r'the (.+) of (this actor|the new actor|the spawned pickup|its linked actor|another object) ([=!<>]+) (-?\d+)',
+     N_('the {0} of {1} {2} {3}')),
+    (r'the (.+) of (this actor|the new actor|the spawned pickup|its linked actor|another object)', N_('the {0} of {1}')),
+    (r'(facing|movement|internal) check ([A-Z]) passes', N_('{0} check {1} passes')),
+    (r'(facing|movement|internal) check ([A-Z]) fails', N_('{0} check {1} fails')),
+    (r'not yet: (.+)', N_('not yet: {0}')),
+    (r'Tomba’s (.+)', N_('Tomba’s {0}')),
+    (r'Repeat every tick until (.+):', N_('Repeat every tick until {0}:')),
+    (r'Wait until (.+)', N_('Wait until {0}')),
+    (r'If (.+):', N_('If {0}:')),
+    (r'Go to step (\d+)', N_('Go to step {0}')),
+    (r'Step (\d+)', N_('Step {0}')),
+    (r'… (\d+) more rows \(see the Native code tab\)', N_('… {0} more rows (see the Native code tab)')),
+)]
+_WORDS = (N_('this actor'), N_('the new actor'), N_('the spawned pickup'), N_('its linked actor'), N_('another object'),
+          N_('Move the camera'), N_('Remember the new actor as the spawned pickup'), N_('Set up the new actor'),
+          N_('Run an area routine that has no name yet'), N_('it is done'), N_('the event banner has finished'),
+          N_('the turn is done'), N_('Otherwise:'), N_('In any other case'), N_('Every tick (nothing here ends it):'),
+          N_('Go on to the next row'), N_('Take this command’s jump'), N_('Wait or check, then go on'),
+          N_('Script routine (could not be read)'), N_('the timer has run out'), N_('the timer has not run out'),
+          N_('a value of Tomba’s'), N_('Tomba’s facing'), N_('a worked-out state'), N_('a worked-out value'),
+          N_('X'), N_('height'), N_('depth'), N_('facing'), N_('movement'), N_('internal'), N_('command parameter'),
+          N_('variant'), N_('kind'), N_('timer'), N_('item contact'), N_('behaviour'), N_('item it hands back'),
+          N_('step'), N_('sub-step'))
+
+
+def _loc(text):
+    """A row of words in the current language; what it can't place stays."""
+    if not text:
+        return text
+    for rx, template in _PATTERNS:
+        m = rx.fullmatch(text)
+        if m:
+            return _tr(template).format(*(_loc(g) for g in m.groups()))
+    for sep in (' and ', ', ', ' + '):
+        if sep in text:
+            pieces = text.split(sep)
+            done = [_loc(p) for p in pieces]
+            if done != pieces:
+                return (_tr(sep) if sep == ' and ' else sep).join(done)
+    return _tr(text)
 
 
 def _spawned(value):
@@ -433,7 +504,7 @@ def build(exe, overlay, address, plain_call=None, name_unknown=None):
     except (ValueError, IndexError, KeyError, TypeError, RecursionError):
         paths = []
     if not paths:
-        return Block('Script routine (could not be read)', [])
+        return Block(_tr('Script routine (could not be read)'), [])
     reader = _Reader(exe, overlay, plain_call, name_unknown)
     switch = _switch(paths)
     step = switch[2] if switch else None
@@ -463,7 +534,8 @@ def build(exe, overlay, address, plain_call=None, name_unknown=None):
     rows = writer.rows
     if len(rows) > MAX_ROWS:
         rows = rows[:MAX_ROWS] + [Row(0, 'flow', f'… {len(rows) - MAX_ROWS} more rows (see the Native code tab)', '')]
-    return Block(_title(writer.rows), rows)
+    rows = [Row(r.depth, r.kind, _loc(r.text), r.tip) for r in rows]
+    return Block(_loc(_title(writer.rows)), rows)
 
 
 def _title(rows):

@@ -180,6 +180,7 @@ class LevelViewer(SMSTViewer):
     # The index of the selected instance, or None.
     selection_changed = pyqtSignal(object)
     warp_requested = pyqtSignal(object)
+    edit_requested = pyqtSignal(object)         # right-click Edit: the instance index
     # An instance that has just been moved, so the panel's position boxes
     # can follow it.
     instance_moved = pyqtSignal(object)
@@ -188,6 +189,7 @@ class LevelViewer(SMSTViewer):
     part_changed = pyqtSignal(object, object)
     face_changed = pyqtSignal(object)           # the selected triangle or quad, or None
     pickup_dropped = pyqtSignal(str, object)
+    duplicate_requested = pyqtSignal(int, object)      # (instance index, drop point)
     # Around a drag, so the panel's undo takes one step per drag.
     edit_starting = pyqtSignal()
     edit_cancelled = pyqtSignal()
@@ -1539,7 +1541,8 @@ class LevelViewer(SMSTViewer):
             event.ignore()
             return
         kind = bytes(event.mimeData().data(MIME)).decode("ascii", errors="replace")
-        if kind not in ("chest", "crystal", "item", "apple", "weapon", "npc"):
+        from gui.level.placement_palette import PRESETS
+        if kind not in {preset[0] for preset in PRESETS}:
             event.ignore()
             return
         p = event.position()
@@ -1620,6 +1623,20 @@ class LevelViewer(SMSTViewer):
             return
         super().mouseMoveEvent(event)
 
+    # Set by the panel: whether an instance's editor window can open now.
+    edit_available = None
+
+    def _can_edit(self):
+        check = self.edit_available
+        return bool(check and check())
+
+    # Set by the panel: whether an instance has a record to duplicate.
+    can_duplicate = None
+
+    def _duplicable(self, instance):
+        check = self.can_duplicate
+        return bool(check and instance is not None and check(instance))
+
     def mouseReleaseEvent(self, event):
         if self._context_press is not None and event.button() == Qt.MouseButton.RightButton:
             point, index = self._context_press
@@ -1627,6 +1644,18 @@ class LevelViewer(SMSTViewer):
             self.select(index)
             menu = QMenu(self)
             instance = self.instances[index]
+            if self._duplicable(instance) and not getattr(self, "loading", False) and self.edit_mode:
+                action = menu.addAction(_tr("Duplicate"))
+                # The copy lands beside the original, not on top of it.
+                spot = self.placement_point(point.x() + 70, point.y())
+                action.triggered.connect(
+                    lambda checked=False, i=index, s=spot: s is not None
+                    and self.duplicate_requested.emit(i, tuple(s)))
+                menu.addSeparator()
+            if self._can_edit():
+                action = menu.addAction(_tr('Edit'))
+                action.triggered.connect(lambda checked=False, i=index: self.edit_requested.emit(i))
+                menu.addSeparator()
             destinations = getattr(instance, 'warp_destinations', ())
             if destinations:
                 from game.warps import destination_label
@@ -1665,7 +1694,8 @@ class LevelViewer(SMSTViewer):
             p = event.position().toPoint()
             index = self.pick(p.x(), p.y())
             instance = next((i for i in self.instances if i.index == index), None)
-            if instance is not None and ((instance.movable and not instance.authored) or getattr(instance, 'warp_destinations', ())):
+            if instance is not None and ((instance.movable and not instance.authored) or getattr(instance, 'warp_destinations', ())
+                                         or self._can_edit() or self._duplicable(instance)):
                 self._context_press = (p, index)
                 event.accept()
                 return

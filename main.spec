@@ -166,6 +166,7 @@ a = Analysis(
     # reads for the editor's Handler code C view and the C of native-code rows.
     datas=_icon_files() + [('labels', 'labels'), ('audio_names', 'audio_names'),
                            ('fonts', 'fonts'),
+                           ('formats/text/zh_slots.json', 'formats/text'),
                            ('decomp/symbols_us.json', 'decomp'),
                            ('decomp/symbols_jp-demo.json', 'decomp'),
                            ('decomp/MAIN.EXE_US_DECOMP.c', 'decomp'),

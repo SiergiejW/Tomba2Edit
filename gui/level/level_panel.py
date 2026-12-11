@@ -153,6 +153,10 @@ class LevelEditorPanel(QWidget):
         self.viewer.animate_action.toggled.connect(self._sync_motion_animation)
         self.viewer.selection_changed.connect(self._on_view_selection)
         self.viewer.warp_requested.connect(self._go_to_warp)
+        self.viewer.edit_requested.connect(lambda _index: self._open_events())
+        self.viewer.edit_available = self._events_available
+        self.viewer.can_duplicate = self._copyable
+        self.viewer.duplicate_requested.connect(self._duplicate)
         self.viewer.instance_moved.connect(self._on_instance_moved)
         self.viewer.part_changed.connect(self._on_part_selected)
         self.viewer.pickup_dropped.connect(self._add_pickup)
@@ -1986,6 +1990,12 @@ class LevelEditorPanel(QWidget):
             self.boxes[name].setValue(value)
         self.boxes["Angle"].setValue(instance.angle)
 
+    def _events_available(self):
+        """Whether the Events window can open on an instance right now -
+        what the right-click Edit entry needs, before anything is selected."""
+        return (bool(self.exe_path) and bool(self.scene and self.scene.overlay_path)
+                and not getattr(self, '_loading', False))
+
     def _open_events(self):
         instance = self._instance(self.viewer.selected)
         if instance is None or not self.apply_changes():
@@ -2389,7 +2399,13 @@ class LevelEditorPanel(QWidget):
                                         _tr("Another one of:"), list(names), 0, False)
         return names[name] if ok else None
 
-    def _add_copy(self, category, point):
+    def _duplicate(self, index, point):
+        """Right-click Duplicate: a copy of that object beside it."""
+        source = self._instance(index)
+        if self.scene is not None and self.viewer.edit_mode and self._copyable(source):
+            self._add_copy("copy", point, source)
+
+    def _add_copy(self, category, point, source=None):
         """Drop another of one of the area's objects - see game/object_copy.py."""
         from game import new_npc, object_copy
         try:
@@ -2397,7 +2413,7 @@ class LevelEditorPanel(QWidget):
                 raise ValueError(_tr("New objects go in the Area view, not inside a room."))
             if not self.scene.overlay_path or not self.apply_changes():
                 return
-            source = self._choose_copy(category)
+            source = source or self._choose_copy(category)
             if source is None:
                 return
             scene = self.scene

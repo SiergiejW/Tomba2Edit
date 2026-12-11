@@ -108,10 +108,40 @@ class JapaneseTextError(ValueError):
 _LEADS = tuple(range(0x81, 0xA0)) + tuple(range(0xE0, 0xF0))
 
 
+# THE CHINESE BUILD
+#
+# The Chinese release (a PPF over SLPS-02350) keeps this exact container and
+# keeps storing each character as a Shift-JIS slot - it only swaps the glyph
+# the patched BIOS draws for 1,500-odd of the kanji slots. So a unit still
+# decodes as Shift-JIS except where the slot was repainted, and zh_slots.json
+# names those: slot -> the hanzi its glyph now is. Each glyph was matched
+# against the translators' own pixel font (FZ Pixel 15), exactly, and the
+# decoded dialogue reads as Chinese.
+_zh = None          # {unit: char} while the Chinese build is open
+_zh_reverse = None
+
+
+def use_chinese(on):
+    """Switch the slot table to the Chinese build's (or back)."""
+    global _zh, _zh_reverse
+    if not on:
+        _zh = _zh_reverse = None
+        return
+    if _zh is None:
+        import json
+        import os
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "zh_slots.json")
+        with open(path, encoding="utf-8") as f:
+            _zh = {int(k, 16): v for k, v in json.load(f).items()}
+        _zh_reverse = {v: k for k, v in _zh.items()}
+
+
 def is_char(unit):
     """Whether a unit is a character rather than a control. Only the
     codec decides - a lead byte in range with a trail byte that makes
     no character is not one."""
+    if _zh is not None and unit in _zh:
+        return True
     if unit < 0x0100 or unit >= 0xFF00 or (unit >> 8) not in _LEADS:
         return False
     try:
@@ -125,6 +155,8 @@ def char_for(unit):
     """The character a unit draws, or None if it isn't one."""
     if not is_char(unit):
         return None
+    if _zh is not None and unit in _zh:
+        return _zh[unit]
     return bytes([unit >> 8, unit & 0xFF]).decode("shift_jis")
 
 
@@ -132,6 +164,8 @@ def unit_for(char):
     """The unit a character is stored as. Raises for anything Shift-JIS
     writes as a single byte: those would land in the control range,
     which is why the disc uses the full-width forms throughout."""
+    if _zh_reverse is not None and char in _zh_reverse:
+        return _zh_reverse[char]
     try:
         raw = char.encode("shift_jis")
     except UnicodeEncodeError:

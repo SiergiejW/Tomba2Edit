@@ -135,6 +135,8 @@ def use_build(name):
     from formats.text import dicts
 
     _build = name
+    from formats.text import jptext
+    jptext.use_chinese(name == "zh-retail")
     _BASE = dicts.for_build(name)
     return apply(_active)
 

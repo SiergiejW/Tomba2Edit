@@ -2,6 +2,7 @@
 import json
 import os
 import pickle
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -31,7 +32,8 @@ class LevelLoad(QThread):
 
     def run(self):
         try:
-            with tempfile.TemporaryDirectory(prefix="tomba-level-load-") as directory:
+            directory = tempfile.mkdtemp(prefix="tomba-level-load-")
+            try:
                 manifest = os.path.join(directory, "request.json")
                 with open(manifest, "w", encoding="utf-8") as f:
                     json.dump(self.args, f)
@@ -65,6 +67,15 @@ class LevelLoad(QThread):
                     if self.process.returncode and not self.cancelled.is_set():
                         errors.seek(0)
                         self.failed.emit(errors.read()[-4000:])
+            finally:
+                # Once the worker is gone, and never fatal: a cancelled load
+                # (a language switch mid-load) used to turn a cleanup error
+                # into a failed load.
+                if self.process is not None:
+                    if self.process.poll() is None:
+                        self.process.kill()
+                    self.process.wait()
+                shutil.rmtree(directory, ignore_errors=True)
         except Exception as error:
             if not self.cancelled.is_set():
                 self.failed.emit(str(error))

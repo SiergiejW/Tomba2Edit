@@ -129,6 +129,7 @@ _LATIN = {
     "it-retail": ACCENT_BLOCK,
     # Japanese gets no Latin table - see JAPANESE_BUILDS.
     "jp-retail": {},
+    "zh-retail": {},
 }
 
 # Where each build's grid starts in its font page, found by matching the
@@ -158,6 +159,7 @@ GLYPH_TOP = {
     # Japanese pushes the grid down again, to make room for twelve rows
     # of 8x8 kana above it.
     "jp-retail": 96,
+    "zh-retail": 96,
 }
 
 
@@ -187,7 +189,7 @@ GLYPH_TOP = {
 #
 # A Japanese demo disc detects as jp-retail, since detect() reads the
 # page and the demo's page is the same one.
-JAPANESE_BUILDS = frozenset({"jp-retail"})
+JAPANESE_BUILDS = frozenset({"jp-retail", "zh-retail"})
 
 
 def is_japanese(build):
@@ -265,6 +267,7 @@ FRAME_TOP = {
     # caller that reads this table for every known build doesn't have
     # to special-case the one build that isn't in it.
     "jp-retail": 136,
+    "zh-retail": 136,
 }
 
 
@@ -291,6 +294,7 @@ def frame_top(build=None):
 # US, German, Spanish, English PAL, French and Italian pages all give
 # exactly this; the Japanese one gives 4,481.
 _LATIN_SYSTEM_INK = 3947
+_JP_SYSTEM_INK = 4481
 
 _LANGUAGE_MARKS = (
     ("de-retail", b"Optionen"),
@@ -326,6 +330,9 @@ def detect(page, exe=b""):
     """
     kana = sum(1 for y in range(0, 32)
                for x in range(len(page[y])) if page[y][x])
+    if kana > _JP_SYSTEM_INK + 500:
+        return "zh-retail", (
+            _tr('rows 0-31 carry {0} texels, more than the Japanese disc\'s {1}: this is the Chinese translation, whose page has hanzi up there').format(kana, _JP_SYSTEM_INK))
     if kana > _LATIN_SYSTEM_INK + 200:
         return "jp-retail", (
             _tr('rows 0-31 carry {0} texels where every Latin disc carries {1} - this is the Japanese page, whose system font is kana').format(kana, _LATIN_SYSTEM_INK))

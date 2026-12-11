@@ -800,10 +800,10 @@ FONT_PAGE = PageKind(
               # differently and has not been mapped. An empty table
               # shows the page with no sprite boxes on it, which is
               # honest; US boxes over a Japanese page would not be.
-              "jp-retail": ()},
+              "jp-retail": (), "zh-retail": ()},
     cluts_by_build={"de-retail": DE_CLUTS, "sp-retail": SP_CLUTS,
                     "eu-retail": EU_CLUTS, "fr-retail": FR_CLUTS,
-                    "it-retail": IT_CLUTS, "jp-retail": {}})
+                    "it-retail": IT_CLUTS, "jp-retail": {}, "zh-retail": {}})
 DE_TITLE_CLUTS = {_s[0]: TITLE_CLUT for _s in DE_TITLE_SPRITES}
 SP_TITLE_CLUTS = {_s[0]: TITLE_CLUT for _s in SP_TITLE_SPRITES}
 
@@ -812,7 +812,7 @@ TITLE_PAGE = PageKind(N_("AREA_02 Main Title"), fontpage.TITLE, TITLE_SPRITES,
                       TITLE_PALETTES, TITLE_DEEP, TITLE_DEEP_ROW,
                       by_build={"de-retail": DE_TITLE_SPRITES,
                                 "sp-retail": SP_TITLE_SPRITES,
-                                "jp-retail": ()},
+                                "jp-retail": (), "zh-retail": ()},
                       cluts_by_build={"de-retail": DE_TITLE_CLUTS,
                                       "sp-retail": SP_TITLE_CLUTS})
 PAGE_KINDS = (FONT_PAGE, TITLE_PAGE)
