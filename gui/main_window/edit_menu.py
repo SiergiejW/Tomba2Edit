@@ -101,7 +101,7 @@ def add_view_menu(window):
     panel = window.level_panel
     view = panel.viewer
     show = menu.addMenu(_tr("&Show"))
-    view.animate_action.setText("&Animations")
+    view.animate_action.setText(_tr("&Animations"))
     # The toolbar's own actions, so button and menu tick stay in step.
     for button in (view.background_action, view.sprite_action, view.marker_action,
                    view.collision_action, view.animate_action):

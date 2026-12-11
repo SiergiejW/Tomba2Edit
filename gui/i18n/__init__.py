@@ -104,48 +104,45 @@ def set_language(code):
     back = {}
     for key, value in sorted(_catalog.items(), key=lambda kv: isinstance(kv[0], str)):
         back[value] = key
+    old = _catalog
     language, _catalog = code, load_catalog(code)
     app = QApplication.instance()
     install(app)
-    _relabel(app, back)
+    _relabel(app, back, old)
 
 # What the app appends to a tab name (unsaved, playing).
 _MARKS = (" *", " \u266b", "*", "\u266b")
 
-def _swap(obj, slot, shown, back):
-    """The new text for one label, or None if it isn't one of ours. The
-    source is remembered on the object, so later switches are exact."""
+def _swap(obj, slot, shown, back, old):
+    """One label in the new language; text that isn't ours comes back as it
+    was. The English is remembered on the object, so later switches are exact."""
     mark = ""
     for m in _MARKS:
         if shown.endswith(m):
             shown, mark = shown[:-len(m)], m + mark
-    saved = obj.property("i18n_" + slot)
     key = None
+    saved = obj.property("i18n_" + slot)
     if saved:
         context, text = saved
         key = (context, text) if context else text
         # The code may have put something else there since.
-        if back.get(shown, shown) not in (key, text):
+        if old.get(key, old.get(text, text)) != shown:
             key = None
     if key is None:
         key = back.get(shown, shown)
     context, text = key if isinstance(key, tuple) else ("", key)
-    new = tr(text, context or None)
-    if new == shown and key not in _catalog:
-        if language != "en":
-            return None
     obj.setProperty("i18n_" + slot, [context, text])
-    return new + mark
+    return tr(text, context) + mark
 
-def _relabel(app, back):
+def _relabel(app, back, old):
     objects = {}
     for top in app.topLevelWidgets():
         for obj in [top] + top.findChildren(QWidget) + top.findChildren(QAction):
             objects[id(obj)] = obj
     for obj in objects.values():
         def apply(slot, get, put):
-            new = _swap(obj, slot, get(), back) if get() else None
-            if new is not None and new != get():
+            new = _swap(obj, slot, get(), back, old) if get() else ""
+            if new != get():
                 put(new)
         if isinstance(obj, (QAction, QAbstractButton, QLabel)):
             apply("text", obj.text, obj.setText)

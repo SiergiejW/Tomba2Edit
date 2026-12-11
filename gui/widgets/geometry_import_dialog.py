@@ -121,7 +121,7 @@ class GeometryImportDialog(QDialog):
             right_layout.addWidget(check);right_layout.addWidget(self.frames_hint)
         splitter=QSplitter();splitter.addWidget(left);splitter.addWidget(right);splitter.setSizes([460,640])
         self.buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel)
-        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText('Import selected objects')
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(_tr('Import selected objects'))
         self.buttons.accepted.connect(self.accept);self.buttons.rejected.connect(self.reject)
         layout=QVBoxLayout(self)
         layout.addWidget(QLabel('Replaces the entire MDAT. Collision stays original.' if kind=='MDAT' else f'Replaces SMST part {part} only. Other parts stay unchanged.'))

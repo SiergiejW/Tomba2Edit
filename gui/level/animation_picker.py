@@ -10,6 +10,7 @@ import numpy as np
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
                              QVBoxLayout)
+from gui.i18n import tr as _tr
 
 
 class AnimationPicker(QDialog):
@@ -46,7 +47,7 @@ class AnimationPicker(QDialog):
         self.note.setWordWrap(True)
         right.addWidget(self.note)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self)
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText('Use this animation')
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText(_tr('Use this animation'))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         right.addWidget(buttons)

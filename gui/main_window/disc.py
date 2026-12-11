@@ -701,7 +701,7 @@ class DiscMixin:
         except Exception as e:
             self.iso_handler.cleanup()
             self.iso_handler = None
-            self.folder_info_label.setText("Select a Tomba! 2 ISO file to begin")
+            self.folder_info_label.setText(_tr("Select a Tomba! 2 ISO file to begin"))
             QMessageBox.critical(self, "Error", f"Failed to read ISO:\n\n{e}")
             return
 
@@ -713,7 +713,7 @@ class DiscMixin:
             self.iso_handler.cleanup()
             self.iso_handler = None
             self.dat_file = None
-            self.folder_info_label.setText("Select a Tomba! 2 ISO file to begin")
+            self.folder_info_label.setText(_tr("Select a Tomba! 2 ISO file to begin"))
             QMessageBox.critical(self, "Error", f"Failed to parse TOMBA2.IDX from this ISO:\n\n{e}")
             return
 
@@ -834,7 +834,7 @@ class DiscMixin:
             parse_idx_file(self, cd_folder)
         except Exception as e:
             self.dat_file = None
-            self.folder_info_label.setText("Select a Tomba! 2 ISO file to begin")
+            self.folder_info_label.setText(_tr("Select a Tomba! 2 ISO file to begin"))
             QMessageBox.critical(self, "Error", f"Failed to parse TOMBA2.IDX from this folder:\n\n{e}")
             return
 

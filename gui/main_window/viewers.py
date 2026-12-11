@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import QMessageBox
 from formats.collision.scld_parser import find_area_scld_location
 from psx.vram_viewer import vram_index_image
 from gui.main_window.common import _export_name, _panel_player
+from gui.i18n import tr as _tr
 
 
 class ViewerDispatchMixin:
@@ -59,7 +60,7 @@ class ViewerDispatchMixin:
                       == QMediaPlayer.PlaybackState.PlayingState)
             index = self.main_tabs.indexOf(panel)
             dirty = "*" if "*" in self.main_tabs.tabText(index) else ""
-            self.main_tabs.setTabText(index, label + dirty + (" ♫" if playing else ""))
+            self.main_tabs.setTabText(index, _tr(label) + dirty + (" ♫" if playing else ""))
 
     def _refresh_edit_status(self):
         """Status bar text AND the tabs' own "*" unsaved-marker, both
@@ -91,7 +92,7 @@ class ViewerDispatchMixin:
             at = self.main_tabs.indexOf(widget)
             if at >= 0:
                 playing = " ♫" if "♫" in self.main_tabs.tabText(at) else ""
-                self.main_tabs.setTabText(at, label + ("*" if dirty else "") + playing)
+                self.main_tabs.setTabText(at, _tr(label) + ("*" if dirty else "") + playing)
 
         renamed = " Names have been changed - File > Export Labels to keep them."             if getattr(self, "labels_dirty", False) else ""
 

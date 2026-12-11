@@ -244,7 +244,7 @@ class LevelEditorPanel(QWidget):
         self.table.setShowGrid(False)
         self.table.setMouseTracking(True)
 
-        self.details = QLabel(_tr("Click something in the view, or pick a row."), self)
+        self.details = QLabel(_tr(_tr("Click something in the view, or pick a row.")), self)
         self.details.setWordWrap(True)
         self.details.setMinimumHeight(72)
         self.details.setAlignment(Qt.AlignmentFlag.AlignTop)
@@ -394,7 +394,7 @@ class LevelEditorPanel(QWidget):
 
         self.settings_button = QPushButton(_tr("Level settings"), self)
         settings = QMenu(self.settings_button)
-        self.clone_action = settings.addAction("Clone Coal Mining Town and link exits…", self._clone_town)
+        self.clone_action = settings.addAction(_tr("Clone Coal Mining Town and link exits…"), self._clone_town)
         settings.addAction(_tr("Export level template…"), self._export_level_template)
         self.geometry_action = settings.addAction(_tr("Edit level geometry…"), self._open_geometry)
         self.music_action = settings.addAction(_tr("Background music…"), self._choose_area_music)
@@ -418,7 +418,7 @@ class LevelEditorPanel(QWidget):
         palette_panel = QWidget(self)
         palette_layout = QVBoxLayout(palette_panel)
         palette_layout.setContentsMargins(6, 3, 6, 0)
-        self.palette_label = QLabel(_tr("Add objects — drag into the level"), self)
+        self.palette_label = QLabel(_tr(_tr("Add objects — drag into the level")), self)
         palette_layout.addWidget(self.palette_label)
         palette_layout.addWidget(self.palette)
         viewport_splitter = QSplitter(Qt.Orientation.Vertical, self)
@@ -533,7 +533,7 @@ class LevelEditorPanel(QWidget):
         reload this area its way, same camera, same room."""
         self.progress_box.setEnabled(not edit and self.scene is not None)
         self.palette_label.setText(
-            "Add objects — drag into the level" if edit
+            _tr("Add objects — drag into the level") if edit
             else "Add objects — switch to Edit mode to place them")
         self.palette.setEnabled(edit and self.scene is not None
                                 and not getattr(self, "_loading", False))
@@ -1833,7 +1833,7 @@ class LevelEditorPanel(QWidget):
         self._update_area_scripts()
         self._print_selection(instance)
         if instance is None:
-            self.details.setText("Click something in the view, or pick a row.")
+            self.details.setText(_tr("Click something in the view, or pick a row."))
             for box in self.boxes.values():
                 box.setEnabled(False)
             self.model_box.setEnabled(False)

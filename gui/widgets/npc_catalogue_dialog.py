@@ -79,7 +79,7 @@ class NpcCatalogueDialog(QDialog):
         fields = QFormLayout()
         fields.addRow(_tr('NPC model name'), self.name)
         fields.addRow(_tr('Destination savestate'), state_row)
-        self.import_button = QPushButton(_tr('Register for this area'))
+        self.import_button = QPushButton(_tr(_tr('Register for this area')))
         self.import_button.setEnabled(False)
         self.import_button.clicked.connect(self.import_selected)
         self.status = QLabel('')
@@ -115,14 +115,14 @@ class NpcCatalogueDialog(QDialog):
                 self.status.setText(str(error))
         if self.registered.count():
             self.registered.setCurrentRow(0)
-        self.import_button.setText('Register for this area' if destination == self.source.currentData()
-                                   else 'Import into this area')
+        self.import_button.setText(_tr('Register for this area') if destination == self.source.currentData()
+                                   else _tr('Import into this area'))
 
     def source_changed(self):
         self.available.clear()
         self.import_button.setEnabled(False)
-        self.import_button.setText('Register for this area' if self.destination.currentData() == self.source.currentData()
-                                   else 'Import into this area')
+        self.import_button.setText(_tr('Register for this area') if self.destination.currentData() == self.source.currentData()
+                                   else _tr('Import into this area'))
         self.details.setText('Click Find characters to read this source area.')
 
     def scan(self):

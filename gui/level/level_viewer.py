@@ -207,10 +207,10 @@ class LevelViewer(SMSTViewer):
         # parts go; a level says exactly where everything goes.
         self.spread = False
         self.spread_action.setVisible(False)
-        self.export_action.setText("Export level")
+        self.export_action.setText(_tr("Export level"))
         for action in self.toolbar.actions():
             if action.text() == "Frame Model":
-                action.setText("Frame Level")
+                action.setText(_tr("Frame Level"))
         self.controls_label.setText(CONTROLS)
 
         # What a progressive load is doing now; fades once it is done.

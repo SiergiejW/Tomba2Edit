@@ -1414,7 +1414,7 @@ class EventEditor(QDialog):
         self.text_choices=QComboBox();self.text_choices.currentIndexChanged.connect(self.choose_text)
         text_layout.addWidget(self.text_choices)
         text_buttons=QHBoxLayout()
-        self.pick_text=QPushButton(_tr('Choose dialogue…'));self.pick_text.clicked.connect(self.choose_for_row)
+        self.pick_text=QPushButton(_tr(_tr('Choose dialogue…')));self.pick_text.clicked.connect(self.choose_for_row)
         self.pick_text.setToolTip('Pick the dialogue master and entry this action shows, from the area’s TXTD.')
         self.goto_txtd=QPushButton(_tr('Go to TXTD in IDX'));self.goto_txtd.clicked.connect(self.go_to_txtd)
         self.goto_txtd.setToolTip('Open this area’s dialogue file in the Indexed View, on this entry.')
@@ -2393,7 +2393,7 @@ class EventEditor(QDialog):
         self.selected=row;c=nodes[row]
         self.sound_button.setEnabled(c.opcode==46)
         self.show_code(c)
-        self.preview_model_button.setText('Play on entity model' if c.opcode in ANIMATION_OPS else 'Show selected entity model')
+        self.preview_model_button.setText(_tr('Play on entity model') if c.opcode in ANIMATION_OPS else _tr('Show selected entity model'))
         self.tomba_button.setEnabled(c.opcode in TOMBA_OPS)
         tab=(0 if c.opcode in TEXT_TAB_OPS or c.opcode in MODEL_TAB_OPS or c.opcode==62 else
              1 if c.opcode in PATH_TAB_OPS else 2)
@@ -3039,8 +3039,8 @@ class EventEditor(QDialog):
                 1:c.opcode in PATH_TAB_OPS,2:True}
         for index,shown in wanted.items():tabs.setTabVisible(index,shown)
         tabs.setCurrentIndex(next(i for i in (0,1,2) if wanted[i]))
-        if c.opcode==40 and c.operands[0] in (0,1):self.pick_text.setText('Choose message…');self.pick_text.setEnabled(True)
-        else:self.pick_text.setText('Choose dialogue…')
+        if c.opcode==40 and c.operands[0] in (0,1):self.pick_text.setText(_tr('Choose message…'));self.pick_text.setEnabled(True)
+        else:self.pick_text.setText(_tr('Choose dialogue…'))
         # The line is edited right here; OK writes it.
         editable=c.opcode in (0,1) and self.linked_entry is not None
         original=self.text_preview.toPlainText() if editable else None
