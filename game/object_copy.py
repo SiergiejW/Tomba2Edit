@@ -16,6 +16,7 @@ moves, so it behaves as the original does, shared save flags included.
 import struct
 
 from game import new_npc, pickup_edit, placement
+from gui.i18n import tr as _tr
 
 CAPACITY = 128                      # records a moved placement table holds
 SLOT_BYTES = (CAPACITY + 1) * placement.RECORD_SIZE
@@ -80,7 +81,7 @@ def _free_slot(exe):
             break
         at = (max(over) + 0xF) & ~0xF
     if at + SLOT_BYTES > pickup_edit.TABLES_LIMIT:
-        raise placement.PlacementError("The free RAM window has no room for another object table.")
+        raise placement.PlacementError(_tr("The free RAM window has no room for another object table."))
     return at
 
 
@@ -89,8 +90,8 @@ def copy_placement(overlay, exe, source, position, slot=None, handler=None):
     offset `source` standing at `position`, in the same table. `slot` and
     `handler` replace the original's."""
     if not pickup_edit.window_supported():
-        raise placement.PlacementError("Adding objects needs free RAM measured for this build; "
-                                       "only US retail has been.")
+        raise placement.PlacementError(_tr("Adding objects needs free RAM measured for this build; "
+                                       "only US retail has been."))
     out, exe = bytearray(overlay), bytearray(exe)
     size = placement.RECORD_SIZE
     references = _references(exe)
@@ -108,9 +109,9 @@ def copy_placement(overlay, exe, source, position, slot=None, handler=None):
             if source < start + count * size:
                 break
     else:
-        raise placement.PlacementError("The game's pointer to this object's table was not found.")
+        raise placement.PlacementError(_tr("The game's pointer to this object's table was not found."))
     if count >= CAPACITY:
-        raise placement.PlacementError(f"The placement table is full ({CAPACITY} objects).")
+        raise placement.PlacementError(_tr('The placement table is full ({0} objects).').format(CAPACITY))
     record = bytearray(overlay[source:source + size])
     struct.pack_into("<3h", record, placement.POSITION_AT, *(int(round(v)) for v in position))
     if slot is not None:

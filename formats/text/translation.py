@@ -26,6 +26,7 @@ import json
 import os
 
 from formats.text import tombadict
+from gui.i18n import tr as _tr
 
 # The table as shipped, kept so applying a translation stays reversible.
 _BASE = dict(tombadict.letters)
@@ -81,8 +82,7 @@ class Table:
         """Give a code a character. An empty character releases it."""
         if code in CONTROL_CODES:
             raise ValueError(
-                f"Code 0x{code:02X} is a control the game acts on, not a "
-                "glyph it draws. Claiming it would not show a character.")
+                _tr('Code 0x{0:02X} is a control the game acts on, not a glyph it draws. Claiming it would not show a character.').format(code))
         if char:
             self.chars[code] = char
         else:

@@ -14,10 +14,11 @@ import re
 import struct
 
 from game import event_script as script
+from gui.i18n import N_
 
 SPAWN_LINKED = {0x8006FB0C, 0x8006FF10}   # f_SpawnAreaLinkedItemPickupActor / f_SpawnLinkedItemPickupActor (a1 = item id)
-GIVES = {0x8004D4C4: 'with message', 0x8004D4F4: 'without message', 0x8004D338: 'quantity'}
-TAKES = {0x8004D604: 'with message', 0x8004D650: 'without message', 0x8004D688: 'with alt message'}
+GIVES = {0x8004D4C4: N_('with message'), 0x8004D4F4: N_('without message'), 0x8004D338: 'quantity'}
+TAKES = {0x8004D604: N_('with message'), 0x8004D650: N_('without message'), 0x8004D688: N_('with alt message')}
 ITEM_ROUTINE = re.compile(r'Item|Inventory', re.I)
 # A global's high half is loaded just before its read; a base register carried across paths
 # (an actor pointer in s0 that one path set to a global) is not a global read.

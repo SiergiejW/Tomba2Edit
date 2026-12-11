@@ -26,7 +26,7 @@ class TextureMigrationMixin:
         from gui.widgets.import_worker import run_import
         entry = self._entry_of(item)
         if not entry:
-            raise ValueError('Select a model from the loaded disc first.')
+            raise ValueError(_tr('Select a model from the loaded disc first.'))
         cd = os.path.dirname(self.dat_file)
         edits = self._pack_pending_file_edits()
         overlay = self.overlay_for_area(entry['area']) if entry.get('area') is not None else None
@@ -116,7 +116,7 @@ class TextureMigrationMixin:
 
         missing_pages = sorted(set(boxes) - keep_pages)
         missing_cluts = sorted(set(cluts) - keep_cluts)
-        where = (f"all {len(destinations)} areas"
+        where = (_tr('all {0} areas').format(len(destinations))
                  if len(destinations) > 8 else
                  "AREA_" + ", AREA_".join(f"{a:02X}" for a in destinations))
         if not missing_pages and not missing_cluts:
@@ -178,7 +178,7 @@ class TextureMigrationMixin:
                           else [preselect])
         if dialog.exec() and dialog.new_blob is not None:
             self._stage_file_edit(item, dialog.new_blob,
-                                  f"{item.text()} with migrated textures")
+                                  _tr('{0} with migrated textures').format(item.text()))
             self._chunk_vram_cache = {}
             # The dialog wrote TOMBA2.IMG and TOMBA2.IDX on disc. Without
             # this an export ships the ORIGINAL IMG beside the rewritten

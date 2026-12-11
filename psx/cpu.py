@@ -15,6 +15,7 @@ them. Register layout and command maths follow psx-spx.
 import struct
 
 from psx import native
+from gui.i18n import tr as _tr
 
 # Loads and stores that land in RAM are read and written straight out of the
 # bytearray in run(), which is most of what the interpreter does.
@@ -75,7 +76,7 @@ class Memory:
     def load(self, address, data):
         buf, at = self._where(address)
         if buf is None or at + len(data) > len(buf):
-            raise EmuError(f"can't load 0x{len(data):X} bytes at 0x{address:08X}")
+            raise EmuError(_tr("can't load 0x{0:X} bytes at 0x{1:08X}").format(len(data), address))
         buf[at:at + len(data)] = data
 
     def read(self, address, size):
@@ -342,7 +343,7 @@ class CPU:
         """Run the routine at `address` with a0.. = args; returns v0."""
         if not address:
             # A routine this build has none of (game/game_build.py).
-            raise EmuError("no such routine in this build")
+            raise EmuError(_tr("no such routine in this build"))
         r = self.r
         for n, value in enumerate(args):
             r[4 + n] = value & MASK
@@ -418,14 +419,14 @@ class CPU:
             elif why == _GTE:
                 gte.command(s.word)
             elif why == _SPECIAL:
-                raise EmuError(f"special {s.word & 63} at 0x{s.cur:08X}")
+                raise EmuError(_tr('special {0} at 0x{1:08X}').format(s.word & 63, s.cur))
             else:
                 self.steps += s.steps
                 raise EmuError({
-                    _BUDGET: f"ran out of budget at 0x{s.pc:08X}",
-                    _BADJUMP: f"jumped to 0x{s.pc:08X}",
-                    _BREAK: f"break at 0x{s.cur:08X}",
-                    _OPCODE: f"opcode {s.word >> 26} at 0x{s.cur:08X}",
+                    _BUDGET: _tr('ran out of budget at 0x{0:08X}').format(s.pc),
+                    _BADJUMP: _tr('jumped to 0x{0:08X}').format(s.pc),
+                    _BREAK: _tr('break at 0x{0:08X}').format(s.cur),
+                    _OPCODE: _tr('opcode {0} at 0x{1:08X}').format(s.word >> 26, s.cur),
                 }[why])
             enter()
         self.steps += s.steps
@@ -440,7 +441,7 @@ class CPU:
                 break
             if steps >= budget:
                 self.steps += steps
-                raise EmuError(f"ran out of budget at 0x{pc:08X}")
+                raise EmuError(_tr('ran out of budget at 0x{0:08X}').format(pc))
             hook = hooks.get(pc)
             if hook is not None:
                 value = hook(self)
@@ -454,7 +455,7 @@ class CPU:
             if ins is None:
                 if (pc & 0x1FFFFFFF) >= RAM_SIZE or pc & 3:
                     self.steps += steps
-                    raise EmuError(f"jumped to 0x{pc:08X}")
+                    raise EmuError(_tr('jumped to 0x{0:08X}').format(pc))
                 word = _U32.unpack_from(ram, pc & 0x1FFFFFFF)[0]
                 ins = (word >> 26, (word >> 21) & 31, (word >> 16) & 31,
                        (word >> 11) & 31, (word >> 6) & 31, word & 63,
@@ -545,11 +546,11 @@ class CPU:
                     v = (r[rs] - r[rt]) & MASK
                 elif fn == 13:
                     self.steps += steps
-                    raise EmuError(f"break at 0x{cur:08X}")
+                    raise EmuError(_tr('break at 0x{0:08X}').format(cur))
                 elif fn == 12:
                     continue
                 else:
-                    raise EmuError(f"special {fn} at 0x{cur:08X}")
+                    raise EmuError(_tr('special {0} at 0x{1:08X}').format(fn, cur))
                 if rd:
                     r[rd] = v
                 continue
@@ -693,5 +694,5 @@ class CPU:
                 write(a & ~3, 4, (w & ((1 << shift) - 1)) | ((r[rt] << shift) & MASK))
             else:
                 self.steps += steps
-                raise EmuError(f"opcode {op} at 0x{cur:08X}")
+                raise EmuError(_tr('opcode {0} at 0x{1:08X}').format(op, cur))
         self.steps += steps

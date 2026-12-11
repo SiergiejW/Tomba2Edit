@@ -9,6 +9,7 @@ Otherwise it runs the signpost handler, which draws the post.
 import struct
 
 from game import new_npc, object_copy, placement, signs
+from gui.i18n import tr as _tr
 
 MARK = b"T2WARP1\0"
 MARK_AT, DATA_AT = 0xC0, 0xD0       # x, height, depth <<16, plane, partner handler
@@ -21,9 +22,9 @@ def _stub(address):
     high = (data + 0x8000) >> 16
     use, pass_on = address, None
     rows = [
-        "lbu v0, 4(a0)", "addiu v1, zero, 1", "bne v0, v1, PASS", "nop",
-        "lbu v0, 0x2b(a0)", "addiu v1, zero, 3", "bne v0, v1, PASS", "nop",
-        "sb zero, 0x2b(a0)",
+        "lbu v0, 4(a0)", _tr("addiu v1, zero, 1"), "bne v0, v1, PASS", "nop",
+        "lbu v0, 0x2b(a0)", _tr("addiu v1, zero, 3"), "bne v0, v1, PASS", "nop",
+        _tr("sb zero, 0x2b(a0)"),
         f"lui t0, {high:#x}", f"addiu t0, t0, {data - (high << 16)}",
         "lui t1, 0x800c",
         "lw v0, 0(t0)", "lw v1, 4(t0)", "lw a1, 8(t0)", "lbu a2, 12(t0)",
@@ -31,15 +32,15 @@ def _stub(address):
         "sw v1, -0x76c(t1)",        #            saved height
         "sw a1, -0x768(t1)",        #            saved depth
         "sb a2, -0x1c8(t1)",        # 0x800BFE38 saved collision plane
-        "lui t2, 0x1f80", "addiu v0, zero, 1",
+        "lui t2, 0x1f80", _tr("addiu v0, zero, 1"),
         "sb v0, 0x134(t2)",         # arrive at the saved position
         "sb v0, -0x7c7(t1)",        # 0x800BF839 area change wanted
-        "addiu v0, zero, 2",
+        _tr("addiu v0, zero, 2"),
         "sb v0, -0x7f1(t1)",        # 0x800BF80F fade
         "lbu v0, -0x790(t1)", "lbu v1, -0x78f(t1)",    # this area, arrival
         "sll v0, v0, 8", "or v0, v0, v1",
         "sh v0, -0x7c6(t1)",        # 0x800BF83A destination
-        "jr ra", "nop",
+        _tr("jr ra"), "nop",
         f"j {signs.HANDLER:#x}", "nop",
     ]
     pass_on = address + 4 * (len(rows) - 2)
@@ -71,7 +72,7 @@ def add_pair(overlay, exe, source, first, second):
     out = new_npc._editable_overlay(overlay)
     free = [n for n in range(new_npc.MAX_NPCS) if n not in new_npc.used_blocks(out)]
     if len(free) < 2:
-        raise ValueError("This area has no room for another pair of warp posts.")
+        raise ValueError(_tr("This area has no room for another pair of warp posts."))
     ats = [new_npc.BLOCKS_AT + n * new_npc.BLOCK for n in free[:2]]
     handlers = [new_npc.BASE + at for at in ats]
     for n, (at, handler) in enumerate(zip(ats, handlers)):

@@ -178,9 +178,9 @@ class DRWAViewer(QWidget):
             0, Qt.SortOrder.AscendingOrder)
         self.groups_table.itemSelectionChanged.connect(self._on_group_row_changed)
 
-        self.grid_title = panel_title.make_panel_title("Drawmap grid")
-        self.footprint_title = panel_title.make_panel_title("Level from above")
-        self.info_label = panel_title.make_info_label("No DRWA loaded")
+        self.grid_title = panel_title.make_panel_title(_tr("Drawmap grid"))
+        self.footprint_title = panel_title.make_panel_title(_tr("Level from above"))
+        self.info_label = panel_title.make_info_label(_tr("No DRWA loaded"))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -191,9 +191,9 @@ class DRWAViewer(QWidget):
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.setSpacing(0)
-        left_layout.addWidget(panel_title.make_panel_title("Header"))
+        left_layout.addWidget(panel_title.make_panel_title(_tr("Header")))
         left_layout.addWidget(self.details_table)
-        left_layout.addWidget(panel_title.make_panel_title("Groups"))
+        left_layout.addWidget(panel_title.make_panel_title(_tr("Groups")))
         left_layout.addWidget(self.groups_table)
         left.setMaximumWidth(460)
 
@@ -270,7 +270,7 @@ class DRWAViewer(QWidget):
         try:
             self.drwa = load_drwa(dat_file_path, dat_start, offset, size)
         except (DRWAError, OSError, struct.error) as e:
-            self._clear(f"Not readable as a DRWA: {e}")
+            self._clear(_tr('Not readable as a DRWA: {0}').format(e))
             return False
 
         self._source = (dat_file_path, dat_start, offset, chunk_index)
@@ -329,29 +329,28 @@ class DRWAViewer(QWidget):
         _path, dat_start, offset, chunk = self._source
         occupied = len(drwa.groups)
         rows = [
-            ("Grid", f"{drwa.width} x {drwa.height} cells"),
-            ("Cells used", f"{occupied} of {drwa.cell_count} "
+            (_tr("Grid"), f"{drwa.width} x {drwa.height} cells"),
+            (_tr("Cells used"), f"{occupied} of {drwa.cell_count} "
                            f"({occupied * 100 // max(drwa.cell_count, 1)}%)"),
             ("DRWA at", f"0x{drwa.address:08X}"),
-            ("Grid bytes", f"0x{drwa.map_size:X}"),
-            ("First group at", f"+0x{drwa.data_start:X}"
-                               + (f" ({drwa.padding} byte pad)" if drwa.padding else "")),
-            ("Geometry", f"{drwa.tri_count} tris, {drwa.quad_count} quads"),
+            (_tr("Grid bytes"), f"0x{drwa.map_size:X}"),
+            (_tr("First group at"), f"+0x{drwa.data_start:X}"
+                               + (_tr(' ({0} byte pad)').format(drwa.padding) if drwa.padding else "")),
+            (_tr("Geometry"), _tr('{0} tris, {1} quads').format(drwa.tri_count, drwa.quad_count)),
             ("MDAT extent", f"0x{drwa.extent:X} bytes"),
             ("IDX says", f"0x{drwa.declared_size:X} bytes"
                          + ("" if drwa.slack == 0 else f", {drwa.slack} spare")),
-            ("Groups back to back", "yes" if drwa.contiguous else "no"),
+            (_tr("Groups back to back"), "yes" if drwa.contiguous else "no"),
         ]
         if chunk is not None:
-            rows.insert(0, ("Area", f"AREA_{chunk:02X}"))
+            rows.insert(0, (_tr("Area"), f"AREA_{chunk:02X}"))
         if drwa.strays:
-            rows.append(("Not pointers", ", ".join(
+            rows.append((_tr("Not pointers"), ", ".join(
                 f"cell {c} = 0x{v:04X}" for c, v in drwa.strays[:4])))
         measured = drwa.cell_size()
         if measured:
             dx, dz, fit = measured
-            rows.append(("Cell covers", f"{dx:.0f} x {dz:.0f} world units "
-                                        f"(fit {fit:.2f})"))
+            rows.append((_tr("Cell covers"), _tr('{0:.0f} x {1:.0f} world units (fit {2:.2f})').format(dx, dz, fit)))
         bounds = drwa.bounds
         if bounds:
             rows.extend([
@@ -407,7 +406,7 @@ class DRWAViewer(QWidget):
         group = self.drwa.group_at(x, y)
         if group is None:
             self._select(None)
-            self._update_info(f"cell ({x},{y}) is empty - 0xFFFF, no geometry")
+            self._update_info(_tr('cell ({0},{1}) is empty - 0xFFFF, no geometry').format(x, y))
             return
         self._select(group)
 
@@ -417,7 +416,7 @@ class DRWAViewer(QWidget):
         index = self.footprint.group_at(x, y)
         if index is None:
             self._select(None)
-            self._update_info("nothing drawn there")
+            self._update_info(_tr("nothing drawn there"))
             return
         self._select(self.drwa.groups[index])
 
@@ -432,10 +431,7 @@ class DRWAViewer(QWidget):
         if bounds:
             where = (f", world X {bounds[0]}..{bounds[1]} "
                      f"Y {bounds[2]}..{bounds[3]} Z {bounds[4]}..{bounds[5]}")
-        line = (f"cell ({group.col},{group.row}) = 0x{group.pointer:04X} -> "
-                f"0x{self.drwa.address + group.offset:08X}: group "
-                f"{group.index}, {group.tris} tris, {group.quads} quads, "
-                f"0x{group.size:X} bytes{where}")
+        line = (_tr('cell ({0},{1}) = 0x{2:04X} -> 0x{3:08X}: group {4}, {5} tris, {6} quads, 0x{7:X} bytes{8}').format(group.col, group.row, group.pointer, self.drwa.address + group.offset, group.index, group.tris, group.quads, group.size, where))
         self._update_info(line)
         print(f"selected: DRWA @ 0x{self.drwa.address:X}  cell "
               f"{group.cell} ({group.col},{group.row})  group {group.index} "
@@ -464,20 +460,18 @@ class DRWAViewer(QWidget):
         drwa = self.drwa
         _path, _dat_start, _offset, chunk = self._source
         parts = [
-            f"{drwa.width}x{drwa.height} cells, {len(drwa.groups)} pointing at "
-            f"geometry",
-            f"{drwa.tri_count} tris, {drwa.quad_count} quads",
+            _tr('{0}x{1} cells, {2} pointing at geometry').format(drwa.width, drwa.height, len(drwa.groups)),
+            _tr('{0} tris, {1} quads').format(drwa.tri_count, drwa.quad_count),
             f"MDAT 0x{drwa.extent:X} bytes @ 0x{drwa.address:08X}",
         ]
         if chunk is not None:
             parts.append(f"AREA_{chunk:02X}")
         if not drwa.contiguous:
-            parts.append("groups are NOT back to back - unusual")
+            parts.append(_tr("groups are NOT back to back - unusual"))
         if drwa.strays:
-            parts.append(f"{len(drwa.strays)} cell(s) hold something that "
-                         "isn't a pointer")
+            parts.append(_tr("{0} cell(s) hold something that isn't a pointer").format(len(drwa.strays)))
         if drwa.slack:
-            parts.append(f"{drwa.slack} bytes of the entry past the last group")
+            parts.append(_tr('{0} bytes of the entry past the last group').format(drwa.slack))
         if extra:
             parts.insert(0, extra)
         panel_title.set_info(self.info_label, "  |  ".join(parts))
@@ -522,7 +516,7 @@ class DRWAViewer(QWidget):
             QMessageBox.critical(self, _tr("Export failed"),
                                  _tr("Couldn't write {0}:\n\n{1}").format(path, e))
             return
-        panel_title.set_info(self.info_label, f"Wrote {os.path.basename(path)}")
+        panel_title.set_info(self.info_label, _tr('Wrote {0}').format(os.path.basename(path)))
 
 
 def _scroll_for(canvas):

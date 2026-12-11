@@ -60,6 +60,7 @@ from dataclasses import dataclass
 from psx import draw_order
 from psx import vram as psx_vram
 from formats.archive.format_detect import FormatError, smst_groups
+from gui.i18n import tr as _tr
 
 TRI_SIZE = 36
 QUAD_SIZE = 44
@@ -305,7 +306,7 @@ def read_smst_bytes(dat_file_path, address, size):
         return bytes(data)
     if not size:
         raise FormatError(
-            "no size for this entry, so there is no blob to read")
+            _tr("no size for this entry, so there is no blob to read"))
     with open(dat_file_path, "rb") as f:
         f.seek(address)
         return f.read(size)

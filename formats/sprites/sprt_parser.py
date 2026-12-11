@@ -55,6 +55,7 @@ import struct
 from dataclasses import dataclass, field
 
 from psx import vram as psx_vram
+from gui.i18n import tr as _tr
 
 PIECE_SIZE = 0x10
 _PIECE = struct.Struct("<BBHBBHBBBBBBbb")
@@ -242,10 +243,9 @@ def parse_pointer_table(data):
             return pairs
         if table_end > lowest:
             raise SPRTError(
-                f"pointer table runs past the first sprite (offset {lowest:#x} "
-                f"inside a {table_end:#x}-byte table)")
+                _tr('pointer table runs past the first sprite (offset {0:#x} inside a {1:#x}-byte table)').format(lowest, table_end))
         table_end += 4
-    raise SPRTError("ran out of data before the pointer table ended")
+    raise SPRTError(_tr("ran out of data before the pointer table ended"))
 
 
 def parse_sprt(data):
@@ -258,8 +258,7 @@ def parse_sprt(data):
         end = offset + amount * PIECE_SIZE
         if offset < table_size or end > len(data):
             raise SPRTError(
-                f"sprite {index}: {amount} piece(s) at {offset:#x} fall outside "
-                f"the blob (table {table_size:#x}, size {len(data):#x})")
+                _tr('sprite {0}: {1} piece(s) at {2:#x} fall outside the blob (table {3:#x}, size {4:#x})').format(index, amount, offset, table_size, len(data)))
         pieces = []
         for p in range(amount):
             at = offset + p * PIECE_SIZE
@@ -271,7 +270,7 @@ def parse_sprt(data):
 def load_sprt(dat_file_path, dat_start, offset, size):
     """Read and parse the SPRT blob at dat_start + offset."""
     if not size:
-        raise SPRTError("no size for this entry, so there is no blob to read")
+        raise SPRTError(_tr("no size for this entry, so there is no blob to read"))
     with open(dat_file_path, "rb") as f:
         f.seek(dat_start + offset)
         data = f.read(size)

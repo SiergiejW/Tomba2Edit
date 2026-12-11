@@ -34,6 +34,7 @@ import re
 import struct
 
 from .obj_exchange import ExchangeError, _body, _encode, _srgb
+from gui.i18n import tr as _tr
 
 PS1_MATERIAL = re.compile(r'Page_(-001|[0-9a-fA-F]{4})_CLUT_([0-9a-fA-F]{4})(?:\.\d+)?$')
 VRAM_BYTES = 1048576
@@ -85,7 +86,7 @@ def materials(obj_path, missing_ok=False):
         if not path.is_file():
             if missing_ok:
                 continue
-            raise ExchangeError(f'Material file is missing: {path.name}. Keep the OBJ and MTL together.')
+            raise ExchangeError(_tr('Material file is missing: {0}. Keep the OBJ and MTL together.').format(path.name))
         result.update(read_mtl(path))
     return result
 
@@ -104,13 +105,13 @@ def read_mtl(path):
             try:
                 rgb = tuple(float(v) for v in value.split())
             except ValueError as exc:
-                raise ExchangeError(f'Invalid diffuse colour in {path.name}.') from exc
+                raise ExchangeError(_tr('Invalid diffuse colour in {0}.').format(path.name)) from exc
             if len(rgb) != 3 or any(not 0 <= v <= 1 for v in rgb):
-                raise ExchangeError(f'Diffuse colours in {path.name} must be RGB in 0..1.')
+                raise ExchangeError(_tr('Diffuse colours in {0} must be RGB in 0..1.').format(path.name))
             current['color'] = rgb
         elif current is not None and key == 'map_Kd':
             if value.startswith('-'):
-                raise ExchangeError('MTL texture transform options are unsupported. Apply the UV transform in Blender before exporting.')
+                raise ExchangeError(_tr('MTL texture transform options are unsupported. Apply the UV transform in Blender before exporting.'))
             current['image'] = path.parent / value.strip('"')
     return result
 
@@ -204,8 +205,7 @@ def open_source(path, kind):
     suffix = path.suffix.lower()
     if kind == 'vram':
         if path.stat().st_size != VRAM_BYTES:
-            raise ExchangeError(f'{path.name} is not a raw VRAM dump: that is 1024 × 512 16-bit words, '
-                                f'1,048,576 bytes, and this is {path.stat().st_size:,}.')
+            raise ExchangeError(_tr('{0} is not a raw VRAM dump: that is 1024 × 512 16-bit words, 1,048,576 bytes, and this is {1:,}.').format(path.name, path.stat().st_size))
         return Source('vram', path.name, vram=path.read_bytes(), origin='chosen')
     if suffix in ('.glb', '.gltf'):
         from .gltf_import import materials as embedded
@@ -215,7 +215,7 @@ def open_source(path, kind):
     elif suffix == '.obj':
         images = materials(path)
     else:
-        raise ExchangeError('Choose a .glb or .gltf with the images inside it, or an .mtl that names image files.')
+        raise ExchangeError(_tr('Choose a .glb or .gltf with the images inside it, or an .mtl that names image files.'))
     return Source('images', path.name, images=images, origin='chosen')
 
 
@@ -308,7 +308,7 @@ def _picture(name, entry):
         return None
     if isinstance(image, Path):
         if not image.is_file():
-            raise ExchangeError(f'Texture for "{name}" is missing: {image}. Copy the image with the OBJ/MTL or correct its path.')
+            raise ExchangeError(_tr('Texture for "{0}" is missing: {1}. Copy the image with the OBJ/MTL or correct its path.').format(name, image))
         with Image.open(image) as opened:
             return np.array(opened.convert('RGBA'))
     return np.array(image.convert('RGBA'))
@@ -350,7 +350,7 @@ def _from_images(faces, images):
     def palette(words):
         n = len(palettes)
         if n >= 1024:
-            raise ExchangeError('More than 1,024 palettes: combine materials in Blender first.')
+            raise ExchangeError(_tr('More than 1,024 palettes: combine materials in Blender first.'))
         palettes.append(words)
         x, y = 960 + n % 4 * 16, 256 + n // 4
         vram[y, x:x + 16] = words
@@ -391,8 +391,7 @@ def _from_images(faces, images):
     left = SHEET_PAGES - pages
     tile = next((t for t in (256, 128, 64) if len(alone) <= left * (256 // t) ** 2), None)
     if tile is None:
-        raise ExchangeError(f'{len(alone)} separate texture images are more than can be staged: '
-                            'combine them into atlases in Blender first.')
+        raise ExchangeError(_tr('{0} separate texture images are more than can be staged: combine them into atlases in Blender first.').format(len(alone)))
     summary['tile'] = tile
     across = 256 // tile
     for slot, members in enumerate(alone.values()):
@@ -422,7 +421,7 @@ def _from_images(faces, images):
         for i, colour in enumerate(colours[start:start + 15], 1):
             n = start + i - 1
             if n >= 64 * 256:
-                raise ExchangeError('Too many plain-colour materials.')
+                raise ExchangeError(_tr('Too many plain-colour materials.'))
             vram[256 + n // 64, FLAT_PAGE % 16 * 64 + n % 64] = 0x1111 * i
             for name in names:
                 if name not in placed and tuple(entries[name]['color']) == colour:
@@ -433,7 +432,7 @@ def _from_images(faces, images):
     for face in faces:
         page, clut, u, v, width, height = placed[face.material]
         if width and any(uv is None for uv in face.uvs):
-            raise ExchangeError(f'Object "{face.object}" needs UVs for material "{face.material}". Unwrap it in Blender.')
+            raise ExchangeError(_tr('Object "{0}" needs UVs for material "{1}". Unwrap it in Blender.').format(face.object, face.material))
         uvs = (tuple((u + x, v + y) for x, y in _texels(face, width, height))
                if width else ((u, v),) * len(face.vertices))
         code = 0x34 if len(face.vertices) == 3 else 0x3c
@@ -444,16 +443,15 @@ def _from_images(faces, images):
 def _from_vram(faces, source_vram):
     vram = bytearray(source_vram)
     if len(vram) != VRAM_BYTES:
-        raise ExchangeError('Source VRAM must be a raw 1024 × 512 image of 16-bit words (1,048,576 bytes).')
+        raise ExchangeError(_tr('Source VRAM must be a raw 1024 × 512 image of 16-bit words (1,048,576 bytes).'))
     parsed = {f.material: PS1_MATERIAL.fullmatch(spelt(f.material)) for f in faces}
     bad = next((name for name, match in parsed.items() if match is None), None)
     if bad is not None:
-        raise ExchangeError(f'Material "{bad}" does not name a PS1 page/CLUT, so a VRAM dump cannot texture it. '
-                            'Use images for this model instead.')
+        raise ExchangeError(_tr('Material "{0}" does not name a PS1 page/CLUT, so a VRAM dump cannot texture it. Use images for this model instead.').format(bad))
     used = {int(m[1], 16) & 31 for m in parsed.values() if m[1] != '-001'}
     white = next((p for p in range(32) if p not in used), None)
     if white is None and any(m[1] == '-001' for m in parsed.values()):
-        raise ExchangeError('No source page remains for untextured faces.')
+        raise ExchangeError(_tr('No source page remains for untextured faces.'))
     if white is not None:
         x, y = white % 16 * 64, white // 16 * 256
         struct.pack_into('<H', vram, y * 2048 + x * 2, 0x1111)
@@ -464,7 +462,7 @@ def _from_vram(faces, source_vram):
         m = parsed[face.material]
         textured = m[1] != '-001'
         if textured and any(uv is None for uv in face.uvs):
-            raise ExchangeError(f'Object "{face.object}" needs UVs for material "{face.material}". Unwrap it in Blender.')
+            raise ExchangeError(_tr('Object "{0}" needs UVs for material "{1}". Unwrap it in Blender.').format(face.object, face.material))
         page, clut = (int(m[1], 16) & 31, int(m[2], 16)) if textured else (white, white_clut)
         code = 0x34 if len(face.vertices) == 3 else 0x3c
         converted.append(replace(face, material=f'T2_{code:02X}_00_{clut:04X}_{page:04X}',

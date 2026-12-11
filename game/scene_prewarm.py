@@ -13,6 +13,7 @@ import sys
 
 from game import scene_cache
 from gui.level.level_scene import BOTH, EVENTS_DONE, FRESH, LevelScene
+from gui.i18n import tr as _tr
 
 
 def _build(job):
@@ -50,9 +51,9 @@ def main(path):
             chunk = futures[future]
             try:
                 future.result()
-                result = f"Preloaded level AREA_{chunk:02X}"
+                result = _tr('Preloaded level AREA_{0:02X}').format(chunk)
             except Exception as error:
-                result = f"Failed to preload level AREA_{chunk:02X}: {error}"
+                result = _tr('Failed to preload level AREA_{0:02X}: {1}').format(chunk, error)
                 failed += 1
             print(result, flush=True)
     return 1 if failed else 0

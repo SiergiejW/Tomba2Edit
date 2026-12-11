@@ -38,7 +38,7 @@ from gui.i18n import tr as _tr, N_
 
 # The first row of the list: every chunk's shards in one VRAM, each over
 # the ones before it - the whole of the file at a glance.
-ALL_CHUNKS = "(all chunks)"
+ALL_CHUNKS = N_("(all chunks)")
 
 IDX_STRIDE = 0x800
 
@@ -72,13 +72,13 @@ def scan(cd_folder):
                "size": max(0, end - start), "shards": 0, "vram": 0,
                "slack": 0, "note": ""}
         if end <= start:
-            row["note"] = "no IMG data"
+            row["note"] = _tr("no IMG data")
             chunks.append(row)
             continue
         try:
             shards, first = img_codec.read_chunk_header(data[start:end])
         except Exception as e:
-            row["note"] = f"unreadable header: {e}"
+            row["note"] = _tr('unreadable header: {0}').format(e)
             chunks.append(row)
             continue
         row["shards"] = len(shards)
@@ -86,9 +86,9 @@ def scan(cd_folder):
         body = first + sum(s[4] for s in shards)
         row["slack"] = row["size"] - body
         if row["slack"] > 0:
-            row["note"] = f"{row['slack']} bytes past the last shard"
+            row["note"] = _tr('{0} bytes past the last shard').format(row['slack'])
         elif row["slack"] < 0:
-            row["note"] = "shard table runs past the end of the chunk"
+            row["note"] = _tr("shard table runs past the end of the chunk")
         chunks.append(row)
 
     spans = sorted((s, e) for _c, s, e in records if e > s)
@@ -203,18 +203,16 @@ class IMGBrowser(QWidget):
         unreferenced = sum(b - a for a, b in gaps)
         slack = sum(c["slack"] for c in chunks if c["slack"] > 0)
         lines = [
-            f"TOMBA2.IMG is {img_size} bytes (0x{img_size:X}). "
-            f"{len(live)} of {len(chunks)} areas carry a chunk.",
-            f"Unreferenced by the IDX: <b>{unreferenced}</b> bytes"
-            + (f" in {len(gaps)} region(s)." if gaps else " - the whole file "
-               "is reachable."),
-            f"Slack inside chunks: <b>{slack}</b> bytes.",
+            _tr('TOMBA2.IMG is {0} bytes (0x{1:X}). {2} of {3} areas carry a chunk.').format(img_size, img_size, len(live), len(chunks)),
+            _tr('Unreferenced by the IDX: <b>{0}</b> bytes').format(unreferenced)
+            + (f" in {len(gaps)} region(s)." if gaps else _tr(" - the whole file "
+               "is reachable.")),
+            _tr('Slack inside chunks: <b>{0}</b> bytes.').format(slack),
         ]
         for a, b in gaps[:12]:
-            lines.append(f"&nbsp;&nbsp;unreferenced 0x{a:X} .. 0x{b:X} "
-                         f"({b - a} bytes)")
+            lines.append(_tr('&nbsp;&nbsp;unreferenced 0x{0:X} .. 0x{1:X} ({2} bytes)').format(a, b, b - a))
         if len(gaps) > 12:
-            lines.append(f"&nbsp;&nbsp;... and {len(gaps) - 12} more")
+            lines.append(_tr('&nbsp;&nbsp;... and {0} more').format(len(gaps) - 12))
         self.summary.setText("<br>".join(lines))
         self.dump.setEnabled(bool(gaps))
 
@@ -271,7 +269,7 @@ class IMGBrowser(QWidget):
                         vram[at:at + row_bytes] = pixels[row * row_bytes:(row + 1) * row_bytes]
         self._shards = shards
         self.viewer._area_source = None          # no one area's art to look for
-        self.viewer.set_vram_bytes(vram, "TOMBA2.IMG (all chunks)")
+        self.viewer.set_vram_bytes(vram, _tr("TOMBA2.IMG (all chunks)"))
         self._outline_shards(self.shards_box.isChecked())
         print(f"selected: TOMBA2.IMG  all chunks  {len(shards)} shard(s)")
 

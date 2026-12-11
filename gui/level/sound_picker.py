@@ -15,14 +15,14 @@ class SoundDialog(QDialog):
         self.setWindowTitle(_tr("Play Sound"))
         self.resize(460, 560)
         layout = QVBoxLayout(self)
-        self.search = QLineEdit(placeholderText="Search by name or number")
+        self.search = QLineEdit(placeholderText=_tr("Search by name or number"))
         self.search.setClearButtonEnabled(True)
         layout.addWidget(self.search)
         self.list = QListWidget()
         layout.addWidget(self.list, 1)
         form = QFormLayout()
         self.pitch, self.volume = QSpinBox(), QSpinBox()
-        for box, value, text in ((self.pitch, pitch, "Pitch offset"), (self.volume, volume, "Volume offset")):
+        for box, value, text in ((self.pitch, pitch, _tr("Pitch offset")), (self.volume, volume, _tr("Volume offset"))):
             box.setRange(-128, 127)
             box.setValue(value)
             form.addRow(text, box)
@@ -67,8 +67,8 @@ class SoundDialog(QDialog):
             except Exception:                    # no sound behind this number
                 if number != current:
                     continue
-                name = "(cannot be previewed)"
-            item = QListWidgetItem(f"0x{number:02X}   {name}" + ("   · this area" if number & 0x80 else ""))
+                name = _tr("(cannot be previewed)")
+            item = QListWidgetItem(f"0x{number:02X}   {name}" + (_tr("   · this area") if number & 0x80 else ""))
             item.setData(Qt.ItemDataRole.UserRole, number)
             self.list.addItem(item)
             if number == current:
@@ -89,8 +89,9 @@ class SoundDialog(QDialog):
         if self.number() is None:
             return
         try:
-            samples, rate, note = sound_samples(*self._source(), self.number(), self.pitch.value())
-            self.editor.audio.setVolume(max(0.0, min(1.0, 1 + self.volume.value() / 127)))
+            samples, rate, note = sound_samples(*self._source(), self.number(), self.pitch.value(),
+                                                self.volume.value())
+            self.editor.audio.setVolume(1.0)
             self.editor.voice_ready((samples, rate, note))
             self.status.setText("")
         except Exception as exc:

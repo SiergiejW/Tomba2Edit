@@ -95,7 +95,7 @@ class MDATPanel(QWidget):
     def apply_geometry(self, result):
         self.viewer.show_blob(result.data)
         self.populate()
-        self.stage_edit(result.data, "Blender MDAT geometry")
+        self.stage_edit(result.data, _tr("Blender MDAT geometry"))
         if getattr(self, "stage_mask", None):
             self.stage_mask(result.new_cells)
         self.details.setText(result.note + _tr(" Staged; export the disc/files to save."))

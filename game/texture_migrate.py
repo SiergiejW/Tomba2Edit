@@ -44,6 +44,7 @@ usually means "inside what AREA_01 owns".
 import struct
 
 from psx import vram as psx_vram
+from gui.i18n import tr as _tr
 
 # The packet layout, the same numbers formats/models/smst_parser.py reads with.
 # Offsets are from the draw code (packet + 3).
@@ -71,7 +72,7 @@ def _packets(blob):
     rewritten is the file's own bytes."""
     zero, count = struct.unpack_from("<HH", blob, 0)
     if zero:
-        raise MigrationError("this is not an SMST - its first word is not 0")
+        raise MigrationError(_tr("this is not an SMST - its first word is not 0"))
     offsets = struct.unpack_from(f"<{count}I", blob, 4)
     out = []
     # an aliased group (same offset twice) is one set of packets
@@ -100,8 +101,7 @@ def _clut_word(address, original):
     x, y = psx_vram.clut_address_xy(address)
     if x % 16:
         raise MigrationError(
-            f"a palette must start on a 16-halfword boundary, and "
-            f"0x{address:X} is at x={x}")
+            _tr('a palette must start on a 16-halfword boundary, and 0x{0:X} is at x={1}').format(address, x))
     value = (x // 16) | ((y & 0x1FF) << 6)
     return value | (original & 0x8000)
 
@@ -187,7 +187,7 @@ class Move:
 
     def label(self):
         w, h = self.src_rect[2], self.src_rect[3]
-        return f"page {self.page} patch {w}x{h}"
+        return _tr('page {0} patch {1}x{2}').format(self.page, w, h)
 
     def check(self):
         u0, v0, u1, v1 = self.box
@@ -195,9 +195,7 @@ class Move:
                                    (v0, self.dv, "V"), (v1, self.dv, "V")):
             if not 0 <= value + shift <= 255:
                 raise MigrationError(
-                    f"page {self.page}: {what} would become {value + shift}, "
-                    f"outside the 0-255 a UV byte holds. Move it nearer the "
-                    f"page's top-left corner.")
+                    _tr("page {0}: {1} would become {2}, outside the 0-255 a UV byte holds. Move it nearer the page's top-left corner.").format(self.page, what, value + shift))
 
 
 class Plan:
@@ -213,9 +211,7 @@ class Plan:
         for n, move in enumerate(self.moves):
             _sx, _sy, w, h = move.src_rect
             lines.append(
-                f"[{n}] {move.label()} ({w * TEXELS_PER_HALFWORD}x{h} texels)"
-                f" -> page {move.dest_page} at ({move.dest_x}, "
-                f"{move.dest_y}), UVs shift by ({move.du:+}, {move.dv:+})")
+                _tr('[{0}] {1} ({2}x{3} texels) -> page {4} at ({5}, {6}), UVs shift by ({7:+}, {8:+})').format(n, move.label(), w * TEXELS_PER_HALFWORD, h, move.dest_page, move.dest_x, move.dest_y, move.du, move.dv))
         for old, new in sorted(self.cluts.items()):
             lines.append(f"palette 0x{old:X} -> 0x{new:X}")
         return "\n".join(lines + self.notes)
@@ -388,8 +384,7 @@ def place(blob, moves, clut_dest, keep_cluts=()):
         x, _y = psx_vram.clut_address_xy(new)
         if x % 16:
             raise MigrationError(
-                f"a palette must start on a 16-halfword boundary, and "
-                f"0x{new:X} is at x={x}")
+                _tr('a palette must start on a 16-halfword boundary, and 0x{0:X} is at x={1}').format(new, x))
         out.cluts[old] = new
     return out
 
@@ -423,12 +418,10 @@ def plan(blob, free, pages=None, clut_pages=None,
     out = Plan()
     if keep_pages:
         out.notes.append(
-            f"left alone (the destination already has them): page(s) "
-            f"{', '.join(str(p) for p in sorted(keep_pages))}")
+            _tr('left alone (the destination already has them): page(s) {0}').format(', '.join(str(p) for p in sorted(keep_pages))))
     if keep_cluts:
         out.notes.append(
-            f"palettes left alone: {len(keep_cluts)} of "
-            f"{len(keep_cluts) + len(cluts)}")
+            _tr('palettes left alone: {0} of {1}').format(len(keep_cluts), len(keep_cluts) + len(cluts)))
 
     # A work queue rather than a fixed list: placing a patch eats the
     # space the next one was measured against, so a patch that no longer
@@ -464,11 +457,10 @@ def plan(blob, free, pages=None, clut_pages=None,
                     queue.extend((page, b, p, own) for b, p in halves)
                     continue
             raise MigrationError(
-                f"page {page} has a {w}x{h} halfword patch and there is "
-                f"nowhere free it fits"
+                _tr('page {0} has a {1}x{2} halfword patch and there is nowhere free it fits').format(page, w, h)
                 + ("" if split else
-                   " (placed as one rectangle - splitting would ask for "
-                   "less)"))
+                   _tr(" (placed as one rectangle - splitting would ask for "
+                   "less)")))
         dx, dy, dest_page = spots[0]
         taken[dy:dy + h, dx:dx + w] = False
         move = Move(page, box, packets, dest_page, dx, dy)
@@ -482,8 +474,7 @@ def plan(blob, free, pages=None, clut_pages=None,
         spot = next(((x, y) for x, y, _p in spots), None)
         if spot is None:
             raise MigrationError(
-                f"palette 0x{address:X} needs 16 free halfwords starting on "
-                f"a 16-halfword boundary and there is nowhere it fits")
+                _tr('palette 0x{0:X} needs 16 free halfwords starting on a 16-halfword boundary and there is nowhere it fits').format(address))
         dx, dy = spot
         taken[dy, dx:dx + 16] = False
         out.cluts[address] = dx * 2 + dy * psx_vram.VRAM_STRIDE
@@ -537,7 +528,7 @@ def plan_many(blobs, free, pages=None, clut_pages=None, split=True, prefer=None)
                 if len(halves) > 1:
                     queue.extend((n, page, b, p, own) for b, p in halves)
                     continue
-            raise MigrationError(f"page {page} has a {w}x{h} halfword patch and there is nowhere free it fits")
+            raise MigrationError(_tr('page {0} has a {1}x{2} halfword patch and there is nowhere free it fits').format(page, w, h))
         dx, dy, dest_page = spots[0]
         taken[dy:dy + h, dx:dx + w] = False
         move = Move(page, box, packets, dest_page, dx, dy)
@@ -547,8 +538,7 @@ def plan_many(blobs, free, pages=None, clut_pages=None, split=True, prefer=None)
         for address in survey(blob)[1]:
             spots = find(16, 1, clut_pages if clut_pages is not None else pages, align=16)
             if not spots:
-                raise MigrationError(f"palette 0x{address:X} needs 16 free halfwords on a 16-halfword "
-                                     f"boundary and there is nowhere it fits")
+                raise MigrationError(_tr('palette 0x{0:X} needs 16 free halfwords on a 16-halfword boundary and there is nowhere it fits').format(address))
             dx, dy, _p = spots[0]
             taken[dy, dx:dx + 16] = False
             out[n].cluts[address] = dx * 2 + dy * psx_vram.VRAM_STRIDE

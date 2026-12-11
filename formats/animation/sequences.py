@@ -14,6 +14,7 @@ poses only. It does not run that logic or emulate fixed-point rounding.
 from bisect import bisect_right
 from dataclasses import dataclass, field
 import struct
+from gui.i18n import tr as _tr, N_
 
 
 class SequenceError(ValueError):
@@ -125,25 +126,25 @@ def read_clip(data, file_base, address, poses, clip_id=0, max_steps=4096):
     while address not in seen:
         at = address - file_base
         if address & 3 or not 0 <= at <= len(data) - 8:
-            raise SequenceError("sequence entry is outside its source binary")
+            raise SequenceError(_tr("sequence entry is outside its source binary"))
         pose, p2, p4, flags = struct.unpack_from("<4H", data, at)
         if pose not in poses:
-            raise SequenceError(f"sequence references unavailable pose {pose}")
+            raise SequenceError(_tr('sequence references unavailable pose {0}').format(pose))
         control = flags & 0xC000
         if not flags & 0xFFF and control != 0x8000:
-            raise SequenceError("nonterminal entry has no tick duration")
+            raise SequenceError(_tr("nonterminal entry has no tick duration"))
         # Bit 12 belongs to the runtime blend timer, not sequence data.
         if flags & 0x1000:
-            raise SequenceError("unsupported sequence timer flag")
+            raise SequenceError(_tr("unsupported sequence timer flag"))
         if len(steps) >= max_steps:
-            raise SequenceError("sequence exceeds the traversal limit")
+            raise SequenceError(_tr("sequence exceeds the traversal limit"))
         seen[address] = len(steps)
         steps.append(Step(address, pose, p2, p4, flags))
         if control == 0x8000:
             return Clip(clip_id, steps)
         if control in (0x4000, 0xC000):
             if at + 12 > len(data):
-                raise SequenceError("truncated sequence link")
+                raise SequenceError(_tr("truncated sequence link"))
             address = struct.unpack_from("<I", data, at + 8)[0]
         else:
             address += 8
@@ -182,27 +183,27 @@ def tomba_bank(sources, anmp, resource_id=None):
             parts_at = 0x800A44AC - base
             modes = data[mode_at:mode_at + len(clips)]
             if len(modes) != len(clips):
-                raise SequenceError("truncated Tomba part-mode table")
+                raise SequenceError(_tr("truncated Tomba part-mode table"))
             for clip, mode in zip(clips, modes):
                 at = parts_at + mode * 3
                 groups = data[at:at + 3]
                 if len(groups) != 3:
-                    raise SequenceError("truncated Tomba part-selection table")
+                    raise SequenceError(_tr("truncated Tomba part-selection table"))
                 clip.parts = dict(zip((1, 4, 7), groups))
         except (SequenceError, struct.error):
             return None
         # These are usage contexts established by named decompiled
         # callers. Other IDs deliberately retain their numeric names.
-        clips[2].name = "Idle"
+        clips[2].name = _tr("Idle")
         for i in range(3, 0x11):
-            clips[i].name = "Ground movement"
-        clips[0xCA].name = "Airborne / fall"
-        clips[0xCB].name = "Airborne / fall variant"
-        return Bank("Tomba (US) — 239 animations", table, clips, True)
+            clips[i].name = _tr("Ground movement")
+        clips[0xCA].name = _tr("Airborne / fall")
+        clips[0xCB].name = _tr("Airborne / fall variant")
+        return Bank(_tr("Tomba (US) — 239 animations"), table, clips, True)
     return None
 
 
-def candidate_banks(data, base, poses, label="Overlay", min_clips=3):
+def candidate_banks(data, base, poses, label=N_("Overlay"), min_clips=3):
     """Find compatible pointer runs, not a proven actor association.
 
     Every complete clip must validate against the current ANMP's actual

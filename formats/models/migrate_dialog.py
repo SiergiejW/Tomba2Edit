@@ -535,46 +535,39 @@ class MigrateDialog(QDialog):
                                               self.vram, bytes(preview))
 
         lines = [self.plan.describe(), ""]
-        lines.append(f"{len(self.shards)} shard(s), "
-                     f"{sum(w * h * 2 for _x, _y, w, h, _p in self.shards)} "
-                     f"bytes of VRAM.")
+        lines.append(_tr('{0} shard(s), {1} bytes of VRAM.').format(len(self.shards), sum(w * h * 2 for _x, _y, w, h, _p in self.shards)))
         if self.reused:
             lines.append(
-                f"{len(self.reused)} of them are ALREADY there, byte for "
-                f"byte - that art is shared rather than copied again, so "
-                f"only {len(self.to_write)} shard(s) get written.")
+                _tr('{0} of them are ALREADY there, byte for byte - that art is shared rather than copied again, so only {1} shard(s) get written.').format(len(self.reused), len(self.to_write)))
         for rect, owners in clashes:
             who = ", ".join(f"AREA_{a:02X}" for a in sorted(owners)
-                            if isinstance(a, int)) or "something unclaimed"
-            lines.append(f"CLASH at ({rect[0]}, {rect[1]}) {rect[2]}x{rect[3]}"
-                         f": that space belongs to {who}.")
+                            if isinstance(a, int)) or _tr("something unclaimed")
+            lines.append(_tr('CLASH at ({0}, {1}) {2}x{3}: that space belongs to {4}.').format(rect[0], rect[1], rect[2], rect[3], who))
         if doomed:
             lines.append(
-                "This cannot be forced. Space owned by another area's chunk "
+                _tr("This cannot be forced. Space owned by another area's chunk "
                 "- or written by the game every frame - is not yours to "
                 "take: that chunk loads after the resident one and would "
                 "overwrite YOUR texture, not the other way round. Write "
                 "into the owning area's chunk instead, or move the "
-                "placement.")
+                "placement."))
         elif clashes and self.overwrite.isChecked():
             lines.append(
-                f"Overwriting on purpose: your shard is added last to "
-                f"AREA_{destination:02X}'s own chunk, so it wins - and the "
-                f"art that was there is gone.")
+                _tr("Overwriting on purpose: your shard is added last to AREA_{0:02X}'s own chunk, so it wins - and the art that was there is gone.").format(destination))
         elif clashes:
-            lines.append("Tick 'Overwrite art that is already there' to "
-                         "place anyway and destroy it.")
+            lines.append(_tr("Tick 'Overwrite art that is already there' to "
+                         "place anyway and destroy it."))
         if self._occupied is None:
             lines.append(
-                "No savestate loaded. The display buffers and the resident "
+                _tr("No savestate loaded. The display buffers and the resident "
                 "set ARE accounted for - those are known. What is not is "
                 "what the game uploads itself while running, which is not "
                 "written down anywhere on the disc: measured once it came "
                 "to about 1000 halfwords in two clusters. If a colour "
-                "comes out wrong in game, that is the thing to check.")
-        lines.append(f"checked {checked} texel reads: "
-                     + ("every one lands on the same texel it does now."
-                        if not bad else f"{len(bad)} would change - not safe."))
+                "comes out wrong in game, that is the thing to check."))
+        lines.append(_tr('checked {0} texel reads: ').format(checked)
+                     + (_tr("every one lands on the same texel it does now.")
+                        if not bad else _tr('{0} would change - not safe.').format(len(bad))))
         # A savestate is a refinement, not a permit. Everything it adds
         # is said in the report; what stops Apply is a real clash or a
         # verify that would change a texel, both of which are knowable
@@ -631,12 +624,12 @@ class MigrateDialog(QDialog):
             for page in sorted(keep_pages):
                 x, y, w, h = texture_migrate.source_rect(page, boxes[page])
                 rect = QRectF(x * span, y, w * span, h)
-                rings.append((rect, ALREADY_HERE, f"page {page} already here"))
+                rings.append((rect, ALREADY_HERE, _tr('page {0} already here').format(page)))
                 focus = focus or rect
             for address in sorted(keep_cluts):
                 x, y = psx_vram.clut_address_xy(address)
                 rect = QRectF(x * span, y, 16 * span, 1)
-                rings.append((rect, ALREADY_HERE, "already here"))
+                rings.append((rect, ALREADY_HERE, _tr("already here")))
                 focus = focus or rect
         self.canvas.highlights = rings
         # Whatever is picked in the Moving list wins over the default -
@@ -647,15 +640,13 @@ class MigrateDialog(QDialog):
         self.canvas.update()
         loaded = ", ".join(f"{a:02X}" for a in
                            tuple(vram_map.ALWAYS_RESIDENT) + (area,))
-        note = "Red is a texture, blue a new palette, green already there."
+        note = _tr("Red is a texture, blue a new palette, green already there.")
         if self.plan and self.shards:
             if destination in tuple(vram_map.ALWAYS_RESIDENT) + (area,):
-                note += (" Each box shows what would actually be IN it once "
-                        "written - not what it would overwrite.")
+                note += (_tr(" Each box shows what would actually be IN it once "
+                        "written - not what it would overwrite."))
             else:
-                note += (f" These still show what is there NOW: they land "
-                        f"in AREA_{destination:02X}'s own chunk, which this "
-                        f"area does not load.")
+                note += (_tr(" These still show what is there NOW: they land in AREA_{0:02X}'s own chunk, which this area does not load.").format(destination))
         self.preview_label.setText(
             _tr('AREA_{0:02X} as the game has it - chunks {1} together. {2}').format(area, loaded, note))
 

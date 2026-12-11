@@ -45,6 +45,7 @@ measures a level's own square from its geometry.
 """
 import struct
 from dataclasses import dataclass, field
+from gui.i18n import tr as _tr
 
 EMPTY = 0xFFFF
 
@@ -240,16 +241,14 @@ def _read_group(data, offset):
     """Counts, byte length and vertices of the group at `offset` within
     `data`. Raises DRWAError if it doesn't fit or doesn't read."""
     if offset + GROUP_HEADER_SIZE > len(data):
-        raise DRWAError(f"group at 0x{offset:X} starts past the end of the blob")
+        raise DRWAError(_tr('group at 0x{0:X} starts past the end of the blob').format(offset))
     tris, quads = GROUP_HEADER.unpack_from(data, offset)
     if tris < 0 or quads < 0:
-        raise DRWAError(f"group at 0x{offset:X} has a negative count "
-                        f"({tris} tris, {quads} quads)")
+        raise DRWAError(_tr('group at 0x{0:X} has a negative count ({1} tris, {2} quads)').format(offset, tris, quads))
     size = GROUP_HEADER_SIZE + tris * TRI_SIZE + quads * QUAD_SIZE
     if offset + size > len(data):
         raise DRWAError(
-            f"group at 0x{offset:X} needs {size:#x} bytes for {tris} tris and "
-            f"{quads} quads, and the blob ends at {len(data):#x}")
+            _tr('group at 0x{0:X} needs {1:#x} bytes for {2} tris and {3} quads, and the blob ends at {4:#x}').format(offset, size, tris, quads, len(data)))
 
     faces = []
     at = offset + GROUP_HEADER_SIZE
@@ -274,20 +273,19 @@ def parse_drwa(data, address=0, declared_size=0):
     pointer into the geometry behind it. Raises DRWAError if the blob
     doesn't hold together as one."""
     if len(data) < HEADER_SIZE:
-        raise DRWAError(f"only {len(data)} bytes, too short for a header")
+        raise DRWAError(_tr('only {0} bytes, too short for a header').format(len(data)))
 
     # Rows first, columns second - see the note in the module docstring.
     height, width = HEADER.unpack_from(data, 0)
     if width == 0 or height == 0:
-        raise DRWAError(f"empty grid ({width}x{height} cells)")
+        raise DRWAError(_tr('empty grid ({0}x{1} cells)').format(width, height))
     if width * height > MAX_CELLS:
-        raise DRWAError(f"a {width}x{height} grid is too big to be a drawmap")
+        raise DRWAError(_tr('a {0}x{1} grid is too big to be a drawmap').format(width, height))
 
     cell_count = width * height
     if HEADER_SIZE + cell_count * 2 > len(data):
         raise DRWAError(
-            f"a {width}x{height} grid needs {HEADER_SIZE + cell_count * 2:#x} "
-            f"bytes, blob is {len(data):#x}")
+            _tr('a {0}x{1} grid needs {2:#x} bytes, blob is {3:#x}').format(width, height, HEADER_SIZE + cell_count * 2, len(data)))
 
     cells = struct.unpack_from(f"<{cell_count}H", data, HEADER_SIZE)
     grid_end = HEADER_SIZE + cell_count * 2
@@ -329,15 +327,15 @@ def blob_extent(f, address):
     f.seek(address)
     header = f.read(HEADER_SIZE)
     if len(header) < HEADER_SIZE:
-        raise DRWAError("blob ends inside the header")
+        raise DRWAError(_tr("blob ends inside the header"))
     rows, columns = HEADER.unpack(header)
     if rows == 0 or columns == 0 or rows * columns > MAX_CELLS:
-        raise DRWAError(f"{columns}x{rows} isn't a drawmap grid")
+        raise DRWAError(_tr("{0}x{1} isn't a drawmap grid").format(columns, rows))
 
     cell_count = rows * columns
     raw = f.read(cell_count * 2)
     if len(raw) < cell_count * 2:
-        raise DRWAError("blob ends inside the grid")
+        raise DRWAError(_tr("blob ends inside the grid"))
     cells = struct.unpack(f"<{cell_count}H", raw)
 
     pointers = [v for v in cells if v != EMPTY]
@@ -349,10 +347,10 @@ def blob_extent(f, address):
     f.seek(address + last)
     counts = f.read(GROUP_HEADER_SIZE)
     if len(counts) < GROUP_HEADER_SIZE:
-        raise DRWAError(f"the last pointer names 0x{last:X}, past the end of the file")
+        raise DRWAError(_tr('the last pointer names 0x{0:X}, past the end of the file').format(last))
     tris, quads = GROUP_HEADER.unpack(counts)
     if tris < 0 or quads < 0:
-        raise DRWAError(f"the last group has a negative count ({tris}, {quads})")
+        raise DRWAError(_tr('the last group has a negative count ({0}, {1})').format(tris, quads))
     return last + GROUP_HEADER_SIZE + tris * TRI_SIZE + quads * QUAD_SIZE
 
 
@@ -373,5 +371,5 @@ def load_drwa(dat_file_path, dat_start, offset, size=None):
         f.seek(address)
         data = f.read(max(extent, size or 0))
     if len(data) < extent:
-        raise DRWAError(f"needs {extent:#x} bytes, the file holds {len(data):#x}")
+        raise DRWAError(_tr('needs {0:#x} bytes, the file holds {1:#x}').format(extent, len(data)))
     return parse_drwa(data, address=address, declared_size=size or extent)

@@ -28,7 +28,7 @@ def prepare_import(faces, source, blob, kind, part, *, library=(), growth=0, cel
         return build(faces, library), None
     from formats.models import obj_textures
     if install is None:
-        raise ExchangeError('Open the model from a disc to install new textures.')
+        raise ExchangeError(_tr('Open the model from a disc to install new textures.'))
     staged, vram, made, order = obj_textures.build(foreign, source)
 
     def named(found):
@@ -40,13 +40,12 @@ def prepare_import(faces, source, blob, kind, part, *, library=(), growth=0, cel
     textures['library'] = named(textures['library'])
     result = build(kept + [r.face for r in textures['library']], list(library) + textures['library'])
     report = textures['report']
-    parts = [f"{made['copied']} materials copied as they are" if made['copied'] else '',
-             f"{made['reduced']} reduced to 16 colours" if made['reduced'] else '',
-             f"{made['resized']} of them resampled to {made['tile']} texels" if made['resized'] else '',
-             f"{made['flat']} plain colours" if made['flat'] else '']
-    result.note += (' Textures: ' + ', '.join(p for p in parts if p)
-                    + f"; {report['rectangles']} regions and {report['palettes']} palettes installed, "
-                    f"{len(report['shrunk'])} shrunk to fit the level's VRAM.")
+    parts = [_tr('{0} materials copied as they are').format(made['copied']) if made['copied'] else '',
+             _tr('{0} reduced to 16 colours').format(made['reduced']) if made['reduced'] else '',
+             _tr('{0} of them resampled to {1} texels').format(made['resized'], made['tile']) if made['resized'] else '',
+             _tr('{0} plain colours').format(made['flat']) if made['flat'] else '']
+    result.note += (_tr(' Textures: ') + ', '.join(p for p in parts if p)
+                    + _tr("; {0} regions and {1} palettes installed, {2} shrunk to fit the level's VRAM.").format(report['rectangles'], report['palettes'], len(report['shrunk'])))
     return result, textures
 
 
@@ -71,10 +70,10 @@ def install_exchange(panel, kind):
 
     def selection():
         if viewer.blob is None:
-            raise ExchangeError('Open a model from the disc first.')
+            raise ExchangeError(_tr('Open a model from the disc first.'))
         part = viewer.highlighted_group if kind == 'SMST' else None
         if kind == 'SMST' and part is None:
-            raise ExchangeError('Select the one SMST part to edit in the parts list.')
+            raise ExchangeError(_tr('Select the one SMST part to edit in the parts list.'))
         return part
 
     def export():
@@ -99,10 +98,10 @@ def install_exchange(panel, kind):
         try:
             part = selection()
             if panel.stage_edit is None:
-                raise ExchangeError('Open this resource from a disc row before importing.')
+                raise ExchangeError(_tr('Open this resource from a disc row before importing.'))
             path, _ = QFileDialog.getOpenFileName(
                 panel, _tr('Replace MDAT geometry') if part is None else _tr('Replace only SMST part {0}').format(part), '',
-                'Blender exports (*.obj *.glb *.gltf);;Wavefront OBJ (*.obj);;glTF 2.0 (*.glb *.gltf)')
+                _tr('Blender exports (*.obj *.glb *.gltf);;Wavefront OBJ (*.obj);;glTF 2.0 (*.glb *.gltf)'))
             if not path:
                 return
             # MainWindow bounds growth by the known area's RAM pool, including
@@ -149,7 +148,7 @@ def install_exchange(panel, kind):
                 else:
                     viewer.set_vram_image(vram_index_image(textures['vram']), textures['vram'])
             if kind == 'SMST':
-                panel._apply_edit(result.data, result.note, f'Imported part {part}', f'Blender SMST part {part}')
+                panel._apply_edit(result.data, result.note, _tr('Imported part {0}').format(part), _tr('Blender SMST part {0}').format(part))
                 panel.table.selectRow(part)
                 panel.details.setText(_tr('Imported part {0}. {1} Staged; export the disc/files to save.').format(part, result.note))
             else:

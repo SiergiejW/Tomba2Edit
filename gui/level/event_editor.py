@@ -95,7 +95,7 @@ class PathPreview(QWidget):
         p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.fillRect(self.rect(),QColor('#1d1f23'))
         if self.start is None:
-            p.setPen(QColor('#bbb'));p.drawText(self.rect(),Qt.AlignmentFlag.AlignCenter,'No position for this entity.');return
+            p.setPen(QColor('#bbb'));p.drawText(self.rect(),Qt.AlignmentFlag.AlignCenter,_tr('No position for this entity.'));return
         points=[self.start]+[s[2] for s in self.steps]+[s[3] for s in self.steps]
         xs=[q[0] for q in points];ds=[q[2] for q in points]
         near=[o for o in self.others if min(xs)-1500<=o[0]<=max(xs)+1500 and min(ds)-1500<=o[2]<=max(ds)+1500]
@@ -132,7 +132,7 @@ class PathPreview(QWidget):
         p.setPen(Qt.PenStyle.NoPen);p.setBrush(QColor('#6fcf78'));p.drawEllipse(at(self.start),6,6)
         p.setPen(QColor('#ddd'))
         p.drawText(QRectF(6,4,w-12,28),Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,
-                   f'{self.note}   ● start  ▲ move  ▢ camera focus   known time so far ≈ {total/30:.2f} s ({total} ticks)')
+                   _tr('{0}   ● start  ▲ move  ▢ camera focus   known time so far ≈ {1:.2f} s ({2} ticks)').format(self.note, total/30, total))
 
 
 ROW_ROLE = Qt.ItemDataRole.UserRole+1
@@ -271,13 +271,13 @@ class RowDelegate(QStyledItemDelegate):
 class EventCommandDialog(QDialog):
     """RPG Maker's Event Command window: a tab per kind of command, each a
     two-column grid of buttons. Clicking one picks it."""
-    GROUPS = (('Message',(0,1,40)),('Sound',(46,47,11,'End conversation music')),
-              ('Wait',(5,6,7,8,9,10,'Wait: message to close','Wait: quest display to finish')),
-              ('Flow / Progress',(12,'If event state…','If area progress…')),('Animation',(30,)),
-              ('Move / Turn',('Move / Turn…',)),('Camera',(22,23,24)))
+    GROUPS = ((N_('Message'),(0,1,40)),(N_('Sound'),(46,47,11,N_('End conversation music'))),
+              (N_('Wait'),(5,6,7,8,9,10,N_('Wait: message to close'),N_('Wait: quest display to finish'))),
+              (N_('Flow / Progress'),(12,'If event state…','If area progress…')),(N_('Animation'),(30,)),
+              (N_('Move / Turn'),('Move / Turn…',)),(N_('Camera'),(22,23,24)))
     last_tab = 0
-    def __init__(self,parent,choices,title='Event Command'):
-        super().__init__(parent);self.setWindowTitle(title);self.choice=None
+    def __init__(self,parent,choices,title=N_('Event Command')):
+        super().__init__(parent);self.setWindowTitle(_tr(title));self.choice=None
         layout=QVBoxLayout(self);self.tabs=QTabWidget();layout.addWidget(self.tabs)
         by_key={}
         for label,data in choices:
@@ -286,9 +286,9 @@ class EventCommandDialog(QDialog):
         for name,keys in self.GROUPS:
             picked=[by_key[k] for k in keys if k in by_key]
             used.update(k for k in keys if k in by_key)
-            if picked:self._page(name,picked)
+            if picked:self._page(_tr(name),picked)
         rest=[v for k,v in by_key.items() if k not in used]
-        if rest:self._page('Other',rest)
+        if rest:self._page(_tr('Other'),rest)
         self.tabs.setCurrentIndex(min(EventCommandDialog.last_tab,self.tabs.count()-1))
         row=QHBoxLayout();row.addStretch()
         cancel=QPushButton(_tr('Cancel'));cancel.setFixedWidth(88);cancel.clicked.connect(self.reject)
@@ -297,7 +297,7 @@ class EventCommandDialog(QDialog):
         page=QWidget();grid=QGridLayout(page);grid.setSpacing(0);grid.setContentsMargins(6,6,6,6)
         rows=(len(picked)+1)//2
         for n,(label,data) in enumerate(picked):
-            b=QPushButton(label);b.setMinimumSize(180,24)
+            b=QPushButton(_tr(label));b.setMinimumSize(180,24)
             b.clicked.connect(lambda _=False,d=data:self.pick(d))
             grid.addWidget(b,n%rows,n//rows)
         grid.setRowStretch(rows,1)
@@ -339,15 +339,15 @@ class ConditionEditDialog(QDialog):
     """One page condition, chosen from lists: what Tomba carries (the game's item
     list), a quest event (its title list and a state), a story byte, or which NPC
     of its kind this is. `.test` is the result."""
-    KINDS=(('item','Tomba carries an item'),('using','Tomba is using an item'),('contact','A used item has touched this NPC'),
-           ('event','A quest event'),('progress','A story progress byte'),('variant','Which NPC this is (variant)'))
-    HOW=('has at least','has at most','has exactly','has none')
-    STATES=('is not started','has started','is cleared','is not cleared','is exactly step','is at least step','is at most step')
+    KINDS=(('item',N_('Tomba carries an item')),('using',N_('Tomba is using an item')),('contact',N_('A used item has touched this NPC')),
+           ('event',N_('A quest event')),('progress',N_('A story progress byte')),('variant',N_('Which NPC this is (variant)')))
+    HOW=(N_('has at least'),N_('has at most'),N_('has exactly'),N_('has none'))
+    STATES=(N_('is not started'),N_('has started'),N_('is cleared'),N_('is not cleared'),N_('is exactly step'),N_('is at least step'),N_('is at most step'))
     def __init__(self,parent,test=None,kind='item',variant=None):
         super().__init__(parent);self.setWindowTitle(_tr('Condition'));self.resize(480,260)
         layout=QVBoxLayout(self);form=QFormLayout();layout.addLayout(form)
         self.kind=QComboBox()
-        for key,text in self.KINDS:self.kind.addItem(text,key)
+        for key,text in self.KINDS:self.kind.addItem(_tr(text),key)
         form.addRow(_tr('Condition'),self.kind)
         self.stack=QStackedWidget();layout.addWidget(self.stack)
         def page(*rows):
@@ -361,20 +361,20 @@ class ConditionEditDialog(QDialog):
             return combo
         spin=lambda low,high,value=0:(lambda b:(b.setRange(low,high),b.setValue(value),b)[2])(QSpinBox())
         self.item=names_combo(script._names.get('items',{}),256)
-        self.how=QComboBox();self.how.addItems(self.HOW);self.count=spin(0,255,1)
-        page(('Item',self.item),('Tomba',self.how),('How many',self.count))
+        self.how=QComboBox();self.how.addItems([_tr(t) for t in self.HOW]);self.count=spin(0,255,1)
+        page((_tr('Item'),self.item),(_tr('Tomba'),self.how),(_tr('How many'),self.count))
         self.used=names_combo(script._names.get('items',{}),256)
         self.usedhow=QComboBox();self.usedhow.addItems((_tr('is the item he is using'),_tr('is not the item he is using')))
-        page(('Item',self.used),('This',self.usedhow))
+        page((_tr('Item'),self.used),(_tr('This'),self.usedhow))
         self.touch=QComboBox();self.touch.addItems((_tr('has touched this NPC (it reacts)'),_tr('has not touched this NPC')))
-        page(('A used item',self.touch))
+        page((_tr('A used item'),self.touch))
         self.event=names_combo(script._names.get('events',{}),139)
-        self.state=QComboBox();self.state.addItems(self.STATES);self.step=spin(1,254,1)
-        page(('Event',self.event),('The event',self.state),('Step',self.step))
+        self.state=QComboBox();self.state.addItems([_tr(t) for t in self.STATES]);self.step=spin(1,254,1)
+        page((_tr('Event'),self.event),(_tr('The event'),self.state),(_tr('Step'),self.step))
         self.byte=spin(0,255);self.rel=QComboBox();self.rel.addItems((_tr('equal to'),_tr('not equal to'),_tr('at least'),_tr('at most')));self.value=spin(0,255)
-        page(('Progress byte number',self.byte),('The byte is',self.rel),('Value',self.value))
+        page((_tr('Progress byte number'),self.byte),(_tr('The byte is'),self.rel),(_tr('Value'),self.value))
         self.variant=spin(0,255,variant if variant is not None else 0)
-        page(('Scene-record variant',self.variant))
+        page((_tr('Scene-record variant'),self.variant))
         self.kind.currentIndexChanged.connect(self.stack.setCurrentIndex)
         self.how.currentIndexChanged.connect(lambda i:self.count.setEnabled(i!=3))
         self.state.currentIndexChanged.connect(lambda i:self.step.setEnabled(i>=4))
@@ -451,8 +451,8 @@ class PageConditionDialog(QDialog):
         self.list=QListWidget();layout.addWidget(self.list,1)
         self.list.itemDoubleClicked.connect(lambda _item:self.edit())
         row=QHBoxLayout()
-        for text,kind in (('Tomba has item…','item'),('Tomba is using item…','using'),('Item touched this NPC…','contact'),
-                          ('Event…','event'),('Story progress…','progress'),('This NPC is variant…','variant')):
+        for text,kind in ((_tr('Tomba has item…'),'item'),(_tr('Tomba is using item…'),'using'),(_tr('Item touched this NPC…'),'contact'),
+                          (_tr('Event…'),'event'),(_tr('Story progress…'),'progress'),(_tr('This NPC is variant…'),'variant')):
             b=QPushButton(text);b.clicked.connect(lambda _=False,k=kind:self.add(k));row.addWidget(b)
         layout.addLayout(row)
         row=QHBoxLayout()
@@ -506,7 +506,7 @@ class LogicDialog(QDialog):
         self.tree.expandAll()
     def _gist(self,editor,n,binding):
         try:nodes=script.read_graph(script.reader(editor.exe,editor.overlay),binding.script)
-        except ValueError:return f'Page {n+1}',0
+        except ValueError:return _tr('Page {0}').format(n+1),0
         parts=[]
         for c in nodes:
             if c.opcode in (0,1,62,18,19,40,41) or (c.opcode in (5,6,9,10,40) and not parts):
@@ -598,7 +598,7 @@ class CommandDialog(QDialog):
 class ShowTextDialog(QDialog):
     """RPG Maker's Show Text window: the line itself, edited in place.
     'Choose line…' picks another entry of the area's TXTD."""
-    def __init__(self,parent,bank,master,entry,title='Show Text'):
+    def __init__(self,parent,bank,master,entry,title=N_('Show Text')):
         super().__init__(parent);self.setWindowTitle(title);self.resize(520,220)
         self.bank,self.master,self.entry=bank,master,entry
         layout=QVBoxLayout(self)
@@ -726,7 +726,7 @@ class ConditionsDecode(VoiceDecode):
             flow=script.Flow(exe,overlay,handler);memo={}
             for caller in callers:
                 try:out[caller]=script.page_conditions(exe,overlay,handler,caller,flow=flow,memo=memo)
-                except (ValueError,IndexError,KeyError) as exc:out[caller]=[f'Not read: {exc}']
+                except (ValueError,IndexError,KeyError) as exc:out[caller]=[_tr('Not read: {0}').format(exc)]
         except Exception:pass
         self.emit_result(out)
 
@@ -772,6 +772,7 @@ def yaw_toward(source,target):
 import numpy as np
 from game import actor_sim
 from gui.i18n import tr as _tr
+from gui.i18n import N_
 
 
 # The stand-in Tomba's model id in the level scene: past any real trail id.
@@ -827,7 +828,7 @@ class ViewportPreview(QObject):
         from game.actor_sim import Posed
         pick=lambda keep:[a.pieces[n] for n in keep]
         static=copy(instance)
-        static.label=instance.label+' (stays put)';static.placement=None;static.pickup=None;static.flip=None
+        static.label=instance.label+_tr(' (stays put)');static.placement=None;static.pickup=None;static.flip=None
         static.flip_frames=();static.follow=None;static.offsets=();static.parts=[];static.spans=[]
         rest_posed=Posed(a.name,a.note,pick(rest),[],a.origin,a.yaw,owners=[owners[n] for n in rest])
         static.assembly=rest_posed;static.sources=rest_posed.sources
@@ -898,7 +899,7 @@ class ViewportPreview(QObject):
             self.entity=dict(assembly=instance.assembly,sources=instance.sources)
         origin=np.array(self.base_game if self.base_game is not None else instance.game_position,dtype=float)
         yaw=degrees_to_units(self.base[0][3] or 0) if self.base[0][3] is not None else 0
-        posed=Posed(instance.label,'Event simulation',frames[0],[],origin,yaw)
+        posed=Posed(instance.label,_tr('Event simulation'),frames[0],[],origin,yaw)
         rebuild=tuple(posed.sources)!=tuple(instance.sources)
         instance.assembly=posed;instance.sources=posed.sources
         self.entity.update(frames=frames,loop=loop,tick=0,posed=posed)
@@ -926,10 +927,10 @@ class ViewportPreview(QObject):
         self._save_base()
         z=getattr(self,'zippo',None)
         # The frames stand Zippo where the emulator did: pose them about that.
-        posed=Posed('Zippo','Event simulation',frames[0],[],np.array(origin,dtype=float),sim_yaw)
+        posed=Posed(_tr('Zippo'),_tr('Event simulation'),frames[0],[],np.array(origin,dtype=float),sim_yaw)
         if z is None:
             zippo=copy(self.editor.instance)
-            zippo.label='Zippo (event simulation)';zippo.placement=None;zippo.pickup=None
+            zippo.label=_tr('Zippo (event simulation)');zippo.placement=None;zippo.pickup=None
             zippo.flip=None;zippo.flip_frames=();zippo.follow=None;zippo.offsets=();zippo.parts=[];zippo.spans=[]
             zippo.assembly=posed;zippo.sources=posed.sources
             zippo.index=len(scene.instances);scene.instances.append(zippo)
@@ -1139,12 +1140,12 @@ class ViewportPreview(QObject):
         from copy import copy
         tomba=copy(self.editor.instance)
         class Assembly:
-            name='Tomba (event simulation)';note='Event editor stand-in';blends=();riders=();owners=()
+            name=_tr('Tomba (event simulation)');note=_tr('Event editor stand-in');blends=();riders=();owners=()
             pieces_now=[]
             def pose(self,_state):return self.pieces_now
         self._register_tomba(scene)
         tomba.assembly=Assembly();tomba.sources=tuple((TOMBA_MODEL,g) for g in result['by_bone'])
-        tomba.offsets=();tomba.parts=[];tomba.spans=[];tomba.label='Tomba (event simulation)'
+        tomba.offsets=();tomba.parts=[];tomba.spans=[];tomba.label=_tr('Tomba (event simulation)')
         tomba.placement=None;tomba.pickup=None;tomba.flip=None;tomba.flip_frames=();tomba.follow=None
         tomba.index=len(scene.instances)
         scene.instances.append(tomba)
@@ -1212,12 +1213,12 @@ class EventEditor(QDialog):
         def big(text,pixmap,tip):
             b=QPushButton(text);b.setIcon(style.standardIcon(pixmap));b.setMinimumSize(140,30);b.setToolTip(tip)
             top.addWidget(b,0,Qt.AlignmentFlag.AlignBottom);return b
-        self.add=big('Insert Command…',icon.SP_FileDialogNewFolder,'Insert a command before the selected one (Ins).')
+        self.add=big(_tr('Insert Command…'),icon.SP_FileDialogNewFolder,_tr('Insert a command before the selected one (Ins).'))
         self.add.clicked.connect(lambda:self.insert())
-        self.revert=big('Revert Page',icon.SP_BrowserReload,'Put this page back as it was when the editor opened.')
+        self.revert=big(_tr('Revert Page'),icon.SP_BrowserReload,_tr('Put this page back as it was when the editor opened.'))
         self.revert.clicked.connect(self.revert_page)
-        self.undo_button=big('Undo',icon.SP_ArrowBack,'Undo the last event edit (Ctrl+Z).');self.undo_button.clicked.connect(self.undo)
-        self.redo_button=big('Redo',icon.SP_ArrowForward,'Redo (Ctrl+Y or Ctrl+Shift+Z).');self.redo_button.clicked.connect(self.redo)
+        self.undo_button=big(_tr('Undo'),icon.SP_ArrowBack,_tr('Undo the last event edit (Ctrl+Z).'));self.undo_button.clicked.connect(self.undo)
+        self.redo_button=big(_tr('Redo'),icon.SP_ArrowForward,_tr('Redo (Ctrl+Y or Ctrl+Shift+Z).'));self.redo_button.clicked.connect(self.redo)
         top.addStretch();outer.addLayout(top)
         # Pages: the native scripts this entity's code loads.
         self.pages=QTabBar();self.pages.setExpanding(False);self.pages.setDrawBase(False)
@@ -1235,7 +1236,7 @@ class EventEditor(QDialog):
         # Page: where the script lives.
         page_box=QGroupBox(_tr('Page'));page_form=QFormLayout(page_box)
         self.page_fields={}
-        for key,label in (('script','Script'),('caller','Loaded at'),('count','Commands'),('handler','Handler'),('music','Music')):
+        for key,label in (('script',_tr('Script')),('caller',_tr('Loaded at')),('count',_tr('Commands')),('handler',_tr('Handler')),('music',_tr('Music'))):
             field=QLineEdit();field.setReadOnly(True);self.page_fields[key]=field
             if key=='music':
                 from gui.level import pixel_icons
@@ -1439,9 +1440,9 @@ class EventEditor(QDialog):
         text_layout.addLayout(voice_row)
         self.play_voice.setEnabled(False);self.sound_button.setEnabled(False)
         # Event Command choices: what Insert offers, labelled as before.
-        names={0:'Show text…',1:'Show text + gesture…',11:'Start conversation music',
-               36:'This actor: move to a position',35:'This actor: move along an axis',17:'This actor: set position',
-               31:'This actor: turn to an angle'}
+        names={0:_tr('Show text…'),1:_tr('Show text + gesture…'),11:_tr('Start conversation music'),
+               36:_tr('This actor: move to a position'),35:_tr('This actor: move along an axis'),17:_tr('This actor: set position'),
+               31:_tr('This actor: turn to an angle')}
         self.command_choices=[(names.get(op,script.LABELS[op]),op) for op in script.INSERTABLE if op not in script.MOVE_TURN_OPS]
         self.command_choices+=[(label,(op,tuple(values))) for label,op,values in script.INSERT_VARIANTS if op not in script.MOVE_TURN_OPS]
         self.command_choices+=[('Move / Turn…','Move / Turn…')]
@@ -1539,7 +1540,7 @@ class EventEditor(QDialog):
             tag=Path(self.panel.scene.overlay_path).stem
             c=decomp_view.function_text(tag,self.native_handler,None)
         except (OSError,AttributeError):c=None
-        return f'--- Decompiled C ---\n{c}\n\n--- Plain words and disassembly ---\n' if c else ''
+        return _tr('--- Decompiled C ---\n{0}\n\n--- Plain words and disassembly ---\n').format(c) if c else ''
 
     def _selector_name(self,binding):
         """Short tab text for a page chosen by an actor byte: what hands Tomba's item over, or its value."""
@@ -1553,8 +1554,7 @@ class EventEditor(QDialog):
 
     def _selector_tip(self,binding):
         field,value=binding.selector
-        return (f'Runs when this NPC’s byte +0x{field:02X} ({script.ACTOR_FIELDS.get(field,"state")}) is {value}: the handler loads the '
-                f'script from slot {value} of the table at 0x{binding.slot-4*value:08X}. Script 0x{binding.script:08X}.')
+        return (_tr('Runs when this NPC’s byte +0x{0:02X} ({1}) is {2}: the handler loads the script from slot {3} of the table at 0x{4:08X}. Script 0x{5:08X}.').format(field, script.ACTOR_FIELDS.get(field,"state"), value, value, binding.slot-4*value, binding.script))
 
     def _reactions(self):
         """Per item Tomba can hand over: what the NPC's own item test does with it (run in the emulator)."""
@@ -1569,16 +1569,16 @@ class EventEditor(QDialog):
     def _selector_lines(self,binding):
         """Words for what picks a selector page: the byte's value and the items whose test sets it."""
         field,value=binding.selector
-        out=[f'This NPC’s {script.ACTOR_FIELDS.get(field,"state")} byte (+0x{field:02X}) is {value}  (slot {value} of the script table at 0x{binding.slot-4*value:08X}).']
+        out=[_tr('This NPC’s {0} byte (+0x{1:02X}) is {2}  (slot {3} of the script table at 0x{4:08X}).').format(script.ACTOR_FIELDS.get(field,"state"), field, value, value, binding.slot-4*value)]
         gives=0x60
         for r in self._reactions():
             if r['actor'][field]!=value:continue
             back=r['actor'][gives]|r['actor'][gives+1]<<8
-            line=f'Tomba hands over {script.item_label(r["item"])}'
-            if back and back!=r['item']:line+=f'  →  the NPC hands back {script.item_label(back)}'
-            elif back:line+='  →  the NPC hands it back'
+            line=_tr('Tomba hands over {0}').format(script.item_label(r["item"]))
+            if back and back!=r['item']:line+=_tr('  →  the NPC hands back {0}').format(script.item_label(back))
+            elif back:line+=_tr('  →  the NPC hands it back')
             out.append('◆ '+line)
-        if len(out)==1:out.append('Set by the NPC’s own code, not by a handed-over item (it starts at 0, then moves on as the conversation is won).')
+        if len(out)==1:out.append(_tr('Set by the NPC’s own code, not by a handed-over item (it starts at 0, then moves on as the conversation is won).'))
         return out
 
     def conversation_page(self,request):
@@ -1595,7 +1595,7 @@ class EventEditor(QDialog):
         for cue in cues:
             sound=script.music_sound(cue)
             slot=script.music_slot(sound) if sound is not None else None
-            parts.append(f'Track {cue}'+(f'  ·  slot {slot}, sound 0x{sound:02X}' if slot is not None else ''))
+            parts.append(_tr('Track {0}').format(cue)+(_tr('  ·  slot {0}, sound 0x{1:02X}').format(slot, sound) if slot is not None else ''))
         self._music_text=',  '.join(parts) if parts else None
         return self._music_text
 
@@ -1608,7 +1608,7 @@ class EventEditor(QDialog):
         self.actions.blockSignals(False)
         binding=self.bindings[self.active] if self.active is not None else None
         for key,value in (('script',binding and f'0x{binding.script:08X}'),
-                          ('caller',binding and (f'table slot 0x{binding.caller:08X}' if binding.table else f'0x{binding.caller:08X}')),
+                          ('caller',binding and (_tr('table slot 0x{0:08X}').format(binding.caller) if binding.table else f'0x{binding.caller:08X}')),
                           ('count',None),('handler',self.native_handler and f'0x{self.native_handler:08X}'),('music',self.native_music_text())):
             self.page_fields[key].setText(value or _tr('None'));self.page_fields[key].setCursorPosition(0)
             if key=='music':self.music_player_button.setEnabled(bool(value))     # no cue to hear or change
@@ -1621,7 +1621,7 @@ class EventEditor(QDialog):
                 except ValueError as exc:self.code_preview.setPlainText(str(exc))
                 self.preview_tabs.setCurrentWidget(self.code_tab)
             else:self.code_preview.setPlainText(_tr('No native handler is associated with this entity.'))
-            self.path_preview.set([],None,self.start_position(),self.others(),'No event page')
+            self.path_preview.set([],None,self.start_position(),self.others(),_tr('No event page'))
             self.status.setText(_tr('No statically resolved native scripts were found for this entity. '
                 'Its behaviour is in its handler code (Native code tab); the Model tab shows its model.'))
             sign=self.panel.sign_for_instance(self.instance) if hasattr(self.panel,'sign_for_instance') else None
@@ -1643,10 +1643,10 @@ class EventEditor(QDialog):
                 body=chr(10).join(t for t in parts if t).split(chr(10)) if any(parts) else []
             if body:
                 limit=400
-                lines+=body[:limit]+([f'… {len(body)-limit} more lines (Handler code… has all of it)'] if len(body)>limit else [])
-            else:lines.append('The handler could not be put into C; see Handler code…')
+                lines+=body[:limit]+([_tr('… {0} more lines (Handler code… has all of it)').format(len(body)-limit)] if len(body)>limit else [])
+            else:lines.append(_tr('The handler could not be put into C; see Handler code…'))
             if sign is not None:
-                lines=[f'Signpost: Tomba walks up and presses the action button; sign text {sign[0]} is shown:']+['    '+part for part in sign[1].split(chr(10))]
+                lines=[_tr('Signpost: Tomba walks up and presses the action button; sign text {0} is shown:').format(sign[0])]+['    '+part for part in sign[1].split(chr(10))]
             note=self._item_summary()
             if note:lines+=['',note]
             coded=min(len(body),400) if sign is None else 0
@@ -1684,7 +1684,7 @@ class EventEditor(QDialog):
         if binding.caller not in cache:
             try:cache[binding.caller]=script.page_conditions(self.exe,self.overlay,self.native_handler,binding.caller,
                                                                 flow=self.__dict__.get('_flow'))
-            except (ValueError,IndexError,KeyError) as exc:cache[binding.caller]=[f'Not read: {exc}']
+            except (ValueError,IndexError,KeyError) as exc:cache[binding.caller]=[_tr('Not read: {0}').format(exc)]
         found=list(cache[binding.caller])
         for tests in getattr(binding,'overridden',()):
             found.insert(0,script.tests_else_text(list(tests)))
@@ -1751,7 +1751,7 @@ class EventEditor(QDialog):
     def _write_overlay(self,data):
         """Write a changed area file through the Level Editor's project files."""
         path=self.panel.scene.overlay_path
-        if Path(path).read_bytes()!=self.overlay:raise ValueError('The area file changed. Close and reopen Events first.')
+        if Path(path).read_bytes()!=self.overlay:raise ValueError(_tr('The area file changed. Close and reopen Events first.'))
         self.panel._write_placement_files({path:data})
         self.panel._placement_files[Path(path).name]=data
         self.panel.scene.overlay_data=data
@@ -1944,12 +1944,12 @@ class EventEditor(QDialog):
             found=item_scan.scan_handler(self.exe,self.overlay,self.native_handler,item_scan._symbols(tag)) if self.native_handler else None
             names=script._names.get('items',{})
             label=lambda ids:', '.join(f'{names.get(n,n)}' for n in sorted(ids))
-            parts=[f'{word} {label(found[key])}' for key,word in (('used','Reacts to Tomba using'),('has','Checks'),('script','Page rows use'),('gives','Gives'),('takes','Takes')) if found and found[key]]
-            if found and found['spawns_used']:parts.append('takes any item Tomba uses on it')
-            for low,high in sorted(found['used_ranges']) if found else ():parts.append(f'reacts to items {low}-{high}')
-            if found and found['reads_used'] and not found['used'] and not found['used_ranges'] and not found['spawns_used']:parts.append('reads which item was used')
-            if found and found['routines']:parts.append('item routines: '+', '.join(sorted(found['routines'])))
-            text='Items: '+' · '.join(parts) if parts else ''
+            parts=[f'{word} {label(found[key])}' for key,word in (('used',_tr('Reacts to Tomba using')),('has',_tr('Checks')),('script',_tr('Page rows use')),('gives',_tr('Gives')),('takes',_tr('Takes'))) if found and found[key]]
+            if found and found['spawns_used']:parts.append(_tr('takes any item Tomba uses on it'))
+            for low,high in sorted(found['used_ranges']) if found else ():parts.append(_tr('reacts to items {0}-{1}').format(low, high))
+            if found and found['reads_used'] and not found['used'] and not found['used_ranges'] and not found['spawns_used']:parts.append(_tr('reads which item was used'))
+            if found and found['routines']:parts.append(_tr('item routines: ')+', '.join(sorted(found['routines'])))
+            text=_tr('Items: ')+' · '.join(parts) if parts else ''
         except Exception:text=''
         self._items_note=text;return text
 
@@ -1959,8 +1959,8 @@ class EventEditor(QDialog):
         self.edit_conditions_button.setEnabled(bool(binding is not None and getattr(binding,'tests',None)))
         if binding is None:return
         if binding.table:
-            for line in (f'Conversation {binding.request}: started on Zippo by',
-                         'Request conversation (handler 0) on a page of an NPC in this area.'):
+            for line in (_tr('Conversation {0}: started on Zippo by').format(binding.request),
+                         _tr('Request conversation (handler 0) on a page of an NPC in this area.')):
                 self.conditions.addItem(line)
             return
         found=self._page_conditions(binding)
@@ -2019,10 +2019,10 @@ class EventEditor(QDialog):
             elif c.opcode==13 and c.operands[0]&0xff==0:
                 page=self.conversation_page(c.operands[1])
                 if page is not None:
-                    text+=f' — conversation script, tab C{c.operands[1]}'
+                    text+=_tr(' — conversation script, tab C{0}').format(c.operands[1])
                     first=self._first_line(self.bindings[page].script)
                     if first:text+=f': “{first}”'
-                else:text+=' — conversation script not in this area file (set at run time)'
+                else:text+=_tr(' — conversation script not in this area file (set at run time)')
             elif c.opcode==40 and c.operands[0] in (2,3):
                 name=self.item_name(c.operands[1])
                 if name:text+=f' — {name}'
@@ -2105,20 +2105,20 @@ class EventEditor(QDialog):
                     # "If <condition>:" with the block indented under it.
                     o=c.operands
                     text='If '+script.condition_text(c.opcode,o[0],o[1],o[2],negate=True)+':'
-                    notes.append(f'(else skip to {index[t]+1:02d})')
-                elif t in index:notes.append(f'⟶ {index[t]+1:02d}'+(' if true' if c.opcode in script.CONDITION_OPS else ''))
+                    notes.append(_tr('(else skip to {0:02d})').format(index[t]+1))
+                elif t in index:notes.append(f'⟶ {index[t]+1:02d}'+(_tr(' if true') if c.opcode in script.CONDITION_OPS else ''))
                 elif t<script.BASE:
                     # A tail every conversation shares (kept in MAIN.EXE): say what it does, in full.
                     try:
                         steps=script.read_graph(script.reader(self.exe,self.overlay),t)
                         tail=' → '.join(script.summary(x).split(' (')[0] for x in steps[:8])+(' → …' if len(steps)>8 else '')
                     except (ValueError,IndexError):tail=''
-                    notes.append(f'⟶ GOTO shared resident script 0x{t:08X}'+(f' [{tail}]' if tail else ''))
-            if n not in reached:notes.insert(0,'▫ unused: no page of this entity starts here or jumps here')
+                    notes.append(_tr('⟶ GOTO shared resident script 0x{0:08X}').format(t)+(f' [{tail}]' if tail else ''))
+            if n not in reached:notes.insert(0,_tr('▫ unused: no page of this entity starts here or jumps here'))
             if c.header&script.END:notes.append('■ end')
             if n in incoming:
                 ifs=[k for k in incoming[n] if nodes[k].opcode in script.CONDITION_OPS and k<n]
-                if ifs:notes.append('◁ End of If '+', '.join(f'{k+1:02d}' for k in ifs))
+                if ifs:notes.append(_tr('◁ End of If ')+', '.join(f'{k+1:02d}' for k in ifs))
                 other=[k for k in incoming[n] if k not in ifs]
                 if other:notes.append('◁ '+', '.join(f'{k+1:02d}' for k in other))
             out.append((n+1,' :  '*depth[n],text,'   '.join(notes),'#7a7a7a' if n not in reached else row_colour(c.opcode)))
@@ -2177,15 +2177,15 @@ class EventEditor(QDialog):
             key=script.move_turn_key(c)
             button=QPushButton((f'{key[0]}: {key[1]}' if key else _tr('Move / Turn'))+_tr('   — change who / what…'))
             button.clicked.connect(self.change_move_turn)
-            self.form.insertRow(0,'Move / Turn',button)
+            self.form.insertRow(0,_tr('Move / Turn'),button)
         if not self.raw.isChecked():
             if c.opcode in (18,19) and len(self.fields)>=2:self._event_picker(c)
             elif c.opcode in (60,61,38) and len(self.fields)>=3:self._item_picker(c)
         if c.opcode in TOMBA_OPS and not self.raw.isChecked() and len(self.fields)>(1 if c.opcode==55 else 2):
             tomba_box=self.fields[1 if c.opcode==55 else 2]
             tomba_button=QPushButton(_tr('Browse Tomba’s animations, playing…'))
-            tomba_button.clicked.connect(lambda:self.browse_animations('tomba',tomba_box,'Pick a Tomba animation'))
-            self.form.insertRow(0,'Tomba animation',tomba_button)
+            tomba_button.clicked.connect(lambda:self.browse_animations('tomba',tomba_box,_tr('Pick a Tomba animation')))
+            self.form.insertRow(0,_tr('Tomba animation'),tomba_button)
         if c.opcode not in self.FRIENDLY_WHO or len(self.fields)<3 or self.raw.isChecked():return
         zbit,which=self.FRIENDLY_WHO[c.opcode];flags=self.fields[0];anim=self.fields[which]
         def signed(v):return v-65536 if v>=32768 else v
@@ -2195,7 +2195,7 @@ class EventEditor(QDialog):
             v=(flags.value()&0xffff&~zbit)|(zbit if i else 0);flags.setValue(signed(v))
             self._fill_animations(i==1)
         who.currentIndexChanged.connect(set_who)
-        self.form.insertRow(0,'Plays on',who)
+        self.form.insertRow(0,_tr('Plays on'),who)
         row=1
         if c.opcode==30:
             wait=QCheckBox(_tr('Wait until it has finished'))
@@ -2204,9 +2204,9 @@ class EventEditor(QDialog):
             self.form.insertRow(row,'',wait);row+=1
         combo=QComboBox();combo.setMaxVisibleItems(24);combo.setMinimumWidth(260)
         self._anim_combo=(combo,anim,who)
-        self.form.insertRow(row,'Animation',combo)
+        self.form.insertRow(row,_tr('Animation'),combo)
         browse=QPushButton(_tr('Browse animations, playing…'))
-        browse.clicked.connect(lambda:self.browse_animations('zippo' if who.currentIndex()==1 else 'self',anim,'Pick an animation'))
+        browse.clicked.connect(lambda:self.browse_animations('zippo' if who.currentIndex()==1 else 'self',anim,_tr('Pick an animation')))
         self.form.insertRow(row+1,'',browse)
         def chosen(i):
             value=combo.itemData(i)
@@ -2238,7 +2238,7 @@ class EventEditor(QDialog):
         dialog=QDialog(self);dialog.setWindowTitle(_tr('Handler code - {0} (0x{1:08X}, {2})').format(name or hex(handler), handler, tag));dialog.resize(1000,720)
         layout=QVBoxLayout(dialog);tabs=QTabWidget();layout.addWidget(tabs)
         mono=QFont('Consolas',9)
-        for title,text in (('Decompiled C',c or 'The project’s decompiler export has no entry for this routine. The disassembly tab has its code.'),('Disassembly',asm)):
+        for title,text in (('Decompiled C',c or _tr('The project’s decompiler export has no entry for this routine. The disassembly tab has its code.')),(_tr('Disassembly'),asm)):
             box=QPlainTextEdit();box.setReadOnly(True);box.setFont(mono);box.setPlainText(text);box.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap);tabs.addTab(box,title)
             if title=='Decompiled C' and c:c_syntax.CHighlighter(box)
         note=QLabel(self._item_summary() or '');note.setWordWrap(True);layout.addWidget(note)
@@ -2288,7 +2288,7 @@ class EventEditor(QDialog):
         def chosen(i):
             if combo.itemData(i) is not None and box.value()!=combo.itemData(i):box.setValue(combo.itemData(i))
         combo.activated.connect(chosen);box.valueChanged.connect(lambda _:show());show()
-        self.form.insertRow(0,'Quest event',combo)
+        self.form.insertRow(0,_tr('Quest event'),combo)
         wait=QCheckBox(_tr('Carry on while its banner shows (do not wait for it)'))
         wait.setChecked(bool(self.fields[1].value()))
         wait.toggled.connect(lambda on:self.fields[1].setValue(1 if on else 0))
@@ -2304,7 +2304,7 @@ class EventEditor(QDialog):
         def word():return box.value()&0xffff
         combo=QComboBox();combo.setEditable(True);combo.setMaxVisibleItems(24);combo.setMinimumWidth(320)
         for n in sorted(names):combo.addItem(f'{n} - {names[n]}',n)
-        kinds=[(0x1000,'It is a weapon (the weapon table, not the item list)'),(0x2000,'It is a linked reward (the id below is a reward number, not an item)')]
+        kinds=[(0x1000,_tr('It is a weapon (the weapon table, not the item list)')),(0x2000,_tr('It is a linked reward (the id below is a reward number, not an item)'))]
         if c.opcode==38:kinds=kinds[:1]
         checks=[]
         def refresh():
@@ -2318,7 +2318,7 @@ class EventEditor(QDialog):
             data=combo.itemData(i)
             if data is not None:box.setValue(signed((word()&~mask)|data))
         combo.activated.connect(set_low)
-        self.form.insertRow(0,'Item' if c.opcode!=38 else 'Pickup item',combo)
+        self.form.insertRow(0,_tr('Item') if c.opcode!=38 else _tr('Pickup item'),combo)
         row=1
         def flag_box(bit,text):
             check=QCheckBox(text);check.setChecked(bool(word()&bit))
@@ -2327,10 +2327,10 @@ class EventEditor(QDialog):
         for bit,text in kinds:
             self.form.insertRow(row,'',flag_box(bit,text));row+=1
         if c.opcode==60:
-            self.form.insertRow(row,'',flag_box(0x800,'Keep it: it is not taken from his bag and no message shows'));row+=1
-            self.form.insertRow(row,'',flag_box(0x4000,'Hand-off form (the item moves on to another effect)'));row+=1
+            self.form.insertRow(row,'',flag_box(0x800,_tr('Keep it: it is not taken from his bag and no message shows')));row+=1
+            self.form.insertRow(row,'',flag_box(0x4000,_tr('Hand-off form (the item moves on to another effect)')));row+=1
         if c.opcode==61:
-            self.form.insertRow(row,'',flag_box(0x800,'The sequence ends as soon as it is handed over'));row+=1
+            self.form.insertRow(row,'',flag_box(0x800,_tr('The sequence ends as soon as it is handed over')));row+=1
         box.valueChanged.connect(lambda _:refresh());refresh()
 
     def _sync_animation_combo(self):
@@ -2400,7 +2400,7 @@ class EventEditor(QDialog):
             box.setEnabled(editable)
             self.fields.append(box)
             box.valueChanged.connect(lambda _:self._field_timer.start())
-            name=labels[n] if n<len(labels) else (f'Parameter {n+1}' if n<3 else f'Extended parameter {n-2}')
+            name=labels[n] if n<len(labels) else (_tr('Parameter {0}').format(n+1) if n<3 else _tr('Extended parameter {0}').format(n-2))
             self.form.addRow(name,box)
         self._friendly_fields(c)
         index={x.address:n for n,x in enumerate(nodes)}
@@ -2414,8 +2414,8 @@ class EventEditor(QDialog):
                 keep=self.selected;self.selected=None;self.populate(keep)
             jump.editingFinished.connect(retarget)
             self.form.addRow(_tr('Jump to row'),jump)
-        targets=', '.join(('Next' if p is None else 'Jump')+f': 0x{a:X}' for a,p in c.edges)
-        extra=' Branch form: this action always takes its jump.' if c.dead_tail else ''
+        targets=', '.join((_tr('Next') if p is None else _tr('Jump'))+f': 0x{a:X}' for a,p in c.edges)
+        extra=_tr(' Branch form: this action always takes its jump.') if c.dead_tail else ''
         self.flow.setText(_tr('{0} — native command 0x{1:02X}, flags 0x{2:04X}. ').format(c.label, c.opcode, c.header&0xf800)+(targets or _tr('Ends this script.'))+extra)
         self.show_text(c)
         self.update_path(row)
@@ -2539,7 +2539,7 @@ class EventEditor(QDialog):
         resident=[a for a in changes if a<script.BASE]
         from psx.mips import Instruction
         listing='\n'.join(f'0x{a:08X}: {Instruction(a,w).text()}' for a,w in sorted(changes.items())[:12])
-        warn='\n\nMAIN.EXE is shared by every area.' if resident else ''
+        warn=_tr('\n\nMAIN.EXE is shared by every area.') if resident else ''
         if QMessageBox.question(self,_tr('Save native code'),_tr('Write {0} instruction(s)?\n\n{1}{2}').format(len(changes), listing, warn))!=QMessageBox.StandardButton.Yes:
             return
         if not self._apply_code(changes):return
@@ -2567,10 +2567,10 @@ class EventEditor(QDialog):
         try:
             if bytes(overlay)!=self.overlay:
                 path=panel.scene.overlay_path
-                if Path(path).read_bytes()!=self.overlay:raise ValueError('The area file changed. Reopen Events before saving code.')
+                if Path(path).read_bytes()!=self.overlay:raise ValueError(_tr('The area file changed. Reopen Events before saving code.'))
                 files[path]=bytes(overlay)
             if bytes(exe)!=self.exe:
-                if Path(panel.exe_path).read_bytes()!=self.exe:raise ValueError('MAIN.EXE changed. Reopen Events before saving code.')
+                if Path(panel.exe_path).read_bytes()!=self.exe:raise ValueError(_tr('MAIN.EXE changed. Reopen Events before saving code.'))
                 files[panel.exe_path]=bytes(exe)
             panel._write_placement_files(files)
         except (ValueError,OSError) as exc:
@@ -2602,7 +2602,7 @@ class EventEditor(QDialog):
         for cue in range(1,9):
             sound=script.music_sound(cue);slot=script.music_slot(sound) if sound is not None else None
             playable=slot is not None and (slot<10 or slot in have)
-            text=f'Cue {cue}   sound 0x{sound:02X}  SEQ slot {slot}'+('   ★' if cue==default else '')+('' if playable else '   (empty here)')
+            text=_tr('Cue {0}   sound 0x{1:02X}  SEQ slot {2}').format(cue, sound, slot)+('   ★' if cue==default else '')+('' if playable else _tr('   (empty here)'))
             item=QListWidgetItem(text);item.setData(Qt.ItemDataRole.UserRole,cue)
             if not playable:item.setFlags(item.flags()&~Qt.ItemFlag.ItemIsEnabled)
             if cue==default:
@@ -2662,7 +2662,7 @@ class EventEditor(QDialog):
         if not changes:
             QMessageBox.information(dialog,_tr('Conversation music'),_tr('No NPC code here starts music with a fixed cue that can be changed. '
                 'Insert “Start conversation music” in a page instead.'));return
-        who=f'every NPC in this area ({touched} handler(s))' if everyone else f'this NPC and the others using handler 0x{self.native_handler:08X}'
+        who=_tr('every NPC in this area ({0} handler(s))').format(touched) if everyone else _tr('this NPC and the others using handler 0x{0:08X}').format(self.native_handler)
         if QMessageBox.question(dialog,_tr('Conversation music'),_tr('Make cue {0} the conversation music for {1}? ({2} instruction(s) in the area file.)').format(cue, who, len(changes)))!=QMessageBox.StandardButton.Yes:return
         if not self._apply_code(changes):return
         self._music_text=False
@@ -2690,7 +2690,7 @@ class EventEditor(QDialog):
         names=[]
         for cue in range(1,9):
             sound=script.music_sound(cue);slot=script.music_slot(sound) if sound is not None else None
-            names.append(f'{cue}  (sound 0x{sound:02X}, SEQ slot {slot})' if slot is not None else str(cue))
+            names.append(_tr('{0}  (sound 0x{1:02X}, SEQ slot {2})').format(cue, sound, slot) if slot is not None else str(cue))
         chosen,ok=QInputDialog.getItem(self,_tr('Conversation music'),
             _tr('Cue played when this NPC starts talking. It is shared by every NPC that uses this handler (0x{0:08X}).').format(self.native_handler),
             names,max(0,min(7,current-1)),False)
@@ -2721,13 +2721,13 @@ class EventEditor(QDialog):
             text=native_code(self.exe,self.overlay,c)
             if c.opcode==62:
                 target=script.code_pointer(c)
-                try:text=f'Script calls native code at 0x{target:08X}\n\n'+native_code_at(self.exe,self.overlay,target,160,tag=self._overlay_tag())+'\n\n— dispatcher —\n'+text
-                except ValueError as exc:text=f'Native code target 0x{target:08X}: {exc}\n\n'+text
+                try:text=_tr('Script calls native code at 0x{0:08X}\n\n').format(target)+native_code_at(self.exe,self.overlay,target,160,tag=self._overlay_tag())+'\n\n— dispatcher —\n'+text
+                except ValueError as exc:text=_tr('Native code target 0x{0:08X}: {1}\n\n').format(target, exc)+text
             elif c.opcode==21:
                 pointer=script.code_pointer(c)
                 try:
                     values=struct.unpack('<6h',script.reader(self.exe,self.overlay)(pointer,12))
-                    text=f'Camera transform at 0x{pointer:08X}: {values}\n\n'+text
+                    text=_tr('Camera transform at 0x{0:08X}: {1}\n\n').format(pointer, values)+text
                 except (ValueError,struct.error):pass
             self.code_preview.setPlainText(text)
         except (ValueError,IndexError) as exc:self.code_preview.setPlainText(str(exc))
@@ -2747,8 +2747,8 @@ class EventEditor(QDialog):
         """Play one (sound ID, pitch, volume) a routine asks for."""
         try:
             from game.event_preview import sound_samples
-            samples,rate,note=sound_samples(self.exe,self.overlay,self._snd(),self.panel.scene.area_index,call[0],call[1])
-            self.audio.setVolume(max(0.,min(1.,1+call[2]/127)))
+            samples,rate,note=sound_samples(self.exe,self.overlay,self._snd(),self.panel.scene.area_index,*call)
+            self.audio.setVolume(1.)
             self.voice_ready((samples,rate,note))
         except Exception as exc:
             QMessageBox.information(self,_tr('Sound'),str(exc))
@@ -2759,7 +2759,7 @@ class EventEditor(QDialog):
         start=self.start_position()
         if start is None:self.path_preview.set([],row,None,[],'');return
         steps=trace(nodes,row,start)
-        self.path_preview.set(steps,row,start,self.others(),f'Page {self.active+1}, through #{row+1:02d}')
+        self.path_preview.set(steps,row,start,self.others(),_tr('Page {0}, through #{1:02d}').format(self.active+1, row+1))
 
     def refresh_preview(self):
         self._refresh_fields()
@@ -2819,7 +2819,7 @@ class EventEditor(QDialog):
         try:
             self.load_bank()
             master=c.operands[0]&0xfff;entry=c.operands[1]
-            if master>=len(self.bank['entries']):raise ValueError('Presentation resource does not resolve to a dialogue master.')
+            if master>=len(self.bank['entries']):raise ValueError(_tr('Presentation resource does not resolve to a dialogue master.'))
             self.linked_master=master
             entries=self.bank['entries'][master]['entries']
             self.text_choices.blockSignals(True)
@@ -2827,7 +2827,7 @@ class EventEditor(QDialog):
                 self.text_choices.addItem(_tr('Runtime-selected dialogue — browse candidates'),None)
                 for index,value in enumerate(entries):self.text_choices.addItem(_tr('Candidate {0}: ').format(index)+plain_line(value['text']),index)
             elif entry<len(entries):self.text_choices.addItem(_tr('Dialogue entry {0}').format(entry),entry)
-            else:raise ValueError('The dialogue entry is outside this master.')
+            else:raise ValueError(_tr('The dialogue entry is outside this master.'))
             self.text_choices.blockSignals(False);self.choose_text(self.text_choices.currentIndex())
             if entry<0:
                 self.text_preview.blockSignals(True);self.text_preview.setPlainText(self.selector_note(entries));self.text_preview.blockSignals(False)
@@ -2839,8 +2839,8 @@ class EventEditor(QDialog):
         """What 'wait for the open message to close' waits on: a message
         already on screen, opened before this page's rows run - by the NPC's
         native code or by the page before."""
-        head=('This row shows nothing itself. It waits for a message box that is already open to close. That box was '
-              'opened before these rows run - by this NPC’s native code, or by an earlier page.\n\n')
+        head=(_tr('This row shows nothing itself. It waits for a message box that is already open to close. That box was '
+              'opened before these rows run - by this NPC’s native code, or by an earlier page.\n\n'))
         cache=getattr(self,'_messages',None)
         if cache is None:cache=self._messages={}
         if self.native_handler not in cache:
@@ -2848,23 +2848,23 @@ class EventEditor(QDialog):
             except Exception:cache[self.native_handler]=[]
         found=cache[self.native_handler]
         if not found:
-            return head+'The NPC’s code opens no message with a fixed number that could be found, so which one it is cannot be named here.'
+            return head+_tr('The NPC’s code opens no message with a fixed number that could be found, so which one it is cannot be named here.')
         lines=[]
         for kind,number in found:
             if kind=='system':
                 line=self.system_message(number)
-                lines.append(f'• system message {number}'+(f': “{line}”' if line else ''))
+                lines.append(_tr('• system message {0}').format(number)+(f': “{line}”' if line else ''))
             elif kind=='item':
-                name=self.item_name(number);lines.append(f'• item message for item {number}'+(f' ({name})' if name else ''))
-            else:lines.append(f'• popup message {number}')
-        return head+'Messages this NPC’s code can open:\n'+'\n'.join(lines)
+                name=self.item_name(number);lines.append(_tr('• item message for item {0}').format(number)+(f' ({name})' if name else ''))
+            else:lines.append(_tr('• popup message {0}').format(number))
+        return head+_tr('Messages this NPC’s code can open:\n')+'\n'.join(lines)
 
     def selector_note(self,entries):
         """What picks a runtime-selected entry: the NPC's own code stores it
         into the actor's dialogue selector (+0x7A); the constants it stores,
         the tests that hold there and the line each is."""
-        head=('This line is chosen while the game runs: the NPC’s native code stores the entry number into the actor '
-              '(dialogue selector, +0x7A) before the page reads it.\n\n')
+        head=(_tr('This line is chosen while the game runs: the NPC’s native code stores the entry number into the actor '
+              '(dialogue selector, +0x7A) before the page reads it.\n\n'))
         cache=getattr(self,'_selectors',None)
         if cache is None:cache=self._selectors={}
         if self.native_handler not in cache:
@@ -2872,13 +2872,13 @@ class EventEditor(QDialog):
             except Exception:cache[self.native_handler]=[]
         found=cache[self.native_handler]
         if not found:
-            return head+'No constant is stored there that could be found (the number is computed), so the entry cannot be named here.'
+            return head+_tr('No constant is stored there that could be found (the number is computed), so the entry cannot be named here.')
         lines=[]
         for value,_at,conditions in found:
-            text=plain_line(entries[value]['text']) if 0<=value<len(entries) else '(outside this dialogue)'
+            text=plain_line(entries[value]['text']) if 0<=value<len(entries) else _tr('(outside this dialogue)')
             when=('  when '+'; '.join(conditions[:3])) if conditions else ''
             lines.append(f'• entry {value}: “{text}”{when}')
-        return head+'Entries it can pick:\n'+'\n'.join(lines)
+        return head+_tr('Entries it can pick:\n')+'\n'.join(lines)
 
     PROGRESS_OPS={4:0,6:1,12:1,43:1}      # op: the operand holding the progress index
 
@@ -2890,11 +2890,11 @@ class EventEditor(QDialog):
             if not getattr(self,'_writers_job',None):
                 self._writers_job=job=ProgressDecode(self.panel.scene,self.exe,self.overlay,self)
                 job.decoded.connect(self._writers_ready);job.start()
-            return f'Area progress[{index}] is one of the game’s story bytes for this area. Looking up which rows set it…'
+            return _tr('Area progress[{0}] is one of the game’s story bytes for this area. Looking up which rows set it…').format(index)
         rows=writers.get(index,[])
-        head=f'Area progress[{index}] is one of the game’s story bytes for this area (it has no name in the game).'
-        if not rows:return head+' No script row in this area sets it; native code sets it.'
-        return head+' Set by: '+'; '.join(f'{label} page {page} row {row} ({text})' for label,page,row,text in rows[:8])+(' …' if len(rows)>8 else '')
+        head=_tr('Area progress[{0}] is one of the game’s story bytes for this area (it has no name in the game).').format(index)
+        if not rows:return head+_tr(' No script row in this area sets it; native code sets it.')
+        return head+_tr(' Set by: ')+'; '.join(_tr('{0} page {1} row {2} ({3})').format(label, page, row, text) for label,page,row,text in rows[:8])+(' …' if len(rows)>8 else '')
 
     def _writers_ready(self,result):
         self._writers,_error=result
@@ -2982,7 +2982,7 @@ class EventEditor(QDialog):
         button=self.add_after if after else self.add
         if self.selected is None or not button.isEnabled():return
         if data is None:
-            dialog=EventCommandDialog(self,self.command_choices,'Event Command - insert after' if after else 'Event Command')
+            dialog=EventCommandDialog(self,self.command_choices,_tr('Event Command - insert after') if after else _tr('Event Command'))
             if not dialog.exec() or dialog.choice is None:return
             data=dialog.choice
         if data in ('If event state…','If area progress…'):
@@ -3073,18 +3073,18 @@ class EventEditor(QDialog):
         item=self.actions.itemAt(pos)
         if item is not None:self.actions.setCurrentItem(item)
         menu=QMenu(self)
-        for text,keys,slot,enabled in (('Insert…','Ins',lambda:self.insert(),self.add.isEnabled()),
-                                       ('Insert After…','',self.insert_after,self.add_after.isEnabled()),
-                                       ('Edit','Space',self.edit_row,self.selected is not None),
+        for text,keys,slot,enabled in ((_tr('Insert…'),'Ins',lambda:self.insert(),self.add.isEnabled()),
+                                       (_tr('Insert After…'),'',self.insert_after,self.add_after.isEnabled()),
+                                       (_tr('Edit'),'Space',self.edit_row,self.selected is not None),
                                        (None,None,None,None),
-                                       ('Delete','Del',self.delete,self.remove.isEnabled()),
-                                       ('Move Up','Ctrl+Up',lambda:self.move(-1),self.up.isEnabled()),
-                                       ('Move Down','Ctrl+Down',lambda:self.move(1),self.down.isEnabled()),
+                                       (_tr('Delete'),'Del',self.delete,self.remove.isEnabled()),
+                                       (_tr('Move Up'),'Ctrl+Up',lambda:self.move(-1),self.up.isEnabled()),
+                                       (_tr('Move Down'),'Ctrl+Down',lambda:self.move(1),self.down.isEnabled()),
                                        (None,None,None,None),
-                                       ('Play','',lambda:self.play_selected(manual=True),self.selected is not None),
+                                       (_tr('Play'),'',lambda:self.play_selected(manual=True),self.selected is not None),
                                        (None,None,None,None),
-                                       ('Undo','Ctrl+Z',self.undo,bool(self._undo)),
-                                       ('Redo','Ctrl+Y',self.redo,bool(self._redo))):
+                                       (_tr('Undo'),'Ctrl+Z',self.undo,bool(self._undo)),
+                                       (_tr('Redo'),'Ctrl+Y',self.redo,bool(self._redo))):
             if text is None:menu.addSeparator();continue
             action=menu.addAction(text+(f'\t{keys}' if keys else ''));action.setEnabled(enabled)
             action.triggered.connect(lambda _=False,f=slot:f())
@@ -3296,10 +3296,10 @@ class EventEditor(QDialog):
             # else the first point its camera is told to look at.
             for c in nodes[:row+1]:
                 o=c.operands
-                if c.opcode==54:return (float(o[1]),float(o[2]),float(o[3] if c.extended else 0)),'Tomba placed by Set Tomba location.'
+                if c.opcode==54:return (float(o[1]),float(o[2]),float(o[3] if c.extended else 0)),_tr('Tomba placed by Set Tomba location.')
             for c in nodes:
                 o=c.operands
-                if c.opcode==22 and o[2]==0 and c.extended:return (float(o[3]),float(o[4]),float(o[5])),'Tomba assumed at the camera’s focus.'
+                if c.opcode==22 and o[2]==0 and c.extended:return (float(o[3]),float(o[4]),float(o[5])),_tr('Tomba assumed at the camera’s focus.')
             return None,''
         found=None;offset=None
         for c in nodes[:row+1]:
@@ -3312,11 +3312,11 @@ class EventEditor(QDialog):
             o=c.operands
             if c.opcode==16:offset=o[:3];break
             if c.opcode==13 and o[2]&4 and c.extended:offset=o[3:6];break
-        if found:return self._settled(tuple(float(v) for v in found)),'Tomba placed by Set Tomba location.'
-        if offset:return self._settled(tuple(s+o for s,o in zip(start,offset))),'Tomba at the entity plus the page’s interaction / conversation offset.'
+        if found:return self._settled(tuple(float(v) for v in found)),_tr('Tomba placed by Set Tomba location.')
+        if offset:return self._settled(tuple(s+o for s,o in zip(start,offset))),_tr('Tomba at the entity plus the page’s interaction / conversation offset.')
         spot,grounded=self._tomba_default(start)
-        return spot,(f'No Tomba position on this page: Tomba is assumed about {self.TOMBA_DISTANCE} units from the entity, '
-                     +('standing on the nearest collision floor.' if grounded else 'on the side the viewport looks from (no collision floor found near it).'))
+        return spot,(_tr('No Tomba position on this page: Tomba is assumed about {0} units from the entity, ').format(self.TOMBA_DISTANCE)
+                     +(_tr('standing on the nearest collision floor.') if grounded else _tr('on the side the viewport looks from (no collision floor found near it).')))
 
     def _ground(self,point,reach=400,rise=320):
         """`point` (game axes) moved onto the nearest collision cell and down
@@ -3554,7 +3554,7 @@ class EventEditor(QDialog):
         frames,loop,error,origin,yaw=result
         entry=(frames,loop,origin if origin is not None else (0.0,0.0,0.0),yaw or 0)
         (self._zippo_frames if job.who=='zippo' else self._entity_frames)[job.key]=entry
-        if error:self.status.setText(_tr('{0} not simulated: {1}').format("Zippo" if job.who=="zippo" else "Animation", error))
+        if error:self.status.setText(_tr('{0} not simulated: {1}').format(_tr("Zippo") if job.who=="zippo" else _tr("Animation"), error))
         if frames and job.row==(self.active,self.selected) and (self.timeline_box.isChecked() or not job.viewport):job.show(entry)
 
     def run_camera(self,row):
@@ -3621,7 +3621,7 @@ class EventEditor(QDialog):
         beside=Path(self.panel.scene.dat_path).with_name('TOMBA2.SND')
         if beside.is_file():return beside.read_bytes()
         image=getattr(window,'current_iso_path',None)
-        if not image:raise ValueError('TOMBA2.SND was not found; attach the source disc to preview audio.')
+        if not image:raise ValueError(_tr('TOMBA2.SND was not found; attach the source disc to preview audio.'))
         from formats.audio.voice import extract_file
         return extract_file(image,'TOMBA2.SND')
 
@@ -3698,7 +3698,7 @@ class EventEditor(QDialog):
         from formats.text import txtd
         scene=self.panel.scene
         where=scene.by_id.get(13)
-        if where is None:raise ValueError('This area has no native dialogue bank in slot 13.')
+        if where is None:raise ValueError(_tr('This area has no native dialogue bank in slot 13.'))
         self.bank_address=scene.dat_start+where[0]
         window=self.panel.window()
         pending=getattr(window,'pending_txtd_edits',{}).get(self.bank_address)
@@ -3755,8 +3755,10 @@ class EventEditor(QDialog):
         samples,rate,note=result;self.status.setText(note)
         self.play_voice.setEnabled(self.linked_entry is not None)
         if samples is None:return
-        from formats.audio.xa import wav_bytes
-        self.voice_buffer=QBuffer(self);self.voice_buffer.setData(QByteArray(wav_bytes(samples,rate,1)))
+        from formats.audio.xa import wav_bytes,wav_bytes_raw
+        # Sound effects arrive as a stereo (n, 2) array, voices as a list.
+        data=wav_bytes_raw(samples.tobytes(),rate,2) if getattr(samples,'ndim',1)==2 else wav_bytes(samples,rate,1)
+        self.voice_buffer=QBuffer(self);self.voice_buffer.setData(QByteArray(data))
         self.voice_buffer.open(QIODevice.OpenModeFlag.ReadOnly)
         self.player.setSourceDevice(self.voice_buffer);self.player.play()
 
@@ -3766,10 +3768,8 @@ class EventEditor(QDialog):
         try:
             from game.event_preview import sound_samples
             snd=self._snd()
-            samples,rate,note=sound_samples(self.exe,self.overlay,snd,self.panel.scene.area_index,c.operands[0],c.operands[1])
-            # Respect the command volume offset for a preview; the live
-            # SPU envelope/mixer remains outside this waveform player.
-            self.audio.setVolume(max(0.,min(1.,1+c.operands[2]/127)))
+            samples,rate,note=sound_samples(self.exe,self.overlay,snd,self.panel.scene.area_index,*c.operands[:3])
+            self.audio.setVolume(1.)
             self.voice_ready((samples,rate,note))
         except Exception as exc:self.status.setText(str(exc))
 
@@ -3788,8 +3788,8 @@ class EventEditor(QDialog):
         if zippo is not None:
             # Zippo's animation, on Zippo's own model (area file 16).
             self.model_note.setText(_tr('Initialising Zippo’s animation {0}…').format(zippo))
-            note=f'Zippo animation {zippo} (area file 16, conversation table 0x8001B860)'
-            self._with_frames('zippo',zippo,lambda r:self.animation_ready((r[0],f'{note}: {len(r[0])} ticks at 30 Hz',r[1])),
+            note=_tr('Zippo animation {0} (area file 16, conversation table 0x8001B860)').format(zippo)
+            self._with_frames('zippo',zippo,lambda r:self.animation_ready((r[0],_tr('{0}: {1} ticks at 30 Hz').format(note, len(r[0])),r[1])),
                               viewport=False)
             return
         key=self._animation_key_of(command)
@@ -3892,7 +3892,7 @@ class EventEditor(QDialog):
         selected.follow=None;selected.flip=None;selected.flip_frames=()
         if parts is not None:
             from game.actor_assembly import degrees_to_units
-            posed=Posed(self.instance.label,'Native animation preview',parts,[],
+            posed=Posed(self.instance.label,_tr('Native animation preview'),parts,[],
                         np.array(self.instance.game_position if origin is None else origin,dtype=float),
                         degrees_to_units(self.instance.angle) if yaw is None else yaw)
             selected.assembly=posed;selected.sources=posed.sources
@@ -3918,7 +3918,7 @@ class EventEditor(QDialog):
         selected.follow=None;selected.flip=None;selected.flip_frames=()
         if parts is not None:
             from game.actor_assembly import degrees_to_units
-            posed=Posed(self.instance.label,'Native animation preview',parts,[],np.array(self.instance.game_position),degrees_to_units(self.instance.angle))
+            posed=Posed(self.instance.label,_tr('Native animation preview'),parts,[],np.array(self.instance.game_position),degrees_to_units(self.instance.angle))
             selected.assembly=posed;selected.sources=posed.sources
         # Seen from the front: the facing the game baked in is undone, once
         # per clip (from its first frame) so a turning root does not jitter.
@@ -3989,15 +3989,15 @@ class EventEditor(QDialog):
                 self.status.setText(_tr('No event changes to apply.'));return
             if text_changed:
                 window=self.panel.window();scene=self.panel.scene
-                if not hasattr(window,'pending_txtd_edits'):raise ValueError('The main text editor is unavailable.')
+                if not hasattr(window,'pending_txtd_edits'):raise ValueError(_tr('The main text editor is unavailable.'))
                 where=scene.by_id[13]
                 locations=getattr(window,'address_locations',{}).get(self.bank_address)
-                if not locations:raise ValueError('The native dialogue file has no verified archive location.')
+                if not locations:raise ValueError(_tr('The native dialogue file has no verified archive location.'))
                 current=window.pending_txtd_edits.get(self.bank_address)
                 if current and current['data']!=self.bank_original:
-                    raise ValueError('The dialogue changed in another editor. Reopen Events before applying.')
+                    raise ValueError(_tr('The dialogue changed in another editor. Reopen Events before applying.'))
             path=self.panel.scene.overlay_path
-            if Path(path).read_bytes()!=self.overlay:raise ValueError('The area file changed. Close and reopen Events before applying.')
+            if Path(path).read_bytes()!=self.overlay:raise ValueError(_tr('The area file changed. Close and reopen Events before applying.'))
             if data!=self.overlay:
                 self.panel._write_placement_files({path:data})
                 self.panel._placement_files[Path(path).name]=data

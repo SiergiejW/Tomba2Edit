@@ -37,7 +37,11 @@ icon_palette_npc = resource_path("icons/palette/npc.png")
 icon_palette_apple = resource_path("icons/palette/apple.png")
 icon_palette_weapon = resource_path("icons/palette/weapon.png")
 
-icon_palette_warp = resource_path("icons/palette/warp.svg")
+icon_palette_warp = resource_path("icons/palette/warp.svg")      # viewport marker
+icon_palette_enemy = resource_path("icons/palette/enemy.png")
+icon_palette_sign = resource_path("icons/palette/sign.png")
+icon_palette_copy = resource_path("icons/palette/copy.png")
+icon_palette_warp_pair = resource_path("icons/palette/warp.png")
 
 model_collision_arrows = resource_path("icons/palette/arrows.smst")
 

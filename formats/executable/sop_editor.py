@@ -20,6 +20,7 @@ import struct
 
 from formats.executable.mainbin_parser import (
     scan_entries, encode_bytes, heuristic_pool_bounds, MainBinParseError)
+from gui.i18n import tr as _tr
 
 TEXT_REGION_START = 0x58  # fixed header size, identical across every known build
 
@@ -100,9 +101,7 @@ def detect_build(sop_path):
             return build
     known = ", ".join(b["label"] for b in BUILDS.values())
     raise UnsupportedSopError(
-        f"This SOP.BIN ({len(data)} bytes) doesn't match any build this tool "
-        f"knows the text layout for ({known}) - editing it here would risk "
-        f"corrupting the file, so it's refused rather than guessed at."
+        _tr("This SOP.BIN ({0} bytes) doesn't match any build this tool knows the text layout for ({1}) - editing it here would risk corrupting the file, so it's refused rather than guessed at.").format(len(data), known)
     )
 
 
@@ -236,14 +235,12 @@ def repack_pool(sop_path, entries, edits, output_path):
     by_offset = {e["offset"]: e for e in entries}
     unknown = set(edits) - set(by_offset)
     if unknown:
-        raise SopEditError(f"Unknown entry offset(s): {sorted(hex(o) for o in unknown)}")
+        raise SopEditError(_tr('Unknown entry offset(s): {0}').format(sorted(hex(o) for o in unknown)))
 
     pinned_edits = {o for o in edits if not _is_flowable(o, entries)}
     if pinned_edits:
         raise SopEditError(
-            f"Entry offset(s) {sorted(hex(o) for o in pinned_edits)} have no known "
-            f"reference and can never be edited - alignment padding, not a "
-            f"displayed line."
+            _tr('Entry offset(s) {0} have no known reference and can never be edited - alignment padding, not a displayed line.').format(sorted(hex(o) for o in pinned_edits))
         )
 
     refs = build_reference_index(sop_path, entries)
@@ -259,17 +256,14 @@ def repack_pool(sop_path, entries, edits, output_path):
         try:
             encoded = encode_bytes(text)
         except MainBinParseError as ex:
-            raise SopEditError(f"Line at offset {e['offset']:#06x}: {ex}") from ex
+            raise SopEditError(_tr('Line at offset {0:#06x}: {1}').format(e['offset'], ex)) from ex
         new_offset_of[e["offset"]] = TEXT_REGION_START + len(new_pool)
         new_pool += encoded + b"\x00"
 
     used = len(new_pool)
     if used > capacity:
         raise SopEditError(
-            f"Text pool overflow: {used} byte(s) needed, only {capacity} "
-            f"available ({used - capacity} byte(s) over budget - one byte of the "
-            f"raw {raw_capacity}-byte span is always reserved for the shared blank "
-            f"reference). Shorten some lines before saving."
+            _tr('Text pool overflow: {0} byte(s) needed, only {1} available ({2} byte(s) over budget - one byte of the raw {3}-byte span is always reserved for the shared blank reference). Shorten some lines before saving.').format(used, capacity, used - capacity, raw_capacity)
         )
     new_pool += b"\x00" * (raw_capacity - used)
     data[TEXT_REGION_START:flow_end_usable] = new_pool

@@ -40,6 +40,7 @@ import struct
 
 from game import game_build
 from psx import mips
+from gui.i18n import tr as _tr
 
 # The routine that builds a whole actor, and where its arguments land.
 MULTI_PART = 0x800519E0
@@ -72,8 +73,7 @@ class Build:
         self.bones = bones
 
     def describe(self):
-        return (f"id {self.file_id}, {self.parts} parts, layout at "
-                f"0x{self.layout:08X}")
+        return (_tr('id {0}, {1} parts, layout at 0x{2:08X}').format(self.file_id, self.parts, self.layout))
 
     def __repr__(self):
         return f"Build({self.describe()})"

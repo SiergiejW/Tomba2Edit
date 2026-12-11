@@ -37,6 +37,7 @@ import numpy as np
 from game import game_build
 from psx import cpu as psx_cpu
 from psx.cpu import CPU, PASS, EmuError, s16, s32  # noqa: F401 - s16 used by level_scene
+from gui.i18n import tr as _tr
 
 EXE_HEADER = 0x800
 OVERLAY_BASE = 0x80108F9C
@@ -683,7 +684,7 @@ class World:
         at = self.heap
         self.heap = (self.heap + size + 3) & ~3
         if self.heap > HEAP_END:
-            raise EmuError("simulation heap exhausted")
+            raise EmuError(_tr("simulation heap exhausted"))
         self.mem.load(at, bytes(size))
         return at
 
@@ -791,7 +792,7 @@ class World:
         a thread nobody runs, so it fails as it always did."""
         entry, argument = cpu.r[4], cpu.r[5] & 0xFF
         if not self.entering:
-            raise EmuError("started a cooperative worker")
+            raise EmuError(_tr("started a cooperative worker"))
         if entry & 3 or not (0x80010000 <= entry < EXE_END
                              or OVERLAY_BASE <= entry < AREA_BASE):
             return 0
@@ -911,7 +912,7 @@ class World:
         try:
             self.cpu.call(PLAYER_START, (), budget=BUDGET, sp=STACK)
         except EmuError as e:
-            self.worker_errors.append(f"player start: {e}")
+            self.worker_errors.append(_tr('player start: {0}').format(e))
         finally:
             self.running = None
 
@@ -3064,47 +3065,46 @@ def simulate(exe_path, overlay_path, dat_path, idx_path, chunk, area_number,
             world.spawn_area_gated(spawner, frames)
         world.harvest()
         if spawner:
-            if publish: publish(world, 'Static actors ready; loading interiors')
+            if publish: publish(world, _tr('Static actors ready; loading interiors'))
             world.run_rooms(spawner, area_number, frames, record=False)
-        say('Static NPCs and interiors ready; no animation recording', world.actors)
+        say(_tr('Static NPCs and interiors ready; no animation recording'), world.actors)
         return world
     world.start_workers()
     say(f"placing {len(records)} record(s)")
     for record in records:
         world.place(record, units)
     if not records and spawner:
-        say("no records: entering scene 0")
+        say(_tr("no records: entering scene 0"))
         world.enter_scene(spawner, area_number, 0)
     elif not records:
         with open(overlay_path, "rb") as f:
             controller = find_scene_controller(f.read())
         if controller is not None:
-            say(f"no records: running scene controller 0x{controller:08X}, "
-                f"its cutscene played for {CUTSCENE_FRAMES} frame(s)")
+            say(_tr('no records: running scene controller 0x{0:08X}, its cutscene played for {1} frame(s)').format(controller, CUTSCENE_FRAMES))
             world.run_controller(controller)
             world.skip_messages = True
             world.probe_transient_clips()
             frames = max(frames, CUTSCENE_FRAMES)
         else:
-            say("no records: running Tomba himself")
+            say(_tr("no records: running Tomba himself"))
             world.add_player()
     world.spawn_area_effects()
-    say(f"running the area, {frames} frame(s)")
+    say(_tr('running the area, {0} frame(s)').format(frames))
     world.run(frames)
     world.add_firefly_previews()
     if ground_fireflies:
-        say("recording a ground firefly's flight")
+        say(_tr("recording a ground firefly's flight"))
         world.record_firefly_flight(ground_fireflies[0])
-    say("the area stood up", world.actors)
+    say(_tr("the area stood up"), world.actors)
     # An area's controller stands part of the chest table up itself; the
     # rest are stood up here, the way f_SpawnPersistentPickupPlacementTable does.
     missing = world.tag_chests(chests)
     placed = {a.address for a in (world.place_chest(p) for p in missing) if a is not None}
     if placed:
-        say(f"running {len(placed)} chest(s) the area didn't place")
+        say(_tr("running {0} chest(s) the area didn't place").format(len(placed)))
         world.run(frames, only=lambda a: a.address in placed, workers=False)
     if records and spawner:
-        say("running scene 0's gated actors")
+        say(_tr("running scene 0's gated actors"))
         gated = world.spawn_area_gated(spawner, frames)
         say("gated", gated)
     world.harvest()
@@ -3112,8 +3112,8 @@ def simulate(exe_path, overlay_path, dat_path, idx_path, chunk, area_number,
         # Before the outdoor clips, which are most of a load: the rooms
         # run from their own snapshot, so the order changes nothing else.
         if publish:
-            publish(world, "Actors placed; loading interiors")
-        say("running every room")
+            publish(world, _tr("Actors placed; loading interiors"))
+        say(_tr("running every room"))
         # The firefly preview's cleared cutscene byte is not the rooms'.
         previewing = world._firefly_progress
         if previewing is not None:
@@ -3126,9 +3126,9 @@ def simulate(exe_path, overlay_path, dat_path, idx_path, chunk, area_number,
     # Event actors - Donglin's petrified Baron - before the animations too:
     # they run from a snapshot of their own, and the clips are the slow part.
     if publish:
-        publish(world, "Interiors ready; loading event actors" if spawner
-                else "Actors placed; loading event actors")
-    say("looking for event actors")
+        publish(world, _tr("Interiors ready; loading event actors") if spawner
+                else _tr("Actors placed; loading event actors"))
+    say(_tr("looking for event actors"))
     previewing = world._firefly_progress
     if previewing is not None:
         world.mem.write(DONGLIN_LIGHT_CUTSCENE, 1, previewing)
@@ -3140,24 +3140,22 @@ def simulate(exe_path, overlay_path, dat_path, idx_path, chunk, area_number,
         world.mem.write(DONGLIN_LIGHT_CUTSCENE, 1, 0)
     say(f"{len(world.events)} event actor(s)", [a for _h, tree in world.events for a in tree])
     if publish:
-        publish(world, "Event actors ready; recording animations")
-    say("recording animations")
+        publish(world, _tr("Event actors ready; recording animations"))
+    say(_tr("recording animations"))
     world.record_pose_clips()
     if world.incomplete_pose_loops:
-        say(f"{len(world.incomplete_pose_loops)} moving pose actor(s) did not "
-            f"repeat within {POSE_LOOP_MAX_FRAMES} frame(s)")
+        say(_tr('{0} moving pose actor(s) did not repeat within {1} frame(s)').format(len(world.incomplete_pose_loops), POSE_LOOP_MAX_FRAMES))
     staged = None
     if publish:
         def staged(done):
-            say(f"moving effects: {done} frame(s) recorded")
-            publish(world, f"Effects: first {done} frames; recording longer")
+            say(_tr('moving effects: {0} frame(s) recorded').format(done))
+            publish(world, _tr('Effects: first {0} frames; recording longer').format(done))
     world.record_clips(frames=CLIP_FULL_FRAMES, stages=CLIP_STAGES, staged=staged)
     world.record_line_clips()
     world.restore_firefly_progress()
     world.restore_archived_effects()
     if world.clips:
-        say(f"{len(world.clips)} moving effect(s) recorded, up to "
-            f"{CLIP_FULL_FRAMES} frame(s) each")
+        say(_tr('{0} moving effect(s) recorded, up to {1} frame(s) each').format(len(world.clips), CLIP_FULL_FRAMES))
     return world
 
 

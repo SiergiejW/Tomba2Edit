@@ -23,6 +23,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from formats.audio import sfx
+from gui.i18n import N_
 
 MAGIC = b"pQES"
 HEADER = 15
@@ -42,14 +43,14 @@ MAX_SECONDS = 600.0
 ENVELOPE_BLOCK = 32
 
 RESIDENT_USES = {
-    0: "Pause menu opens", 1: "Pause menu closes",
-    2: "Event discovered", 3: "Event cleared",
-    4: "Sound 0x72: windmill cutscene", 5: "Sound 0x73: scripted",
-    6: "Sound 0x74: Let's make a pot", 7: "Sound 0x75: scripted",
-    8: "Game start", 9: "Loading between areas",
+    0: N_("Pause menu opens"), 1: N_("Pause menu closes"),
+    2: N_("Event discovered"), 3: N_("Event cleared"),
+    4: N_("Sound 0x72: windmill cutscene"), 5: N_("Sound 0x73: scripted"),
+    6: N_("Sound 0x74: Let's make a pot"), 7: N_("Sound 0x75: scripted"),
+    8: N_("Game start"), 9: N_("Loading between areas"),
 }
-AREA_USES = {10: "Sound 0x76/0x7A: area", 11: "Sound 0x77/0x7B: area",
-             12: "Sound 0x78/0x7C: area"}
+AREA_USES = {10: N_("Sound 0x76/0x7A: area"), 11: N_("Sound 0x77/0x7B: area"),
+             12: N_("Sound 0x78/0x7C: area")}
 
 # f_OpenSequencedMusicSlot's calls in the overlays: SEQ address -> slot.
 OVERLAY_SLOTS = {
@@ -273,12 +274,35 @@ def envelope(adsr1, adsr2, held):
     return np.repeat(np.asarray(levels, dtype=np.float32) / 0x7FFF, ENVELOPE_BLOCK)
 
 
+def note_pitch(key, tone):
+    """The pitch register at key-on (libsnd's note2pitch, 0x800943C0): no bend
+    yet, and a tone shift above 127 counts as 127."""
+    return sfx.pitch_register(key, 0, tone.center, min(tone.shift, 127))
+
+
+def bent_pitch(key, bend, tone):
+    """The pitch register after a bend byte (libsnd's _SsVmPBVoice, 0x800950E0)."""
+    offset, fine = bend - 64, 0
+    if offset > 0:
+        semitones, rest = divmod(offset * tone.bend_up, 63)
+        key, fine = key + semitones, rest * 2
+    elif offset < 0:
+        total = offset * tone.bend_down
+        semitones = int(total / 64)
+        key, fine = key + semitones - 1, (total - semitones * 64) * 2 + 127
+    return sfx.pitch_register(key, fine, tone.center, tone.shift)
+
+
 def _voice(samples, loop, step, frames):
-    """`frames` output samples of a waveform stepped `step` samples at a time."""
+    """`frames` output samples of a waveform stepped `step` samples at a time;
+    `step` is a number, or one value per output sample."""
     n = len(samples)
     if n < 2:
         return np.zeros(0, dtype=np.float32)
-    position = np.arange(frames, dtype=np.float64) * step
+    if np.ndim(step):
+        position = np.concatenate(([0.0], np.cumsum(step[:frames - 1])))
+    else:
+        position = np.arange(frames, dtype=np.float64) * step
     if loop is not None and loop < n - 1:
         span = n - loop
         over = position >= n
@@ -294,12 +318,13 @@ def _voice(samples, loop, step, frames):
 
 
 def perform(data, at):
-    """([start s, end s, key, velocity, channel state], length s) for every
-    note the SEQ plays - an endless loop LOOP_PASSES times."""
+    """([start s, end s, key, velocity, channel state, bends], length s) for
+    every note the SEQ plays - an endless loop LOOP_PASSES times. `bends` is
+    [(s, value)] of the pitch bends that reach the note while it sounds."""
     resolution, tempo = header(data, at)
     track = events(data, at)
-    channels = [{"program": 0, "volume": 127, "expression": 127, "pan": 64,
-                 "bend": 8192} for _ in range(16)]
+    channels = [{"program": 0, "volume": 127, "expression": 127, "pan": 64}
+                for _ in range(16)]
     per_tick = tempo / 1e6 / resolution
     notes, sounding = [], {}
     time, i, nrpn = 0.0, 0, None
@@ -315,7 +340,7 @@ def perform(data, at):
         elif kind == 0x90 and b:
             if (channel, a) in sounding:
                 sounding.pop((channel, a))[1] = time
-            note = [time, None, a, b, dict(state)]
+            note = [time, None, a, b, dict(state), []]
             notes.append(note)
             sounding[(channel, a)] = note
         elif kind == 0x80 or kind == 0x90:
@@ -345,7 +370,11 @@ def perform(data, at):
         elif kind == 0xC0:
             state["program"] = a
         elif kind == 0xE0:
-            state["bend"] = a | b << 7
+            # libsnd reads only the high byte, and moves every sounding
+            # voice of the channel's program.
+            for note in sounding.values():
+                if note[4]["program"] == state["program"]:
+                    note[5].append((time, b))
     for note in sounding.values():
         note[1] = time
     return notes, time
@@ -355,7 +384,7 @@ def played(data, at, snd, bank):
     """{(bank, vag)} of the waveforms the SEQ sounds."""
     programs = instruments(snd, bank)
     notes, _length = perform(data, at)
-    return {(bank, tone.vag) for _s, _e, key, _v, state in notes
+    return {(bank, tone.vag) for _s, _e, key, _v, state, _b in notes
             for tone in programs.get(state["program"], (0, 0, ()))[2]
             if tone.low <= key <= tone.high}
 
@@ -366,7 +395,7 @@ def render(data, at, snd, bank):
     programs = instruments(snd, bank)
     where = {(b, v): (o, s) for b, v, o, s in sfx.samples(snd)}
     cache, used, pieces, length = {}, set(), [], 0
-    for start, end, key, velocity, state in notes:
+    for start, end, key, velocity, state, bends in notes:
         volume, pan, tones = programs.get(state["program"], (127, 64, ()))
         for tone in tones:
             if not tone.low <= key <= tone.high or (bank, tone.vag) not in where:
@@ -374,11 +403,13 @@ def render(data, at, snd, bank):
             if tone.vag not in cache:
                 cache[tone.vag] = waveform(snd, *where[(bank, tone.vag)])
             samples, loop = cache[tone.vag]
-            bend = (state["bend"] - 8192) / 8192.0
-            bend *= tone.bend_up if bend > 0 else tone.bend_down
-            semitones = key - tone.center + tone.shift / 100.0 + bend
             level = envelope(tone.adsr1, tone.adsr2, int((end - start) * RATE))
-            sound = _voice(samples, loop, 2.0 ** (semitones / 12.0), len(level))
+            step = note_pitch(key, tone) / sfx.PITCH_ONE
+            if bends:
+                step = np.full(len(level), step)
+                for when, bend in bends:
+                    step[int((when - start) * RATE):] = bent_pitch(key, bend, tone) / sfx.PITCH_ONE
+            sound = _voice(samples, loop, step, len(level))
             if not len(sound):
                 continue
             sound = sound * level[:len(sound)] * (

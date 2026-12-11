@@ -40,6 +40,7 @@ import numpy as np
 from game import texture_migrate as migration
 from psx import vram as psx_vram
 from psx import vram_map
+from gui.i18n import tr as _tr
 
 SHAPE = (psx_vram.VRAM_ROWS, psx_vram.VRAM_STRIDE // 2)
 PAGE_W, PAGE_H = psx_vram.PAGE_HALFWORDS, psx_vram.PAGE_ROWS
@@ -162,7 +163,7 @@ def usage(idx_path, dat_path, img_path, area, replaced, overlay=None, state=None
 
     found = readers(idx_path, dat_path, area)
     if replaced not in found:
-        raise ValueError("the replaced file samples no VRAM")
+        raise ValueError(_tr("the replaced file samples no VRAM"))
     _kind, texture, palette = found.pop(replaced)
     mine = texture | palette
     others = np.zeros(SHAPE, bool)
@@ -299,7 +300,7 @@ def _attempt(blob, items, free, rng, loose, first=(), progress=None, cancelled=N
     queue, moves, failed = list(enumerate(items)), [], []
     while queue:
         if cancelled and cancelled():
-            raise migration.MigrationError('Import cancelled. The project was not changed.')
+            raise migration.MigrationError(_tr('Import cancelled. The project was not changed.'))
         if progress and (len(moves)+len(failed)) % 32 == 0:
             progress(len(moves),len(queue)+len(failed))
         scored = []
@@ -349,7 +350,7 @@ def pack(blob, free, tries=60, seed=1, progress=None, cancelled=None):
         found = vram_map.free_rects(taken, 16, 1, limit=1, align=16)
         if not found:
             raise migration.MigrationError(
-                "there is not even room for the palettes")
+                _tr("there is not even room for the palettes"))
         x, y, _page = found[0]
         taken[y, x:x + 16] = False
         clut_dest[address] = x * 2 + y * psx_vram.VRAM_STRIDE
@@ -376,7 +377,7 @@ def pack(blob, free, tries=60, seed=1, progress=None, cancelled=None):
         queue = sorted(items, key=lambda item: _area(item[:3]))
         while queue:
             if cancelled and cancelled():
-                raise migration.MigrationError('Import cancelled. The project was not changed.')
+                raise migration.MigrationError(_tr('Import cancelled. The project was not changed.'))
             page, box, packets, own = queue.pop()
             tile = (page,box,packets)
             spot = _fit_smaller(tile,space)
@@ -388,8 +389,8 @@ def pack(blob, free, tries=60, seed=1, progress=None, cancelled=None):
                     queue.sort(key=lambda item:_area(item[:3]))
                     continue
                 raise migration.MigrationError(
-                    'The model’s textures do not fit the space freed by the target, even at one-quarter resolution. '
-                    'Reduce or combine texture images in Blender. The project was not changed.')
+                    _tr('The model’s textures do not fit the space freed by the target, even at one-quarter resolution. '
+                    'Reduce or combine texture images in Blender. The project was not changed.'))
             space.reserved[(page,box,tuple(packets))] = spot
             failed.append(tile)
             if progress:
@@ -445,7 +446,7 @@ def _shrink(target, kinds, tile, space, atlas):
     found = _fit_smaller(tile, space)
     if found is None:
         raise migration.MigrationError(
-            f"a {wide}x{tall} texture fits nowhere, even at a quarter of its size")
+            _tr('a {0}x{1} texture fits nowhere, even at a quarter of its size').format(wide, tall))
     num, x, y, w, new_w, new_h = found
     dest = (y // PAGE_H) * 16 + x // PAGE_W
     u0, v0 = (x - (dest % 16) * PAGE_W) * 4, y - (dest // 16) * PAGE_H
@@ -490,10 +491,10 @@ def install(blob, source_vram, free, dest_vram, tries=60, seed=1, progress=None,
     wrote = np.zeros(SHAPE, bool)
     for x, y, w, h, _pixels in shards:
         if wrote[y:y + h, x:x + w].any():
-            raise migration.MigrationError("two textures were given the same place")
+            raise migration.MigrationError(_tr("two textures were given the same place"))
         wrote[y:y + h, x:x + w] = True
     if (wrote & ~free).any():
-        raise migration.MigrationError("a texture was placed outside the free space")
+        raise migration.MigrationError(_tr("a texture was placed outside the free space"))
     vram = migration.patch(dest_vram, shards)
     before, after, checked = {}, {}, 0
     for ind, uvs in migration._packets(blob):
@@ -508,7 +509,7 @@ def install(blob, source_vram, free, dest_vram, tries=60, seed=1, progress=None,
         for ou, ov in uvs:
             checked += 1
             if before[a][blob[ind + ov], blob[ind + ou]] != after[b][target[ind + ov], target[ind + ou]]:
-                raise migration.MigrationError("a face would read different texels after the move")
+                raise migration.MigrationError(_tr("a face would read different texels after the move"))
     report = {"rectangles": len(plan.moves) + len(shrunk), "at full size": len(plan.moves),
               "shrunk": shrunk, "palettes": len(plan.cluts),
               "halfwords written": int(wrote.sum()), "corners checked": checked}

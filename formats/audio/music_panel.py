@@ -116,7 +116,7 @@ class _Render(QThread):
             stereo, _used = seq.render(*self.args)
             self.done.emit(self.key,
                            xa.wav_bytes_raw(seq.pcm(stereo), seq.RATE, 2),
-                           f"{seq.RATE} Hz stereo, played on its sound bank")
+                           _tr('{0} Hz stereo, played on its sound bank').format(seq.RATE))
         except Exception as exc:
             self.done.emit(self.key, None, str(exc))
 
@@ -158,7 +158,7 @@ class MusicPanel(QWidget):
         self.restore.clicked.connect(self._restore)
         self.restore.setEnabled(False)
         self.transport = AudioTransport(
-            source="Music",
+            source=_tr("Music"),
             columns=[N_("Index"), N_("Length"), N_("Stream"), N_("Channel"), N_("Track")],
             # Any piece of music can be repeated - there's no "this one
             # loops, that one doesn't" the way an SFX sample has - and
@@ -177,7 +177,7 @@ class MusicPanel(QWidget):
             # own before anyone asked for anything).
             autoplay_default=False, always_loopable=True,
             loop_beats_autoplay=True, select_plays=False,
-            autoplay_label="Auto-advance")
+            autoplay_label=_tr("Auto-advance"))
         self.transport.wanted.connect(self._wanted)
         self.transport.renamed.connect(self._renamed)
         self.transport.save_requested.connect(self._save)
@@ -194,7 +194,7 @@ class MusicPanel(QWidget):
         # A second list on the same player; keys tell the two apart.
         self.sequence_list = self.transport.add_list(
             columns=[N_("Index"), N_("Length"), N_("Slot"), N_("From"), N_("Use"), N_("Instruments")],
-            source="Sequences", previews=True)
+            source=_tr("Sequences"), previews=True)
         # Only the sequences get a thumbnail. Theirs is free - the
         # notes are already in the file, and drawing them costs a
         # parse. A track's would mean decoding XA off the disc for
@@ -268,7 +268,7 @@ class MusicPanel(QWidget):
         # whichever list was picked from last.
         split = QSplitter(Qt.Orientation.Horizontal)
         split.addWidget(column("BGM", self.transport.lists[0]))
-        split.addWidget(column("Sequences", self.sequence_list))
+        split.addWidget(column(_tr("Sequences"), self.sequence_list))
         split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 1)
         layout = QVBoxLayout(self)
@@ -282,7 +282,7 @@ class MusicPanel(QWidget):
     def _browse(self):
         path, _ = QFileDialog.getOpenFileName(
             self, _tr("Open the disc's data track"), "",
-            "Disc track (*.bin *.img);;All files (*)")
+            _tr("Disc track (*.bin *.img);;All files (*)"))
         if path:
             self.set_image(path)
 
@@ -770,8 +770,7 @@ class MusicPanel(QWidget):
         if not dialog.exec() or not dialog.saved_path:
             return
         resolution, _tempo = seq.header(data, at)
-        extra = (f" Its sound went beside it as "
-                 f"{os.path.basename(dialog.saved_audio)}."
+        extra = (_tr(' Its sound went beside it as {0}.').format(os.path.basename(dialog.saved_audio))
                  if dialog.saved_audio else "")
         self.status.setText(
             _tr('Wrote {0} - {1} ticks per beat.{2} Keep that division when you save it back, and keep it a single track: a SEQ has no way to express either being different.').format(os.path.basename(dialog.saved_path), resolution, extra))
@@ -798,19 +797,15 @@ class MusicPanel(QWidget):
         # the music and saying where it lives.
         editable = origin == "TOMBA2.SND" and slot is not None
         refusal = ("" if editable else
-                   f"This one lives in {origin}, the area's own overlay, "
-                   "not in TOMBA2.SND - so it can be played with and "
-                   "exported, but not applied back to the disc yet.")
+                   _tr("This one lives in {0}, the area's own overlay, not in TOMBA2.SND - so it can be played with and exported, but not applied back to the disc yet.").format(origin))
 
         def budget(blob):
             if not editable:
                 return refusal
             state = self.snd_edits.would_fit(slot, blob)
             if state["free"] < 0:
-                return (f"{-state['free']} bytes too big for the "
-                        f"{state['capacity']} the ten sequences share.")
-            return (f"{state['used']} of {state['capacity']} bytes used "
-                    f"across all ten - {state['free']} free.")
+                return (_tr('{0} bytes too big for the {1} the ten sequences share.').format(-state['free'], state['capacity']))
+            return (_tr('{0} of {1} bytes used across all ten - {2} free.').format(state['used'], state['capacity'], state['free']))
 
         editor = SequenceEditor(data, at, slot if slot is not None else origin,
                                 budget=budget, snd=self._snd, bank=_bank,
@@ -876,7 +871,7 @@ class MusicPanel(QWidget):
 
         path, _ = QFileDialog.getOpenFileName(
             self, _tr("Import a MIDI over this sequence"), "",
-            "MIDI file (*.mid *.midi);;All files (*)")
+            _tr("MIDI file (*.mid *.midi);;All files (*)"))
         if not path:
             return
         resolution, _tempo = seq.header(data, at)

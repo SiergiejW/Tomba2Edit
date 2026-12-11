@@ -6,6 +6,7 @@ halfwords. The second u16 is the entry count. Item messages ("acquired!",
 "used!", ...) and stat messages ("Max Vitality increased by 1!") live here.
 """
 import struct
+from gui.i18n import tr as _tr
 
 RESIDENT_CHUNK = 1
 FILE_ID = 3
@@ -34,7 +35,7 @@ def load(dat_path, idx_path):
     start, files = area_files(idx_path, RESIDENT_CHUNK)
     where = {fid: (offset, size) for _, fid, offset, size in files}.get(FILE_ID)
     if where is None:
-        raise ValueError("The System chunk has no message table (file 3).")
+        raise ValueError(_tr("The System chunk has no message table (file 3)."))
     offset, size = where
     with open(dat_path, "rb") as source:
         source.seek(start + offset)
@@ -69,7 +70,7 @@ def load_hints(dat_path, idx_path):
     start, files = area_files(idx_path, RESIDENT_CHUNK)
     where = {fid: (offset, size) for _, fid, offset, size in files}.get(HINT_FILE_ID)
     if where is None:
-        raise ValueError("The System chunk has no hint table (file 2).")
+        raise ValueError(_tr("The System chunk has no hint table (file 2)."))
     offset, size = where
     with open(dat_path, "rb") as source:
         source.seek(start + offset)

@@ -216,7 +216,7 @@ class SPRTViewer(QWidget):
         self._prepare_table(self.piece_table)
         self.piece_table.itemSelectionChanged.connect(self._on_piece_row_changed)
 
-        self.info_label = panel_title.make_info_label("No SPRT loaded")
+        self.info_label = panel_title.make_info_label(_tr("No SPRT loaded"))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -227,7 +227,7 @@ class SPRTViewer(QWidget):
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.setSpacing(0)
-        left_layout.addWidget(panel_title.make_panel_title("Sprites"))
+        left_layout.addWidget(panel_title.make_panel_title(_tr("Sprites")))
         left_layout.addWidget(self.sprite_table)
 
         right = QSplitter(Qt.Orientation.Vertical, self)
@@ -241,7 +241,7 @@ class SPRTViewer(QWidget):
         pieces_layout.setContentsMargins(0, 0, 0, 0)
         pieces_layout.setSpacing(0)
         pieces_layout.addWidget(panel_title.make_panel_title(
-            "Pieces (drawn last to first - piece 0 ends up on top)"))
+            _tr("Pieces (drawn last to first - piece 0 ends up on top)")))
         pieces_layout.addWidget(self.piece_table)
         # Painting the selected piece - see formats/sprites/sprt_edit_panel.py.
         self.editor = SpriteEditPanel(self)
@@ -346,13 +346,13 @@ class SPRTViewer(QWidget):
         try:
             self.sprt_data = load_sprt(dat_file_path, dat_start, offset, size)
         except (SPRTError, OSError) as e:
-            self._clear("Not readable as SPRT: {}".format(e))
+            self._clear(_tr("Not readable as SPRT: {}").format(e))
             return False
 
         self._source = (dat_file_path, dat_start, offset, chunk_index)
         self._file_key = (dat_file_path, dat_start, offset)
         self.textures = None
-        vram_note = "no VRAM for this area - showing piece layout only"
+        vram_note = _tr("no VRAM for this area - showing piece layout only")
         # The editor paints into this buffer, so it has to be the very
         # one the renderer samples - not a copy - or the sprite would
         # not change as it is drawn on.
@@ -400,7 +400,7 @@ class SPRTViewer(QWidget):
             return
         _, dat_start, offset, chunk = self._source
         parts = [
-            f"{len(self.sprt_data.sprites)} sprites, {self.sprt_data.piece_count} pieces",
+            _tr('{0} sprites, {1} pieces').format(len(self.sprt_data.sprites), self.sprt_data.piece_count),
             f"table 0x{self.sprt_data.table_size:X}",
             f"blob 0x{self.sprt_data.size:X} @ 0x{dat_start + offset:08X}",
         ]
@@ -410,8 +410,7 @@ class SPRTViewer(QWidget):
             parts.append(vram_note)
         odd = self.sprt_data.odd_pieces
         if odd:
-            parts.append(f"{len(odd)} piece(s) are not axis-aligned rectangles "
-                         "and are drawn as if they were")
+            parts.append(_tr('{0} piece(s) are not axis-aligned rectangles and are drawn as if they were').format(len(odd)))
         panel_title.set_info(self.info_label, "  |  ".join(parts))
 
     # --- tables ---
@@ -610,7 +609,7 @@ class SPRTViewer(QWidget):
         self._populate_piece_table(
             self.sprt_data.sprites[self.current_index])
         if self.stage_edit is not None:
-            self.stage_edit(blob, "sprite palette changed")
+            self.stage_edit(blob, _tr("sprite palette changed"))
 
     def _on_saved_to_img(self):
         """The editor rewrote TOMBA2.IMG. MainWindow has to know, or an
@@ -754,7 +753,7 @@ class SPRTViewer(QWidget):
         except OSError as e:
             QMessageBox.critical(self, _tr("Export failed"), _tr("Couldn't write {0}:\n\n{1}").format(path, e))
             return
-        panel_title.set_info(self.info_label, f"Wrote {os.path.basename(path)}")
+        panel_title.set_info(self.info_label, _tr('Wrote {0}').format(os.path.basename(path)))
 
 
     def export_bank_png(self):
@@ -796,8 +795,7 @@ class SPRTViewer(QWidget):
             return
         panel_title.set_info(
             self.info_label,
-            f"Wrote {os.path.basename(path)} - {len(self.sprt_data.sprites)} "
-            f"sprites, {image.width}x{image.height}")
+            _tr('Wrote {0} - {1} sprites, {2}x{3}').format(os.path.basename(path), len(self.sprt_data.sprites), image.width, image.height))
 
 
 def _to_qimage(pil_image):

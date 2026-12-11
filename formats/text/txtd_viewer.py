@@ -287,14 +287,14 @@ class TXTDViewer(QWidget):
         tree_panel_layout = QVBoxLayout()
         tree_panel_layout.setContentsMargins(0, 0, 0, 0)
         tree_panel_layout.setSpacing(0)
-        tree_panel_layout.addWidget(panel_title.make_panel_title("Master / Header"))
+        tree_panel_layout.addWidget(panel_title.make_panel_title(_tr("Master / Header")))
         tree_panel_layout.addWidget(self.tree)
         tree_panel.setLayout(tree_panel_layout)
 
         right_panel = QWidget()
         right_layout = QVBoxLayout()
         right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.addWidget(panel_title.make_panel_title("Editing window"))
+        right_layout.addWidget(panel_title.make_panel_title(_tr("Editing window")))
 
         # Create a QTextEdit for text input with larger font
         self.text_edit = MarginTextEdit(SCREEN_CHAR_LIMIT)
@@ -347,7 +347,7 @@ class TXTDViewer(QWidget):
         preview_side_layout = QVBoxLayout(preview_side)
         preview_side_layout.setContentsMargins(0, 0, 0, 0)
         preview_side_layout.addWidget(
-            panel_title.make_panel_title("In-game preview"))
+            panel_title.make_panel_title(_tr("In-game preview")))
         # raw_cells: an unnamed {$XX} - one with no entry in
         # tombadict.py and no ICONS override - draws grid cell 0xXX
         # directly instead of vanishing, which is where the big grid's
@@ -394,11 +394,11 @@ class TXTDViewer(QWidget):
         self.known_voice_disc.activated.connect(self._open_known_voice)
         voice_row.addWidget(self.known_voice_disc)
         self.play_voice_button = QPushButton()
-        set_glyph(self.play_voice_button, "play", "Play this line's voice")
+        set_glyph(self.play_voice_button, "play", _tr("Play this line's voice"))
         self.play_voice_button.clicked.connect(self._play_voice)
         self.play_voice_button.setEnabled(False)
         self.stop_voice_button = QPushButton()
-        set_glyph(self.stop_voice_button, "stop", "Stop")
+        set_glyph(self.stop_voice_button, "stop", _tr("Stop"))
         self.stop_voice_button.clicked.connect(self._stop_voice)
         self.stop_voice_button.setEnabled(False)
         self.voice_time = QLabel("0:00.00 / 0:00.00")
@@ -670,7 +670,7 @@ class TXTDViewer(QWidget):
             entry_groups = self.current_data.get("entries", [])
 
             for m_idx, master_header in enumerate(master_headers):
-                master_item = QStandardItem(QIcon(icon_TXTD_master), f"Master Header {master_header['adr']:04X}")
+                master_item = QStandardItem(QIcon(icon_TXTD_master), _tr('Master Header {0:04X}').format(master_header['adr']))
                 master_item.setFlags(master_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 self._master_items[m_idx] = master_item
                 self.tree_model.appendRow(master_item)
@@ -774,8 +774,8 @@ class TXTDViewer(QWidget):
         address to point a hex editor at. So: which master and which
         entry inside it, the pointer word that reaches the line, the
         pointer's own value, and where the bytes actually start."""
-        bits = [f"TXTD master {m_idx} entry {e_idx}",
-                f"master ptr 0x{master['master_adr']:04X}"]
+        bits = [_tr('TXTD master {0} entry {1}').format(m_idx, e_idx),
+                _tr('master ptr 0x{0:04X}').format(master['master_adr'])]
         if entry.get("pointer_at") is not None:
             bits.append(f"header @ 0x{entry['pointer_at']:X}")
         bits.append(f"adr 0x{entry.get('adr', 0):04X}")
@@ -796,7 +796,7 @@ class TXTDViewer(QWidget):
 
         path, _ = QFileDialog.getOpenFileName(
             self, _tr("Open the disc's data track (Track 1)"), "",
-            "Disc track (*.bin *.img);;All files (*)")
+            _tr("Disc track (*.bin *.img);;All files (*)"))
         if path:
             self.set_voice_source(path, self._voice_overlay)
 
@@ -824,7 +824,7 @@ class TXTDViewer(QWidget):
         image_path = getattr(self, "_voice_image", None)
         overlay_path = getattr(self, "_voice_overlay", None)
         problem = (self._voice.set_image(image_path) if image_path
-                   else "No disc yet - open the data track (Track 1).")
+                   else _tr("No disc yet - open the data track (Track 1)."))
         count = self._voice.set_overlay(overlay_path) if overlay_path else 0
         # Masters this area's TXTD data names, so a master the overlay's
         # own code didn't give up can still be matched to a clip table by
@@ -844,14 +844,12 @@ class TXTDViewer(QWidget):
         if problem:
             self._set_voice_note(problem, warn=True)
         elif not total:
-            self._set_voice_note("No clip tables in this area's overlay.",
+            self._set_voice_note(_tr("No clip tables in this area's overlay."),
                                  warn=True)
         else:
             fallback = total - count
             self._set_voice_note(
-                f"Voice ready - {count} master(s) from the overlay's own "
-                "code" + (f", {fallback} more matched by clip count "
-                         "(no code match)." if fallback else "."))
+                _tr("Voice ready - {0} master(s) from the overlay's own code").format(count) + (_tr(', {0} more matched by clip count (no code match).').format(fallback) if fallback else "."))
         self._refresh_voice_button()
         self._refresh_voice_markers()
 
@@ -993,9 +991,7 @@ class TXTDViewer(QWidget):
                                  _tr('Could not stage that: {0}').format(exc))
             return
         self._set_voice_note(
-            f"Staged this line ({count} sector(s)) - "
-            f"{self._edits.count()} sector(s) staged in all. Use the "
-            "Dialogues tab's Export patched BIN... to write them.")
+            _tr("Staged this line ({0} sector(s)) - {1} sector(s) staged in all. Use the Dialogues tab's Export patched BIN... to write them.").format(count, self._edits.count()))
 
     def _selected_entry(self):
         item = getattr(self, "_current_entry_item", None)
@@ -1024,14 +1020,14 @@ class TXTDViewer(QWidget):
             return
         if getattr(self, "_resolve_thread", None) is not None:
             self._set_voice_note(
-                "Still working out this area's voice channels - try "
-                "again in a moment.", warn=True)
+                _tr("Still working out this area's voice channels - try "
+                "again in a moment."), warn=True)
             return
         voice.mark_fallback_resolving()
         self._set_voice_note(
-            "Working out this area's voice channels from the audio "
+            _tr("Working out this area's voice channels from the audio "
             "itself (no code match for this build) - one-time, can "
-            "take about a minute...", warn=True)
+            "take about a minute..."), warn=True)
         self.play_voice_button.setEnabled(False)
         self.export_voice_button.setEnabled(False)
         self.import_voice_button.setEnabled(False)
@@ -1074,7 +1070,7 @@ class TXTDViewer(QWidget):
         try:
             samples, rate, note = voice.clip_for(entry, master_index)
         except Exception as exc:
-            self._set_voice_note(f"Could not play that line: {exc}",
+            self._set_voice_note(_tr('Could not play that line: {0}').format(exc),
                                  warn=True)
             return
         self._set_voice_note(note, warn=not samples)
@@ -1149,8 +1145,7 @@ class TXTDViewer(QWidget):
                                       local_end - local_start))
             channel_ms = (channel_start + clip_elapsed
                           * self._voice_timeline_rate // 18900)
-            shown += (f"  ·  Dialogues ch {channel} "
-                      f"{precise_clock(channel_ms)} / {precise_clock(total)}")
+            shown += (_tr('  ·  Dialogues ch {0} {1} / {2}').format(channel, precise_clock(channel_ms), precise_clock(total)))
         self.voice_time.setText(shown)
 
     def _voice_state(self, state):
@@ -1231,7 +1226,7 @@ class TXTDViewer(QWidget):
         visible_len = max((_visible_length(line) for line in text.split("\n")), default=0)
         if visible_len > SCREEN_CHAR_LIMIT:
             self.status_label.setStyleSheet(f"color: {SCREEN_OVERFLOW_COLOR}; font-weight: bold;")
-            prefix = "Edited. " if edited else ""
+            prefix = _tr("Edited. ") if edited else ""
             self.status_label.setText(
                 _tr('{0}longest line is {1} characters (tags excluded) - likely to run off the screen (fits about {2}, past the grey line above).').format(prefix, visible_len, SCREEN_CHAR_LIMIT)
             )

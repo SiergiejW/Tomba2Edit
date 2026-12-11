@@ -25,6 +25,7 @@ Decoding is checked against ffmpeg's own mdec decoder frame for frame -
 see the module test at the bottom of formats/movie/psxstr.py.
 """
 import numpy as np
+from gui.i18n import tr as _tr
 
 VERSIONS = (2,)
 
@@ -206,11 +207,10 @@ def decode(data, width, height):
     demuxer hands over."""
     header = frame_header(data)
     if header is None:
-        raise MdecError("no 0x3800 frame header - this is not an MDEC frame")
+        raise MdecError(_tr("no 0x3800 frame header - this is not an MDEC frame"))
     _codes, quant, version = header
     if version not in VERSIONS:
-        raise MdecError(f"MDEC version {version} is not handled (only "
-                        f"{', '.join(str(v) for v in VERSIONS)})")
+        raise MdecError(_tr('MDEC version {0} is not handled (only {1})').format(version, ', '.join(str(v) for v in VERSIONS)))
 
     mb_w, mb_h = (width + 15) // 16, (height + 15) // 16
     blocks = _decode_blocks(_Bits(data[8:]), mb_w * mb_h * 6, quant)
@@ -236,12 +236,11 @@ def _decode_blocks(bits, count, qscale):
         index = 0
         while True:
             if bits.pos >= end:
-                raise MdecError(f"ran off the end of the frame in block "
-                                f"{block} of {count}")
+                raise MdecError(_tr('ran off the end of the frame in block {0} of {1}').format(block, count))
             entry = lookup[bits.peek16()]
             if entry is None:
                 raise MdecError(
-                    f"unknown code {bits.peek16():016b} in block {block}")
+                    _tr('unknown code {0:016b} in block {1}').format(bits.peek16(), block))
             run, level, width = entry
             if run == -1:                       # end of block
                 bits.pos += width
@@ -252,8 +251,7 @@ def _decode_blocks(bits, count, qscale):
                 level = _sign10(bits.read(10))
                 index += run + 1
                 if index > 63:
-                    raise MdecError(f"coefficient {index} past the end of "
-                                    f"block {block}")
+                    raise MdecError(_tr('coefficient {0} past the end of block {1}').format(index, block))
                 position = zigzag[index]
                 magnitude = abs(level) * qscale * quant[position] >> 3
                 out[block, position] = -magnitude if level < 0 else magnitude
@@ -262,8 +260,7 @@ def _decode_blocks(bits, count, qscale):
             negative = bits.read(1)
             index += run + 1
             if index > 63:
-                raise MdecError(f"coefficient {index} past the end of "
-                                f"block {block}")
+                raise MdecError(_tr('coefficient {0} past the end of block {1}').format(index, block))
             position = zigzag[index]
             magnitude = level * qscale * quant[position] >> 3
             out[block, position] = -magnitude if negative else magnitude

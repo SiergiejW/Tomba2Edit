@@ -77,14 +77,14 @@ class MainExeViewer(QWidget):
         tree_panel_layout = QVBoxLayout()
         tree_panel_layout.setContentsMargins(0, 0, 0, 0)
         tree_panel_layout.setSpacing(0)
-        tree_panel_layout.addWidget(panel_title.make_panel_title("Entries window"))
+        tree_panel_layout.addWidget(panel_title.make_panel_title(_tr("Entries window")))
         tree_panel_layout.addWidget(self.tree)
         tree_panel.setLayout(tree_panel_layout)
 
         right_panel = QWidget()
         right_layout = QVBoxLayout()
         right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.addWidget(panel_title.make_panel_title("Editing window"))
+        right_layout.addWidget(panel_title.make_panel_title(_tr("Editing window")))
 
         self.text_edit = QTextEdit()
         self.text_edit.setPlaceholderText(_tr("Select an entry to view/edit its text"))
@@ -132,7 +132,7 @@ class MainExeViewer(QWidget):
         preview_side_layout = QVBoxLayout(preview_side)
         preview_side_layout.setContentsMargins(0, 0, 0, 0)
         preview_side_layout.addWidget(
-            panel_title.make_panel_title("In-game preview"))
+            panel_title.make_panel_title(_tr("In-game preview")))
         # console_font: the pool is what the console draws, not the game
         # (see formats/executable/mainbin_parser) - which on the Japanese disc
         # means a font of the console's own rather than the page's.

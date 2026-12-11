@@ -11,6 +11,9 @@ import pickle
 import sys
 
 import numpy as np
+from gui import i18n
+from gui.i18n import N_
+from gui.i18n import tr as _tr
 
 
 class _StatusTee:
@@ -171,6 +174,7 @@ def background(scene, vram, overlay, fast=False):
 def main(argv):
     from gui.level.level_scene import LevelScene
     manifest, directory = argv
+    i18n.use(i18n.saved_language())
     with open(manifest, encoding="utf-8") as f:
         args = json.load(f)
     # (dat, idx, chunk, overlay, exe, progress[, fast])
@@ -183,7 +187,7 @@ def main(argv):
 
     def publish(scene, title, complete=False):
         nonlocal sequence, phases
-        status(protocol, f"Preparing the view: {title}")
+        status(protocol, _tr('Preparing the view: {0}').format(title))
         prepared = buffers(scene, vram)
         from formats.animation.clut_animation import prepare_animation_data
         # UV animations are looked for in the rooms themselves: the level's
@@ -221,7 +225,7 @@ def main(argv):
     # stdout is the snapshot protocol; normal diagnostics stay on stderr.
     with contextlib.redirect_stdout(_StatusTee(sys.stderr, protocol)):
         scene = LevelScene().load(*args, publish=publish, fast=fast)
-        publish(scene, "Ready", complete=True)
+        publish(scene, N_("Ready"), complete=True)
     return 0
 
 

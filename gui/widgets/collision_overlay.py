@@ -130,9 +130,9 @@ def legend_html(style=None):
     elif style.color == "material":
         rows.append((material_color(0), N_("class 0 - plain ground")))
         for c in (1, 2, 3, 4, 5, 6, 7, 10):
-            note = (" - footstep sound 2" if c in (1, 2) else
-                    " - footstep sound 0x8A (high nibble 0)" if c in (5, 6) else
-                    " - footstep sound 0x90" if c == 10 else "")
+            note = (_tr(" - footstep sound 2") if c in (1, 2) else
+                    _tr(" - footstep sound 0x8A (high nibble 0)") if c in (5, 6) else
+                    _tr(" - footstep sound 0x90") if c == 10 else "")
             rows.append((material_color(c << 8), f"class {c}{note}"))
     else:
         rows.append(((0.9, 0.5, 0.5), N_("hue by the plane's gradient; grey = flat")))

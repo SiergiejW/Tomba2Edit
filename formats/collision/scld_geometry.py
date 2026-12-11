@@ -34,6 +34,7 @@ import math
 from dataclasses import dataclass, field
 
 from formats.collision.scld_parser import CELL, WALL_SIDES, wall_foot
+from gui.i18n import tr as _tr
 
 FLOOR, CEILING = 0x01, 0x02
 WALL_A, WALL_B = 0x04, 0x08
@@ -69,17 +70,17 @@ def describe_kind(kind):
     if kind & CEILING:
         bits.append("ceiling")
     if kind & WALL_A:
-        bits.append("blocks one way (0x04)")
+        bits.append(_tr("blocks one way (0x04)"))
     if kind & WALL_B:
-        bits.append("blocks the other way (0x08)")
+        bits.append(_tr("blocks the other way (0x08)"))
     if kind & 0x10:
         bits.append("0x10")
     if kind & 0x20:
         bits.append("0x20")
     if kind & EXIT_EDGE:
-        bits.append("foot at the cell's exit edge")
+        bits.append(_tr("foot at the cell's exit edge"))
     if kind & SLOPE:
-        bits.append("height changes across the cell")
+        bits.append(_tr("height changes across the cell"))
     if kind & GRAPPLE_WALL:
         bits.append("0x100")
     material, hi = (kind >> 8) & 0xF, kind >> 12
@@ -87,45 +88,45 @@ def describe_kind(kind):
     if role in ("wall", "slope") and kind & GRAPPLE_WALL:
         grapple = "wall"
     elif role == "ceiling" and kind & GRAPPLE_CEILING:
-        grapple = "ceiling (hangs lower)" if kind & 0x20 else "ceiling"
+        grapple = _tr("ceiling (hangs lower)") if kind & 0x20 else "ceiling"
     sound = ""
     if role == "floor":
         if material in (1, 2):
-            sound = "footstep sound 2"
+            sound = _tr("footstep sound 2")
         elif material in (5, 6) and (hi & 7) == 0:
-            sound = "footstep sound 0x8A"
+            sound = _tr("footstep sound 0x8A")
         elif material == 10:
-            sound = "footstep sound 0x90"
+            sound = _tr("footstep sound 0x90")
         if material == 0 and hi in (2, 3):
-            sound = (sound + "; " if sound else "") + f"terrain slide (high nibble {hi})"
+            sound = (sound + "; " if sound else "") + _tr('terrain slide (high nibble {0})').format(hi)
     return KindInfo(role, tuple(bits), grapple, material, hi, sound)
 
 
 def describe_cell_flags(flags):
     """A table1 / table2 cell's flags in words."""
     if flags & LINKS == LINKS:
-        out = ["junction cell"]
+        out = [_tr("junction cell")]
         if flags & LINK_GATED:
             out.append("height-gated")
         if flags & LINK_DOWN:
-            out.append("Down switch")
+            out.append(_tr("Down switch"))
         if flags & LINK_UP:
-            out.append("Up switch")
+            out.append(_tr("Up switch"))
         if flags & LINK_AUTO:
             out.append("automatic")
         return ", ".join(out)
     if flags & STEP:
-        return "steps to a neighbouring cell"
+        return _tr("steps to a neighbouring cell")
     if flags & REDIRECT:
-        return f"redirects to plane {flags & 0xFF}"
+        return _tr('redirects to plane {0}').format(flags & 0xFF)
     out = []
     if flags & 4:
         out.append("transposed")
     if flags & 2:
-        out.append("mirrored in x")
+        out.append(_tr("mirrored in x"))
     if flags & 1:
-        out.append("mirrored in z")
-    out.append("profile form B" if flags & 8 else "profile form A")
+        out.append(_tr("mirrored in z"))
+    out.append(_tr("profile form B") if flags & 8 else _tr("profile form A"))
     return ", ".join(out)
 
 
@@ -456,36 +457,30 @@ class PlaneGeometry:
         """One table3 record in words."""
         path = self.entry.path
         if not 0 <= record < len(path):
-            return f"SCLD plane {self.number}  record {record}"
+            return _tr('SCLD plane {0}  record {1}').format(self.number, record)
         rec = path[record]
         info = describe_kind(rec.kind)
         slot = self.owner.get(record)
         facts = [info.role]
         if info.grapple:
-            facts.append(f"Grapple sticks ({info.grapple})")
+            facts.append(_tr('Grapple sticks ({0})').format(info.grapple))
         if info.sound:
             facts.append(info.sound)
-        text = (f"SCLD plane {self.number} (entry {self.entry.index})  record {record}  "
-                f"kind 0x{rec.kind:04X} ({'; '.join(facts)})  "
-                f"class {info.material}, high nibble {info.hi}  "
-                f"height {-rec.pos}" + (f" to {-(rec.pos + rec.elevation)} (rise {-rec.elevation})"
+        text = (_tr('SCLD plane {0} (entry {1})  record {2}  kind 0x{3:04X} ({4})  class {5}, high nibble {6}  height {7}').format(self.number, self.entry.index, record, rec.kind, '; '.join(facts), info.material, info.hi, -rec.pos) + (_tr(' to {0} (rise {1})').format(-(rec.pos + rec.elevation), -rec.elevation)
                                         if rec.elevation else "")
                 + f"  normal {rec.normal}")
         if slot is not None:
-            text += (f"  cell ({slot.col}, {slot.row}) flags 0x{slot.flags:04X} "
-                     f"({describe_cell_flags(slot.flags)}) profile 0x{slot.profile:04X}"
-                     + ("  [a junction cell's own layer]" if slot.layer else ""))
+            text += (_tr('  cell ({0}, {1}) flags 0x{2:04X} ({3}) profile 0x{4:04X}').format(slot.col, slot.row, slot.flags, describe_cell_flags(slot.flags), slot.profile)
+                     + (_tr("  [a junction cell's own layer]") if slot.layer else ""))
         else:
-            text += "  (no cell claims it)"
+            text += _tr("  (no cell claims it)")
         return text
 
     def describe_junction(self, j):
-        text = (f"SCLD plane {self.number} junction at cell ({j.col}, {j.row}): "
-                f"{j.direction.capitalize()} ({j.how}) -> plane {j.dest}, "
-                f"{'walking switch' if j.walk else 'hop'} (mode {j.mode})")
+        text = (_tr('SCLD plane {0} junction at cell ({1}, {2}): {3} ({4}) -> plane {5}, {6} (mode {7})').format(self.number, j.col, j.row, j.direction.capitalize(), j.how, j.dest, _tr('walking switch') if j.walk else 'hop', j.mode))
         gate = j.gate_heights()
         if gate:
-            text += f", allowed with the body between height {gate[0]} and {gate[1]}"
+            text += _tr(', allowed with the body between height {0} and {1}').format(gate[0], gate[1])
         return text
 
     def describe(self):
@@ -494,15 +489,11 @@ class PlaneGeometry:
         c = self.counts()
         ends = lambda n: "wall" if not n else f"plane {n}"
         lines = [
-            f"Plane {self.number} (entry {e.index}, base 0x{e.base:X})",
-            f"Line  x {self.x1} -> {self.x2},  z {self.z1} -> {self.z2}  "
-            f"(length {self.length:.0f}; gradient {e.slope:+.4f}, 0x{e.unkn:04X})",
-            f"Start leads to: {ends(e.ls)};  end leads to: {ends(e.le)}",
-            f"Cells {len(e.assets)} ({self.steps} step aside, {len(self.redirects)} redirect, "
-            f"{sum(1 for x in e.cells() if x.flags & LINKS == LINKS)} junction), "
-            f"records {len(e.path)}, table2 {len(e.objects)}",
-            f"Floors {c['floor']}, ceilings {c['ceiling']}, sloped faces {c['slope']}, "
-            f"walls {c['wall']}, lane switches {c['junction']}",
+            _tr('Plane {0} (entry {1}, base 0x{2:X})').format(self.number, e.index, e.base),
+            _tr('Line  x {0} -> {1},  z {2} -> {3}  (length {4:.0f}; gradient {5:+.4f}, 0x{6:04X})').format(self.x1, self.x2, self.z1, self.z2, self.length, e.slope, e.unkn),
+            _tr('Start leads to: {0};  end leads to: {1}').format(ends(e.ls), ends(e.le)),
+            _tr('Cells {0} ({1} step aside, {2} redirect, {3} junction), records {4}, table2 {5}').format(len(e.assets), self.steps, len(self.redirects), sum(1 for x in e.cells() if x.flags & LINKS == LINKS), len(e.path), len(e.objects)),
+            _tr('Floors {0}, ceilings {1}, sloped faces {2}, walls {3}, lane switches {4}').format(c['floor'], c['ceiling'], c['slope'], c['wall'], c['junction']),
         ]
         for j in self.junctions:
             lines.append("  " + self.describe_junction(j))

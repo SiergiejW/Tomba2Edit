@@ -143,16 +143,14 @@ class PaletteImportDialog(QDialog):
         try:
             address = int(text, 16)
         except ValueError:
-            return None, "that is not a hex address"
+            return None, _tr("that is not a hex address")
         if address % 32:
-            return None, (f"0x{address:X} is not on a 16-halfword boundary, "
-                          f"so no palette starts there")
+            return None, (_tr('0x{0:X} is not on a 16-halfword boundary, so no palette starts there').format(address))
         area = self.source_box.currentData()
         vram = vram_map.loaded_vram(self.shard_table, self._chunk_vram, area)
         data = bytes(vram[address:address + 32])
         if not any(data):
-            return None, (f"AREA_{area:02X} has nothing at 0x{address:X} - "
-                          f"sixteen zeroes is not a palette")
+            return None, (_tr('AREA_{0:02X} has nothing at 0x{1:X} - sixteen zeroes is not a palette').format(area, address))
         return data, None
 
     def _refresh(self):
@@ -180,8 +178,8 @@ class PaletteImportDialog(QDialog):
         x, y, _page = spots[0]
         self.address = x * 2 + y * psx_vram.VRAM_STRIDE
         self._data = data
-        where = ("no area writes" if self.everywhere.isChecked()
-                 else f"AREA_{self.destination_chunk:02X} does not write")
+        where = (_tr("no area writes") if self.everywhere.isChecked()
+                 else _tr('AREA_{0:02X} does not write').format(self.destination_chunk))
         self.note.setText(
             _tr("Copy 32 bytes into AREA_{0:02X}'s chunk at <b>0x{1:X}</b> (halfword {2}, {3}) - a spot {4}.<br><br>The piece will be pointed there. A savestate is not loaded, so anything the game uploads at runtime is not accounted for.").format(self.destination_chunk, self.address, x, y, where))
         self.ok.setEnabled(True)

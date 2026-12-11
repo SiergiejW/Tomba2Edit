@@ -32,6 +32,7 @@ from formats.text import translation
 from gui.widgets import mascot
 from gui.widgets.pixel_canvas import PaintCanvas, PixelCanvas, fit_zoom, zoom_label
 from gui.i18n import tr as _tr
+from gui.i18n import N_
 
 
 # SPRITES THAT ARE IN MORE THAN ONE PIECE
@@ -130,11 +131,11 @@ def regions(glyph_top=fontpage.GLYPH_TOP):
     every cell beneath it, which is why it is asked for rather than
     assumed."""
     return (
-        ("system font 8x8", fontpage.SYSTEM_TOP, glyph_top,
+        (_tr("system font 8x8"), fontpage.SYSTEM_TOP, glyph_top,
          QColor(90, 170, 255, 190)),
-        ("dialogue font 8x16", glyph_top, glyph_top + 128,
+        (_tr("dialogue font 8x16"), glyph_top, glyph_top + 128,
          QColor(120, 220, 120, 190)),
-        ("menu artwork", glyph_top + 128, fontpage.CLUT_TOP,
+        (_tr("menu artwork"), glyph_top + 128, fontpage.CLUT_TOP,
          QColor(240, 170, 60, 190)),
         ("palettes", fontpage.CLUT_TOP, fontpage.PAGE_H,
          QColor(230, 110, 110, 190)),
@@ -405,7 +406,7 @@ TITLE_SPRITES = (
 # The box below is the VRAM extent, in 4bpp texels. The picture is half
 # that wide - 320 pixels - and is drawn at its true size, not stretched
 # across the whole box.
-TITLE_DEEP = (("title picture", 0, 240, 0, 640),)
+TITLE_DEEP = ((N_("title picture"), 0, 240, 0, 640),)
 TITLE_DEEP_ROW = 255
 
 # One palette per entry, not one palette per state: the title screen
@@ -425,16 +426,16 @@ TITLE_DEEP_ROW = 255
 # is in the artwork, not something this does to it - worth knowing
 # before trying to make a longer translation fit.
 DE_TITLE_SPRITES = (
-    ("Neues / Spiel (New Game)", 0, 32, 768, 824),
-    ("Spiel / laden (Load Game)", 0, 32, 824, 872),
-    ("Spiel / starten (Start Game)", 0, 32, 872, 944),
-    ("Optione + n (Options, wrapped)", 0, 32, 944, 1016),
+    (N_("Neues / Spiel (New Game)"), 0, 32, 768, 824),
+    (N_("Spiel / laden (Load Game)"), 0, 32, 824, 872),
+    (N_("Spiel / starten (Start Game)"), 0, 32, 872, 944),
+    (N_("Optione + n (Options, wrapped)"), 0, 32, 944, 1016),
 )
 SP_TITLE_SPRITES = (
-    ("Nuevo / juego (New Game)", 0, 32, 768, 824),
-    ("Cargar / juego (Load Game)", 0, 32, 824, 880),
-    ("Comenzar / juego (Start Game)", 0, 32, 880, 952),
-    ("Opcione + es (Options, wrapped)", 0, 32, 952, 1016),
+    (N_("Nuevo / juego (New Game)"), 0, 32, 768, 824),
+    (N_("Cargar / juego (Load Game)"), 0, 32, 824, 880),
+    (N_("Comenzar / juego (Start Game)"), 0, 32, 880, 952),
+    (N_("Opcione + es (Options, wrapped)"), 0, 32, 952, 1016),
 )
 
 TITLE_CLUT = (252, 15)
@@ -448,10 +449,10 @@ TITLE_CLUTS = {
 # Naming these after the sprites would be circular, so they are named by
 # colour - which is what picking between them looks like.
 TITLE_PALETTES = {
-    (251, 15): "pink - Start Game",
-    (252, 15): "blue - Options",
-    (253, 15): "yellow - New Game",
-    (254, 15): "green - Load Game",
+    (251, 15): N_("pink - Start Game"),
+    (252, 15): N_("blue - Options"),
+    (253, 15): N_("yellow - New Game"),
+    (254, 15): N_("green - Load Game"),
 }
 
 
@@ -485,9 +486,9 @@ DE_SPRITES = (
     # Ereignis is one word cut into a top half and a bottom half, the
     # two kept side by side - the same trick Spanish plays with Guardar.
     # Laid end to end it is a 128x8 smear; stacked it is the word.
-    ("Ereignis (Event)", [(56, 64, 96, 160, 0, 0),
+    (N_("Ereignis (Event)"), [(56, 64, 96, 160, 0, 0),
                           (56, 64, 160, 224, 0, 8)]),
-    ("Laden (Load)", 128, 144, 200, 256),
+    (N_("Laden (Load)"), 128, 144, 200, 256),
     # THE BIG LETTERS ARE NOT SPRITES - they are grid cells, and this is
     # deliberately not a region.
     #
@@ -502,8 +503,8 @@ DE_SPRITES = (
     # merged Hilfe and Speichern into one block; a scan that allows no
     # gap at all separates them and lands on 8-pixel columns anyway.
     ("Status", 176, 192, 64, 128),
-    ("Hilfe (Help)", 176, 192, 128, 176),
-    ("Speichern (Save)", 176, 192, 176, 240),
+    (N_("Hilfe (Help)"), 176, 192, 128, 176),
+    (N_("Speichern (Save)"), 176, 192, 176, 240),
     # The health row is where the US page keeps it, cell for cell -
     # rows 224..240 here against 192..208 there, but the same 16-pixel
     # cells at the same x. "100%" stands where "Full!!" does.
@@ -527,7 +528,7 @@ DE_SPRITES = (
     # it. The body is at y216; the "e" is two stacked halves up at y56,
     # immediately left of Ereignis, 176 rows away from the word it
     # belongs to. Assembled it matches the in-game text exactly.
-    ("Objkte (Items)", [(216, 232, 200, 248, 0, 0),
+    (N_("Objkte (Items)"), [(216, 232, 200, 248, 0, 0),
                         (56, 64, 64, 80, 48, 0),
                         (56, 64, 80, 96, 48, 8)]),
     # THE DOUBLE-WIDTH GLYPHS
@@ -538,7 +539,7 @@ DE_SPRITES = (
     # them, and they are not the accented letters, which are single
     # width and live in the grid above.
     *double_cells(192, 208, 0, 224, "double glyph"),
-    *double_cells(208, 224, 0, 176, "double glyph row 2 -"),
+    *double_cells(208, 224, 0, 176, N_("double glyph row 2 -")),
     # The dialogue border, which is on this page after all - just not at
     # the US page's 187/211/235 three-piece run.
     # THE DIALOGUE BORDER IS THE SAME THREE PIECES AS THE US PAGE
@@ -565,11 +566,11 @@ SP_SPRITES = (
     # kept side by side. Stacked back up it reads whole - and that is
     # also why padding one half out to full height picked up the glyph
     # row above instead: the other half was the missing piece.
-    ("Guardar (Save)", [(56, 64, 64, 128, 0, 0),
+    (N_("Guardar (Save)"), [(56, 64, 64, 128, 0, 0),
                         (56, 64, 128, 192, 0, 8)]),
-    ("Ayuda (Help)", 128, 144, 200, 256),
-    ("Objetos (Items)", 176, 192, 64, 136),
-    ("Sucesos (Event)", 176, 192, 136, 208),
+    (N_("Ayuda (Help)"), 128, 144, 200, 256),
+    (N_("Objetos (Items)"), 176, 192, 64, 136),
+    (N_("Sucesos (Event)"), 176, 192, 136, 208),
     # SCATTERED WORDS
     #
     # Spanish is longer than English and ran out of room, so two of its
@@ -578,10 +579,10 @@ SP_SPRITES = (
     # is in three, the last of them a letter cut in half with the halves
     # kept in different places. Assembled left to right they read as the
     # words - which is how they are shown, drawn on and exported.
-    ("Estado (Status)", [(176, 192, 208, 256), (216, 232, 200, 216)]),
+    (N_("Estado (Status)"), [(176, 192, 208, 256), (216, 232, 200, 216)]),
     # Cargar in three: the left half whole, and the right half itself
     # cut into an upper and a lower piece kept apart.
-    ("Cargar (Load)", [(216, 232, 216, 256, 0, 0),
+    (N_("Cargar (Load)"), [(216, 232, 216, 256, 0, 0),
                        (232, 240, 200, 216, 40, 0),
                        (232, 240, 216, 232, 40, 8)]),
     ("+", 224, 240, 0, 16),
@@ -597,7 +598,7 @@ SP_SPRITES = (
     ("digit 0", 224, 240, 152, 168),
     ("100%", 224, 240, 168, 200),
     *double_cells(192, 208, 0, 224, "double glyph"),
-    *double_cells(208, 224, 0, 176, "double glyph row 2 -"),
+    *double_cells(208, 224, 0, 176, N_("double glyph row 2 -")),
     # THE DIALOGUE BORDER IS THE SAME THREE PIECES AS THE US PAGE
     #
     # Measured here it is 187..205, 211..229 and 235..253 - three
@@ -665,23 +666,23 @@ EU_SPRITES = (
 
 FR_SPRITES = (
     # "Faits" is stacked, the same trick German plays with Ereignis.
-    ("Faits (Events)", [(56, 64, 104, 152, 0, 0),
+    (N_("Faits (Events)"), [(56, 64, 104, 152, 0, 0),
                         (56, 64, 152, 200, 0, 8)]),
-    ("Etat (Status)", 128, 144, 200, 248),
-    ("Objets (Items)", 176, 192, 64, 128),
-    ("Charger (Load)", 176, 192, 128, 192),
-    ("Sauvegarde (Save)", 176, 192, 192, 248),
-    ("Aide (Help)", 216, 232, 200, 248),
+    (N_("Etat (Status)"), 128, 144, 200, 248),
+    (N_("Objets (Items)"), 176, 192, 64, 128),
+    (N_("Charger (Load)"), 176, 192, 128, 192),
+    (N_("Sauvegarde (Save)"), 176, 192, 192, 248),
+    (N_("Aide (Help)"), 216, 232, 200, 248),
 ) + _PAL_SHARED
 
 IT_SPRITES = (
-    ("Salva (Save)", [(56, 64, 64, 120, 0, 0),
+    (N_("Salva (Save)"), [(56, 64, 64, 120, 0, 0),
                       (56, 64, 120, 176, 0, 8)]),
-    ("Carica (Load)", 128, 144, 200, 256),
-    ("Oggetti (Items)", 176, 192, 64, 128),
-    ("Eventi (Events)", 176, 192, 128, 192),
-    ("Stato (Status)", 176, 192, 192, 248),
-    ("Aiuto (Help)", 216, 232, 200, 256),
+    (N_("Carica (Load)"), 128, 144, 200, 256),
+    (N_("Oggetti (Items)"), 176, 192, 64, 128),
+    (N_("Eventi (Events)"), 176, 192, 128, 192),
+    (N_("Stato (Status)"), 176, 192, 192, 248),
+    (N_("Aiuto (Help)"), 216, 232, 200, 256),
 ) + _PAL_SHARED
 
 DE_CLUTS = _euro_cluts(DE_SPRITES)
@@ -806,7 +807,7 @@ FONT_PAGE = PageKind(
 DE_TITLE_CLUTS = {_s[0]: TITLE_CLUT for _s in DE_TITLE_SPRITES}
 SP_TITLE_CLUTS = {_s[0]: TITLE_CLUT for _s in SP_TITLE_SPRITES}
 
-TITLE_PAGE = PageKind("AREA_02 Main Title", fontpage.TITLE, TITLE_SPRITES,
+TITLE_PAGE = PageKind(N_("AREA_02 Main Title"), fontpage.TITLE, TITLE_SPRITES,
                       TITLE_CLUTS, TITLE_CLUT, False, _title_bands,
                       TITLE_PALETTES, TITLE_DEEP, TITLE_DEEP_ROW,
                       by_build={"de-retail": DE_TITLE_SPRITES,
@@ -1025,7 +1026,7 @@ class FontPageView(QWidget):
         self.selection = None
         self.canvas.selection = None
         self.canvas.clut_mark = None
-        self.detail.show_selection(None, None, None, "Nothing selected")
+        self.detail.show_selection(None, None, None, _tr("Nothing selected"))
         self._redraw()
         note = "" if chosen else f" (auto: {self.detected_why})"
         self.info.setText(_tr('Reading the page as {0}, grid at row {1}{2}').format(build, self.glyph_top, note))
@@ -1067,7 +1068,7 @@ class FontPageView(QWidget):
         self.states = {}
         self.canvas.selection = None
         self.canvas.clut_mark = None
-        self.detail.show_selection(None, None, None, "Nothing selected")
+        self.detail.show_selection(None, None, None, _tr("Nothing selected"))
         self.set_source(self.cd_folder)
 
     def _remember(self, x, y, was):
@@ -1095,7 +1096,7 @@ class FontPageView(QWidget):
             self.page[y][x] = was
         self._redraw()
         self._refresh_detail()
-        left = f"{len(self.history)} left" if self.history else "nothing left"
+        left = f"{len(self.history)} left" if self.history else _tr("nothing left")
         self.info.setText(_tr('Undid {0} ({1} texels) - {2}').format(name, len(texels), left))
 
     def reset(self):
@@ -1263,22 +1264,16 @@ class FontPageView(QWidget):
             # would not even do what it looks like: the packer reads
             # {$81} as the byte 0x81 before it ever consults the letter
             # table, so the claim could never take effect.
-            return (f"{char!r} is not something a cell can be assigned. "
-                    f"{{${code:02X}}} - this cell's own - means it has no "
-                    "letter; any other brace form encodes to the byte it "
-                    "names, not to this cell.", False)
+            return (_tr("{0!r} is not something a cell can be assigned. {{${1:02X}}} - this cell's own - means it has no letter; any other brace form encodes to the byte it names, not to this cell.").format(char, code), False)
         if len(char) > 1:
-            return (f"{char!r} is {len(char)} characters. A cell draws one, "
-                    "so the rest could never appear.", False)
+            return (_tr('{0!r} is {1} characters. A cell draws one, so the rest could never appear.').format(char, len(char)), False)
         others = sorted(c for c, t in self._letters().items()
                         if t == char and c != code
                         and c not in translation.CONTROL_CODES)
         if others:
             listed = ", ".join(f"{c:#04x}" for c in others[:4])
-            more = "" if len(others) <= 4 else f" and {len(others) - 4} more"
-            return (f"{char!r} is already drawn by {listed}{more}. Text will "
-                    "encode to this cell now; the other keeps its artwork "
-                    "but stops being reachable.", True)
+            more = "" if len(others) <= 4 else _tr(' and {0} more').format(len(others) - 4)
+            return (_tr('{0!r} is already drawn by {1}{2}. Text will encode to this cell now; the other keeps its artwork but stops being reachable.').format(char, listed, more), True)
         return "", True
 
     def _rename_code(self, code, char):
@@ -1296,8 +1291,7 @@ class FontPageView(QWidget):
         if code in translation.CONTROL_CODES:
             self._refresh_detail()
             self.detail.warn(
-                f"{code:#04x} is a control the game acts on, not a glyph. "
-                "It cannot be given a letter.")
+                _tr('{0:#04x} is a control the game acts on, not a glyph. It cannot be given a letter.').format(code))
             return
         warning, apply_it = self._letter_warning(code, char)
         if not apply_it:
@@ -1366,16 +1360,12 @@ class FontPageView(QWidget):
         char = letters.get(what, "")
         note = ""
         if what in translation.CONTROL_CODES:
-            note = (f"{char} is a control the game acts on, not a glyph it "
-                    "draws, so it cannot be reassigned. The cell may still "
-                    "hold artwork.")
+            note = (_tr('{0} is a control the game acts on, not a glyph it draws, so it cannot be reassigned. The cell may still hold artwork.').format(char))
         elif not char:
             char = f"{{${what:02X}}}"
             icon = ICON_CELLS.get(what) or ICON_CELLS.get(what - 1)
             if icon:
-                note = (f"Draws the button icon that {icon} prints. No "
-                        "text reaches this cell as a letter, so it has no "
-                        "assigned letter - but the artwork is still used.")
+                note = (_tr('Draws the button icon that {0} prints. No text reaches this cell as a letter, so it has no assigned letter - but the artwork is still used.').format(icon))
         return what, char, note
 
     def _detail_edited(self):
@@ -1520,16 +1510,16 @@ class FontPageView(QWidget):
         spec = self.kind.spec
         bits = [f"{spec.name} page", f"texel ({x}, {y})", f"{kind}"]
         if kind in ("glyph", "system") and what is not None:
-            bits.append(f"cell {what} (0x{what:02X}, {what} decimal)")
+            bits.append(_tr('cell {0} (0x{1:02X}, {2} decimal)').format(what, what, what))
         elif kind == "palette" and what is not None:
             row, slot = what
-            bits.append(f"palette row {row} slot {slot}")
+            bits.append(_tr('palette row {0} slot {1}').format(row, slot))
             bits.append(f"VRAM 0x{fontpage.clut_vram_address(spec, row, slot):X}"
                         if hasattr(fontpage, "clut_vram_address") else "")
         elif what is not None:
             bits.append(str(what))
         if box:
-            bits.append(f"box {box[2]}x{box[3]} at ({box[0]}, {box[1]})")
+            bits.append(_tr('box {0}x{1} at ({2}, {3})').format(box[2], box[3], box[0], box[1]))
         # Where the click lands in the whole of VRAM, which is what a
         # hex editor or the VRAM view wants.
         vram_x, vram_y = spec.x + x, spec.y + y
@@ -1838,7 +1828,7 @@ class FontPageView(QWidget):
                     line[at] = nibble
 
         touched = len(self.stroke)
-        self._end_stroke("picture import")
+        self._end_stroke(_tr("picture import"))
         self.cluts = fontpage.read_cluts_from(self.page, self.kind.spec)
         self._redraw()
         self._refresh_detail()
@@ -2032,7 +2022,7 @@ def describe(kind, what, build=None):
         return (f"{'dialogue' if kind == 'glyph' else 'system'} glyph "
                 f"{what:#04x}{wide}")
     if kind == "palette" and what:
-        return f"palette row {what[0]} slot {what[1]}"
+        return _tr('palette row {0} slot {1}').format(what[0], what[1])
     return "artwork"
 
 

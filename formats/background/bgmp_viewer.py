@@ -144,8 +144,8 @@ class BGMPViewer(QWidget):
         _prepare_table(self.palette_table)
         self.palette_table.itemSelectionChanged.connect(self._on_palette_row_changed)
 
-        self.page_title = panel_title.make_panel_title("Source texture page")
-        self.info_label = panel_title.make_info_label("No BGMP loaded")
+        self.page_title = panel_title.make_panel_title(_tr("Source texture page"))
+        self.info_label = panel_title.make_info_label(_tr("No BGMP loaded"))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -156,9 +156,9 @@ class BGMPViewer(QWidget):
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.setSpacing(0)
-        left_layout.addWidget(panel_title.make_panel_title("Header"))
+        left_layout.addWidget(panel_title.make_panel_title(_tr("Header")))
         left_layout.addWidget(self.details_table)
-        left_layout.addWidget(panel_title.make_panel_title("Palettes used"))
+        left_layout.addWidget(panel_title.make_panel_title(_tr("Palettes used")))
         left_layout.addWidget(self.palette_table)
         # Both tables size their columns to their contents, and the
         # palette swatches are wide - without a cap the details pane
@@ -166,7 +166,7 @@ class BGMPViewer(QWidget):
         left.setMaximumWidth(420)
 
         right = QSplitter(Qt.Orientation.Vertical, self)
-        right.addWidget(_titled(self, "Background", self.background_scroll))
+        right.addWidget(_titled(self, _tr("Background"), self.background_scroll))
         right.addWidget(_titled(self, self.page_title, self.page_scroll))
         right.setStretchFactor(0, 1)
         right.setStretchFactor(1, 0)
@@ -257,14 +257,14 @@ class BGMPViewer(QWidget):
         try:
             self.bgmp_data = load_bgmp(dat_file_path, dat_start, offset, size)
         except (BGMPError, OSError) as e:
-            self._clear(f"Not readable as BGMP: {e}")
+            self._clear(_tr('Not readable as BGMP: {0}').format(e))
             return False
 
         self._source = (dat_file_path, dat_start, offset, chunk_index)
         self._file_key = (dat_file_path, dat_start, offset)
         self.vram_bytes = vram_bytes
         self.textures = None
-        self._vram_note = "no VRAM for this area - showing the tile map only"
+        self._vram_note = _tr("no VRAM for this area - showing the tile map only")
         if vram_bytes is not None:
             try:
                 self.textures = BackgroundTextures(
@@ -317,10 +317,9 @@ class BGMPViewer(QWidget):
         _, dat_start, offset, chunk = self._source
         width, height = bgmp.pixel_size
         parts = [
-            f"{bgmp.width}x{bgmp.height} tiles ({width}x{height} px)",
+            _tr('{0}x{1} tiles ({2}x{3} px)').format(bgmp.width, bgmp.height, width, height),
             f"page {bgmp.texpage}",
-            f"CLUT 0x{bgmp.clut:04X} at ({bgmp.clut_x},{bgmp.clut_y}), "
-            f"{len(bgmp.palettes_used)} of {bgmp.palettes_fit} palettes used",
+            _tr('CLUT 0x{0:04X} at ({1},{2}), {3} of {4} palettes used').format(bgmp.clut, bgmp.clut_x, bgmp.clut_y, len(bgmp.palettes_used), bgmp.palettes_fit),
             f"blob 0x{bgmp.size:X} @ 0x{dat_start + offset:08X}",
         ]
         if chunk is not None:
@@ -328,22 +327,21 @@ class BGMPViewer(QWidget):
         if self._vram_note:
             parts.append(self._vram_note)
         if self.page_y_offset:
-            parts.append(f"tile grid starts {self.page_y_offset}px down the page")
+            parts.append(_tr('tile grid starts {0}px down the page').format(self.page_y_offset))
         cycling = self._cycling_palettes()
         if cycling:
-            parts.append("palette{} {} cycle{}".format(
+            parts.append(_tr("palette{} {} cycle{}").format(
                 "s" if len(cycling) > 1 else "",
                 ",".join(str(i) for i in cycling),
                 "" if len(cycling) > 1 else "s"))
         blank = self._blank_palettes()
         if blank:
             parts.append(
-                f"palette{'s' if len(blank) > 1 else ''} {','.join(str(i) for i in blank)} "
-                "not in this area's VRAM - those tiles draw black")
+                _tr("palette{0} {1} not in this area's VRAM - those tiles draw black").format('s' if len(blank) > 1 else '', ','.join(str(i) for i in blank)))
         if bgmp.slack:
-            parts.append(f"{bgmp.slack} bytes of slack after the map")
+            parts.append(_tr('{0} bytes of slack after the map').format(bgmp.slack))
         if not bgmp.clut_echo_agrees:
-            parts.append("header's CLUT x/y disagree with its CLUT word")
+            parts.append(_tr("header's CLUT x/y disagree with its CLUT word"))
         if extra:
             parts.insert(0, extra)
         panel_title.set_info(self.info_label, "  |  ".join(parts))
@@ -367,17 +365,17 @@ class BGMPViewer(QWidget):
     def _populate_details(self):
         bgmp = self.bgmp_data
         rows = [
-            ("Texture page", f"{bgmp.texpage} (0x{bgmp.texpage:X})"),
-            ("Page origin", "byte {}, row {}".format(*bgmp.page_origin)),
+            (_tr("Texture page"), f"{bgmp.texpage} (0x{bgmp.texpage:X})"),
+            (_tr("Page origin"), _tr("byte {}, row {}").format(*bgmp.page_origin)),
             ("CLUT", f"0x{bgmp.clut:04X}"),
             ("CLUT x, y", f"{bgmp.clut_x}, {bgmp.clut_y}"),
-            ("Palettes below it", str(bgmp.palettes_fit)),
-            ("Page Y offset", f"{self.page_y_offset} px (detected)"),
-            ("Map", f"{bgmp.width} x {bgmp.height} tiles"),
-            ("Pixels", "{} x {}".format(*bgmp.pixel_size)),
-            ("Map bytes", f"0x{bgmp.map_size:X}"),
-            ("Trailer", " ".join(f"0x{v:04X}" for v in bgmp.trailer) or "-"),
-            ("Slack", f"{bgmp.slack} bytes"),
+            (_tr("Palettes below it"), str(bgmp.palettes_fit)),
+            (_tr("Page Y offset"), _tr('{0} px (detected)').format(self.page_y_offset)),
+            (_tr("Map"), f"{bgmp.width} x {bgmp.height} tiles"),
+            (_tr("Pixels"), "{} x {}".format(*bgmp.pixel_size)),
+            (_tr("Map bytes"), f"0x{bgmp.map_size:X}"),
+            (_tr("Trailer"), " ".join(f"0x{v:04X}" for v in bgmp.trailer) or "-"),
+            (_tr("Slack"), f"{bgmp.slack} bytes"),
             ("unk1, unk2", f"0x{bgmp.unk1:X}, 0x{bgmp.unk2:X}"),
             ("unk3, unk4", f"0x{bgmp.unk3:X}, 0x{bgmp.unk4:X}"),
         ]
@@ -450,7 +448,7 @@ class BGMPViewer(QWidget):
         self.page_canvas.set_image(_to_qimage(self._page_image))
         self._fit("page", self._page_image.size, self.page_scroll,
                   self.page_canvas, PAGE_MAX_FIT_ZOOM)
-        offset = (f", rolled up {self.page_y_offset}px to the tile grid"
+        offset = (_tr(', rolled up {0}px to the tile grid').format(self.page_y_offset)
                   if self.page_y_offset else "")
         self.page_title.setText(
             _tr('Source texture page {0}, palette {1}{2}').format(self.bgmp_data.texpage, self.page_palette, offset))
@@ -476,8 +474,7 @@ class BGMPViewer(QWidget):
             for phase in range(length)
         ]
         self._timer.start(max(1000 // CYCLE_FPS, 1))
-        self._update_info(f"cycling {len(self._frames)} phases of "
-                          f"palette(s) {','.join(str(p) for p in self._cycling_palettes())}")
+        self._update_info(_tr('cycling {0} phases of palette(s) {1}').format(len(self._frames), ','.join(str(p) for p in self._cycling_palettes())))
 
     def _stop_cycling(self):
         self._timer.stop()
@@ -517,8 +514,7 @@ class BGMPViewer(QWidget):
         if tile.palette != self.page_palette:
             self._select_palette_row(tile.palette)
         self._update_info(
-            f"tile ({col},{row}) = 0x{tile.raw:04X}: page cell {tile.cell} "
-            f"at ({tile.page_x},{tile.page_y}), palette {tile.palette}")
+            _tr('tile ({0},{1}) = 0x{2:04X}: page cell {3} at ({4},{5}), palette {6}').format(col, row, tile.raw, tile.cell, tile.page_x, tile.page_y, tile.palette))
 
     def _on_page_clicked(self, x, y):
         if not self.bgmp_data:
@@ -530,8 +526,7 @@ class BGMPViewer(QWidget):
         self.background_canvas.set_selected(None)
         self.background_canvas.set_highlights([(t.col, t.row) for t in users])
         self._update_info(
-            f"page cell {cell} at ({col * TILE},{row * TILE}): used by "
-            f"{len(users)} tile(s)")
+            _tr('page cell {0} at ({1},{2}): used by {3} tile(s)').format(cell, col * TILE, row * TILE, len(users)))
 
     def _select_palette_row(self, palette):
         for row in range(self.palette_table.rowCount()):
@@ -597,7 +592,7 @@ class BGMPViewer(QWidget):
         except OSError as e:
             QMessageBox.critical(self, _tr("Export failed"), _tr("Couldn't write {0}:\n\n{1}").format(path, e))
             return
-        panel_title.set_info(self.info_label, f"Wrote {os.path.basename(path)}")
+        panel_title.set_info(self.info_label, _tr('Wrote {0}').format(os.path.basename(path)))
 
 
 def _scroll_for(canvas):

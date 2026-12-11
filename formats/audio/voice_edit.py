@@ -9,6 +9,7 @@ app's editors, just keyed by position rather than by name.
 """
 from formats.archive import bin_writer
 from formats.audio import xa
+from gui.i18n import tr as _tr
 
 
 class VoiceEditStore:
@@ -51,8 +52,7 @@ class VoiceEditStore:
                     f.seek(lba * xa.SECTOR)
                     original = f.read(xa.SECTOR)
                     if len(original) != xa.SECTOR:
-                        raise ValueError(f"Sector {lba} is past the end "
-                                        "of the disc image.")
+                        raise ValueError(_tr('Sector {0} is past the end of the disc image.').format(lba))
                 chunk = samples[n * xa.SAMPLES_PER_SECTOR:
                                 (n + 1) * xa.SAMPLES_PER_SECTOR]
                 sector, state = xa.encode_full_sector(original, chunk, state)
@@ -68,7 +68,7 @@ class VoiceEditStore:
 
     def export(self, destination, progress=None):
         if not self.sectors:
-            raise ValueError("No voice edits staged.")
+            raise ValueError(_tr("No voice edits staged."))
         return bin_writer.patch_sectors(self.image, destination,
                                         self.sectors, progress)
 
@@ -118,17 +118,16 @@ class VoiceEditStore:
             with open(blob_path, "rb") as f:
                 blob = f.read()
         except (OSError, ValueError) as exc:
-            return 0, f"the staged voice couldn't be read ({exc})"
+            return 0, _tr("the staged voice couldn't be read ({0})").format(exc)
 
         wanted = index.get("disc_digest")
         if wanted and disc_digest and wanted != disc_digest:
-            return 0, ("it was recorded against a different disc image "
-                       f"({index.get('image') or 'unknown'})")
+            return 0, (_tr('it was recorded against a different disc image ({0})').format(index.get('image') or 'unknown'))
 
         order = index.get("sectors") or []
         size = index.get("sector_size") or xa.SECTOR
         if len(blob) < len(order) * size:
-            return 0, "the staged voice is truncated"
+            return 0, _tr("the staged voice is truncated")
 
         self.image = image or self.image
         for n, lba in enumerate(order):

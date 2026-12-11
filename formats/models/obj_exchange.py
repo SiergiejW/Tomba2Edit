@@ -16,6 +16,7 @@ from formats.archive.format_detect import smst_groups
 from formats.drawmaps.drwa_parser import parse_drwa
 from formats.models.smst_edit import bodies_of, rebuild
 from psx import gpu_packet as packet
+from gui.i18n import tr as _tr
 
 SCALE = 100.0
 MAX_FACES = 20000
@@ -93,16 +94,16 @@ def records(blob, kind, part=None):
     if kind == "SMST":
         groups = smst_groups(blob)
         if part is None or not 0 <= part < len(groups):
-            raise ExchangeError("Select exactly one SMST part to export or replace.")
+            raise ExchangeError(_tr("Select exactly one SMST part to export or replace."))
         i, at, tris, quads, _ = groups[part]
         spans = [(i, at + 16, tris, quads)]
     elif kind == "MDAT":
         grid = parse_drwa(blob)
         if grid.strays or not grid.contiguous:
-            raise ExchangeError("This MDAT has an unsupported overlapping or sparse packet layout.")
+            raise ExchangeError(_tr("This MDAT has an unsupported overlapping or sparse packet layout."))
         spans = [(g.cell, g.offset + 4, g.tris, g.quads) for g in grid.groups]
     else:
-        raise ExchangeError("Choose MDAT or SMST.")
+        raise ExchangeError(_tr("Choose MDAT or SMST."))
     out = []
     for owner, at, tris, quads in spans:
         for n, shape in ((tris, "tri"), (quads, "quad")):
@@ -115,7 +116,7 @@ def records(blob, kind, part=None):
 
 def _finite(values, what):
     if not all(math.isfinite(x) for x in values):
-        raise ExchangeError(f"{what} contains a non-finite number.")
+        raise ExchangeError(_tr('{0} contains a non-finite number.').format(what))
     return values
 
 
@@ -161,12 +162,12 @@ def read_obj(path, scale=SCALE, place=None, *, raw_positions=False, colors=None)
     material, obj = "", ""
     path = Path(path)
     if path.stat().st_size > 64 * 1024 * 1024:
-        raise ExchangeError("OBJ exceeds the 64 MiB import limit.")
+        raise ExchangeError(_tr("OBJ exceeds the 64 MiB import limit."))
     def index(value, length):
         n = int(value)
         result = n - 1 if n > 0 else length + n
         if n == 0 or not 0 <= result < length:
-            raise ExchangeError("OBJ refers to a vertex or UV outside its array.")
+            raise ExchangeError(_tr("OBJ refers to a vertex or UV outside its array."))
         return result
     for line_no, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
         fields = line.partition("#")[0].split()
@@ -176,32 +177,28 @@ def read_obj(path, scale=SCALE, place=None, *, raw_positions=False, colors=None)
         try:
             if op == "v":
                 if len(values) not in (3, 4, 6, 7):
-                    raise ExchangeError("Expected XYZ, optional W, or XYZ RGB[A].")
-                xyz = _finite(tuple(float(x) * scale for x in values[:3]), "Position")
+                    raise ExchangeError(_tr("Expected XYZ, optional W, or XYZ RGB[A]."))
+                xyz = _finite(tuple(float(x) * scale for x in values[:3]), _tr("Position"))
                 if place:
-                    xyz = _finite(tuple(place(xyz)), "Placed position")
+                    xyz = _finite(tuple(place(xyz)), _tr("Placed position"))
                 if not raw_positions:
                     xyz = tuple(round(x) for x in xyz)
                 if not raw_positions and not (-32768 <= xyz[0] <= 32767 and -32767 <= xyz[1] <= 32768 and -32768 <= xyz[2] <= 32767):
                     raise ExchangeError(
-                        f"Position {values[0]}, {values[1]}, {values[2]} lands at {xyz} in game units, "
-                        "outside the signed 16-bit range. One OBJ unit is 100 game units here, so a model "
-                        "in another game's units has to be scaled and placed first: in Blender against "
-                        "the exported level, or with scripts/import_foreign_level.py, which also "
-                        "installs its textures.")
+                        _tr("Position {0}, {1}, {2} lands at {3} in game units, outside the signed 16-bit range. One OBJ unit is 100 game units here, so a model in another game's units has to be scaled and placed first: in Blender against the exported level, or with scripts/import_foreign_level.py, which also installs its textures.").format(values[0], values[1], values[2], xyz))
                 if len(values) == 4 and float(values[3]) != 1:
-                    raise ExchangeError("Homogeneous OBJ positions with W other than 1 are unsupported.")
+                    raise ExchangeError(_tr("Homogeneous OBJ positions with W other than 1 are unsupported."))
                 vertices.append(xyz)
-                rgb = _finite(tuple(float(x) for x in values[3:6]), "Colour") if len(values) >= 6 else None
+                rgb = _finite(tuple(float(x) for x in values[3:6]), _tr("Colour")) if len(values) >= 6 else None
                 if rgb and any(x < -0.00001 or x > 1.00001 for x in rgb):
-                    raise ExchangeError("OBJ vertex colours must be in 0..1.")
+                    raise ExchangeError(_tr("OBJ vertex colours must be in 0..1."))
                 tints.append(colors(rgb) if rgb else None)
             elif op == "vt":
                 uv = _finite(tuple(float(x) for x in values[:2]), "UV")
                 if len(uv) != 2:
-                    raise ExchangeError("Expected a two-component texture coordinate.")
+                    raise ExchangeError(_tr("Expected a two-component texture coordinate."))
                 if any(v < -0.000001 or v > 1.000001 for v in uv):
-                    raise ExchangeError("UV is outside its 256 x 256 PSX page. Keep UVs at texel centres, inside 0..1.")
+                    raise ExchangeError(_tr("UV is outside its 256 x 256 PSX page. Keep UVs at texel centres, inside 0..1."))
                 texel = tuple(max(0, min(255, v)) for v in
                               (round(uv[0] * 256 - .5), round((1 - uv[1]) * 256 - .5)))
                 uvs.append(texel)
@@ -212,7 +209,7 @@ def read_obj(path, scale=SCALE, place=None, *, raw_positions=False, colors=None)
                 material = _material_name(" ".join(values))
             elif op == "f":
                 if len(values) not in (3, 4):
-                    raise ExchangeError("Only triangles and quads are supported. Triangulate n-gons in Blender first.")
+                    raise ExchangeError(_tr("Only triangles and quads are supported. Triangulate n-gons in Blender first."))
                 points, texels, rgb, fine = [], [], [], []
                 for token in values:
                     corner = token.split("/")
@@ -225,9 +222,9 @@ def read_obj(path, scale=SCALE, place=None, *, raw_positions=False, colors=None)
                 faces.append(Face(tuple(points), tuple(texels), tuple(rgb), material, obj,
                                   tuple(fine) if None not in fine else None))
                 if len(faces) > MAX_FACES:
-                    raise ExchangeError(f"More than {MAX_FACES} polygons; simplify the model first.")
+                    raise ExchangeError(_tr('More than {0} polygons; simplify the model first.').format(MAX_FACES))
         except (ValueError, IndexError) as exc:
-            raise ExchangeError(f'OBJ line {line_no}, Blender object "{obj or "(unnamed)"}": {exc}') from exc
+            raise ExchangeError(_tr('OBJ line {0}, Blender object "{1}": {2}').format(line_no, obj or "(unnamed)", exc)) from exc
     return faces
 
 
@@ -243,7 +240,7 @@ def write_obj(path, faces, vram=None):
     current = None
     for face in faces:
         if face.object != current:
-            text.append(f"o {face.object or 'Geometry'}")
+            text.append(f"o {face.object or _tr('Geometry')}")
             current = face.object
         for xyz, rgb in zip(face.vertices, face.colors):
             values = [v / SCALE for v in xyz]
@@ -288,14 +285,14 @@ def _key(face, colors=True):
 def _encode(face, templates):
     kind = 'tri' if len(face.vertices) == 3 else 'quad'
     if any(v is None for v in face.uvs):
-        raise ExchangeError("Every new/changed face needs UVs. Unwrap it onto an exported T2 material.")
+        raise ExchangeError(_tr("Every new/changed face needs UVs. Unwrap it onto an exported T2 material."))
     if len(set(face.vertices)) < 3:
-        raise ExchangeError("A new face collapses to fewer than three positions after rounding to game units.")
+        raise ExchangeError(_tr("A new face collapses to fewer than three positions after rounding to game units."))
     raw = templates.get((face.material, kind))
     if raw is None:
         match = MATERIAL.fullmatch(face.material)
         if not match:
-            raise ExchangeError(f"Material {face.material or '(none)'} is not a T2 material. Assign an exported T2 material to new geometry. Importing new texture images is a separate texture operation.")
+            raise ExchangeError(_tr('Material {0} is not a T2 material. Assign an exported T2 material to new geometry. Importing new texture images is a separate texture operation.').format(face.material or '(none)'))
         code, flags, clut, page = (int(v, 16) for v in match.groups())
         # A material can be used on both triangles and quads. Retain its other
         # command/texture-window/depth-order bits, changing only polygon shape.
@@ -317,19 +314,19 @@ def _body(packets, header=b'\0' * 4):
     triangles = [r for r in packets if len(r) == 36]
     quads = [r for r in packets if len(r) == 44]
     if max(len(triangles), len(quads)) > 32767:
-        raise ExchangeError("Too many packets in a group for the game's signed counts.")
+        raise ExchangeError(_tr("Too many packets in a group for the game's signed counts."))
     return struct.pack('<HH', len(triangles), len(quads)) + header[4:] + b''.join(triangles + quads)
 
 
 def _cell_size(grid):
     fit = grid.cell_size()
     if fit is None or fit[2] < .90:
-        raise ExchangeError("Cannot establish this MDAT's spatial grid safely.")
+        raise ExchangeError(_tr("Cannot establish this MDAT's spatial grid safely."))
     # Retail uses 640 world units, except the 1024-unit mine grid. Verify the
     # measured slope rather than guessing a value for unknown/custom formats.
     size = min((640, 1024), key=lambda s: abs(fit[0] - s) + abs(fit[1] - s))
     if any(abs(v - size) > size * .15 for v in fit[:2]):
-        raise ExchangeError("Unrecognised MDAT cell spacing; keep the original grid.")
+        raise ExchangeError(_tr("Unrecognised MDAT cell spacing; keep the original grid."))
     return size
 
 
@@ -380,15 +377,15 @@ def import_faces(faces, blob, kind, part=None, *, max_growth=0, material_library
     """
     originals = records(blob, kind, part)
     if growth_alignment not in (1, 2048):
-        raise ExchangeError('Unsupported resource growth alignment.')
+        raise ExchangeError(_tr('Unsupported resource growth alignment.'))
     faces = list(faces)
     for face in faces:
         for x, y, z in face.vertices:
             if (not all(math.isfinite(v) and v == round(v) for v in (x, y, z))
                     or not (-32768 <= x <= 32767 and -32767 <= y <= 32768 and -32768 <= z <= 32767)):
-                raise ExchangeError(f'Blender object "{face.object or "(unnamed)"}" is outside the game coordinate range. Reduce its scale or move it in the import preview.')
+                raise ExchangeError(_tr('Blender object "{0}" is outside the game coordinate range. Reduce its scale or move it in the import preview.').format(face.object or "(unnamed)"))
     if kind == 'MDAT' and not faces:
-        raise ExchangeError("An MDAT replacement must contain some geometry.")
+        raise ExchangeError(_tr("An MDAT replacement must contain some geometry."))
     exact, without_colors, templates = defaultdict(deque), defaultdict(deque), {}
     for i, record in enumerate(originals):
         exact[_key(record.face)].append(i)
@@ -403,9 +400,9 @@ def import_faces(faces, blob, kind, part=None, *, max_growth=0, material_library
     used, converted = set(), []
     for face in faces:
         if any(uv is None for uv in face.uvs):
-            raise ExchangeError('Every face needs UVs. Unwrap it onto a target T2 material before export.')
+            raise ExchangeError(_tr('Every face needs UVs. Unwrap it onto a target T2 material before export.'))
         if any(c is None for c in face.colors) and not all(c is None for c in face.colors):
-            raise ExchangeError('A face mixes vertices with and without colours. Export a complete colour attribute or disable Vertex Colors.')
+            raise ExchangeError(_tr('A face mixes vertices with and without colours. Export a complete colour attribute or disable Vertex Colors.'))
         no_colors = all(c is None for c in face.colors)
         choices = (without_colors if no_colors else exact).get(_key(face, not no_colors), deque())
         while choices and choices[0] in used:
@@ -419,14 +416,12 @@ def import_faces(faces, blob, kind, part=None, *, max_growth=0, material_library
             # names could silently reference unloaded texture pages or flags.
             if not any(name == face.material for name, _ in templates):
                 raise ExchangeError(
-                    f'Unknown material {face.material or "(none)"} in Blender object "{face.object or "(unnamed)"}" '
-                    'which is not installed in this target. For new artwork, use ordinary Blender '
-                    'material names and export their MTL and texture images together.')
+                    _tr('Unknown material {0} in Blender object "{1}" which is not installed in this target. For new artwork, use ordinary Blender material names and export their MTL and texture images together.').format(face.material or "(none)", face.object or "(unnamed)"))
             converted.append((_encode(face, templates), None, face))
     tris = sum(len(f.vertices) == 3 for f in faces)
     quads = len(faces) - tris
     if len(used) == len(originals) == len(faces):
-        return ImportResult(bytes(blob), tris, quads, True, len(used), 'Byte-identical: every original packet and all padding preserved.')
+        return ImportResult(bytes(blob), tris, quads, True, len(used), _tr('Byte-identical: every original packet and all padding preserved.'))
     objects = None
     if kind == 'SMST':
         bodies = bodies_of(blob)
@@ -446,13 +441,13 @@ def import_faces(faces, blob, kind, part=None, *, max_growth=0, material_library
         result = rebuild(blob, bodies)
         smst_groups(result)
         if any(a != b for i, (a, b) in enumerate(zip(bodies_of(blob), bodies_of(result))) if i != part):
-            raise ExchangeError('Internal error: a different SMST part changed.')
+            raise ExchangeError(_tr('Internal error: a different SMST part changed.'))
     else:
         grid = parse_drwa(blob)
         if cell_size is None:
             cell_size = _cell_size(grid)
         elif cell_size not in (640, 1024):
-            raise ExchangeError('Unsupported game drawmap cell size.')
+            raise ExchangeError(_tr('Unsupported game drawmap cell size.'))
         cells, named = defaultdict(list), defaultdict(list)
         kept = set()
         for raw, owner, face in converted:
@@ -463,10 +458,10 @@ def import_faces(faces, blob, kind, part=None, *, max_growth=0, material_library
                 z = sum(v[2] for v in face.vertices) / len(face.vertices)
                 col, row = math.floor(x / cell_size), math.floor(z / cell_size)
                 if not 0 <= col < grid.width or not 0 <= row < grid.height:
-                    raise ExchangeError(f'Blender object "{face.object or "(unnamed)"}" extends outside the target level at ({x:.0f}, {z:.0f}). Use Fit selected objects to target, or reduce its scale in the preview.')
+                    raise ExchangeError(_tr('Blender object "{0}" extends outside the target level at ({1:.0f}, {2:.0f}). Use Fit selected objects to target, or reduce its scale in the preview.').format(face.object or "(unnamed)", x, z))
                 # Very large polygons cannot be culled reliably from one cell.
                 if any(max(v[a] for v in face.vertices) - min(v[a] for v in face.vertices) > 2 * cell_size for a in (0, 2)):
-                    raise ExchangeError('A new face spans more than two drawmap cells. Subdivide it before import.')
+                    raise ExchangeError(_tr('A new face spans more than two drawmap cells. Subdivide it before import.'))
                 owner = row * grid.width + col
             cells[owner].append(raw)
             named[owner].append(face.object)
@@ -479,12 +474,10 @@ def import_faces(faces, blob, kind, part=None, *, max_growth=0, material_library
             three = sum(len(r) == 36 for r in packets)
             if max(three, len(packets) - three) > CELL_PACKETS:
                 raise ExchangeError(
-                    f'Drawmap cell ({cell % grid.width}, {cell // grid.width}) holds {three} triangles and '
-                    f'{len(packets) - three} quads; the game draws at most {CELL_PACKETS} of each from one cell. '
-                    'Thin that spot. The original resource has not been changed.')
+                    _tr('Drawmap cell ({0}, {1}) holds {2} triangles and {3} quads; the game draws at most {4} of each from one cell. Thin that spot. The original resource has not been changed.').format(cell % grid.width, cell // grid.width, three, len(packets) - three, CELL_PACKETS))
             pointer = len(result) // 4
             if pointer >= 0xffff:
-                raise ExchangeError('MDAT exceeds its 16-bit drawmap pointer range.')
+                raise ExchangeError(_tr('MDAT exceeds its 16-bit drawmap pointer range.'))
             struct.pack_into('<H', result, 4 + cell * 2, pointer)
             result += _body(packets)
         result += _trailer(blob[grid.extent:])
@@ -499,23 +492,17 @@ def import_faces(faces, blob, kind, part=None, *, max_growth=0, material_library
         limit = max(SMST_PART_PACKET_BYTES, before)
         if pressure > limit:
             raise ExchangeError(
-                f'Too much geometry is concentrated in one part: {pressure:,} potential render-packet bytes '
-                f'exceeds the {limit:,}-byte density limit. Actors, effects and UI share the drawing buffer; '
-                'widescreen can expose more faces. Simplify the mesh in Blender. '
-                'The original resource has not been changed.')
+                _tr('Too much geometry is concentrated in one part: {0:,} potential render-packet bytes exceeds the {1:,}-byte density limit. Actors, effects and UI share the drawing buffer; widescreen can expose more faces. Simplify the mesh in Blender. The original resource has not been changed.').format(pressure, limit))
     else:
         new_cells = tuple((c % grid.width, c // grid.width) for c in sorted(cells) if c not in kept)
         # Not refused: the mesh is the author's. The 81,920-byte frame buffer
         # is shared, and the stock Town opening already reaches 80,432 in
         # widescreen, so denser scenery needs game/primitive_buffer.py.
         if pressure > before:
-            warning = (f'Denser than the original: up to {pressure:,} packet bytes in a 9 x 9 cell patch '
-                       f'against {before:,}. The frame buffer is shared with actors and UI and the stock '
-                       'game nearly fills it in busy scenes; build with the single-buffer MAIN.EXE patch '
-                       '(game/primitive_buffer.py) or check the scene in an emulator.')
+            warning = (_tr('Denser than the original: up to {0:,} packet bytes in a 9 x 9 cell patch against {1:,}. The frame buffer is shared with actors and UI and the stock game nearly fills it in busy scenes; build with the single-buffer MAIN.EXE patch (game/primitive_buffer.py) or check the scene in an emulator.').format(pressure, before))
     growth = len(result) - len(blob)
     if growth > max_growth:
-        raise ExchangeError(f'Replacement needs {growth} extra bytes; the verified budget allows {max_growth}. Simplify the mesh. The original resource has not been changed.')
-    note = f'{tris} triangles, {quads} quads; {len(used)} original packets reused; {growth:+d} bytes. Collision unchanged.'
+        raise ExchangeError(_tr('Replacement needs {0} extra bytes; the verified budget allows {1}. Simplify the mesh. The original resource has not been changed.').format(growth, max_growth))
+    note = _tr('{0} triangles, {1} quads; {2} original packets reused; {3:+d} bytes. Collision unchanged.').format(tris, quads, len(used), growth)
     return ImportResult(result, tris, quads, False, len(used), note + (' ' + warning if warning else ''),
                         warning, new_cells, objects=objects)

@@ -32,6 +32,7 @@ The game's axes are not the viewer's. A bone's (x, y, z) becomes
 import numpy as np
 
 from formats.animation import skeleton_tree as skeleton
+from gui.i18n import tr as _tr
 
 # The layout Tomba and the pipe-area miner share: an upper body at 0
 # with the head and arms on it, a pelvis at 8 with the legs. Anything
@@ -314,8 +315,7 @@ def describe(bones):
             at = parents[at]
             run += 1
         depth = max(depth, run)
-    return (f"{roots} root{'s' if roots != 1 else ''}, {ends} tips, "
-            f"{forks} fork{'s' if forks != 1 else ''}, {depth} deep")
+    return (_tr('{0} root{1}, {2} tips, {3} fork{4}, {5} deep').format(roots, 's' if roots != 1 else '', ends, forks, 's' if forks != 1 else '', depth))
 
 
 def _letters(n):
@@ -350,7 +350,7 @@ def catalogue(sources, sizes=range(3, 25)):
                 sign = signature(skeleton.read_table(data, offset, count))
                 seen[sign] = seen.get(sign, 0) + 1
     order = sorted(seen, key=lambda s: (-seen[s], len(s), s))
-    return {sign: f"Type {_letters(i)}" for i, sign in enumerate(order)}
+    return {sign: _tr('Type {0}').format(_letters(i)) for i, sign in enumerate(order)}
 
 
 def humanoid(bones):

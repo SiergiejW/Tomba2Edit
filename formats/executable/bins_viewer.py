@@ -40,7 +40,7 @@ class BinsViewer(QWidget):
         tree_panel_layout = QVBoxLayout()
         tree_panel_layout.setContentsMargins(0, 0, 0, 0)
         tree_panel_layout.setSpacing(0)
-        tree_panel_layout.addWidget(panel_title.make_panel_title("Entries window"))
+        tree_panel_layout.addWidget(panel_title.make_panel_title(_tr("Entries window")))
         tree_panel_layout.addWidget(self.tree)
         tree_panel.setLayout(tree_panel_layout)
 

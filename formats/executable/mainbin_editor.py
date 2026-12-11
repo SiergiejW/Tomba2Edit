@@ -15,6 +15,7 @@ import struct
 
 from formats.executable.mainbin_parser import (
     scan_entries, encode_bytes, heuristic_pool_bounds, MainBinParseError)
+from gui.i18n import tr as _tr, N_
 
 EXE_HEADER_SIZE = 0x800
 RAM_BASE = 0x80010000
@@ -29,10 +30,10 @@ BUILDS = {
         "file_size": 716800,
         "prefix_sha256": "0bcbb30fa93e299480a874c831681da88a8ab1fc9e7ba076e2240a0205b05571",
         "tables": [
-            {"range": (0x93054, 0x931c8), "label": "System / Menu"},
-            {"range": (0x93364, 0x933e4), "label": "Area Names"},
-            {"range": (0x933e8, 0x93bc4), "label": "Item Database"},
-            {"range": (0x93bd8, 0x942fc), "label": "Quest / Event Log"},
+            {"range": (0x93054, 0x931c8), "label": N_("System / Menu")},
+            {"range": (0x93364, 0x933e4), "label": N_("Area Names")},
+            {"range": (0x933e8, 0x93bc4), "label": N_("Item Database")},
+            {"range": (0x93bd8, 0x942fc), "label": N_("Quest / Event Log")},
         ],
         "flow_region_start": 0xE92,
         "flow_region_end": 0x521C,
@@ -43,9 +44,9 @@ BUILDS = {
         "file_size": 718848,
         "prefix_sha256": "d7c44106b2be320600977a65c983ea54e15eaa6fbefbfb0e9e30bf6ed4e4dd9a",
         "tables": [
-            {"range": (0x93b60, 0x93ce0), "label": "System / Menu"},
-            {"range": (0x93e7c, 0x946dc), "label": "Area Names / Item Database"},
-            {"range": (0x946f0, 0x94e14), "label": "Quest / Event Log"},
+            {"range": (0x93b60, 0x93ce0), "label": N_("System / Menu")},
+            {"range": (0x93e7c, 0x946dc), "label": N_("Area Names / Item Database")},
+            {"range": (0x946f0, 0x94e14), "label": N_("Quest / Event Log")},
         ],
         "flow_region_start": 0xE92,
         "flow_region_end": 0x56D4,
@@ -56,9 +57,9 @@ BUILDS = {
         "file_size": 718848,
         "prefix_sha256": "63dcbd62e2bf281c225fac1a5ae97ed1f4f6a511aa9f2718d8ac0e35374d1440",
         "tables": [
-            {"range": (0x93930, 0x93ab0), "label": "System / Menu"},
-            {"range": (0x93c4c, 0x944ac), "label": "Area Names / Item Database"},
-            {"range": (0x944c0, 0x94be8), "label": "Quest / Event Log"},
+            {"range": (0x93930, 0x93ab0), "label": N_("System / Menu")},
+            {"range": (0x93c4c, 0x944ac), "label": N_("Area Names / Item Database")},
+            {"range": (0x944c0, 0x94be8), "label": N_("Quest / Event Log")},
         ],
         "flow_region_start": 0xE92,
         "flow_region_end": 0x53EC,
@@ -139,9 +140,7 @@ def detect_build(exe_path):
             return build
     known = ", ".join(b["label"] for b in BUILDS.values())
     raise UnsupportedExeError(
-        f"This MAIN.EXE ({len(data)} bytes) doesn't match any build this tool "
-        f"knows the pointer tables for ({known}) - editing it here would risk "
-        f"patching the wrong bytes, so it's refused rather than guessed at."
+        _tr("This MAIN.EXE ({0} bytes) doesn't match any build this tool knows the pointer tables for ({1}) - editing it here would risk patching the wrong bytes, so it's refused rather than guessed at.").format(len(data), known)
     )
 
 
@@ -200,7 +199,7 @@ def build_reference_index(exe_path, entries):
     return refs
 
 
-PINNED_CATEGORY = "Pinned"
+PINNED_CATEGORY = N_("Pinned")
 
 
 def categorize_entries(exe_path, entries):
@@ -277,14 +276,12 @@ def repack_pool(exe_path, entries, edits, output_path):
     by_offset = {e["offset"]: e for e in entries}
     unknown = set(edits) - set(by_offset)
     if unknown:
-        raise MainBinEditError(f"Unknown entry offset(s): {sorted(hex(o) for o in unknown)}")
+        raise MainBinEditError(_tr('Unknown entry offset(s): {0}').format(sorted(hex(o) for o in unknown)))
 
     pinned_edits = {o for o in edits if not _is_flowable(o, build)}
     if pinned_edits:
         raise MainBinEditError(
-            f"Entry offset(s) {sorted(hex(o) for o in pinned_edits)} have no known "
-            f"table reference and can never be edited - their text/position is "
-            f"fixed, not part of the flowable pool."
+            _tr('Entry offset(s) {0} have no known table reference and can never be edited - their text/position is fixed, not part of the flowable pool.').format(sorted(hex(o) for o in pinned_edits))
         )
 
     refs = build_reference_index(exe_path, entries)
@@ -297,16 +294,14 @@ def repack_pool(exe_path, entries, edits, output_path):
         try:
             encoded = encode_bytes(text)
         except MainBinParseError as ex:
-            raise MainBinEditError(f"Entry at offset {e['offset']:#06x}: {ex}") from ex
+            raise MainBinEditError(_tr('Entry at offset {0:#06x}: {1}').format(e['offset'], ex)) from ex
         new_offset_of[e["offset"]] = flow_start + len(new_pool)
         new_pool += encoded + b"\x00"
 
     used = len(new_pool)
     if used > capacity:
         raise MainBinEditError(
-            f"Text pool overflow: {used} byte(s) needed, only {capacity} "
-            f"available ({used - capacity} byte(s) over budget). Shorten "
-            f"some entries before saving."
+            _tr('Text pool overflow: {0} byte(s) needed, only {1} available ({2} byte(s) over budget). Shorten some entries before saving.').format(used, capacity, used - capacity)
         )
     new_pool += b"\x00" * (capacity - used)
     exe[flow_start:flow_end] = new_pool

@@ -34,13 +34,14 @@ importing tells you which entries stopped encoding.
 import json
 import os
 import re
+from gui.i18n import tr as _tr, N_
 
 FORMAT = "tomba2-text"
 VERSION = 1
 
-NOTE = ("Translate the \"text\" field only. Leave \"id\" and \"source\" "
+NOTE = (N_("Translate the \"text\" field only. Leave \"id\" and \"source\" "
         "alone, and keep every {$TAG} exactly as it is - they are colour, "
-        "button and line-break controls, not words.")
+        "button and line-break controls, not words."))
 
 # Which kinds there are, and how many numbers follow the address.
 KINDS = {"txtd": 2, "txt2": 1, "mainexe": 0, "sop": 0}
@@ -202,11 +203,10 @@ def _load_json(raw, path):
         blob = json.loads(raw)
     except ValueError as exc:
         raise TranslationIOError(
-            f"{os.path.basename(path)} is not valid JSON: {exc}") from exc
+            _tr('{0} is not valid JSON: {1}').format(os.path.basename(path), exc)) from exc
     if not isinstance(blob, dict) or not isinstance(blob.get("entries"), list):
         raise TranslationIOError(
-            f"{os.path.basename(path)} has no \"entries\" list - this is not "
-            "a text export from this tool.")
+            _tr('{0} has no "entries" list - this is not a text export from this tool.').format(os.path.basename(path)))
     records = []
     for item in blob["entries"]:
         if not isinstance(item, dict) or "id" not in item:
@@ -251,8 +251,7 @@ def _load_text(raw, path):
         records.append({"id": current, "text": "\n".join(body), "source": ""})
     if not records:
         raise TranslationIOError(
-            f"{os.path.basename(path)} holds no [id] blocks - this is not a "
-            "text export from this tool.")
+            _tr('{0} holds no [id] blocks - this is not a text export from this tool.').format(os.path.basename(path)))
     return meta, records
 
 

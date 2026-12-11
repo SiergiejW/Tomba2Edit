@@ -52,6 +52,7 @@ from dataclasses import dataclass
 
 from game import game_build
 from psx import vram as psx_vram
+from gui.i18n import tr as _tr, N_
 
 # The PS-EXE header holds the load address at 0x18 and the image from
 # 0x800 - the same two numbers game/placement.py reads.
@@ -114,7 +115,7 @@ GRANTS = {
     0: "+1 heart", 1: "+2 hearts",
     4: "100 AP", 5: "200 AP", 6: "500 AP", 7: "1,000 AP",
     8: "5,000 AP", 9: "10,000 AP", 10: "20,000 AP", 11: "100,000 AP",
-    17: "magic gauge",
+    17: N_("magic gauge"),
 }
 
 
@@ -224,14 +225,12 @@ class RewardArt:
         frames = "/".join(str(f.frame) for f in self.frames) or "none"
         where = self.clut_xy
         if where:
-            palette = f"recoloured from VRAM {where}"
+            palette = _tr('recoloured from VRAM {0}').format(where)
         elif self.resident:
-            palette = "the sprite's own palette"
+            palette = _tr("the sprite's own palette")
         else:
-            palette = "drawn from the area's own bank"
-        return (f"reward {self.reward}: {self.width}x{self.height}, "
-                f"frames {frames}{' looping' if self.loops else ''}, "
-                f"{palette}")
+            palette = _tr("drawn from the area's own bank")
+        return (_tr('reward {0}: {1}x{2}, frames {3}{4}, {5}').format(self.reward, self.width, self.height, frames, ' looping' if self.loops else '', palette))
 
 
 def _image(exe_path):
@@ -241,14 +240,14 @@ def _image(exe_path):
     except OSError as e:
         raise PickupArtError(str(e)) from e
     if len(data) < EXE_TEXT or data[:8] != EXE_MAGIC:
-        raise PickupArtError("that isn't a PS-EXE")
+        raise PickupArtError(_tr("that isn't a PS-EXE"))
     return data, struct.unpack_from("<I", data, EXE_BASE_AT)[0]
 
 
 def _at(data, base, address, size=1):
     at = address - base + EXE_TEXT
     if at < 0 or at + size > len(data):
-        raise PickupArtError(f"0x{address:08X} is outside MAIN.EXE")
+        raise PickupArtError(_tr('0x{0:08X} is outside MAIN.EXE').format(address))
     return at
 
 
@@ -352,7 +351,7 @@ def _area_sequence(exe, exe_base, overlay, area, index):
     def word(address):
         off = address - OVERLAY_BASE
         if off < 0 or off + 4 > len(overlay):
-            raise PickupArtError(f"0x{address:08X} is outside the overlay")
+            raise PickupArtError(_tr('0x{0:08X} is outside the overlay').format(address))
         return struct.unpack_from("<I", overlay, off)[0]
 
     address, frames, seen = word(table + index * 4), [], set()
@@ -362,7 +361,7 @@ def _area_sequence(exe, exe_base, overlay, area, index):
         seen.add(address)
         off = address - OVERLAY_BASE
         if off < 0 or off + 4 > len(overlay):
-            raise PickupArtError(f"0x{address:08X} is outside the overlay")
+            raise PickupArtError(_tr('0x{0:08X} is outside the overlay').format(address))
         frame, control = STEP.unpack_from(overlay, off)
         frames.append(Frame(frame=frame, ticks=control & TICKS))
         opcode = control & OPCODE

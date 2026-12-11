@@ -109,7 +109,7 @@ class TranslationGizmo(QWidget):
             if i.pickup is not None:
                 self.viewer.scene.move_pickup(i,target,axis='vertical' if name=='Y' else 'horizontal')
             else:
-                if np.max(np.abs(target))>32767:raise ValueError('Coordinate outside native range')
+                if np.max(np.abs(target))>32767:raise ValueError(_tr('Coordinate outside native range'))
                 i.x,i.y,i.z=target;i.to_record()
             self.viewer.refresh_instance(i.index)
         except ValueError:pass

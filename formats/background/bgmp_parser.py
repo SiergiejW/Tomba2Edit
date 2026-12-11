@@ -50,6 +50,7 @@ import struct
 from dataclasses import dataclass, field
 
 from psx import vram as psx_vram
+from gui.i18n import tr as _tr
 
 HEADER = struct.Struct("<HHHHHHBBHHH")
 HEADER_SIZE = 0x14
@@ -157,21 +158,19 @@ def parse_bgmp(data):
     """Parse one BGMP blob into a BGMPFile. Raises BGMPError if it
     doesn't hold together as one."""
     if len(data) < HEADER_SIZE:
-        raise BGMPError(f"only {len(data)} bytes, too short for a header")
+        raise BGMPError(_tr('only {0} bytes, too short for a header').format(len(data)))
 
     (texpage, clut, clut_x, clut_y, unk1, unk2,
      width, height, map_size, unk3, unk4) = HEADER.unpack_from(data, 0)
 
     if width == 0 or height == 0:
-        raise BGMPError(f"empty map ({width}x{height} tiles)")
+        raise BGMPError(_tr('empty map ({0}x{1} tiles)').format(width, height))
     if map_size != width * height * 2:
         raise BGMPError(
-            f"map size {map_size:#x} doesn't match {width}x{height} tiles "
-            f"({width * height * 2:#x})")
+            _tr("map size {0:#x} doesn't match {1}x{2} tiles ({3:#x})").format(map_size, width, height, width * height * 2))
     if HEADER_SIZE + map_size > len(data):
         raise BGMPError(
-            f"a {width}x{height} map needs {HEADER_SIZE + map_size:#x} bytes, "
-            f"blob is {len(data):#x}")
+            _tr('a {0}x{1} map needs {2:#x} bytes, blob is {3:#x}').format(width, height, HEADER_SIZE + map_size, len(data)))
 
     raw = struct.unpack_from(f"<{width * height}H", data, HEADER_SIZE)
     tiles = [BGMPTile(i, i % width, i // width, v) for i, v in enumerate(raw)]
@@ -193,7 +192,7 @@ def parse_bgmp(data):
 def load_bgmp(dat_file_path, dat_start, offset, size):
     """Read and parse the BGMP blob at dat_start + offset."""
     if not size:
-        raise BGMPError("no size for this entry, so there is no blob to read")
+        raise BGMPError(_tr("no size for this entry, so there is no blob to read"))
     with open(dat_file_path, "rb") as f:
         f.seek(dat_start + offset)
         data = f.read(size)

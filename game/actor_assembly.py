@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from game import game_build
+from gui.i18n import tr as _tr, N_
 
 OVERLAY_BASE = 0x80108F9C
 
@@ -161,7 +162,7 @@ def _u8(data, address):
 def _unpack(data, fmt, address):
     at = address - OVERLAY_BASE
     if at < 0 or at + struct.calcsize(fmt) > len(data):
-        raise ValueError(f"0x{address:08X} is outside the overlay")
+        raise ValueError(_tr('0x{0:08X} is outside the overlay').format(address))
     return struct.unpack_from(fmt, data, at)
 
 
@@ -226,7 +227,7 @@ APPLE_RISE = -0x8C
 
 
 class Seesaw(Assembly):
-    name = "barrel seesaw"
+    name = N_("barrel seesaw")
 
     def __init__(self, data, record):
         self.slot = record.slot
@@ -244,11 +245,9 @@ class Seesaw(Assembly):
             sources += [(ASSET_PACK, EGG_GROUP), (ASSET_PACK, NEST_GROUP)]
         sources += [p.source for p in self.pipe]
         super().__init__(sources)
-        self.note = (f"assembled by f_InitializeTownBarrelSeesawController: "
-                     f"config {variant}, flags 0x{self.flags:04X}, "
-                     f"{len(self.parts)} parts of id {SEESAW_FILE}"
-                     + (", an egg in its nest" if self.carries_egg else "")
-                     + (f", a {len(self.pipe)}-part water pipe (id {PIPE_FILE})"
+        self.note = (_tr('assembled by f_InitializeTownBarrelSeesawController: config {0}, flags 0x{1:04X}, {2} parts of id {3}').format(variant, self.flags, len(self.parts), SEESAW_FILE)
+                     + (_tr(", an egg in its nest") if self.carries_egg else "")
+                     + (_tr(', a {0}-part water pipe (id {1})').format(len(self.pipe), PIPE_FILE)
                         if self.pipe else ""))
 
     @property
@@ -344,7 +343,7 @@ class Seesaw(Assembly):
             x, y, z = _unpack(data, "<3h", PLANT_SPOTS + index * 6)
             squashed = 0 < index < 5
             group, scale = (5, PLANT_SQUASH) if squashed else (4, (1.0, 1.0, 1.0))
-            out.append(Prop(f"sea plant {index}", ((ASSET_PACK, group),),
+            out.append(Prop(_tr('sea plant {0}').format(index), ((ASSET_PACK, group),),
                             [(np.diag(scale), np.array([x, y, z], float))]))
         return out
 
@@ -392,8 +391,8 @@ class Seesaw(Assembly):
         reward, bit = self.apple
         poses = self._poses(state)
         anchor = poses[3] if bit == BLUE_APPLE_BIT else poses[2]
-        colour = "blue apple" if bit == BLUE_APPLE_BIT else "apple"
-        return [Sprite(f"{colour} on seesaw {self.slot} (apple bit {bit})",
+        colour = _tr("blue apple") if bit == BLUE_APPLE_BIT else "apple"
+        return [Sprite(_tr('{0} on seesaw {1} (apple bit {2})').format(colour, self.slot, bit),
                        reward, anchor[1] + np.array([0.0, APPLE_RISE, 0.0]))]
 
     def props(self):
@@ -441,7 +440,7 @@ def rod_rolls(rest, pull=ROD_PULL, parts=ROD_PARTS):
 
 
 class FishingRod(Assembly):
-    name = "fishing rod"
+    name = N_("fishing rod")
 
     def __init__(self, data, record):
         self.slot = record.slot
@@ -452,10 +451,8 @@ class FishingRod(Assembly):
                            (ASSET_PACK, ROD_FIRST_GROUP + i))
                       for i in range(ROD_PARTS)]
         super().__init__(p.source for p in self.parts[:ROD_DRAWN])
-        self.note = (f"assembled by f_InitializeRareFishOrBucketController: "
-                     f"{ROD_DRAWN} parts of id {ASSET_PACK} from group "
-                     f"{ROD_FIRST_GROUP}, bent {sum(rolls[:ROD_DRAWN])} units"
-                     + (f", turned 0x{self.yaw:X} by its own code"
+        self.note = (_tr('assembled by f_InitializeRareFishOrBucketController: {0} parts of id {1} from group {2}, bent {3} units').format(ROD_DRAWN, ASSET_PACK, ROD_FIRST_GROUP, sum(rolls[:ROD_DRAWN]))
+                     + (_tr(', turned 0x{0:X} by its own code').format(self.yaw)
                         if self.yaw is not None else ""))
 
     def pose(self, state):

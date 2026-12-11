@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QMessageBox,
 
 from formats.audio import audio_export
 from formats.audio import sfx
+from formats.audio import sfx_uses
 from formats.audio import voice
 from formats.audio import xa
 from gui.widgets.waveform import peaks
@@ -59,6 +60,7 @@ class SfxPanel(QWidget):
         self._snd = None
         self._source_rates = {}
         self._rates = {}            # "bank:index" -> Hz, from MAIN.EXE's sound table
+        self._uses = None           # "bank:index" -> {Hz: [where]}, US retail only
         self._cache = {}
         self.names = NameStore("sfx")
 
@@ -130,7 +132,7 @@ class SfxPanel(QWidget):
     def _browse(self):
         path, _ = QFileDialog.getOpenFileName(
             self, _tr("Open the disc's data track"), "",
-            "Disc image (*.bin *.img *.iso);;All files (*)")
+            _tr("Disc image (*.bin *.img *.iso);;All files (*)"))
         if path:
             self.set_image(path)
 
@@ -169,6 +171,7 @@ class SfxPanel(QWidget):
                     overlays[area] = blob
             self._rates = sfx.default_rates(exe, data, overlays) if exe else {}
             self._source_rates = sfx.default_rates(exe, original, overlays) if exe else {}
+            self._find_uses(exe, data, overlays)
         except Exception:
             self._rates = {}
         self._show_bank(data, original, path, os.path.basename(path))
@@ -182,6 +185,7 @@ class SfxPanel(QWidget):
         self._edited_keys.clear()
         self._snd = self.image = None
         self._rates = {}
+        self._uses = None
         self._source_rates.clear()
         self.export_all.setEnabled(False)
         self.replace_btn.setEnabled(False)
@@ -197,11 +201,57 @@ class SfxPanel(QWidget):
                 if overlay.is_file():
                     overlays[area] = overlay.read_bytes()
         if exe_path:
-            self._rates = sfx.default_rates(Path(exe_path).read_bytes(), data, overlays)
+            exe = Path(exe_path).read_bytes()
+            self._rates = sfx.default_rates(exe, data, overlays)
+            self._find_uses(exe, data, overlays)
         original = voice.extract_file(track, "TOMBA2.SND") if track else None
         if original and exe_path:
             self._source_rates = sfx.default_rates(Path(exe_path).read_bytes(), original, overlays)
         self._show_bank(data, original, track, "Project TOMBA2.SND")
+
+    def _find_uses(self, exe, data, overlays):
+        """Every pitch each waveform is keyed on at, over the plain rates."""
+        from game import game_build
+        self._uses = None
+        if not exe or game_build.current().name != "us-retail":
+            return
+        try:
+            self._uses = sfx_uses.collect(exe, data, overlays)
+        except Exception as exc:    # a modded disc the tables don't fit
+            print(f"sound uses: {exc}")
+            return
+        for key, found in self._uses.items():
+            rate = sfx_uses.main_rate(found)
+            if rate:
+                self._rates[key] = rate
+
+    def _rate_text(self, key):
+        rate = self._rates.get(key)
+        if self._uses is None:
+            return f"{rate} Hz" if rate else ""
+        if key not in self._uses:
+            return _tr("never played")
+        if not rate:
+            return _tr("set while playing")
+        others = len([r for r in self._uses[key] if r not in (None, rate)])
+        return f"{rate} Hz (+{others})" if others else f"{rate} Hz"
+
+    def _rate_tooltips(self):
+        """Where each rate of a waveform comes from, on its Rate cell."""
+        table = self.transport.list
+        column = table.name_col + 1 + table.columns.index("Rate")
+        for row in range(table.rowCount()):
+            found = (self._uses or {}).get(table.item(row, table.name_col).data(KEY))
+            if not found:
+                continue
+            lines = []
+            for rate, where in sorted(found.items(), key=lambda item: item[0] or 0):
+                more = f" (+{len(where) - 4})" if len(where) > 4 else ""
+                head = f"{rate} Hz" if rate else _tr("set while playing")
+                lines.append(f"{head}: {'; '.join(where[:4])}{more}")
+            if len(lines) > 20:
+                lines = lines[:20] + [f"(+{len(lines) - 20})"]
+            table.item(row, column).setToolTip("\n".join(lines))
 
     def _show_bank(self, data, original, path, label):
         self._snd = data
@@ -225,10 +275,11 @@ class SfxPanel(QWidget):
                 key, f"SFX {number}",
                 (number, bank, index,
                  seconds(sfx.length(size), rate or sfx.RATE),
-                 "loop" if held else "", f"{rate} Hz" if rate else ""),
+                 "loop" if held else "", self._rate_text(key)),
                 held,
             ))
         self.transport.set_entries(entries, self.names.names())
+        self._rate_tooltips()
         self.export_all.setEnabled(True)
         self.replace_btn.setEnabled(self.snd_edits is not None)
         named = len(self.names.names())
@@ -270,7 +321,7 @@ class SfxPanel(QWidget):
 
     def _caption(self, key):
         name = self.names.get(key) if self.names else ""
-        return name or f"Sound {key}"
+        return name or _tr('Sound {0}').format(key)
 
     # --- naming and saving --------------------------------------------
 
@@ -322,7 +373,7 @@ class SfxPanel(QWidget):
 
         path, _ = QFileDialog.getOpenFileName(
             self, _tr("Replace this sound with a WAV"), "",
-            "WAV audio (*.wav);;All files (*)")
+            _tr("WAV audio (*.wav);;All files (*)"))
         if not path:
             return
         try:
@@ -369,8 +420,7 @@ class SfxPanel(QWidget):
                 _tr('That sound is {0:,} byte(s) too big for bank {1}.').format(len(blob) - room, bank))
             fit = (self.snd_edits.full_length_rate(bank, index, target, rate, len(original), room, initial_shift=lower_by)
                    if key in self._rates else None)
-            detail = (f"Keep the entire recording at {fit[0]:,} Hz with reduced high frequencies, "
-                      "or trim it at the current rate. " if fit else "")
+            detail = (_tr('Keep the entire recording at {0:,} Hz with reduced high frequencies, or trim it at the current rate. ').format(fit[0]) if fit else "")
             ask.setInformativeText(detail + _tr('Trimming keeps {0:.2f} seconds and removes {1:.2f} seconds from the end.').format(kept / target, lost))
             full = ask.addButton(_tr("Keep full length"), QMessageBox.ButtonRole.AcceptRole) if fit else None
             cut = ask.addButton(_tr("Cut it to fit"), QMessageBox.ButtonRole.AcceptRole)

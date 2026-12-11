@@ -36,6 +36,7 @@ import numpy as np
 
 from formats.drawmaps import visibility
 from game import primitive_buffer
+from gui.i18n import tr as _tr, N_
 
 LIMIT = primitive_buffer.STOCK_BYTES            # one half: a stock frame's all
 PATCHED = primitive_buffer.PATCHED_BYTES        # what the patch gives a heavy frame
@@ -72,7 +73,7 @@ class Forecast:
     heavy: int = 0                  # frames past THRESHOLD: the patch waits for the GPU there
     scenery: int = 0                # the new scenery's share of the heaviest frame
     objects: list = field(default_factory=list)     # [(Blender object, bytes)] in that frame
-    wide: "Forecast" = None         # the same with an emulator's 16:9 hack, if asked for
+    wide: N_("Forecast") = None         # the same with an emulator's 16:9 hack, if asked for
 
     @property
     def fits(self):
@@ -90,34 +91,28 @@ class Forecast:
             return ""
         hack = self.wide
         if self.fits:
-            text = (f"Frame buffer: fits. The heaviest of {self.frames:,} recorded frames needs "
-                    f"{self.peak:,} of the game's {LIMIT:,} bytes (the stock level: {self.stock:,} there).")
+            text = (_tr("Frame buffer: fits. The heaviest of {0:,} recorded frames needs {1:,} of the game's {2:,} bytes (the stock level: {3:,} there).").format(self.frames, self.peak, LIMIT, self.stock))
             if hack is not None and not hack.fits:
-                text += (f" NOT with an emulator's 16:9 widescreen hack, which puts more on screen: {hack.over:,} "
-                         f"frames need up to {hack.peak:,}, and the game freezes there unless it is patched.")
+                text += (_tr(" NOT with an emulator's 16:9 widescreen hack, which puts more on screen: {0:,} frames need up to {1:,}, and the game freezes there unless it is patched.").format(hack.over, hack.peak))
                 if hack.objects:
-                    text += (" Costliest objects in the heaviest of those: "
+                    text += (_tr(" Costliest objects in the heaviest of those: ")
                              + ", ".join(f"{name or '(unnamed)'} {size:,}" for name, size in hack.objects) + ".")
             return text
         text = self._heavy_text()
         if hack is not None:
-            text += f" With an emulator's 16:9 widescreen hack: {hack.over:,} frames, up to {hack.peak:,}."
+            text += _tr(" With an emulator's 16:9 widescreen hack: {0:,} frames, up to {1:,}.").format(hack.over, hack.peak)
         return text
 
     def _heavy_text(self):
-        worst = ", ".join(f"{name} up to {peak:,}" for name, (peak, over) in self.scenes.items() if over)
-        text = (f"Frame buffer: TOO HEAVY. {self.over:,} of {self.frames:,} recorded frames need more than the "
-                f"game's {LIMIT:,} bytes ({worst}). In the heaviest, {self.scenery:,} bytes are this scenery "
-                f"and {self.peak - self.scenery:,} everything else the game draws; the stock level's whole "
-                f"frame there is {self.stock:,}. Unpatched, the game freezes.")
+        worst = ", ".join(_tr('{0} up to {1:,}').format(name, peak) for name, (peak, over) in self.scenes.items() if over)
+        text = (_tr("Frame buffer: TOO HEAVY. {0:,} of {1:,} recorded frames need more than the game's {2:,} bytes ({3}). In the heaviest, {4:,} bytes are this scenery and {5:,} everything else the game draws; the stock level's whole frame there is {6:,}. Unpatched, the game freezes.").format(self.over, self.frames, LIMIT, worst, self.scenery, self.peak - self.scenery, self.stock))
         if self.objects:
-            text += (" Costliest objects in that frame: "
+            text += (_tr(" Costliest objects in that frame: ")
                      + ", ".join(f"{name or '(unnamed)'} {size:,}" for name, size in self.objects) + ".")
         if self.peak > PATCHED:
-            return text + f" Even the frame-buffer patch's {PATCHED:,} is not enough."
+            return text + _tr(" Even the frame-buffer patch's {0:,} is not enough.").format(PATCHED)
         if self.cuts:
-            text += (f" The frame-buffer patch covers frames that get heavy gradually; {len(self.cuts)} "
-                     "of these come straight after a light frame (a scene cut), which it cannot see coming.")
+            text += (_tr(' The frame-buffer patch covers frames that get heavy gradually; {0} of these come straight after a light frame (a scene cut), which it cannot see coming.').format(len(self.cuts)))
         return text
 
 

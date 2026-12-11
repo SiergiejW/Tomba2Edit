@@ -206,7 +206,7 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             QMessageBox.warning(self, _tr("Nothing to export"), _tr("No model is loaded."))
             return
         file_path, unlit = export_dialog.ask_model_path(
-            self, "Save model", self.export_name or "model")
+            self, _tr("Save model"), self.export_name or "model")
         if not file_path:
             return
         try:
@@ -942,7 +942,7 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         tri_count = self.model_data.get('tri_count', 0) if self.model_data else 0
         quad_count = self.model_data.get('quad_count', 0) if self.model_data else 0
         cam = self.camera_controls
-        line = f"Tris: {tri_count}  Quads: {quad_count}"
+        line = _tr('Tris: {0}  Quads: {1}').format(tri_count, quad_count)
         if self.clut_animations or self.uv_animations:
             drawn = sum(len(self.clut_index_groups.get(a, ())) // 3
                         for a in set(self.clut_animations) | set(self.uv_animations))

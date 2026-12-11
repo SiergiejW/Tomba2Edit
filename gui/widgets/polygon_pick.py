@@ -19,6 +19,7 @@ hex editor and enough to point at in conversation.
 """
 import numpy as np
 from PyQt6.QtGui import QVector4D
+from gui.i18n import tr as _tr
 
 
 def build_face_index(faces, polygons, face_count):
@@ -93,7 +94,7 @@ def nearest_polygon(origin, direction, vertices, faces, face_polygon,
         return None
     if mvp is not None:
         a = vertices[faces[:, 0]]
-        det = np.einsum("ij,ij->i", vertices[faces[:, 1]] - a,
+        det = np.einsum(_tr("ij,ij->i"), vertices[faces[:, 1]] - a,
                         np.cross(direction, vertices[faces[:, 2]] - a))
         front = front_facing(mvp, vertices, faces, det)
         drawable = front if drawable is None else (drawable & front)
@@ -101,7 +102,7 @@ def nearest_polygon(origin, direction, vertices, faces, face_polygon,
     edge1 = vertices[faces[:, 1]] - a
     edge2 = vertices[faces[:, 2]] - a
     pvec = np.cross(direction, edge2)
-    det = np.einsum("ij,ij->i", edge1, pvec)
+    det = np.einsum(_tr("ij,ij->i"), edge1, pvec)
     live = np.abs(det) > 1e-12
     if drawable is not None:
         live &= drawable
@@ -110,10 +111,10 @@ def nearest_polygon(origin, direction, vertices, faces, face_polygon,
     inv = np.zeros_like(det)
     inv[live] = 1.0 / det[live]
     tvec = origin - a
-    u = np.einsum("ij,ij->i", tvec, pvec) * inv
+    u = np.einsum(_tr("ij,ij->i"), tvec, pvec) * inv
     qvec = np.cross(tvec, edge1)
     v = np.einsum("j,ij->i", direction, qvec) * inv
-    t = np.einsum("ij,ij->i", edge2, qvec) * inv
+    t = np.einsum(_tr("ij,ij->i"), edge2, qvec) * inv
     hit = live & (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6) & (t > 1e-6)
     if not hit.any():
         return None
@@ -154,7 +155,7 @@ def describe_polygon(polygon, *, owner=""):
     bits.append(f"page {polygon['page']}")
     bits.append(f"clut 0x{polygon['clut']:X}")
     if polygon.get("transparent"):
-        bits.append(f"semi-transparent (blend {polygon.get('blend')})")
+        bits.append(_tr('semi-transparent (blend {0})').format(polygon.get('blend')))
     texels = polygon.get("texels")
     if texels:
         bits.append("uv " + " ".join(f"({u},{v})" for u, v in texels))

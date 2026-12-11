@@ -10,6 +10,7 @@ import struct
 from formats.archive import repacker
 from game import area_settings, game_build, pickup_edit
 from psx import mips
+from gui.i18n import tr as _tr
 
 CHUNK = 48
 BASE = game_build.US_OVERLAY_BASE
@@ -39,13 +40,13 @@ def _main(exe):
     off = HELPER - 0x80010000 + 2048
     hook = 0x800453F0 - 0x80010000 + 2048
     if exe[off:off+60] != RESOURCE_CODE or exe[hook:hook+8] != _code(0x800453F0, [f"jal {INDEX}", "nop"]):
-        raise ValueError("The area loader has already been modified.")
+        raise ValueError(_tr("The area loader has already been modified."))
     out = bytearray(exe)
     # Tail call preserves the original return value and caller's return address.
     code = _code(HELPER, [
         "andi t0,a1,255", "sll t0,t0,3", "lui t1,0x800c", "addu t1,t0,t1",
         "lw a2,-7908(t1)", f"j {CD_READ}", "lw a1,-7912(t1)",
-        "lbu t0,-1936(s0)", "addiu t1,zero,2", f"bne t0,t1,{INDEX}", "nop",
+        "lbu t0,-1936(s0)", _tr("addiu t1,zero,2"), f"bne t0,t1,{INDEX}", "nop",
         f"j {BOOT}", "nop", "nop", "nop"])
     out[off:off+60] = code
     out[hook:hook+4] = _code(0x800453F0, [f"jal {DISPATCH}"])
@@ -62,25 +63,25 @@ def side(overlay):
 def _overlay(original, clone, trail_slot):
     at = START - BASE
     if area_settings.town_exit(original) is None or any(original[at:END-BASE]):
-        raise ValueError("The town exit or its reserved patch space has been modified.")
+        raise ValueError(_tr("The town exit or its reserved patch space has been modified."))
     if len(original) > pickup_edit.WINDOW_LIMIT:
-        raise ValueError("The town overlay exceeds the US runtime allocation.")
+        raise ValueError(_tr("The town overlay exceeds the US runtime allocation."))
     out = bytearray(original.ljust(END-BASE, b"\0"))
     out[at:at+9] = TAG + bytes([clone])
     # The generic IDX reader accepts an explicit page in worker mode 1.
     # Restore the worker's native area/mode before handing off to gameplay.
     trail = -2952 + repacker.HEADER_SIZE + trail_slot * 8
     rows = ["lui t0,0x8004", "lw t1,0x50b4(t0)", "nop",
-            f"bne t1,zero,{BOOT+28}", "sw zero,0x50b4(t0)", f"j {INDEX}", "nop"]
-    rows += ["addiu sp,sp,-24", "sw ra,20(sp)", "lui t0,0x1f80",
-             "lw t1,0x138(t0)", "addiu t2,zero,1", "sb t2,109(t1)",
-             f"addiu t2,zero,{CHUNK}", "sb t2,110(t1)", f"jal {INDEX}", "nop",
-             "lui t0,0x1f80", "lw t1,0x138(t0)", "addiu t2,zero,2",
+            _tr('bne t1,zero,{0}').format(BOOT+28), _tr("sw zero,0x50b4(t0)"), f"j {INDEX}", "nop"]
+    rows += [_tr("addiu sp,sp,-24"), _tr("sw ra,20(sp)"), "lui t0,0x1f80",
+             "lw t1,0x138(t0)", _tr("addiu t2,zero,1"), "sb t2,109(t1)",
+             _tr('addiu t2,zero,{0}').format(CHUNK), "sb t2,110(t1)", f"jal {INDEX}", "nop",
+             "lui t0,0x1f80", "lw t1,0x138(t0)", _tr("addiu t2,zero,2"),
              "sb t2,109(t1)", "sb t2,110(t1)", "lui t0,0x800f",
              f"lw t1,{trail}(t0)", f"lw a2,{trail+4}(t0)", "lui t2,0x800c",
              "subu a2,a2,t1", "lw a1,-7936(t2)", "srl t1,t1,11", "addu a1,a1,t1",
-             "lui a0,0x8011", "addiu a0,a0,-28772", "lw ra,20(sp)",
-             f"j {CD_READ}", "addiu sp,sp,24"]
+             "lui a0,0x8011", "addiu a0,a0,-28772", _tr("lw ra,20(sp)"),
+             f"j {CD_READ}", _tr("addiu sp,sp,24")]
     boot = _code(BOOT, rows)
     assert BOOT + len(boot) <= PORTALS
     out[BOOT-BASE:BOOT-BASE+len(boot)] = boot
@@ -91,8 +92,8 @@ def _overlay(original, clone, trail_slot):
         # even when the CD reader replaces the overlay at the same address.
         stub = _code(entry, ["lui t0,0x8015", f"lbu t1,{SIDE & 0xffff}(t0)",
                             "lui t0,0x8004", "xori t1,t1,1", "sw t1,0x50b4(t0)",
-                            "lui t0,0x1f80", "addiu t1,zero,255", "sb t1,511(t0)",
-                            f"j {site+8}", f"addiu {reg},zero,512"])
+                            "lui t0,0x1f80", _tr("addiu t1,zero,255"), "sb t1,511(t0)",
+                            f"j {site+8}", _tr('addiu {0},zero,512').format(reg)])
         out[entry-BASE:entry-BASE+len(stub)] = stub
         out[site-BASE:site-BASE+4] = _code(site, [f"j {entry}"])
     return bytes(out)
@@ -101,7 +102,7 @@ def _overlay(original, clone, trail_slot):
 def build(dat, idx, img, exe, overlay):
     """Return a self-contained patched project file set without touching inputs."""
     if len(idx) != CHUNK * 2048:
-        raise ValueError("Cloning needs a 48-page US project without an existing clone.")
+        raise ValueError(_tr("Cloning needs a 48-page US project without an existing clone."))
     main = _main(exe)
     chunks = repacker._idx_chunks_from_bytes(idx, len(dat))
     town = chunks[6]
@@ -110,7 +111,7 @@ def build(dat, idx, img, exe, overlay):
     if (split % 2048 or len(img) % 2048 or town["img_end"] > len(img)
             or any(s < split for c in chunks for s,e in c["trail_ranges"] if s)
             or any(s % 2048 for s,e in source_trails)):
-        raise ValueError("The town archives do not have the expected sector layout.")
+        raise ValueError(_tr("The town archives do not have the expected sector layout."))
     # Place private SDAT before all TRAILs to preserve the editor's repack layout.
     geometry = dat[town["dat_start"]:town["dat_end"]]
     data = bytearray(repacker.pad_to_sector(dat[:split] + geometry + dat[split:]))

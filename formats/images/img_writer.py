@@ -21,6 +21,7 @@ import os
 import struct
 
 from formats.images import img_codec
+from gui.i18n import tr as _tr
 
 IDX_STRIDE = 0x800
 HEADER_ROOM = 0x800
@@ -52,13 +53,12 @@ def _pack(w, h, pixels):
     """One shard's pixels, compressed and padded to whole sectors."""
     if w <= 0 or h <= 0 or (w * h) % 2:
         raise IMGWriteError(
-            "An image upload must contain an even number of halfwords: "
+            _tr("An image upload must contain an even number of halfwords: "
             "the game's LoadImage source must be 32-bit aligned. "
-            "Expand the allocated texture rectangle before writing it.")
+            "Expand the allocated texture rectangle before writing it."))
     if len(pixels) != w * h * 2:
         raise IMGWriteError(
-            f"a {w}x{h} shard is {w * h * 2} bytes and this one is "
-            f"{len(pixels)}")
+            _tr('a {0}x{1} shard is {2} bytes and this one is {3}').format(w, h, w * h * 2, len(pixels)))
     packed = img_codec.compress(pixels, w)
     # Belt and braces: a stream that copies from before its own
     # start decodes to whatever VRAM already held, which looks
@@ -66,16 +66,14 @@ def _pack(w, h, pixels):
     # emit one; this makes sure nothing ever ships if it does.
     if img_codec.reads_before_start(packed, w):
         raise IMGWriteError(
-            f"the {w}x{h} shard compressed to a stream that reads "
-            f"before its own start - refusing to write it")
+            _tr('the {0}x{1} shard compressed to a stream that reads before its own start - refusing to write it').format(w, h))
     return packed + bytes(_round_up(len(packed)) - len(packed))
 
 
 def _assemble(records, bodies):
     if len(records) > MAX_SHARDS:
         raise IMGWriteError(
-            f"{len(records)} shards will not fit in the 0x800-byte header, "
-            f"which holds {MAX_SHARDS}")
+            _tr('{0} shards will not fit in the 0x800-byte header, which holds {1}').format(len(records), MAX_SHARDS))
     out = bytearray(struct.pack("<I", len(records)))
     for (x, y, w, h, _packed), body in zip(records, bodies):
         out += struct.pack("<HHHHI", x, y, w, h, len(body))
@@ -84,10 +82,7 @@ def _assemble(records, bodies):
         out += body
     if len(out) > MAX_CHUNK:
         raise IMGWriteError(
-            f"the chunk would be {len(out):,} bytes and the game reads only "
-            f"the first {MAX_CHUNK:,}: every shard past that would be "
-            "missing in game. Write into the chunk's existing shards "
-            "(paint) or add fewer, larger ones.")
+            _tr("the chunk would be {0:,} bytes and the game reads only the first {1:,}: every shard past that would be missing in game. Write into the chunk's existing shards (paint) or add fewer, larger ones.").format(len(out), MAX_CHUNK))
     return bytes(out)
 
 
@@ -110,7 +105,7 @@ def recompressed(chunk):
         pixels = bytes(img_codec.decompress(chunk, at, packed, w)[:w * h * 2])
         body = _pack(w, h, pixels)
         if bytes(img_codec.decompress(body, 0, len(body), w)[:w * h * 2]) != pixels:
-            raise IMGWriteError(f"shard at ({x}, {y}) does not survive recompression")
+            raise IMGWriteError(_tr('shard at ({0}, {1}) does not survive recompression').format(x, y))
         records.append((x, y, w, h, 0))
         bodies.append(body)
         at += packed
@@ -179,8 +174,7 @@ def paint(chunk, new_shards):
     for nx, ny, nw, nh, pixels in new_shards:
         if len(pixels) != nw * nh * 2:
             raise IMGWriteError(
-                f"a {nw}x{nh} shard is {nw * nh * 2} bytes and this one is "
-                f"{len(pixels)}")
+                _tr('a {0}x{1} shard is {2} bytes and this one is {3}').format(nw, nh, nw * nh * 2, len(pixels)))
         covered = bytearray(nw * nh)
         for n, (x, y, w, h, packed) in enumerate(shards):
             x0, x1 = max(x, nx), min(x + w, nx + nw)
@@ -226,12 +220,10 @@ def check(idx_bytes, img_bytes):
         highest = max(highest, end)
         if end > len(img_bytes):
             problems.append(
-                f"AREA_{chunk:02X} points at 0x{start:X}-0x{end:X}, past the "
-                f"end of a {len(img_bytes)}-byte TOMBA2.IMG")
+                _tr('AREA_{0:02X} points at 0x{1:X}-0x{2:X}, past the end of a {3}-byte TOMBA2.IMG').format(chunk, start, end, len(img_bytes)))
     if highest and highest != len(img_bytes):
         problems.append(
-            f"the IDX's last chunk ends at {highest} but TOMBA2.IMG is "
-            f"{len(img_bytes)} bytes - they are not the same pair of files")
+            _tr("the IDX's last chunk ends at {0} but TOMBA2.IMG is {1} bytes - they are not the same pair of files").format(highest, len(img_bytes)))
     return problems
 
 

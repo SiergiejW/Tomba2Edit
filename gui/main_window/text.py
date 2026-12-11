@@ -156,7 +156,7 @@ class TextMixin:
                 "DAT Assets tab first."))
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, _tr("Export text for translating"), suggested, self.TEXT_FILTER)
+            self, _tr("Export text for translating"), suggested, _tr(self.TEXT_FILTER))
         if not path:
             return
         try:
@@ -249,8 +249,8 @@ class TextMixin:
                 # It is only read once someone picks it in the BINs tab,
                 # so an export taken before that would quietly be twelve
                 # lines short.
-                failed.append("SOP.BIN: not open - select it in the BINs "
-                              "tab first if you want its story text too")
+                failed.append(_tr("SOP.BIN: not open - select it in the BINs "
+                              "tab first if you want its story text too"))
         finally:
             QApplication.restoreOverrideCursor()
         if failed:
@@ -274,7 +274,7 @@ class TextMixin:
                                     _tr("Open an ISO or a CD folder first."))
             return
         path, _ = QFileDialog.getOpenFileName(
-            self, _tr("Import translated text"), "", self.TEXT_FILTER)
+            self, _tr("Import translated text"), "", _tr(self.TEXT_FILTER))
         if not path:
             return
         try:
@@ -316,7 +316,7 @@ class TextMixin:
             return
         path, _ = QFileDialog.getSaveFileName(
             self, _tr("Export letter assignments"), "letters.json",
-            "JSON (*.json);;All files (*)")
+            _tr("JSON (*.json);;All files (*)"))
         if not path:
             return
         try:
@@ -345,7 +345,7 @@ class TextMixin:
             return
         path, _ = QFileDialog.getOpenFileName(
             self, _tr("Import letter assignments"), "",
-            "JSON (*.json);;All files (*)")
+            _tr("JSON (*.json);;All files (*)"))
         if not path:
             return
         try:
@@ -379,7 +379,7 @@ class TextMixin:
         clashes = []
         for code, char in incoming.chars.items():
             if code in translation.CONTROL_CODES:
-                clashes.append(f"{code:#04x} is a control - {char!r} skipped")
+                clashes.append(_tr('{0:#04x} is a control - {1!r} skipped').format(code, char))
                 continue
             merged.chars[code] = char
         cd_folder = os.path.dirname(self.dat_file)
@@ -391,12 +391,9 @@ class TextMixin:
             return
         if getattr(self, "_translation_loaded", False):
             self.font_page_view.set_source(cd_folder)
-        note = (f"{len(merged.chars)} cell(s) now have letters.\n\n"
-                "The cells themselves are whatever this disc draws - an "
-                "assignment names a cell, it does not carry the glyph. "
-                "Draw any that are blank in the Translation tab.")
+        note = (_tr('{0} cell(s) now have letters.\n\nThe cells themselves are whatever this disc draws - an assignment names a cell, it does not carry the glyph. Draw any that are blank in the Translation tab.').format(len(merged.chars)))
         if clashes:
-            note += "\n\nSkipped:\n    " + "\n    ".join(clashes)
+            note += _tr("\n\nSkipped:\n    ") + "\n    ".join(clashes)
         QMessageBox.information(self, _tr("Assignments imported"), note)
 
     def _confirm_import_build(self, meta, path):
@@ -495,13 +492,11 @@ class TextMixin:
             self.font_page_view.set_source(cd_folder)
         taken = ", ".join(f"{char} = {code:#04x}"
                           for char, code in sorted(picked.items()))
-        message = f"Claimed {len(picked)} cell(s):\n\n    {taken}\n\n" \
-                  "Open the Translation tab to draw them - until you do, " \
-                  "they encode correctly but draw nothing."
+        message = _tr('Claimed {0} cell(s):\n\n    {1}\n\nOpen the Translation tab to draw them - until you do, they encode correctly but draw nothing.').format(len(picked), taken)
         if unplaced:
-            message += ("\n\nNo room for: " + " ".join(unplaced) +
-                        "\nEvery other cell on the page is already spoken "
-                        "for. Free some in the Translation tab first.")
+            message += (_tr("\n\nNo room for: ") + " ".join(unplaced) +
+                        _tr("\nEvery other cell on the page is already spoken "
+                        "for. Free some in the Translation tab first."))
         QMessageBox.information(self, _tr("Cells claimed"), message)
         return True
 
@@ -577,22 +572,17 @@ class TextMixin:
         self._set_txtd_tree_item_state(address, "edited" if edited else None)
 
     def _report_import(self, name, report):
-        lines = [f"{report['entries']} entr"
-                 f"{'y' if report['entries'] == 1 else 'ies'} changed across "
-                 f"{report['files']} file{'' if report['files'] == 1 else 's'}."]
+        lines = [_tr('{0} entr{1} changed across {2} file{3}.').format(report['entries'], 'y' if report['entries'] == 1 else 'ies', report['files'], '' if report['files'] == 1 else 's')]
         if report["pinned"]:
-            lines.append(f"{report['pinned']} refused - pinned entries have "
-                         "no reference the repacker can move.")
+            lines.append(_tr('{0} refused - pinned entries have no reference the repacker can move.').format(report['pinned']))
         if report["bad_ids"]:
-            lines.append(f"{len(report['bad_ids'])} id(s) were not in this "
-                         "tool's format and were skipped.")
+            lines.append(_tr("{0} id(s) were not in this tool's format and were skipped.").format(len(report['bad_ids'])))
         if report["missed"]:
             shown = "\n    ".join(report["missed"][:10])
             more = ("" if len(report["missed"]) <= 10
                     else f"\n    ...and {len(report['missed']) - 10} more")
-            lines.append(f"{len(report['missed'])} named nothing on this "
-                         f"disc:\n    {shown}{more}")
-        lines.append("Nothing is on the disc yet - use Save to write it.")
+            lines.append(_tr('{0} named nothing on this disc:\n    {1}{2}').format(len(report['missed']), shown, more))
+        lines.append(_tr("Nothing is on the disc yet - use Save to write it."))
         QMessageBox.information(self, _tr('Imported {0}').format(name), "\n\n".join(lines))
 
     def preview_glyph_top(self):

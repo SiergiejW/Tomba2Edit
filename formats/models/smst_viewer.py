@@ -1129,7 +1129,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             QMessageBox.warning(self, _tr("Nothing to export"), _tr("No SMST is loaded."))
             return
         file_path, unlit = export_dialog.ask_model_path(
-            self, "Save model", self.export_name or "model")
+            self, _tr("Save model"), self.export_name or "model")
         if not file_path:
             return
         try:
@@ -1142,7 +1142,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         except Exception as e:
             QMessageBox.critical(self, _tr("Export failed"), _tr("Couldn't write it:\n\n{0}").format(e))
             return
-        rigged = " with its skeleton" if self.export_bones else ""
+        rigged = _tr(" with its skeleton") if self.export_bones else ""
         QMessageBox.information(
             self, _tr("Exported"),
             _tr('Wrote the model{0} and {1} baked palette texture(s).').format(rigged, len({e[1] for e in self.model_data.get('texture_info') or ()})))
@@ -1394,9 +1394,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         cam = self.camera_controls
         parts = len(self.groups)
         shown = parts - len(self.hidden_groups)
-        line = (f"Parts: {shown}/{parts}  "
-                f"Tris: {model.get('tri_count', 0) if model else 0}  "
-                f"Quads: {model.get('quad_count', 0) if model else 0}")
+        line = (_tr('Parts: {0}/{1}  Tris: {2}  Quads: {3}').format(shown, parts, model.get('tri_count', 0) if model else 0, model.get('quad_count', 0) if model else 0))
         moving = set(self.clut_animations) | set(self.uv_animations)
         if moving:
             animated = sorted({group for group, clut, _o, _c, _t, _b
@@ -1406,8 +1404,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 what.append(f"{len(self.clut_animations)} palette(s)")
             if self.uv_animations:
                 what.append(f"{len(self.uv_animations)} UV")
-            line += (f"  Animated: {', '.join(what)} on "
-                     f"part(s) {_runs_text(animated)}")
+            line += (_tr('  Animated: {0} on part(s) {1}').format(', '.join(what), _runs_text(animated)))
         self.stats_label.setText(line + "\n" + cam.status_text())
         self._place_labels()
 
@@ -1786,10 +1783,7 @@ class SMSTPanel(QWidget):
         if not model:
             return f"SMST group {index}"
         group = model["groups"][index]
-        return (f"SMST @ 0x{model['address']:X}  {self._part_label(index)} "
-                f"@ 0x{model['address'] + group.offset:X} "
-                f"(+0x{group.offset:X})  {group.tris} tris  {group.quads} "
-                f"quads  size 0x{group.size:X}")
+        return (_tr('SMST @ 0x{0:X}  {1} @ 0x{2:X} (+0x{3:X})  {4} tris  {5} quads  size 0x{6:X}').format(model['address'], self._part_label(index), model['address'] + group.offset, group.offset, group.tris, group.quads, group.size))
 
     # --- copy and paste a part ----------------------------------------
 
@@ -1847,8 +1841,8 @@ class SMSTPanel(QWidget):
         if dialog.exec() and dialog.new_blob is not None:
             self._apply_edit(
                 dialog.new_blob,
-                "the model now points at the migrated textures.",
-                "Textures migrated", "migrated the model's textures")
+                _tr("the model now points at the migrated textures."),
+                _tr("Textures migrated"), _tr("migrated the model's textures"))
             # The dialog wrote TOMBA2.IMG and TOMBA2.IDX, and an export
             # has to be told or it ships the original IMG beside the
             # rewritten IDX - see MainWindow.img_dirty.
@@ -1879,8 +1873,8 @@ class SMSTPanel(QWidget):
             QMessageBox.critical(self, _tr("Paste failed"), str(e))
             return
         label = self._part_label(index)
-        self._apply_edit(blob, note, f"Pasted over {label}",
-                         f"pasted a part over {label}",
+        self._apply_edit(blob, note, _tr('Pasted over {0}').format(label),
+                         _tr('pasted a part over {0}').format(label),
                          extra=f"{clip['from']} -> {label}. ")
 
     def _clear_part(self, index):
@@ -1892,7 +1886,7 @@ class SMSTPanel(QWidget):
             QMessageBox.critical(self, _tr("Clear failed"), str(e))
             return
         label = self._part_label(index)
-        self._apply_edit(blob, note, f"Cleared {label}", f"cleared {label}")
+        self._apply_edit(blob, note, _tr('Cleared {0}').format(label), f"cleared {label}")
 
     def _refresh_view(self, blob):
         """Show `blob` and bring the part list up to date with it.
@@ -1942,10 +1936,10 @@ class SMSTPanel(QWidget):
             return
         if self.stage_edit is not None:
             self.stage_edit(blob, label)
-            staged = "staged - save the ISO or the files to keep it"
+            staged = _tr("staged - save the ISO or the files to keep it")
         else:
-            staged = ("NOT staged: this SMST wasn't opened from a disc row, "
-                      "so it is on screen only")
+            staged = (_tr("NOT staged: this SMST wasn't opened from a disc row, "
+                      "so it is on screen only"))
         print(f"{label}: {extra}{note} ({staged})")
         self.details.setText(_tr('<b>{0}</b><br>{1}<br><i>{2}</i>').format(heading, note, staged))
 

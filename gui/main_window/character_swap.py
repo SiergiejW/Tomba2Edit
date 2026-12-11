@@ -11,12 +11,12 @@ from gui.i18n import tr as _tr
 class CharacterSwapMixin:
     def _swap_paths(self):
         if not self.dat_file:
-            raise ValueError("Open a game or project first.")
+            raise ValueError(_tr("Open a game or project first."))
         exe = getattr(self.mainexe_viewer, "exe_path", None)
         if not exe:
-            raise ValueError("Playing as another character needs MAIN.EXE beside the game files.")
+            raise ValueError(_tr("Playing as another character needs MAIN.EXE beside the game files."))
         if game_build.use(exe).name != "us-retail":
-            raise ValueError("Playing as another character currently requires the US retail game.")
+            raise ValueError(_tr("Playing as another character currently requires the US retail game."))
         cd = Path(self.dat_file).parent
         a0f = self.overlay_for_area(0x13)
         return dict(exe=Path(exe), dat=cd / "TOMBA2.DAT", idx=cd / "TOMBA2.IDX",
@@ -35,7 +35,7 @@ class CharacterSwapMixin:
             image = source_disc.locate(self.source_disc, self._disc_hints()) if self.source_disc else None
         if not image and ask:
             image = self.require_source_disc(
-                "read Tomba's, the costumes' and Tabby's original models and art", ask=True)
+                _tr("read Tomba's, the costumes' and Tabby's original models and art"), ask=True)
         if not image:
             return None
         cached = getattr(self, "_swap_originals_cache", None)
@@ -61,7 +61,7 @@ class CharacterSwapMixin:
             exe = paths["exe"].read_bytes()
             originals = self.swap_originals(ask=False)
             current = character_swap.installed(exe, dat, idx, 0)
-            current.name = "Tomba slot as installed"
+            current.name = _tr("Tomba slot as installed")
             sources = [current]
             # every retail costume rig, its model as the reference: from the
             # source disc once an install has replaced them here
@@ -87,9 +87,9 @@ class CharacterSwapMixin:
             found, failed = self._swap_catalogue()
             added = sum(dialog._add_recipes(recipes) for _chunk, recipes in found)
             if found or failed:
-                note = f"{added} character(s) found in {len(found)} area(s)."
+                note = _tr('{0} character(s) found in {1} area(s).').format(added, len(found))
                 if failed:
-                    note += " Skipped: " + "; ".join(f"AREA_{c:02X}" for c, _e in failed) + "."
+                    note += _tr(" Skipped: ") + "; ".join(f"AREA_{c:02X}" for c, _e in failed) + "."
                 dialog.source_note.setText(note)
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, _tr("Play as another character"), str(error))
@@ -181,11 +181,11 @@ class CharacterSwapMixin:
         needed = {t.overlay for t in list(bodies) + list(back)}
         missing = [n for n in needed if not overlays.get(n)]
         if missing:
-            raise ValueError(f"Changing those characters needs {', '.join(sorted(missing))} in this project.")
+            raise ValueError(_tr('Changing those characters needs {0} in this project.').format(', '.join(sorted(missing))))
         overlays = {n: Path(p) for n, p in overlays.items() if p}
         originals = self.swap_originals(ask=bool(back))
         if back and originals is None:
-            raise ValueError("Putting characters back needs the original disc image.")
+            raise ValueError(_tr("Putting characters back needs the original disc image."))
         for job in ("bodies", "back"):
             if not (bodies if job == "bodies" else back):
                 continue
@@ -208,7 +208,7 @@ class CharacterSwapMixin:
         from formats.archive import repacker
         chunks = repacker.parse_idx_bytes(idx.read_bytes())
         trail = chunks[character_swap.SYSTEM_CHUNK]["trail_ranges"]
-        marks = [(trail[slot][0], f"{character_swap.COSTUMES[slot].name} (swapped body)")
+        marks = [(trail[slot][0], _tr('{0} (swapped body)').format(character_swap.COSTUMES[slot].name))
                  for slot in (prepared.models if prepared is not None else ())]
         for t in npcs or ():
             c = chunks[t.chunk]

@@ -5,6 +5,7 @@ from psx import draw_order
 from game import game_build
 from psx import vram as psx_vram
 from game.texture_window import QUAD
+from gui.i18n import tr as _tr
 
 
 def find_area_mdat_location(idx_path, chunk_index):
@@ -201,7 +202,7 @@ def exportMDAT(drwa_addr, datpath):
                     ind += 7
                     ttype = char(rom, ind, 0)
                     transparent = bool(triangles.get(ttype, 0))
-                    label = "transp triangle" if transparent else "triangle"
+                    label = _tr("transp triangle") if transparent else "triangle"
                     #print(f"   {face} {label} ({ttype})")
 
                     v1 = xyz(rom, ind, 17, 15, 13)
@@ -261,7 +262,7 @@ def exportMDAT(drwa_addr, datpath):
                     ind += 7
                     qtype = char(rom, ind, 0)
                     transparent = bool(quads.get(qtype, 0))
-                    label = "transp quad" if transparent else "quad"
+                    label = _tr("transp quad") if transparent else "quad"
                     #print(f"   {face} {label} ({qtype})")
 
                     v1 = xyz(rom, ind, 33, 31, 29)

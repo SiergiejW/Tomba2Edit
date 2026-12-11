@@ -12,6 +12,7 @@ a fixed angle from level: 0x8E8 / 360 rows per degree about row 120.
 import os
 
 import numpy as np
+from gui.i18n import N_
 
 SCREEN_CENTRE = 120
 ROWS_PER_DEGREE = 0x8E8 / 360.0
@@ -41,9 +42,9 @@ SKIES = {
 }
 
 DRAWERS = {
-    "A0E": "FUN_A0E__80114178, every frame",
-    "A04": "FUN_A04__80118448, outside past location 0x2B",
-    "A0L": "FUN_A0L__8010bb64, in section 1 before ending cutscene 4",
+    "A0E": N_("FUN_A0E__80114178, every frame"),
+    "A04": N_("FUN_A04__80118448, outside past location 0x2B"),
+    "A0L": N_("FUN_A0L__8010bb64, in section 1 before ending cutscene 4"),
 }
 
 

@@ -139,7 +139,7 @@ class VoicePanel(QWidget):
         self.extract.setEnabled(False)
 
         self.transport = AudioTransport(
-            source="Dialogues",
+            source=_tr("Dialogues"),
             columns=[N_("Index"), N_("Channel"), N_("Sectors"), N_("Length"), N_("Heard in")])
         # Index/Channel/Length are compact; the final descriptive column
         # absorbs the spare width whenever this tab is resized.
@@ -245,7 +245,7 @@ class VoicePanel(QWidget):
                 if not cancel.is_set():
                     results.put((generation, image, dat_file, {}, str(exc), True))
 
-        worker = Thread(target=build, name="TXTD voice index", daemon=True)
+        worker = Thread(target=build, name=_tr("TXTD voice index"), daemon=True)
         self._text_thread = worker
         worker.start()
         self._text_timer.start()
@@ -297,8 +297,8 @@ class VoicePanel(QWidget):
         # cue and resolve it to the data track ourselves.
         path, _ = QFileDialog.getOpenFileName(
             self, _tr("Open the disc's data track"), "",
-            "Disc (*.cue *.bin *.img);;Extracted voice (*.XA);;"
-            "All files (*)")
+            _tr("Disc (*.cue *.bin *.img);;Extracted voice (*.XA);;"
+            "All files (*)"))
         if path:
             self.set_image(path)
 
@@ -355,7 +355,7 @@ class VoicePanel(QWidget):
             except Exception:
                 areas = {}
             self._area_results.put((generation, image, areas))
-        Thread(target=scan, name="Voice area scan", daemon=True).start()
+        Thread(target=scan, name=_tr("Voice area scan"), daemon=True).start()
         self._area_timer.start()
 
     def _poll_areas(self):
@@ -453,16 +453,16 @@ class VoicePanel(QWidget):
             key = f"VOICE.XA:{channel}"
             self._by_key[key] = count
             entries.append((
-                key, f"Channel {channel}",
+                key, _tr('Channel {0}').format(channel),
                 (number, channel, f"{count:,}",
                  clock(count * per_sector * 1000 // 18900),
                  self._heard_in(channel)),
             ))
         self.transport.set_entries(entries, self.names.names())
         self.transport.column_tip(
-            "Heard in", "Which area's dialogue speaks through this "
+            _tr("Heard in"), _tr("Which area's dialogue speaks through this "
             "channel. The area's BIN dispatch is read from the open "
-            "disc. A dash means no dispatch has named it yet.")
+            "disc. A dash means no dispatch has named it yet."))
         self.status.setText(
             _tr('{0}: {1} channels, {2:,} sectors').format(os.path.basename(path), len(entries), self.sectors)
             + (_tr(', {0} named ({1}).').format(len(self.names.names()), disc) if disc else ".")
@@ -511,12 +511,12 @@ class VoicePanel(QWidget):
         if text:
             return area, text
         if self._text_indexing:
-            return "", "Indexing TXTD dialogue…"
+            return "", _tr("Indexing TXTD dialogue…")
         if self._text_error:
-            return "", f"Could not index TXTD: {self._text_error}"
+            return "", _tr('Could not index TXTD: {0}').format(self._text_error)
         if not self._text_catalog:
-            return "", "Open a disc with TOMBA2.DAT and TOMBA2.IDX to show dialogue text."
-        return "", "No TXTD line at this point."
+            return "", _tr("Open a disc with TOMBA2.DAT and TOMBA2.IDX to show dialogue text.")
+        return "", _tr("No TXTD line at this point.")
 
     def _target_at(self, fraction):
         """(area, address, master, entry) of the line under the cursor."""
@@ -599,7 +599,7 @@ class VoicePanel(QWidget):
             # line, because nothing ever handed it the audio.
             channel = self._channel_of(key)
             name = self.names.get(key) if self.names else ""
-            self.transport.show_wave(wav, name or f"Channel {channel}")
+            self.transport.show_wave(wav, name or _tr('Channel {0}').format(channel))
             self.transport.play_bytes(wav)
 
     # --- naming and saving --------------------------------------------
@@ -716,7 +716,7 @@ class VoicePanel(QWidget):
             return
         path, _ = QFileDialog.getSaveFileName(
             self, _tr("Write the patched data track"), "",
-            "Disc track (*.bin *.img)")
+            _tr("Disc track (*.bin *.img)"))
         if not path:
             return
         self.status.setText(_tr("Writing patched track..."))
@@ -735,7 +735,7 @@ class VoicePanel(QWidget):
         try:
             note = bin_writer.copy_audio_track(self._edits.image, path)
         except Exception as exc:
-            note = f"Wrote the track, but could not write its cue: {exc}"
+            note = _tr('Wrote the track, but could not write its cue: {0}').format(exc)
         self.status.setText(
             _tr('Wrote {0} with {1} patched sector(s). {2} Open the .cue in your emulator - not the .bin directly - in place of the original disc.').format(os.path.basename(path), n, note))
 

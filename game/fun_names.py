@@ -73,8 +73,10 @@ def name_for(exe, overlay, tag, address):
     name = None
     try:
         from game import event_preview
+        from gui import i18n
         base = int(address, 16) if isinstance(address, str) else address
-        lines = event_preview.native_plain(exe, overlay, base)
+        with i18n.english():      # _token reads the English sentences
+            lines = event_preview.native_plain(exe, overlay, base)
         tokens = []
         for line in lines:
             token = _token(line)

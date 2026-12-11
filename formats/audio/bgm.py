@@ -36,6 +36,7 @@ quiet.
 import struct
 
 from formats.audio import xa
+from gui.i18n import tr as _tr
 
 PAIR = 4                # (start, length), two 16-bit words
 PAD_RUN = 32            # silent sectors that mean padding, not a rest
@@ -132,7 +133,7 @@ def set_lengths(exe, lengths):
     out = bytearray(exe)
     for at, (start, sectors) in lengths.items():
         if at + PAIR > len(out) or struct.unpack_from("<H", out, at)[0] != start:
-            raise TableError("MAIN.EXE's music table is not where it was when the music was replaced.")
+            raise TableError(_tr("MAIN.EXE's music table is not where it was when the music was replaced."))
         struct.pack_into("<H", out, at + 2, sectors)
     return bytes(out)
 

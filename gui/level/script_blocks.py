@@ -64,8 +64,8 @@ def log_text(result):
     lines = [f'{tick / 30:5.1f} s  {text}' for tick, _kind, text in result['log']]
     moved = len(set(p for p, _ in result['path'])) > 1
     if not lines:
-        lines = ['(nothing the preview can name happened' + (', but the actor moves)' if moved else ')')]
-    return ('Simulation: the game’s own routine, run on this actor\n\n' + '\n'.join(lines)
+        lines = [_tr('(nothing the preview can name happened') + (_tr(', but the actor moves)') if moved else ')')]
+    return (_tr('Simulation: the game’s own routine, run on this actor\n\n') + '\n'.join(lines)
             + f'\n\n{result["ticks"]} ticks ({result["ticks"] / 30:.1f} s): {result["ended"]}.')
 
 

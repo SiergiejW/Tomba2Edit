@@ -37,6 +37,7 @@ waits for is not a preview.
 """
 import os
 import struct
+from gui.i18n import tr as _tr
 
 try:
     import numpy as np
@@ -155,14 +156,14 @@ def load(path):
     with open(path, "rb") as f:
         head = f.read(12)
     if head[:4] != b"RIFF":
-        raise SoundFontError("That isn't a sound set this can read.")
+        raise SoundFontError(_tr("That isn't a sound set this can read."))
     if head[8:12] == b"DLS ":
         return DlsFont(path)
     if head[8:12] == b"sfbk":
         return SoundFont(path)
     raise SoundFontError(
-        "That is a RIFF file, but not a SoundFont (.sf2) or a "
-        "downloadable sound set (.dls).")
+        _tr("That is a RIFF file, but not a SoundFont (.sf2) or a "
+        "downloadable sound set (.dls)."))
 
 
 def system_fonts():
@@ -175,9 +176,9 @@ def system_fonts():
     for path, label in (
             (os.path.join(os.environ.get("SystemRoot", r"C:\\Windows"),
                           "System32", "drivers", "gm.dls"),
-             "Windows General MIDI (gm.dls)"),
+             _tr("Windows General MIDI (gm.dls)")),
             ("/usr/share/sounds/sf2/FluidR3_GM.sf2", "FluidR3 General MIDI"),
-            ("/usr/share/soundfonts/default.sf2", "System default"),
+            ("/usr/share/soundfonts/default.sf2", _tr("System default")),
             ("/Library/Audio/Sounds/Banks/gs_instruments.dls",
              "macOS General MIDI"),
     ):
@@ -202,7 +203,7 @@ class SoundFont:
 
     def _parse(self, blob):
         if blob[:4] != b"RIFF" or blob[8:12] != b"sfbk":
-            raise SoundFontError("That isn't a SoundFont (.sf2) file.")
+            raise SoundFontError(_tr("That isn't a SoundFont (.sf2) file."))
         total = struct.unpack_from("<I", blob, 4)[0]
         lists = _chunks(blob, 12, min(len(blob), 8 + total))
         pdta = sdta = info = None
@@ -219,7 +220,7 @@ class SoundFont:
                 info = body
         if pdta is None or sdta is None:
             raise SoundFontError(
-                "That SoundFont has no sample or preset data in it.")
+                _tr("That SoundFont has no sample or preset data in it."))
 
         self.title = self._title(blob, info)
         self._read_samples(blob, sdta)
@@ -242,7 +243,7 @@ class SoundFont:
             elif tag == b"sm24":
                 half = (start, size)
         if raw is None:
-            raise SoundFontError("That SoundFont has no sample data.")
+            raise SoundFontError(_tr("That SoundFont has no sample data."))
         start, size = raw
         self.pcm = np.frombuffer(blob, dtype="<i2", count=size // 2,
                                  offset=start).astype(np.float32) / 32768.0
@@ -259,8 +260,7 @@ class SoundFont:
                        b"igen", b"shdr"):
             if needed not in parts:
                 raise SoundFontError(
-                    f"That SoundFont is missing its {needed.decode()} "
-                    "chunk, so it cannot be played.")
+                    _tr('That SoundFont is missing its {0} chunk, so it cannot be played.').format(needed.decode()))
 
         self.samples = []
         start, size = parts[b"shdr"]
@@ -453,10 +453,10 @@ class DlsFont(SoundFont):
 
     def _parse(self, blob):
         if blob[:4] != b"RIFF" or blob[8:12] != b"DLS ":
-            raise SoundFontError("That isn't a DLS sound set.")
+            raise SoundFontError(_tr("That isn't a DLS sound set."))
         if np is None:
             raise SoundFontError(
-                "Reading a sound set needs numpy, which isn't installed.")
+                _tr("Reading a sound set needs numpy, which isn't installed."))
         end = min(len(blob), 8 + struct.unpack_from("<I", blob, 4)[0])
         top = _chunks(blob, 12, end)
 
@@ -474,7 +474,7 @@ class DlsFont(SoundFont):
                     info = (start + 4, start + size)
         if lins is None or wvpl is None or ptbl is None:
             raise SoundFontError(
-                "That DLS has no instruments or no wave pool in it.")
+                _tr("That DLS has no instruments or no wave pool in it."))
 
         self.title = self._title(blob, info)
         self._read_waves(blob, wvpl, ptbl)
@@ -720,9 +720,9 @@ def render(events, resolution, tempo=500000, font=None, rate=RATE,
     piano roll edits is what gets auditioned here."""
     if np is None:
         raise SoundFontError(
-            "Rendering a SoundFont needs numpy, which isn't installed.")
+            _tr("Rendering a SoundFont needs numpy, which isn't installed."))
     if font is None:
-        raise SoundFontError("No SoundFont chosen.")
+        raise SoundFontError(_tr("No SoundFont chosen."))
 
     notes, length = _schedule(events, resolution, tempo, seconds_cap)
     total = int(length * rate) + rate          # a second of tail for releases

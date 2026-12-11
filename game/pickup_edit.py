@@ -10,6 +10,7 @@ import struct
 
 from formats.sprites import pickup_art
 from game import game_build, placement
+from gui.i18n import tr as _tr, N_
 
 # The native placement manager keeps one 32-bit visibility/allocated mask.
 MAX_TABLE_RECORDS = 32
@@ -19,7 +20,7 @@ TABLE_CAPACITY = (MAX_TABLE_RECORDS + 1) * placement.PICKUP_SIZE
 NEW_BIT_START = 512
 BANK_BITS = 1024
 NATIVE_REWARDS = 51
-ITEM_TYPES = {0: "Equipment", 1: "One-time / contextual", 2: "Story / automatic"}
+ITEM_TYPES = {0: N_("Equipment"), 1: N_("One-time / contextual"), 2: N_("Story / automatic")}
 
 # The only RAM no overlay ever uses (US retail). Measured over 70 savestates
 # in every area: nothing writes 0x8014E944 (the end of A00, the largest
@@ -81,7 +82,7 @@ def _word_at(exe, address):
     base = struct.unpack_from("<I", exe, placement.EXE_BASE_AT)[0]
     at = address - base + placement.EXE_TEXT
     if at < placement.EXE_TEXT or at + 4 > len(exe):
-        raise placement.PlacementError("The executable does not contain a verified reward reference.")
+        raise placement.PlacementError(_tr("The executable does not contain a verified reward reference."))
     return at
 
 
@@ -181,51 +182,51 @@ def ensure_custom_rewards(exe_path, overlay_paths, *, item_ids=(29,)):
     exe = Path(exe_path).read_bytes()
     if not custom_rewards_supported(exe) or not window_supported():
         raise placement.PlacementError(
-            "Custom item rewards require the verified US retail executable layout.")
+            _tr("Custom item rewards require the verified US retail executable layout."))
     paths = {Path(p).stem.upper(): str(p) for p in overlay_paths if p}
     required = set(US_OVERLAY_SIZES)
     if not required.issubset(paths):
-        raise placement.PlacementError("All 22 area overlays are required to enable custom item rewards.")
+        raise placement.PlacementError(_tr("All 22 area overlays are required to enable custom item rewards."))
     sources = {name: Path(paths[name]).read_bytes() for name in sorted(required)}
     end = CUSTOM_END
     at = pickup_art.REWARD_TABLE - struct.unpack_from("<I", exe, 0x18)[0] + placement.EXE_TEXT
     native = exe[at:at + NATIVE_REWARDS * pickup_art.REWARD.size]
     if len(native) != NATIVE_REWARDS * pickup_art.REWARD.size:
-        raise placement.PlacementError("The native reward definitions are truncated.")
+        raise placement.PlacementError(_tr("The native reward definitions are truncated."))
     tagged = [data[CUSTOM_TAG_AT:CUSTOM_TAG_AT + len(CUSTOM_TAG)] == CUSTOM_TAG
               for data in sources.values()]
     if any(tagged) and not all(tagged):
-        raise placement.PlacementError("Custom reward tables are inconsistent across the project overlays.")
+        raise placement.PlacementError(_tr("Custom reward tables are inconsistent across the project overlays."))
     if all(tagged):
         # Presentation may differ per area; which item each selector grants
         # may not, or a save made in one area would mean another elsewhere.
         columns = {_custom_items(data[CUSTOM_OFFSET:CUSTOM_TAG_AT]) for data in sources.values()}
         if len(columns) != 1:
-            raise placement.PlacementError("The custom item reward definitions differ between overlays.")
+            raise placement.PlacementError(_tr("The custom item reward definitions differ between overlays."))
         if any(data[CUSTOM_OFFSET:CUSTOM_OFFSET + len(native)] != native for data in sources.values()):
-            raise placement.PlacementError("The custom table no longer matches the native reward definitions.")
+            raise placement.PlacementError(_tr("The custom table no longer matches the native reward definitions."))
         mapping = {item: reward for reward, item in enumerate(next(iter(columns)))
                    if reward >= NATIVE_REWARDS and item >= 0}
     elif any(any(data[CUSTOM_OFFSET:end]) for data in sources.values()):
-        raise placement.PlacementError("An overlay already occupies the reserved custom reward address.")
+        raise placement.PlacementError(_tr("An overlay already occupies the reserved custom reward address."))
     else:
         mapping = {}
     if any(US_OVERLAY_SIZES[name] > CUSTOM_OFFSET for name in sources):
-        raise placement.PlacementError("An overlay's own code reaches the custom reward window.")
+        raise placement.PlacementError(_tr("An overlay's own code reaches the custom reward window."))
     free = [r for r in range(NATIVE_REWARDS, CUSTOM_COUNT) if r not in mapping.values()]
     # Native selector 13 is a stationary, universally resident sprite.
     template = pickup_art.REWARD.unpack_from(native, 13 * pickup_art.REWARD.size)
     if template[1] & 0x7FFF == pickup_art.AREA_BANK or template[-1] != 92:
-        raise placement.PlacementError("The verified resident presentation for custom rewards differs.")
+        raise placement.PlacementError(_tr("The verified resident presentation for custom rewards differs."))
     for item in dict.fromkeys(int(v) for v in item_ids):
         if not 0 <= item < pickup_art.ITEM_COUNT:
-            raise placement.PlacementError("The inventory item ID is outside the game's item definitions.")
+            raise placement.PlacementError(_tr("The inventory item ID is outside the game's item definitions."))
         if item in SCRIPTED_ITEM_GRANTS:
-            raise placement.PlacementError("This quest component requires its native scripted actor to grant it.")
+            raise placement.PlacementError(_tr("This quest component requires its native scripted actor to grant it."))
         if item in mapping:
             continue
         if not free:
-            raise placement.PlacementError("All 77 custom ground-reward slots are in use.")
+            raise placement.PlacementError(_tr("All 77 custom ground-reward slots are in use."))
         mapping[item] = free.pop(0)
     # MAIN.EXE keeps its retail size: no resident copy. Anything past
     # 0x800BE800 that MAIN loads lands in live memory (BSS, the overlay
@@ -342,10 +343,9 @@ def table_for(category, pickups, preferred=None):
         return min(fits, key=lambda t: len(by[t]))
     if any(table_kind(rows) == want for rows in by.values()):
         raise placement.PlacementError(
-            f"Every native {want} table in this area is full ({MAX_TABLE_RECORDS} records).")
+            _tr('Every native {0} table in this area is full ({1} records).').format(want, MAX_TABLE_RECORDS))
     raise placement.PlacementError(
-        f"This area has no native {'chest' if want == 'chest' else 'pickup'} table "
-        "to extend. Its spawn code would have to be added first.")
+        _tr('This area has no native {0} table to extend. Its spawn code would have to be added first.').format('chest' if want == 'chest' else 'pickup'))
 
 
 def reward_catalog(exe_path, overlay_path=None, area=None):
@@ -364,7 +364,7 @@ def reward_catalog(exe_path, overlay_path=None, area=None):
     for reward, art in arts.items():
         if reward in (0, 1):
             category = "apple"
-            label = "Red apple" if reward == 0 else "Blue apple"
+            label = _tr("Red apple") if reward == 0 else _tr("Blue apple")
         elif 4 <= reward <= 11:
             category, label = "crystal", art.grants + " crystal"
         else:
@@ -372,19 +372,19 @@ def reward_catalog(exe_path, overlay_path=None, area=None):
             label = art.grants
         area_art = art.clut & 0x7FFF == pickup_art.AREA_BANK
         if reward >= NATIVE_REWARDS and not area_art:
-            label += " (shared pickup icon)"
+            label += _tr(" (shared pickup icon)")
         available = bool(art.frames)
-        reason = "" if available else "This area's native sprite sequence is unavailable."
+        reason = "" if available else _tr("This area's native sprite sequence is unavailable.")
         # An area-bank sprite is numbered in THIS area's own sprite file and
         # sequence table, which hold only what the area itself shows. Any
         # other index reads another sprite or runs off the end of the table.
         # Custom rows only point there when AREA_ITEM_ART vouches for it.
         if available and area_art and reward < NATIVE_REWARDS and reward not in shipped:
             available = False
-            reason = "This area has no art of its own for this pickup."
+            reason = _tr("This area has no art of its own for this pickup.")
         if art.item in SCRIPTED_ITEM_GRANTS:
             available = False
-            reason = "This quest component requires its native scripted actor to grant it."
+            reason = _tr("This quest component requires its native scripted actor to grant it.")
         result.append(RewardChoice(reward, label, category,
                                     types.get(art.item, ("", False))[0],
                                     available, reason, art.item))
@@ -398,10 +398,10 @@ def reward_catalog(exe_path, overlay_path=None, area=None):
             continue
         item_type, weapon = types.get(item, ("Unknown", False))
         available = supported and item not in SCRIPTED_ITEM_GRANTS
-        reason = ("This quest component requires its native scripted actor to grant it."
+        reason = (_tr("This quest component requires its native scripted actor to grant it.")
                   if item in SCRIPTED_ITEM_GRANTS else
-                  "" if supported else "Custom rewards need the verified US executable layout.")
-        result.append(RewardChoice(256 + item, name + " (shared pickup icon)",
+                  "" if supported else _tr("Custom rewards need the verified US executable layout."))
+        result.append(RewardChoice(256 + item, name + _tr(" (shared pickup icon)"),
                                     "weapon" if weapon else "item", item_type,
                                     available, reason,
                                     item))
@@ -414,19 +414,19 @@ def default_reward(category, catalog):
         key = next((c for c in catalog if c.item == 29 and c.available), None)
         if key is None:
             raise placement.PlacementError(
-                "Red Key has no native ground-pickup reward in this build. "
-                "Choose an available native item instead.")
+                _tr("Red Key has no native ground-pickup reward in this build. "
+                "Choose an available native item instead."))
         return key.reward
     reward = wanted.get(category)
     if reward is None:
-        raise placement.PlacementError(f"Unknown pickup category: {category}")
+        raise placement.PlacementError(_tr('Unknown pickup category: {0}').format(category))
     choice = next((c for c in catalog if c.reward == reward), None)
     if category == "weapon" and (choice is None or not choice.available):
         choice = next((c for c in catalog if c.item == 3 and c.available), choice)
         reward = choice.reward if choice is not None else reward
     if category != "chest" and (choice is None or not choice.available):
         raise placement.PlacementError(
-            f"The default {category} cannot be drawn by this area's native assets.")
+            _tr("The default {0} cannot be drawn by this area's native assets.").format(category))
     return reward
 
 
@@ -448,25 +448,25 @@ def new_pickup(category, pickups, exe_path, overlay_paths=None, *, table=None,
     kept separate from shipped/scripted records in the lower half.
     """
     if game_build.current().demo:
-        raise placement.PlacementError("Adding pickups is not supported in demo builds.")
+        raise placement.PlacementError(_tr("Adding pickups is not supported in demo builds."))
     if not placement._pointer_array(placement.pickup_addresses(exe_path)):
-        raise placement.PlacementError("This build has no verified persistent-pickup pointer array.")
+        raise placement.PlacementError(_tr("This build has no verified persistent-pickup pointer array."))
     if not window_supported():
         raise placement.PlacementError(
-            "Adding pickups needs free RAM measured for this build; only US retail has been.")
+            _tr("Adding pickups needs free RAM measured for this build; only US retail has been."))
     table = table_for(category, pickups, preferred=table)
     if interior is not None and category != "chest":
-        raise placement.PlacementError("Native interior placement currently supports chests only.")
+        raise placement.PlacementError(_tr("Native interior placement currently supports chests only."))
     if reward is None:
         reward = default_reward(category, reward_catalog(exe_path, overlay_path, area))
     if reward >= 256:
         raise placement.PlacementError(
-            "This inventory item must be prepared as a custom reward before placement.")
+            _tr("This inventory item must be prepared as a custom reward before placement."))
     apple = category == "apple"
     used = [r.bit for r in _all_records(pickups, exe_path, overlay_paths) if r.apple == apple]
     bit = max([NEW_BIT_START - 1] + used) + 1
     if bit >= BANK_BITS:
-        raise placement.PlacementError("The native persistent pickup save bank is full.")
+        raise placement.PlacementError(_tr("The native persistent pickup save bank is full."))
     x, y, z = (int(round(v)) for v in position)
     chest = category == "chest"
     persist = placement.APPLE if apple else (int(interior) if interior is not None else 0)
@@ -483,36 +483,36 @@ def new_pickup(category, pickups, exe_path, overlay_paths=None, *, table=None,
 def pack_pickup(record):
     """Validate and serialize every native field, including reward and lane."""
     if record.type & placement.TYPE_MASK > placement.PICKUP_MAX_TYPE:
-        raise placement.PlacementError("Invalid native pickup actor type.")
+        raise placement.PlacementError(_tr("Invalid native pickup actor type."))
     if record.alloc not in placement.PICKUP_ALLOC:
-        raise placement.PlacementError("Invalid native pickup allocation list.")
+        raise placement.PlacementError(_tr("Invalid native pickup allocation list."))
     if not 0 <= record.bit < BANK_BITS:
-        raise placement.PlacementError("Pickup persistence bit is outside its native save bank.")
+        raise placement.PlacementError(_tr("Pickup persistence bit is outside its native save bank."))
     if record.chest:
         if record.reward & placement.PICKUP_REWARD_MASK not in placement.CHEST_KINDS:
-            raise placement.PlacementError("The native chest presentation must be red, green, blue or white.")
+            raise placement.PlacementError(_tr("The native chest presentation must be red, green, blue or white."))
         if record.contents >= CUSTOM_COUNT:
-            raise placement.PlacementError("The chest's reward is outside the native selector range.")
+            raise placement.PlacementError(_tr("The chest's reward is outside the native selector range."))
     elif record.art_reward >= CUSTOM_COUNT:
-        raise placement.PlacementError("The pickup reward is outside the native selector range.")
+        raise placement.PlacementError(_tr("The pickup reward is outside the native selector range."))
     try:
         return placement.PICKUP.pack(record.type, record.alloc, record.persist, record.reward,
                                      int(record.x), int(record.y), int(record.z), record.bit,
                                      record.plane, record.behaviour, record.config)
     except (struct.error, OverflowError) as exc:
-        raise placement.PlacementError("Pickup fields are outside their native numeric ranges.") from exc
+        raise placement.PlacementError(_tr("Pickup fields are outside their native numeric ranges.")) from exc
 
 
 def _exe_table(exe):
     if len(exe) < placement.EXE_TEXT or exe[:8] != placement.EXE_MAGIC:
-        raise placement.PlacementError("A valid MAIN.EXE is required to save new pickups.")
+        raise placement.PlacementError(_tr("A valid MAIN.EXE is required to save new pickups."))
     base = struct.unpack_from("<I", exe, placement.EXE_BASE_AT)[0]
     at = placement.PICKUP_TABLES - base + placement.EXE_TEXT
     if at < placement.EXE_TEXT or at + placement.PICKUP_TABLE_COUNT * 4 > len(exe):
-        raise placement.PlacementError("The pickup pointer array lies outside MAIN.EXE.")
+        raise placement.PlacementError(_tr("The pickup pointer array lies outside MAIN.EXE."))
     addresses = struct.unpack_from(f"<{placement.PICKUP_TABLE_COUNT}I", exe, at)
     if not placement._pointer_array(addresses):
-        raise placement.PlacementError("The native pickup pointer array could not be verified.")
+        raise placement.PlacementError(_tr("The native pickup pointer array could not be verified."))
     return at, addresses
 
 
@@ -559,7 +559,7 @@ def repair_legacy_layout(exe_path, overlay_paths):
                   if off >= US_OVERLAY_SIZES[n] and _table_end(d, off)]
         if len(owners) > 1:
             raise placement.PlacementError(
-                f"Pickup table {number} reads as valid in several overlays; refusing to guess.")
+                _tr('Pickup table {0} reads as valid in several overlays; refusing to guess.').format(number))
         if owners:
             name = owners[0]
             moved[number] = (name, address, datas[name][off:_table_end(datas[name], off)])
@@ -568,7 +568,7 @@ def repair_legacy_layout(exe_path, overlay_paths):
               if d[LEGACY_TAG_AT:LEGACY_TAG_AT + len(LEGACY_TAG)] == LEGACY_TAG]
     custom = datas[tagged[0]][LEGACY_OFFSET:LEGACY_TAG_AT] if tagged else None
     if tagged and any(datas[n][LEGACY_OFFSET:LEGACY_TAG_AT] != custom for n in tagged):
-        raise placement.PlacementError("The old custom reward tables differ between overlays.")
+        raise placement.PlacementError(_tr("The old custom reward tables differ between overlays."))
     refs = [(struct.unpack_from("<I", exe, _word_at(exe, h))[0],
              struct.unpack_from("<I", exe, _word_at(exe, l))[0]) for h, _, l, _ in REWARD_REFS]
     legacy_refs = any(pair == _legacy_ref_words(hi, lo)
@@ -590,14 +590,13 @@ def repair_legacy_layout(exe_path, overlay_paths):
         foreign = [i for i in range(retail, len(data)) if data[i] and not known[i]]
         if foreign:
             raise placement.PlacementError(
-                f"{name}.BIN holds unrecognised data past its retail length "
-                f"(at +0x{foreign[0]:X}); it was left untouched.")
+                _tr('{0}.BIN holds unrecognised data past its retail length (at +0x{1:X}); it was left untouched.').format(name, foreign[0]))
     if len(exe) > US_EXE_SIZE:
         start = base + LEGACY_OFFSET - t_addr + placement.EXE_TEXT
         end = start + LEGACY_TAG_AT - LEGACY_OFFSET + len(LEGACY_TAG)
         if any(exe[US_EXE_SIZE:start]) or any(exe[end:]):
             raise placement.PlacementError(
-                "MAIN.EXE holds unrecognised data past its retail length; it was left untouched.")
+                _tr("MAIN.EXE holds unrecognised data past its retail length; it was left untouched."))
         del exe[US_EXE_SIZE:]
         struct.pack_into("<I", exe, 0x1C, US_EXE_SIZE - placement.EXE_TEXT)
 
@@ -616,7 +615,7 @@ def repair_legacy_layout(exe_path, overlay_paths):
                    if reward >= NATIVE_REWARDS and item >= 0}
         for name in US_OVERLAY_SIZES:
             if name not in datas:
-                raise placement.PlacementError("All 22 area overlays are needed to move the custom rewards.")
+                raise placement.PlacementError(_tr("All 22 area overlays are needed to move the custom rewards."))
             data = out.setdefault(name, bytearray(datas[name]))
             if len(data) < CUSTOM_END:
                 data.extend(bytes(CUSTOM_END - len(data)))
@@ -626,7 +625,7 @@ def repair_legacy_layout(exe_path, overlay_paths):
     for number in sorted(moved):
         name, address, raw = moved[number]
         if target + TABLE_CAPACITY > TABLES_LIMIT:
-            raise placement.PlacementError("The free RAM window has no room for every moved table.")
+            raise placement.PlacementError(_tr("The free RAM window has no room for every moved table."))
         data = out.setdefault(name, bytearray(datas[name]))
         if len(data) < target + TABLE_CAPACITY:
             data.extend(bytes(target + TABLE_CAPACITY - len(data)))
@@ -664,7 +663,7 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
     groups = {}
     for record in pickups:
         if not 0 <= record.table < placement.PICKUP_TABLE_COUNT:
-            raise placement.PlacementError("Pickup table index is outside MAIN.EXE's array.")
+            raise placement.PlacementError(_tr("Pickup table index is outside MAIN.EXE's array."))
         groups.setdefault(record.table, []).append(record)
     updated = []
     for table, records in groups.items():
@@ -672,25 +671,25 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
         old_at = address - placement.OVERLAY_BASE
         old, at = [], old_at
         if at < 0:
-            raise placement.PlacementError("Pickup pointer does not belong to this overlay.")
+            raise placement.PlacementError(_tr("Pickup pointer does not belong to this overlay."))
         while (record := placement._pickup(overlay_bytes, at)) is not None:
             old.append(record)
             at += placement.PICKUP_SIZE
         if not old or at >= len(overlay_bytes) or overlay_bytes[at] != placement.END:
-            raise placement.PlacementError("The original native pickup table could not be verified.")
+            raise placement.PlacementError(_tr("The original native pickup table could not be verified."))
         if len(records) < len(old):
-            raise placement.PlacementError("Removing native pickup records is not supported.")
+            raise placement.PlacementError(_tr("Removing native pickup records is not supported."))
         growing = len(records) > len(old)
         if growing and len(records) > MAX_TABLE_RECORDS:
-            raise placement.PlacementError("A native pickup manager supports at most 32 records.")
+            raise placement.PlacementError(_tr("A native pickup manager supports at most 32 records."))
         # Preserve native order: managers identify records by their ordinal.
         records = sorted(records, key=lambda r: r.index)
         if [r.index for r in records] != list(range(len(records))):
-            raise placement.PlacementError("Pickup record indices are not contiguous.")
+            raise placement.PlacementError(_tr("Pickup record indices are not contiguous."))
         for apple in (False, True):
             bits = [r.bit for r in records if r.apple == apple]
             if len(set(bits)) != len(bits):
-                raise placement.PlacementError("Two pickups share one collected-item save bit.")
+                raise placement.PlacementError(_tr("Two pickups share one collected-item save bit."))
         payload = b"".join(pack_pickup(r) for r in records)
         if growing and TABLES_OFFSET <= old_at < WINDOW_LIMIT:
             # Already in its own window slot, sized for a full table.
@@ -699,7 +698,7 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
         elif growing:
             if not window_supported():
                 raise placement.PlacementError(
-                    "Adding pickups needs free RAM measured for this build; only US retail has been.")
+                    _tr("Adding pickups needs free RAM measured for this build; only US retail has been."))
             target = TABLES_OFFSET
             while True:
                 overlaps = [hi for lo, hi in reserved
@@ -708,7 +707,7 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
                     break
                 target = (max(overlaps) + 0xF) & ~0xF
             if target + TABLE_CAPACITY > TABLES_LIMIT:
-                raise placement.PlacementError("The free RAM window has no room for another pickup table.")
+                raise placement.PlacementError(_tr("The free RAM window has no room for another pickup table."))
             if len(overlay) < target + TABLE_CAPACITY:
                 overlay.extend(bytes(target + TABLE_CAPACITY - len(overlay)))
             slot = payload + bytes([placement.END])

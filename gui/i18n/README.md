@@ -21,6 +21,10 @@ is passed as a field, keep it as `{1:.0}`, which prints nothing.
 Don't wrap game data, file names, or text the code compares against
 (`if action.text() == ...`) unless both sides use `_tr`.
 
+Strings held in a module-level table are marked with `N_("...")` and passed to
+`_tr()` where they are shown, so a language switch reaches them.
+`make_panel_title` and `make_info_label` translate their argument themselves.
+
 ## Catching up (now and then, e.g. before a release)
 
     python scripts/check_i18n.py --all
@@ -37,7 +41,8 @@ Add `locales/<code>.py` and a line in `LANGUAGES` in `__init__.py`
 
 The goal is every string the user can see. Literals passed straight to a
 widget or popup in `gui/`, `formats/` and `psx/` are wrapped. Not wrapped yet:
-text held in variables or tables, and error messages raised in `game/` and
+many strings built in variables (event editor menus and conditions, level
+object notes, collision click details, viewer info rows), and error messages raised in `game/` and
 `formats/`. Polish
 covers every wrapped string; the other locales cover only the first menu and
 label set, so the rest shows in English there. Tooltips and combo box items

@@ -32,6 +32,7 @@ from PyQt6.QtGui import QColor, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QSizePolicy, QStyledItemDelegate, QWidget
 
 from gui import theme
+from gui.i18n import tr as _tr
 
 try:
     import numpy as _np
@@ -393,7 +394,7 @@ class WaveView(QWidget):
         if not self.preview:
             painter.setPen(QPen(colours["text"]))
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter,
-                             "Nothing playing")
+                             _tr("Nothing playing"))
             return
 
         self._build(colours)

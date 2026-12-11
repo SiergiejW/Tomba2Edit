@@ -322,7 +322,7 @@ class ProjectMixin:
                             f.write(self.snd_edits.rebuild())
                     except (OSError, snd_edit.SndEditError) as exc:
                         raise RuntimeError(
-                            f"The music couldn't be written: {exc}") from exc
+                            _tr("The music couldn't be written: {0}").format(exc)) from exc
 
                 stage_labels = None
                 if self.labels is not None:

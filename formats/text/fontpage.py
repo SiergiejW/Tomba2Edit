@@ -30,6 +30,7 @@ import struct
 from PIL import Image
 
 from formats.images.img_codec import compress, decompress, read_chunk_header
+from gui.i18n import tr as _tr, N_
 
 # Where the page lives, and how big it is.
 FONT_CHUNK = 0
@@ -127,12 +128,12 @@ class PageSpec:
 # The two pages worth editing. FONTS is what every existing caller
 # means, so it stays the default everywhere.
 FONTS = PageSpec(FONT_CHUNK, PAGE_X, PAGE_Y, PAGE_W, PAGE_H, CLUT_TOP,
-                 "Fonts")
+                 N_("Fonts"))
 # Chunk 2, AREA_02. The art is 1024x240 at VRAM y256 and the palettes
 # are a shard of their own, 1024x5 at y507 - room for 80, though only
 # five hold anything. Taking the page down to y512 puts those palettes
 # at rows 251-255 of it, which is the same shape as the font page.
-TITLE = PageSpec(2, 2560, 256, 1024, 256, 251, "Main Title")
+TITLE = PageSpec(2, 2560, 256, 1024, 256, 251, N_("Main Title"))
 
 
 class FontPageError(ValueError):
@@ -341,8 +342,7 @@ def import_png(cd_folder, path, spec=None, clut=None, keep_cluts=True):
     image = Image.open(path)
     if image.size != (spec.width, spec.height):
         raise FontPageError(
-            f"{os.path.basename(path)} is {image.size[0]}x{image.size[1]}, "
-            f"and {spec.name} is {spec.width}x{spec.height}.")
+            _tr('{0} is {1}x{2}, and {3} is {4}x{5}.').format(os.path.basename(path), image.size[0], image.size[1], spec.name, spec.width, spec.height))
 
     exact = image.mode == "P" and (clut is None or _palettes_match(image, clut))
     if exact:
@@ -352,9 +352,7 @@ def import_png(cd_folder, path, spec=None, clut=None, keep_cluts=True):
         page = [_index_of(pixel, clut) for pixel in rgba.getdata()]
     else:
         raise FontPageError(
-            f"{os.path.basename(path)} is mode {image.mode} and no palette "
-            "was given to read its colours against, so its pixels cannot be "
-            "turned back into CLUT indices.")
+            _tr('{0} is mode {1} and no palette was given to read its colours against, so its pixels cannot be turned back into CLUT indices.').format(os.path.basename(path), image.mode))
 
     if keep_cluts and spec.clut_top < spec.height:
         disc = read_page(cd_folder, spec)
@@ -365,7 +363,7 @@ def import_png(cd_folder, path, spec=None, clut=None, keep_cluts=True):
     return write_page(cd_folder, page, what=os.path.basename(path), spec=spec)
 
 
-def write_page(cd_folder, page, what="the page", spec=None):
+def write_page(cd_folder, page, what=N_("the page"), spec=None):
     """Write a page back into the IMG. `page` is 256 rows of 4-bit
     indices, or one flat sequence of PAGE_W * PAGE_H of them.
 
@@ -379,12 +377,10 @@ def write_page(cd_folder, page, what="the page", spec=None):
     spec = spec or FONTS
     if len(page) != spec.width * spec.height:
         raise FontPageError(
-            f"{what} has {len(page)} pixels; {spec.name} is "
-            f"{spec.width * spec.height}.")
+            _tr('{0} has {1} pixels; {2} is {3}.').format(what, len(page), spec.name, spec.width * spec.height))
     if max(page) > 15:
         raise FontPageError(
-            f"{what} uses index {max(page)}; the page is 4bpp, so only "
-            "0-15 exist.")
+            _tr('{0} uses index {1}; the page is 4bpp, so only 0-15 exist.').format(what, max(page)))
 
     img_start, img_end = _chunk_bounds(cd_folder, spec.chunk)
     img_path = os.path.join(cd_folder, "TOMBA2.IMG")
@@ -424,10 +420,7 @@ def write_page(cd_folder, page, what="the page", spec=None):
         packed_new = compress(bytes(pixels), w)
         if len(packed_new) > packed:
             raise FontPageError(
-                f"Edited shard {i} needs {len(packed_new)} bytes and has "
-                f"{packed}. Nothing was written. Glyphs compress better "
-                "the more flat runs they have, so a simpler shape, or a "
-                "smaller edit, will fit.")
+                _tr('Edited shard {0} needs {1} bytes and has {2}. Nothing was written. Glyphs compress better the more flat runs they have, so a simpler shape, or a smaller edit, will fit.').format(i, len(packed_new), packed))
         rebuilt[i] = packed_new
 
     for i, packed_new in rebuilt.items():
@@ -574,12 +567,11 @@ def set_glyph(page, code, cell, top=GLYPH_TOP):
     before one write_page() call sends them all to the disc together."""
     box = glyph_box(code, top)
     if box is None:
-        raise FontPageError(f"Code {code} is not on the grid.")
+        raise FontPageError(_tr('Code {0} is not on the grid.').format(code))
     left, gtop, right, bottom = box
     if len(cell) != GLYPH_H or any(len(r) != GLYPH_W for r in cell):
         raise FontPageError(
-            f"A glyph is {GLYPH_W}x{GLYPH_H}; got "
-            f"{len(cell[0]) if cell else 0}x{len(cell)}.")
+            _tr('A glyph is {0}x{1}; got {2}x{3}.').format(GLYPH_W, GLYPH_H, len(cell[0]) if cell else 0, len(cell)))
     for y, row in enumerate(cell):
         page[gtop + y][left:right] = list(row)
     return page

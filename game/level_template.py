@@ -8,6 +8,7 @@ import zipfile
 
 from formats.archive import repacker
 from game import area_settings
+from gui.i18n import tr as _tr
 
 
 def resources(dat, idx, img, chunk):
@@ -15,11 +16,11 @@ def resources(dat, idx, img, chunk):
     sector = repacker.CHUNK_SIZE
     header = bytearray(idx[chunk * sector:(chunk + 1) * sector])
     if len(header) != sector:
-        raise ValueError("The selected level has no complete index record.")
+        raise ValueError(_tr("The selected level has no complete index record."))
     info, = repacker._idx_chunks_from_bytes(header, len(dat))
     start, end = info["img_start"], info["img_end"]
     if end > len(img):
-        raise ValueError("The level's texture data is incomplete.")
+        raise ValueError(_tr("The level's texture data is incomplete."))
     ranges = [(info["dat_start"], info["dat_end"]), *info["trail_ranges"]]
     blocks = []
     for low, high in sorted((a, b) for a, b in ranges if b > a):

@@ -23,6 +23,7 @@ is the offset, and `polygon["kind"]` is "tri" or "quad".
                 areas breaks its textures.
 """
 import struct
+from gui.i18n import tr as _tr
 
 TRI_SIZE = 36
 QUAD_SIZE = 44
@@ -59,7 +60,7 @@ def _layout(kind):
     try:
         return LAYOUT[kind]
     except KeyError:
-        raise PacketError(f"{kind!r} is not a packet kind") from None
+        raise PacketError(_tr('{0!r} is not a packet kind').format(kind)) from None
 
 
 def corners(kind):
@@ -76,8 +77,7 @@ def _check(data, at, kind):
     end = at + size(kind)
     if at < 0 or end > len(data):
         raise PacketError(
-            f"a {kind} at {at:#x} runs past the end of a {len(data)}-byte "
-            "blob")
+            _tr('a {0} at {1:#x} runs past the end of a {2}-byte blob').format(kind, at, len(data)))
     return at + 3
 
 
@@ -97,7 +97,7 @@ def write_uvs(data, at, kind, uvs):
     offsets = _layout(kind)[1]
     if len(uvs) != len(offsets):
         raise PacketError(
-            f"a {kind} has {len(offsets)} corners, not {len(uvs)}")
+            _tr('a {0} has {1} corners, not {2}').format(kind, len(offsets), len(uvs)))
     for (ou, ov), (u, v) in zip(offsets, uvs):
         data[ind + ou] = int(u) & 0xFF
         data[ind + ov] = int(v) & 0xFF
@@ -170,7 +170,7 @@ def write_vertices(data, at, kind, vertices, y_up=True):
     offsets = _layout(kind)[0]
     if len(vertices) != len(offsets):
         raise PacketError(
-            f"a {kind} has {len(offsets)} corners, not {len(vertices)}")
+            _tr('a {0} has {1} corners, not {2}').format(kind, len(offsets), len(vertices)))
     for (ox, oy, oz), (x, y, z) in zip(offsets, vertices):
         if y_up:
             y = -y
@@ -178,8 +178,7 @@ def write_vertices(data, at, kind, vertices, y_up=True):
             value = int(round(value))
             if not -32768 <= value <= 32767:
                 raise PacketError(
-                    f"{value} does not fit in the signed 16-bit word a "
-                    "coordinate is stored in")
+                    _tr('{0} does not fit in the signed 16-bit word a coordinate is stored in').format(value))
             struct.pack_into("<h", data, ind + offset, value)
 
 
@@ -210,7 +209,7 @@ def write_colors(data, at, kind, colors):
     offsets = _layout(kind)[2]
     if len(colors) != len(offsets):
         raise PacketError(
-            f"a {kind} has {len(offsets)} corners, not {len(colors)}")
+            _tr('a {0} has {1} corners, not {2}').format(kind, len(offsets), len(colors)))
     for (cr, cg, cb, low), rgb in zip(offsets, colors):
         for offset, value in zip((cr, cg, cb), rgb):
             value = max(0, min(COLOR_MAX, int(round(value))))
@@ -239,11 +238,11 @@ def write_page(data, at, kind, page, blend=None):
     ind = _check(data, at, kind)
     byte = data[ind + 11]
     if not 0 <= int(page) <= PAGE_MASK:
-        raise PacketError(f"page {page} is not one of 0-{PAGE_MASK}")
+        raise PacketError(_tr('page {0} is not one of 0-{1}').format(page, PAGE_MASK))
     byte = (byte & ~PAGE_MASK) | int(page)
     if blend is not None:
         if not 0 <= int(blend) <= 3:
-            raise PacketError(f"blend {blend} is not one of 0-3")
+            raise PacketError(_tr('blend {0} is not one of 0-3').format(blend))
         byte = (byte & ~(3 << BLEND_SHIFT)) | (int(blend) << BLEND_SHIFT)
     data[ind + 11] = byte & 0xFF
 
@@ -266,12 +265,11 @@ def write_clut(data, at, kind, address):
     ind = _check(data, at, kind)
     if address < 0 or address % 32:
         raise PacketError(
-            f"{address:#x} is not a palette address - a CLUT starts on a "
-            "16-halfword boundary, so the address is a multiple of 32")
+            _tr('{0:#x} is not a palette address - a CLUT starts on a 16-halfword boundary, so the address is a multiple of 32').format(address))
     y = address // 0x800
     x = (address % 0x800) // 2
     if not 0 <= y <= 0x1FF or not 0 <= x >> 4 <= 0x3F:
-        raise PacketError(f"{address:#x} is not inside VRAM")
+        raise PacketError(_tr('{0:#x} is not inside VRAM').format(address))
     word = struct.unpack_from("<H", data, ind + 7)[0]
     word = (word & 0x8000) | ((y & 0x1FF) << 6) | ((x >> 4) & 0x3F)
     struct.pack_into("<H", data, ind + 7, word)

@@ -7,7 +7,9 @@ Where one English word needs different translations in different places,
 give a short context: tr("Play", "animation preview"). The locale entry is
 then ("animation preview", "Play"); without one the plain "Play" is used.
 """
+import contextlib
 import importlib
+import re
 
 from PyQt6.QtCore import QLibraryInfo, QSettings, Qt, QTranslator
 from PyQt6.QtGui import QAction
@@ -66,8 +68,9 @@ def load_catalog(code):
     except Exception:
         return {}
 
-language = saved_language()
-_catalog = load_catalog(language)
+# English until install(): scripts and tests don't follow the user's setting.
+language = "en"
+_catalog = {}
 _qt_translator = None
 
 def N_(text):
@@ -81,7 +84,49 @@ def tr(text, context=None):
             return found
     return _catalog.get(text, text)
 
+_KINDS = ("Model", "Models", "Animation", "Collision", "Level", "Background",
+          "Text", "Sprites")
+
+def label(text):
+    """A name out of labels/*.json for display; the stored name stays English.
+    Keeps a "14.0 " number or "(3)" count round it, and leaves names the
+    catalogue doesn't know (the user's own) alone."""
+    if not _catalog or not text:
+        return text
+    head, core, tail = re.match(r"^((?:\u29d6 )?(?:\d+\.\d+ )?)(.*?)((?: \(\d+\))?)$",
+                                text, re.S).groups()
+    name, _, kind = core.rpartition(" ")
+    if kind in _KINDS and name:
+        form = _catalog.get(("label", "{0} " + kind), "{0} " + kind)
+        core = form.format(_catalog.get(("label", name), name))
+    else:
+        core = _catalog.get(("label", core), core)
+    return head + core + tail
+
+def use(code):
+    """Load a language without a window - for the level loader's process."""
+    global language, _catalog
+    language = code
+    _catalog = load_catalog(code)
+
+@contextlib.contextmanager
+def english():
+    """For text that code reads back, such as names made out of a sentence."""
+    global _catalog
+    kept, _catalog = _catalog, {}
+    try:
+        yield
+    finally:
+        _catalog = kept
+
 def install(app):
+    """Start the app in the saved language."""
+    global language, _catalog
+    language = saved_language()
+    _catalog = load_catalog(language)
+    _apply(app)
+
+def _apply(app):
     """Layout direction, and Qt's own strings (Yes/No, file dialogs)."""
     global _qt_translator
     app.setLayoutDirection(Qt.LayoutDirection.RightToLeft if language in RIGHT_TO_LEFT
@@ -111,7 +156,7 @@ def set_language(code):
     old = _catalog
     language, _catalog = code, load_catalog(code)
     app = QApplication.instance()
-    install(app)
+    _apply(app)
     _relabel(app, back, old)
 
 # What the app appends to a tab name (unsaved, playing).

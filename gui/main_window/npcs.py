@@ -40,13 +40,13 @@ class NpcMixin:
 
     def _npc_paths(self, chunk):
         if not self.dat_file:
-            raise ValueError('Open a game or project first.')
+            raise ValueError(_tr('Open a game or project first.'))
         exe = getattr(self.mainexe_viewer, 'exe_path', None)
         overlay = self.overlay_for_area(chunk)
         if not exe or not overlay:
-            raise ValueError('This character catalogue needs MAIN.EXE and the area overlay.')
+            raise ValueError(_tr('This character catalogue needs MAIN.EXE and the area overlay.'))
         if game_build.use(exe).name != 'us-retail':
-            raise ValueError('NPC registration currently requires the US retail game.')
+            raise ValueError(_tr('NPC registration currently requires the US retail game.'))
         cd = Path(self.dat_file).parent
         return Path(exe), Path(overlay), Path(self.dat_file), cd / 'TOMBA2.IDX', cd / 'TOMBA2.IMG'
 
@@ -143,14 +143,14 @@ class NpcMixin:
         labels = self.labels
 
         def task(progress, cancelled):
-            progress(f'Reading characters, skeletons and animations in AREA_{chunk:02X}…')
+            progress(_tr('Reading characters, skeletons and animations in AREA_{0:02X}…').format(chunk))
             if cancelled():
-                raise ValueError('Character search cancelled.')
+                raise ValueError(_tr('Character search cancelled.'))
             rejected = []
             result = npc_catalogue.catalogue(exe, overlay, dat, idx, chunk,
                                              labels=labels, rejected=rejected)
             if cancelled():
-                raise ValueError('Character search cancelled.')
+                raise ValueError(_tr('Character search cancelled.'))
             return result, rejected
 
         return run_import(task, parent or self, reporting=True)
@@ -165,8 +165,8 @@ class NpcMixin:
             found, failed = [], []
             for n, (chunk, exe, overlay, dat, idx) in enumerate(jobs):
                 if cancelled():
-                    raise ValueError('Character search cancelled.')
-                progress(f'AREA_{chunk:02X} ({n + 1} of {len(jobs)}): reading characters…')
+                    raise ValueError(_tr('Character search cancelled.'))
+                progress(_tr('AREA_{0:02X} ({1} of {2}): reading characters…').format(chunk, n + 1, len(jobs)))
                 try:
                     found.append((chunk, npc_catalogue.catalogue(
                         exe, overlay, dat, idx, chunk, labels=labels)))
@@ -186,14 +186,14 @@ class NpcMixin:
         root = self._npc_project_root()
         while True:
             def task(progress, cancelled):
-                progress(f'Preparing {recipe.name} for AREA_{destination:02X}…')
+                progress(_tr('Preparing {0} for AREA_{1:02X}…').format(recipe.name, destination))
                 if cancelled():
-                    raise ValueError('NPC import cancelled.')
+                    raise ValueError(_tr('NPC import cancelled.'))
                 prepared = npc_resources.prepare_import(
                     exe, overlay, dat, idx, img, destination, recipe,
                     state_path=state_path, name=name or recipe.name)
                 if cancelled():
-                    raise ValueError('NPC import cancelled.')
+                    raise ValueError(_tr('NPC import cancelled.'))
                 return prepared
             try:
                 prepared = run_import(task, parent, reporting=True)
@@ -202,7 +202,7 @@ class NpcMixin:
                 QMessageBox.information(parent, _tr('Destination savestate needed'), str(error))
                 state_path, _filter = QFileDialog.getOpenFileName(
                     parent, _tr('Savestate from AREA_{0:02X}').format(destination), '',
-                    'Emulator savestates (*.sav *.state *.sstate *.000 *.001 *.002);;All files (*)')
+                    _tr('Emulator savestates (*.sav *.state *.sstate *.000 *.001 *.002);;All files (*)'))
                 if not state_path:
                     return None
         npc_resources.commit(prepared)
@@ -229,7 +229,7 @@ class NpcMixin:
             if source[0] not in (model.file_id, model.anim_file):
                 continue
             data = self._entry_bytes(item)
-            label = model.name + (' Model' if source[0] == model.file_id else ' Animation')
+            label = model.name + (_tr(' Model') if source[0] == model.file_id else _tr(' Animation'))
             self.pending_file_edits[entry['key']] = dict(entry, data=data, label=label)
             self._colour_address(entry['address'], 'edited')
             content = self.address_content.get(entry['address'])
@@ -252,7 +252,7 @@ class NpcMixin:
         try:
             self._npc_paths(chunk)
             if not 4 <= chunk < 26:
-                raise ValueError('Choose a gameplay AREA_04–AREA_19 for the destination NPC catalogue.')
+                raise ValueError(_tr('Choose a gameplay AREA_04–AREA_19 for the destination NPC catalogue.'))
             if self._npc_materialize_session() is None:
                 return None
             dialog = NpcCatalogueDialog(self, chunk, preferred_data=preferred_data)

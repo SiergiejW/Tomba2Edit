@@ -37,6 +37,7 @@ import struct
 import numpy as np
 
 from psx import vram as psx_vram
+from gui.i18n import tr as _tr
 
 # How many independent probes have to land before a base is believed.
 NEEDED_PROBES = 6
@@ -91,17 +92,17 @@ def find_vram(data, reference):
     the next candidate tried."""
     probes = _probes(reference)
     if not probes:
-        raise StateVRAMError("the reference VRAM has nothing distinctive in it")
+        raise StateVRAMError(_tr("the reference VRAM has nothing distinctive in it"))
     first_at, first_run = probes[0]
     start = 0
     while True:
         found = data.find(first_run, start)
         if found < 0:
             raise StateVRAMError(
-                "the state decompressed, but none of AREA_01's pixels are "
+                _tr("the state decompressed, but none of AREA_01's pixels are "
                 "in it. That usually means it was taken on a different "
                 "disc, or in a room whose VRAM has been fully replaced - "
-                "try a state taken while standing in a level.")
+                "try a state taken while standing in a level."))
         base = found - first_at
         start = found + 1
         if base < FIRST_PLAUSIBLE or base + psx_vram.VRAM_SIZE > len(data):
@@ -183,7 +184,7 @@ def _duckstation_payload(data):
                                                      DUCK_COMPRESSION)
     body = data[at:at + compressed]
     if len(body) < compressed:
-        raise StateVRAMError("the state is cut short - its payload is missing")
+        raise StateVRAMError(_tr("the state is cut short - its payload is missing"))
     if kind == DUCK_NONE:
         return body
     if kind == DUCK_DEFLATE:
@@ -194,10 +195,10 @@ def _duckstation_payload(data):
             import zstandard
         except ImportError:
             raise StateVRAMError(
-                "this state is Zstandard-compressed and the zstandard module "
+                _tr("this state is Zstandard-compressed and the zstandard module "
                 "isn't installed. Either `pip install zstandard`, or set "
                 "DuckStation's Save State Compression to Deflate or None and "
-                "take the state again.")
+                "take the state again."))
         return zstandard.ZstdDecompressor().decompress(
             body, max_output_size=max(plain, 1) + 1)
-    raise StateVRAMError(f"unknown save state compression {kind}")
+    raise StateVRAMError(_tr('unknown save state compression {0}').format(kind))

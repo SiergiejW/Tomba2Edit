@@ -55,6 +55,7 @@ from formats.audio import audio_export
 from formats.audio.transport_icons import set_glyph
 from gui.widgets.waveform import WaveDelegate, WaveView, peaks
 from gui.i18n import tr as _tr
+from gui.i18n import N_
 
 KEY =Qt.ItemDataRole.UserRole
 DESCRIPTION = Qt.ItemDataRole.UserRole + 1
@@ -139,9 +140,9 @@ class AudioTransport(QWidget):
     timeline_link_requested = pyqtSignal(object)    # the caption's target
 
     def __init__(self, parent=None, columns=None, pitch=False,
-                 source="Audio", autoplay_default=False,
+                 source=N_("Audio"), autoplay_default=False,
                  always_loopable=False, loop_beats_autoplay=False,
-                 select_plays=True, autoplay_label="Autoplay",
+                 select_plays=True, autoplay_label=N_("Autoplay"),
                  previews=False):
         super().__init__(parent)
         # Which list this is - Music, Dialogues or SFX - so a
@@ -312,10 +313,10 @@ class AudioTransport(QWidget):
             # enough range to hear a genuinely different pitch, not so
             # much that "a little up or down" turns into a novelty
             # voice. 0 is the sample's own, unmodified pitch.
-            pitch_tip = ("Preview this waveform resampled faster or slower "
+            pitch_tip = (_tr("Preview this waveform resampled faster or slower "
                         "- the same thing the SPU does to play one sample "
                         "at several pitches. Purely a preview; nothing is "
-                        "written back.")
+                        "written back."))
             self.pitch = QSlider(Qt.Orientation.Horizontal)
             self.pitch.setRange(-50, 50)
             self.pitch.setValue(0)
@@ -673,7 +674,7 @@ class AudioTransport(QWidget):
         if item is not None:
             item.setToolTip(text)
 
-    def add_list(self, columns=None, source="Audio", previews=None):
+    def add_list(self, columns=None, source=N_("Audio"), previews=None):
         """Another list playing through this same player, for the owner to
         lay out beside the first. The controls serve whichever list was
         picked from last; keys must not repeat across lists."""

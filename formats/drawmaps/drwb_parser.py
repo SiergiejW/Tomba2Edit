@@ -47,6 +47,7 @@ The other three files are not checked.
 import math
 from collections import Counter
 from dataclasses import dataclass
+from gui.i18n import tr as _tr
 
 # Every DRWB on the disc. A different one would be read at whatever
 # square its own length makes.
@@ -147,12 +148,11 @@ def parse_drwb(data, address=0):
     square, since the grid's width is the only thing that says how to
     read it and nothing in the file states it."""
     if not data:
-        raise DRWBError("empty blob")
+        raise DRWBError(_tr("empty blob"))
     side = math.isqrt(len(data))
     if side * side != len(data):
         raise DRWBError(
-            f"{len(data)} bytes isn't a square grid - every DRWB on the disc "
-            f"is {DISC_SIZE} bytes ({DISC_SIDE}x{DISC_SIDE})")
+            _tr("{0} bytes isn't a square grid - every DRWB on the disc is {1} bytes ({2}x{3})").format(len(data), DISC_SIZE, DISC_SIDE, DISC_SIDE))
     return DRWBFile(side=side, cells=bytes(data), address=address)
 
 
@@ -174,7 +174,7 @@ def reveal(data, cells):
 def load_drwb(dat_file_path, dat_start, offset, size):
     """Read and parse the DRWB blob at dat_start + offset."""
     if not size:
-        raise DRWBError("no size for this entry, so there is no blob to read")
+        raise DRWBError(_tr("no size for this entry, so there is no blob to read"))
     with open(dat_file_path, "rb") as f:
         f.seek(dat_start + offset)
         data = f.read(size)

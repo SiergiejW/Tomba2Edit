@@ -74,6 +74,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from game import game_build
+from gui.i18n import tr as _tr, N_
 
 RECORD = struct.Struct("<BBhhhBBhhhI")
 RECORD_SIZE = RECORD.size          # 20
@@ -168,8 +169,8 @@ CONTENTS_MASK = (1 << CONTENTS_BITS) - 1
 # Which chest is which, by the field that means `reward` on everything
 # else. Red and green were confirmed from savestates, blue and white by
 # eye once the models were drawn.
-CHEST_KINDS = {0: "red chest", 1: "green chest",
-               2: "blue chest", 3: "white chest"}
+CHEST_KINDS = {0: N_("red chest"), 1: N_("green chest"),
+               2: N_("blue chest"), 3: N_("white chest")}
 
 # What a pickup record holds on the disc, for telling a table from a
 # stretch of something else. The save-bit indices inside one table are
@@ -233,8 +234,7 @@ class Placement:
         return f"{self.kind}.{self.slot}"
 
     def describe(self):
-        return (f"kind {self.kind} slot {self.slot}, turned {self.angle} deg, "
-                f"handler 0x{self.handler:08X}")
+        return (_tr('kind {0} slot {1}, turned {2} deg, handler 0x{3:08X}').format(self.kind, self.slot, self.angle, self.handler))
 
 
 def _record(data, offset):
@@ -373,9 +373,8 @@ class Pickup:
                                    f"chest kind {self.reward}")
             holds = (f"{art.grants} (reward {self.contents})"
                      if art is not None else f"reward {self.contents}")
-            ground = " dropped to the ground" if self.behaviour else ""
-            return (f"{what}, holds {holds}, effect {self.effect}, "
-                    f"chest bit {self.bit}, plane {self.plane}{ground}")
+            ground = _tr(" dropped to the ground") if self.behaviour else ""
+            return (_tr('{0}, holds {1}, effect {2}, chest bit {3}, plane {4}{5}').format(what, holds, self.effect, self.bit, self.plane, ground))
         bits = [f"reward {self.reward}",
                 f"{'apple' if self.apple else 'chest'} bit {self.bit}",
                 f"plane {self.plane}"]
@@ -387,7 +386,7 @@ class Pickup:
                             + (" looping" if art.loops else ""))
             where = art.clut_xy
             if where:
-                bits.append(f"palette at VRAM {where[0]},{where[1]}")
+                bits.append(_tr('palette at VRAM {0},{1}').format(where[0], where[1]))
         return ", ".join(bits)
 
 
@@ -532,7 +531,7 @@ def patch_pickups(data, pickups):
     out = bytearray(data)
     for pickup in pickups:
         if pickup.offset < 0 or pickup.offset + PICKUP_SIZE > len(out):
-            raise PlacementError("New pickups must be saved with MAIN.EXE's table pointers.")
+            raise PlacementError(_tr("New pickups must be saved with MAIN.EXE's table pointers."))
         out[pickup.offset:pickup.offset + PICKUP_SIZE] = pack_pickup(pickup)
     return bytes(out)
 
@@ -746,9 +745,9 @@ def save_bindings(overlays, path=None, section=CORRECTED):
     path = path or bindings_path()
     data = _read_bindings(path)
     data[section] = _bindings_to_rows(overlays)
-    data["note"] = ("Models picked by hand in the Level Editor (\"corrections\"), "
+    data["note"] = (_tr("Models picked by hand in the Level Editor (\"corrections\"), "
                     "over what the objects' own code attaches, and names given "
-                    "to models.")
+                    "to models."))
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=1)
         f.write("\n")

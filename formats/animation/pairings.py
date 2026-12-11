@@ -40,6 +40,7 @@ import re
 import sys
 
 from formats.animation import skeleton_tree as skeleton
+from gui.i18n import tr as _tr
 
 FILE = "animation_pairings.txt"
 
@@ -74,7 +75,7 @@ def subject(text):
     text = re.sub(r"^[0-9A-Fa-f]+-[0-9A-Fa-f]+\s+", "", text)
     text = re.sub(r"^[0-9A-Fa-f]{6}-[0-9A-Fa-f]{6}\s+", "", text)
     text = re.sub(r"\.[A-Za-z]{3,4}$", "", text)
-    for tail in (" Model", " Animation"):
+    for tail in (_tr(" Model"), _tr(" Animation")):
         if text.endswith(tail):
             text = text[:-len(tail)]
     return " ".join(text.lower().split())

@@ -25,6 +25,7 @@ STORY - New Game goes straight to the first area
 """
 from dataclasses import dataclass
 import struct
+from gui.i18n import tr as _tr, N_
 
 
 class SkipIntroError(ValueError):
@@ -60,13 +61,13 @@ class Patch:
     def is_applied(self, data):
         """True if patched, False if retail; raises for anything else."""
         if len(data) != self.size:
-            raise SkipIntroError(f"{self.file} is {len(data):,} bytes, not the US retail {self.size:,}.")
+            raise SkipIntroError(_tr('{0} is {1:,} bytes, not the US retail {2:,}.').format(self.file, len(data), self.size))
         here = self.words(data)
         if here == self.retail:
             return False
         if here == self.patched:
             return True
-        raise SkipIntroError(f"{self.file} at 0x{self.address:08X} is neither retail nor the patch: "
+        raise SkipIntroError(_tr('{0} at 0x{1:08X} is neither retail nor the patch: ').format(self.file, self.address)
                              + " ".join(f"{w:08X}" for w in here))
 
     def apply(self, data, on=True):
@@ -88,7 +89,7 @@ DEMO = Patch("DEMO.BIN", 0x80106228, 0, 5372, 0x8010641C,
 GAME = Patch("GAME.BIN", 0x80106228, 0, 11636, 0x801088A8,
              (0x0C042514, 0, 0x08042232, 0),   # jal SOP 0x80109450 / nop / j 0x801088C8 / nop
              (0x8E030138, 0, 0xA460004E, 0xA4600052),
-             ("lw v1, 312(s0)", "nop", "sh zero, 78(v1)", "sh zero, 82(v1)"))
+             ("lw v1, 312(s0)", "nop", "sh zero, 78(v1)", N_("sh zero, 82(v1)")))
 
 LOGOS = (SCUS, DEMO)
 STORY = (GAME,)

@@ -11,12 +11,13 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
                              QVBoxLayout)
 from gui.i18n import tr as _tr
+from gui.i18n import N_
 
 
 class AnimationPicker(QDialog):
     TICK_MS = 40
 
-    def __init__(self, editor, who, current, title='Pick an animation'):
+    def __init__(self, editor, who, current, title=N_('Pick an animation')):
         super().__init__(editor)
         self.editor, self.who, self.choice = editor, who, None
         self.setWindowTitle(title)
@@ -28,7 +29,7 @@ class AnimationPicker(QDialog):
         self._jobs = []
         layout = QHBoxLayout(self)
         left = QVBoxLayout()
-        self.heading = QLabel({'tomba': 'Tomba’s animations', 'zippo': 'Zippo’s animations'}.get(who, 'This actor’s animations'))
+        self.heading = QLabel({'tomba': _tr('Tomba’s animations'), 'zippo': _tr('Zippo’s animations')}.get(who, 'This actor’s animations'))
         left.addWidget(self.heading)
         self.list = QListWidget(self)
         self.list.setMinimumWidth(260)

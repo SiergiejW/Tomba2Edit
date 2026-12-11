@@ -948,8 +948,8 @@ def install_camera_tools(viewer, selected_points=None, before=None):
         menu.addAction(action)
         return bar, show
 
-    sensitivity, show_s = slider("Mouse sensitivity", "sensitivity", 25, 300,
-                                 "How far the camera turns per pixel of mouse movement.")
+    sensitivity, show_s = slider(_tr("Mouse sensitivity"), "sensitivity", 25, 300,
+                                 _tr("How far the camera turns per pixel of mouse movement."))
 
     def sync():
         for bar, show, name in ((sensitivity, show_s, "sensitivity"),):

@@ -903,10 +903,10 @@ class SCLDDebugPanel(QWidget):
             parts.append("<b>" + html.escape(lines[0]) + "</b><br>"
                          + "<br>".join(html.escape(line) for line in lines[1:]))
         if self._record_text:
-            parts.append("<b>Clicked</b><br>" + html.escape(self._record_text))
+            parts.append(_tr("<b>Clicked</b><br>") + html.escape(self._record_text))
         if not parts:
-            parts.append("Select a plane in the table, or click a line in the view.")
-        parts.append("<b>Colours</b><br>" + collision_overlay.legend_html(self.viewer.options.style))
+            parts.append(_tr("Select a plane in the table, or click a line in the view."))
+        parts.append(_tr("<b>Colours</b><br>") + collision_overlay.legend_html(self.viewer.options.style))
         self.info.setHtml("<hr>".join(parts))
 
     def _record_picked(self, entry_index, text):

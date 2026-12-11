@@ -66,7 +66,12 @@ RESIDENT_SOUNDS = 0x70
 AREA_TONE = 0x80
 EFFECTS_BANK = 0
 SPU_RATE = 44100            # a tone keyed on at its centre note
-SPU_MAX_RATE = SPU_RATE * 4  # the pitch register tops out at 0x4000
+PITCH_ONE = 0x1000          # pitch register value that plays at SPU_RATE
+PITCH_MAX = 0x3FFF
+# libsnd's two tables (MAIN.EXE 0x800AC464, 0x800AC47C): 12 semitones, and
+# 128 steps of 1/128 semitone, all Q15 rounded down.
+SEMITONES = tuple(int(0x8000 * 2 ** (n / 12)) for n in range(12))
+FINE_STEPS = tuple(int(0x8000 * 2 ** (n / 1536)) for n in range(128))
 EXE_HEADER = 0x800
 # g_AreaSoundEffectDefinitionTables (f_PlaySoundEffect's path for ids 0x80
 # to 0xE0): a pointer per area into that area's own overlay, where its
@@ -77,6 +82,40 @@ AREA_SOUNDS = 0x61
 AREA_BANK_BASE = 2
 OVERLAY_BASE = 0x80108F9C
 OVERLAYS = tuple(f"A0{c}.BIN" for c in "0123456789ABCDEFGHIJKL")
+
+
+def _s16(value):
+    return ((value + 0x8000) & 0xFFFF) - 0x8000
+
+
+def pitch_register(note, fine, center, shift):
+    """libsnd's SsPitchFromNote (0x80094474): the SPU pitch for `note` + `fine`
+    on a tone. `fine` and the tone's `shift` are both 1/128 semitone, added."""
+    fine = _s16((shift & 0xFF) + fine)
+    carry = int(fine / 128)
+    semitones = _s16(note + carry - (center & 0xFF))
+    fine -= carry * 128
+    if fine < 0:
+        fine += 128
+        semitones -= 1
+    octave, step = divmod(semitones, 12)
+    octave -= 2
+    if octave >= 0:
+        return PITCH_MAX
+    pitch = SEMITONES[step] * FINE_STEPS[fine] >> 16
+    return (pitch + (1 << (-octave - 1))) >> -octave
+
+
+def pitch_rate(pitch):
+    """Waveform samples per second at a pitch register value."""
+    return round(pitch * SPU_RATE / PITCH_ONE)
+
+
+def effect_rate(note, fine, center, shift, offset=0):
+    """Hz of a sound definition. `note` and `fine` are its bytes, `offset` the
+    caller's pitch argument, in whole semitones."""
+    # f_PlaySoundEffect adds to the signed note; the key-on reads it unsigned.
+    return pitch_rate(pitch_register((note + offset) & 0xFF, fine, center, shift))
 
 
 def find_banks(data):
@@ -175,8 +214,7 @@ def loops(data, offset, limit):
 
 def default_rates(exe, data, overlays=None):
     """{"bank:index": Hz} - the rate each effect waveform plays at, from the
-    first sound id that names its tone: 44100 Hz moved by how far that
-    sound's note is from the tone's centre. `overlays`, {area: overlay
+    first sound id that names its tone. `overlays`, {area: overlay
     bytes}, adds the area sounds, whose definitions live there."""
     load = struct.unpack_from("<I", exe, 0x18)[0]
     banks = find_banks(data)
@@ -196,7 +234,7 @@ def default_rates(exe, data, overlays=None):
         # An area's own table always plays its area bank; in the resident
         # table bit 7 means whichever area is loaded, so no one rate.
         if area is not None:
-            bank, tone = AREA_BANK_BASE + area, tone & ~AREA_TONE
+            bank, tone = AREA_BANK_BASE + area, tone & 0x0F
         elif tone & AREA_TONE:
             return True
         if spare or bank >= len(banks):
@@ -210,8 +248,7 @@ def default_rates(exe, data, overlays=None):
         vag = struct.unpack_from("<h", data, at + 22)[0]
         key = f"{bank}:{vag}"
         if vag > 0 and key not in out:
-            out[key] = min(SPU_MAX_RATE, round(
-                SPU_RATE * 2 ** ((note - center + fine / 128 - shift / 100) / 12)))
+            out[key] = effect_rate(note, fine, center, shift)
         return True
 
     for entry in entries(exe, DEFINITIONS - load + EXE_HEADER, RESIDENT_SOUNDS):

@@ -35,6 +35,7 @@ import struct
 
 from psx.vram import (
     UV_WRAP, VRAM_STRIDE, clut_address_xy, read_palette)
+from gui.i18n import tr as _tr
 
 
 def source_columns(piece):
@@ -235,8 +236,7 @@ def clut_attribute(address, original=0):
     x, y = clut_address_xy(address)
     if x % 16:
         raise ValueError(
-            f"a palette starts on a 16-halfword boundary, and 0x{address:X} "
-            f"is at x={x}")
+            _tr('a palette starts on a 16-halfword boundary, and 0x{0:X} is at x={1}').format(address, x))
     return ((x // 16) | ((y & 0x1FF) << 6)) | (original & 0x8000)
 
 

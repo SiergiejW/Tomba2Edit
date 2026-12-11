@@ -4,6 +4,7 @@ import struct
 from pathlib import Path
 from psx.mips import Image
 from game import game_build, pickup_edit
+from gui.i18n import tr as _tr, N_
 
 BASE = 0x80108F9C
 LOAD_SCRIPT = 0x80040D68
@@ -20,92 +21,92 @@ EVENT_END = pickup_edit.WINDOW_END
 # Header bits: 0x2000 extended operands, 0x4000 branch pointer, 0x8000 end.
 EXTENDED, BRANCH, END = 0x2000, 0x4000, 0x8000
 LABELS = {
- 0: 'Show text', 1: 'Show text + gesture', 2: 'Skip presentation',
- 3: 'End presentation', 4: 'Set progress and wait', 5: 'Wait: timer',
- 6: 'Wait: area progress', 7: 'Wait: animation to finish', 8: 'Wait: camera to arrive',
- 9: 'Wait: conversation progress', 10: 'Wait: Tomba under script control',
- 11: 'Conversation music', 12: 'Change progress', 13: 'Request conversation',
- 14: 'Run conversation', 15: 'Script actor mode', 16: 'Interaction offset',
- 17: 'Set position', 18: 'Start quest event', 19: 'Complete quest event', 20: 'Clear item use',
- 21: 'Camera transform', 22: 'Camera focus', 23: 'Camera angles',
- 24: 'Focus camera on Tomba', 25: 'Camera control', 26: 'Mirror orientation',
- 27: 'Apply orientation', 28: 'Change model part', 29: 'Model resources',
- 30: 'Play animation', 31: 'Turn actor', 32: 'Enable tint', 33: 'Disable tint',
- 34: 'Change area', 35: 'Move along axis', 36: 'Move to position',
- 37: 'Orbit movement', 38: 'Spawn pickup', 39: 'Configure pickup',
- 40: 'Show message', 41: 'Spawn item at Tomba', 42: 'Branch on dialogue selector',
- 43: 'If area progress', 44: 'If event state', 45: 'Controller vibration',
- 46: 'Play sound', 47: 'Play voice', 48: 'Shared control flag',
- 49: 'Move Tomba to coordinate', 50: 'Enter weaponless interior',
- 51: 'Exit weaponless interior', 52: 'Turn Tomba', 53: 'Sync location from Tomba',
- 54: 'Set Tomba location', 55: 'Play Tomba animation', 56: 'Turn Tomba toward actor',
- 57: 'Actor + Tomba animation', 58: 'Actor faces Tomba', 59: 'Turn actor and Tomba toward a point',
- 60: 'Tomba uses an item', 61: 'Give Tomba an item', 62: 'Run native code',
+ 0: N_('Show text'), 1: N_('Show text + gesture'), 2: N_('Skip presentation'),
+ 3: N_('End presentation'), 4: N_('Set progress and wait'), 5: N_('Wait: timer'),
+ 6: N_('Wait: area progress'), 7: N_('Wait: animation to finish'), 8: N_('Wait: camera to arrive'),
+ 9: N_('Wait: conversation progress'), 10: N_('Wait: Tomba under script control'),
+ 11: N_('Conversation music'), 12: N_('Change progress'), 13: N_('Request conversation'),
+ 14: N_('Run conversation'), 15: N_('Script actor mode'), 16: N_('Interaction offset'),
+ 17: N_('Set position'), 18: N_('Start quest event'), 19: N_('Complete quest event'), 20: N_('Clear item use'),
+ 21: N_('Camera transform'), 22: N_('Camera focus'), 23: N_('Camera angles'),
+ 24: N_('Focus camera on Tomba'), 25: N_('Camera control'), 26: N_('Mirror orientation'),
+ 27: N_('Apply orientation'), 28: N_('Change model part'), 29: N_('Model resources'),
+ 30: N_('Play animation'), 31: N_('Turn actor'), 32: N_('Enable tint'), 33: N_('Disable tint'),
+ 34: N_('Change area'), 35: N_('Move along axis'), 36: N_('Move to position'),
+ 37: N_('Orbit movement'), 38: N_('Spawn pickup'), 39: N_('Configure pickup'),
+ 40: N_('Show message'), 41: N_('Spawn item at Tomba'), 42: N_('Branch on dialogue selector'),
+ 43: N_('If area progress'), 44: N_('If event state'), 45: N_('Controller vibration'),
+ 46: N_('Play sound'), 47: N_('Play voice'), 48: N_('Shared control flag'),
+ 49: N_('Move Tomba to coordinate'), 50: N_('Enter weaponless interior'),
+ 51: N_('Exit weaponless interior'), 52: N_('Turn Tomba'), 53: N_('Sync location from Tomba'),
+ 54: N_('Set Tomba location'), 55: N_('Play Tomba animation'), 56: N_('Turn Tomba toward actor'),
+ 57: N_('Actor + Tomba animation'), 58: N_('Actor faces Tomba'), 59: N_('Turn actor and Tomba toward a point'),
+ 60: N_('Tomba uses an item'), 61: N_('Give Tomba an item'), 62: N_('Run native code'),
 }
-CONDITION = 'Condition (-1 always, 0 =, 1 <=, 2 >=, 3 any bit)'
-FIELDS = {5: ('Ticks (completes after N + 1 ticks)', 'Unused', 'Unused'),
- 0: ('Presentation resource / flags', 'Dialogue entry (-1 = runtime)', 'Behavior'),
- 1: ('Presentation resource / flags', 'Dialogue entry (-1 = runtime)', 'Actor animation'),
- 4: ('Progress byte', 'Value to write', 'Wait until value'),
- 6: ('Test (0 =, 1 any bit, 2 bits clear)', 'Progress byte', 'Value / mask'),
- 12: ('Mode (0 set, 1 OR, 2 AND)', 'Progress byte', 'Value'),
- 17: ('X', 'Height', 'Depth', 'Location byte', 'Unused', 'Unused', 'Unused'),
- 22: ('Mode op (0 set, 1 assign, -1 restore)', 'Camera mode', 'Focus (0 point, 1 Tomba)',
-      'Focus X', 'Focus height', 'Focus depth', 'Unused'),
- 23: ('Camera control 1', 'Camera control 2', 'Camera control 3'),
- 30: ('Actor / wait flags', 'Animation ID (-1 = back to rest)', 'Blend ticks (0 = cut)'),
+CONDITION = N_('Condition (-1 always, 0 =, 1 <=, 2 >=, 3 any bit)')
+FIELDS = {5: (N_('Ticks (completes after N + 1 ticks)'), N_('Unused'), N_('Unused')),
+ 0: (N_('Presentation resource / flags'), N_('Dialogue entry (-1 = runtime)'), N_('Behavior')),
+ 1: (N_('Presentation resource / flags'), N_('Dialogue entry (-1 = runtime)'), N_('Actor animation')),
+ 4: (N_('Progress byte'), N_('Value to write'), N_('Wait until value')),
+ 6: (N_('Test (0 =, 1 any bit, 2 bits clear)'), N_('Progress byte'), N_('Value / mask')),
+ 12: (N_('Mode (0 set, 1 OR, 2 AND)'), N_('Progress byte'), N_('Value')),
+ 17: ('X', N_('Height'), N_('Depth'), N_('Location byte'), N_('Unused'), N_('Unused'), N_('Unused')),
+ 22: (N_('Mode op (0 set, 1 assign, -1 restore)'), N_('Camera mode'), N_('Focus (0 point, 1 Tomba)'),
+      'Focus X', N_('Focus height'), N_('Focus depth'), N_('Unused')),
+ 23: (N_('Camera control 1'), N_('Camera control 2'), N_('Camera control 3')),
+ 30: (N_('Actor / wait flags'), N_('Animation ID (-1 = back to rest)'), N_('Blend ticks (0 = cut)')),
  # f_RunScriptedActorYawCommand: mode 0 = to the angle; 1 = face Tomba, 2 = face away, 3 = face this
  # NPC (angle = offset added); 10 = face the point (X, depth) at 0x100 a tick. 0x8000 = Zippo.
- 31: ('Mode (0 angle, 1 face Tomba, 2 face away, 3 face this NPC, 10 point; 0x8000 = Zippo)',
-      'Step per tick (mode 10: point X)', 'Angle (4096 = 360°; modes 1-3 offset; mode 10: point depth)'),
+ 31: (N_('Mode (0 angle, 1 face Tomba, 2 face away, 3 face this NPC, 10 point; 0x8000 = Zippo)'),
+      N_('Step per tick (mode 10: point X)'), N_('Angle (4096 = 360°; modes 1-3 offset; mode 10: point depth)')),
  # f_RunScriptedActorTurnCommand: the actor (0x8000 = Zippo) and Tomba both turn to face the point;
  # low bits = step per tick, 0 = face this NPC at 0x100.
- 59: ('Step per tick (0 = face this NPC); 0x8000 = Zippo', 'Point X', 'Point depth'),
- 35: ('Axis (0 X, 1 height, 2 depth)', 'Terrain probe offset', 'Target coordinate',
-      'Speed (1/256 unit per tick)', 'Motion sound', 'Sound frame', 'Unused'),
- 36: ('Target X', 'Target height', 'Target depth',
-      'Speed (high byte = units per tick)', 'Motion sound', 'Sound frame', 'Unused'),
- 40: ('Message mode (odd = wait)', 'Text / item ID', 'Resource selector'),
- 42: ('Selector value', 'Unused', 'Unused'),
- 43: (CONDITION, 'Progress byte', 'Expected value'),
- 44: (CONDITION, 'Event index', 'Expected value'),
- 47: ('Playback mode', 'Voice ID', 'Countdown'),
- 46: ('Sound ID', 'Pitch offset', 'Volume offset'),
- 11: ('Mode (0 = end, else start + letterbox mode)', 'Cue (1-8)', 'Unused'),
- 18: ('Event (-1 = none, only wait)', 'Do not wait for the banner (0 = wait)', 'Unused'),
- 19: ('Event', 'Do not wait for the banner (0 = wait)', 'Unused'),
- 49: ('Mode (2 = camera-relative)', 'Axis (0 X, else depth)', 'Target coordinate'),
- 62: ('Unused', 'Code address low', 'Code address high'),
+ 59: (N_('Step per tick (0 = face this NPC); 0x8000 = Zippo'), 'Point X', N_('Point depth')),
+ 35: (N_('Axis (0 X, 1 height, 2 depth)'), N_('Terrain probe offset'), N_('Target coordinate'),
+      N_('Speed (1/256 unit per tick)'), N_('Motion sound'), N_('Sound frame'), N_('Unused')),
+ 36: ('Target X', N_('Target height'), N_('Target depth'),
+      N_('Speed (high byte = units per tick)'), N_('Motion sound'), N_('Sound frame'), N_('Unused')),
+ 40: (N_('Message mode (odd = wait)'), N_('Text / item ID'), N_('Resource selector')),
+ 42: (N_('Selector value'), N_('Unused'), N_('Unused')),
+ 43: (CONDITION, N_('Progress byte'), N_('Expected value')),
+ 44: (CONDITION, N_('Event index'), N_('Expected value')),
+ 47: (N_('Playback mode'), 'Voice ID', N_('Countdown')),
+ 46: ('Sound ID', N_('Pitch offset'), N_('Volume offset')),
+ 11: (N_('Mode (0 = end, else start + letterbox mode)'), 'Cue (1-8)', N_('Unused')),
+ 18: (N_('Event (-1 = none, only wait)'), N_('Do not wait for the banner (0 = wait)'), N_('Unused')),
+ 19: (N_('Event'), N_('Do not wait for the banner (0 = wait)'), N_('Unused')),
+ 49: (N_('Mode (2 = camera-relative)'), N_('Axis (0 X, else depth)'), N_('Target coordinate')),
+ 62: (N_('Unused'), N_('Code address low'), N_('Code address high')),
  # Decomp: f_WaitForTombaScriptedActionCommand - waits for Tomba to be handed
  # to the cutscene (0x800BF80E), at most 500 ticks; bits pin his X / height.
- 10: ('Hold (bit 0 = X, bit 1 = height)', 'Held X', 'Held height'),
- 16: ('Offset X', 'Offset height', 'Offset depth'),
+ 10: (N_('Hold (bit 0 = X, bit 1 = height)'), 'Held X', N_('Held height')),
+ 16: ('Offset X', N_('Offset height'), N_('Offset depth')),
  # f_RunConversationRequestCommand: the NPC's native conversation handler
  # shows the dialogue; flag 0x04 = explicit offset (actor = Tomba - offset).
- 13: ('Conversation handler (0x8000 = do not wait)', 'Request ID', 'Flags (0x04 = Tomba offset)',
-      'Tomba offset X', 'Tomba offset height', 'Tomba offset depth', 'Unused'),
- 18: ('Event ID', 'Do not wait for the notice (1)', 'Unused'),
- 19: ('Event ID', 'Do not wait for the notice (1)', 'Unused'),
+ 13: (N_('Conversation handler (0x8000 = do not wait)'), 'Request ID', N_('Flags (0x04 = Tomba offset)'),
+      N_('Tomba offset X'), N_('Tomba offset height'), N_('Tomba offset depth'), N_('Unused')),
+ 18: ('Event ID', N_('Do not wait for the notice (1)'), N_('Unused')),
+ 19: ('Event ID', N_('Do not wait for the notice (1)'), N_('Unused')),
  # f_SetTombaScriptedLocationAndPosition: +0x74 X, +0x76 height, +0x64 depth.
  # Callback 0x80043EDC: mode (low 4 bits) 0 = Tomba's yaw := operand 1; 1 = faces the actor;
  # 2 = faces away (yaw - 0x800). Operand 2 picks his action state (0 -> 30, else 35).
  # 0x8000 = then wait until he has finished turning.
- 52: ('Mode (0 angle, 1 face the actor, 2 face away; 0x8000 = wait for the turn)', 'Angle (mode 0; 4096 = 360°)', 'Pose (0 or 1)'),
+ 52: (N_('Mode (0 angle, 1 face the actor, 2 face away; 0x8000 = wait for the turn)'), N_('Angle (mode 0; 4096 = 360°)'), N_('Pose (0 or 1)')),
  # f_SpawnScriptConfiguredLinkedPickup (38): item id in the low 12 bits (0x1000 = from the weapon table).
- 38: ('Item (low 12 bits; 0x1000 = a weapon)', 'Pickup behaviour', 'Pickup effect'),
+ 38: (N_('Item (low 12 bits; 0x1000 = a weapon)'), N_('Pickup behaviour'), N_('Pickup effect')),
  # f_ConfigureScriptSpawnedLinkedPickup (39): acts on the pickup the last Spawn pickup made.
- 39: ('Phase for it (-1 = release it, starting its own sequence)', 'Behaviour (-1 form: delay in ticks)', 'Effect'),
+ 39: (N_('Phase for it (-1 = release it, starting its own sequence)'), N_('Behaviour (-1 form: delay in ticks)'), N_('Effect')),
  # f_RunScriptedItemUseSequence (60) / f_RunScriptedLinkedPickupSequence (61): the low 10 bits are the item
  # (0x1000 weapon table, 0x2000 = a linked reward id instead, 0x4000 hand-off form, 0x0800 keep it in the bag).
- 60: ('Item (low 10 bits) + flags: 0x0800 keep it, 0x1000 weapon, 0x2000 reward, 0x4000 hand-off', 'Actor animation while it shows', 'Actor animation after (-1 = none)'),
- 61: ('Item (low 10 bits) + flags: 0x0800 end early, 0x1000 weapon, 0x2000 reward', 'Actor animation while handing it over', 'Actor animation after'),
- 54: ('Location byte', 'Tomba X', 'Tomba height', 'Tomba depth', 'Unused', 'Unused', 'Unused'),
+ 60: (N_('Item (low 10 bits) + flags: 0x0800 keep it, 0x1000 weapon, 0x2000 reward, 0x4000 hand-off'), N_('Actor animation while it shows'), N_('Actor animation after (-1 = none)')),
+ 61: (N_('Item (low 10 bits) + flags: 0x0800 end early, 0x1000 weapon, 0x2000 reward'), N_('Actor animation while handing it over'), N_('Actor animation after')),
+ 54: (N_('Location byte'), 'Tomba X', N_('Tomba height'), N_('Tomba depth'), N_('Unused'), N_('Unused'), N_('Unused')),
  # f_RunScriptedTombaAnimationCommand: mode 0 waits; 2 = held state 0x26.
- 55: ('Mode (0 wait, 1 continue, 2 continue + hold)', 'Tomba animation ID', 'Blend ticks',
-      'Unused', 'Sound on animation frame', 'Sound ID', 'Unused'),
- 57: ('Actor (0x8000 = script actor)', 'Actor animation ID', 'Tomba animation ID'),
+ 55: (N_('Mode (0 wait, 1 continue, 2 continue + hold)'), N_('Tomba animation ID'), N_('Blend ticks'),
+      N_('Unused'), N_('Sound on animation frame'), 'Sound ID', N_('Unused')),
+ 57: (N_('Actor (0x8000 = script actor)'), N_('Actor animation ID'), N_('Tomba animation ID')),
  # f_RunScriptedActorFaceTombaSequence: turn 0x100/tick, then both animations.
- 58: ('Mode (0 wait, 1 continue, 2 turn only; 0x8000 = script actor)', 'Actor animation ID', 'Tomba animation ID')}
+ 58: (N_('Mode (0 wait, 1 continue, 2 turn only; 0x8000 = script actor)'), N_('Actor animation ID'), N_('Tomba animation ID'))}
 # Actions offered for insertion, and the defaults a new one starts with.
 INSERTABLE = {0: (0, 0, 0), 5: (30, 0, 0), 1: (5, 0, 3), 11: (1, 1, 0), 30: (0, 0, 0), 40: (1, 0, 0),
               46: (0, 0, 0), 47: (0, 0, 0), 17: (0, 0, 0, 0, 0, 0, 0),
@@ -114,18 +115,18 @@ INSERTABLE = {0: (0, 0, 0), 5: (30, 0, 0), 1: (5, 0, 3), 11: (1, 1, 0), 30: (0, 
               6: (0, 0, 1), 7: (0, 0, 0), 8: (0, 0, 0), 9: (0, 0, 0), 10: (0, 0, 0), 12: (0, 0, 0)}
 CONDITIONS = ('always', '==', '<=', '>=', '& any')
 # Extra insert choices that share an opcode: (label, opcode, operands).
-INSERT_VARIANTS = (('End conversation music', 11, (0, 0, 0)),
-                   ('Wait: message to close', 40, (10, 0, 0)),
-                   ('Wait: quest display to finish', 18, (-1, 0, 0)),
+INSERT_VARIANTS = ((N_('End conversation music'), 11, (0, 0, 0)),
+                   (N_('Wait: message to close'), 40, (10, 0, 0)),
+                   (N_('Wait: quest display to finish'), 18, (-1, 0, 0)),
                    # Who moves / turns: this actor, Zippo (script actor) or Tomba.
-                   ('Zippo: turn to an angle', 31, (-32768, 256, 0)),
-                   ('This actor: face Tomba (turn only)', 58, (2, 0, 0)),
-                   ('Zippo: face Tomba (turn only)', 58, (-32766, 0, 0)),
-                   ('Tomba: move along X or depth', 49, (0, 0, 0)),
-                   ('Tomba: set location', 54, (0, 0, 0, 0, 0, 0, 0)),
-                   ('Tomba: turn to an angle', 52, (0, 0, 0)),
-                   ('Tomba: face the actor', 52, (1, 0, 0)),
-                   ('Tomba: face away from the actor', 52, (2, 0, 0)))
+                   (N_('Zippo: turn to an angle'), 31, (-32768, 256, 0)),
+                   (N_('This actor: face Tomba (turn only)'), 58, (2, 0, 0)),
+                   (N_('Zippo: face Tomba (turn only)'), 58, (-32766, 0, 0)),
+                   (N_('Tomba: move along X or depth'), 49, (0, 0, 0)),
+                   (N_('Tomba: set location'), 54, (0, 0, 0, 0, 0, 0, 0)),
+                   (N_('Tomba: turn to an angle'), 52, (0, 0, 0)),
+                   (N_('Tomba: face the actor'), 52, (1, 0, 0)),
+                   (N_('Tomba: face away from the actor'), 52, (2, 0, 0)))
 
 # f_BeginScriptedInteractionAudio: cue byte -> sound ID (cue 0 = cue 1).
 MUSIC_SOUNDS = (0x72, 0x73, 0x74, 0x75, 0x76, 0x76, 0x77, 0x78)
@@ -223,19 +224,19 @@ def item_label(n):
 
 
 _OPS = {-1: 'always', 0: '==', 1: '<=', 2: '>=', 3: '& any'}
-_NOT = {-1: 'never', 0: '!=', 1: '>', 2: '<', 3: '& none of'}
+_NOT = {-1: 'never', 0: '!=', 1: '>', 2: '<', 3: N_('& none of')}
 
 
 def event_value(value):
     value &= 0xFF
-    return {0: 'not started', 255: 'cleared'}.get(value, f'step {value}')
+    return {0: _tr('not started'), 255: 'cleared'}.get(value, f'step {value}')
 
 
 def condition_text(op, mode, index, value, negate=False):
     """f_EvaluateScriptByteCondition, read out: 43 tests area progress,
     44 an event state, 42 the dialogue selector."""
     if op == 42:
-        return f'dialogue selector {"!=" if negate else "=="} {mode}'
+        return _tr('dialogue selector {0} {1}').format("!=" if negate else "==", mode)
     what = event_label(index) if op == 44 else f'progress {index}'
     if mode == -1:
         return 'never' if negate else 'always'
@@ -248,8 +249,8 @@ def insert_branch(commands, selected, opcode, operands, target):
     """Insert a conditional before row `selected`: when it holds, jump to
     row `target` (an index into `commands` before insertion); otherwise
     run on into the selected row. Branch form 0x4000, pointer at +12."""
-    if opcode not in CONDITION_OPS: raise ValueError('Only If commands branch.')
-    if not 0 <= target < len(commands): raise ValueError('Choose the row the If jumps to.')
+    if opcode not in CONDITION_OPS: raise ValueError(_tr('Only If commands branch.'))
+    if not 0 <= target < len(commands): raise ValueError(_tr('Choose the row the If jumps to.'))
     here, there = commands[selected].address, commands[target].address
     identity = min([0] + [c.address for c in commands]) - 1
     operands = list(operands) + [0] * (3 - len(operands))
@@ -261,7 +262,7 @@ def insert_branch(commands, selected, opcode, operands, target):
 
 
 def set_branch_target(command, target_address):
-    if command.branch is None: raise ValueError('This command does not jump.')
+    if command.branch is None: raise ValueError(_tr('This command does not jump.'))
     command.edges = [(target_address if p is not None else a, p) for a, p in command.edges]
 
 
@@ -269,122 +270,122 @@ def summary(c):
     """One readable line per action, RPG-Maker style."""
     o = c.operands; op = c.opcode
     def cond(mode): return CONDITIONS[mode+1] if -1 <= mode <= 3 else f'mode {mode}'
-    if op == 5: return f'Wait: {o[0]+1} ticks ({(o[0]+1)/TICK_HZ:.2f} s)'
+    if op == 5: return _tr('Wait: {0} ticks ({1:.2f} s)').format(o[0]+1, (o[0]+1)/TICK_HZ)
     if op in (0, 1):
         entry = '?' if o[1] < 0 else str(o[1])
         # 0x8000: the gesture plays on src_CurrentScriptActor, not this entity.
-        who = 'Zippo' if o[0] & 0x8000 else 'actor'
-        head = 'Text' if op == 0 else 'Text + gesture'
-        return f'{head}: {o[0]&0xfff},{entry}' + ('  (entry chosen at run time)' if o[1] < 0 else '') + (f', {who} animation {o[2]}' if op == 1 else '')
+        who = _tr('Zippo') if o[0] & 0x8000 else 'actor'
+        head = _tr('Text') if op == 0 else _tr('Text + gesture')
+        return f'{head}: {o[0]&0xfff},{entry}' + (_tr('  (entry chosen at run time)') if o[1] < 0 else '') + (f', {who} animation {o[2]}' if op == 1 else '')
     if op == 30:
-        who = 'Zippo' if o[0] & 1 else 'this actor'
+        who = _tr('Zippo') if o[0] & 1 else _tr('this actor')
         # -1: the actor's rest animation (+0x7B), f_RunScriptedActorAnimationCommand.
-        if o[1] < 0: return f'Play idle animation on {who}' + (', wait' if o[0] & 2 else '')
-        return f'Play animation {o[1]} on {who}' + (', wait' if o[0] & 2 else '')
+        if o[1] < 0: return _tr('Play idle animation on {0}').format(who) + (', wait' if o[0] & 2 else '')
+        return _tr('Play animation {0} on {1}').format(o[1], who) + (', wait' if o[0] & 2 else '')
     if op == 40:
-        if o[0] == 10: return 'Wait: the open message to close'
-        kind = {0: 'message', 1: 'message', 2: 'item message', 3: 'item message', 4: 'alt message', 5: 'alt message', 10: 'skip'}.get(o[0], f'mode {o[0]}')
-        return f'Show {kind} {o[1]}' + (f' (group {o[2]})' if o[0] in (0, 1) else '') + (', wait' if o[0] & 1 else '')
-    if op == 46: return f'Play sound 0x{o[0]&255:02X} (pitch {o[1]:+d}, volume {o[2]:+d})'
-    if op == 47: return 'Stop voice' if o[1] < 0 else f'Play voice {o[1]} (mode {o[0]})'
+        if o[0] == 10: return _tr('Wait: the open message to close')
+        kind = {0: 'message', 1: 'message', 2: _tr('item message'), 3: _tr('item message'), 4: _tr('alt message'), 5: _tr('alt message'), 10: 'skip'}.get(o[0], f'mode {o[0]}')
+        return _tr('Show {0} {1}').format(kind, o[1]) + (f' (group {o[2]})' if o[0] in (0, 1) else '') + (', wait' if o[0] & 1 else '')
+    if op == 46: return _tr('Play sound 0x{0:02X} (pitch {1:+d}, volume {2:+d})').format(o[0]&255, o[1], o[2])
+    if op == 47: return _tr('Stop voice') if o[1] < 0 else _tr('Play voice {0} (mode {1})').format(o[1], o[0])
     if op == 10:
         held = ' and '.join(n for b, n in ((1, f'X {o[1]}'), (2, f'height {o[2]}')) if o[0] & b)
-        return 'Wait: Tomba to take cutscene control' + (f', holding {held}' if held else '')
+        return _tr('Wait: Tomba to take cutscene control') + (f', holding {held}' if held else '')
     if op in (18, 19):
         # f_RunStartEventCommand / f_RunUpdateEventCommand: waiting for the
         # event banner to finish is the default, so only not waiting is said.
-        if op == 18 and o[0] < 0: return 'Wait: quest display to finish'
-        verb = 'Start' if op == 18 else 'Complete'
+        if op == 18 and o[0] < 0: return _tr('Wait: quest display to finish')
+        verb = _tr('Start') if op == 18 else _tr('Complete')
         label = event_label(o[0])
-        return f'{verb} {label[0].upper()}{label[1:]}' + (' (goes on while its banner shows)' if o[1] else '')
+        return f'{verb} {label[0].upper()}{label[1:]}' + (_tr(' (goes on while its banner shows)') if o[1] else '')
     def _what(value, low=0x3ff):
-        if value & 0x2000: return f'linked reward {value & 0xff}'
+        if value & 0x2000: return _tr('linked reward {0}').format(value & 0xff)
         if value & 0x1000: return f'weapon {value & low}'
         given = _names['items'].get(value & low)
         return f'“{given}” (item {value & low})' if given else f'item {value & low}'
     if op == 38:
-        return f'Spawn pickup: {_what(o[0] & 0xfff, 0xfff)} (behaviour {o[1]}, effect {o[2]})'
+        return _tr('Spawn pickup: {0} (behaviour {1}, effect {2})').format(_what(o[0] & 0xfff, 0xfff), o[1], o[2])
     if op == 39:
-        if o[0] == -1: return f'Release the spawned pickup' + (f' after {o[1]} ticks' if o[1] > 0 else '')
-        return f'Set the spawned pickup: phase {o[0]}, behaviour {o[1]}, effect {o[2]}'
+        if o[0] == -1: return _tr('Release the spawned pickup').format() + (_tr(' after {0} ticks').format(o[1]) if o[1] > 0 else '')
+        return _tr('Set the spawned pickup: phase {0}, behaviour {1}, effect {2}').format(o[0], o[1], o[2])
     if op == 60:
-        kept = '' if o[0] & 0x800 else ', and it leaves his bag with its message'
-        after = f', then animation {o[2]}' if o[2] >= 0 else ''
-        return f'Tomba uses {_what(o[0])}{kept} (actor animation {o[1]}{after})'
+        kept = '' if o[0] & 0x800 else _tr(', and it leaves his bag with its message')
+        after = _tr(', then animation {0}').format(o[2]) if o[2] >= 0 else ''
+        return _tr('Tomba uses {0}{1} (actor animation {2}{3})').format(_what(o[0]), kept, o[1], after)
     if op == 61:
-        after = f', then animation {o[2]}' if o[2] >= 0 else ''
-        return f'Give Tomba {_what(o[0])}: the actor hands it over (animation {o[1]}{after})'
-    if op == 41: return f'Spawn {item_label(o[0])} at Tomba'
-    if op == 38: return f'Spawn pickup ({o[0]}, {o[1]}, {o[2]})'
-    if op == 16: return f'Interaction offset ({o[0]}, {o[1]}, {o[2]})'
+        after = _tr(', then animation {0}').format(o[2]) if o[2] >= 0 else ''
+        return _tr('Give Tomba {0}: the actor hands it over (animation {1}{2})').format(_what(o[0]), o[1], after)
+    if op == 41: return _tr('Spawn {0} at Tomba').format(item_label(o[0]))
+    if op == 38: return _tr('Spawn pickup ({0}, {1}, {2})').format(o[0], o[1], o[2])
+    if op == 16: return _tr('Interaction offset ({0}, {1}, {2})').format(o[0], o[1], o[2])
     if op == 13:
-        where = f', Tomba at offset ({o[3]}, {o[4]}, {o[5]})' if o[2] & 4 and c.extended else ''
+        where = _tr(', Tomba at offset ({0}, {1}, {2})').format(o[3], o[4], o[5]) if o[2] & 4 and c.extended else ''
         handler = o[0] & 0xff
-        what = ('runs conversation script ' + str(o[1]) if handler == 0 else
-                'no script of its own, Zippo moves to his spot by Tomba; this page shows the text' if handler == 1 else
-                'area code runs the conversation')
-        return (f'Start conversation {o[1]} (handler {handler}: {what}){where}'
-                + (', no wait' if o[0] & 0x8000 else ''))
-    if op == 14: return 'Run the conversation (its native handler shows the dialogue; waits until it ends)'
-    if op == 54: return f'Set Tomba location {o[0]}: X {o[1]}, height {o[2]}' + (f', depth {o[3]}' if c.extended else '')
+        what = (_tr('runs conversation script ') + str(o[1]) if handler == 0 else
+                _tr('no script of its own, Zippo moves to his spot by Tomba; this page shows the text') if handler == 1 else
+                _tr('area code runs the conversation'))
+        return (_tr('Start conversation {0} (handler {1}: {2}){3}').format(o[1], handler, what, where)
+                + (_tr(', no wait') if o[0] & 0x8000 else ''))
+    if op == 14: return _tr('Run the conversation (its native handler shows the dialogue; waits until it ends)')
+    if op == 54: return _tr('Set Tomba location {0}: X {1}, height {2}').format(o[0], o[1], o[2]) + (f', depth {o[3]}' if c.extended else '')
     if op == 52:
         mode = o[0] & 0xF
-        what = (f'Turn Tomba to {o[1] * 360 / 4096:.0f}°' if mode == 0 else
-                'Turn Tomba to face the actor' if mode == 1 else
-                'Turn Tomba away from the actor' if mode == 2 else f'Turn Tomba (mode {mode})')
-        return what + (' and wait for the turn' if o[0] & 0x8000 else '')
+        what = (_tr('Turn Tomba to {0:.0f}°').format(o[1] * 360 / 4096) if mode == 0 else
+                _tr('Turn Tomba to face the actor') if mode == 1 else
+                _tr('Turn Tomba away from the actor') if mode == 2 else _tr('Turn Tomba (mode {0})').format(mode))
+        return what + (_tr(' and wait for the turn') if o[0] & 0x8000 else '')
     if op == 55:
         how = {0: ', wait', 2: ', hold'}.get(o[0], '')
-        return f'Tomba animation {o[1]}' + how
+        return _tr('Tomba animation {0}').format(o[1]) + how
     if op == 57:
-        who = 'Zippo' if o[0] & 0x8000 else 'this actor'
-        return f'Play animation {o[1]} on {who} with Tomba animation {o[2]}'
+        who = _tr('Zippo') if o[0] & 0x8000 else _tr('this actor')
+        return _tr('Play animation {0} on {1} with Tomba animation {2}').format(o[1], who, o[2])
     if op == 58:
-        who = 'Zippo' if o[0] & 0x8000 else 'Actor'
+        who = _tr('Zippo') if o[0] & 0x8000 else _tr('Actor')
         mode = o[0] & 0x7fff
-        then = '' if mode == 2 else f', then animation {o[1]} with Tomba animation {o[2]}' + (', wait' if mode == 0 else '')
-        return f'{who} and Tomba face each other{then}'
-    if op == 17: return f'Set position X {o[0]}, height {o[1]}, depth {o[2]}'
+        then = '' if mode == 2 else _tr(', then animation {0} with Tomba animation {1}').format(o[1], o[2]) + (', wait' if mode == 0 else '')
+        return _tr('{0} and Tomba face each other{1}').format(who, then)
+    if op == 17: return _tr('Set position X {0}, height {1}, depth {2}').format(o[0], o[1], o[2])
     if op == 35:
         speed = f' at {o[3]/256:.2f}/tick' if c.extended else ''
-        return f'Move {("X","height","depth")[o[0]] if 0 <= o[0] <= 2 else "axis "+str(o[0])} to {o[2]}{speed}'
+        return _tr('Move {0} to {1}{2}').format(("X","height","depth")[o[0]] if 0 <= o[0] <= 2 else "axis "+str(o[0]), o[2], speed)
     if op == 36:
-        speed = f'{move_speed(c)}/tick' if c.extended else 'carried-over speed'
-        return f'Move to X {o[0]}, height {o[1]}, depth {o[2]} at {speed}'
+        speed = f'{move_speed(c)}/tick' if c.extended else _tr('carried-over speed')
+        return _tr('Move to X {0}, height {1}, depth {2} at {3}').format(o[0], o[1], o[2], speed)
     if op == 31:
-        who, mode = 'Zippo' if o[0] & 0x8000 else 'actor', o[0] & 0x7fff
+        who, mode = _tr('Zippo') if o[0] & 0x8000 else 'actor', o[0] & 0x7fff
         if mode == 0:
-            return f'Turn {who} to {o[2]*360/4096:.0f}°' + (f', {o[1]} units a tick' if o[1] > 0 else ', at once')
+            return _tr('Turn {0} to {1:.0f}°').format(who, o[2]*360/4096) + (_tr(', {0} units a tick').format(o[1]) if o[1] > 0 else _tr(', at once'))
         offset = f' (plus {o[2]*360/4096:.0f}°)' if o[2] and mode in (1, 2, 3) else ''
-        if mode == 1: return f'Turn {who} to face Tomba' + offset
-        if mode == 2: return f'Turn {who} away from Tomba' + offset
-        if mode == 3: return f'Turn {who} to face this NPC' + offset
-        if mode == 10: return f'Turn {who} toward the point X {o[1]}, depth {o[2]}'
-        return f'Turn {who} (mode {mode}) to {o[2]*360/4096:.0f}°, step {o[1]}'
+        if mode == 1: return _tr('Turn {0} to face Tomba').format(who) + offset
+        if mode == 2: return _tr('Turn {0} away from Tomba').format(who) + offset
+        if mode == 3: return _tr('Turn {0} to face this NPC').format(who) + offset
+        if mode == 10: return _tr('Turn {0} toward the point X {1}, depth {2}').format(who, o[1], o[2])
+        return _tr('Turn {0} (mode {1}) to {2:.0f}°, step {3}').format(who, mode, o[2]*360/4096, o[1])
     if op == 59:
-        who, step = 'Zippo' if o[0] & 0x8000 else 'Actor', o[0] & 0x7fff
-        point = 'this NPC' if step == 0 else f'the point X {o[1]}, depth {o[2]}'
-        return f'{who} and Tomba turn to face {point}' + (f', {step} units a tick' if step else '')
-    if op == 23: return f'Camera angles {o[0]}, {o[1]}, {o[2]}'
+        who, step = _tr('Zippo') if o[0] & 0x8000 else _tr('Actor'), o[0] & 0x7fff
+        point = 'this NPC' if step == 0 else _tr('the point X {0}, depth {1}').format(o[1], o[2])
+        return _tr('{0} and Tomba turn to face {1}').format(who, point) + (_tr(', {0} units a tick').format(step) if step else '')
+    if op == 23: return _tr('Camera angles {0}, {1}, {2}').format(o[0], o[1], o[2])
     if op == 22:
-        mode = {0: f'set mode {o[1]}', 1: f'assign mode {o[1]}', -1: 'restore mode'}.get(o[0], f'op {o[0]}')
-        focus = ' on Tomba' if o[2] == 1 else f' at ({o[3]}, {o[4]}, {o[5]})' if o[2] == 0 and c.extended else ''
-        return f'Camera focus: {mode}{focus}'
-    if op == 21: return f'Camera transform 0x{code_pointer(c):08X}' + (f' over {o[4]} ticks' if c.extended else '')
+        mode = {0: _tr('set mode {0}').format(o[1]), 1: _tr('assign mode {0}').format(o[1]), -1: _tr('restore mode')}.get(o[0], f'op {o[0]}')
+        focus = _tr(' on Tomba') if o[2] == 1 else f' at ({o[3]}, {o[4]}, {o[5]})' if o[2] == 0 and c.extended else ''
+        return _tr('Camera focus: {0}{1}').format(mode, focus)
+    if op == 21: return _tr('Camera transform 0x{0:08X}').format(code_pointer(c)) + (_tr(' over {0} ticks').format(o[4]) if c.extended else '')
     if op in (43, 44):
         return 'If ' + condition_text(op, o[0], o[1], o[2]) + ' -> jump'
-    if op == 6: return f'Wait: area progress[{o[1]}] {("==", "& any", "& none")[o[0]] if 0 <= o[0] <= 2 else "?"} {o[2]}'
-    if op == 9: return f'Wait: conversation progress == {o[0]}'
-    if op == 42: return f'If dialogue selector == {o[0]}'
-    if op == 12: return f'area progress[{o[1]}] {("=", "|=", "&=")[o[0]] if 0 <= o[0] <= 2 else "?"} {o[2]}'
-    if op == 4: return f'area progress[{o[0]}] = {o[1]}, wait until {o[2]}'
-    if op == 49: return f'Move Tomba along {"X" if o[1] == 0 else "depth"} to {o[2]}'
+    if op == 6: return _tr('Wait: area progress[{0}] {1} {2}').format(o[1], ("==", "& any", "& none")[o[0]] if 0 <= o[0] <= 2 else "?", o[2])
+    if op == 9: return _tr('Wait: conversation progress == {0}').format(o[0])
+    if op == 42: return _tr('If dialogue selector == {0}').format(o[0])
+    if op == 12: return _tr('area progress[{0}] {1} {2}').format(o[1], ("=", "|=", "&=")[o[0]] if 0 <= o[0] <= 2 else "?", o[2])
+    if op == 4: return _tr('area progress[{0}] = {1}, wait until {2}').format(o[0], o[1], o[2])
+    if op == 49: return _tr('Move Tomba along {0} to {1}').format("X" if o[1] == 0 else "depth", o[2])
     if op == 11:
-        if o[0] == 0: return 'End conversation music (area track resumes)'
+        if o[0] == 0: return _tr('End conversation music (area track resumes)')
         sound = music_sound(o[1])
-        where = f'sound 0x{sound:02X}, SEQ slot {music_slot(sound)}' if sound else 'cue outside the table'
-        return f'Start conversation music cue {o[1]} ({where})' + (f', letterbox {o[0]}' if o[0] != 1 else '')
-    if op == 62: return f'Run native code 0x{code_pointer(c):08X}'
+        where = _tr('sound 0x{0:02X}, SEQ slot {1}').format(sound, music_slot(sound)) if sound else _tr('cue outside the table')
+        return _tr('Start conversation music cue {0} ({1})').format(o[1], where) + (f', letterbox {o[0]}' if o[0] != 1 else '')
+    if op == 62: return _tr('Run native code 0x{0:08X}').format(code_pointer(c))
     params = ', '.join(str(v) for v in o)
     return f'{c.label} ({params})'
 
@@ -404,10 +405,10 @@ def read_graph(read, entry, limit=256):
     while pending:
         at, parent = pending.pop(0)
         if at in nodes: continue
-        if len(nodes) >= limit: raise ValueError('Script exceeds the bounded command limit.')
+        if len(nodes) >= limit: raise ValueError(_tr('Script exceeds the bounded command limit.'))
         try:
             head = struct.unpack('<H', read(at,2))[0]
-            if head & 0x7ff >= 0x52: raise ValueError(f'Unknown script callback at 0x{at:X}.')
+            if head & 0x7ff >= 0x52: raise ValueError(_tr('Unknown script callback at 0x{0:X}.').format(at))
             mode = head & 0xe000
             size = 24 if mode == 0x6000 else 16 if mode in (0x2000,0x4000,0xa000,0xe000) else 8
             raw = read(at,size)
@@ -427,15 +428,15 @@ def read_graph(read, entry, limit=256):
     ordered=list(nodes.values())
     for node in ordered:
         if any(other.address < node.address < other.address+len(other.raw) for other in ordered):
-            raise ValueError('Script edges overlap command operands.')
+            raise ValueError(_tr('Script edges overlap command operands.'))
     return ordered
 
 def compile_graph(commands, base):
     """Place a graph contiguously and relocate both embedded branch pointers."""
-    if not commands: raise ValueError('An event must contain at least one action.')
+    if not commands: raise ValueError(_tr('An event must contain at least one action.'))
     locations, at = {}, base
     for command in commands:
-        if command.address in locations: raise ValueError('Duplicate action identity.')
+        if command.address in locations: raise ValueError(_tr('Duplicate action identity.'))
         locations[command.address] = at; at += len(command.raw)
     out = bytearray()
     for index, command in enumerate(commands):
@@ -443,16 +444,16 @@ def compile_graph(commands, base):
         for target, pointer in command.edges:
             if target not in locations:
                 if pointer is not None and target < BASE: continue  # resident script tail
-                raise ValueError('An action references a missing branch target.')
+                raise ValueError(_tr('An action references a missing branch target.'))
             if pointer is None:
                 if index+1 >= len(commands) or commands[index+1].address != target:
-                    raise ValueError('Fall-through actions must remain adjacent; reorder their full branch together.')
+                    raise ValueError(_tr('Fall-through actions must remain adjacent; reorder their full branch together.'))
             else: struct.pack_into('<I',raw,pointer,locations[target])
         out.extend(raw)
     return bytes(out)
 
 def _new_command(commands, opcode, operands, flags=0):
-    if opcode not in LABELS: raise ValueError('This native action is not supported for insertion.')
+    if opcode not in LABELS: raise ValueError(_tr('This native action is not supported for insertion.'))
     operands = list(operands)
     extended = len(operands) > 3
     operands += [0] * ((7 if extended else 3) - len(operands))
@@ -511,15 +512,15 @@ def split_presentation(commands, selected):
     (rest mid-line when the gesture ends), 0x8000 (another actor's rest)
     (a jump form splits too: the jump goes with the last part)."""
     c = commands[selected]
-    if c.opcode != 1: raise ValueError('Only "Animate presentation" actions combine text and animation.')
+    if c.opcode != 1: raise ValueError(_tr('Only "Animate presentation" actions combine text and animation.'))
     o = c.operands
     if c.fallthrough is None:
-        raise ValueError('This presentation ends the script; it cannot be split.')
+        raise ValueError(_tr('This presentation ends the script; it cannot be split.'))
     branch = c.branch                 # the jump it ends with: it moves to the last of the parts
     if o[0] & 0x8000:
-        raise ValueError("It gestures another actor; that actor's rest animation cannot be named in a script.")
+        raise ValueError(_tr("It gestures another actor; that actor's rest animation cannot be named in a script."))
     if o[0] & 0x2000:
-        raise ValueError('It returns to rest when the gesture ends, mid-line; separate blocks cannot do that.')
+        raise ValueError(_tr('It returns to rest when the gesture ends, mid-line; separate blocks cannot do that.'))
     after = c.fallthrough
     gesture = _new_command(commands, 30, (0, o[2], 4), CONTINUE)
     commands.append(gesture)          # so the next identity is unique
@@ -546,29 +547,29 @@ def split_presentation(commands, selected):
 
 # The "Move / Turn" action: who moves or turns, and how. (who, what, opcode, operands)
 MOVE_TURN = (
-    ('This actor', 'Move to a position', 36, (0, 0, 0, 0x0a00, 0, 0, 0)),
-    ('This actor', 'Move along an axis', 35, (0, 0, 0, 256, 0, 0, 0)),
-    ('This actor', 'Set position', 17, (0, 0, 0, 0, 0, 0, 0)),
-    ('This actor', 'Turn to an angle', 31, (0, 256, 0)),
-    ('This actor', 'Face Tomba', 31, (1, 256, 0)),
-    ('This actor', 'Face away from Tomba', 31, (2, 256, 0)),
-    ('This actor', 'Face a point', 31, (10, 0, 0)),
-    ('This actor', 'Face Tomba, Tomba faces it (no animation)', 58, (2, 0, 0)),
-    ('Zippo', 'Turn to an angle', 31, (-32768, 256, 0)),
-    ('Zippo', 'Face Tomba', 31, (-32767, 256, 0)),
-    ('Zippo', 'Face away from Tomba', 31, (-32766, 256, 0)),
-    ('Zippo', 'Face this NPC', 31, (-32765, 256, 0)),
-    ('Zippo', 'Face a point', 31, (-32758, 0, 0)),
-    ('Zippo', 'Face Tomba, Tomba faces Zippo (no animation)', 58, (-32766, 0, 0)),
-    ('Tomba', 'Move along X or depth', 49, (0, 0, 0)),
-    ('Tomba', 'Set location', 54, (0, 0, 0, 0, 0, 0, 0)),
-    ('Tomba', 'Turn to an angle', 52, (0, 0, 0)),
-    ('Tomba', 'Face the actor', 52, (1, 0, 0)),
-    ('Tomba', 'Face away from the actor', 52, (2, 0, 0)),
-    ('This actor and Tomba', 'Turn to face a point', 59, (0x100, 0, 0)),
-    ('This actor and Tomba', 'Turn to face this NPC', 59, (0, 0, 0)),
-    ('Zippo and Tomba', 'Turn to face a point', 59, (-32512, 0, 0)),
-    ('Zippo and Tomba', 'Turn to face this NPC', 59, (-32768, 0, 0)),
+    (N_('This actor'), N_('Move to a position'), 36, (0, 0, 0, 0x0a00, 0, 0, 0)),
+    (N_('This actor'), N_('Move along an axis'), 35, (0, 0, 0, 256, 0, 0, 0)),
+    (N_('This actor'), N_('Set position'), 17, (0, 0, 0, 0, 0, 0, 0)),
+    (N_('This actor'), N_('Turn to an angle'), 31, (0, 256, 0)),
+    (N_('This actor'), N_('Face Tomba'), 31, (1, 256, 0)),
+    (N_('This actor'), N_('Face away from Tomba'), 31, (2, 256, 0)),
+    (N_('This actor'), N_('Face a point'), 31, (10, 0, 0)),
+    (N_('This actor'), N_('Face Tomba, Tomba faces it (no animation)'), 58, (2, 0, 0)),
+    (N_('Zippo'), N_('Turn to an angle'), 31, (-32768, 256, 0)),
+    (N_('Zippo'), N_('Face Tomba'), 31, (-32767, 256, 0)),
+    (N_('Zippo'), N_('Face away from Tomba'), 31, (-32766, 256, 0)),
+    (N_('Zippo'), N_('Face this NPC'), 31, (-32765, 256, 0)),
+    (N_('Zippo'), N_('Face a point'), 31, (-32758, 0, 0)),
+    (N_('Zippo'), N_('Face Tomba, Tomba faces Zippo (no animation)'), 58, (-32766, 0, 0)),
+    (N_('Tomba'), N_('Move along X or depth'), 49, (0, 0, 0)),
+    (N_('Tomba'), N_('Set location'), 54, (0, 0, 0, 0, 0, 0, 0)),
+    (N_('Tomba'), N_('Turn to an angle'), 52, (0, 0, 0)),
+    (N_('Tomba'), N_('Face the actor'), 52, (1, 0, 0)),
+    (N_('Tomba'), N_('Face away from the actor'), 52, (2, 0, 0)),
+    (N_('This actor and Tomba'), N_('Turn to face a point'), 59, (0x100, 0, 0)),
+    (N_('This actor and Tomba'), N_('Turn to face this NPC'), 59, (0, 0, 0)),
+    (N_('Zippo and Tomba'), N_('Turn to face a point'), 59, (-32512, 0, 0)),
+    (N_('Zippo and Tomba'), N_('Turn to face this NPC'), 59, (-32768, 0, 0)),
 )
 MOVE_TURN_OPS = frozenset(op for _w, _a, op, _v in MOVE_TURN)
 
@@ -593,7 +594,7 @@ def retype(commands, selected, opcode, operands):
     in the script, same run flags and end, new action and parameters."""
     c = commands[selected]
     if c.branch is not None:
-        raise ValueError('This command also jumps somewhere; it cannot be changed into another kind.')
+        raise ValueError(_tr('This command also jumps somewhere; it cannot be changed into another kind.'))
     new = _new_command(commands, opcode, operands, c.header & 0x9800)
     new.address, new.edges = c.address, list(c.edges)
     commands[selected] = new
@@ -612,7 +613,7 @@ def insert_after(commands, selected, opcode, operands=(0,0,0)):
     """Insert after an action; jumps to its successor still land there."""
     before = commands[selected]
     nxt = before.fallthrough
-    if nxt is None: raise ValueError('Nothing runs after an end action; insert before it instead.')
+    if nxt is None: raise ValueError(_tr('Nothing runs after an end action; insert before it instead.'))
     command = _new_command(commands, opcode, operands)
     command.edges = [(nxt, None)]
     before.edges = [(command.address if p is None else a, p) for a, p in before.edges]
@@ -620,21 +621,21 @@ def insert_after(commands, selected, opcode, operands=(0,0,0)):
 
 def delete(commands, selected):
     gone = commands[selected]
-    if gone.branch is not None: raise ValueError('Conditional actions decide where the script goes; they cannot be removed.')
+    if gone.branch is not None: raise ValueError(_tr('Conditional actions decide where the script goes; they cannot be removed.'))
     nxt = gone.fallthrough
-    if nxt is None: raise ValueError('End actions finish the script; they cannot be removed.')
-    if len(commands) < 2: raise ValueError('An event must contain at least one action.')
+    if nxt is None: raise ValueError(_tr('End actions finish the script; they cannot be removed.'))
+    if len(commands) < 2: raise ValueError(_tr('An event must contain at least one action.'))
     _redirect(commands, gone.address, nxt, skip=gone)
     del commands[selected]
 
 def move_down(commands, selected):
     """Swap an action with the one after it in the same straight run."""
-    if not 0 <= selected < len(commands)-1: raise ValueError('Nothing below to swap with.')
+    if not 0 <= selected < len(commands)-1: raise ValueError(_tr('Nothing below to swap with.'))
     a, b = commands[selected], commands[selected+1]
     if a.fallthrough != b.address or b.fallthrough is None:
-        raise ValueError('Only actions in one straight run can be swapped; an end or jump separates these.')
+        raise ValueError(_tr('Only actions in one straight run can be swapped; an end or jump separates these.'))
     if any(t == b.address for c in commands if c is not a for t, _ in c.edges):
-        raise ValueError('Another action jumps to the lower one; swapping would change what that jump runs.')
+        raise ValueError(_tr('Another action jumps to the lower one; swapping would change what that jump runs.'))
     after = b.fallthrough
     _redirect(commands, a.address, b.address, skip=b)
     b.edges = [(a.address if p is None else t, p) for t, p in b.edges]
@@ -645,7 +646,7 @@ def reader(exe, overlay):
     main_base = struct.unpack_from('<I',exe,24)[0]
     def read(at,size):
         data, offset = (overlay, at-BASE) if at >= BASE else (exe,at-main_base+0x800)
-        if offset < 0 or offset+size > len(data): raise ValueError(f'Unresolved script address 0x{at:X}.')
+        if offset < 0 or offset+size > len(data): raise ValueError(_tr('Unresolved script address 0x{0:X}.').format(at))
         return data[offset:offset+size]
     return read
 
@@ -857,19 +858,19 @@ def test_address(test):
     if kind == 'item': return 'memory', INVENTORY + index
     if kind == 'event': return 'memory', EVENT_STATES + index
     if kind == 'progress': return 'memory', AREA_PROGRESS + index
-    raise ValueError(f'Unknown test {kind}')
+    raise ValueError(_tr('Unknown test {0}').format(kind))
 
 
 def stub_size(tests): return 4 * (TEST_WORDS * len(tests) + 4)
 
 
 def stub_words(tests, copy, reg, next_target, address):
-    if not tests or len(tests) > 8: raise ValueError('A page needs between one and eight conditions.')
+    if not tests or len(tests) > 8: raise ValueError(_tr('A page needs between one and eight conditions.'))
     words = []
     skip = address + 4 * TEST_WORDS * len(tests) + 8          # the `j`
     for n, test in enumerate(tests):
-        if test['op'] not in _STUB_OPS: raise ValueError(f'Unknown comparison {test["op"]}')
-        if not 0 <= test['value'] <= 255: raise ValueError('A condition value is a byte (0-255).')
+        if test['op'] not in _STUB_OPS: raise ValueError(_tr('Unknown comparison {0}').format(test["op"]))
+        if not 0 <= test['value'] <= 255: raise ValueError(_tr('A condition value is a byte (0-255).'))
         base, where = test_address(test)
         compare, branch = _STUB_OPS[test['op']]
         if base == 'actor':
@@ -934,24 +935,24 @@ def test_text(test):
     """A test in the editor's words."""
     kind, op, value, index = test['kind'], test['op'], test['value'], test['index']
     if kind == 'variant':
-        return f'actor variant (scene record) {({"eq": "==", "ne": "!=", "ge": ">=", "le": "<="})[op]} {value}'
+        return _tr('actor variant (scene record) {0} {1}').format(({"eq": "==", "ne": "!=", "ge": ">=", "le": "<="})[op], value)
     if kind == 'using':
-        return 'Tomba is using an item' if (op, value) in (('ne', 0), ('ge', 1)) else 'Tomba is not using an item' if (op, value) in (('eq', 0), ('le', 0)) else f'item-use state {op} {value}'
+        return _tr('Tomba is using an item') if (op, value) in (('ne', 0), ('ge', 1)) else _tr('Tomba is not using an item') if (op, value) in (('eq', 0), ('le', 0)) else _tr('item-use state {0} {1}').format(op, value)
     if kind == 'used':
         given = _names['items'].get(value)
         name = f'“{given}”' if given else f'item {value}'
-        return f'the item Tomba used is {name}' if op == 'eq' else f'the item Tomba used is not {name}' if op == 'ne' else f'the item Tomba used id {op} {value}'
+        return _tr('the item Tomba used is {0}').format(name) if op == 'eq' else _tr('the item Tomba used is not {0}').format(name) if op == 'ne' else _tr('the item Tomba used id {0} {1}').format(op, value)
     if kind == 'contact':
-        if op == 'eq' and value == 2: return 'a used item has touched this NPC'
-        if op == 'ne' and value == 2: return 'no used item has touched this NPC'
-        return f'NPC contact state {({"eq": "==", "ne": "!=", "ge": ">=", "le": "<="})[op]} {value}'
+        if op == 'eq' and value == 2: return _tr('a used item has touched this NPC')
+        if op == 'ne' and value == 2: return _tr('no used item has touched this NPC')
+        return _tr('NPC contact state {0} {1}').format(({"eq": "==", "ne": "!=", "ge": ">=", "le": "<="})[op], value)
     if kind == 'item':
         given = _names['items'].get(index)
         name = f'“{given}”' if given else f'item {index}'
-        if op == 'ge': return f'Tomba has {name}' if value == 1 else f'Tomba has at least {value} × {name}'
-        if op == 'le': return f'Tomba has no {name}' if value == 0 else f'Tomba has at most {value} × {name}'
-        if op == 'eq': return f'Tomba has no {name}' if value == 0 else f'Tomba has exactly {value} × {name}'
-        return f'Tomba has {name}' if value == 0 else f'Tomba does not have exactly {value} × {name}'
+        if op == 'ge': return _tr('Tomba has {0}').format(name) if value == 1 else _tr('Tomba has at least {0} × {1}').format(value, name)
+        if op == 'le': return _tr('Tomba has no {0}').format(name) if value == 0 else _tr('Tomba has at most {0} × {1}').format(value, name)
+        if op == 'eq': return _tr('Tomba has no {0}').format(name) if value == 0 else _tr('Tomba has exactly {0} × {1}').format(value, name)
+        return _tr('Tomba has {0}').format(name) if value == 0 else _tr('Tomba does not have exactly {0} × {1}').format(value, name)
     mode = {'eq': 0, 'le': 1, 'ge': 2, 'ne': 0}[op]
     return condition_text(44 if kind == 'event' else 43, mode, index, value, negate=op == 'ne')
 
@@ -972,16 +973,16 @@ def tests_else_text(tests):
 
 
 def _verify_layout(exe, overlay):
-    if game_build.current().name != 'us-retail': raise ValueError('Event writing currently requires US retail.')
+    if game_build.current().name != 'us-retail': raise ValueError(_tr('Event writing currently requires US retail.'))
     for opcode, target in {5: 0x80042090, 30: 0x8004179c, 40: 0x80043720, 47: 0x80043a40}.items():
         if struct.unpack('<I', reader(exe, overlay)(CALLBACKS + opcode * 4, 4))[0] != target:
-            raise ValueError('The native command table differs from the verified US layout.')
+            raise ValueError(_tr('The native command table differs from the verified US layout.'))
 
 
 def _call_chain(read, caller):
     """(stubs at this loader call, the real loader) - following `jal` through editor stubs."""
     jal = struct.unpack('<I', read(caller, 4))[0]
-    if jal >> 26 != 3: raise ValueError('The loader call is not where the binding says; reopen Events.')
+    if jal >> 26 != 3: raise ValueError(_tr('The loader call is not where the binding says; reopen Events.'))
     target = ((caller + 4) & 0xF0000000) | ((jal & 0x3ffffff) << 2)
     chain = []
     while len(chain) < 8:
@@ -1005,17 +1006,17 @@ def specialise(exe, overlay, binding, commands, tests):
     _verify_layout(exe, overlay)
     if isinstance(tests, int): tests = [dict(kind='variant', index=0, op='eq', value=tests)]
     if binding.table or binding.tests or binding.slot is not None:
-        raise ValueError('Only a page the NPC’s code loads can be given conditions.')
+        raise ValueError(_tr('Only a page the NPC’s code loads can be given conditions.'))
     for t in tests: test_address(t)
-    if not tests or len(tests) > 8: raise ValueError('A page needs between one and eight conditions.')
+    if not tests or len(tests) > 8: raise ValueError(_tr('A page needs between one and eight conditions.'))
     read = reader(exe, overlay)
     chain, loader = _call_chain(read, binding.caller)
     if any(_same_tests(c['tests'], tests) for c in chain):
-        raise ValueError('A page with exactly these conditions already exists at this call.')
+        raise ValueError(_tr('A page with exactly these conditions already exists at this call.'))
     if loader not in LOADERS or LOADERS[loader] != binding.register or binding.register == 4:
-        raise ValueError('This loader does not pass the actor in a0, so the page cannot be made conditional here.')
+        raise ValueError(_tr('This loader does not pass the actor in a0, so the page cannot be made conditional here.'))
     out = bytearray(overlay)
-    if len(out) > EVENT_END - BASE: raise ValueError('The area file extends past the free RAM window.')
+    if len(out) > EVENT_END - BASE: raise ValueError(_tr('The area file extends past the free RAM window.'))
     if len(out) < EVENT_START - BASE: out.extend(bytes(EVENT_START - BASE - len(out)))
     size = sum(len(c.raw) for c in commands)
     copy = _allocate(out, size, None, 0, binding.lo_at)
@@ -1024,7 +1025,7 @@ def specialise(exe, overlay, binding, commands, tests):
     if len(out) < end: out.extend(bytes(end - len(out)))
     out[copy - BASE:end] = payload
     stub = _allocate(out, stub_size(tests), None, 0, binding.lo_at)
-    if stub + stub_size(tests) > EVENT_END: raise ValueError('The event extension region is full.')
+    if stub + stub_size(tests) > EVENT_END: raise ValueError(_tr('The event extension region is full.'))
     first = chain[0]['address'] if chain else loader            # what the call jumps to now
     if len(out) < stub - BASE + stub_size(tests): out.extend(bytes(stub - BASE + stub_size(tests) - len(out)))
     out[stub - BASE:stub - BASE + stub_size(tests)] = stub_words(tests, copy, binding.register, first, stub)
@@ -1036,13 +1037,13 @@ def unspecialise(exe, overlay, binding):
     """Take a conditional page back out: the call (or the stub before it)
     jumps past its stub again, and the stub and copy are cleared."""
     _verify_layout(exe, overlay)
-    if not binding.tests: raise ValueError('This is the handler’s own page, not a conditional one.')
+    if not binding.tests: raise ValueError(_tr('This is the handler’s own page, not a conditional one.'))
     read = reader(exe, overlay)
     chain, _loader = _call_chain(read, binding.caller)
     for n, info in enumerate(chain):
         if info['lui_at'] == binding.hi_at: break
     else:
-        raise ValueError('The page is no longer in the script; reopen Events.')
+        raise ValueError(_tr('The page is no longer in the script; reopen Events.'))
     out = bytearray(overlay)
     word = lambda target, op: op | ((target >> 2) & 0x3ffffff)
     if n == 0: struct.pack_into('<I', out, binding.caller - BASE, word(info['next'], 0x0C000000))
@@ -1061,7 +1062,7 @@ def respecialise(exe, overlay, handler, binding, commands, tests):
     base_overlay = unspecialise(exe, overlay, binding)
     base = next((b for b in discover(exe, base_overlay, handler)
                  if b.caller == binding.caller and not b.tests and b.register == binding.register), None)
-    if base is None: raise ValueError('The page this one came from could not be found again; reopen Events.')
+    if base is None: raise ValueError(_tr('The page this one came from could not be found again; reopen Events.'))
     return specialise(exe, base_overlay, base, commands, tests)
 
 
@@ -1240,7 +1241,7 @@ def _allocate(data, size, current, current_size, own_lo):
     last = max((n for n, b in enumerate(region) if b), default=None)
     # The last record may end in zero operands; leave a full record's gap.
     at = EVENT_START if last is None else (EVENT_START + last + 24 + 7) & ~7
-    if at + size > EVENT_END: raise ValueError('The event extension region is full.')
+    if at + size > EVENT_END: raise ValueError(_tr('The event extension region is full.'))
     return at
 
 def _reads(i, reg):
@@ -1275,26 +1276,26 @@ def _scratch_dies(read, hi_at, lo_at, base, reg):
 
 def stage(exe,overlay,binding,commands):
     """Copy a script into the event region and rebind this call site."""
-    if game_build.current().name!='us-retail': raise ValueError('Event writing currently requires US retail.')
+    if game_build.current().name!='us-retail': raise ValueError(_tr('Event writing currently requires US retail.'))
     for opcode,target in {5:0x80042090,30:0x8004179c,40:0x80043720,47:0x80043a40}.items():
         if struct.unpack('<I',reader(exe,overlay)(CALLBACKS+opcode*4,4))[0]!=target:
-            raise ValueError('The native command table differs from the verified US layout.')
+            raise ValueError(_tr('The native command table differs from the verified US layout.'))
     read=reader(exe,overlay)
     if binding.table or binding.slot is not None:
         return _stage_table(read,overlay,binding,commands)
     if struct.unpack('<I',read(binding.hi_at,4))[0]!=binding.hi_word or struct.unpack('<I',read(binding.lo_at,4))[0]!=binding.lo_word:
-        raise ValueError('The event binding changed; reopen Events before saving.')
-    if binding.hi_at<BASE or binding.lo_at<BASE: raise ValueError('Resident shared bindings are read-only.')
+        raise ValueError(_tr('The event binding changed; reopen Events before saving.'))
+    if binding.hi_at<BASE or binding.lo_at<BASE: raise ValueError(_tr('Resident shared bindings are read-only.'))
     hi,lo=binding.hi_word,binding.lo_word
-    if hi>>26!=15 or lo>>26 not in (9,13): raise ValueError('Unverified script pointer instructions.')
+    if hi>>26!=15 or lo>>26 not in (9,13): raise ValueError(_tr('Unverified script pointer instructions.'))
     reg=binding.register;base=(hi>>16)&31
     if (lo>>21)&31!=base or (lo>>16)&31!=reg or not _scratch_dies(read,binding.hi_at,binding.lo_at,base,reg):
-        raise ValueError('This shared pointer materialization cannot yet be redirected safely.')
+        raise ValueError(_tr('This shared pointer materialization cannot yet be redirected safely.'))
     size = sum(len(c.raw) for c in commands)
     try: current_size = sum(len(c.raw) for c in read_graph(read, binding.script))
     except ValueError: current_size = 0
     out = bytearray(overlay)
-    if len(out) > EVENT_END-BASE: raise ValueError('The area file extends past the free RAM window.')
+    if len(out) > EVENT_END-BASE: raise ValueError(_tr('The area file extends past the free RAM window.'))
     if len(out) < EVENT_START-BASE: out.extend(bytes(EVENT_START-BASE-len(out)))
     address = _allocate(out, size, binding.script, current_size, binding.lo_at)
     payload = compile_graph(commands, address)
@@ -1305,7 +1306,7 @@ def stage(exe,overlay,binding,commands):
     out[address-BASE:end] = payload
     high=(address+0x8000)>>16 if lo>>26==9 else address>>16
     if binding.shared_hi and high != hi & 0xffff:
-        raise ValueError('This call site shares its high address half with another script, and the new location needs a different one.')
+        raise ValueError(_tr('This call site shares its high address half with another script, and the new location needs a different one.'))
     struct.pack_into('<I',out,binding.hi_at-BASE,(hi&0xffff0000)|(high&0xffff))
     struct.pack_into('<I',out,binding.lo_at-BASE,(lo&0xffff0000)|(address&0xffff))
     return bytes(out)
@@ -1315,12 +1316,12 @@ def _stage_table(read, overlay, binding, commands):
     """stage() for a script reached through a table word: copy it into the
     event region and point that one word at the copy."""
     if binding.lo_at < BASE or struct.unpack('<I', read(binding.lo_at, 4))[0] != binding.script:
-        raise ValueError('The conversation table changed; reopen Events before saving.')
+        raise ValueError(_tr('The conversation table changed; reopen Events before saving.'))
     size = sum(len(c.raw) for c in commands)
     try: current_size = sum(len(c.raw) for c in read_graph(read, binding.script))
     except ValueError: current_size = 0
     out = bytearray(overlay)
-    if len(out) > EVENT_END-BASE: raise ValueError('The area file extends past the free RAM window.')
+    if len(out) > EVENT_END-BASE: raise ValueError(_tr('The area file extends past the free RAM window.'))
     if len(out) < EVENT_START-BASE: out.extend(bytes(EVENT_START-BASE-len(out)))
     address = _allocate(out, size, binding.script, current_size, binding.lo_at)
     payload = compile_graph(commands, address)
@@ -1411,21 +1412,21 @@ def conversations(exe, overlay, area, pages, requests=()):
 # --- why a page runs: the native branches that lead to its loader call ---
 
 # Handler-held actor bytes worth naming (the actor is a0 / s-registers).
-ACTOR_FIELDS = {0x03: 'variant (scene record)', 0x5E: 'behaviour', 0x60: 'item it hands back', 0x04: 'state', 0x05: 'phase', 0x06: 'step',
-                0x07: 'sub-step', 0x2B: 'item contact', 0x70: 'script state', 0x7A: 'dialogue selector',
-                0xBF: 'conversation handler'}
+ACTOR_FIELDS = {0x03: N_('variant (scene record)'), 0x5E: 'behaviour', 0x60: N_('item it hands back'), 0x04: 'state', 0x05: 'phase', 0x06: 'step',
+                0x07: 'sub-step', 0x2B: 'item contact', 0x70: 'script state', 0x7A: N_('dialogue selector'),
+                0xBF: N_('conversation handler')}
 # What a test on such a byte means, in words: (what it reads, relation, value) -> sentence.
-_PLAIN = {('NPC item contact', '==', 2): 'a used item has touched this NPC',
-          ('NPC item contact', '!=', 2): 'no used item has touched this NPC',
-          ('NPC item contact', '==', 3): 'this NPC is in its other contact state (3)',
-          ('NPC item contact', '==', 0): 'nothing has touched this NPC',
-          ('NPC script state', '==', 255): 'no script is running on this NPC (the last one has finished)',
-          ('NPC script state', '!=', 255): 'a script is running on this NPC',
-          ('NPC script state', '==', 0): 'this NPC’s script is between commands',
-          ('NPC script state', '!=', 0): 'this NPC’s script is not between commands'}
-GLOBALS = {0x800BF870: 'area', 0x800BF817: 'interior', 0x800BF816: 'weaponless interior',
-           0x800BF80E: 'Tomba cutscene control', 0x800BF830: 'conversation request',
-           0x800BF831: 'conversation flags'}
+_PLAIN = {('NPC item contact', '==', 2): N_('a used item has touched this NPC'),
+          ('NPC item contact', '!=', 2): N_('no used item has touched this NPC'),
+          ('NPC item contact', '==', 3): N_('this NPC is in its other contact state (3)'),
+          ('NPC item contact', '==', 0): N_('nothing has touched this NPC'),
+          ('NPC script state', '==', 255): N_('no script is running on this NPC (the last one has finished)'),
+          ('NPC script state', '!=', 255): N_('a script is running on this NPC'),
+          ('NPC script state', '==', 0): N_('this NPC’s script is between commands'),
+          ('NPC script state', '!=', 0): N_('this NPC’s script is not between commands')}
+GLOBALS = {0x800BF870: 'area', 0x800BF817: 'interior', 0x800BF816: N_('weaponless interior'),
+           0x800BF80E: N_('Tomba cutscene control'), 0x800BF830: N_('conversation request'),
+           0x800BF831: N_('conversation flags')}
 _COND = {'beq': ('==', '!='), 'bne': ('!=', '=='), 'blez': ('<= 0', '> 0'), 'bgtz': ('> 0', '<= 0'),
          'bltz': ('< 0', '>= 0'), 'bgez': ('>= 0', '< 0')}
 _symbols = None
@@ -1447,7 +1448,7 @@ def _symbol(address):
 
 def _global(address):
     if EVENT_STATES <= address < EVENT_STATES + 0x100: return event_label(address - EVENT_STATES)
-    if INVENTORY <= address < INVENTORY + 0x100: return f'count of {item_label(address - INVENTORY)}'
+    if INVENTORY <= address < INVENTORY + 0x100: return _tr('count of {0}').format(item_label(address - INVENTORY))
     if AREA_PROGRESS <= address < AREA_PROGRESS + 0x100: return f'progress {address - AREA_PROGRESS}'
     return GLOBALS.get(address, f'game byte 0x{address:08X}')
 
@@ -1518,12 +1519,12 @@ def _branch_text(flow, image, b, taken):
             inner = left[1:-1]
             return inner if rel == '!=' else f'not {inner}'
         if right == 0 and isinstance(left, str) and left.endswith('()'):
-            return f'{left} {"returns non-zero" if rel == "!=" else "returns 0"}'
+            return f'{left} {_tr("returns non-zero") if rel == "!=" else "returns 0"}'
         if isinstance(left, str) and left.startswith('count of ') and right == 0 and rel in ('==', '!='):
-            return f'Tomba {"has no" if rel == "==" else "has"} {left[9:]}'
+            return _tr('Tomba {0} {1}').format(_tr("has no") if rel == "==" else "has", left[9:])
         if isinstance(left, str) and left.startswith('event ') and isinstance(right, int) and rel in ('==', '!='):
             state = event_value(right)
-            return f'{left} {"is" if rel == "==" else "is not"} {state}'
+            return f'{left} {"is" if rel == "==" else _tr("is not")} {state}'
         plain = _PLAIN.get((left, rel, right)) if isinstance(left, str) else None
         if plain: return plain
         return f'{_shown(left)} {rel} {_shown(right)}'
@@ -1586,7 +1587,7 @@ def page_conditions(exe, overlay, handler, caller, merges=48, flow=None, memo=No
     return _tidy(back(caller, merges, frozenset()) or [])
 
 
-_WORDS = {'==': 'is', '!=': 'is not', '<=': 'is at most', '>=': 'is at least', '<': 'is below', '>': 'is above'}
+_WORDS = {'==': 'is', '!=': N_('is not'), '<=': N_('is at most'), '>=': N_('is at least'), '<': N_('is below'), '>': N_('is above')}
 
 
 def plain_condition(text):
@@ -1594,11 +1595,11 @@ def plain_condition(text):
     'NPC step counter is 0'. The strings the editor reasons about keep their symbols."""
     import re
     m = re.match(r'^(.*?) (<= 0|> 0)$', text)
-    if m: return f'{m.group(1)} is {"0 or less" if m.group(2) == "<= 0" else "more than 0"}'
+    if m: return f'{m.group(1)} is {_tr("0 or less") if m.group(2) == "<= 0" else _tr("more than 0")}'
     m = re.match(r'^(.*?) (==|!=|<=|>=|<|>) (.+)$', text)
     if m and not m.group(1).startswith('not '): return f'{m.group(1)} {_WORDS[m.group(2)]} {m.group(3)}'
     m = re.match(r'^(.*?) in (\[.*\])$', text)
-    if m: return f'{m.group(1)} is one of {m.group(2)}'
+    if m: return _tr('{0} is one of {1}').format(m.group(1), m.group(2))
     return text
 
 

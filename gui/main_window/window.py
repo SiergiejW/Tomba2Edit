@@ -138,7 +138,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
     # format; what lives here is finding every text file on the disc,
     # and what to do about characters the build has never had.
 
-    TEXT_FILTER = ("JSON (*.json);;Plain text (*.txt);;All files (*)")
+    TEXT_FILTER = (N_("JSON (*.json);;Plain text (*.txt);;All files (*)"))
 
     WORK_PREFIX = "tomba2project-"
 
@@ -181,7 +181,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         tree_panel_layout = QVBoxLayout()
         tree_panel_layout.setContentsMargins(0, 0, 0, 0)
         tree_panel_layout.setSpacing(0)
-        tree_panel_layout.addWidget(panel_title.make_panel_title("Main tree view"))
+        tree_panel_layout.addWidget(panel_title.make_panel_title(_tr("Main tree view")))
         tree_panel_layout.addWidget(self.tree_search)
         tree_panel_layout.addWidget(self.tree_view)
         tree_panel.setLayout(tree_panel_layout)
@@ -212,8 +212,8 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         dat_panel_layout.setContentsMargins(0, 0, 0, 0)
         dat_panel_layout.setSpacing(0)
         dat_panel_layout.addWidget(panel_title.make_panel_title(
-            "Every file in TOMBA2.DAT, - double-click to open it "
-            "in the Indexed View"))
+            _tr("Every file in TOMBA2.DAT, - double-click to open it "
+            "in the Indexed View")))
         dat_panel_layout.addWidget(self.dat_search)
         dat_panel_layout.addWidget(self.dat_view)
         dat_panel.setLayout(dat_panel_layout)
@@ -422,7 +422,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         self.tree_view.selectionModel().selectionChanged.connect(self.on_tree_selection_changed)
         self.setStatusBar(QStatusBar(self))
 
-        toolbar = QToolBar("Main Toolbar")
+        toolbar = QToolBar(_tr("Main Toolbar"))
         # The BIN data track is the one that carries everything - an ISO
         # cannot hold the Form 2 voice sectors and a CD folder's copy of
         # them is already truncated - so it is the only opener on the
@@ -634,14 +634,14 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         export_text_menu = text_menu.addMenu(_tr("Export Text"))
         for label, tip, slot in (
                 (_tr("Selected Entry..."),
-                 "The one entry picked in the text file on screen",
+                 _tr("The one entry picked in the text file on screen"),
                  self.export_text_entry),
                 (_tr("Current File..."),
-                 "Every entry in the text file on screen",
+                 _tr("Every entry in the text file on screen"),
                  self.export_text_file),
                 (_tr("Whole Script..."),
-                 "Every TXTD, TXT1 and TXT2 on the disc, plus MAIN.EXE "
-                 "and SOP.BIN",
+                 _tr("Every TXTD, TXT1 and TXT2 on the disc, plus MAIN.EXE "
+                 "and SOP.BIN"),
                  self.export_text_all)):
             action = QAction(label, self)
             action.setToolTip(tip)
@@ -695,7 +695,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         if current_theme not in theme.THEMES:
             current_theme = theme.DEFAULT_THEME  # stale value from an older theme key set
         for theme_name in theme.THEMES:
-            action = QAction(theme.LABELS[theme_name], self, checkable=True)
+            action = QAction(_tr(theme.LABELS[theme_name]), self, checkable=True)
             action.setChecked(theme_name == current_theme)
             action.triggered.connect(lambda checked, t=theme_name: self._apply_and_save_theme(t))
             theme_group.addAction(action)

@@ -3,20 +3,21 @@ from dataclasses import replace
 import math
 
 from .obj_exchange import ExchangeError
+from gui.i18n import tr as _tr
 
 
 def bounds(faces):
     points = [p for f in faces for p in f.vertices]
     if not points:
-        raise ExchangeError('Choose at least one object containing faces.')
+        raise ExchangeError(_tr('Choose at least one object containing faces.'))
     return tuple(min(p[a] for p in points) for a in range(3)), tuple(max(p[a] for p in points) for a in range(3))
 
 
 def place(faces, scale=100., yaw=0., offset=(0., 0., 0.), *, quantize=True):
     if not math.isfinite(scale) or scale <= 0:
-        raise ExchangeError('Scale must be greater than zero.')
+        raise ExchangeError(_tr('Scale must be greater than zero.'))
     if not all(math.isfinite(v) for v in (*offset, yaw)):
-        raise ExchangeError('Placement must contain finite numbers.')
+        raise ExchangeError(_tr('Placement must contain finite numbers.'))
     c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
     def point(p):
         x, y, z = p
@@ -69,5 +70,5 @@ def subdivide(faces, span):
                 colors=face.colors+(midpoint(face.colors[i],face.colors[j]),))
             pending.extend((corner(extended,(i,3,k)),corner(extended,(3,j,k))))
         if len(pending)+len(output)>MAX_FACES:
-            raise ExchangeError('Subdivision exceeds 20,000 faces. Reduce the model scale or simplify it in Blender.')
+            raise ExchangeError(_tr('Subdivision exceeds 20,000 faces. Reduce the model scale or simplify it in Blender.'))
     return output

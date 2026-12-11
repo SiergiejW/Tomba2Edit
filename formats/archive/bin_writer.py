@@ -31,6 +31,7 @@ import re
 
 from disc import cdsector
 from disc.iso9660 import ISO9660Reader, LOGICAL_SECTOR_SIZE
+from gui.i18n import tr as _tr
 
 SECTOR = cdsector.SECTOR
 DATA_AT = cdsector.DATA_AT
@@ -115,8 +116,8 @@ def patch_track(source, destination, replacements, progress=None):
     if (os.path.normcase(os.path.abspath(source)) ==
             os.path.normcase(os.path.abspath(destination))
             or os.path.exists(destination) and os.path.samefile(source, destination)):
-        raise BinWriteError("Write the patched track to a new file, not "
-                            "over the one being read.")
+        raise BinWriteError(_tr("Write the patched track to a new file, not "
+                            "over the one being read."))
     with open(source, "rb") as f:
         try:
             whole = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
@@ -132,18 +133,16 @@ def patch_track(source, destination, replacements, progress=None):
             whole.close()
     if records is None:
         raise BinWriteError(
-            f"{os.path.basename(source)} has {reader.sector_size}-byte "
-            "sectors. Only a raw 2352-byte Mode 2 data track can be patched; an "
-            "ISO has no room for the audio sectors.")
+            _tr('{0} has {1}-byte sectors. Only a raw 2352-byte Mode 2 data track can be patched; an ISO has no room for the audio sectors.').format(os.path.basename(source), reader.sector_size))
 
     missing = [n for n in replacements if n.upper() not in records]
     if missing:
-        raise BinWriteError(f"Not on this disc: {', '.join(missing)}")
+        raise BinWriteError(_tr('Not on this disc: {0}').format(', '.join(missing)))
 
     # Where a file may grow into: after the last sector of the image.
     append_at = total_sectors
     if progress:
-        progress("copying the track", 0, 1)
+        progress(_tr("copying the track"), 0, 1)
     shutil.copyfile(source, destination)
 
     notes = []
@@ -155,11 +154,11 @@ def patch_track(source, destination, replacements, progress=None):
             have = -(-size // LOGICAL_SECTOR_SIZE)
             if need <= have:
                 target = lba
-                where = f"in place at sector {lba:,}"
+                where = _tr('in place at sector {0:,}').format(lba)
             else:
                 target = append_at
                 append_at += need
-                where = f"appended at sector {target:,}"
+                where = _tr('appended at sector {0:,}').format(target)
             for i in range(need):
                 if progress:
                     progress(f"writing {key}", i, need)
@@ -206,9 +205,9 @@ def write_sectors(destination, sectors, progress=None):
     with open(destination, "r+b") as out:
         for i, (lba, raw) in enumerate(sectors.items()):
             if progress:
-                progress("writing voice sectors", i, len(sectors))
+                progress(_tr("writing voice sectors"), i, len(sectors))
             if len(raw) != SECTOR:
-                raise BinWriteError(f"Sector {lba} is not {SECTOR} bytes.")
+                raise BinWriteError(_tr('Sector {0} is not {1} bytes.').format(lba, SECTOR))
             out.seek(lba * SECTOR)
             out.write(raw)
     return len(sectors)
@@ -220,10 +219,10 @@ def patch_sectors(source, destination, sectors, progress=None):
     exists. The standalone case: nothing else has patched `destination`
     yet, so it starts as a plain copy of `source`."""
     if os.path.abspath(source) == os.path.abspath(destination):
-        raise BinWriteError("Write the patched track to a new file, not "
-                            "over the one being read.")
+        raise BinWriteError(_tr("Write the patched track to a new file, not "
+                            "over the one being read."))
     if progress:
-        progress("copying the track", 0, 1)
+        progress(_tr("copying the track"), 0, 1)
     shutil.copyfile(source, destination)
     return write_sectors(destination, sectors, progress)
 
@@ -264,7 +263,7 @@ def copy_audio_track(source, target):
     # CAR is the full raw image consumed by the Special Edition. Its audio
     # sectors are already in the image; an invented CUE is not part of it.
     if os.path.splitext(target)[1].lower() == ".car":
-        return "Saved as a Special Edition CAR image."
+        return _tr("Saved as a Special Edition CAR image.")
     if source_cue:
         return _copy_cue_tracks(source_cue, source, target)
 
@@ -284,9 +283,9 @@ def copy_audio_track(source, target):
         if os.path.abspath(copied) != os.path.abspath(audio):
             shutil.copyfile(audio, copied)
         tracks.append((os.path.basename(copied), "AUDIO"))
-        note = "The audio track was copied beside it."
+        note = _tr("The audio track was copied beside it.")
     cue = write_cue(os.path.join(out_dir, out_stem + ".cue"), tracks)
-    return (note + f" Cue sheet: {os.path.basename(cue)}").strip()
+    return (note + _tr(' Cue sheet: {0}').format(os.path.basename(cue))).strip()
 
 
 def _copy_cue_tracks(source_cue, source, target):
@@ -302,8 +301,8 @@ def _copy_cue_tracks(source_cue, source, target):
     out_stem = os.path.splitext(os.path.basename(target))[0]
     cue_target = os.path.join(out_dir, out_stem + ".cue")
     if os.path.normcase(os.path.abspath(source_cue)) == os.path.normcase(cue_target):
-        raise BinWriteError("The output cue would overwrite the source cue. "
-                            "Choose another output name or folder.")
+        raise BinWriteError(_tr("The output cue would overwrite the source cue. "
+                            "Choose another output name or folder."))
     mapped = {os.path.normcase(os.path.abspath(source)): os.path.basename(target)}
     copies, lines = [], []
     with open(source_cue, "r", encoding="utf-8-sig", errors="replace") as f:
@@ -314,13 +313,13 @@ def _copy_cue_tracks(source_cue, source, target):
                 key = os.path.normcase(listed)
                 if key not in mapped:
                     if not os.path.isfile(listed):
-                        raise BinWriteError(f"The cue's audio file is missing: {listed}")
+                        raise BinWriteError(_tr("The cue's audio file is missing: {0}").format(listed))
                     suffix = os.path.splitext(listed)[1] or ".bin"
                     name = f"{out_stem} (Track {len(mapped) + 1}){suffix}"
                     copied = os.path.join(out_dir, name)
                     if (os.path.normcase(copied) != key
                             and os.path.exists(copied) and os.path.samefile(copied, listed)):
-                        raise BinWriteError("An output audio file aliases its source.")
+                        raise BinWriteError(_tr("An output audio file aliases its source."))
                     copies.append((listed, copied))
                     mapped[key] = name
                 line = f'{match.group(1)}"{mapped[key]}"{match.group(4)}\n'
@@ -330,5 +329,4 @@ def _copy_cue_tracks(source_cue, source, target):
             shutil.copyfile(listed, copied)
     with open(cue_target, "w", encoding="utf-8") as f:
         f.writelines(lines)
-    return (f"Copied {len(copies)} audio file(s). "
-            f"Cue sheet: {os.path.basename(cue_target)} (original track indices preserved).")
+    return (_tr('Copied {0} audio file(s). Cue sheet: {1} (original track indices preserved).').format(len(copies), os.path.basename(cue_target)))

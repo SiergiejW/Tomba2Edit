@@ -134,11 +134,11 @@ class MidiExportDialog(QDialog):
         browse.clicked.connect(self._browse)
 
         self.play_button = QPushButton()
-        set_glyph(self.play_button, "play", "Hear the export, or resume it")
+        set_glyph(self.play_button, "play", _tr("Hear the export, or resume it"))
         self.play_button.clicked.connect(self._play)
         self.play_button.setEnabled(False)
         self.pause_button = QPushButton()
-        set_glyph(self.pause_button, "pause", "Pause the preview")
+        set_glyph(self.pause_button, "pause", _tr("Pause the preview"))
         self.pause_button.clicked.connect(self._pause)
         self.pause_button.setEnabled(False)
         self.stop_button = QPushButton()
@@ -350,8 +350,8 @@ class MidiExportDialog(QDialog):
         start = self.settings.value(LAST_FONT) or ""
         path, _ = QFileDialog.getOpenFileName(
             self, _tr("Choose a sound set"), os.path.dirname(start) if start else "",
-            "Sound sets (*.sf2 *.dls);;SoundFont (*.sf2);;"
-            "Downloadable sounds (*.dls);;All files (*)")
+            _tr("Sound sets (*.sf2 *.dls);;SoundFont (*.sf2);;"
+            "Downloadable sounds (*.dls);;All files (*)"))
         if not path:
             return
         if self._open(path):
@@ -495,7 +495,7 @@ class MidiExportDialog(QDialog):
     def _save(self):
         path, _ = QFileDialog.getSaveFileName(
             self, _tr("Export sequence as MIDI"), self.suggested,
-            "MIDI file (*.mid);;All files (*)")
+            _tr("MIDI file (*.mid);;All files (*)"))
         if not path:
             return
         remap = self._remap()

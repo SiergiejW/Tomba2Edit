@@ -6,11 +6,12 @@ vertex colour and nothing else - what the PlayStation draws.
 """
 from PyQt6.QtWidgets import QFileDialog
 from gui.i18n import tr as _tr
+from gui.i18n import N_
 
-LIT_GLB = "glTF binary, lit (*.glb)"
-UNLIT_GLB = "glTF binary, unlit (*.glb)"
-LIT_GLTF = "glTF, lit (*.gltf)"
-UNLIT_GLTF = "glTF, unlit (*.gltf)"
+LIT_GLB = N_("glTF binary, lit (*.glb)")
+UNLIT_GLB = N_("glTF binary, unlit (*.glb)")
+LIT_GLTF = N_("glTF, lit (*.gltf)")
+UNLIT_GLTF = N_("glTF, unlit (*.gltf)")
 
 
 def ask_model_path(parent, title, stem, text=True):
@@ -19,10 +20,12 @@ def ask_model_path(parent, title, stem, text=True):
     `text` also offers .gltf. The file's own extension picks the format;
     the chosen filter picks lit or unlit."""
     filters = [LIT_GLB, UNLIT_GLB] + ([LIT_GLTF, UNLIT_GLTF] if text else [])
+    shown = [_tr(f) for f in filters]
     path, chosen = QFileDialog.getSaveFileName(
-        parent, title, (stem or _tr("model")) + ".glb", ";;".join(filters))
+        parent, title, (stem or _tr("model")) + ".glb", ";;".join(shown))
     if not path:
         return None, False
+    chosen = filters[shown.index(chosen)] if chosen in shown else LIT_GLB
     gltf = chosen in (LIT_GLTF, UNLIT_GLTF)
     if gltf and not path.lower().endswith(".gltf"):
         path = path.rsplit(".", 1)[0] + ".gltf" if path.lower().endswith(".glb") else path + ".gltf"

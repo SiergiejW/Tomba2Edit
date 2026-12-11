@@ -26,6 +26,7 @@ from formats.animation import skeleton_tree
 from formats.models import smst_edit
 from game import texture_migrate
 from psx import vram as psx_vram
+from gui.i18n import tr as _tr, N_
 
 SYSTEM_CHUNK = 1            # its trailer is the costume table
 # File slot 47 is 0x8017C800 in every US state; the next live buffer
@@ -59,12 +60,12 @@ def pants_slot(slot=DRESS_SLOT):
 
 
 BONE_NAMES = ("chest", "head",
-              "left upper arm", "left forearm", "left hand",
-              "right upper arm", "right forearm", "right hand",
+              N_("left upper arm"), N_("left forearm"), N_("left hand"),
+              N_("right upper arm"), N_("right forearm"), N_("right hand"),
               "pelvis",
-              "left thigh", "left shin", "left foot",
-              "right thigh", "right shin", "right foot",
-              "ponytail", "ponytail tip", "left wing", "right wing")
+              N_("left thigh"), N_("left shin"), N_("left foot"),
+              N_("right thigh"), N_("right shin"), N_("right foot"),
+              "ponytail", N_("ponytail tip"), N_("left wing"), N_("right wing"))
 
 
 @dataclass(frozen=True)
@@ -95,17 +96,17 @@ class Costume:
 
 
 COSTUMES = (
-    Costume(0, "Tomba", 0x800A3FA8, 17),
-    Costume(1, "Squirrel Suit", 0x800A4030, 17),
-    Costume(2, "Wing Suit", 0x800A40C8, 19),
-    Costume(3, "Pig Suit", 0x800A4160, 17),
-    Costume(4, "Fire Pig Robe", 0x800A41E8, 17),
-    Costume(5, "Ice Pig Robe", 0x800A41E8, 17),
-    Costume(6, "Ghost Pig Robe", 0x800A41E8, 17),
-    Costume(7, "Earth Pig Robe", 0x800A41E8, 17),
-    Costume(8, "Water Pig Robe", 0x800A41E8, 17),
-    Costume(9, "Invisible Clothes", 0x800A4270, 17),
-    Costume(10, "Water Pig Suit", 0x800A4160, 17),
+    Costume(0, N_("Tomba"), 0x800A3FA8, 17),
+    Costume(1, N_("Squirrel Suit"), 0x800A4030, 17),
+    Costume(2, N_("Wing Suit"), 0x800A40C8, 19),
+    Costume(3, N_("Pig Suit"), 0x800A4160, 17),
+    Costume(4, N_("Fire Pig Robe"), 0x800A41E8, 17),
+    Costume(5, N_("Ice Pig Robe"), 0x800A41E8, 17),
+    Costume(6, N_("Ghost Pig Robe"), 0x800A41E8, 17),
+    Costume(7, N_("Earth Pig Robe"), 0x800A41E8, 17),
+    Costume(8, N_("Water Pig Robe"), 0x800A41E8, 17),
+    Costume(9, N_("Invisible Clothes"), 0x800A4270, 17),
+    Costume(10, N_("Water Pig Suit"), 0x800A4160, 17),
 )
 
 
@@ -183,8 +184,8 @@ def costume_skeletons(exe, dat, idx):
         retail = RETAIL_ROWS[c.table]
         rows = [tuple(r) for r in skeleton_tree.read_table(exe, skeleton_tree.exe_offset(c.table), c.bones)]
         start, end = trail[c.slot]
-        name = "Tomba" if c.slot == 0 else f"{' / '.join(x.name for x in group)} (Tomba)"
-        out.append(Skeleton(name, list(retail[:17]), "retail bone lengths",
+        name = _tr("Tomba") if c.slot == 0 else f"{' / '.join(x.name for x in group)} (Tomba)"
+        out.append(Skeleton(name, list(retail[:17]), _tr("retail bone lengths"),
                             bytes(dat[start:end]) if rows == retail else None))
     return out
 
@@ -195,7 +196,7 @@ def tomba_skeleton(exe, dat, idx):
     rows = [tuple(r) for r in skeleton_tree.read_table(exe, skeleton_tree.exe_offset(0x800A3FA8), 17)]
     start, end = repacker.parse_idx_bytes(idx)[SYSTEM_CHUNK]['trail_ranges'][0]
     reference = bytes(dat[start:end]) if rows == TOMBA_ROWS else None
-    return Skeleton("Tomba", list(TOMBA_ROWS), "his own bone lengths", reference)
+    return Skeleton(_tr("Tomba"), list(TOMBA_ROWS), _tr("his own bone lengths"), reference)
 
 
 def skeleton_of(source):
@@ -233,7 +234,7 @@ class Originals:
             if not path.is_file():
                 data = extract_file(str(image), name)
                 if data is None:
-                    raise SwapError(f"{image.name} has no {name}: not the US retail disc.")
+                    raise SwapError(_tr('{0} has no {1}: not the US retail disc.').format(image.name, name))
                 part = path.with_name(name + ".part")
                 part.write_bytes(data)
                 os.replace(part, path)
@@ -245,7 +246,7 @@ class Originals:
     def from_paths(cls, paths):
         """From retail files already on disk: {name in RETAIL_FILES: path}."""
         out = cls.__new__(cls)
-        out._load({n: Path(p) for n, p in paths.items()}, "these files")
+        out._load({n: Path(p) for n, p in paths.items()}, _tr("these files"))
         out.image = None
         return out
 
@@ -255,7 +256,7 @@ class Originals:
         for table, rows in RETAIL_ROWS.items():
             got = skeleton_tree.read_table(self.exe, skeleton_tree.exe_offset(table), len(rows))
             if [tuple(r) for r in got] != rows:
-                raise SwapError(f"{what}: not the US retail game.")
+                raise SwapError(_tr('{0}: not the US retail game.').format(what))
         self.dat = paths["TOMBA2.DAT"].read_bytes()
         self.idx = paths["TOMBA2.IDX"].read_bytes()
         self._vram = {}
@@ -284,11 +285,11 @@ class Originals:
         c = COSTUMES[slot]
         rows = skeleton_tree.read_table(self.exe, skeleton_tree.exe_offset(c.table), c.bones)
         return Source(f"{c.name} (original)", self.costume_model(slot), [tuple(r) for r in rows], None,
-                      "the retail costume, from the source disc", self.resident_vram, whole=True)
+                      _tr("the retail costume, from the source disc"), self.resident_vram, whole=True)
 
     def tomba(self):
-        return Source("Tomba", self.costume_model(0), list(TOMBA_ROWS), None,
-                      "Tomba as the retail disc has him", self.resident_vram)
+        return Source(_tr("Tomba"), self.costume_model(0), list(TOMBA_ROWS), None,
+                      _tr("Tomba as the retail disc has him"), self.resident_vram)
 
     def tabby(self):
         from dataclasses import replace
@@ -323,8 +324,8 @@ def installed(exe, dat, idx, slot=0):
     c = COSTUMES[slot]
     start, end = repacker.parse_idx_bytes(idx)[SYSTEM_CHUNK]['trail_ranges'][slot]
     rows = skeleton_tree.read_table(exe, skeleton_tree.exe_offset(c.table), 17)
-    return Source(f"{c.name} slot as installed", bytes(dat[start:end]), [tuple(r) for r in rows],
-                  SYSTEM_CHUNK, f"costume slot {slot} as it is in this project")
+    return Source(_tr('{0} slot as installed').format(c.name), bytes(dat[start:end]), [tuple(r) for r in rows],
+                  SYSTEM_CHUNK, _tr('costume slot {0} as it is in this project').format(slot))
 
 
 class Resident(tuple):
@@ -498,7 +499,7 @@ def _chunk_file(dat, chunks, chunk, file_id):
         if fid == file_id:
             stop = pointers[n + 1][1] if n + 1 < len(pointers) else c['dat_end'] - c['dat_start']
             return bytes(dat[c['dat_start'] + offset:c['dat_start'] + stop])
-    raise SwapError(f"AREA_{chunk:02X} has no file {file_id}")
+    raise SwapError(_tr('AREA_{0:02X} has no file {1}').format(chunk, file_id))
 
 
 def _trim(model):
@@ -519,9 +520,9 @@ def tabby(dat, idx, a0f):
     model = _trim(_chunk_file(dat, chunks, chunk, 20))
     bones = skeleton_tree.read_table(a0f, 0x8011F230 - OVERLAY_BASE, 15)
     if not skeleton_tree.valid_table(bones) or smst_edit.smst_groups(model)[-1][0] != 14:
-        raise SwapError("Tabby's model or skeleton is not where the US retail disc has it.")
-    return Source("Tabby", model, [tuple(b) for b in bones], chunk,
-                  "chunk 0x13 file 20, skeleton A0F 0x8011F230")
+        raise SwapError(_tr("Tabby's model or skeleton is not where the US retail disc has it."))
+    return Source(_tr("Tabby"), model, [tuple(b) for b in bones], chunk,
+                  _tr("chunk 0x13 file 20, skeleton A0F 0x8011F230"))
 
 
 def from_recipe(recipe):
@@ -567,7 +568,7 @@ def export_body(path, source, vram):
             faces.append(Face(tuple((x + dx, y + dy, z + dz) for x, y, z in f.vertices),
                               f.uvs, f.colors, f.material, label))
     if not faces:
-        raise SwapError("This body has no faces to export.")
+        raise SwapError(_tr("This body has no faces to export."))
     return write_obj(path, faces, vram)
 
 
@@ -975,7 +976,7 @@ def body_from_file(path, skeleton, texture_source=None, faces=None, resident_art
         rows, moved = fit_rig(faces, first, skeleton, named)
         far = max((float(np.linalg.norm(v)) for v in moved.values()), default=0.0)
         rig = Skeleton(skeleton.name, rows, skeleton.note, skeleton.reference)
-        fitted = f"; rig fitted to the body (joints moved up to {far:.0f} units)"
+        fitted = _tr('; rig fitted to the body (joints moved up to {0:.0f} units)').format(far)
     bones = assign(faces, rig)
     # an object sitting well away from the body is usually a slip in Blender
     # (moved aside while working) - say so rather than ship it floating
@@ -1014,8 +1015,7 @@ def body_from_file(path, skeleton, texture_source=None, faces=None, resident_art
         wanted = {f.material for f in own}
         missing = {n for n in wanted if not obj_textures.untextured(n)} - source.textured(wanted)
         if missing and source.kind != "flat":
-            raise SwapError(f"No picture for material(s) {', '.join(sorted(missing))}. Export a .glb "
-                            f"(it carries its images) or keep the PNGs beside the OBJ.")
+            raise SwapError(_tr('No picture for material(s) {0}. Export a .glb (it carries its images) or keep the PNGs beside the OBJ.').format(', '.join(sorted(missing))))
         staged, vram, summary, order = obj_textures.build(own, source)
         staged = _fold_palettes(staged, vram)
         for k, record in enumerate(records(staged, "SMST", 0)):
@@ -1037,8 +1037,8 @@ def body_from_file(path, skeleton, texture_source=None, faces=None, resident_art
             raws = [_encode(faces[n], {}) for n in native if native[n] == chunk]
             cells = sampled(smst_edit.rebuild(None, [_body(raws, bytes(16))]))
             if (cells & busy).any():
-                raise SwapError("Art copied from another area would overlap the file's own pictures "
-                                "in staging - re-export with fewer separate pictures.")
+                raise SwapError(_tr("Art copied from another area would overlap the file's own pictures "
+                                "in staging - re-export with fewer separate pictures."))
             art = retail[0] if chunk == "retail" else vram_map.loaded_vram(shards, reader, chunk)
             src = np.frombuffer(bytes(art), "<u2").reshape(512, 1024)
             out[cells] = src[cells]
@@ -1050,14 +1050,12 @@ def body_from_file(path, skeleton, texture_source=None, faces=None, resident_art
             if native[n] != "retail":       # retail art travels as staged pictures
                 native_packets.setdefault(native[n], set()).add(raw)
     model = smst_edit.rebuild(None, [_body(p, bytes(16)) for p in parts])
-    note = (f"{Path(path).name}: {len(faces)} faces on {skeleton.name}'s rig{fitted}; "
-            f"{len(reused)} reuse art already loaded, "
-            f"{sum(1 for c in native.values() if c != 'retail')} use art from other areas, "
-            + (f"{sum(1 for c in native.values() if c == 'retail')} use retail art from the source disc, "
+    note = (_tr("{0}: {1} faces on {2}'s rig{3}; {4} reuse art already loaded, {5} use art from other areas, ").format(Path(path).name, len(faces), skeleton.name, fitted, len(reused), sum(1 for c in native.values() if c != 'retail'))
+            + (_tr('{0} use retail art from the source disc, ').format(sum(1 for c in native.values() if c == 'retail'))
                if retail is not None else "")
             + f"{summary['copied'] + summary['reduced']} new picture(s)"
-            + (f" ({summary['reduced']} reduced to 16 colours)" if summary['reduced'] else "")
-            + (f". CHECK IN BLENDER - far from the body: {', '.join(far)}" if far else ""))
+            + (_tr(' ({0} reduced to 16 colours)').format(summary['reduced']) if summary['reduced'] else "")
+            + (_tr('. CHECK IN BLENDER - far from the body: {0}').format(', '.join(far)) if far else ""))
     body = Source(Path(path).stem, model, list(rig.bones), None, note, vram, str(path),
                   frozenset(keep), tuple((c, frozenset(v)) for c, v in sorted(native_packets.items())))
     # the file's own see-through cards (hair) cost only their opaque texels
@@ -1066,7 +1064,7 @@ def body_from_file(path, skeleton, texture_source=None, faces=None, resident_art
     staged -= {p for _c, v in native_packets.items() for p in v}
     body, slim = slimmed(body, staged)
     if slim:
-        body.note += f"; {slim} see-through card(s) cut to their opaque strips"
+        body.note += _tr('; {0} see-through card(s) cut to their opaque strips').format(slim)
     # and everything it carries cut into short bands, which fit where tall
     # art cannot (another area's art is in its staging too, so a cut face
     # simply travels with the staged pictures)
@@ -1078,7 +1076,7 @@ def body_from_file(path, skeleton, texture_source=None, faces=None, resident_art
         now = {body_[at:at + size] for body_ in smst_edit.bodies_of(body.model)
                for _k, at, size in smst_edit.packet_slots(body_)}
         body = replace(body, native=tuple((c, frozenset(v & now)) for c, v in body.native if v & now))
-        body.note += f"; {cut} face(s) cut into {BAND_ROWS}-row bands"
+        body.note += _tr('; {0} face(s) cut into {1}-row bands').format(cut, BAND_ROWS)
     return body
 
 
@@ -1124,7 +1122,7 @@ def variant(source, model_a, model_b, name=None, art=None, resident=None):
     from dataclasses import replace
     fa, fb = _uv_faces(model_a), _uv_faces(model_b)
     if len(fa) != len(fb):
-        raise SwapError("The two costumes do not have the same faces, so one cannot be read as the other.")
+        raise SwapError(_tr("The two costumes do not have the same faces, so one cannot be read as the other."))
     by_key = {}
     for k, (page, clut, *_rest) in enumerate(fa):
         by_key.setdefault((page, clut), []).append(k)
@@ -1215,7 +1213,7 @@ def _with_art(source, packets, art, resident=None):
     if source.vram is not None:
         staging = np.frombuffer(bytes(source.vram), "<u2").reshape(512, 1024).copy()
         if (cells_all & (staging != 0) & (staging != art_hw)).any():
-            raise SwapError("The re-dressed faces' art would overlap the body's own pictures in staging.")
+            raise SwapError(_tr("The re-dressed faces' art would overlap the body's own pictures in staging."))
         keep = (set(source.keep) - moving) | stays
         native = tuple((c, frozenset(p - moving)) for c, p in source.native)
     else:
@@ -1372,7 +1370,7 @@ def _shifted(body, bone_delta):
                 if d:
                     v = struct.unpack_from("<h", out, ind + off)[0] + d
                     if not -0x8000 <= v < 0x8000:
-                        raise SwapError("a merged part ends up out of range")
+                        raise SwapError(_tr("a merged part ends up out of range"))
                     struct.pack_into("<h", out, ind + off, v)
     return bytes(out)
 
@@ -1502,7 +1500,7 @@ def compose(costume, costume_model, plan, bodies):
     old = smst_edit.bodies_of(costume_model)
     groups = len(old)
     if groups < costume.bones:
-        raise SwapError(f"{costume.name} has {groups} groups for {costume.bones} bones")
+        raise SwapError(_tr('{0} has {1} groups for {2} bones').format(costume.name, groups, costume.bones))
     unique, refs = [], []
 
     def ref(body):
@@ -1666,12 +1664,12 @@ def prepare(exe_path, dat_path, idx_path, img_path, source, slots, plans,
     chosen = [c for c in COSTUMES if c.slot in set(slots)]
     sources = source if isinstance(source, dict) else {c.slot: source for c in chosen}
     if not chosen:
-        raise SwapError("Pick at least one costume.")
+        raise SwapError(_tr("Pick at least one costume."))
     for group in table_groups():
         picked = [c for c in group if c in chosen]
         if picked and len(picked) != len(group):
             raise SwapError(" / ".join(c.name for c in group)
-                            + " share one skeleton in MAIN.EXE and can only be swapped together.")
+                            + _tr(" share one skeleton in MAIN.EXE and can only be swapped together."))
     chunks = repacker.parse_idx_bytes(idx)
     trail = chunks[SYSTEM_CHUNK]['trail_ranges']
     lines = []
@@ -1687,7 +1685,7 @@ def prepare(exe_path, dat_path, idx_path, img_path, source, slots, plans,
     # 1. bodies, split into pieces by where their art is: resident (kept as
     # it is), another area's chunk, or a file's own staged pictures. One
     # texture move per art source, shared by every body that reads it.
-    progress("Composing the new bodies…")
+    progress(_tr("Composing the new bodies…"))
     shards = vram_map.chunk_shards(idx_path, img_path)
     chunk_vram = _vram_reader(idx, img)
     resident_before = vram_map.loaded_vram(shards, chunk_vram, SYSTEM_CHUNK)
@@ -1699,7 +1697,7 @@ def prepare(exe_path, dat_path, idx_path, img_path, source, slots, plans,
         src = sources[c.slot]
         if src.whole:
             if len(src.bones) != c.bones:
-                raise SwapError(f"{src.name} has {len(src.bones)} bones; {c.name} needs {c.bones}.")
+                raise SwapError(_tr('{0} has {1} bones; {2} needs {3}.').format(src.name, len(src.bones), c.name, c.bones))
             bodies = {g: _faces_only(b) for g, b in enumerate(smst_edit.bodies_of(src.model))}
             merged = []
         else:
@@ -1727,9 +1725,9 @@ def prepare(exe_path, dat_path, idx_path, img_path, source, slots, plans,
                 if part not in g["order"]:
                     g["order"].append(part)
     if not groups and not kept_parts:
-        raise SwapError("Nothing of the new body is used.")
+        raise SwapError(_tr("Nothing of the new body is used."))
     # 2. where its art can go
-    progress("Finding room in VRAM…")
+    progress(_tr("Finding room in VRAM…"))
     replaced = vram_map.empty_map()
     kept = vram_map.empty_map()
     keepers = []            # (name, blob) that must still draw the same
@@ -1775,7 +1773,7 @@ def prepare(exe_path, dat_path, idx_path, img_path, source, slots, plans,
                 except Exception:
                     pass
     for part, name in kept_parts.items():
-        keepers.append((f"{name} (art it reuses)", smst_edit.rebuild(None, [part])))
+        keepers.append((_tr('{0} (art it reuses)').format(name), smst_edit.rebuild(None, [part])))
     for _name, blob in keepers:
         try:
             sampled(blob, kept)
@@ -1841,41 +1839,38 @@ def prepare(exe_path, dat_path, idx_path, img_path, source, slots, plans,
         return dict(zip(keys, plans_))
     try:
         placed = place_all(reclaim)
-        where = "into the art of the replaced costumes"
+        where = _tr("into the art of the replaced costumes")
     except texture_migrate.MigrationError:
         try:
             placed = place_all((reclaim | free) & ~kept & ~in_place)
         except texture_migrate.MigrationError as error:
             if any(sources[c.slot].whole for c in chosen):
                 raise SwapError(
-                    f"The original art does not fit back ({error}): costumes left as they are still "
-                    f"draw other art where it was. Give those costumes their bodies again in the "
-                    f"same install (or put them back too), so everything is placed together.") from error
-            raise SwapError(f"The new art does not fit in the VRAM every area leaves free: {error}. "
-                            f"Reuse more of the existing textures, or paint smaller.") from error
-        where = "into the replaced costumes' art and free VRAM"
+                    _tr('The original art does not fit back ({0}): costumes left as they are still draw other art where it was. Give those costumes their bodies again in the same install (or put them back too), so everything is placed together.').format(error)) from error
+            raise SwapError(_tr('The new art does not fit in the VRAM every area leaves free: {0}. Reuse more of the existing textures, or paint smaller.').format(error)) from error
+        where = _tr("into the replaced costumes' art and free VRAM")
     additions = list(painted_back)
     for key, g in groups.items():
         found = placed.get(key)
         g["moved"] = texture_migrate.retarget(g["staged"], found) if found else g["staged"]
         if found:
             additions += texture_migrate.shards_for(found, g["vram"])
-        origin = ("its own pictures" if key[0] == "vram" else f"chunk 0x{key[1]:X}")
+        origin = (_tr("its own pictures") if key[0] == "vram" else f"chunk 0x{key[1]:X}")
         names = ', '.join(g['names'])
         if g["painted"]:
-            lines.append(f"Art of {names}: {g['painted']} face(s) read it where "
-                         + ("the retail disc has it" if g["whole"] else "it was staged")
-                         + f" ({int((changed & sampled(g['back'])).sum())} halfwords repainted).")
+            lines.append(_tr('Art of {0}: {1} face(s) read it where ').format(names, g['painted'])
+                         + (_tr("the retail disc has it") if g["whole"] else _tr("it was staged"))
+                         + _tr(' ({0} halfwords repainted).').format(int((changed & sampled(g['back'])).sum())))
         if g["moving"] or not g["painted"]:
-            lines.append(f"Art from {origin} ({names}): "
-                         + (f"{len(found.moves)} texture patch(es) and {len(found.cluts)} palette(s) copied {where}."
-                            if found else "nothing to copy."))
+            lines.append(_tr('Art from {0} ({1}): ').format(origin, names)
+                         + (_tr('{0} texture patch(es) and {1} palette(s) copied {2}.').format(len(found.moves), len(found.cluts), where)
+                            if found else _tr("nothing to copy.")))
     reused = sum(len(smst_edit.packet_slots(part)) for part in kept_parts)
     if reused:
-        lines.append(f"{reused} face(s) reuse art already loaded.")
+        lines.append(_tr('{0} face(s) reuse art already loaded.').format(reused))
     if additions and not state_paths:
-        lines.append("No savestate given: what the game uploads at runtime is "
-                     "not accounted for beyond the pants palettes.")
+        lines.append(_tr("No savestate given: what the game uploads at runtime is "
+                     "not accounted for beyond the pants palettes."))
 
     # the dress: one palette, wherever its art landed, onto pants slot 4
     dress_clut, dress_words = None, None
@@ -1893,20 +1888,19 @@ def prepare(exe_path, dat_path, idx_path, img_path, source, slots, plans,
             art = groups[key]["vram"] if key in groups else bytes(resident_before)
             found[moved_to] = struct.unpack_from("<16H", art, original)
         if len(found) > 1:
-            raise SwapError("Only one dress palette can follow the pants - the bodies given disagree.")
+            raise SwapError(_tr("Only one dress palette can follow the pants - the bodies given disagree."))
         if found:
             (dress_clut, dress_words), = found.items()
             readers = keepers + [(c.name + " (original)", sources[c.slot].model)
                                  for c in chosen if sources[c.slot].whole]
             for name, blob in readers:
                 if _reads_pants(blob):
-                    raise SwapError(f"{name} reads the pants palette the dress would take.")
+                    raise SwapError(_tr('{0} reads the pants palette the dress would take.').format(name))
             versions, own = dress_versions(exe, dress_words, dress_colours)
             additions.append((496, PANTS_ROWS[DRESS_SLOT], 16, 1, struct.pack("<16H", *versions[0])))
             picked = sorted(dress_colours or {})
-            lines.append(f"Dress follows the pants (palette 0x{dress_clut:X} -> pants slot "
-                         f"0x{pants_slot():X})" + (f"; pants {own} keeps its own colours" if own is not None else "")
-                         + (f"; colours picked for pants {', '.join(map(str, picked))}" if picked else "") + ".")
+            lines.append(_tr('Dress follows the pants (palette 0x{0:X} -> pants slot 0x{1:X})').format(dress_clut, pants_slot()) + (_tr('; pants {0} keeps its own colours').format(own) if own is not None else "")
+                         + (_tr('; colours picked for pants {0}').format(', '.join(map(str, picked))) if picked else "") + ".")
     undress = None
     if dress_clut is None and retail_exe is not None:
         # a dress no longer drawn: the pants slot it took goes back
@@ -1915,12 +1909,11 @@ def prepare(exe_path, dat_path, idx_path, img_path, source, slots, plans,
             dressed = [name for name, blob in keepers if _reads_pants(blob)]
             back = [c.name for c in chosen if sources[c.slot].whole and _reads_pants(sources[c.slot].model)]
             if dressed and back:
-                raise SwapError(f"{back[0]} as it was reads the pants palette a dress still uses "
-                                f"({dressed[0]}). Put that costume back too, or leave {back[0]} as it is.")
+                raise SwapError(_tr('{0} as it was reads the pants palette a dress still uses ({1}). Put that costume back too, or leave {2} as it is.').format(back[0], dressed[0], back[0]))
             if not dressed:
                 undress = at
                 additions.append((496, PANTS_ROWS[DRESS_SLOT], 16, 1, retail_exe[at[0]:at[0] + 32]))
-                lines.append("The pants palette a dress took is back as the retail game has it.")
+                lines.append(_tr("The pants palette a dress took is back as the retail game has it."))
 
     resident_after = texture_migrate.patch(resident_before, additions)
     for g in groups.values():
@@ -1928,14 +1921,14 @@ def prepare(exe_path, dat_path, idx_path, img_path, source, slots, plans,
         for staged, moved in checks:
             _n, bad = texture_migrate.verify(staged, moved, g["vram"], bytes(resident_after))
             if bad:
-                raise SwapError(f"{len(bad)} texel reads of {', '.join(g['names'])} would change - not safe.")
+                raise SwapError(_tr('{0} texel reads of {1} would change - not safe.').format(len(bad), ', '.join(g['names'])))
     for name, blob in keepers:
         try:
             _n, bad = texture_migrate.verify(blob, blob, resident_before, bytes(resident_after))
         except Exception:
             continue
         if bad:
-            raise SwapError(f"{name} would lose {len(bad)} texels it still draws.")
+            raise SwapError(_tr('{0} would lose {1} texels it still draws.').format(name, len(bad)))
     moved_of = {}
     for key, g in groups.items():
         for part, moved in zip(g["order"], smst_edit.bodies_of(g["moved"])):
@@ -1955,7 +1948,7 @@ def prepare(exe_path, dat_path, idx_path, img_path, source, slots, plans,
                             for _kind, at, size in smst_edit.packet_slots(body)], body[:smst_edit.GROUP_HEADER])
 
     # 3. models and skeletons
-    progress("Building the costumes…")
+    progress(_tr("Building the costumes…"))
     new_dat = bytearray(dat)
     edit_chunks = repacker.parse_idx_bytes(idx)
     models, tables = {}, {}
@@ -1970,21 +1963,19 @@ def prepare(exe_path, dat_path, idx_path, img_path, source, slots, plans,
         else:
             model = compose(c, costume_model(c), plans[c.slot], bodies)
         if len(model) > MAX_MODEL:
-            raise SwapError(f"{c.name}: {len(model)} bytes, over the {MAX_MODEL} the "
-                            f"game is known to load.")
+            raise SwapError(_tr('{0}: {1} bytes, over the {2} the game is known to load.').format(c.name, len(model), MAX_MODEL))
         if src.whole:
             rows, lift = [tuple(r) for r in src.bones], 0
         else:
             rows, lift = bone_table(c, costume_bones(c), costume_model(c), src,
                                     plans[c.slot], bodies)
         if c.table in tables and tables[c.table] != rows:
-            raise SwapError(f"{c.name} wants a different skeleton from the costume it shares one with. "
-                            f"Use the same bone map for both.")
+            raise SwapError(_tr('{0} wants a different skeleton from the costume it shares one with. Use the same bone map for both.').format(c.name))
         tables[c.table] = rows
         models[c.slot] = model
         new_dat = repacker._apply_trail_replacement(new_dat, edit_chunks, trail[c.slot][0], model)
-        extra = f", {len(merged)} extra part(s) merged" if merged else ""
-        lines.append(f"{c.name} <- {src.name}: {len(model)} bytes, feet lifted {lift:+d}{extra}.")
+        extra = _tr(', {0} extra part(s) merged').format(len(merged)) if merged else ""
+        lines.append(_tr('{0} <- {1}: {2} bytes, feet lifted {3:+d}{4}.').format(c.name, src.name, len(model), lift, extra))
     new_idx = repacker._idx_bytes_from_chunks(edit_chunks, idx)
     new_exe = bytearray(exe)
     for address, rows in tables.items():
@@ -2019,7 +2010,7 @@ def prepare(exe_path, dat_path, idx_path, img_path, source, slots, plans,
 def commit(prepared):
     """Install a prepared swap, refusing stale files, rolling back on failure."""
     if any(p.read_bytes() != data for p, data in prepared.originals.items()):
-        raise SwapError("The project changed while the swap was prepared. Prepare it again.")
+        raise SwapError(_tr("The project changed while the swap was prepared. Prepare it again."))
     staged, written = [], []
     try:
         for path, data in prepared.files.items():
@@ -2076,7 +2067,7 @@ def tomba_animations(exe, dat, idx):
     anmp = anmp_parser.parse_anmp(blob)
     bank = sequences.tomba_bank([("MAIN.EXE", exe)], anmp, 4)
     if bank is None:
-        raise SwapError("Tomba's animations need the verified US MAIN.EXE and TANP.")
+        raise SwapError(_tr("Tomba's animations need the verified US MAIN.EXE and TANP."))
     return anmp, bank
 
 
@@ -2138,10 +2129,10 @@ class NpcTarget:
 # areas' f_InitializeMultiPartActorModel calls name for her files.
 TABBY_TARGETS = (
     # she falls into the vortex mouth wide open: Tomba's group 17 head
-    NpcTarget("Intro Tabby", 0x03, 19, "SOP.BIN", 0x3A14, head_group=17),
-    NpcTarget("Tabby (last pig boss)", 0x13, 20, "A0F.BIN", 0x16294),
-    NpcTarget("Petrified Tabby", 0x13, 21, "A0F.BIN", 0x16294, stone_of=20),
-    NpcTarget("Outro Tabby", 0x19, 22, "A0L.BIN", 0xE39C, spare_map=((15, 1), (16, 0))),
+    NpcTarget(N_("Intro Tabby"), 0x03, 19, "SOP.BIN", 0x3A14, head_group=17),
+    NpcTarget(N_("Tabby (last pig boss)"), 0x13, 20, "A0F.BIN", 0x16294),
+    NpcTarget(N_("Petrified Tabby"), 0x13, 21, "A0F.BIN", 0x16294, stone_of=20),
+    NpcTarget(N_("Outro Tabby"), 0x19, 22, "A0L.BIN", 0xE39C, spare_map=((15, 1), (16, 0))),
 )
 
 
@@ -2149,8 +2140,8 @@ TABBY_TARGETS = (
 # built on the table at 0x801178E0 (code at 0x801093D0 / 0x801094FC).
 # Groups 17-20 are his spare heads and open hands, as on a costume.
 TUXEDO_TARGETS = (
-    NpcTarget("Tuxedo Tomba (black)", 0x19, 38, "A0L.BIN", 0xE944, bones=17, spare_map=tuple(SPARES.items())),
-    NpcTarget("Tuxedo Tomba (red)", 0x19, 39, "A0L.BIN", 0xE944, bones=17, spare_map=tuple(SPARES.items())),
+    NpcTarget(N_("Tuxedo Tomba (black)"), 0x19, 38, "A0L.BIN", 0xE944, bones=17, spare_map=tuple(SPARES.items())),
+    NpcTarget(N_("Tuxedo Tomba (red)"), 0x19, 39, "A0L.BIN", 0xE944, bones=17, spare_map=tuple(SPARES.items())),
 )
 
 
@@ -2321,7 +2312,7 @@ def banded(source, packets=None):
         if cursor[2] + shelf > 256:
             cursor[0], cursor[1], cursor[2] = cursor[0] + 1, 0, 0
         if cursor[0] >= len(free_pages):
-            raise SwapError("No staging room to give each band its own copy.")
+            raise SwapError(_tr("No staging room to give each band its own copy."))
         dest = free_pages[cursor[0]]
         dx, dy = dest % 16 * 64 + cursor[1], dest // 16 * 256 + cursor[2]
         vram[dy:dy + height, dx:dx + width] = vram[py + top:py + top + height, px + h0:px + h0 + width]
@@ -2417,7 +2408,7 @@ def recoloured(source, change, bones=None, name=None):
     must carry its art (flattened)."""
     from dataclasses import replace
     if source.vram is None:
-        raise SwapError("Recolouring needs a body that carries its own art.")
+        raise SwapError(_tr("Recolouring needs a body that carries its own art."))
     vram = bytearray(source.vram)
     used = sampled(source.model)
     new_of, spots = {}, []
@@ -2449,7 +2440,7 @@ def recoloured(source, change, bones=None, name=None):
                         new_of[clut] = clut
                     else:
                         if not spots:
-                            raise SwapError("No room for another palette.")
+                            raise SwapError(_tr("No room for another palette."))
                         x, y = spots.pop(0)
                         address = y * psx_vram.VRAM_STRIDE + x * 2
                         struct.pack_into("<16H", vram, address, *changed)
@@ -2467,7 +2458,7 @@ def head_swap(source, group):
     from dataclasses import replace
     bodies = smst_edit.bodies_of(source.model)
     if not 0 <= group < len(bodies):
-        raise SwapError(f"{source.name} has no group {group}")
+        raise SwapError(_tr('{0} has no group {1}').format(source.name, group))
     bodies = list(bodies)
     bodies[1] = bodies[group]
     return replace(source, model=smst_edit.rebuild(None, [_faces_only(b) for b in bodies]))
@@ -2477,7 +2468,7 @@ def _chunk_index(chunks, chunk, file_id):
     for n, (fid, _off) in enumerate(chunks[chunk]["sdat_pointers"]):
         if fid == file_id:
             return n
-    raise SwapError(f"chunk 0x{chunk:X} has no file {file_id}")
+    raise SwapError(_tr('chunk 0x{0:X} has no file {1}').format(chunk, file_id))
 
 
 def _stone_curve(normal, stone, vram):
@@ -2506,7 +2497,7 @@ def _stone_curve(normal, stone, vram):
             if ra[ia][3] and rb[ib][3]:
                 pairs.append((ra[ia][:3], rb[ib][:3]))
     if not pairs:
-        raise SwapError("No texels to learn the stone colours from.")
+        raise SwapError(_tr("No texels to learn the stone colours from."))
     src = np.array([p[0] for p in pairs], float)
     dst = np.array([p[1] for p in pairs], float)
     lum = src @ np.array([0.299, 0.587, 0.114])
@@ -2590,7 +2581,7 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
     for chunk in sorted({t.chunk for t in targets}):
         group = [t for t in targets if t.chunk == chunk]
         sources = list({id(bodies_for[t]): bodies_for[t] for t in group}.values())
-        progress(f"Placing {', '.join(s.name for s in sources)} in chunk 0x{chunk:X}…")
+        progress(_tr('Placing {0} in chunk 0x{1:X}…').format(', '.join(s.name for s in sources), chunk))
         area_before = bytes(vram_map.loaded_vram(shards, reader, chunk))
         area_hw = np.frombuffer(area_before, "<u2").reshape(512, 1024)
         # the body per target (a target may wear a spare head); each source's art packed once
@@ -2671,7 +2662,7 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
             data = bytes(dat[c["dat_start"] + off:c["dat_start"] + stop])
             if _is_smst(data):
                 try:
-                    keepers.append((f"chunk 0x{chunk:X} file {fid}", _trim(data)))
+                    keepers.append((_tr('chunk 0x{0:X} file {1}').format(chunk, fid), _trim(data)))
                 except Exception:
                     pass
         trail = chunks[SYSTEM_CHUNK]["trail_ranges"]
@@ -2679,7 +2670,7 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
             keepers.append(("costume", bytes(dat[s_:e_])))
         for w in work:
             if w["live"]:
-                keepers.append((f"{w['name']} (art still in place)", w["reused"]))
+                keepers.append((_tr('{0} (art still in place)').format(w['name']), w["reused"]))
         for _n, blob in keepers:
             try:
                 sampled(blob, kept)
@@ -2712,9 +2703,7 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
                 # means new shards, and the chunk is read only up to MAX_CHUNK
                 found_all = texture_migrate.plan_many(blobs, space, pages=vram_map.USABLE_PAGES, prefer=own)
             except texture_migrate.MigrationError as error:
-                raise SwapError(f"{', '.join(w['name'] for w in work)}: the art does not fit in chunk "
-                                f"0x{chunk:X} ({int(own.sum())} halfwords of the replaced art, "
-                                f"{int(space.sum())} in all): {error}") from error
+                raise SwapError(_tr('{0}: the art does not fit in chunk 0x{1:X} ({2} halfwords of the replaced art, {3} in all): {4}').format(', '.join(w['name'] for w in work), chunk, int(own.sum()), int(space.sum()), error)) from error
         additions, taken = [], vram_map.empty_map()
         for w, found in zip(work, found_all):
             w["found"] = found
@@ -2749,7 +2738,7 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
                 free16 += vram_map.free_rects(space & ~taken & ~own, 16, 1, pages=vram_map.USABLE_PAGES,
                                               limit=len(used) - len(free16), align=16)
             if len(free16) < len(used):
-                raise SwapError(f"No room for {len(used)} stone palettes in chunk 0x{chunk:X}.")
+                raise SwapError(_tr('No room for {0} stone palettes in chunk 0x{1:X}.').format(len(used), chunk))
             for address, (x, y, _pg) in zip(used, free16):
                 taken[y, x:x + 16] = True
                 stone_cluts[address] = x * 2 + y * psx_vram.VRAM_STRIDE
@@ -2758,14 +2747,14 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
         for w in work:
             _n, bad = texture_migrate.verify(w["packed"], w["moved"], w["vram"], bytes(area_after))
             if bad:
-                raise SwapError(f"{len(bad)} texel reads of {w['name']} would change in chunk 0x{chunk:X}.")
+                raise SwapError(_tr('{0} texel reads of {1} would change in chunk 0x{2:X}.').format(len(bad), w['name'], chunk))
         for name, blob in keepers:
             try:
                 _n, bad = texture_migrate.verify(blob, blob, area_before, bytes(area_after))
             except Exception:
                 continue
             if bad:
-                raise SwapError(f"{name} would lose {len(bad)} texels in chunk 0x{chunk:X}.")
+                raise SwapError(_tr('{0} would lose {1} texels in chunk 0x{2:X}.').format(name, len(bad), chunk))
         chunk_paint[chunk] = additions
         for t in group:
             src = bodies_for[t]
@@ -2782,22 +2771,20 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
             written = overlay_bytes[t.overlay][at:at + len(new_rows) * 8]
             if any(o is not t and o.overlay == t.overlay and o.table_at == at for o in group[:group.index(t)]) \
                     and bytes(written) != pack_table(new_rows):
-                raise SwapError(f"{t.name} shares its bone table with another target and needs other lengths: "
-                                f"give them bodies on the same rig (a recolour of one body is).")
+                raise SwapError(_tr('{0} shares its bone table with another target and needs other lengths: give them bodies on the same rig (a recolour of one body is).').format(t.name))
             overlay_bytes[t.overlay][at:at + len(new_rows) * 8] = pack_table(new_rows)
             k = _chunk_index(edit_chunks, chunk, t.file_id)
             new_dat = repacker._apply_single_replacement(new_dat, edit_chunks, chunk, k, model)
             files[t.name] = model
             grown = edit_chunks[chunk]["dat_end"] - edit_chunks[chunk]["dat_start"]
             if grown > 0x73000:
-                raise SwapError(f"Chunk 0x{chunk:X} would outgrow the area buffer.")
-            lines.append(f"{t.name} <- {src.name}: {len(model)} bytes, feet lifted {lift:+d}"
-                         + (", stone palettes learned from the petrified original" if t.stone_of is not None else "") + ".")
+                raise SwapError(_tr('Chunk 0x{0:X} would outgrow the area buffer.').format(chunk))
+            lines.append(_tr('{0} <- {1}: {2} bytes, feet lifted {3:+d}').format(t.name, src.name, len(model), lift)
+                         + (_tr(", stone palettes learned from the petrified original") if t.stone_of is not None else "") + ".")
         for w in work:
-            lines.append(f"chunk 0x{chunk:X}, {w['name']}: {len(w['live'])} face(s) read art still in place, "
-                         f"{len(w['found'].moves)} texture patch(es), {len(w['found'].cluts)} palette(s).")
+            lines.append(_tr('chunk 0x{0:X}, {1}: {2} face(s) read art still in place, {3} texture patch(es), {4} palette(s).').format(chunk, w['name'], len(w['live']), len(w['found'].moves), len(w['found'].cluts)))
         if stone_cluts:
-            lines.append(f"chunk 0x{chunk:X}: {len(stone_cluts)} stone palette(s).")
+            lines.append(_tr('chunk 0x{0:X}: {1} stone palette(s).').format(chunk, len(stone_cluts)))
     new_idx = repacker._idx_bytes_from_chunks(edit_chunks, idx)
     new_idx, new_img = _paint_chunks(new_idx, img, chunk_paint, lines)
     out = {Path(dat_path): bytes(new_dat), Path(idx_path): new_idx, Path(img_path): new_img}
@@ -2857,7 +2844,7 @@ def _paint_chunks(idx, img, chunk_paint, lines):
             # a chunk near the limit: the tighter compressor makes the room
             painted[chunk] = img_writer.paint(img_writer.recompressed(img[start:end]),
                                               img_writer.merged(additions))
-            lines.append(f"chunk 0x{chunk:X}: recompressed to stay within what the game reads.")
+            lines.append(_tr('chunk 0x{0:X}: recompressed to stay within what the game reads.').format(chunk))
     if not painted:
         return idx, img
     with TemporaryDirectory(prefix="tomba-npc-img-") as folder:
@@ -2894,7 +2881,7 @@ def restore_npcs(dat_path, idx_path, img_path, overlays, originals, targets=TABB
     chunk_paint, lines = {}, []
     for chunk in sorted({t.chunk for t in targets}):
         group = [t for t in targets if t.chunk == chunk]
-        progress(f"Putting back chunk 0x{chunk:X}…")
+        progress(_tr('Putting back chunk 0x{0:X}…').format(chunk))
         before = bytes(vram_map.loaded_vram(shards, reader, chunk))
         retail = originals.area_vram(chunk)
         cells = vram_map.empty_map()
@@ -2903,8 +2890,7 @@ def restore_npcs(dat_path, idx_path, img_path, overlays, originals, targets=TABB
         differ = cells & (np.frombuffer(retail, "<u2").reshape(512, 1024)
                           != np.frombuffer(before, "<u2").reshape(512, 1024))
         if (differ & resident_cells).any():
-            raise SwapError(f"{group[0].name} reads resident art that has changed since the retail disc. "
-                            f"Put the costumes back first.")
+            raise SwapError(_tr('{0} reads resident art that has changed since the retail disc. Put the costumes back first.').format(group[0].name))
         additions = _runs(differ, retail)
         after = texture_migrate.patch(before, additions)
         c = chunks[chunk]
@@ -2921,7 +2907,7 @@ def restore_npcs(dat_path, idx_path, img_path, overlays, originals, targets=TABB
             except Exception:
                 continue
             if bad:
-                raise SwapError(f"chunk 0x{chunk:X} file {fid} would lose {len(bad)} texels it draws.")
+                raise SwapError(_tr('chunk 0x{0:X} file {1} would lose {2} texels it draws.').format(chunk, fid, len(bad)))
         chunk_paint[chunk] = additions
         for t in group:
             entry = _chunk_file(originals.dat, retail_chunks, chunk, t.file_id)
@@ -2929,8 +2915,8 @@ def restore_npcs(dat_path, idx_path, img_path, overlays, originals, targets=TABB
             new_dat = repacker._apply_single_replacement(new_dat, edit_chunks, chunk, k, entry)
             at, size = t.table_at, t.bones * 8
             overlay_bytes[t.overlay][at:at + size] = originals.overlay(t.overlay)[at:at + size]
-            lines.append(f"{t.name}: back as the retail disc has her.")
-        lines.append(f"chunk 0x{chunk:X}: {int(differ.sum())} halfwords repainted.")
+            lines.append(_tr('{0}: back as the retail disc has her.').format(t.name))
+        lines.append(_tr('chunk 0x{0:X}: {1} halfwords repainted.').format(chunk, int(differ.sum())))
     new_idx = repacker._idx_bytes_from_chunks(edit_chunks, idx)
     new_idx, new_img = _paint_chunks(new_idx, img, chunk_paint, lines)
     out = {Path(dat_path): bytes(new_dat), Path(idx_path): new_idx, Path(img_path): new_img}
@@ -3017,7 +3003,7 @@ def _dress_versions(exe, words):
     colours = _words_rgb(words)
     coloured = [i for i, (c, w) in enumerate(zip(colours, words)) if w and _hsv(c)[1] > 0.35]
     if not coloured:
-        raise SwapError("That palette has no coloured entries to follow the pants.")
+        raise SwapError(_tr("That palette has no coloured entries to follow the pants."))
     hue = float(np.median([_hsv(colours[i])[0] for i in coloured]))
     ramps = pants_ramps(exe)
     ramp_hue = [float(np.median([_hsv(c)[0] for c in r if _hsv(c)[1] > 0.3])) for r in ramps]

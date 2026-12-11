@@ -165,7 +165,7 @@ class MoviePanel(QWidget):
         left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.setSpacing(0)
         left_layout.addWidget(panel_title.make_panel_title(
-            "The movies in MOVIE - double-click to play"))
+            _tr("The movies in MOVIE - double-click to play")))
         left_layout.addWidget(self.list, 1)
 
         # --- the picture and the timeline -------------------------------
@@ -269,9 +269,9 @@ class MoviePanel(QWidget):
             _tr("How much of the movie the video and frame exports write"))
 
         self.status = panel_title.make_info_label(
-            "No disc open. Open the disc's data track to get the movies "
+            _tr("No disc open. Open the disc's data track to get the movies "
             "with their sound; an extracted MOVIE folder gives the "
-            "picture only.")
+            "picture only."))
 
         transport = QHBoxLayout()
         for button in (first, previous, self.play_button, stop,
@@ -320,7 +320,7 @@ class MoviePanel(QWidget):
     def _browse(self):
         path, _ = QFileDialog.getOpenFileName(
             self, _tr("Open the disc's data track"), "",
-            "Disc track (*.bin *.img);;All files (*)")
+            _tr("Disc track (*.bin *.img);;All files (*)"))
         if not path:
             folder = QFileDialog.getExistingDirectory(
                 self, _tr("...or the folder the disc was extracted into"))
@@ -339,7 +339,7 @@ class MoviePanel(QWidget):
         self._drop_decoder()
         self._cache.clear()
         self.list.setRowCount(0)
-        self.screen.show_message("No movie selected")
+        self.screen.show_message(_tr("No movie selected"))
         self._enable(False)
         self.source = path
         try:
@@ -347,21 +347,19 @@ class MoviePanel(QWidget):
         except Exception as exc:
             self.movies = []
             panel_title.set_info(self.status,
-                                 f"Could not read the movies: {exc}")
+                                 _tr('Could not read the movies: {0}').format(exc))
             return
         if not self.movies:
             panel_title.set_info(self.status, (
-                f"No STR movies in {os.path.basename(path) or path}. They "
-                "live in the disc's MOVIE folder - open the bin/cue data "
-                "track, or a folder with MOVIE in it.") if path else
-                "No disc open.")
+                _tr("No STR movies in {0}. They live in the disc's MOVIE folder - open the bin/cue data track, or a folder with MOVIE in it.").format(os.path.basename(path) or path)) if path else
+                _tr("No disc open."))
             return
 
         self.list.setRowCount(len(self.movies))
         for row, movie in enumerate(self.movies):
             sound = (f"{movie.rate} Hz "
                      f"{'stereo' if movie.channels == 2 else 'mono'}"
-                     if movie.has_audio else "not in a folder copy")
+                     if movie.has_audio else _tr("not in a folder copy"))
             values = (movie.name, str(len(movie.frames)),
                       clock(movie.duration),
                       f"{movie.width}x{movie.height}",
@@ -376,9 +374,7 @@ class MoviePanel(QWidget):
         panel_title.set_info(self.status, (
             f"{len(self.movies)} movie(s) in "
             f"{os.path.basename(path) or path}."
-            + (f" No sound in {', '.join(silent)}: the soundtrack is in "
-               "Form 2 sectors, which neither a 2048-byte copy nor a "
-               "rebuilt ISO carries - open the bin/cue data track for it."
+            + (_tr(' No sound in {0}: the soundtrack is in Form 2 sectors, which neither a 2048-byte copy nor a rebuilt ISO carries - open the bin/cue data track for it.').format(', '.join(silent))
                if silent else "")))
         self.list.setCurrentCell(0, 0)
 
@@ -412,12 +408,9 @@ class MoviePanel(QWidget):
         self._show_wave()
         self.show_frame(0)
         panel_title.set_info(self.status, (
-            f"{self.movie.name}: {len(self.movie.frames)} frames, "
-            f"{self.movie.width}x{self.movie.height}, "
-            f"{self.movie.fps:.2f} fps, {clock(self.movie.duration)}"
-            + (f", {self.movie.rate} Hz "
-               f"{'stereo' if self.movie.channels == 2 else 'mono'} sound."
-               if self.movie.has_audio else ", no sound in this copy.")))
+            _tr('{0}: {1} frames, {2}x{3}, {4:.2f} fps, {5}').format(self.movie.name, len(self.movie.frames), self.movie.width, self.movie.height, self.movie.fps, clock(self.movie.duration))
+            + (_tr(', {0} Hz {1} sound.').format(self.movie.rate, 'stereo' if self.movie.channels == 2 else 'mono')
+               if self.movie.has_audio else _tr(", no sound in this copy."))))
 
     def _enable(self, on):
         for widget in (self.timeline, self.play_button, self.save_frame,
@@ -473,8 +466,7 @@ class MoviePanel(QWidget):
         if movie is not self.movie:
             return
         if index == self._current:
-            self.screen.show_message(f"Frame {index} would not decode:\n"
-                                     f"{message}")
+            self.screen.show_message(_tr('Frame {0} would not decode:\n{1}').format(index, message))
         # Marked as done with something blank, so the prefetch does not
         # sit on the same broken frame forever.
         self._cache[index] = np.zeros(
@@ -692,7 +684,7 @@ class MoviePanel(QWidget):
             if offset % 8 == 0:
                 panel_title.set_info(
                     self.status,
-                    f"{note} frame {offset + 1} of {total}...")
+                    _tr('{0} frame {1} of {2}...').format(note, offset + 1, total))
                 QApplication.processEvents()
             yield frame
 
@@ -744,13 +736,13 @@ class MoviePanel(QWidget):
         with self._busy():
             try:
                 written = movie_export.write_sequence(
-                    folder, self._stem(), self._frames(first, last, "Writing"))
+                    folder, self._stem(), self._frames(first, last, _tr("Writing")))
             except Exception as exc:
-                panel_title.set_info(self.status, f"Stopped: {exc}")
+                panel_title.set_info(self.status, _tr('Stopped: {0}').format(exc))
                 QMessageBox.critical(self, _tr("Could not save"), str(exc))
                 return
         panel_title.set_info(
-            self.status, f"Wrote {written} frame(s) into {folder}.")
+            self.status, _tr('Wrote {0} frame(s) into {1}.').format(written, folder))
 
     def _save_video(self):
         if not self.movie:
@@ -765,7 +757,7 @@ class MoviePanel(QWidget):
             return
         path, _ = QFileDialog.getSaveFileName(
             self, _tr("Save the movie"), '{0}.mp4'.format(self._stem()),
-            "MP4 video (*.mp4);;Matroska (*.mkv);;AVI, lossless (*.avi)")
+            _tr("MP4 video (*.mp4);;Matroska (*.mkv);;AVI, lossless (*.avi)"))
         if not path:
             return
         if os.path.splitext(path)[1].lower() not in movie_export.FORMATS:
@@ -775,44 +767,43 @@ class MoviePanel(QWidget):
             wav = None
             whole = (first, last) == (0, len(self.movie.frames) - 1)
             if self.movie.has_audio and whole:
-                panel_title.set_info(self.status, "Decoding the soundtrack...")
+                panel_title.set_info(self.status, _tr("Decoding the soundtrack..."))
                 QApplication.processEvents()
                 if self._wav is None:
                     self._wav = self.movie.wav()
                 wav = self._wav
             try:
                 movie_export.write_video(
-                    path, self.movie, self._frames(first, last, "Encoding"),
+                    path, self.movie, self._frames(first, last, _tr("Encoding")),
                     wav)
             except Exception as exc:
-                panel_title.set_info(self.status, f"Stopped: {exc}")
+                panel_title.set_info(self.status, _tr('Stopped: {0}').format(exc))
                 QMessageBox.critical(self, _tr("Could not save"), str(exc))
                 return
         panel_title.set_info(self.status, (
-            f"Wrote {os.path.basename(path)} - {last - first + 1} frames at "
-            f"{self.movie.fps:.2f} fps"
-            + ("" if wav else ", no sound: "
-               + ("this copy has none."
+            _tr('Wrote {0} - {1} frames at {2:.2f} fps').format(os.path.basename(path), last - first + 1, self.movie.fps)
+            + ("" if wav else _tr(", no sound: ")
+               + (_tr("this copy has none.")
                   if not self.movie.has_audio else
-                  "the soundtrack only goes with the whole movie."))))
+                  _tr("the soundtrack only goes with the whole movie.")))))
 
     def _save_audio(self):
         if not self.movie or not self.movie.has_audio:
             return
         path, _ = QFileDialog.getSaveFileName(
             self, _tr("Save the soundtrack"), '{0}.wav'.format(self._stem()),
-            "WAV audio (*.wav);;MP3 audio (*.mp3)")
+            _tr("WAV audio (*.wav);;MP3 audio (*.mp3)"))
         if not path:
             return
         with self._busy():
-            panel_title.set_info(self.status, "Decoding the soundtrack...")
+            panel_title.set_info(self.status, _tr("Decoding the soundtrack..."))
             QApplication.processEvents()
             try:
                 if self._wav is None:
                     self._wav = self.movie.wav()
                 audio_export.save(path, self._wav)
             except Exception as exc:
-                panel_title.set_info(self.status, f"Stopped: {exc}")
+                panel_title.set_info(self.status, _tr('Stopped: {0}').format(exc))
                 QMessageBox.critical(self, _tr("Could not save"), str(exc))
                 return
         panel_title.set_info(self.status, f"Wrote {os.path.basename(path)}.")
@@ -822,7 +813,7 @@ class MoviePanel(QWidget):
             return
         path, _ = QFileDialog.getSaveFileName(
             self, _tr("Save the movie's sectors"), self.movie.name,
-            "STR movie (*.str);;All files (*)")
+            _tr("STR movie (*.str);;All files (*)"))
         if not path:
             return
         try:
@@ -831,8 +822,7 @@ class MoviePanel(QWidget):
             QMessageBox.critical(self, _tr("Could not save"), str(exc))
             return
         panel_title.set_info(self.status, (
-            f"Wrote {os.path.basename(path)} - {self.movie.stride} bytes "
-            f"a sector" + ("." if self.movie.raw else ", picture only.")))
+            _tr('Wrote {0} - {1} bytes a sector').format(os.path.basename(path), self.movie.stride) + ("." if self.movie.raw else _tr(", picture only."))))
 
     # --- shutting down --------------------------------------------------
 

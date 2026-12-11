@@ -57,6 +57,7 @@ readers do with a byte they have no name for, and re-encode to the unit
 they came from.
 """
 import struct
+from gui.i18n import tr as _tr
 
 TERMINATOR = 0xFFFF
 
@@ -135,13 +136,10 @@ def unit_for(char):
         raw = char.encode("shift_jis")
     except UnicodeEncodeError:
         raise JapaneseTextError(
-            f"{char!r} is not a Shift-JIS character, so the Japanese "
-            "build has no way to store it") from None
+            _tr('{0!r} is not a Shift-JIS character, so the Japanese build has no way to store it').format(char)) from None
     if len(raw) != 2:
         raise JapaneseTextError(
-            f"{char!r} is a single Shift-JIS byte, which this build "
-            "stores as a control rather than a letter - use the "
-            "full-width form instead")
+            _tr('{0!r} is a single Shift-JIS byte, which this build stores as a control rather than a letter - use the full-width form instead').format(char))
     return (raw[0] << 8) | raw[1]
 
 
@@ -185,8 +183,7 @@ def to_units(text):
                     units.append(int(body, 16))
                 except ValueError:
                     raise JapaneseTextError(
-                        f"{text[i:end]} is not a control this build has "
-                        "a name for, and not a {$XXXX} unit either") from None
+                        _tr('{0} is not a control this build has a name for, and not a {{$XXXX}} unit either').format(text[i:end])) from None
                 i = end
             else:
                 units.append(unit_for(text[i]))
@@ -349,15 +346,13 @@ def encode_cells(text):
                     units.append(int(text[i + 2:end - 1], 16))
                 except ValueError:
                     raise JapaneseTextError(
-                        f"{text[i:end]} is not a control this build has a "
-                        "name for, and not a {$XXXX} cell either") from None
+                        _tr('{0} is not a control this build has a name for, and not a {{$XXXX}} cell either').format(text[i:end])) from None
                 i = end
             else:
                 cell = table.get(text[i])
                 if cell is None:
                     raise JapaneseTextError(
-                        f"{text[i]!r} is not on this disc's 8x8 page, which "
-                        "is the only alphabet TXT2 can draw from")
+                        _tr("{0!r} is not on this disc's 8x8 page, which is the only alphabet TXT2 can draw from").format(text[i]))
                 units.append(cell)
                 i += 1
     units.append(TERMINATOR)
@@ -417,13 +412,13 @@ def encode_pool(text):
                 out.append(int(text[i + 2:end - 1], 16))
             except ValueError:
                 raise JapaneseTextError(
-                    f"{text[i:end]} is not a {{$XX}} byte") from None
+                    _tr('{0} is not a {{$XX}} byte').format(text[i:end])) from None
             i = end
         else:
             try:
                 out += text[i].encode("shift_jis")
             except UnicodeEncodeError:
                 raise JapaneseTextError(
-                    f"{text[i]!r} is not a Shift-JIS character") from None
+                    _tr('{0!r} is not a Shift-JIS character').format(text[i])) from None
             i += 1
     return bytes(out)

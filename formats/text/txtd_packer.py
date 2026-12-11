@@ -45,6 +45,7 @@ also respects the real alignment convention.
 import struct
 
 from formats.text.tombadict import letters as LETTERS
+from gui.i18n import tr as _tr
 
 MHSIZE = 0x10
 ALIGN = 0x10  # 16-byte alignment for table-region boundaries
@@ -160,9 +161,9 @@ def encode_text(text, cells=False):
 
         if not matched:
             raise TxtdPackError(
-                "Can't encode character {!r} at position {} of text {!r}. "
+                _tr("Can't encode character {!r} at position {} of text {!r}. "
                 "It has no entry in tombadict.py's letters table, and isn't "
-                "a valid {{$XX}} byte escape.".format(text[i], i, text)
+                "a valid {{$XX}} byte escape.").format(text[i], i, text)
             )
 
     if not out or out[-1] != 0xFF:
@@ -260,8 +261,8 @@ def pack_txtd(txtd_data):
     groups = txtd_data.get("entries", [])
     if len(masters) != len(groups):
         raise TxtdPackError(
-            "master_headers ({}) and entries ({}) count mismatch - "
-            "this TXTD structure looks corrupted.".format(len(masters), len(groups))
+            _tr("master_headers ({}) and entries ({}) count mismatch - "
+            "this TXTD structure looks corrupted.").format(len(masters), len(groups))
         )
 
     master_amount = len(masters)
@@ -304,8 +305,8 @@ def pack_txtd(txtd_data):
             adr = len(text_blob) >> shift
             if adr > 0xFFFF:
                 raise TxtdPackError(
-                    "Text for master_adr={} overflowed 64KB in a single "
-                    "text pool - split this TXTD block or shorten the text."
+                    _tr("Text for master_adr={} overflowed 64KB in a single "
+                    "text pool - split this TXTD block or shorten the text.")
                     .format(master_adr)
                 )
             extra = entry.get("extra", 0)

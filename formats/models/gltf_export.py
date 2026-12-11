@@ -71,6 +71,7 @@ import json
 import struct
 
 import numpy as np
+from gui.i18n import tr as _tr
 
 # The index map every 3D viewer samples: VRAM read as 4bpp, two texels
 # per byte. psx/vram_viewer.py builds the same picture for display,
@@ -357,7 +358,7 @@ def build(model_data, vram_bytes, groups=None, bones=None, frames=None,
     `unlit` marks every material KHR_materials_unlit."""
     vertices = np.asarray(model_data.get("vertices") or (), dtype=np.float32)
     if not len(vertices):
-        raise ValueError("model has no vertices")
+        raise ValueError(_tr("model has no vertices"))
     vertices = vertices / UNIT_SCALE
     colors = np.asarray(model_data.get("vertex_colors") or (), dtype=np.float32)
     uvs = np.asarray(model_data.get("texture_coords") or (), dtype=np.float32)
@@ -478,9 +479,7 @@ def build(model_data, vram_bytes, groups=None, bones=None, frames=None,
             limit = len(bones or ()) or len(groups)
             if joints.size and int(joints.max()) >= limit:
                 raise ValueError(
-                    f"joint index {int(joints.max())} in a skin of "
-                    f"{limit} - a group past the end of the skeleton "
-                    f"was not mapped back onto one")
+                    _tr('joint index {0} in a skin of {1} - a group past the end of the skeleton was not mapped back onto one').format(int(joints.max()), limit))
             attributes["JOINTS_0"] = buffer.add(joints, "VEC4",
                                                 UNSIGNED_SHORT, ARRAY_BUFFER)
             attributes["WEIGHTS_0"] = buffer.add(weights, "VEC4",
@@ -717,7 +716,7 @@ def write_lines_glb(path, vertices, colors, name="collision", mode=LINES,
     colors), for drawing points and lines out of one call."""
     points = np.asarray(vertices, dtype=np.float32).reshape(-1, 3)
     if not len(points):
-        raise ValueError("no collision to export")
+        raise ValueError(_tr("no collision to export"))
     shades = np.asarray(colors, dtype=np.float32).reshape(-1, 3)
     if len(shades) != len(points):
         shades = np.ones((len(points), 3), dtype=np.float32)
@@ -905,7 +904,7 @@ def write_scene_glb(path, objects, vram_bytes, name="level", unlit=False):
         out["nodes"].append(node)
     written = len(out["nodes"])
     if not written:
-        raise ValueError("nothing to export")
+        raise ValueError(_tr("nothing to export"))
     roots = []
     for group, children in groups.items():
         roots.append(len(out["nodes"]))

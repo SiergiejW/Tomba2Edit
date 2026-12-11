@@ -26,6 +26,7 @@ import os
 
 from formats.audio import xa
 from disc.iso9660 import ISO9660Reader
+from gui.i18n import tr as _tr
 
 # What counts as silence when cutting a channel into clips.
 QUIET_LEVEL = 200          # amplitude, out of 32767
@@ -73,11 +74,7 @@ def find_track(path):
         if frame == xa.RAW:
             return 0, size // xa.SECTOR
         raise VoiceError(
-            f"{name} is {size:,} bytes, which divides by 2048 - it was "
-            "copied as an ordinary file, and that discards 276 bytes of "
-            "every sector (12% of the audio, unrecoverably). Open the "
-            "bin/cue data track, or use Voice > Extract VOICE.XA to write "
-            "a good copy into the folder.")
+            _tr('{0} is {1:,} bytes, which divides by 2048 - it was copied as an ordinary file, and that discards 276 bytes of every sector (12% of the audio, unrecoverably). Open the bin/cue data track, or use Voice > Extract VOICE.XA to write a good copy into the folder.').format(name, size))
     # Mapped rather than read. A data track is hundreds of megabytes and
     # this runs on every disc open; pulling it into memory twice over is
     # enough to take the process down. Reading only the head instead is
@@ -93,13 +90,10 @@ def find_track(path):
                 reader = ISO9660Reader(data)
             except Exception:
                 raise VoiceError(
-                    f"{name} has no filesystem in it. A bin/cue's Track 2 is "
-                    "plain CD audio, not the data track - open Track 1.")
+                    _tr("{0} has no filesystem in it. A bin/cue's Track 2 is plain CD audio, not the data track - open Track 1.").format(name))
             if reader.sector_size != xa.SECTOR:
                 raise VoiceError(
-                    f"{name} has {reader.sector_size}-byte sectors. The voice "
-                    "track is Mode 2 Form 2 and only survives in a raw "
-                    "2352-byte image - the data track of a bin/cue rip.")
+                    _tr('{0} has {1}-byte sectors. The voice track is Mode 2 Form 2 and only survives in a raw 2352-byte image - the data track of a bin/cue rip.').format(name, reader.sector_size))
 
             found = []
 
@@ -116,7 +110,7 @@ def find_track(path):
 
             walk(reader.root_lba, reader.root_size)
             if not found:
-                raise VoiceError("No VOICE.XA in this image.")
+                raise VoiceError(_tr("No VOICE.XA in this image."))
             lba, size = found[0]
             return lba, size // 2048
         finally:

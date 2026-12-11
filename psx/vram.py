@@ -17,6 +17,7 @@ they turn up in an SPRT sprite piece or a BGMP background:
               is 256 texels at 4bpp and 128 at 8bpp, which is why the
               origin below is given in bytes rather than texels.
 """
+from gui.i18n import tr as _tr
 
 VRAM_STRIDE = 0x800
 VRAM_ROWS = 512
@@ -40,8 +41,7 @@ def check_vram(vram_bytes):
     message straight to the user, so it says what was wrong with it."""
     if vram_bytes is None or len(vram_bytes) < VRAM_SIZE:
         raise VRAMError(
-            f"VRAM must be {VRAM_SIZE} bytes, got "
-            f"{0 if vram_bytes is None else len(vram_bytes)}")
+            _tr('VRAM must be {0} bytes, got {1}').format(VRAM_SIZE, 0 if vram_bytes is None else len(vram_bytes)))
     return vram_bytes
 
 

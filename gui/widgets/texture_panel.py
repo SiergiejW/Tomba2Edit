@@ -92,8 +92,8 @@ class TexturePanel(QGroupBox):
     formats name a polygon differently and that is the only thing about
     them this needs to know."""
 
-    def __init__(self, viewer, stem=None, parent=None):
-        super().__init__("Texture", parent)
+    def __init__(self, viewer, stem=None, parent=None, compact=False):
+        super().__init__(_tr("Texture"), parent)
         self.viewer = viewer
         self._stem_for = stem or (lambda p: f"page{p['page']}_clut{p['clut']:06X}")
         self._preview = None
@@ -108,7 +108,7 @@ class TexturePanel(QGroupBox):
         self._page_scroll = QScrollArea(self)
         self._page_scroll.setWidgetResizable(False)
         self._page_scroll.setWidget(self.uv_canvas)
-        self._page_scroll.setMinimumHeight(180)
+        self._page_scroll.setMinimumHeight(60 if compact else 180)
 
         self.png_button = QPushButton(_tr("Save PNG..."), self)
         self.png_button.setToolTip(
@@ -122,7 +122,8 @@ class TexturePanel(QGroupBox):
             "the UVs stepping across the page, or the whole 64x64 cell an "
             "area's cell drawer steps and scrolls it through."))
         self.gif_button.clicked.connect(self._save_gif)
-        buttons = QHBoxLayout()
+        # compact: a short, wide slot - the buttons go beside the page
+        buttons = QVBoxLayout() if compact else QHBoxLayout()
         buttons.setContentsMargins(0, 0, 0, 0)
         buttons.addWidget(self.png_button)
         buttons.addWidget(self.gif_button)
@@ -130,8 +131,15 @@ class TexturePanel(QGroupBox):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
         layout.addWidget(self.clut_strip)
-        layout.addWidget(self._page_scroll)
-        layout.addLayout(buttons)
+        if compact:
+            buttons.addStretch(1)
+            row = QHBoxLayout()
+            row.addWidget(self._page_scroll, 1)
+            row.addLayout(buttons)
+            layout.addLayout(row)
+        else:
+            layout.addWidget(self._page_scroll)
+            layout.addLayout(buttons)
 
     # --- what is being shown -------------------------------------------
 

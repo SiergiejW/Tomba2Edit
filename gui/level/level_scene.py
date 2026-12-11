@@ -62,6 +62,7 @@ from psx import vram as psx_vram
 from game import scene_cache
 from game import placement as placement_module
 from formats.models.smst_parser import parse_smst
+from gui.i18n import tr as _tr, N_
 
 # SDAT ids that are always the same thing in an area, whatever build.
 ROOM_ID = 8
@@ -160,15 +161,15 @@ FLIGHT_GAP = 45
 FRESH, EVENTS_DONE, BOTH = "fresh", "done", "both"
 # The area run with the game's "time is stopped" flag (src_CurrentArea byte 3): its palettes go grey.
 TIME_STOPPED = "stopped"
-AFTER_EVENTS = ("⧖ only with every event done - each save byte this area's "
-                "code reads set to 0xFF (actor_sim.progress_bytes)")
+AFTER_EVENTS = (N_("⧖ only with every event done - each save byte this area's "
+                "code reads set to 0xFF (actor_sim.progress_bytes)"))
 # actor_sim World.spawn_events; its UNPLACED.
 EVENT_REACH = 256
-EVENT_NOTE = ("⧖ stood up by its code in an event the simulation does not play - "
-              "its handler, run alone on a bare record, placed it here")
+EVENT_NOTE = (N_("⧖ stood up by its code in an event the simulation does not play - "
+              "its handler, run alone on a bare record, placed it here"))
 # actor_sim Actor.discarded - A05's ice cubes once the ranch is purified.
-DISCARDED_NOTE = ("its code destroys it before any frame draws it - not in the "
-                  "level as it opens, so nothing of it is drawn")
+DISCARDED_NOTE = (N_("its code destroys it before any frame draws it - not in the "
+                  "level as it opens, so nothing of it is drawn"))
 # Rows of the two runs this close, in world units, are the same row; an
 # assembly moved less than MOVED has not moved; a row further than
 # MERGE_REACH outside every row of the first run stands nowhere real.
@@ -508,15 +509,15 @@ class Instance:
     def describe(self):
         where = "({:.0f}, {:.0f}, {:.0f})".format(*self.game_position)
         if self.role == "room":
-            return f"The room itself - {self.face_count} drawn triangles"
+            return _tr('The room itself - {0} drawn triangles').format(self.face_count)
         files = {f for f, _g in self.sources}
         if len(self.sources) > 2 and len(files) == 1:
             # A whole character, which is every group of one file - too
             # many to list, and listing them says nothing anyway.
-            model = f"the whole of id {self.sources[0][0]}, {len(self.sources)} parts"
+            model = _tr('the whole of id {0}, {1} parts').format(self.sources[0][0], len(self.sources))
         else:
-            model = (", ".join(f"id {f} group {g}" for f, g in self.sources)
-                     or "no model known")
+            model = (", ".join(_tr('id {0} group {1}').format(f, g) for f, g in self.sources)
+                     or _tr("no model known"))
         if self.assembly is not None:
             model = f"{len(self.sources)} parts"
         if self.name:
@@ -527,24 +528,11 @@ class Instance:
             return f"{note}{what}, at {where}"
         if self.placement is not None and self.art is not None:
             frames = "/".join(str(f.frame) for f in self.art.frames)
-            return (f"{self.placement.describe()}<br>"
-                    f"a sprite, not a model: frames {frames}"
-                    f"{' looping' if self.art.loops else ''} of the area's "
-                    f"own bank, at {where}<br>"
-                    f"record {self.placement.index} of table "
-                    f"{self.placement.table}, at 0x{self.placement.offset:X} "
-                    f"in the overlay")
+            return (_tr("{0}<br>a sprite, not a model: frames {1}{2} of the area's own bank, at {3}<br>record {4} of table {5}, at 0x{6:X} in the overlay").format(self.placement.describe(), frames, ' looping' if self.art.loops else '', where, self.placement.index, self.placement.table, self.placement.offset))
         if self.placement is not None:
-            return (f"{self.placement.describe()}<br>{model}, at {where}<br>"
-                    f"{note}"
-                    f"record {self.placement.index} of table "
-                    f"{self.placement.table}, at 0x{self.placement.offset:X} "
-                    f"in the overlay")
+            return (_tr('{0}<br>{1}, at {2}<br>{3}record {4} of table {5}, at 0x{6:X} in the overlay').format(self.placement.describe(), model, where, note, self.placement.index, self.placement.table, self.placement.offset))
         if self.pickup is not None:
-            return (f"{self.pickup.describe(self.art)}<br>{model}, at {where}<br>"
-                    f"record {self.pickup.index} of pickup table "
-                    f"{self.pickup.table}, at 0x{self.pickup.offset:X} "
-                    f"in the overlay")
+            return (_tr('{0}<br>{1}, at {2}<br>record {3} of pickup table {4}, at 0x{5:X} in the overlay').format(self.pickup.describe(self.art), model, where, self.pickup.index, self.pickup.table, self.pickup.offset))
         return f"{model}, at {where}"
 
 
@@ -1045,9 +1033,9 @@ class LevelScene:
             try:
                 self.rooms.append((where, mdat.exportMDAT(address, dat_path)))
             except Exception as e:
-                self.notes.append(f"the MDAT at {where} wouldn't read: {e}")
+                self.notes.append(_tr("the MDAT at {0} wouldn't read: {1}").format(where, e))
         if not self.rooms:
-            self.notes.append("this area has no room MDAT")
+            self.notes.append(_tr("this area has no room MDAT"))
 
         if overlay_path:
             try:
@@ -1066,11 +1054,11 @@ class LevelScene:
                         role="object", label=f"{record.kind}.{record.slot}",
                         placement=record, marker=True, x=x, y=y, z=z,
                         angle=record.angle))
-                publish(self, "Room and placement markers")
+                publish(self, _tr("Room and placement markers"))
             if not self.placements:
                 self.notes.append(
-                    "the overlay holds no object table - a few small areas "
-                    "place nothing")
+                    _tr("the overlay holds no object table - a few small areas "
+                    "place nothing"))
             self._bind(overlay_path, exe_path)
             try:
                 with open(overlay_path, "rb") as f:
@@ -1093,11 +1081,11 @@ class LevelScene:
                         view_offset(o)
                         for o in pickup_art.chest_offsets(exe_path))
                 except pickup_art.PickupArtError as e:
-                    self.notes.append(f"couldn't read the reward table: {e}")
+                    self.notes.append(_tr("couldn't read the reward table: {0}").format(e))
         else:
             self.notes.append(
-                "no overlay for this area, so nothing says where its objects "
-                "stand")
+                _tr("no overlay for this area, so nothing says where its objects "
+                "stand"))
 
         # Wanted before the instances are built: a chest takes its
         # heading off the plane it stands on.
@@ -1127,7 +1115,7 @@ class LevelScene:
                 done_run.kill()
         if progress == BOTH and self.world is not None:
             if publish is not None:
-                publish(self, "Fresh scene ready; loading completed-event variants")
+                publish(self, _tr("Fresh scene ready; loading completed-event variants"))
             # Built beside this one, or built here now - either way it is the
             # same scene, and the cache has it if the run finished.
             self._merge(LevelScene().load(dat_path, idx_path, chunk_index,
@@ -1226,7 +1214,7 @@ class LevelScene:
                 instance.pickup = pickups.get(pickup_key(instance.pickup), instance.pickup)
             if "⧖" not in instance.label:
                 instance.label = f"⧖ {instance.label}"
-            instance.note = f"{instance.note}<br>{AFTER_EVENTS}" if instance.note else AFTER_EVENTS
+            instance.note = f"{instance.note}<br>{_tr(AFTER_EVENTS)}" if instance.note else _tr(AFTER_EVENTS)
         new = {i.index for i in added}
         seen = {(line.scene, line.a, line.b, getattr(line, "frame", None))
                 for line in self.lines}
@@ -1258,7 +1246,7 @@ class LevelScene:
                 blend = getattr(done, "captured_billboard_blends", {}).get(old)
                 if blend is not None:
                     self.captured_billboard_blends[new_index] = blend
-        self.notes.append(f"with every event done: {len(added)} more row(s), marked ⧖")
+        self.notes.append(_tr('with every event done: {0} more row(s), marked ⧖').format(len(added)))
 
     def _simulate(self, idx_path, publish=None):
         """Run every placed actor's own code - see game/actor_sim.py.
@@ -1294,7 +1282,7 @@ class LevelScene:
         except Exception as e:
             if publish is not None:
                 raise
-            self.notes.append(f"couldn't run the objects' own code: {e}")
+            self.notes.append(_tr("couldn't run the objects' own code: {0}").format(e))
             return None
 
     def _firefly_ground(self, area_number):
@@ -1368,14 +1356,11 @@ class LevelScene:
         points = [view_point(spots[pick]) for pick in order]
         cx, cy, cz = np.asarray(points, dtype=np.float64).mean(axis=0)
         index = len(instances)
-        label = "the area: ground firefly"
+        label = _tr("the area: ground firefly")
         instances.append(Instance(
             index=index, role="spawned", label=label,
             x=float(cx), y=float(cy), z=float(cz), name=label,
-            note=(f"one firefly at a time, as the game keeps it: its whole "
-                  f"{len(frames)}-frame flight (actor_sim.record_firefly_flight) "
-                  f"replayed at {len(order)} of the {len(spots)} spots a "
-                  f"footstep could raise it from, picked at random.")))
+            note=(_tr('one firefly at a time, as the game keeps it: its whole {0}-frame flight (actor_sim.record_firefly_flight) replayed at {1} of the {2} spots a footstep could raise it from, picked at random.').format(len(frames), len(order), len(spots)))))
         self.captured_billboards[index] = tuple(out)
         blend = captured_blend(frames)
         if blend is not None:
@@ -1391,7 +1376,7 @@ class LevelScene:
             top = ", ".join(f"{n}x {name}" for name, n in counts.most_common(LOG_CLASSES))
             more = len(counts) - LOG_CLASSES
             line += f" - {len(live)} actor(s)" + (f": {top}" if top else "") + (
-                f", +{more} more class(es)" if more > 0 else "")
+                _tr(', +{0} more class(es)').format(more) if more > 0 else "")
         print(line, flush=True)
 
     def _scene_spawner(self):
@@ -1480,7 +1465,7 @@ class LevelScene:
         """A handler's name - or, for a chest or an item some code stood
         up, what it is and what it gives."""
         if actor.player:
-            return "Tomba (the player)"
+            return _tr("Tomba (the player)")
         read = self.world.mem.read if self.world is not None else None
         handler = actor.born[0] if actor.born else actor.handler
         if read is not None and handler == 0x80073CD8:
@@ -1497,24 +1482,23 @@ class LevelScene:
         if read is not None and handler == actor_sim.SECONDARY_ITEM_HANDLER:
             reward = read(actor.address + actor_sim.SLOT, 1) & 0x7F
             art = self.reward_art.get(reward)
-            return art.grants if art is not None else f"item, reward {reward}"
+            return art.grants if art is not None else _tr('item, reward {0}').format(reward)
         if isinstance(actor.family_key, tuple) and actor.family_key[:1] == ("ground-firefly",):
-            return "ground firefly (rises under Tomba's feet on this floor)"
+            return _tr("ground firefly (rises under Tomba's feet on this floor)")
         if read is not None and handler == FOREST_GHOST_ROCK_CRAB:
             variant = (actor.born[1] if actor.born is not None
                        else read(actor.address + actor_sim.SLOT, 1))
-            return (f"Forest ghost {variant + 1}" if variant < 3
-                    else f"Rock Crab balance actor {variant - 2}")
+            return (_tr('Forest ghost {0}').format(variant + 1) if variant < 3
+                    else _tr('Rock Crab balance actor {0}').format(variant - 2))
         return self.handler_name(actor.handler)
 
     @staticmethod
     def _gate_note(actor):
         """Why an actor would not be there in a fresh game, or ""."""
         if actor.gated is not None:
-            return (f"⧖ gated: its scene record's condition {actor.gated[0]} "
-                    f"(argument {actor.gated[1]}) does not hold in a fresh game")
+            return (_tr("⧖ gated: its scene record's condition {0} (argument {1}) does not hold in a fresh game").format(actor.gated[0], actor.gated[1]))
         if actor.waiting:
-            return "⧖ its init waits on progress a fresh game has not made"
+            return _tr("⧖ its init waits on progress a fresh game has not made")
         return ""
 
     def _part_named(self, sources):
@@ -1569,11 +1553,11 @@ class LevelScene:
         if not pieces and not riders and not discarded:
             return None
         spawned = len(actors) - 1
-        note = (f"built by running its own code: {len(pieces)} parts"
+        note = (_tr('built by running its own code: {0} parts').format(len(pieces))
                 + (f", {spawned} spawned actor(s)" if spawned else "")
                 + f"<br>handler {self.handler_name(anchor.handler)}")
         if discarded:
-            note += (f"<br>{DISCARDED_NOTE}: "
+            note += (f"<br>{_tr(DISCARDED_NOTE)}: "
                      + ", ".join(sorted({self.handler_name(a.handler) for a in discarded})))
         return actor_sim.Posed(name, note, pieces, riders, position, yaw, owners)
 
@@ -1613,14 +1597,14 @@ class LevelScene:
             frame.index = len(instances)
             frame.assembly = posed
             frame.sources = posed.sources
-            frame.label = f"{head.label} (idle frame {frame_number})"
+            frame.label = _tr('{0} (idle frame {1})').format(head.label, frame_number)
             frame.flip = (head.index, frame_number)
             frame.flip_frames = ()
             instances.append(frame)
             frames.append(frame.index)
         head.flip_frames = tuple(frames)
         head.note = (f"{head.note}<br>" if head.note else "") + (
-            f"{len(frames)}-frame exact idle loop from its update routine")
+            _tr('{0}-frame exact idle loop from its update routine').format(len(frames)))
     def built_actor(self, handler):
         """([(file, group), ...], offsets) for a class the code builds
         whole, or None.
@@ -1680,7 +1664,7 @@ class LevelScene:
             _label, _offset, bones, _limbs, _grade, _tried = best
             pivots = game_rest.joints(bones)
         except Exception as e:
-            self.notes.append(f"id {file_id} wouldn't stand up: {e}")
+            self.notes.append(_tr("id {0} wouldn't stand up: {1}").format(file_id, e))
             return None
         parts, offsets = [], []
         for index in range(min(len(pivots), len(groups))):
@@ -1746,7 +1730,7 @@ class LevelScene:
     def rotate_pickup(self, instance, angle):
         if not self.can_rotate_pickup(instance.pickup):
             raise placement_module.PlacementError(
-                "This pickup takes its orientation from collision.")
+                _tr("This pickup takes its orientation from collision."))
         instance.pickup.plane = int(round(float(angle) * 256.0 / 360.0)) & 0xFF
         instance.angle = self.chest_heading(instance.pickup)
         self.__dict__.pop("_built_model", None)
@@ -1775,7 +1759,7 @@ class LevelScene:
             matches = list(self.pickups)
         if not matches:
             raise placement_module.PlacementError(
-                "This area has no native pickup table to extend.")
+                _tr("This area has no native pickup table to extend."))
         return matches[0].table
 
     @staticmethod
@@ -1880,12 +1864,12 @@ class LevelScene:
         """
         native = view_point(point)
         if not all(math.isfinite(v) for v in native):
-            raise placement_module.PlacementError("The pickup position must be finite.")
+            raise placement_module.PlacementError(_tr("The pickup position must be finite."))
         if not self.planes:
             floor = self._town_floor(native, view)
             if floor is None:
                 raise placement_module.PlacementError(
-                    "There is no decoded collision floor at this position.")
+                    _tr("There is no decoded collision floor at this position."))
             x, y, z = native
             if snap_ground:
                 y = floor
@@ -1913,30 +1897,30 @@ class LevelScene:
                 candidates.append((distance, number, pos, floor))
             if not candidates:
                 raise placement_module.PlacementError(
-                    "No concrete collision cell supports this pickup position.")
+                    _tr("No concrete collision cell supports this pickup position."))
             _distance, number, result, floor = min(candidates, key=lambda c: c[0])
             if snap_ground:
                 result = (result[0], floor, result[2])
         native = tuple(int(round(v)) for v in result)
         if any(v < -32768 or v > 32767 for v in native):
             raise placement_module.PlacementError(
-                "The pickup position exceeds the game's signed 16-bit coordinates.")
+                _tr("The pickup position exceeds the game's signed 16-bit coordinates."))
         return view_point(native), number
 
     def add_pickup(self, record, point=None, view=None):
         """Append a native pickup and its visual without rerunning actors."""
         if not self.overlay_path or not self.exe_path:
             raise placement_module.PlacementError(
-                "An extracted overlay and MAIN.EXE are required to add pickups.")
+                _tr("An extracted overlay and MAIN.EXE are required to add pickups."))
         known_tables = {p.table for p in self.pickups}
         if record.table not in known_tables:
             raise placement_module.PlacementError(
-                "This area's native spawner does not call that pickup table.")
+                _tr("This area's native spawner does not call that pickup table."))
         room = self._pickup_view(view)
         if room is not None and not record.chest:
             raise placement_module.PlacementError(
-                "The native table spawner assigns an interior only to chests; "
-                "place loose pickups in the Area view.")
+                _tr("The native table spawner assigns an interior only to chests; "
+                "place loose pickups in the Area view."))
         if point is None:
             point = view_point(record.position)
         old_record = copy.copy(record)
@@ -1968,7 +1952,7 @@ class LevelScene:
     def move_pickup(self, instance, point=None, axis="free", snap_ground=False):
         record = instance.pickup
         if record is None:
-            raise placement_module.PlacementError("This instance has no pickup record.")
+            raise placement_module.PlacementError(_tr("This instance has no pickup record."))
         if point is None:
             point = (instance.x, instance.y, instance.z)
         point = tuple(float(v) for v in point)
@@ -1977,13 +1961,13 @@ class LevelScene:
         elif axis == "horizontal":
             point = (point[0], instance.y, point[2])
         elif axis != "free":
-            raise placement_module.PlacementError(f"Unknown movement axis: {axis}")
+            raise placement_module.PlacementError(_tr('Unknown movement axis: {0}').format(axis))
         view = instance.scene
         if axis == "vertical":
             # A vertical edit must never choose another lane or alter X/Z.
             if not math.isfinite(point[1]) or not -32767 <= point[1] <= 32768:
                 raise placement_module.PlacementError(
-                    "The pickup height exceeds the game's signed 16-bit coordinates.")
+                    _tr("The pickup height exceeds the game's signed 16-bit coordinates."))
             pos, plane = point, record.plane
         else:
             pos, plane = self.pickup_position(point, record.plane,
@@ -2058,7 +2042,7 @@ class LevelScene:
                     child.sources = (source,)
                 else:
                     child.art = art
-            child.note = f"reward {record.contents}, what the chest gives when opened"
+            child.note = _tr('reward {0}, what the chest gives when opened').format(record.contents)
         self._move_pickup_contents(instance)
         self.__dict__.pop("_built_model", None)
         return instance
@@ -2099,13 +2083,13 @@ class LevelScene:
         a MAIN.EXE beside it just falls back on the other sources."""
         if not exe_path or not os.path.exists(exe_path):
             self.notes.append(
-                "no MAIN.EXE beside this disc, so nothing says what the "
-                "objects are drawn with beyond corrections made by hand")
+                _tr("no MAIN.EXE beside this disc, so nothing says what the "
+                "objects are drawn with beyond corrections made by hand"))
             return {}
         try:
             self.code = _code_models(exe_path, overlay_path)
         except Exception as e:
-            self.notes.append(f"couldn't read the handlers' code: {e}")
+            self.notes.append(_tr("couldn't read the handlers' code: {0}").format(e))
             return {}
         images = (self.code.exe, self.code.overlay)
         for handler in {r.handler for r in self.placements}:
@@ -2153,7 +2137,7 @@ class LevelScene:
                 self.content[file_id] = labels.content_key(raw)
                 self.models[file_id] = parse_smst(raw, address=start + offset)
             except Exception as e:
-                self.notes.append(f"id {file_id} wouldn't read as an SMST: {e}")
+                self.notes.append(_tr("id {0} wouldn't read as an SMST: {1}").format(file_id, e))
         return self.models[file_id]
 
     def _trail_model(self, file_id):
@@ -2170,8 +2154,7 @@ class LevelScene:
                 self.content[file_id] = labels.content_key(raw)
                 self.models[file_id] = parse_smst(raw, address=trail[index])
             except Exception as e:
-                self.notes.append(f"trail resource {index:#x} wouldn't read as "
-                                  f"an SMST: {e}")
+                self.notes.append(_tr("trail resource {0:#x} wouldn't read as an SMST: {1}").format(index, e))
         return self.models[file_id]
 
     def group(self, source):
@@ -2390,11 +2373,11 @@ class LevelScene:
             note = assembly.note if assembly is not None else ""
             if hidden:
                 if nonvisual:
-                    note = ("interior-transition/warp trigger: its temporary "
-                            "initializer model is not level geometry")
+                    note = (_tr("interior-transition/warp trigger: its temporary "
+                            "initializer model is not level geometry"))
                 else:
-                    note = (DISCARDED_NOTE if actor.discarded else
-                            "its code sets its draw count (+0x08) to 0: nothing of it is drawn")
+                    note = (_tr(DISCARDED_NOTE) if actor.discarded else
+                            _tr("its code sets its draw count (+0x08) to 0: nothing of it is drawn"))
             if gate:
                 note = f"{note}<br>{gate}" if note else gate
             called = self.file_named(sources)
@@ -2422,7 +2405,7 @@ class LevelScene:
                     label=f"{record.kind}.{record.slot} sprite",
                     art=kept_sprite, x=x, y=y, z=z,
                     object_sprite=True,
-                    note=f"the sprite state of {record.kind}.{record.slot}'s class"))
+                    note=_tr("the sprite state of {0}.{1}'s class").format(record.kind, record.slot)))
 
         chests = {id(a.pickup): a for a in (world.actors if world is not None else ())
                   if a.pickup is not None}
@@ -2509,19 +2492,18 @@ class LevelScene:
                         index=len(instances), role="spawned",
                         label=f"{record.name(art)}: contents", sources=(drop,),
                         name=self.named((drop,)), x=cx, y=cy, z=cz, scene=scene,
-                        note=f"reward {record.contents}, what the chest gives when "
-                             "opened - a model, file and group from its reward entry"))
+                        note=_tr('reward {0}, what the chest gives when opened - a model, file and group from its reward entry').format(record.contents)))
                 elif art.frames:
                     instances.append(Instance(
                         index=len(instances), role="spawned",
                         label=f"{record.name(art)}: contents", art=art,
                         x=cx, y=cy, z=cz, scene=scene,
-                        note=f"reward {record.contents}, what the chest gives when opened"))
+                        note=_tr('reward {0}, what the chest gives when opened').format(record.contents)))
 
         # What the assembled objects spawn: pickups that ride them, and
         # props that stand wherever their spawner's table says.
         for parent in assembled:
-            spawner = f"spawned by {parent.label} ({parent.assembly.name})"
+            spawner = _tr('spawned by {0} ({1})').format(parent.label, parent.assembly.name)
             state = game_state(parent)
             for number, sprite in enumerate(parent.assembly.sprites(state)):
                 x, y, z = view_point(sprite.position)
@@ -2589,7 +2571,7 @@ class LevelScene:
                     art=rider.art, x=rx, y=ry, z=rz, follow=(index, number),
                     quad=(tuple(view_point(c) for c in rider.quad)
                           if rider.quad is not None else None),
-                    note=f"carried by {label}"))
+                    note=_tr('carried by {0}').format(label)))
 
         # The rooms: every scene the area's spawner has a table for, run
         # as the game runs it when Tomba walks in (game/actor_sim.py).
@@ -2614,12 +2596,10 @@ class LevelScene:
                             index=len(instances), role="spawned",
                             label=f"{label} (draws nothing)", x=x, y=y, z=z,
                             marker=True, scene=scene,
-                            note=f"{interior_name(scene)}, from its scene table: "
-                                 f"its code ran and drew nothing"
+                            note=_tr('{0}, from its scene table: its code ran and drew nothing').format(interior_name(scene))
                                  + (f"<br>{gate}" if gate else "")))
                     continue
-                note = (f"{interior_name(scene)}, from its scene "
-                        f"table<br>{posed.note}" + (f"<br>{gate}" if gate else ""))
+                note = (_tr('{0}, from its scene table<br>{1}').format(interior_name(scene), posed.note) + (f"<br>{gate}" if gate else ""))
                 follow = None
                 if posed.sources:
                     follow = len(instances)
@@ -2656,7 +2636,7 @@ class LevelScene:
                 index=index, role="spawned", label=self._spawn_label(label, posed),
                 sources=posed.sources, x=x, y=y, z=z,
                 assembly=posed if posed.sources else None,
-                name=label, note=f"{EVENT_NOTE}<br>{posed.note}"))
+                name=label, note=f"{_tr(EVENT_NOTE)}<br>{posed.note}"))
             self._append_pose_loop(instances, instances[index], anchor, posed)
             used.update(posed.sources)
             take(tree, index, None)
@@ -2671,10 +2651,9 @@ class LevelScene:
             self.models[ENVIRONMENT_ID + number] = model
             instances.append(Instance(
                 index=len(instances), role="scenery",
-                label=f"{name} (built by {drawer})",
+                label=_tr('{0} (built by {1})').format(name, drawer),
                 sources=((ENVIRONMENT_ID + number, 0),), authored=True,
-                name=name, note=f"no file holds it: {drawer} builds it every "
-                                f"frame - see game/environment_meshes.py"))
+                name=name, note=_tr('no file holds it: {0} builds it every frame - see game/environment_meshes.py').format(drawer)))
 
         # Lines whose actor got no row of its own still show, by room.
         if world is not None:
@@ -2727,16 +2706,15 @@ class LevelScene:
                             continue
                         cx, cy, cz = np.asarray(points, dtype=np.float64).mean(axis=0)
                         index = len(instances)
-                        label = (f"the area: {self._actor_name(actor)}" if actor is not None
-                                 else "the area: projected effect")
+                        label = (_tr('the area: {0}').format(self._actor_name(actor)) if actor is not None
+                                 else _tr("the area: projected effect"))
                         instances.append(Instance(
                             index=index, role="spawned", label=label,
                             x=float(cx), y=float(cy), z=float(cz), name=label,
-                            note=(f"{len(frames)} game-code frames; rendered as a "
-                                  "camera-facing billboard."
-                                  + (" Preview origin is the game's stored "
+                            note=(_tr('{0} game-code frames; rendered as a camera-facing billboard.').format(len(frames))
+                                  + (_tr(" Preview origin is the game's stored "
                                      "free-flight/reward position, not the "
-                                     "still-unresolved terrain trigger point."
+                                     "still-unresolved terrain trigger point.")
                                      if snow_firefly else ""))))
                         self.captured_billboards[index] = tuple(frames)
                         blend = captured_blend(frames)
@@ -2747,7 +2725,7 @@ class LevelScene:
                     if not any(models):
                         continue
                     head = (instances[owner].label if owner is not None
-                            else interior_name(scene) if scene is not None else "the area")
+                            else interior_name(scene) if scene is not None else _tr("the area"))
                     if alone is not None:
                         head = f"{head}: {solo[key][1]}"
                         seen_heads[head] = seen_heads.get(head, 0) + 1
@@ -2763,21 +2741,18 @@ class LevelScene:
                             self.drawn_polys[DRAWN_ID + number] = tuple(frames[frame])
                             sources = ((DRAWN_ID + number, 0),)
                             number += 1
-                        note = (f"{len(polys)} polygon(s) its draw routine put out "
-                                f"(actor_sim.capture_lines), on the page their packets name"
-                                + (", UVs stepped by the frame counter"
+                        note = (_tr('{0} polygon(s) its draw routine put out (actor_sim.capture_lines), on the page their packets name').format(len(polys))
+                                + (_tr(", UVs stepped by the frame counter")
                                    if model and model["uv_frames"] else ""))
                         if families:
-                            note = (f"a moving effect: {len(frames)} frames of what its code "
-                                    f"draws, run on as the game runs it (actor_sim.record_clips)"
-                                    f" and played back at {CLIP_HZ} a second")
+                            note = (_tr('a moving effect: {0} frames of what its code draws, run on as the game runs it (actor_sim.record_clips) and played back at {1} a second').format(len(frames), CLIP_HZ))
                         instances.append(Instance(
                             index=len(instances), role="spawned",
-                            label=f"{head}: drawn by its code"
+                            label=_tr('{0}: drawn by its code').format(head)
                                   + (f" (frame {frame})" if frame else ""),
                             sources=sources, authored=True, scene=scene,
                             x=float(cx), y=float(cy), z=float(cz),
-                            name=f"{head}: drawn by its code", note=note,
+                            name=_tr('{0}: drawn by its code').format(head), note=note,
                             flip=(first, frame) if frame else None))
                     if families:
                         instances[first].flip_frames = tuple(range(first, len(instances)))
@@ -2794,15 +2769,13 @@ class LevelScene:
             if not len(points):
                 continue
             cx, cy, cz = points.mean(axis=0)
-            head = instances[owner].label if owner is not None else "the area"
-            label = f"{head}: moving lines drawn by its code"
+            head = instances[owner].label if owner is not None else _tr("the area")
+            label = _tr('{0}: moving lines drawn by its code').format(head)
             index = len(instances)
             instances.append(Instance(
                 index=index, role="spawned", scene=scene, label=label, name=label,
                 x=float(cx), y=float(cy), z=float(cz),
-                note=(f"{period} frames of the lines {len(clips)} actor(s) "
-                      f"({clips[0][1]}) draw, recorded as they run "
-                      f"(actor_sim.record_line_clips), played back at {CLIP_HZ} a second")))
+                note=(_tr('{0} frames of the lines {1} actor(s) ({2}) draw, recorded as they run (actor_sim.record_line_clips), played back at {3} a second').format(period, len(clips), clips[0][1], CLIP_HZ))))
             for frame in range(period):
                 for frames, _name in clips:
                     for a, b, color_a, color_b, blended in frames[frame % len(frames)]:
@@ -2899,16 +2872,14 @@ class LevelScene:
                                               warps.destinations(exe, overlay, 0x801122A4)):
                         target = (1, 2)
                     if target is not None:
-                        destination = ('area', *target, "Coal Mining Town (clone)" if linked == 0 else warps.area_name(target[0]))
+                        destination = ('area', *target, _tr("Coal Mining Town (clone)") if linked == 0 else warps.area_name(target[0]))
                         label = warps.destination_label(destination)
                         instances.append(Instance(
                             index=len(instances), role='spawned', label=label,
                             x=2799.0, y=2000.0, z=10573.0, marker=True,
                             warp_labels=(label,), warp_destinations=(destination,), name='walking area exit',
                             editable_town_exit=editable_exit,
-                            note='Native walking boundary: game x > 10000 and depth < 2800. '
-                                 'Marker shows a point in that region, at arrival #0 height; '
-                                 f'the trigger is a region, not a single point. Destination arrival #{target[1]}.'))
+                            note=_tr('Native walking boundary: game x > 10000 and depth < 2800. Marker shows a point in that region, at arrival #0 height; the trigger is a region, not a single point. Destination arrival #{0}.').format(target[1])))
                 # Ways out that are a region of the map: no door, no actor.
                 shown = {d[:3] for i in instances for d in (i.warp_destinations or ())
                          if i.name == 'walking area exit'}
@@ -2928,9 +2899,9 @@ class LevelScene:
                         index=len(instances), role='spawned', marker=True, label=label,
                         x=vx, y=vy, z=vz, name='walking area exit',
                         warp_labels=(label,), warp_destinations=(destination,),
-                        note=f'Leaving the area: game {region}'
-                             + (f', on plane {plane}' if plane is not None else '')
-                             + '. The marker is one point of that region. All its tests: '
+                        note=_tr('Leaving the area: game {0}').format(region)
+                             + (_tr(', on plane {0}').format(plane) if plane is not None else '')
+                             + _tr('. The marker is one point of that region. All its tests: ')
                              + '; '.join(tests) + '.'))
                 # Room-side entrance anchor from the native entry flags: bit
                 # 11 enters a room, bits 12..15 are its ID. This is a room
@@ -2942,17 +2913,17 @@ class LevelScene:
                         label = warps.destination_label(destination)
                         vx, vy, vz = view_point(warps.spawns(exe, 6)[4][1:4])
                         instances.append(Instance(index=len(instances), role='spawned', marker=True,
-                            label=label, name='Forest Entrance room', x=vx, y=vy, z=vz,
+                            label=label, name=_tr('Forest Entrance room'), x=vx, y=vy, z=vz,
                             warp_labels=(label,), warp_destinations=(destination,),
-                            note='Room 9 entrance location from native entry #6 flags 0x9983. '
-                                 'Entry-side anchor; departure trigger bounds remain unresolved.'))
+                            note=_tr('Room 9 entrance location from native entry #6 flags 0x9983. '
+                                 'Entry-side anchor; departure trigger bounds remain unresolved.')))
                         vx, vy, vz = view_point(entry[1:4])
-                        back = ('area', 6, 4, 'Donglin Forest')
+                        back = ('area', 6, 4, _tr('Donglin Forest'))
                         instances.append(Instance(index=len(instances), role='spawned', marker=True,
-                            scene=10, label='warp: room 9 exit', name='Forest Entrance room exit',
+                            scene=10, label=_tr('warp: room 9 exit'), name=_tr('Forest Entrance room exit'),
                             x=vx, y=vy, z=vz, warp_destinations=(back,),
                             warp_labels=(warps.destination_label(back),),
-                            note='Room-side entrance anchor from entry #6; opens the Forest Entrance outside.'))
+                            note=_tr('Room-side entrance anchor from entry #6; opens the Forest Entrance outside.')))
                 resolved = {}
                 door_links = {}
                 hints = None
@@ -3017,21 +2988,20 @@ class LevelScene:
                                     position[0], position[2] = 0x3312, 0x1ca4
                             vx, vy, vz = view_point(position)
                             return_markers.append(Instance(index=-1, role='spawned', marker=True,
-                                scene=room + 1, label='warp: return to main area', name='room exit',
+                                scene=room + 1, label=_tr('warp: return to main area'), name=_tr('room exit'),
                                 x=vx, y=vy, z=vz, warp_return_position=(instance.x, instance.y, instance.z),
                                 warp_destinations=tuple(return_destination),
                                 warp_labels=tuple(warps.destination_label(d) for d in return_destination),
-                                note='Return path of the native entrance controller, shown on the room side: Tomba comes out at '
-                                     f'the door he entered by, at ({instance.x:.0f}, {instance.y:.0f}, {instance.z:.0f}) in the main area.'))
+                                note=_tr('Return path of the native entrance controller, shown on the room side: Tomba comes out at the door he entered by, at ({0:.0f}, {1:.0f}, {2:.0f}) in the main area.').format(instance.x, instance.y, instance.z)))
                     if destinations:
                         detail = '<br>'.join(warps.destination_label(d) +
-                                             (f' (arrival #{d[2]}; conditional native path)' if d[0] == 'area' else '')
+                                             (_tr(' (arrival #{0}; conditional native path)').format(d[2]) if d[0] == 'area' else '')
                                              for d in destinations)
                         instance.note += '<br>' + detail
                         if self.area_index == 6 and handler == 0x8011FE54 and interior == 12:
-                            instance.note += ('<br>Opens toward Large Mine Underground arrival #28 '
+                            instance.note += (_tr('<br>Opens toward Large Mine Underground arrival #28 '
                                               'when that area is purified (src_PurifiedAreas bit 1). '
-                                              'Otherwise shows the locked-door message.')
+                                              'Otherwise shows the locked-door message.'))
                 return_markers += self._other_doorways(return_markers)
                 for marker in return_markers:
                     if any(i.scene == marker.scene and i.warp_destinations == marker.warp_destinations
@@ -3041,7 +3011,7 @@ class LevelScene:
                     marker.index = len(instances)
                     instances.append(marker)
             except (OSError, ValueError, struct.error) as error:
-                self.notes.append(f'Warp destination analysis failed: {error}')
+                self.notes.append(_tr('Warp destination analysis failed: {0}').format(error))
         if self.area_index == 8 and len(self.rooms) >= 3:
             # The three main MDATs are consecutive TRAIL entries. The fourth
             # is the side wing belonging to part 1. Assign outdoor entities
@@ -3122,7 +3092,7 @@ class LevelScene:
                         instance.spans.append(None)
                         continue
                     at, faces_at = len(scene["vertices"]), len(scene["faces"])
-                    self._append(scene, model, group, owner=f"file {source[0]} group {source[1]}")
+                    self._append(scene, model, group, owner=_tr('file {0} group {1}').format(source[0], source[1]))
                     instance.spans.append((at, len(scene["vertices"]) - at))
                     blends = getattr(instance.assembly, "blends", None) or ()
                     blend = blends[number] if number < len(blends) else None
@@ -3310,9 +3280,9 @@ class LevelScene:
                 vx, vy, vz = view_point((x, at[1], z))
                 came_out = tuple(float(c) for c in view_point(tuple(np.mean(streets[plane.flags].outline(), axis=0))))
                 out.append(Instance(index=-1, role='spawned', marker=True, scene=marker.scene,
-                    label=marker.label, name='room exit', x=vx, y=vy, z=vz, warp_return_position=came_out,
+                    label=marker.label, name=_tr('room exit'), x=vx, y=vy, z=vz, warp_return_position=came_out,
                     warp_destinations=marker.warp_destinations, warp_labels=marker.warp_labels,
-                    note='A second doorway of this room, read from the town collision: it has no door actor of its own.'))
+                    note=_tr('A second doorway of this room, read from the town collision: it has no door actor of its own.')))
         return out
 
     def _standing_in(self, room):
@@ -3511,7 +3481,7 @@ class LevelScene:
         """[(label, (file id, group)), ...] every part this area could
         draw an object with - the asset pack first, since that is where
         a level's props live, then the rest of its models."""
-        out = [("(no model - marker only)", None)]
+        out = [(_tr("(no model - marker only)"), None)]
         ids = [ASSET_PACK_ID] + [i for i in self.smst_files() if i != ASSET_PACK_ID]
         for file_id in ids:
             model = self.model(file_id)
@@ -3520,8 +3490,7 @@ class LevelScene:
                     continue
                 named = placement_module.model_name(
                     self.model_names, self.content.get(file_id), group.index)
-                out.append((f"id {file_id} group {group.index}  "
-                            f"({group.tris}t {group.quads}q)"
+                out.append((_tr('id {0} group {1}  ({2}t {3}q)').format(file_id, group.index, group.tris, group.quads)
                             + (f"  - {named}" if named else ""),
                             (file_id, group.index)))
         return out

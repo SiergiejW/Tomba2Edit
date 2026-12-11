@@ -45,6 +45,7 @@ from gui.level.view_tags import TagOverlay
 from dataclasses import replace
 from gui.widgets.collision_options import CollisionOptions, add_menu_button
 from gui.i18n import tr as _tr
+from gui.i18n import N_
 
 # World units per GL unit. A room is thousands of units across, so it
 # gets the level scale formats/collision/scld_render.py uses rather than the
@@ -96,9 +97,9 @@ FRAME_MIN_RADIUS = 150.0
 
 # What export groups each kind under.
 EXPORT_GROUPS = {
-    "object": "Objects", "character": "Characters", "chest": "Chests",
-    "item": "Items", "prop": "Spawned props", "scenery": "Scenery",
-    "area": "Area",
+    "object": N_("Objects"), "character": N_("Characters"), "chest": N_("Chests"),
+    "item": N_("Items"), "prop": N_("Spawned props"), "scenery": N_("Scenery"),
+    "area": N_("Area"),
 }
 
 # A whole character is one file's many groups; the asset pack is props.
@@ -1635,8 +1636,8 @@ class LevelViewer(SMSTViewer):
                         action = submenu.addAction(destination_label(destination))
                         action.triggered.connect(lambda checked=False, d=destination: self.warp_requested.emit(d))
             if instance.movable and not instance.authored:
-                for title, mode in (("Move", "free"), ("Move vertically", "vertical"),
-                                    ("Move horizontally", "horizontal")):
+                for title, mode in ((_tr("Move"), "free"), (_tr("Move vertically"), "vertical"),
+                                    (_tr("Move horizontally"), "horizontal")):
                     action = menu.addAction(title)
                     action.triggered.connect(lambda checked=False, m=mode: self.begin_move(m))
             menu.exec(event.globalPosition().toPoint())
@@ -1775,13 +1776,13 @@ class LevelViewer(SMSTViewer):
         frames = self._rip(index)
         if not frames:
             return False
-        rip = "Sprite rip - its own pixels, transparent background"
-        single = "Sprite rip of one of them - followed, centred"
+        rip = _tr("Sprite rip - its own pixels, transparent background")
+        single = _tr("Sprite rip of one of them - followed, centred")
         options = [rip]
         alone = self._rip(index, one=True)
         if alone:
             options.insert(0, single)
-        options.append("The view - rendered in 3D, framed on it")
+        options.append(_tr("The view - rendered in 3D, framed on it"))
         choice, ok = QInputDialog.getItem(
             self, _tr("Save GIF"), _tr("This row is a sprite. Save it as:"), options, 0, False)
         if not ok:
@@ -1871,7 +1872,7 @@ class LevelViewer(SMSTViewer):
             QMessageBox.warning(self, _tr("Nothing to export"), _tr("No level is loaded."))
             return
         path, unlit = export_dialog.ask_model_path(
-            self, "Save level", self.export_name or "level", text=False)
+            self, _tr("Save level"), self.export_name or "level", text=False)
         if not path:
             return
         try:
@@ -1900,8 +1901,8 @@ class LevelViewer(SMSTViewer):
                 continue
             kind = selection_kind(instance)
             scene = getattr(instance, "scene", None)
-            group = (f"Interior {scene - 1}" if kind == "room" and scene is not None
-                     else EXPORT_GROUPS.get(kind, "Objects"))
+            group = (_tr('Interior {0}').format(scene - 1) if kind == "room" and scene is not None
+                     else _tr(EXPORT_GROUPS.get(kind, "Objects")))
             label = f"{instance.index:03d} {instance.label}"
             origin = ((0.0, 0.0, 0.0) if instance.role == "room"
                       else (instance.x, instance.y, instance.z))
@@ -1912,7 +1913,7 @@ class LevelViewer(SMSTViewer):
                                 "origin": where or origin,
                                 "model": self._export_model(instance, verts, spans)})
             elif instance.marked and not instance.drawn_as_sprite:
-                out.append({"name": label, "group": "Markers", "origin": origin})
+                out.append({"name": label, "group": _tr("Markers"), "origin": origin})
         out.extend(self._export_sprites())
         out.extend(self._export_lines())
         if self.show_collision and self.scene is not None:
@@ -1922,7 +1923,7 @@ class LevelViewer(SMSTViewer):
                     ("surface", lines.surface, lines.surface_colors),
                     ("vertical", lines.vertical, lines.vertical_colors)):
                 if points:
-                    out.append({"name": f"collision {layer}", "group": "Collision",
+                    out.append({"name": f"collision {layer}", "group": _tr("Collision"),
                                 "origin": (0.0, 0.0, 0.0), "lines": (points, colors)})
         return out
 
@@ -1997,7 +1998,7 @@ class LevelViewer(SMSTViewer):
                         continue
                     out.append({
                         "name": f"{quad.index:03d} {getattr(at, 'label', 'sprite')} {n}",
-                        "group": "Sprites",
+                        "group": _tr("Sprites"),
                         "origin": (at.x + shift[0], at.y + shift[1], at.z + shift[2]),
                         "sprite": (atlas[y0:y1, x0:x1], max(xs) - min(xs),
                                    max(ys) - min(ys), -min(xs), max(ys))})
@@ -2009,7 +2010,7 @@ class LevelViewer(SMSTViewer):
             units = quad.units
             out.append({
                 "name": f"{quad.index:03d} {getattr(at, 'label', 'sprite')}",
-                "group": "Items" if getattr(at, "pickup", None) is not None else "Sprites",
+                "group": _tr("Items") if getattr(at, "pickup", None) is not None else _tr("Sprites"),
                 "origin": (at.x, at.y, at.z),
                 "sprite": (atlas[y0:y1, x0:x1], placed.width * units,
                            placed.height * units, placed.origin_x * units,
@@ -2030,7 +2031,7 @@ class LevelViewer(SMSTViewer):
             out.append({
                 "name": (f"{owner:03d} {instance.label} lines" if instance is not None
                          else "lines"),
-                "group": "Lines",
+                "group": _tr("Lines"),
                 "origin": ((instance.x, instance.y, instance.z)
                            if instance is not None else points[0]),
                 "lines": (points, colors)})
@@ -3003,10 +3004,10 @@ class LevelViewer(SMSTViewer):
         if moving:
             what = []
             if self.clut_animations:
-                what.append(f"{len(self.clut_animations)} palette(s)")
+                what.append(_tr("{0} palette(s)").format(len(self.clut_animations)))
             if self.uv_animations:
                 what.append(f"{len(self.uv_animations)} UV")
-            line += f"  Animated: {', '.join(what)}"
+            line += "  " + _tr("Animated: {0}").format(", ".join(what))
             if self.anim_timer.isActive():
                 line += f", tick {self.anim_tick}"
         if self.face_mode:

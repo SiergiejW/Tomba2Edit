@@ -31,6 +31,7 @@ Japanese is not covered. Its page shares no glyph shapes with the Latin
 builds, so nothing here can be derived for it by matching.
 """
 from formats.text import tombadict
+from gui.i18n import tr as _tr
 
 # A COPY, taken at import, not a reference to the live dict.
 #
@@ -257,9 +258,7 @@ def detect(page, exe=b""):
                for x in range(len(page[y])) if page[y][x])
     if kana > _LATIN_SYSTEM_INK + 200:
         return "jp-retail", (
-            f"rows 0-31 carry {kana} texels where every Latin disc "
-            f"carries {_LATIN_SYSTEM_INK} - this is the Japanese page, "
-            "whose system font is kana")
+            _tr('rows 0-31 carry {0} texels where every Latin disc carries {1} - this is the Japanese page, whose system font is kana').format(kana, _LATIN_SYSTEM_INK))
 
     below = sum(1 for y in range(224, 240)
                 for x in range(len(page[y])) if page[y][x])
@@ -272,19 +271,16 @@ def detect(page, exe=b""):
     if below == 0:
         return (language if language and language.startswith("us")
                 else DEFAULT_BUILD), (
-            "rows 224-239 are empty, which is the US layout"
-            + (", and MAIN.EXE agrees" if language == "us-retail" else ""))
+            _tr("rows 224-239 are empty, which is the US layout")
+            + (_tr(", and MAIN.EXE agrees") if language == "us-retail" else ""))
     if language and not language.startswith("us"):
         return language, (
-            f"rows 224-239 carry {below} texels of artwork, which is the "
-            "PAL layout, and MAIN.EXE names the language")
+            _tr('rows 224-239 carry {0} texels of artwork, which is the PAL layout, and MAIN.EXE names the language').format(below))
     # PAL layout, but no language word matched. The English PAL disc is
     # the one that carries none of them, so it is the better guess than
     # picking a language at random.
     return "eu-retail", (
-        f"rows 224-239 carry {below} texels of artwork, so this is the "
-        "PAL layout; MAIN.EXE named no language, which is what the "
-        "English PAL disc looks like")
+        _tr('rows 224-239 carry {0} texels of artwork, so this is the PAL layout; MAIN.EXE named no language, which is what the English PAL disc looks like').format(below))
 
 
 def derive(page, reference_page, reference_table, top=None, reference_top=40):

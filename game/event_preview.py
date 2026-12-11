@@ -20,20 +20,20 @@ def _hold(world,actor,table,animation,step,max_ticks=120):
 def _entity_actor(scene,instance,animations=None,need_table=True):
     """(world, actor, animation table) of the selected entity, initialised by its own code."""
     handler=event_script.handler_for(scene,instance)
-    if not handler:raise ValueError('No verified native handler is associated with this entity.')
+    if not handler:raise ValueError(_tr('No verified native handler is associated with this entity.'))
     idx=getattr(scene,'idx_path',str(Path(scene.dat_path).with_name('TOMBA2.IDX')))
     world=actor_sim.World(scene.exe_path,scene.overlay_path,scene.dat_path,idx,
                          scene.chunk_index,scene.area_index)
     world.static_edit=True;world.start_workers()
     if instance.scene is not None:
         spawner=scene._scene_spawner()
-        if not spawner:raise ValueError('The interior spawner is unresolved.')
+        if not spawner:raise ValueError(_tr('The interior spawner is unresolved.'))
         world.enter_scene(spawner,scene.area_index,instance.scene)
     elif instance.placement is not None:
         world.place(instance.placement,actor_assembly.degrees_to_units)
     else:
         spawner=scene._scene_spawner()
-        if not spawner:raise ValueError('The entity’s native scene entry point is unresolved.')
+        if not spawner:raise ValueError(_tr('The entity’s native scene entry point is unresolved.'))
         world.enter_scene(spawner,scene.area_index,0)
     world.run(12,workers=False)
     actors=[a for a in world.actors if a.handler==handler and a.parts and not a.dead]
@@ -43,17 +43,17 @@ def _entity_actor(scene,instance,animations=None,need_table=True):
         near=[a for a in world.actors if a.parts and not a.dead and a.position is not None
               and float(np.linalg.norm(np.asarray(a.position,dtype=float)-here))<=800]
         if len(near)==1:actors=near
-    if not actors:raise ValueError('The selected entity did not initialise a model for preview.')
+    if not actors:raise ValueError(_tr('The selected entity did not initialise a model for preview.'))
     actors.sort(key=lambda a:float(np.linalg.norm(a.position-np.array(instance.game_position))))
     if (len(actors)>1 and abs(np.linalg.norm(actors[0].position-instance.game_position)-np.linalg.norm(actors[1].position-instance.game_position))<1
             and world.mem.read(actors[0].address+0x7c,4)!=world.mem.read(actors[1].address+0x7c,4)):
         # Identical copies sharing one animation table preview the same.
-        raise ValueError('Several identical native actors match this selection; preview target is ambiguous.')
+        raise ValueError(_tr('Several identical native actors match this selection; preview target is ambiguous.'))
     actor=actors[0];table=world.mem.read(actor.address+0x7c,4)
     if not actor_sim._in_ram(table) and animations and actor_sim._in_ram(animations):
         # Attached when the page starts (f_InitializeActorScript's literal).
         table=animations;world.mem.write(actor.address+0x7c,4,table)
-    if need_table and not actor_sim._in_ram(table):raise ValueError('This entity has no native skeletal animation table.')
+    if need_table and not actor_sim._in_ram(table):raise ValueError(_tr('This entity has no native skeletal animation table.'))
     return world,actor,table
 
 
@@ -88,7 +88,7 @@ def animation_catalogue(scene,instance=None,animations=None,who='self'):
         world,actor=_zippo_actor(scene);table=world.mem.read(actor.address+0x7C,4)
     else:
         world,actor,table=_entity_actor(scene,instance,animations)
-    if not actor_sim._in_ram(table):raise ValueError('No animation table.')
+    if not actor_sim._in_ram(table):raise ValueError(_tr('No animation table.'))
     ram=bytes(world.mem.ram);out=[]
     for n in range(256):
         pointer=world.mem.read(table+n*4,4)
@@ -105,27 +105,27 @@ def animation_frames(scene,instance,command,max_ticks=120,animations=None,previo
     No level-wide recording or guessed model/animation pairing is used.
     Returned parts can be posed with the level viewer's existing assembly.
     """
-    if command.opcode not in (1,30,57,58):raise ValueError('This action has no decoded skeletal animation preview.')
+    if command.opcode not in (1,30,57,58):raise ValueError(_tr('This action has no decoded skeletal animation preview.'))
     values=command.operands
     if command.opcode==30:
-        if values[0]&1:raise ValueError('This action targets the current script actor, which is not resolved to the selected entity.')
+        if values[0]&1:raise ValueError(_tr('This action targets the current script actor, which is not resolved to the selected entity.'))
         animation,mode=values[1],values[2]
     elif command.opcode in (57,58):
         # f_StartSynchronizedActorAndTombaAnimations: actor +0x74, blend 4.
-        if values[0]&0x8000:raise ValueError('This action animates the current script actor, which is not resolved to the selected entity.')
-        if command.opcode==58 and values[0]&0x7fff==2:raise ValueError('Turn-only form: no animation is started.')
+        if values[0]&0x8000:raise ValueError(_tr('This action animates the current script actor, which is not resolved to the selected entity.'))
+        if command.opcode==58 and values[0]&0x7fff==2:raise ValueError(_tr('Turn-only form: no animation is started.'))
         animation,mode=values[1],4
     else:
-        if values[0]&0x8000:raise ValueError('This presentation animates another script actor; its target is unresolved.')
+        if values[0]&0x8000:raise ValueError(_tr('This presentation animates another script actor; its target is unresolved.'))
         animation,mode=values[2],4
-    if animation<0:raise ValueError('The animation is selected by NPC code at runtime.')
-    if animation>255:raise ValueError('Animation ID is outside the native actor range.')
+    if animation<0:raise ValueError(_tr('The animation is selected by NPC code at runtime.'))
+    if animation>255:raise ValueError(_tr('Animation ID is outside the native actor range.'))
     world,actor,table=_entity_actor(scene,instance,animations)
     pointer=world.mem.read(table+animation*4,4)
     from formats.animation.sequences import read_clip
     clip=read_clip(bytes(world.mem.ram),actor_sim.RAM_BASE,pointer,actor_sim._ANY_POSE)
     transform=world._transform_of(actor.handler)
-    if transform is None:raise ValueError('The entity’s part-transform routine is unresolved.')
+    if transform is None:raise ValueError(_tr('The entity’s part-transform routine is unresolved.'))
     # Unblended (mode 0): a non-zero mode is f_StartActorSkeletalAnimationBlend,
     # which eases over that many ticks out of whatever pose the actor holds -
     # here an arbitrary idle tick, so those first frames were noise.
@@ -141,28 +141,28 @@ def animation_frames(scene,instance,command,max_ticks=120,animations=None,previo
     for tick in range(min(max(1,clip.duration),max_ticks)+ease):
         world.cpu.call(transform,(actor.address,),budget=200000,sp=actor_sim.STACK)
         parts=world._parts(actor,models)
-        if not parts:raise ValueError('The native animation produced no model parts.')
+        if not parts:raise ValueError(_tr('The native animation produced no model parts.'))
         frames.append(parts)
         world.cpu.call(actor_sim.ADVANCE_SKELETAL,(actor.address,),budget=200000,sp=actor_sim.STACK)
-    eased=f'; in game it eases in over {mode} ticks from the previous pose' if mode else ''
+    eased=_tr('; in game it eases in over {0} ticks from the previous pose').format(mode) if mode else ''
     loop=clip.starts[clip.loop_start]+ease if clip.loop_start is not None and clip.duration<=max_ticks else None
-    looping=f'; loops from tick {loop}' if loop is not None else ''
-    return frames,f'Animation {animation}: {len(frames)} native ticks at 30 Hz'+(' (preview capped)' if clip.duration>max_ticks else '')+looping+eased,loop
+    looping=_tr('; loops from tick {0}').format(loop) if loop is not None else ''
+    return frames,_tr('Animation {0}: {1} native ticks at 30 Hz').format(animation, len(frames))+(_tr(' (preview capped)') if clip.duration>max_ticks else '')+looping+eased,loop
 
 TOMBA_BONES = 0x800A3FA8   # 17-bone tree (parent, x, y, z)
 
 def tomba_catalogue(scene):
     """[(id, ticks, loops, name)] for every animation Tomba's verified US table holds."""
     from game import game_build
-    if game_build.current().name!='us-retail':raise ValueError('Tomba animation list requires the verified US table.')
+    if game_build.current().name!='us-retail':raise ValueError(_tr('Tomba animation list requires the verified US table.'))
     from formats.animation import anmp_parser,sequences
     exe=Path(scene.exe_path).read_bytes()
     where=getattr(scene,'resident',{}).get(4)
-    if not where:raise ValueError('Tomba’s animation file (resident 4) is not in this scene.')
+    if not where:raise ValueError(_tr('Tomba’s animation file (resident 4) is not in this scene.'))
     start,(offset,size)=where
     anmp=anmp_parser.load_anmp(scene.dat_path,start+offset,size)
     bank=sequences.tomba_bank([('MAIN.EXE',exe)],anmp,4)
-    if bank is None:raise ValueError('Unverified executable or ANMP; Tomba’s animations are not guessed.')
+    if bank is None:raise ValueError(_tr('Unverified executable or ANMP; Tomba’s animations are not guessed.'))
     return sorted((c.id,c.duration,c.loop_start is not None,c.name or '') for c in bank.clips)
 
 def tomba_frames(scene,animation,max_ticks=240):
@@ -171,19 +171,19 @@ def tomba_frames(scene,animation,max_ticks=240):
     model (standing), pivots, frames (transforms per tick), hidden groups,
     spares, loop tick, note."""
     from game import game_build
-    if game_build.current().name!='us-retail':raise ValueError('Tomba animation previews require the verified US table.')
+    if game_build.current().name!='us-retail':raise ValueError(_tr('Tomba animation previews require the verified US table.'))
     from formats.animation import anmp_parser,sequences,skeleton_tree,game_rest
     from formats.animation.anmp_skeleton import pose_transforms,SPARES
     from formats.models.smst_parser import load_smst
     exe=Path(scene.exe_path).read_bytes();base=struct.unpack_from('<I',exe,24)[0]
     where=getattr(scene,'resident',{}).get(4)
-    if not where:raise ValueError('Tomba’s animation file (resident 4) is not in this scene.')
+    if not where:raise ValueError(_tr('Tomba’s animation file (resident 4) is not in this scene.'))
     start,(offset,size)=where
     anmp=anmp_parser.load_anmp(scene.dat_path,start+offset,size)
     bank=sequences.tomba_bank([('MAIN.EXE',exe)],anmp,4)
-    if bank is None:raise ValueError('Unverified executable or ANMP; Tomba’s animations are not guessed.')
+    if bank is None:raise ValueError(_tr('Unverified executable or ANMP; Tomba’s animations are not guessed.'))
     clip=next((c for c in bank.clips if c.id==animation&0x7fff),None)
-    if clip is None:raise ValueError(f'Tomba has no animation {animation&0x7fff}.')
+    if clip is None:raise ValueError(_tr('Tomba has no animation {0}.').format(animation&0x7fff))
     idx=getattr(scene,'idx_path',str(Path(scene.dat_path).with_name('TOMBA2.IDX')))
     trail=actor_sim.World._trail(idx,1)
     model=load_smst(scene.dat_path,trail[0],trail[1]-trail[0])
@@ -207,9 +207,9 @@ def tomba_frames(scene,animation,max_ticks=240):
     shown={g:b for g,b in spares.items() if g in drawn}
     loop=clip.starts[clip.loop_start] if clip.loop_start is not None and clip.duration<=max_ticks else None
     name=f' ({clip.name})' if clip.name else ''
-    note=(f'Tomba animation 0x{clip.id:02X}{name}: {len(frames)} ticks at 30 Hz'
-          +(' (preview capped)' if clip.duration>max_ticks else '')
-          +(f'; loops from tick {loop}' if loop is not None else '; ends on its last pose'))
+    note=(_tr('Tomba animation 0x{0:02X}{1}: {2} ticks at 30 Hz').format(clip.id, name, len(frames))
+          +(_tr(' (preview capped)') if clip.duration>max_ticks else '')
+          +(_tr('; loops from tick {0}').format(loop) if loop is not None else _tr('; ends on its last pose')))
     by_bone=[clip.parts.get(b,b) for b in range(17)]
     raw=np.array(packed,dtype=np.float64)
     groups=model['groups']
@@ -277,25 +277,24 @@ def camera_path(scene,commands,upto,tomba,ticks=90):
     if path and not any(path[-1][1]) and any(tomba):
         # The camera chased a target the simulation never set (an actor it
         # does not run), so it ended on the world origin: not a view to show.
-        return [],(f'camera mode {mode&0x3f} follows a target this simulation does not have, '
-                   'so the viewport keeps its own camera.')
-    return path,f'Camera mode {mode&0x3f} after this row; {ticks} ticks of the game’s own camera code.'
+        return [],(_tr('camera mode {0} follows a target this simulation does not have, so the viewport keeps its own camera.').format(mode&0x3f))
+    return path,_tr('Camera mode {0} after this row; {1} ticks of the game’s own camera code.').format(mode&0x3f, ticks)
 
 def native_code(exe,overlay,command,count=64):
     read=event_script.reader(exe,overlay)
     callback=struct.unpack('<I',read(event_script.CALLBACKS+command.opcode*4,4))[0]
-    return f'Command bytes: {command.raw.hex(" ")}\n'+native_code_at(exe,overlay,callback,count)
+    return _tr('Command bytes: {0}\n').format(command.raw.hex(" "))+native_code_at(exe,overlay,callback,count)
 
-FIELD_NAMES={0x05:'phase',0x2E:'X',0x32:'height',0x36:'depth',0x5E:'behaviour',0x60:'item it hands back',0x40:'timer',0x2B:'item contact'}
-GLOBAL_WORDS={0x800BF844:'the spawned pickup'}
+FIELD_NAMES={0x05:'phase',0x2E:'X',0x32:'height',0x36:'depth',0x5E:'behaviour',0x60:N_('item it hands back'),0x40:'timer',0x2B:N_('item contact')}
+GLOBAL_WORDS={0x800BF844:N_('the spawned pickup')}
 _LOAD_WIDTH=('lw','lh','lhu','lb','lbu')
 
 def _sym_text(sym):
     """A tracked value in words: the actor in a0, a game global, or a field of one of them."""
     if sym is None:return '?'
-    if sym[0]=='arg':return 'this actor'
-    if sym[0]=='ret':return 'the actor it just created'
-    if sym[0]=='g':return GLOBAL_WORDS.get(sym[1]) or f'the value in {event_script._global(sym[1])}'
+    if sym[0]=='arg':return _tr('this actor')
+    if sym[0]=='ret':return _tr('the actor it just created')
+    if sym[0]=='g':return GLOBAL_WORDS.get(sym[1]) or _tr('the value in {0}').format(event_script._global(sym[1]))
     if sym[0]=='f':
         base=_sym_text(sym[1]);name=FIELD_NAMES.get(sym[2])
         return f'{name or "field +0x%02X"%sym[2]} of {base}' if sym[1][0]=='arg' or True else base
@@ -373,7 +372,7 @@ def native_gist(exe,overlay,callback,count=200):
     out=[]
     for step in native_steps(exe,overlay,callback,count):
         if step[0]=='set':out.append(f'sets {step[1]} = {step[2]}')
-        elif step[0]=='field':out.append(f'sets {FIELD_NAMES.get(step[2],"+0x%02X"%step[2])} of {step[1]} = {step[3]}')
+        elif step[0]=='field':out.append(_tr('sets {0} of {1} = {2}').format(FIELD_NAMES.get(step[2],"+0x%02X"%step[2]), step[1], step[3]))
         else:
             shown=', '.join('?' if v is None else (f'0x{v:X}' if v>=0x8000 else str(v)) for v in step[2])
             out.append(f'calls {step[1]}({shown})')
@@ -384,51 +383,51 @@ def _signed(v):
 
 # Known game routines in plain words: name -> (arguments) -> phrase.
 PLAIN={
- 'f_AddItemWithMessage':lambda a:f'give {event_script.item_label(a[0])} (with its message)' if a[0] is not None else 'give an item (with its message)',
- 'f_AddItemWithoutMessage':lambda a:f'give {event_script.item_label(a[0])}' if a[0] is not None else 'give an item',
- 'f_RemoveItemWithMessage':lambda a:f'take {event_script.item_label(a[0])} (with its message)' if a[0] is not None else 'take an item',
- 'f_RemoveItemWithoutMessage':lambda a:f'take {event_script.item_label(a[0])}' if a[0] is not None else 'take an item',
- 'f_RemoveItemWithAltMessage':lambda a:f'take {event_script.item_label(a[0])} (other message)' if a[0] is not None else 'take an item',
- 'f_PlaySoundEffect':lambda a:f'play sound 0x{a[0]:02X}' if a[0] is not None else 'play a sound',
- 'f_PlaySoundEffectWithPitchOffset':lambda a:f'play sound 0x{a[0]:02X}' if a[0] is not None else 'play a sound',
- 'f_SpawnTransientEffectAtFixedPosition':lambda a:f'spawn effect {a[0]} at a fixed spot' if a[0] is not None else 'spawn an effect',
- 'f_SpawnFlaggedTransientEffectAtFixedPosition':lambda a:f'spawn effect {a[0]} at a fixed spot' if a[0] is not None else 'spawn an effect',
- 'f_AllocateActor':lambda a:'create a helper actor',
- 'f_SetCameraMode':lambda a:'set the camera mode',
- 'f_ApproachFixedPosition3D':lambda a:'move toward a fixed point',
- 'f_ApproachCameraPositionAndRebuildView':lambda a:'move the camera',
- 'f_StartEvent':lambda a:f'start {event_script.event_label(_signed(a[0]))}' if a[0] is not None else 'start an event',
- 'f_UpdateEvent':lambda a:f'complete {event_script.event_label(_signed(a[0]))}' if a[0] is not None else 'complete an event',
- 'f_QueueResourceMessage':lambda a:f'show system message {a[0]}' if a[0] is not None else 'show a system message',
- 'f_QueueItemMessage':lambda a:f'show the message for {event_script.item_label(a[0])}' if a[0] is not None else 'show an item message',
- 'f_QueuePopupMessage':lambda a:'show a popup message',
- 'f_SetTombaAnimationIfChanged':lambda a:(f'Tomba animation {a[1] if a[0] is not None and a[0]>=0x80000000 else a[0]}' if a[0] is not None else 'change Tomba’s animation'),
- 'f_SetActorAnimationIfChanged':lambda a:f'play animation {a[1]} on the actor' if a[1] is not None else 'change the actor’s animation',
- 'f_SpawnGoldFishhookPickup':lambda a:'spawn the gold fishhook pickup',
- 'f_SetCameraFocusPosition':lambda a:'set where the camera looks',
- 'f_StartCameraTransformInterpolation':lambda a:'start a camera move',
- 'f_UpdateCameraTransformInterpolation':lambda a:'continue the camera move',
- 'f_RestorePreviousCameraMode':lambda a:'restore the previous camera mode',
- 'f_CalculateYawFromPositionToPoint':lambda a:'work out which way to face',
- 'f_StepActorYawTowardAngle':lambda a:'turn the actor toward an angle',
- 'f_StepAngleTowardTarget':lambda a:'turn toward an angle',
- 'f_StartTombaScriptedAnimation':lambda a:f'Tomba animation {a[1]&0x7fff}' if a[1] is not None else 'change Tomba’s animation',
- 'f_SetTombaAnimation':lambda a:'change Tomba’s animation',
- 'f_SetActorAnimation':lambda a:f'play animation {a[1]} on the actor' if a[1] is not None else 'change the actor’s animation',
- 'f_StartActorSkeletalAnimation':lambda a:f'play animation {a[2]} on the actor' if a[2] is not None else 'change the actor’s animation',
- 'f_SetScriptActorInteractionOffset':lambda a:'set where Tomba stands for the talk',
- 'f_SetCurrentScriptActorMode':lambda a:f'put Zippo in mode {a[0]}' if a[0] is not None else 'change Zippo’s mode',
- 'f_SetCameraTransform':lambda a:'set the camera transform',
- 'f_DrawFullscreenOverlay':lambda a:'draw a full-screen overlay (fade)',
- 'f_SpawnMovingTransientEffectAtFixedPosition':lambda a:f'spawn moving effect {a[0]}' if a[0] is not None else 'spawn a moving effect',
- 'f_SpawnAreaLinkedItemPickupActor':lambda a:'spawn this area’s linked item pickup',
- 'f_SpawnLinkedItemPickupActor':lambda a:'spawn the linked item pickup',
- 'f_StartControllerVibration':lambda a:'vibrate the controller',
- 'f_SetActorPartModel':lambda a:'change a model part',
- 'f_ReleaseActorModelParts':lambda a:'release the model parts',
- 'f_InitializeMultiPartActorModel':lambda a:'set up a multi-part model',
- 'f_BeginScriptedInteractionAudio':lambda a:f'start conversation music cue {a[1]}' if a[1] is not None else 'start conversation music',
- 'f_StartActorTimedFrameSequence':lambda a:'start a timed frame sequence',
+ 'f_AddItemWithMessage':lambda a:_tr('give {0} (with its message)').format(event_script.item_label(a[0])) if a[0] is not None else _tr('give an item (with its message)'),
+ 'f_AddItemWithoutMessage':lambda a:f'give {event_script.item_label(a[0])}' if a[0] is not None else _tr('give an item'),
+ 'f_RemoveItemWithMessage':lambda a:_tr('take {0} (with its message)').format(event_script.item_label(a[0])) if a[0] is not None else _tr('take an item'),
+ 'f_RemoveItemWithoutMessage':lambda a:f'take {event_script.item_label(a[0])}' if a[0] is not None else _tr('take an item'),
+ 'f_RemoveItemWithAltMessage':lambda a:_tr('take {0} (other message)').format(event_script.item_label(a[0])) if a[0] is not None else _tr('take an item'),
+ 'f_PlaySoundEffect':lambda a:_tr('play sound 0x{0:02X}').format(a[0]) if a[0] is not None else _tr('play a sound'),
+ 'f_PlaySoundEffectWithPitchOffset':lambda a:_tr('play sound 0x{0:02X}').format(a[0]) if a[0] is not None else _tr('play a sound'),
+ 'f_SpawnTransientEffectAtFixedPosition':lambda a:_tr('spawn effect {0} at a fixed spot').format(a[0]) if a[0] is not None else _tr('spawn an effect'),
+ 'f_SpawnFlaggedTransientEffectAtFixedPosition':lambda a:_tr('spawn effect {0} at a fixed spot').format(a[0]) if a[0] is not None else _tr('spawn an effect'),
+ 'f_AllocateActor':lambda a:_tr('create a helper actor'),
+ 'f_SetCameraMode':lambda a:_tr('set the camera mode'),
+ 'f_ApproachFixedPosition3D':lambda a:_tr('move toward a fixed point'),
+ 'f_ApproachCameraPositionAndRebuildView':lambda a:_tr('move the camera'),
+ 'f_StartEvent':lambda a:f'start {event_script.event_label(_signed(a[0]))}' if a[0] is not None else _tr('start an event'),
+ 'f_UpdateEvent':lambda a:f'complete {event_script.event_label(_signed(a[0]))}' if a[0] is not None else _tr('complete an event'),
+ 'f_QueueResourceMessage':lambda a:_tr('show system message {0}').format(a[0]) if a[0] is not None else _tr('show a system message'),
+ 'f_QueueItemMessage':lambda a:_tr('show the message for {0}').format(event_script.item_label(a[0])) if a[0] is not None else _tr('show an item message'),
+ 'f_QueuePopupMessage':lambda a:_tr('show a popup message'),
+ 'f_SetTombaAnimationIfChanged':lambda a:(_tr('Tomba animation {0}').format(a[1] if a[0] is not None and a[0]>=0x80000000 else a[0]) if a[0] is not None else _tr('change Tomba’s animation')),
+ 'f_SetActorAnimationIfChanged':lambda a:_tr('play animation {0} on the actor').format(a[1]) if a[1] is not None else _tr('change the actor’s animation'),
+ 'f_SpawnGoldFishhookPickup':lambda a:_tr('spawn the gold fishhook pickup'),
+ 'f_SetCameraFocusPosition':lambda a:_tr('set where the camera looks'),
+ 'f_StartCameraTransformInterpolation':lambda a:_tr('start a camera move'),
+ 'f_UpdateCameraTransformInterpolation':lambda a:_tr('continue the camera move'),
+ 'f_RestorePreviousCameraMode':lambda a:_tr('restore the previous camera mode'),
+ 'f_CalculateYawFromPositionToPoint':lambda a:_tr('work out which way to face'),
+ 'f_StepActorYawTowardAngle':lambda a:_tr('turn the actor toward an angle'),
+ 'f_StepAngleTowardTarget':lambda a:_tr('turn toward an angle'),
+ 'f_StartTombaScriptedAnimation':lambda a:_tr('Tomba animation {0}').format(a[1]&0x7fff) if a[1] is not None else _tr('change Tomba’s animation'),
+ 'f_SetTombaAnimation':lambda a:_tr('change Tomba’s animation'),
+ 'f_SetActorAnimation':lambda a:_tr('play animation {0} on the actor').format(a[1]) if a[1] is not None else _tr('change the actor’s animation'),
+ 'f_StartActorSkeletalAnimation':lambda a:_tr('play animation {0} on the actor').format(a[2]) if a[2] is not None else _tr('change the actor’s animation'),
+ 'f_SetScriptActorInteractionOffset':lambda a:_tr('set where Tomba stands for the talk'),
+ 'f_SetCurrentScriptActorMode':lambda a:_tr('put Zippo in mode {0}').format(a[0]) if a[0] is not None else _tr('change Zippo’s mode'),
+ 'f_SetCameraTransform':lambda a:_tr('set the camera transform'),
+ 'f_DrawFullscreenOverlay':lambda a:_tr('draw a full-screen overlay (fade)'),
+ 'f_SpawnMovingTransientEffectAtFixedPosition':lambda a:_tr('spawn moving effect {0}').format(a[0]) if a[0] is not None else _tr('spawn a moving effect'),
+ 'f_SpawnAreaLinkedItemPickupActor':lambda a:_tr('spawn this area’s linked item pickup'),
+ 'f_SpawnLinkedItemPickupActor':lambda a:_tr('spawn the linked item pickup'),
+ 'f_StartControllerVibration':lambda a:_tr('vibrate the controller'),
+ 'f_SetActorPartModel':lambda a:_tr('change a model part'),
+ 'f_ReleaseActorModelParts':lambda a:_tr('release the model parts'),
+ 'f_InitializeMultiPartActorModel':lambda a:_tr('set up a multi-part model'),
+ 'f_BeginScriptedInteractionAudio':lambda a:_tr('start conversation music cue {0}').format(a[1]) if a[1] is not None else _tr('start conversation music'),
+ 'f_StartActorTimedFrameSequence':lambda a:_tr('start a timed frame sequence'),
 }
 OMIT_CALLS=frozenset(('rand','rsin','rcos','ratan2','SquareRoot0'))   # arithmetic helpers: noise in a summary
 
@@ -436,7 +435,7 @@ def _plain_call(name,consts):
     """A call in words, '' for arithmetic noise, None when the routine is not known."""
     if name in OMIT_CALLS:return ''
     if name in ('f_SpawnAreaLinkedItemPickupActor','f_SpawnLinkedItemPickupActor'):
-        return f'spawn a pickup of {event_script.item_label(consts[1])}' if consts[1] is not None else 'spawn a pickup of the item it hands back'
+        return _tr('spawn a pickup of {0}').format(event_script.item_label(consts[1])) if consts[1] is not None else _tr('spawn a pickup of the item it hands back')
     if name in PLAIN:
         try:return PLAIN[name](consts)
         except Exception:return name
@@ -464,7 +463,7 @@ def native_code_at(exe,overlay,callback,count=64,tag=None,with_c=True):
     from psx.mips import Image
     data,base=(overlay,event_script.BASE) if callback>=event_script.BASE else (exe[0x800:],struct.unpack_from('<I',exe,24)[0])
     image=Image(data,base)
-    if callback not in image:raise ValueError('Callback code is not present in the current area.')
+    if callback not in image:raise ValueError(_tr('Callback code is not present in the current area.'))
     lines=[]
     for ins in image.walk(callback,count):
         lines.append(f'{ins.address:08X}  {ins.word:08X}  {ins.text()}')
@@ -476,67 +475,84 @@ def native_code_at(exe,overlay,callback,count=64,tag=None,with_c=True):
     if tag:
         from game import decomp_view
         c=decomp_view.function_with_callees(tag,callback) or ''
-        source='the project'+chr(8217)+'s Ghidra export'
+        source=_tr('the project')+chr(8217)+_tr('s Ghidra export')
     if not c:
-        c=native_c(exe,overlay,callback);source='decoded from the machine code (this routine is not in the Ghidra export)'
-        if c.count(chr(10))>500:c=chr(10).join(c.split(chr(10))[:500])+chr(10)+'/* ... cut: the routine branches too much to print in full ... */'
+        c=native_c(exe,overlay,callback);source=_tr('decoded from the machine code (this routine is not in the Ghidra export)')
+        if c.count(chr(10))>500:c=chr(10).join(c.split(chr(10))[:500])+chr(10)+_tr('/* ... cut: the routine branches too much to print in full ... */')
     from game import fun_names
     c=fun_names.rename(c,exe,overlay)
-    head=(f'As C, {source}; a routine like this runs every tick until it returns 1:'+chr(10)+c+chr(10)+chr(10)) if c else ''
+    head=(_tr('As C, {0}; a routine like this runs every tick until it returns 1:').format(source)+chr(10)+c+chr(10)+chr(10)) if c else ''
     return f'Callback 0x{callback:08X}\n\n'+head+'\n'.join(lines)
 
-def sound_wave(exe,overlay,snd,area,sound_id,pitch_offset=0):
-    """(bank, waveform, rate, sample) behind a sound-command ID; ValueError if none."""
+def sound_definition(exe,overlay,snd,area,sound_id,pitch_offset=0):
+    """What a sound-command ID keys on; ValueError if nothing."""
     from game import game_build
-    if game_build.current().name!='us-retail':raise ValueError('Sound-command previews require the verified US layout.')
+    if game_build.current().name!='us-retail':raise ValueError(_tr('Sound-command previews require the verified US layout.'))
     from formats.audio import sfx
     base=struct.unpack_from('<I',exe,24)[0]
     number=sound_id&255
     if (number&0x80 and number&0x7f>=sfx.AREA_SOUNDS) or (not number&0x80 and number>=sfx.RESIDENT_SOUNDS):
-        raise ValueError('Sound ID is outside the native sound-definition range.')
+        raise ValueError(_tr('Sound ID is outside the native sound-definition range.'))
     if number&0x80:
         pointer=struct.unpack_from('<I',exe,sfx.AREA_TABLES-base+0x800+area*4)[0]
         at=pointer-event_script.BASE+(number&0x7f)*sfx.DEFINITION_SIZE;blob=overlay;bank=sfx.AREA_BANK_BASE+area
     else:
         at=sfx.DEFINITIONS-base+0x800+number*sfx.DEFINITION_SIZE;blob=exe;bank=sfx.EFFECTS_BANK
-    entry=blob[at:at+sfx.DEFINITION_SIZE]
-    if len(entry)!=8:raise ValueError('Sound definition is outside its native table.')
-    _,_,program,tone,note,fine,_,spare=entry
-    if spare:raise ValueError('Sound definition is not verified.')
-    if tone&sfx.AREA_TONE:bank=sfx.AREA_BANK_BASE+area;tone&=~sfx.AREA_TONE
+    entry=blob[at:at+sfx.DEFINITION_SIZE] if at>=0 else b''
+    if len(entry)!=8:raise ValueError(_tr('Sound definition is outside its native table.'))
+    partition,_,program,tone,note,fine,volume,spare=entry
+    if spare:raise ValueError(_tr('Sound definition is not verified.'))
+    if number&0x80 or tone&sfx.AREA_TONE:bank=sfx.AREA_BANK_BASE+area;tone&=0x0F
     banks=sfx.find_banks(snd)
-    if bank>=len(banks):raise ValueError('The required sound bank is unavailable.')
-    programs=banks[bank]['offset']+sfx.HEADER
+    if bank>=len(banks):raise ValueError(_tr('The required sound bank is unavailable.'))
+    start=banks[bank]['offset'];programs=start+sfx.HEADER
     used=[p for p in range(128) if snd[programs+p*16]]
-    if program not in used or tone>=snd[programs+program*16]:raise ValueError('Sound program/tone is unavailable.')
+    if program not in used or tone>=snd[programs+program*16]:raise ValueError(_tr('Sound program/tone is unavailable.'))
     at=programs+sfx.PROGRAM_TABLE+used.index(program)*sfx.TONE_TABLE+tone*32
-    center,shift=snd[at+4],snd[at+5];vag=struct.unpack_from('<h',snd,at+22)[0]
+    center,shift=snd[at+4],snd[at+5];adsr1,adsr2=struct.unpack_from('<HH',snd,at+16);vag=struct.unpack_from('<h',snd,at+22)[0]
     sample=next(((o,n) for b,i,o,n in sfx.samples(snd) if b==bank and i==vag),None)
-    if sample is None:raise ValueError('The sound’s waveform is unresolved.')
-    rate=min(sfx.SPU_MAX_RATE,round(sfx.SPU_RATE*2**((note-center+fine/128-shift/100+pitch_offset)/12)))
-    return bank,vag,rate,sample
+    if sample is None:raise ValueError(_tr('The sound’s waveform is unresolved.'))
+    return {'bank':bank,'vag':vag,'sample':sample,'partition':partition,'volume':volume,
+            'pitch':sfx.pitch_register((note+pitch_offset)&0xFF,fine,center,shift),
+            'vab_volume':snd[start+24],'program':(snd[programs+program*16+1],snd[programs+program*16+4]),
+            'tone':(snd[at+2],snd[at+3]),'reverb':bool(snd[at+1]&4),'adsr':(adsr1,adsr2)}
 
-def sound_samples(exe,overlay,snd,area,sound_id,pitch_offset=0):
+def sound_wave(exe,overlay,snd,area,sound_id,pitch_offset=0):
+    """(bank, waveform, rate, sample) behind a sound-command ID; ValueError if none."""
     from formats.audio import sfx
-    bank,vag,rate,sample=sound_wave(exe,overlay,snd,area,sound_id,pitch_offset)
-    return sfx.decode(snd,*sample),rate,f'Sound {sound_id&255}: bank {bank}, waveform {vag}; SPU envelope and game mixing are not simulated.'
+    found=sound_definition(exe,overlay,snd,area,sound_id,pitch_offset)
+    return found['bank'],found['vag'],sfx.pitch_rate(found['pitch']),found['sample']
+
+def sound_samples(exe,overlay,snd,area,sound_id,pitch_offset=0,volume_offset=0):
+    """((n, 2) samples, 44100, note): the sound as the console plays it."""
+    from formats.audio import sfx,spu
+    found=sound_definition(exe,overlay,snd,area,sound_id,pitch_offset)
+    offset,size=found['sample']
+    volumes=spu.effect_volumes(spu.definition_volume(found['volume'],volume_offset),
+                               found['vab_volume'],found['program'],found['tone'])
+    timed=found['partition']==spu.TIMED_PARTITION
+    audio=spu.render(exe,snd,offset,size,found['pitch'],volumes,*found['adsr'],found['reverb'],
+                     spu.TIMED_SAMPLES if timed else None)
+    length=(_tr('keyed off by the game after 8.5 s') if timed else
+            _tr('loops until the game stops it; held {0:g} s here').format(spu.HELD_SECONDS) if sfx.loops(snd,offset,size) else _tr('plays once'))
+    return audio,spu.RATE,(_tr('Sound {0}: bank {1}, waveform {2}, {3} Hz{4}; {5}.').format(sound_id&255, found['bank'], found['vag'], sfx.pitch_rate(found['pitch']), ', reverb' if found['reverb'] else '', length))
 
 def resident_voice_samples(exe,image,voice_id):
     from formats.audio import voice,xa
     from game import game_build
-    if game_build.current().name!='us-retail':raise ValueError('Resident voice previews require the verified US layout.')
-    if voice_id<0:return None,0,'This command stops voice playback.'
+    if game_build.current().name!='us-retail':raise ValueError(_tr('Resident voice previews require the verified US layout.'))
+    if voice_id<0:return None,0,_tr('This command stops voice playback.')
     base=struct.unpack_from('<I',exe,24)[0]
     at=0x8009d110-base+0x800+voice_id*6
-    if at<0 or at+6>len(exe):raise ValueError('Resident voice descriptor is outside the executable.')
+    if at<0 or at+6>len(exe):raise ValueError(_tr('Resident voice descriptor is outside the executable.'))
     channel,flags,start,length=struct.unpack_from('<BBHH',exe,at)
     lba,sectors=voice.find_track(image)
     if channel>=32 or flags>1 or not length or (start+length)*8>sectors:
-        raise ValueError('This voice ID does not resolve to a verified resident XA range.')
+        raise ValueError(_tr('This voice ID does not resolve to a verified resident XA range.'))
     selected=voice.clip_sectors((start,length),channel,sectors)
     with open(image,'rb') as source:
         samples,rate=xa.decode_channel(source,lba,selected,frame=xa.framing(image) or xa.RAW)
-    return samples,rate,f'Resident voice {voice_id}, channel {channel}, {len(samples)/rate:.2f}s'
+    return samples,rate,_tr('Resident voice {0}, channel {1}, {2:.2f}s').format(voice_id, channel, len(samples)/rate)
 
 def duration(c):
     """Ticks an action is known to take on its own, or None."""
@@ -584,7 +600,7 @@ def music_cue(snd, overlay_name, overlay, cue):
     from formats.audio.xa import wav_bytes_raw
     sound = event_script.music_sound(cue)
     if sound is None:
-        raise ValueError(f'Cue {cue} is outside the game\'s cue table (1-8).')
+        raise ValueError(_tr("Cue {0} is outside the game's cue table (1-8).").format(cue))
     slot = event_script.music_slot(sound)
     if slot is not None and slot < 10:
         at = dict(seq.resident(snd)).get(slot)
@@ -593,14 +609,12 @@ def music_cue(snd, overlay_name, overlay, cue):
         at = dict((k, v) for k, v in seq.overlay(overlay_name, overlay) if k is not None).get(slot)
         data, bank, where = overlay, seq.bank_for(overlay_name), overlay_name
     if at is None:
-        raise ValueError(f'Sound 0x{sound:02X} opens SEQ slot {slot}, which {overlay_name} does not fill - '
-                         'in this area the cue plays nothing new.')
+        raise ValueError(_tr('Sound 0x{0:02X} opens SEQ slot {1}, which {2} does not fill - in this area the cue plays nothing new.').format(sound, slot, overlay_name))
     stereo, _used = seq.render(data, at, snd, bank)
     if not len(stereo):
-        raise ValueError('The SEQ rendered no notes.')
+        raise ValueError(_tr('The SEQ rendered no notes.'))
     return (wav_bytes_raw(seq.pcm(stereo), seq.RATE, 2),
-            f'Cue {cue}: sound 0x{sound:02X}, SEQ slot {slot} from {where} '
-            f'({len(stereo) / seq.RATE:.1f} s, loops played {seq.LOOP_PASSES}x).')
+            _tr('Cue {0}: sound 0x{1:02X}, SEQ slot {2} from {3} ({4:.1f} s, loops played {5}x).').format(cue, sound, slot, where, len(stereo) / seq.RATE, seq.LOOP_PASSES))
 
 
 
@@ -645,12 +659,13 @@ def _zippo_actor(scene):
     world.actors.append(actor); world.by_address[address] = actor
     world.run(4, only=lambda a: a is actor, workers=False)
     if not actor.parts:
-        raise ValueError("Zippo's model (area file 16) did not initialise in this area.")
+        raise ValueError(_tr("Zippo's model (area file 16) did not initialise in this area."))
     _zippo_worlds[key] = (world, actor)
     return world, actor
 
 
 import threading
+from gui.i18n import tr as _tr, N_
 _ZIPPO_LOCK = threading.Lock()      # one emulated Zippo, shared: two jobs at once corrupted each other's frames
 
 
@@ -672,7 +687,7 @@ def _zippo_frames(scene, animation, max_ticks=180, previous=None, blend=4):
         for field in (0xB8, 0xBA, 0xBC):
             world.mem.write(actor.address + field, 2, ZIPPO_SCALE)
         table = world.mem.read(actor.address + 0x7C, 4)
-        if not actor_sim._in_ram(table): raise ValueError("Zippo has no animation table.")
+        if not actor_sim._in_ram(table): raise ValueError(_tr("Zippo has no animation table."))
         pointer = world.mem.read(table + (animation & 0xFF) * 4, 4)
         from formats.animation.sequences import read_clip
         clip = read_clip(bytes(world.mem.ram), actor_sim.RAM_BASE, pointer, actor_sim._ANY_POSE)
@@ -694,7 +709,7 @@ def _zippo_frames(scene, animation, max_ticks=180, previous=None, blend=4):
             else:
                 world.run(1, only=lambda a: a is actor, workers=False)
             parts = world._parts(actor, models)
-            if not parts: raise ValueError("Zippo's animation produced no model parts.")
+            if not parts: raise ValueError(_tr("Zippo's animation produced no model parts."))
             frames.append(parts)
             world.cpu.call(actor_sim.ADVANCE_SKELETAL, (actor.address,), budget=200000, sp=actor_sim.STACK)
         loop = clip.starts[clip.loop_start] + ease if clip.loop_start is not None and clip.duration <= max_ticks else None

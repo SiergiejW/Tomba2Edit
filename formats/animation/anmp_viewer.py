@@ -219,7 +219,7 @@ class ANMPViewer(QWidget):
             "twenty-part room, and at 0 it animates the walls instead."))
         self.first_group_box.valueChanged.connect(self._on_first_group_changed)
 
-        self.info_label = panel_title.make_info_label("No animation loaded")
+        self.info_label = panel_title.make_info_label(_tr("No animation loaded"))
 
         # --- transport ---
         self.play_button = QPushButton()
@@ -309,7 +309,7 @@ class ANMPViewer(QWidget):
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.setSpacing(0)
-        left_layout.addWidget(panel_title.make_panel_title("Animations / poses"))
+        left_layout.addWidget(panel_title.make_panel_title(_tr("Animations / poses")))
         left_layout.addWidget(self.bank_box)
         left_layout.addWidget(self.clip_box)
         left_layout.addWidget(self.sequence_info)
@@ -318,7 +318,7 @@ class ANMPViewer(QWidget):
         # every time merely to reveal data that was already found.
         self.find_sequences_button.setVisible(False)
         left_layout.addWidget(self.frames_table, 3)
-        left_layout.addWidget(panel_title.make_panel_title("This frame's limbs (degrees)"))
+        left_layout.addWidget(panel_title.make_panel_title(_tr("This frame's limbs (degrees)")))
         left_layout.addWidget(self.limbs_table, 2)
 
         right = QWidget(self)
@@ -435,7 +435,7 @@ class ANMPViewer(QWidget):
         except (ANMPError, OSError) as e:
             self.anmp = None
             self._loading_anmp = False
-            self._clear(f"Not readable as an animation table: {e}")
+            self._clear(_tr('Not readable as an animation table: {0}').format(e))
             return False
 
         # Stop the transport first. Loading while it runs frames the
@@ -536,9 +536,9 @@ class ANMPViewer(QWidget):
             if clip:
                 step = clip.steps[row]
                 self._ro_item(row, 5, str(step.ticks))
-                kind = "Tween" if step.blend else "Hold"
+                kind = _tr("Tween") if step.blend else _tr("Hold")
                 if row == len(clip.steps) - 1:
-                    kind += (f" / loop to step {clip.loop_start + 1}"
+                    kind += (_tr(' / loop to step {0}').format(clip.loop_start + 1)
                              if clip.loop_start is not None else " / end")
                 item = QTableWidgetItem(kind)
                 item.setToolTip(
@@ -588,9 +588,9 @@ class ANMPViewer(QWidget):
         if self._clip:
             bank = self.bank_box.currentData()
             clip = self._clip
-            ending = (f"loops to step {clip.loop_start + 1}"
-                      if clip.loop_start is not None else "ends on its last pose")
-            caution = "" if bank.verified else "Candidate: NPC association unverified. "
+            ending = (_tr('loops to step {0}').format(clip.loop_start + 1)
+                      if clip.loop_start is not None else _tr("ends on its last pose"))
+            caution = "" if bank.verified else _tr("Candidate: NPC association unverified. ")
             self.sequence_info.setText(
                 _tr('{0}{1} steps, {2} ticks; {3}. Playback: {4} ticks/s.').format(caution, len(clip.steps), clip.duration, ending, self._tick_rate))
             self.sequence_info.setToolTip(
@@ -733,11 +733,9 @@ class ANMPViewer(QWidget):
         found.sort(key=lambda bank: (*score(bank), -bank.address), reverse=True)
         for index, candidate in enumerate(found):
             used, _local, clips, _steps = score(candidate)
-            marker = " — best match" if index == 0 else ""
+            marker = _tr(" — best match") if index == 0 else ""
             source = getattr(candidate, "source", "Overlay")
-            candidate.label = (f"{source} animations @ 0x{candidate.address:08X} — "
-                               f"{clips} clips, {used}/{len(poses)} poses"
-                               f"{marker}")
+            candidate.label = (_tr('{0} animations @ 0x{1:08X} — {2} clips, {3}/{4} poses{5}').format(source, candidate.address, clips, used, len(poses), marker))
         return found
 
     def _find_sequences(self):
@@ -809,9 +807,9 @@ class ANMPViewer(QWidget):
                     offer(label, address, size)
         for label, address, size in offered:
             self.model_box.addItem(label, (address, size))
-            source = ("Linked to its skeleton by actor initialization code."
+            source = (_tr("Linked to its skeleton by actor initialization code.")
                       if address in exact_addresses else
-                      "Associated by the resource labels or packing order.")
+                      _tr("Associated by the resource labels or packing order."))
             self.model_box.setItemData(
                 self.model_box.count() - 1, source,
                 Qt.ItemDataRole.ToolTipRole)
@@ -1013,7 +1011,7 @@ class ANMPViewer(QWidget):
                 model, by_frequency, bones,
                 exact_choices=[(label, offset, bones, limbs,
                                 grade if grade is not None else float("inf"))],
-                choice_origin="approved pairing")
+                choice_origin=_tr("approved pairing"))
             self._pose_on(model, bones, limbs)
             self._apply_clip_rig()
             return
@@ -1082,7 +1080,7 @@ class ANMPViewer(QWidget):
             # different question from choosing between shapes.
             kind = self._type_names.get(game_rest.signature(bones), "Type ?")
             origin = (choice_origin or
-                      ("game code" if exact_choices is not None else "inferred"))
+                      (_tr("game code") if exact_choices is not None else "inferred"))
             self.skeleton_box.addItem(
                 _tr('{0}{1} - {2} bones, {3}, fit {4} - {5} 0x{6:X} — {7}').format(mark, kind, limbs, game_rest.describe(bones), score, label, offset, origin), i)
         if not self._skeleton_choices:
@@ -1416,7 +1414,7 @@ class ANMPViewer(QWidget):
                 return
 
         path, unlit = export_dialog.ask_model_path(
-            self, "Save animated model", self.export_name or "animation")
+            self, _tr("Save animated model"), self.export_name or "animation")
         if not path:
             return
         try:
@@ -1526,7 +1524,7 @@ class ANMPViewer(QWidget):
             self.show_position(position)
             if was_playing:
                 self.play_button.setChecked(True)
-        scope = "pose animation" if export_clip else "raw poses"
+        scope = _tr("pose animation") if export_clip else _tr("raw poses")
         view_gif.save(self, frames,
                       f"{self.export_name or 'animation'}-{scope}",
                       transparent=True)
@@ -1654,7 +1652,7 @@ class ANMPViewer(QWidget):
         rows = []
         if frame.root:
             x, y, z = translation
-            rows.append(("root (move)", f"{x:.1f}", f"{y:.1f}", f"{z:.1f}")
+            rows.append((_tr("root (move)"), f"{x:.1f}", f"{y:.1f}", f"{z:.1f}")
                         + (("", "", "") if stretchy else ()))
         for i, (x, y, z) in enumerate(rotations):
             name = self._hierarchy[i][0] if i < len(self._hierarchy) else f"limb {i}"
@@ -1797,13 +1795,13 @@ class ANMPViewer(QWidget):
         flagged = sum(1 for f in self.anmp.frames if f.flagged)
         parts = [f"{len(self.anmp)} frames", shape]
         if flagged:
-            parts.append(f"{flagged} carrying a per-limb scale")
+            parts.append(_tr('{0} carrying a per-limb scale').format(flagged))
         if self.model:
-            parts.append(f"{len(self.model['groups'])} groups in the model")
+            parts.append(_tr('{0} groups in the model').format(len(self.model['groups'])))
             if self._measured_rest:
-                parts.append("rest pose and joints measured")
+                parts.append(_tr("rest pose and joints measured"))
             elif self._named_hierarchy:
-                parts.append("hierarchy known, joints estimated")
+                parts.append(_tr("hierarchy known, joints estimated"))
             else:
-                parts.append("no hierarchy - parts turn independently")
+                parts.append(_tr("no hierarchy - parts turn independently"))
         panel_title.set_info(self.info_label, "  |  ".join(parts))

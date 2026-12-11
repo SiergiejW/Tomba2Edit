@@ -38,7 +38,7 @@ class SkipIntroMixin:
         image = self.require_source_disc(f"read {patch.file}")
         data = voice.extract_file(image, patch.file) if image else None
         if not data:
-            raise ValueError(f"{patch.file} was not found in this project or on the source disc.")
+            raise ValueError(_tr('{0} was not found in this project or on the source disc.').format(patch.file))
         return data
 
     def _mod_applied(self, patches):
@@ -84,21 +84,21 @@ class SkipIntroMixin:
             action.setChecked(self._mod_applied(patches))
 
     def toggle_skip_logos(self, on):
-        self._toggle_boot_mod(skip_intro.LOGOS, on, "Boot straight to the title",
-                              "The game now boots straight to the title"
-                              if on else "The logo and opening movie are back")
+        self._toggle_boot_mod(skip_intro.LOGOS, on, _tr("Boot straight to the title"),
+                              _tr("The game now boots straight to the title")
+                              if on else _tr("The logo and opening movie are back"))
 
     def toggle_skip_intro(self, on):
-        self._toggle_boot_mod(skip_intro.STORY, on, "Skip the story intro",
-                              "New Game now skips the story intro" if on else "The story intro is back")
+        self._toggle_boot_mod(skip_intro.STORY, on, _tr("Skip the story intro"),
+                              _tr("New Game now skips the story intro") if on else _tr("The story intro is back"))
 
     def _toggle_boot_mod(self, patches, on, title, done):
         try:
             if not self.dat_file:
-                raise ValueError("Open a game or project first.")
+                raise ValueError(_tr("Open a game or project first."))
             exe = getattr(self.mainexe_viewer, "exe_path", None)
             if exe and game_build.use(exe).name != "us-retail":
-                raise ValueError("This mod currently requires the US retail game.")
+                raise ValueError(_tr("This mod currently requires the US retail game."))
             # Read first: an opened game folder is out of reach once the
             # working project replaces it.
             data = {p: p.apply(self._mod_source(p), on) for p in patches}

@@ -41,13 +41,14 @@ import tempfile
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QColor, QFont, QImage, QPainter, QPalette, QPen
 from PyQt6.QtWidgets import QApplication, QStyleFactory
+from gui.i18n import N_
 
 THEMES = ("grey", "modern", "modern_bright", "modern_pink", "dark", "bright")
 DEFAULT_THEME = "grey"
-LABELS = {"grey": "Grey (default)", "dark": "Classic Dark",
-          "bright": "Classic Bright",
-          "modern": "Modern Dark", "modern_bright": "Modern Bright",
-          "modern_pink": "Strawberry Custard"}
+LABELS = {"grey": N_("Grey (default)"), "dark": N_("Classic Dark"),
+          "bright": N_("Classic Bright"),
+          "modern": N_("Modern Dark"), "modern_bright": N_("Modern Bright"),
+          "modern_pink": N_("Strawberry Custard")}
 
 _native_palette = None
 _native_style = None

@@ -66,6 +66,7 @@ from formats.animation import clut_anim
 from game import game_build
 from formats.animation import skeleton_tree as skeleton
 from psx.mips import LOADS, STORES, Image
+from gui.i18n import tr as _tr
 
 # MAIN.EXE is a PS-EXE: a 0x800 header, then the body, loaded where the
 # header says.
@@ -225,7 +226,7 @@ def load_exe(path):
     with open(path, "rb") as f:
         data = f.read()
     if not data.startswith(EXE_MAGIC):
-        raise ValueError(f"{os.path.basename(path)} is not a PS-EXE")
+        raise ValueError(_tr('{0} is not a PS-EXE').format(os.path.basename(path)))
     return Image(data[EXE_HEADER:],
                  struct.unpack_from("<I", data, EXE_ADDRESS)[0])
 
@@ -240,8 +241,8 @@ def load_overlay(path, base=None):
     if base is None:
         base = clut_anim.folder_base(os.path.dirname(path))
     if not base:
-        raise ValueError("nothing in the BIN folder says where an overlay "
-                         "loads, so its code cannot be placed")
+        raise ValueError(_tr("nothing in the BIN folder says where an overlay "
+                         "loads, so its code cannot be placed"))
     return Image(data, base)
 
 

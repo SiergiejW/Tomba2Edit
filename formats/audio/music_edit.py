@@ -49,6 +49,7 @@ puts on the disc.
 import math
 
 from formats.audio import audio_import, bgm, xa
+from gui.i18n import tr as _tr
 
 RATE = 37800
 FRAMES = xa.SAMPLES_PER_SECTOR // 2         # stereo frames in a sector
@@ -84,7 +85,7 @@ def stage(store, image, lba, piece, frames, progress=None):
     slot = piece["room"]
     used = max(1, math.ceil(len(frames) / FRAMES))
     if used > len(slot) - 1:
-        raise ValueError("That is more music than the slot holds.")
+        raise ValueError(_tr("That is more music than the slot holds."))
     bodies = xa.encode_stream(frames, used, progress) + [SILENT] * (len(slot) - used)
     store.set_image(image)
     with open(image, "rb") as f:
@@ -92,7 +93,7 @@ def stage(store, image, lba, piece, frames, progress=None):
             f.seek((lba + index) * xa.SECTOR)
             original = f.read(xa.SECTOR)
             if len(original) != xa.SECTOR:
-                raise ValueError(f"Sector {lba + index} is past the end of the disc image.")
+                raise ValueError(_tr('Sector {0} is past the end of the disc image.').format(lba + index))
             store.sectors[lba + index] = xa.with_audio(original, body)
     if piece["entry"] is not None:
         # with the slot's start, so the table can be checked before it is written

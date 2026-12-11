@@ -11,6 +11,7 @@ from pathlib import Path
 
 from game import actor_sim, event_preview, event_script as script
 from psx import cpu as psx_cpu
+from gui.i18n import tr as _tr
 
 MAX_TICKS = 900
 IDLE_TICKS = 240            # this long with nothing changing: it waits for something not run here
@@ -89,7 +90,7 @@ def run(world, actor, command, ticks=MAX_TICKS):
 
         path = [_state(mem, actor.address)]
         before_bytes = bytes_now()
-        idle, ended = 0, f'still running after {ticks / 30:.0f} s'
+        idle, ended = 0, _tr('still running after {0:.0f} s').format(ticks / 30)
         for tick[0] in range(ticks):
             seen = len(log)
             try:
@@ -97,7 +98,7 @@ def run(world, actor, command, ticks=MAX_TICKS):
                 if actor.parts:
                     cpu.call(actor_sim.ADVANCE_SKELETAL, (actor.address,), budget=200000, sp=actor_sim.STACK)
             except psx_cpu.EmuError as exc:
-                ended = f'stopped: it needs something the preview does not have ({exc})'
+                ended = _tr('stopped: it needs something the preview does not have ({0})').format(exc)
                 break
             path.append(_state(mem, actor.address))
             now = bytes_now()
@@ -107,14 +108,14 @@ def run(world, actor, command, ticks=MAX_TICKS):
                         continue
                     name = script._global(base + n)
                     shown = script.event_value(new[n]) if base == script.EVENT_STATES else new[n]
-                    log.append((tick[0], 'set', f'{name[:1].upper() + name[1:]} is now {shown}'))
+                    log.append((tick[0], 'set', _tr('{0} is now {1}').format(name[:1].upper() + name[1:], shown)))
             before_bytes = now
             if result:
-                ended = 'finished' if result == 1 else 'finished, and the script branches'
+                ended = 'finished' if result == 1 else _tr('finished, and the script branches')
                 break
             idle = 0 if len(log) != seen or path[-1] != path[-2] else idle + 1
             if idle >= IDLE_TICKS:
-                ended = 'waiting for something the preview does not run (Tomba, a message, another actor)'
+                ended = _tr('waiting for something the preview does not run (Tomba, a message, another actor)')
                 break
         return dict(path=path, log=log, animations=animations, ticks=len(path) - 1, ended=ended)
     finally:

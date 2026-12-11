@@ -27,6 +27,7 @@ import struct
 
 from formats.audio import seq
 from formats.audio import sfx
+from gui.i18n import tr as _tr
 
 SECTOR = seq.SECTOR
 TABLE_ENTRIES = seq.RESIDENT_SEQS
@@ -52,7 +53,7 @@ def seq_region(data):
     banks = sfx.find_banks(data)
     if not banks:
         raise SndEditError(
-            "No VAB in this TOMBA2.SND - it isn't one this can edit.")
+            _tr("No VAB in this TOMBA2.SND - it isn't one this can edit."))
     return FIRST_SEQ, banks[0]["offset"]
 
 
@@ -148,16 +149,16 @@ class SndEdits:
         """Replace one waveform. Raises if the bank's sounds would no
         longer fit in front of the next one."""
         if self.data is None:
-            raise SndEditError("No TOMBA2.SND is loaded.")
+            raise SndEditError(_tr("No TOMBA2.SND is loaded."))
         if self.sound(bank, index) is None:
-            raise SndEditError(f"There is no sound {index} in bank {bank}.")
+            raise SndEditError(_tr('There is no sound {0} in bank {1}.').format(index, bank))
         if not blob or len(blob) % sfx.BLOCK or len(blob) // 8 > 0xFFFF:
-            raise SndEditError("A waveform must fit the VAB size entry in whole ADPCM blocks.")
+            raise SndEditError(_tr("A waveform must fit the VAB size entry in whole ADPCM blocks."))
         shift = self.tone_shifts.get((bank, index), 0) + lower_by
         if lower_by:
             centers = self._tone_centers(bank, index)
             if not centers or any(not 0 <= self.data[at] + shift <= 127 for at in centers):
-                raise SndEditError("This tone cannot represent that playback rate.")
+                raise SndEditError(_tr("This tone cannot represent that playback rate."))
         was = self.sounds.get((bank, index))
         self.sounds[(bank, index)] = bytes(blob)
         state = self.compute_sounds(bank)
@@ -167,11 +168,7 @@ class SndEdits:
             else:
                 self.sounds[(bank, index)] = was
             raise SndEditError(
-                f"That sound is {-state['free']} byte(s) too big. The bank's "
-                f"waveforms share {state['capacity']} bytes before the next "
-                "one begins, and the banks cannot move. Use a shorter "
-                "sample - a lower-rate one is resampled back up to the "
-                "rate the slot plays at and comes out the same size.")
+                _tr("That sound is {0} byte(s) too big. The bank's waveforms share {1} bytes before the next one begins, and the banks cannot move. Use a shorter sample - a lower-rate one is resampled back up to the rate the slot plays at and comes out the same size.").format(-state['free'], state['capacity']))
         if lower_by:
             self.tone_shifts[bank, index] = shift
         return state
@@ -194,12 +191,12 @@ class SndEdits:
         """Replace one sequence. Raises if it isn't a SEQ, or if the set
         of them would no longer fit."""
         if self.data is None:
-            raise SndEditError("No TOMBA2.SND is loaded.")
+            raise SndEditError(_tr("No TOMBA2.SND is loaded."))
         if slot not in self._offsets:
-            raise SndEditError(f"There is no sequence in slot {slot}.")
+            raise SndEditError(_tr('There is no sequence in slot {0}.').format(slot))
         if not blob or blob[:4] != seq.MAGIC:
             raise SndEditError(
-                "That isn't a SEQ - it has to start with \"pQES\".")
+                _tr("That isn't a SEQ - it has to start with \"pQES\"."))
         was = self.sequences.get(slot)
         self.sequences[slot] = bytes(blob)
         state = self.compute()
@@ -209,10 +206,7 @@ class SndEdits:
             else:
                 self.sequences[slot] = was
             raise SndEditError(
-                f"That sequence is {-state['free']} byte(s) too big. All ten "
-                f"share {state['capacity']} bytes in front of the sound bank, "
-                f"and the bank cannot be moved. Shorten it, or shorten "
-                "another one.")
+                _tr('That sequence is {0} byte(s) too big. All ten share {1} bytes in front of the sound bank, and the bank cannot be moved. Shorten it, or shorten another one.').format(-state['free'], state['capacity']))
         return state
 
     def would_fit(self, slot, blob):
@@ -257,7 +251,7 @@ class SndEdits:
         is untouched - which is all the instruments and every area's
         bank, none of which this moves."""
         if self.data is None:
-            raise SndEditError("No TOMBA2.SND is loaded.")
+            raise SndEditError(_tr("No TOMBA2.SND is loaded."))
         if not self.sequences and not self.sounds:
             return self.data
 
@@ -269,8 +263,7 @@ class SndEdits:
         state = self.compute()
         if state["free"] < 0:
             raise SndEditError(
-                f"The sequences need {state['used']} bytes and only "
-                f"{state['capacity']} are available.")
+                _tr('The sequences need {0} bytes and only {1} are available.').format(state['used'], state['capacity']))
 
         start, end = seq_region(self.data)
         out = bytearray(self.data)
@@ -317,8 +310,7 @@ class SndEdits:
             state = self.compute_sounds(members[0])
             if state["free"] < 0:
                 raise SndEditError(
-                    f"The sounds in bank {members[0]} need {state['used']} "
-                    f"bytes and only {state['capacity']} are available.")
+                    _tr('The sounds in bank {0} need {1} bytes and only {2} are available.').format(members[0], state['used'], state['capacity']))
 
             region = bytearray()
             lengths = {}
@@ -385,7 +377,7 @@ def _group_of(data, bank):
     for members, start, end in groups(data):
         if bank in members:
             return members, start, end
-    raise SndEditError(f"There is no sound bank {bank} in this file.")
+    raise SndEditError(_tr('There is no sound bank {0} in this file.').format(bank))
 
 
 def _size_table(data, bank_index):

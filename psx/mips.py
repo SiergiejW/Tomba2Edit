@@ -14,6 +14,7 @@ anything else comes back as `None` for its mnemonic, which is enough to
 know it is not one of the ones being tracked.
 """
 import struct
+from gui.i18n import tr as _tr
 
 REGISTERS = (
     "zero", "at", "v0", "v1", "a0", "a1", "a2", "a3",
@@ -169,7 +170,7 @@ def _register(token):
         return REGISTERS.index(token)
     if token.isdigit() and int(token) < 32:
         return int(token)
-    raise AssemblyError(f"Unknown register '{token}'.")
+    raise AssemblyError(_tr("Unknown register '{0}'.").format(token))
 
 
 def _number(token):
@@ -177,13 +178,13 @@ def _number(token):
     try:
         return int(token, 0)
     except ValueError:
-        raise AssemblyError(f"Not a number: '{token}'.") from None
+        raise AssemblyError(_tr("Not a number: '{0}'.").format(token)) from None
 
 
 def _imm16(value, signed):
     low, high = (-0x8000, 0x7FFF) if signed else (0, 0xFFFF)
     if not low <= value <= high:
-        raise AssemblyError(f"Immediate {value} does not fit 16 bits.")
+        raise AssemblyError(_tr('Immediate {0} does not fit 16 bits.').format(value))
     return value & 0xFFFF
 
 
@@ -193,7 +194,7 @@ def assemble(text, address):
     Also takes `nop` and `.word 0x...` (for anything unnamed)."""
     line = text.split("#")[0].split(";")[0].strip()
     if not line:
-        raise AssemblyError("Empty instruction.")
+        raise AssemblyError(_tr("Empty instruction."))
     name, _, rest = line.partition(" ")
     name = name.lower()
     args = [a.strip() for a in rest.split(",")] if rest.strip() else []
@@ -210,14 +211,14 @@ def assemble(text, address):
     def branch_offset(target):
         delta = target - (address + 4)
         if delta % 4:
-            raise AssemblyError("A branch target must be word aligned.")
+            raise AssemblyError(_tr("A branch target must be word aligned."))
         return _imm16(delta // 4, True)
 
     if name in LOADS or name in STORES or name in ("lwl", "lwr", "swl", "swr"):
         need(2)
         offset, _, base = args[1].partition("(")
         if not base.endswith(")"):
-            raise AssemblyError("Memory operands are written offset(base).")
+            raise AssemblyError(_tr("Memory operands are written offset(base)."))
         return (_OPS[name] << 26 | r(base[:-1]) << 21 | r(args[0]) << 16
                 | _imm16(_number(offset or "0"), True))
     if name == "lui":
@@ -235,7 +236,7 @@ def assemble(text, address):
         need(1)
         target = _number(args[0])
         if target & 3 or (target & 0xF0000000) != ((address + 4) & 0xF0000000):
-            raise AssemblyError("Jump target is unaligned or outside this 256 MB region.")
+            raise AssemblyError(_tr("Jump target is unaligned or outside this 256 MB region."))
         return _OPS[name] << 26 | (target >> 2) & 0x3FFFFFF
     if name in ("beq", "bne"):
         need(3)
@@ -253,7 +254,7 @@ def assemble(text, address):
             need(3)
             shift = _number(args[2])
             if not 0 <= shift < 32:
-                raise AssemblyError("Shift amount is 0..31.")
+                raise AssemblyError(_tr("Shift amount is 0..31."))
             return r(args[1]) << 16 | r(args[0]) << 11 | shift << 6 | funct
         if name == "jr":
             need(1)
@@ -272,4 +273,4 @@ def assemble(text, address):
         # Everything else prints as "rd, rs, rt".
         need(3)
         return r(args[1]) << 21 | r(args[2]) << 16 | r(args[0]) << 11 | funct
-    raise AssemblyError(f"Unknown instruction '{name}'.")
+    raise AssemblyError(_tr("Unknown instruction '{0}'.").format(name))

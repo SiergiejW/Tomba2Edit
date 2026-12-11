@@ -45,6 +45,7 @@ holds where the current frame starts.
 """
 import struct
 import sys
+from gui.i18n import tr as _tr
 
 HEADER = 0x800
 LOOP = 0x80050C80
@@ -115,7 +116,7 @@ class PatchError(ValueError):
 
 def _offsets(exe):
     if exe[:8] != b"PS-X EXE":
-        raise PatchError("this is not a PS-X executable")
+        raise PatchError(_tr("this is not a PS-X executable"))
     load = struct.unpack_from("<I", exe, 0x18)[0]
     return HEADER + LOOP - load, HEADER + ROUTINE - load
 
@@ -134,8 +135,7 @@ def apply(exe):
     if (bytes(exe[loop:loop + len(LOOP_STOCK)]) != LOOP_STOCK
             or bytes(exe[routine:routine + len(STRINGS)]) != STRINGS):
         raise PatchError(
-            f"main()'s loop is not at 0x{LOOP:08X} - this patch is for US "
-            "retail (SCUS-94454) only")
+            _tr("main()'s loop is not at 0x{0:08X} - this patch is for US retail (SCUS-94454) only").format(LOOP))
     out = bytearray(exe)
     out[loop:loop + len(LOOP_PATCHED)] = LOOP_PATCHED
     out[routine:routine + len(ROUTINE_CODE)] = ROUTINE_CODE
@@ -148,7 +148,7 @@ def remove(exe):
     if bytes(exe[loop:loop + len(LOOP_STOCK)]) == LOOP_STOCK:
         return bytes(exe)
     if not is_applied(exe):
-        raise PatchError("this executable does not carry the patch")
+        raise PatchError(_tr("this executable does not carry the patch"))
     out = bytearray(exe)
     out[loop:loop + len(LOOP_STOCK)] = LOOP_STOCK
     out[routine:routine + len(STRINGS)] = STRINGS

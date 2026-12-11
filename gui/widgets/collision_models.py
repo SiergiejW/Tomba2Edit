@@ -3,6 +3,7 @@ import numpy as np
 from OpenGL import GL
 from PyQt6.QtGui import QImage
 from PyQt6.QtOpenGL import QOpenGLShader, QOpenGLShaderProgram, QOpenGLVertexArrayObject
+from gui.i18n import tr as _tr
 
 
 class NativeModelPass:
@@ -49,7 +50,7 @@ class NativeModelPass:
         from icons.icons import texture_collision_arrows
         image = QImage(texture_collision_arrows)
         if image.isNull():
-            raise ValueError('Bundled collision-arrow texture is missing.')
+            raise ValueError(_tr('Bundled collision-arrow texture is missing.'))
         color = image.pixelColor(0, 0)
         self.material = color.redF(), color.greenF(), color.blueF()
 
@@ -112,7 +113,7 @@ class NativeModelPass:
                 GL.glFramebufferTexture2D(GL.GL_FRAMEBUFFER, GL.GL_COLOR_ATTACHMENT0, GL.GL_TEXTURE_2D, self.color, 0)
                 GL.glFramebufferTexture2D(GL.GL_FRAMEBUFFER, GL.GL_DEPTH_ATTACHMENT, GL.GL_TEXTURE_2D, self.depth, 0)
                 if GL.glCheckFramebufferStatus(GL.GL_FRAMEBUFFER) != GL.GL_FRAMEBUFFER_COMPLETE:
-                    raise RuntimeError('Collision model framebuffer is incomplete.')
+                    raise RuntimeError(_tr('Collision model framebuffer is incomplete.'))
                 self.size = width, height
             GL.glViewport(0, 0, width, height)
             GL.glDepthMask(GL.GL_TRUE)

@@ -11,6 +11,7 @@ The tables are laid end to end, so a table's length is the distance to the
 next one's start. US retail addresses.
 """
 import struct
+from gui.i18n import tr as _tr
 
 POINTERS = 0x800A54A8            # src_PtrWarpSpawnCoordinates: one pointer per area
 SECTION_BASE = 0x800A55B0        # g_AreaSectionBaseIndices: a byte per area
@@ -423,13 +424,13 @@ def destinations(exe, overlay, handler, interior=None, area=None, scene=None, sl
 def destination_label(destination):
     kind, number, arrival, name = destination
     if kind == 'door':
-        return f'warp: through to door {arrival}' + (f' ({name})' if name else '')
+        return _tr('warp: through to door {0}').format(arrival) + (f' ({name})' if name else '')
     if kind == 'interior':
-        return f'warp: room {number}' + (f' ({name})' if name else '')
+        return _tr('warp: room {0}').format(number) + (f' ({name})' if name else '')
     section = SECTIONS.get((number, arrival))
-    return (f'warp: area {number}, {name}' + (f' - {section}' if section and section not in name else '')
+    return (_tr('warp: area {0}, {1}').format(number, name) + (f' - {section}' if section and section not in name else '')
             + (f' (arrival {arrival})' if arrival > 0 and section else '')
-            + (' (main area)' if arrival == -1 else ''))
+            + (_tr(' (main area)') if arrival == -1 else ''))
 
 
 def destination_chunk(area, source_chunk, available):

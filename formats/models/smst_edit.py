@@ -25,6 +25,7 @@ the incoming part needs so the caller can say so; it cannot fix it.
 import struct
 
 from formats.archive.format_detect import FormatError, smst_groups
+from gui.i18n import tr as _tr
 
 GROUP_HEADER = 16
 TRI_SIZE = 36
@@ -73,7 +74,7 @@ def copy_group(data, index):
     cannot lose anything the parser does not happen to model."""
     walked = smst_groups(data)
     if not 0 <= index < len(walked):
-        raise FormatError(f"there is no group {index} in this SMST")
+        raise FormatError(_tr('there is no group {0} in this SMST').format(index))
     _i, _offset, tris, quads, size = walked[index]
     return {
         "index": index,
@@ -120,20 +121,18 @@ def clear_group(data, index):
     """`data` with group `index` emptied. Returns (new blob, note)."""
     bodies = bodies_of(data)
     if not 0 <= index < len(bodies):
-        raise FormatError(f"there is no group {index} in this SMST")
+        raise FormatError(_tr('there is no group {0} in this SMST').format(index))
     # Counted from the headers, not from the body lengths: a group can
     # be hundreds of bytes long and still declare no faces (see
     # _bodies), and one of those is not geometry.
     if not any(any(struct.unpack_from("<HH", b, 0))
                for i, b in enumerate(bodies) if i != index):
         raise FormatError(
-            "that is the only part with any geometry in it - emptying it "
-            "would leave a model nothing can read back as an SMST")
+            _tr("that is the only part with any geometry in it - emptying it "
+            "would leave a model nothing can read back as an SMST"))
     was = len(bodies[index])
     bodies[index] = empty_body()
-    note = (f"part {index} now draws nothing - {was} bytes of packets "
-            f"removed. It keeps its place in the list, so the parts after "
-            f"it keep their numbers.")
+    note = (_tr('part {0} now draws nothing - {1} bytes of packets removed. It keeps its place in the list, so the parts after it keep their numbers.').format(index, was))
     return rebuild(data, bodies), note
 
 
@@ -182,7 +181,7 @@ def _slot_of(body, kind, slot):
     kind - which is how the parser numbers them."""
     same = [s for s in packet_slots(body) if s[0] == kind]
     if not 0 <= slot < len(same):
-        raise FormatError(f"there is no {kind} {slot} in this part")
+        raise FormatError(_tr('there is no {0} {1} in this part').format(kind, slot))
     return same[slot]
 
 
@@ -199,7 +198,7 @@ def duplicate_packet(data, group_index, kind, slot):
     quad, and a copy goes in beside its own kind."""
     bodies = bodies_of(data)
     if not 0 <= group_index < len(bodies):
-        raise FormatError(f"there is no group {group_index} in this SMST")
+        raise FormatError(_tr('there is no group {0} in this SMST').format(group_index))
     body = bytearray(bodies[group_index])
     _kind, at, size = _slot_of(body, kind, slot)
     tris, quads = struct.unpack_from("<HH", body, 0)
@@ -208,12 +207,11 @@ def duplicate_packet(data, group_index, kind, slot):
     else:
         quads += 1
     if tris > 0xFFFF or quads > 0xFFFF:
-        raise FormatError("a group cannot hold more than 65535 of a kind")
+        raise FormatError(_tr("a group cannot hold more than 65535 of a kind"))
     body[at + size:at + size] = body[at:at + size]
     struct.pack_into("<HH", body, 0, tris, quads)
     bodies[group_index] = bytes(body)
-    note = (f"part {group_index} now has {tris} tris and {quads} quads. "
-            f"The copy sits on top of the original until it is moved.")
+    note = (_tr('part {0} now has {1} tris and {2} quads. The copy sits on top of the original until it is moved.').format(group_index, tris, quads))
     return rebuild(data, bodies), note
 
 
@@ -221,7 +219,7 @@ def delete_packet(data, group_index, kind, slot):
     """`data` with one face removed."""
     bodies = bodies_of(data)
     if not 0 <= group_index < len(bodies):
-        raise FormatError(f"there is no group {group_index} in this SMST")
+        raise FormatError(_tr('there is no group {0} in this SMST').format(group_index))
     body = bytearray(bodies[group_index])
     _kind, at, size = _slot_of(body, kind, slot)
     tris, quads = struct.unpack_from("<HH", body, 0)
@@ -232,8 +230,7 @@ def delete_packet(data, group_index, kind, slot):
     del body[at:at + size]
     struct.pack_into("<HH", body, 0, tris, quads)
     bodies[group_index] = bytes(body)
-    note = (f"part {group_index} now has {tris} tris and {quads} quads. "
-            f"The faces after it in the part have moved up one.")
+    note = (_tr('part {0} now has {1} tris and {2} quads. The faces after it in the part have moved up one.').format(group_index, tris, quads))
     return rebuild(data, bodies), note
 
 
@@ -244,17 +241,12 @@ def paste_group(data, index, clip):
     samples, since that is the thing a paste cannot carry with it."""
     bodies = bodies_of(data)
     if not 0 <= index < len(bodies):
-        raise FormatError(f"there is no group {index} in this SMST")
+        raise FormatError(_tr('there is no group {0} in this SMST').format(index))
     was = len(bodies[index])
     bodies[index] = clip["bytes"]
     blob = rebuild(data, bodies)
     faces = group_faces(clip)
     pages = sorted({p for p, _c in faces})
     cluts = sorted({c for _p, c in faces})
-    note = (f"{clip['tris']} tris and {clip['quads']} quads, "
-            f"{len(clip['bytes'])} bytes where the old part had {was}. "
-            f"Draws from page(s) {', '.join(str(p) for p in pages) or '-'} "
-            f"and palette(s) "
-            f"{', '.join(f'0x{c:X}' for c in cluts) or '-'}, which have to "
-            f"be in this area's VRAM for it to look right.")
+    note = (_tr("{0} tris and {1} quads, {2} bytes where the old part had {3}. Draws from page(s) {4} and palette(s) {5}, which have to be in this area's VRAM for it to look right.").format(clip['tris'], clip['quads'], len(clip['bytes']), was, ', '.join(str(p) for p in pages) or '-', ', '.join(f'0x{c:X}' for c in cluts) or '-'))
     return blob, note

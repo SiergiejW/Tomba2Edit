@@ -19,14 +19,15 @@ from formats.models.obj_exchange import MATERIAL, ExchangeError, read_obj, shade
 from formats.models.obj_placement import bounds, fit, place, subdivide
 from formats.models.obj_textures import Source, discover, merged, open_source, own_images, untextured
 from gui.i18n import tr as _tr
+from gui.i18n import N_
 
 GLTF = ('.glb', '.gltf')
 # (key, label, file filter for the ones that need a file)
 TEXTURE_MODES = (
-    ('auto', 'Automatic (recommended)', None),
-    ('images', 'Images from a file I choose…', 'Images inside a model, or named by an MTL (*.glb *.gltf *.mtl)'),
-    ('vram', 'Exact copy from the source game’s VRAM dump…', 'Raw VRAM dump (*.vram *.bin *.raw);;All files (*)'),
-    ('flat', 'No textures: plain material colours', None),
+    ('auto', N_('Automatic (recommended)'), None),
+    ('images', N_('Images from a file I choose…'), N_('Images inside a model, or named by an MTL (*.glb *.gltf *.mtl)')),
+    ('vram', N_('Exact copy from the source game’s VRAM dump…'), N_('Raw VRAM dump (*.vram *.bin *.raw);;All files (*)')),
+    ('flat', N_('No textures: plain material colours'), None),
 )
 
 
@@ -68,7 +69,7 @@ class PlacementPreview(QWidget):
                 path.closeSubpath()
             painter.setPen(QPen(QColor(color),width));painter.drawPath(path)
         painter.setPen(QColor('#e6edf3'))
-        painter.drawText(12,22,'Gray: original target   Cyan: import   Orange: selected Blender object')
+        painter.drawText(12,22,_tr('Gray: original target   Cyan: import   Orange: selected Blender object'))
 
 
 class GeometryImportDialog(QDialog):
@@ -146,7 +147,7 @@ class GeometryImportDialog(QDialog):
             names={f.material for f in self.faces if not MATERIAL.fullmatch(f.material)}
             self.own=Source('images',self.path.name,images=own_images(self.path),origin='model')
             self.auto=discover(self.path,names)
-            for key,label,_filter in TEXTURE_MODES:self.textures.addItem(label,key)
+            for key,label,_filter in TEXTURE_MODES:self.textures.addItem(_tr(label),key)
         else:
             self.textures.addItem(_tr('Keep the target’s textures'),_tr('keep'));self.textures.setEnabled(False)
         self.textures.activated.connect(self.texture_mode_picked)
@@ -185,10 +186,9 @@ class GeometryImportDialog(QDialog):
     def room_report(self):
         if not self.foreign:return ''
         if self.state:
-            return (f'New textures may also use VRAM that no file of this level loads into and that {Path(self.state).name} shows empty. '
-                    'Take the savestate in this level; one moment cannot show everything the game ever draws there.')
-        return ('New textures go where the replaced model’s were. If they do not all fit at full size you are asked '
-                'before anything is shrunk.')
+            return (_tr('New textures may also use VRAM that no file of this level loads into and that {0} shows empty. Take the savestate in this level; one moment cannot show everything the game ever draws there.').format(Path(self.state).name))
+        return (_tr('New textures go where the replaced model’s were. If they do not all fit at full size you are asked '
+                'before anything is shrunk.'))
 
     def texture_mode_picked(self,index):
         mode=self.textures.itemData(index)
@@ -201,7 +201,7 @@ class GeometryImportDialog(QDialog):
     def choose_file(self,mode):
         """Ask for the file behind `mode`. False if the user backed out."""
         pattern=next(f for key,_label,f in TEXTURE_MODES if key==mode)
-        path,_=QFileDialog.getOpenFileName(self,_tr('Take textures from'),str(self.path.parent),pattern)
+        path,_=QFileDialog.getOpenFileName(self,_tr('Take textures from'),str(self.path.parent),_tr(pattern))
         if not path:return False
         try:
             source=open_source(path,mode)
@@ -223,45 +223,45 @@ class GeometryImportDialog(QDialog):
         names=self.foreign_names(faces)
         kept=len({f.material for f in faces})-len(names)
         if not names:
-            return 'These are the target’s own materials: its installed textures are kept, and unchanged geometry stays byte-identical.'
+            return _tr('These are the target’s own materials: its installed textures are kept, and unchanged geometry stays byte-identical.')
         wanted=[n for n in names if not untextured(n)]
         source=self.texture_source()
-        lead=f'{kept} of the target’s own materials keep its textures. ' if kept else ''
-        if source is None:return lead+'Choose the file to take the textures from.'
+        lead=_tr('{0} of the target’s own materials keep its textures. ').format(kept) if kept else ''
+        if source is None:return lead+_tr('Choose the file to take the textures from.')
         if source.kind=='flat':
-            return lead+f'{len(names)} materials become plain colours. Nothing of their textures is imported.'
+            return lead+_tr('{0} materials become plain colours. Nothing of their textures is imported.').format(len(names))
         found=source.textured(wanted)
-        where={'model':f'inside {source.label}' if self.linear else f'named by the MTL of {source.label}',
-               'beside':f'in {source.label}, found beside this file'}.get(source.origin,f'in {source.label}')
+        where={'model':f'inside {source.label}' if self.linear else _tr('named by the MTL of {0}').format(source.label),
+               'beside':_tr('in {0}, found beside this file').format(source.label)}.get(source.origin,f'in {source.label}')
         if wanted and len(found)==len(wanted):
-            text=f'Textures for all {len(wanted)} textured materials are {where}.'
-            if source.kind=='vram':text=f'All {len(wanted)} textured materials name a page and palette, read exactly from {source.label}.'
-            if source.origin=='beside':text+=' Not the right file? Choose another above.'
+            text=_tr('Textures for all {0} textured materials are {1}.').format(len(wanted), where)
+            if source.kind=='vram':text=_tr('All {0} textured materials name a page and palette, read exactly from {1}.').format(len(wanted), source.label)
+            if source.origin=='beside':text+=_tr(' Not the right file? Choose another above.')
         elif found:
             missing=[n for n in wanted if n not in found]
-            text=(f'Textures for {len(found)} of {len(wanted)} materials are {where}. Without one, and plain-coloured: '
-                  +', '.join(missing[:4])+(f' and {len(missing)-4} more.' if len(missing)>4 else '.'))
+            text=(_tr('Textures for {0} of {1} materials are {2}. Without one, and plain-coloured: ').format(len(found), len(wanted), where)
+                  +', '.join(missing[:4])+(_tr(' and {0} more.').format(len(missing)-4) if len(missing)>4 else '.'))
         elif not wanted:
-            text=f'None of these {len(names)} materials has a texture; they import as plain colours.'
+            text=_tr('None of these {0} materials has a texture; they import as plain colours.').format(len(names))
         elif self.texture_mode=='auto':
-            text=('No textures found. '
-                  +('This file has no images in it' if self.linear else 'This OBJ’s MTL names no image files — Blender leaves packed images out of an OBJ —')
-                  +' and no .glb or .vram beside it has these material names. Export glTF (.glb) from Blender, which carries the images inside it, or choose a source above.')
+            text=(_tr('No textures found. ')
+                  +(_tr('This file has no images in it') if self.linear else _tr('This OBJ’s MTL names no image files — Blender leaves packed images out of an OBJ —'))
+                  +_tr(' and no .glb or .vram beside it has these material names. Export glTF (.glb) from Blender, which carries the images inside it, or choose a source above.'))
         else:
-            text=f'{source.label} has no texture for any of these {len(wanted)} materials. Choose another file.'
+            text=_tr('{0} has no texture for any of these {1} materials. Choose another file.').format(source.label, len(wanted))
         return lead+text
 
     def shading_report(self,faces):
         corners=[c for f in faces for c in f.colors]
         coloured=sum(c is not None for c in corners)
-        if self.shading.currentData()=='none':return 'Every face is lit evenly; the file’s colours are not read.'
+        if self.shading.currentData()=='none':return _tr('Every face is lit evenly; the file’s colours are not read.')
         if not coloured:
-            return ('This file has no vertex colours, so every face is lit evenly. '
-                    +('Give the mesh a colour attribute before exporting.' if self.linear else
-                      'Blender writes them to an OBJ only with Colors ticked under Geometry in the export window; a glTF (.glb) export keeps them without asking.'))
-        some='' if coloured==len(corners) else f' {len(corners)-coloured:,} corners have none and are lit evenly.'
-        if self.foreign:return 'Vertex colours found. White is read as unshaded, as other PS1 tools export it.'+some
-        return 'Vertex colours are read back as they were exported.'+some
+            return (_tr('This file has no vertex colours, so every face is lit evenly. ')
+                    +(_tr('Give the mesh a colour attribute before exporting.') if self.linear else
+                      _tr('Blender writes them to an OBJ only with Colors ticked under Geometry in the export window; a glTF (.glb) export keeps them without asking.')))
+        some='' if coloured==len(corners) else _tr(' {0:,} corners have none and are lit evenly.').format(len(corners)-coloured)
+        if self.foreign:return _tr('Vertex colours found. White is read as unshaded, as other PS1 tools export it.')+some
+        return _tr('Vertex colours are read back as they were exported.')+some
 
     def shaded(self,faces):
         """Faces with the game's 0-15 colours in place of the file's."""

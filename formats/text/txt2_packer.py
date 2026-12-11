@@ -11,6 +11,7 @@ import struct
 from formats.text.txtd_packer import (
     encode_text, pointer_shift, TxtdPackError, _align_up, MHSIZE, ALIGN,
     _REVERSE_LETTERS)
+from gui.i18n import tr as _tr
 
 # Marker used for a table entry whose pointer resolves outside
 # this file's own bytes.
@@ -73,8 +74,7 @@ def pack_txt2(txt2_data):
 
     if entry_root_raw > 0xFFFF or entry_amount > 0xFFFF:
         raise Txt2PackError(
-            f"TXT2 block too large to encode (entry_root_raw={entry_root_raw}, "
-            f"entry_amount={entry_amount}) - both must fit in 16 bits."
+            _tr('TXT2 block too large to encode (entry_root_raw={0}, entry_amount={1}) - both must fit in 16 bits.').format(entry_root_raw, entry_amount)
         )
 
     shift = pointer_shift()
@@ -116,7 +116,7 @@ def pack_txt2(txt2_data):
 
         adr = len(pool_blob) >> shift
         if adr > 0xFFFF:
-            raise Txt2PackError("Text overflowed 64KB in this TXT2 block's text pool.")
+            raise Txt2PackError(_tr("Text overflowed 64KB in this TXT2 block's text pool."))
 
         extra = entry.get("extra", 0)
         entry_table += struct.pack("<HH", adr, extra)
@@ -153,8 +153,8 @@ def pack_txt2_flat(txt2_data):
     """
     if pointer_shift():
         raise Txt2PackError(
-            "pack_txt2_flat has no Japanese path - id 3 is packed by "
-            "pack_txt2_simple, which does.")
+            _tr("pack_txt2_flat has no Japanese path - id 3 is packed by "
+            "pack_txt2_simple, which does."))
 
     entries = txt2_data.get("entries", [])
 
@@ -213,8 +213,7 @@ def pack_txt2_flat(txt2_data):
 
     if entry_root_raw > 0xFFFF or raw_count > 0xFFFF:
         raise Txt2PackError(
-            f"TXT2 block too large to encode (entry_root_raw={entry_root_raw}, "
-            f"raw_count={raw_count}) - both must fit in 16 bits."
+            _tr('TXT2 block too large to encode (entry_root_raw={0}, raw_count={1}) - both must fit in 16 bits.').format(entry_root_raw, raw_count)
         )
 
     entry_table = bytearray()
@@ -291,7 +290,7 @@ def pack_txt2_flat(txt2_data):
         else:
             ptr = len(pool_blob)
             if ptr > 0xFFFF:
-                raise Txt2PackError("Text overflowed 64KB in this TXT2 block's text pool.")
+                raise Txt2PackError(_tr("Text overflowed 64KB in this TXT2 block's text pool."))
             pool_blob += encoded
 
         entry_table += struct.pack("<H", ptr)
@@ -364,12 +363,11 @@ def encode_text_dedok(text):
                     data.append(int(hex_part, 16))
                 except (IndexError, ValueError) as e:
                     raise Txt2PackError(
-                        f"Can't encode token {key!r}: not in the dictionary "
-                        f"and not a valid {{$XX}} hex escape."
+                        _tr("Can't encode token {0!r}: not in the dictionary and not a valid {{$XX}} hex escape.").format(key)
                     ) from e
         else:
             if symbol not in _REVERSE_LETTERS:
-                raise Txt2PackError(f"Can't encode character {symbol!r}: no entry in tombadict.py's letters table.")
+                raise Txt2PackError(_tr("Can't encode character {0!r}: no entry in tombadict.py's letters table.").format(symbol))
             data.append(_REVERSE_LETTERS[symbol])
         i += 1
 

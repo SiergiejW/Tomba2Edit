@@ -18,6 +18,7 @@ from dataclasses import dataclass
 
 from game import actor_models, game_build, pickup_edit
 from psx import mips
+from gui.i18n import tr as _tr
 
 BASE = game_build.US_OVERLAY_BASE
 REGION_END = pickup_edit.EVENT_START - BASE
@@ -276,21 +277,21 @@ def _handler_code(address, model, script, yaw=0, legacy=False):
         words.append(mips.assemble(line, address + 4 * n))
     code = struct.pack(f"<{len(words)}I", *words)
     if len(code) > CODE_SIZE:
-        raise ValueError("Generated NPC handler is too large.")
+        raise ValueError(_tr("Generated NPC handler is too large."))
     return code
 
 
 def _validate_model(model):
     if not 1 <= model.parts <= MAX_CUSTOM_PARTS:
-        raise ValueError(f"Custom NPCs support at most {MAX_CUSTOM_PARTS} model parts.")
+        raise ValueError(_tr('Custom NPCs support at most {0} model parts.').format(MAX_CUSTOM_PARTS))
     if not (0 <= model.file_id < 64 and 0 <= model.anim_file < 64):
-        raise ValueError("NPC resources must use file slots 0 to 63.")
+        raise ValueError(_tr("NPC resources must use file slots 0 to 63."))
     if len(model.box) != 4 or len(model.scale) != 3:
-        raise ValueError("NPC bounds need four values and scale needs three values.")
+        raise ValueError(_tr("NPC bounds need four values and scale needs three values."))
     if any(not -32768 <= v <= 32767 for v in (*model.box, *model.scale)):
-        raise ValueError("NPC bounds and scale must fit signed 16-bit values.")
+        raise ValueError(_tr("NPC bounds and scale must fit signed 16-bit values."))
     if model.transform not in TRANSFORMS:
-        raise ValueError("Unknown NPC model transform routine.")
+        raise ValueError(_tr("Unknown NPC model transform routine."))
 
 
 def handler_code(address, model, script, yaw=0):
@@ -336,15 +337,15 @@ def allocation_pool(model):
 
 def _editable_overlay(overlay):
     if game_build.current().name != "us-retail":
-        raise ValueError("Custom NPCs need the US retail layout.")
+        raise ValueError(_tr("Custom NPCs need the US retail layout."))
     if len(overlay) > pickup_edit.WINDOW_LIMIT:
-        raise ValueError("The area file extends past the editor extension window.")
+        raise ValueError(_tr("The area file extends past the editor extension window."))
     out = bytearray(overlay)
     if len(out) < REGION_END:
         out.extend(bytes(REGION_END - len(out)))
     if not region_ready(out):
         if any(out[REGION:REGION_END]):
-            raise ValueError("The NPC region is occupied by something else.")
+            raise ValueError(_tr("The NPC region is occupied by something else."))
         out[REGION:REGION + len(TAG)] = TAG
     return out
 
@@ -375,11 +376,11 @@ def append_record(out, table_at, scene, record):
     past LIST_CAP moves into a spare NPC block, which holds a few more."""
     pointer_at = table_at + scene * 4
     if pointer_at < 0 or pointer_at + 4 > len(out):
-        raise ValueError("The scene pointer is outside the area file.")
+        raise ValueError(_tr("The scene pointer is outside the area file."))
     pointer = struct.unpack_from("<I", out, pointer_at)[0]
     block = _block_index(pointer)
     if pointer != BASE + LIST_AT and block is None and any(out[LIST_AT:LIST_AT + RECORD]):
-        raise ValueError("Another scene already uses this area's custom object list.")
+        raise ValueError(_tr("Another scene already uses this area's custom object list."))
     records = read_list(out, pointer) + [bytes(record)]
     if block is None and len(records) <= LIST_CAP:
         at, size = LIST_AT, (LIST_CAP + 1) * RECORD
@@ -387,11 +388,11 @@ def append_record(out, table_at, scene, record):
         if block is None:
             free = [n for n in range(MAX_NPCS) if n not in used_blocks(out)]
             if not free:
-                raise ValueError("This area has no room for a longer object list.")
+                raise ValueError(_tr("This area has no room for a longer object list."))
             block = free[-1]
         at, size = BLOCKS_AT + block * BLOCK, BLOCK
     if (len(records) + 1) * RECORD > size:
-        raise ValueError("This area's object list is full.")
+        raise ValueError(_tr("This area's object list is full."))
     blob = b"".join(records) + b"\xFF" + bytes(RECORD - 1)
     out[at:at + len(blob)] = blob
     struct.pack_into("<I", out, pointer_at, BASE + at)
@@ -412,11 +413,11 @@ def add_npc(overlay, table_at, scene, model, position, yaw=0, template=None,
     if replace_at is not None:
         if (replace_at < 0 or replace_at + RECORD > len(overlay)
                 or overlay[replace_at] == 0xFF):
-            raise ValueError("The NPC scene record is outside the area file.")
+            raise ValueError(_tr("The NPC scene record is outside the area file."))
         template = overlay[replace_at:replace_at + RECORD]
     free = [n for n in range(MAX_NPCS) if n not in used_blocks(out)]
     if not free:
-        raise ValueError(f"An area holds at most {MAX_NPCS} new NPCs.")
+        raise ValueError(_tr('An area holds at most {0} new NPCs.').format(MAX_NPCS))
     n = free[0]
     block = BLOCKS_AT + n * BLOCK
     address = BASE + block
@@ -427,7 +428,7 @@ def add_npc(overlay, table_at, scene, model, position, yaw=0, template=None,
     out[block + CODE_SIZE:block + CODE_SIZE + len(script)] = script
     base = bytearray(template) if template else bytearray(TALKER_RECORD)
     if len(base) != RECORD:
-        raise ValueError("An NPC scene record must contain 16 bytes.")
+        raise ValueError(_tr("An NPC scene record must contain 16 bytes."))
     base[:3] = bytes((pool, 9, 12))
     base[3] = variant
     base[10] = base[11] = 0
@@ -443,7 +444,7 @@ def add_npc(overlay, table_at, scene, model, position, yaw=0, template=None,
 def replace_npc(overlay, record_at, model, yaw=0):
     """Convert one bound native scene record to a custom NPC at its position."""
     if record_at < 0 or record_at + RECORD > len(overlay):
-        raise ValueError("The NPC scene record is outside the area file.")
+        raise ValueError(_tr("The NPC scene record is outside the area file."))
     position = struct.unpack_from("<3h", overlay, record_at + 4)
     return add_npc(overlay, 0, 0, model, position, yaw, replace_at=record_at)
 
@@ -460,18 +461,18 @@ def change_model(exe, overlay, handler, model):
 
     pool = allocation_pool(model)
     if not is_generated(overlay, handler):
-        raise ValueError("This is a native NPC. Convert it to a custom NPC before changing its model.")
+        raise ValueError(_tr("This is a native NPC. Convert it to a custom NPC before changing its model."))
     current = model_choices(exe, overlay, (handler,))
     if len(current) != 1:
-        raise ValueError("The custom NPC's current model could not be read.")
+        raise ValueError(_tr("The custom NPC's current model could not be read."))
     current = current[0]
     pages = [b for b in event_script.discover(exe, overlay, handler) if not b.tests]
     if len(pages) != 1:
-        raise ValueError("The custom NPC's event binding could not be identified uniquely.")
+        raise ValueError(_tr("The custom NPC's event binding could not be identified uniquely."))
     page = pages[0]
     chain, loader = event_script._call_chain(event_script.reader(exe, overlay), page.caller)
     if loader != SCRIPT_LOADER:
-        raise ValueError("The custom NPC's event loader is not the expected native routine.")
+        raise ValueError(_tr("The custom NPC's event loader is not the expected native routine."))
     at = handler - BASE
     old = overlay[at:at + CODE_SIZE]
     instructions = [mips.Instruction(handler + off, struct.unpack_from("<I", old, off)[0])
@@ -481,7 +482,7 @@ def change_model(exe, overlay, handler, model):
            and instructions[i - 1].name == "addiu"
            and instructions[i - 1].rt == 2 and instructions[i - 1].rs == 0]
     if len(yaw) != 1:
-        raise ValueError("The custom NPC's rotation could not be read.")
+        raise ValueError(_tr("The custom NPC's rotation could not be read."))
     call_word = struct.unpack_from("<I", overlay, page.caller - BASE)[0]
     matched = False
     for legacy in (False, True):
@@ -504,7 +505,7 @@ def change_model(exe, overlay, handler, model):
             matched = True
             break
     if not matched:
-        raise ValueError("The custom NPC handler has unsupported native-code edits.")
+        raise ValueError(_tr("The custom NPC handler has unsupported native-code edits."))
     code = bytearray(handler_code(handler, model, page.script, yaw[0]))
     caller = next(off for off in range(0, len(code), 4)
                   if mips.Instruction(handler + off, struct.unpack_from("<I", code, off)[0]).target == SCRIPT_LOADER)
@@ -520,7 +521,7 @@ def change_model(exe, overlay, handler, model):
                and overlay[off + 3] in (FIRST_VARIANT + index, 200 + index)
                and struct.unpack_from("<I", overlay, off + 12)[0] == handler]
     if not records:
-        raise ValueError("The custom NPC's scene record could not be found.")
+        raise ValueError(_tr("The custom NPC's scene record could not be found."))
     for off in records:
         out[off] = pool
     return bytes(out)

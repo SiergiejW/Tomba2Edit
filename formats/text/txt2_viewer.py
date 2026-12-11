@@ -84,14 +84,14 @@ class TXT2Viewer(QWidget):
         tree_panel_layout = QVBoxLayout()
         tree_panel_layout.setContentsMargins(0, 0, 0, 0)
         tree_panel_layout.setSpacing(0)
-        tree_panel_layout.addWidget(panel_title.make_panel_title("Entries window"))
+        tree_panel_layout.addWidget(panel_title.make_panel_title(_tr("Entries window")))
         tree_panel_layout.addWidget(self.tree)
         tree_panel.setLayout(tree_panel_layout)
 
         right_panel = QWidget()
         right_layout = QVBoxLayout()
         right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.addWidget(panel_title.make_panel_title("Editing window"))
+        right_layout.addWidget(panel_title.make_panel_title(_tr("Editing window")))
 
         # Create a QTextEdit for text input with larger font
         self.text_edit = QTextEdit()
@@ -131,7 +131,7 @@ class TXT2Viewer(QWidget):
         preview_side_layout = QVBoxLayout(preview_side)
         preview_side_layout.setContentsMargins(0, 0, 0, 0)
         preview_side_layout.addWidget(
-            panel_title.make_panel_title("In-game preview"))
+            panel_title.make_panel_title(_tr("In-game preview")))
         # raw_cells: an unnamed {$XX} draws grid cell 0xXX directly
         # instead of vanishing - see txtd_viewer.py's own copy of this
         # for where that run of small-font cells actually lives.
@@ -187,7 +187,7 @@ class TXT2Viewer(QWidget):
             return "Extra text", self._entry_preview_text(entry.get("text") or ""), False
 
         is_sentinel = (entry.get("adr") == 0xFFFF and entry.get("extra") == 0xFFFF)
-        addr_str = f"Entry {entry['adr']:04X}"
+        addr_str = _tr('Entry {0:04X}').format(entry['adr'])
         if is_sentinel:
             return addr_str, None, True
 
@@ -204,7 +204,7 @@ class TXT2Viewer(QWidget):
         addr_str, preview, is_sentinel = self._entry_label_parts(entry)
         if is_sentinel:
             return f"{addr_str} (END marker)"
-        suspect_flag = "" if txt2.is_probably_text(entry.get("text") or "") else "  [not text?]"
+        suspect_flag = "" if txt2.is_probably_text(entry.get("text") or "") else _tr("  [not text?]")
         if preview:
             return f"{addr_str} ({preview}){suspect_flag}"
         return f"{addr_str}{suspect_flag}"
@@ -463,10 +463,10 @@ class TXT2Viewer(QWidget):
         lead_in_len = entry.get("lead_in_len") or 0
         if lead_in_len > 0 and current_len - lead_in_len <= 1:
             return (
-                "Warning: shortening this any further leaves this entry's own "
+                _tr("Warning: shortening this any further leaves this entry's own "
                 "address with zero real characters (just the end marker), which "
                 "displays as a stray leftover fragment instead of the full text. "
-                "Keep at least one real character after this text's lead-in ends."
+                "Keep at least one real character after this text's lead-in ends.")
             )
 
         original_len = self._original_entry_lengths.get(location)
@@ -476,11 +476,7 @@ class TXT2Viewer(QWidget):
             return None
         delta = current_len - original_len
         return (
-            f"Warning: this entry's encoded length changed by {delta:+d} byte(s) "
-            f"(was {original_len}, now {current_len}). TXT2 entries are read at "
-            "fixed addresses outside this file's own table (unlike TXTD/TXT1), so "
-            "a length change here risks corrupting this entry, and possibly "
-            "others, in-game. Keep this edit the same byte length if at all possible."
+            _tr("Warning: this entry's encoded length changed by {0:+d} byte(s) (was {1}, now {2}). TXT2 entries are read at fixed addresses outside this file's own table (unlike TXTD/TXT1), so a length change here risks corrupting this entry, and possibly others, in-game. Keep this edit the same byte length if at all possible.").format(delta, original_len, current_len)
         )
 
     def mark_exported(self, chunk_index, file_index):

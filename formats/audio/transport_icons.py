@@ -12,15 +12,16 @@ from PyQt6.QtGui import (QColor, QIcon, QPainter, QPainterPath,
 from PyQt6.QtWidgets import QApplication
 
 from gui import theme
+from gui.i18n import N_
 
 GLYPH_SIZE = 16
 BUTTON_SIZE = 32
 # The glyphs a button can wear, and what each says when hovered.
-NAMES = {"play": "Play", "pause": "Pause", "stop": "Stop",
-         "previous": "Previous", "next": "Next",
-         "first": "First frame", "last": "Last frame",
-         "step_back": "Previous frame", "step_forward": "Next frame",
-         "undo": "Undo", "redo": "Redo"}
+NAMES = {"play": N_("Play"), "pause": N_("Pause"), "stop": N_("Stop"),
+         "previous": N_("Previous"), "next": N_("Next"),
+         "first": N_("First frame"), "last": N_("Last frame"),
+         "step_back": N_("Previous frame"), "step_forward": N_("Next frame"),
+         "undo": N_("Undo"), "redo": N_("Redo")}
 
 
 def _colour(name):

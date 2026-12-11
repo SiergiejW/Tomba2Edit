@@ -12,6 +12,7 @@ at a one-entry bank beside it, runs the real handler as slot 33 - whose table
 id is 0 - and puts the pointer back. The message window keeps the pointers it
 opened with, so it reads the new text."""
 import struct
+from gui.i18n import tr as _tr
 
 HANDLER = 0x80073CD8
 ID_TABLE = 0x800A4CA8
@@ -26,7 +27,7 @@ def sign_bank(dat_path, idx_path):
     start, files = area_files(idx_path, SIGN_CHUNK)
     where = {fid: (offset, size) for _, fid, offset, size in files}.get(SIGN_FILE)
     if where is None:
-        raise ValueError('The System chunk has no sign bank (file 2).')
+        raise ValueError(_tr('The System chunk has no sign bank (file 2).'))
     with open(dat_path, 'rb') as source:
         source.seek(start + where[0])
         blob = source.read(where[1])
@@ -77,13 +78,13 @@ def encode(text):
         codes.setdefault(letter, byte)
     lines = text.strip().replace("\r", "").split("\n")
     if not lines[0]:
-        raise ValueError("A signpost needs some text.")
+        raise ValueError(_tr("A signpost needs some text."))
     if len(lines) > LINES or any(len(line) > LINE for line in lines):
-        raise ValueError(f"A signpost holds {LINES} lines of {LINE} characters.")
+        raise ValueError(_tr('A signpost holds {0} lines of {1} characters.').format(LINES, LINE))
     joined = "\n".join(lines)
     unknown = sorted({c for c in joined if c not in codes})
     if unknown:
-        raise ValueError("The game's font has no " + " ".join(map(repr, unknown)))
+        raise ValueError(_tr("The game's font has no ") + " ".join(map(repr, unknown)))
     return bytes(codes[c] for c in joined)
 
 
@@ -134,7 +135,7 @@ def set_text(overlay, handler, text):
     """The overlay with the custom signpost at `handler` saying `text`."""
     from game import new_npc
     if custom_text(overlay, handler) is None:
-        raise ValueError("That signpost's text was not made in the editor.")
+        raise ValueError(_tr("That signpost's text was not made in the editor."))
     out = bytearray(overlay)
     at = handler - new_npc.BASE
     out[at:at + new_npc.BLOCK] = _block(handler, text)
@@ -148,7 +149,7 @@ def add_sign(overlay, exe, source, position, text):
     out = new_npc._editable_overlay(overlay)
     free = [n for n in range(new_npc.MAX_NPCS) if n not in new_npc.used_blocks(out)]
     if not free:
-        raise ValueError("This area has no room for another custom signpost.")
+        raise ValueError(_tr("This area has no room for another custom signpost."))
     at = new_npc.BLOCKS_AT + free[0] * new_npc.BLOCK
     handler = new_npc.BASE + at
     out[at:at + new_npc.BLOCK] = _block(handler, text)

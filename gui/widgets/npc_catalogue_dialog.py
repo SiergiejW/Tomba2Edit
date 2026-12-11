@@ -146,9 +146,9 @@ class NpcCatalogueDialog(QDialog):
                 self.available.setCurrentRow(preferred)
             elif self.available.count():
                 self.available.setCurrentRow(0)
-            text = f'{len(recipes)} complete character models found.'
+            text = _tr('{0} complete character models found.').format(len(recipes))
             if rejected:
-                text += f' {len(rejected)} native actor configurations could not be imported.'
+                text += _tr(' {0} native actor configurations could not be imported.').format(len(rejected))
                 self.status.setToolTip('\n'.join(f'Scene {scene}: {reason}' for scene, _handler, reason in rejected[:25]))
             self.status.setText(text)
         except Exception as error:
@@ -190,7 +190,7 @@ class NpcCatalogueDialog(QDialog):
     def browse_state(self):
         path, _filter = QFileDialog.getOpenFileName(
             self, _tr('Savestate from the destination area'), self.state_path.text(),
-            'Emulator savestates (*.sav *.state *.sstate *.000 *.001 *.002);;All files (*)')
+            _tr('Emulator savestates (*.sav *.state *.sstate *.000 *.001 *.002);;All files (*)'))
         if path:
             self.state_path.setText(path)
 

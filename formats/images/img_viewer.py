@@ -86,7 +86,7 @@ class IMGViewer(QWidget):
         left = QWidget(self)
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)
-        left_layout.addWidget(panel_title.make_panel_title("Shards"))
+        left_layout.addWidget(panel_title.make_panel_title(_tr("Shards")))
         left_layout.addWidget(self.table)
 
         right = QWidget(self)
@@ -125,7 +125,7 @@ class IMGViewer(QWidget):
             decoded = img_codec.decompress_chunk(img_data)
             self._vram = decode_vram_bytes(img_data)
         except Exception as e:
-            self._base_summary = f"Couldn't read this chunk: {e}"
+            self._base_summary = _tr("Couldn't read this chunk: {0}").format(e)
             self.summary.setText(self._base_summary)
             self.table.setRowCount(0)
             self.canvas.set_image(None)
@@ -152,9 +152,7 @@ class IMGViewer(QWidget):
         # every time the button is toggled, and never come off again
         # once it was toggled back off.
         self._base_summary = (
-            f"{name}: {len(shards)} shard(s) @ 0x{file_offset:X}, "
-            f"{packed_total} packed bytes covering "
-            f"{sum(w * h * 2 for _, _, w, h, _ in shards)} bytes of VRAM.")
+            _tr('{0}: {1} shard(s) @ 0x{2:X}, {3} packed bytes covering {4} bytes of VRAM.').format(name, len(shards), file_offset, packed_total, sum(w * h * 2 for _, _, w, h, _ in shards)))
         print(f"selected: {name}  IMG chunk @ 0x{file_offset:X}  "
               f"{len(shards)} shard(s)  0x{packed_total:X} packed")
 
@@ -186,8 +184,8 @@ class IMGViewer(QWidget):
 
         if self._area_source is None:
             return vram_index_image(self._vram), (
-                "  [Textured: no area to search - this chunk wasn't "
-                "opened from an AREA_NN row]")
+                _tr("  [Textured: no area to search - this chunk wasn't "
+                "opened from an AREA_NN row]"))
         idx_path, dat_path, chunk_index = self._area_source
         regions = self._region_cache.get(self._area_source)
         if regions is None:
@@ -199,10 +197,8 @@ class IMGViewer(QWidget):
             self._region_cache[self._area_source] = regions
         pil_image = vram_preview.render(self._vram, regions)
         qimage = ImageQt(pil_image).copy()
-        note = (f"  [Textured: {len(regions)} patch(es) from "
-                f"AREA_{chunk_index:02X}'s own MDAT/SMST/SPRT/BGMP]" if regions
-                else f"  [Textured: nothing found in AREA_{chunk_index:02X}'s "
-                     f"own files]")
+        note = (_tr("  [Textured: {0} patch(es) from AREA_{1:02X}'s own MDAT/SMST/SPRT/BGMP]").format(len(regions), chunk_index) if regions
+                else _tr("  [Textured: nothing found in AREA_{0:02X}'s own files]").format(chunk_index))
         return qimage, note
 
     def _on_shard_selected(self):

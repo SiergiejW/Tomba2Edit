@@ -3,6 +3,7 @@ Parser for the plain-ASCII UI/system string pool found in main.bin (the
 PS1 executable/overlay, not the TXT1/TXT2/TXTD DAT-based dialogue
 system).
 """
+from gui.i18n import tr as _tr
 
 TEXT_REGION_START = 0x680
 
@@ -251,14 +252,13 @@ def encode_bytes(text):
         if _LATIN1_FIRST <= ord(ch) <= 0xFF:
             if ord(ch) in _claimed()[2]:
                 raise MainBinParseError(
-                    f"Can't encode Latin-1 character {ch!r}: byte "
-                    f"0x{ord(ch):02X} is reserved by a translation glyph.")
+                    _tr("Can't encode Latin-1 character {0!r}: byte 0x{1:02X} is reserved by a translation glyph.").format(ch, ord(ch)))
             out.append(ord(ch))
             i += 1
             continue
         raise MainBinParseError(
-            "Can't encode character {!r} at position {} of text {!r}: no "
+            _tr("Can't encode character {!r} at position {} of text {!r}: no "
             "cell in the Translation tab is named {!r}, and it is not "
-            "Latin-1 or a {{$XX}} byte escape.".format(ch, i, text, ch)
+            "Latin-1 or a {{$XX}} byte escape.").format(ch, i, text, ch)
         )
     return bytes(out)

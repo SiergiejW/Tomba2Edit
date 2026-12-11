@@ -20,6 +20,7 @@ import os
 import struct
 import sys
 import zlib
+from gui.i18n import tr as _tr
 
 GLYPH_W = 16
 GLYPH_H = 15
@@ -94,11 +95,10 @@ def font():
             with open(path, "rb") as f:
                 raw = zlib.decompress(f.read())
         except (OSError, zlib.error) as exc:
-            raise BiosFontError(f"can't read {path}: {exc}") from exc
+            raise BiosFontError(_tr("can't read {0}: {1}").format(path, exc)) from exc
         if len(raw) != COUNT * GLYPH_BYTES:
             raise BiosFontError(
-                f"{path} holds {len(raw)} bytes, not the "
-                f"{COUNT * GLYPH_BYTES} a {COUNT}-glyph table is")
+                _tr('{0} holds {1} bytes, not the {2} a {3}-glyph table is').format(path, len(raw), COUNT * GLYPH_BYTES, COUNT))
         _font = raw
     return _font
 
@@ -143,15 +143,13 @@ def extract(bios):
     want = COUNT * GLYPH_BYTES
     if len(bios) < BIOS_OFFSET + want:
         raise BiosFontError(
-            f"{len(bios)} bytes is too small to hold a font table at "
-            f"{BIOS_OFFSET:#x} - a PlayStation BIOS is 512 KB")
+            _tr('{0} bytes is too small to hold a font table at {1:#x} - a PlayStation BIOS is 512 KB').format(len(bios), BIOS_OFFSET))
     raw = bios[BIOS_OFFSET:BIOS_OFFSET + want]
     drawn = sum(1 for i in range(0, want, GLYPH_BYTES)
                 if any(raw[i:i + GLYPH_BYTES]))
     if drawn < COUNT // 2:
         raise BiosFontError(
-            f"only {drawn} of {COUNT} glyphs are drawn - this ROM has no "
-            "kanji font, so it isn't a Japanese BIOS")
+            _tr("only {0} of {1} glyphs are drawn - this ROM has no kanji font, so it isn't a Japanese BIOS").format(drawn, COUNT))
     return raw
 
 

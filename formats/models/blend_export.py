@@ -12,6 +12,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from gui.i18n import tr as _tr
 
 SCRIPT = r'''
 import bpy, bmesh, re, sys
@@ -74,8 +75,8 @@ def find_blender():
         if base.is_dir():
             candidates += [p for p in base.glob("*/blender.exe")]
     if not candidates:
-        raise BlenderMissing("Blender was not found. Install it, or set BLENDER to blender.exe, "
-                             "or export a .glb from Blender yourself.")
+        raise BlenderMissing(_tr("Blender was not found. Install it, or set BLENDER to blender.exe, "
+                             "or export a .glb from Blender yourself."))
 
     def version(path):
         digits = [int(x) for x in path.parent.name.replace("Blender", "").strip().split(".") if x.isdigit()]
@@ -98,5 +99,5 @@ def blend_to_glb(blend, out=None, blender=None, timeout=300):
         os.unlink(script)
     if "BLEND_EXPORT_OK" not in done.stdout or not Path(out).is_file():
         tail = (done.stdout + done.stderr)[-1500:]
-        raise RuntimeError(f"Blender could not export {Path(blend).name}:\n{tail}")
+        raise RuntimeError(_tr('Blender could not export {0}:\n{1}').format(Path(blend).name, tail))
     return Path(out)

@@ -23,6 +23,7 @@ GTE's 4096-to-a-turn angles.
 """
 import struct
 import sys
+from gui.i18n import tr as _tr
 
 # File offsets of `addiu rt, zero, 0x1C7` (overlay base 0x80108F9C).
 SITES = (0x361F4, 0x362A8)
@@ -44,10 +45,10 @@ def half_angle(overlay):
     for at in SITES:
         word = struct.unpack_from("<I", overlay, at)[0]
         if word >> 26 != 0x09 or (word >> 21) & 31:
-            raise WedgeError("this is not US retail's A00.BIN")
+            raise WedgeError(_tr("this is not US retail's A00.BIN"))
         found.add(word & 0xFFFF)
     if len(found) != 1:
-        raise WedgeError("the overlay's two half-angles differ")
+        raise WedgeError(_tr("the overlay's two half-angles differ"))
     return found.pop()
 
 
@@ -55,7 +56,7 @@ def narrow(overlay, value=NARROW):
     """`overlay` with the view half-angle set to `value`."""
     half_angle(overlay)
     if not 0 < value <= STOCK:
-        raise WedgeError("a half-angle wider than stock lists more, not less")
+        raise WedgeError(_tr("a half-angle wider than stock lists more, not less"))
     out = bytearray(overlay)
     for at in SITES:
         struct.pack_into("<H", out, at, value)

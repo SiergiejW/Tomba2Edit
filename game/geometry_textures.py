@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 import struct
 
 from formats.models.obj_exchange import ExchangeError, records
+from gui.i18n import tr as _tr
 
 
 def prepare(cd, entry, edits, source, source_vram, *, part=None, overlay=None, kept=None, state=None,
@@ -21,16 +22,16 @@ def prepare(cd, entry, edits, source, source_vram, *, part=None, overlay=None, k
     from game import level_textures
 
     if entry['kind'] != 'sdat':
-        raise ExchangeError('New textures for shared TRAIL models are not supported here. Use existing target materials; their textures must work in every area sharing the model.')
+        raise ExchangeError(_tr('New textures for shared TRAIL models are not supported here. Use existing target materials; their textures must work in every area sharing the model.'))
     cd = Path(cd)
     idx, dat, img = (cd / ('TOMBA2.' + ext) for ext in ('IDX', 'DAT', 'IMG'))
     area = entry['area']
     def status(message):
         if cancelled and cancelled():
-            raise ExchangeError('Import cancelled. The project was not changed.')
+            raise ExchangeError(_tr('Import cancelled. The project was not changed.'))
         if progress:
             progress(message)
-    status('Checking texture space and existing model references…')
+    status(_tr('Checking texture space and existing model references…'))
     with TemporaryDirectory(prefix='tomba-model-') as folder:
         folder = Path(folder)
         survey_idx, survey_dat = idx, dat
@@ -67,24 +68,24 @@ def prepare(cd, entry, edits, source, source_vram, *, part=None, overlay=None, k
         target, shards, vram, report = level_textures.install(
             source, source_vram, usage.free, loaded, tries=12, cancelled=cancelled,
             progress=lambda attempt,placed,left: status(
-                f'Packing textures: attempt {attempt+1}/12 — {placed} regions placed, {left} unresolved'))
-        status('Compressing the new texture uploads…')
+                _tr('Packing textures: attempt {0}/12 — {1} regions placed, {2} unresolved').format(attempt+1, placed, left)))
+        status(_tr('Compressing the new texture uploads…'))
         start, end = struct.unpack_from('<II', original_idx, area*2048)
         updated = img_writer.paint(original_img[start:end], img_writer.merged(shards))
-        status('Verifying the texture pixels and rebuilding the image archive…')
+        status(_tr('Verifying the texture pixels and rebuilding the image archive…'))
         import numpy as np
         expected = np.frombuffer(bytes(vram), '<u2').reshape(512,1024)
         decoded = np.frombuffer(decode_vram_bytes(updated), '<u2').reshape(512,1024)
         uploads = vram_map.claims_of({area: img_codec.read_chunk_header(updated)[0]}, (area,))
         if not np.array_equal(decoded[uploads], expected[uploads]):
-            raise ExchangeError('Texture verification failed: the rebuilt IMG does not reproduce the prepared pixels. The project was not changed.')
+            raise ExchangeError(_tr('Texture verification failed: the rebuilt IMG does not reproduce the prepared pixels. The project was not changed.'))
         new_idx, new_img = folder / 'new.IDX', folder / 'new.IMG'
         img_writer.rebuild(idx, img, {area: updated}, new_idx, new_img)
         idx_bytes, img_bytes = new_idx.read_bytes(), new_img.read_bytes()
         problems = img_writer.check(idx_bytes, img_bytes)
         if problems:
             raise ExchangeError('\n'.join(problems))
-        status('Texture verification complete.')
+        status(_tr('Texture verification complete.'))
         return dict(library=records(target, 'SMST', 0), vram=bytes(vram),
                     idx=idx_bytes, img=img_bytes, original_idx=original_idx,
                     original_img=original_img, cd=cd, report=report)
@@ -94,7 +95,7 @@ def commit(prepared):
     """Reject stale preparation and restore the pair if a write fails."""
     idx, img = (prepared['cd'] / ('TOMBA2.' + ext) for ext in ('IDX', 'IMG'))
     if idx.read_bytes() != prepared['original_idx'] or img.read_bytes() != prepared['original_img']:
-        raise ExchangeError('Project textures changed while importing. Reopen the import window and try again.')
+        raise ExchangeError(_tr('Project textures changed while importing. Reopen the import window and try again.'))
     try:
         img.write_bytes(prepared['img'])
         idx.write_bytes(prepared['idx'])

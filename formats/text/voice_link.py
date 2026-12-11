@@ -24,6 +24,7 @@ from html import escape
 
 from formats.audio import voice
 from formats.audio import xa
+from gui.i18n import tr as _tr
 
 NO_VOICE = 0xFFFF
 GAP = 0.25          # seconds of silence inserted between an entry's boxes
@@ -167,7 +168,7 @@ def _timed_rows(masters, tables, label):
 
 def _check_cancel(cancelled):
     if cancelled and cancelled():
-        raise InterruptedError("Dialogue index cancelled for another disc")
+        raise InterruptedError(_tr("Dialogue index cancelled for another disc"))
 
 
 def build_transcripts(dat_file, image, catalog, on_partial=None,
@@ -602,13 +603,13 @@ class VoiceLink:
         when what was actually missing was a TXTD file from this area
         having been selected (which is what calls set_masters)."""
         if not self.image:
-            return ("No disc yet - open the data track (Track 1), the "
-                    "only place the voice survives.")
+            return (_tr("No disc yet - open the data track (Track 1), the "
+                    "only place the voice survives."))
         if not (self.tables or self.default_table or self._fallback_by_master):
-            return ("This disc is open, but this area's overlay has no "
+            return (_tr("This disc is open, but this area's overlay has no "
                     "voice matched to it yet - select a TXTD file from "
-                    "this area first.")
-        return "Not ready."
+                    "this area first."))
+        return _tr("Not ready.")
 
     def channel(self, table_index):
         return self._channels.get(table_index)
@@ -623,14 +624,14 @@ class VoiceLink:
         the reasons here."""
         extra = entry.get("extra")
         if extra is None or extra == 0xFFFF:
-            return [], "This line has no voice."
+            return [], _tr("This line has no voice.")
         if not self.ready():
             return [], self.not_ready_note()
         found = (self.tables.get(master_index) or self.default_table
                  or self._fallback_found(master_index))
         if found is None:
-            return [], ("This overlay's dispatch has no voice for this "
-                        "master.")
+            return [], (_tr("This overlay's dispatch has no voice for this "
+                        "master."))
         entries, channel = found
         first = extra & 0xFF
         count = segments(entry.get("text"))
@@ -642,8 +643,7 @@ class VoiceLink:
             out.extend(voice.clip_sectors(entries[index], channel,
                                           self.sectors))
         if not out:
-            return [], (f"Clip {first} is past the end of this master's "
-                        f"table ({len(entries)} entries).")
+            return [], (_tr("Clip {0} is past the end of this master's table ({1} entries).").format(first, len(entries)))
         return [self.lba + s for s in out], None
 
     def clip_for(self, entry, master_index):
@@ -653,14 +653,14 @@ class VoiceLink:
         short gap so an entry plays the way it reads."""
         extra = entry.get("extra")
         if extra is None or extra == NO_VOICE:
-            return None, 0, "This line has no voice."
+            return None, 0, _tr("This line has no voice.")
         if not self.ready():
             return None, 0, self.not_ready_note()
         found = (self.tables.get(master_index) or self.default_table
                  or self._fallback_found(master_index))
         if found is None:
-            return None, 0, ("This overlay's dispatch has no voice for this "
-                             "master.")
+            return None, 0, (_tr("This overlay's dispatch has no voice for this "
+                             "master."))
         entries, channel = found
         first = extra & 0xFF
         count = segments(entry.get("text"))
@@ -684,14 +684,11 @@ class VoiceLink:
                 rate = block[1]
                 played.append(index)
         if not played:
-            return None, 0, (f"Clip {first} is past the end of this master's "
-                             f"table ({len(entries)} entries).")
+            return None, 0, (_tr("Clip {0} is past the end of this master's table ({1} entries).").format(first, len(entries)))
         which = (f"clip {played[0]}" if len(played) == 1
                  else f"clips {played[0]}-{played[-1]}")
         return samples, rate, (
-            f"master {master_index}, channel {channel}, {which} "
-            f"({count} box{'es' if count > 1 else ''}) - "
-            f"{len(samples) / rate:.2f}s")
+            _tr('master {0}, channel {1}, {2} ({3} box{4}) - {5:.2f}s').format(master_index, channel, which, count, 'es' if count > 1 else '', len(samples) / rate))
 
     def clip_timeline(self, entry, master_index, rate):
         """Map this entry's playback milliseconds to its full channel.

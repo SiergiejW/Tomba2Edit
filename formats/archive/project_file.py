@@ -27,12 +27,13 @@ import json
 import os
 import shutil
 import zipfile
+from gui.i18n import tr as _tr, N_
 
 EXTENSION = ".t2p"
 MANIFEST = "tomba2project.json"
 FORMAT = "tomba2edit-translation-project"
 
-FILTER = "Tomba 2 project (*.t2p)"
+FILTER = N_("Tomba 2 project (*.t2p)")
 
 # Manifest keys naming a file that belongs to the project, beside the
 # game folder every project has. Anything an editor needs kept that
@@ -76,11 +77,10 @@ def read_manifest(path):
                 return json.loads(f.read().decode("utf-8"))
     except KeyError:
         raise ProjectFileError(
-            f"{os.path.basename(path)} is a zip, but there is no "
-            f"{MANIFEST} in it - it isn't a translation project.")
+            _tr("{0} is a zip, but there is no {1} in it - it isn't a translation project.").format(os.path.basename(path), MANIFEST))
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         raise ProjectFileError(
-            f"{os.path.basename(path)} can't be read: {exc}") from exc
+            _tr("{0} can't be read: {1}").format(os.path.basename(path), exc)) from exc
 
 
 def members(folder, manifest):
@@ -113,11 +113,11 @@ def members(folder, manifest):
             found.append((full, relative.replace(os.sep, "/")))
     for relative in manifest.get("overlays", []):
         if not isinstance(relative, str):
-            raise ProjectFileError("Invalid overlay path in project manifest.")
+            raise ProjectFileError(_tr("Invalid overlay path in project manifest."))
         normalized = relative.replace("\\", "/")
         if (not normalized.startswith("BIN/") or ".." in normalized.split("/")
                 or normalized.count("/") != 1):
-            raise ProjectFileError("Invalid overlay path in project manifest.")
+            raise ProjectFileError(_tr("Invalid overlay path in project manifest."))
         full = os.path.join(folder, normalized)
         if os.path.isfile(full) and all(name != normalized for _, name in found):
             found.append((full, normalized))
@@ -134,15 +134,14 @@ def pack(folder, path, manifest=None):
     manifest_path = os.path.join(folder, MANIFEST)
     if not os.path.isfile(manifest_path):
         raise ProjectFileError(
-            f"{folder} has no {MANIFEST} in it, so it isn't a project "
-            "that can be packed.")
+            _tr("{0} has no {1} in it, so it isn't a project that can be packed.").format(folder, MANIFEST))
     if manifest is None:
         try:
             with open(manifest_path, encoding="utf-8") as f:
                 manifest = json.load(f)
         except (OSError, ValueError) as exc:
             raise ProjectFileError(
-                f"{MANIFEST} can't be read: {exc}") from exc
+                _tr("{0} can't be read: {1}").format(MANIFEST, exc)) from exc
 
     temporary = path + ".writing"
     try:
@@ -178,16 +177,14 @@ def unpack(path, folder):
                 target = os.path.abspath(os.path.join(folder, member))
                 if os.path.commonpath((folder, target)) != folder:
                     raise ProjectFileError(
-                        f"{os.path.basename(path)} tries to write outside "
-                        f"the folder it is opened into ({member}) - refusing "
-                        "to unpack it.")
+                        _tr('{0} tries to write outside the folder it is opened into ({1}) - refusing to unpack it.').format(os.path.basename(path), member))
                 os.makedirs(os.path.dirname(target), exist_ok=True)
                 with archive.open(member) as source, \
                         open(target, "wb") as out:
                     shutil.copyfileobj(source, out)
     except (OSError, zipfile.BadZipFile) as exc:
         raise ProjectFileError(
-            f"{os.path.basename(path)} couldn't be unpacked: {exc}") from exc
+            _tr("{0} couldn't be unpacked: {1}").format(os.path.basename(path), exc)) from exc
     return manifest
 
 
@@ -203,7 +200,7 @@ def game_folder(folder, manifest=None):
                 manifest = json.load(f)
         except (OSError, ValueError):
             manifest = {}
-    names = [manifest.get("cd_folder"), "Tomba 2 Game Files", "CD", ""]
+    names = [manifest.get("cd_folder"), _tr("Tomba 2 Game Files"), "CD", ""]
     for name in names:
         if name is None:
             continue

@@ -204,7 +204,7 @@ class DiscMixin:
         than no sound. It still resolves a project's remembered disc, so
         opening a project and pressing play works without the disc ever
         having been opened by hand this session."""
-        found = self.require_source_disc("play the spoken dialogue", ask=False)
+        found = self.require_source_disc(_tr("play the spoken dialogue"), ask=False)
         if found:
             return found
         return getattr(self.voice_panel, "image", None)
@@ -259,8 +259,8 @@ class DiscMixin:
         # left the commonest workflow (open project, build disc) with no
         # way forward at all.
         source = self.require_source_disc(
-            "build a playable disc: the CD audio and the streamed music "
-            "only survive being patched into a copy of the real track")
+            _tr("build a playable disc: the CD audio and the streamed music "
+            "only survive being patched into a copy of the real track"))
         if not source:
             return
         if not source_disc.is_raw_track(source):
@@ -292,8 +292,8 @@ class DiscMixin:
         is_car = os.path.splitext(source)[1].lower() == ".car"
         extension = ".car" if is_car else ".bin"
         default = os.path.splitext(os.path.basename(source))[0] + " (edited)" + extension
-        filters = ("Special Edition disc (*.car);;Disc track (*.bin)" if is_car
-                   else "Disc track (*.bin)")
+        filters = (_tr("Special Edition disc (*.car);;Disc track (*.bin)") if is_car
+                   else _tr("Disc track (*.bin)"))
         target, _ = QFileDialog.getSaveFileName(
             self, _tr("Save patched disc image"), default, filters)
         if not target:
@@ -391,9 +391,8 @@ class DiscMixin:
                 if voice_edits:
                     bin_writer.write_sectors(target, voice_edits.sectors)
                     notes.append(
-                        f"XA audio: {voice_edits.count()} sector(s) patched"
-                        + (f" - {music} replaced music track(s), with their "
-                           "lengths set in MAIN.EXE" if music else ""))
+                        _tr('XA audio: {0} sector(s) patched').format(voice_edits.count())
+                        + (_tr(' - {0} replaced music track(s), with their lengths set in MAIN.EXE').format(music) if music else ""))
             except Exception as exc:
                 QMessageBox.critical(self, _tr("Save failed"), str(exc))
                 self.statusBar().clearMessage()
@@ -406,17 +405,16 @@ class DiscMixin:
         try:
             extra = self._copy_audio_track(source, target)
         except Exception as exc:
-            extra = (f"The track was written, but its audio track and cue "
-                     f"sheet were not: {exc}")
+            extra = (_tr('The track was written, but its audio track and cue sheet were not: {0}').format(exc))
         self.statusBar().clearMessage()
-        untouched = (" Every other sector is byte for byte as it was."
+        untouched = (_tr(" Every other sector is byte for byte as it was.")
                     if voice_edits else
-                    "\n\nEvery other sector is byte for byte as it was, so "
-                    "the music and voice are untouched.")
+                    _tr("\n\nEvery other sector is byte for byte as it was, so "
+                    "the music and voice are untouched."))
         mismatch_note = (
-            "\n\nNote: this disc also has voice edits staged, but against "
+            _tr("\n\nNote: this disc also has voice edits staged, but against "
             "a different data track, so they were NOT included here - "
-            "open that disc and Save BIN again to write them."
+            "open that disc and Save BIN again to write them.")
             if voice_mismatch else "")
         QMessageBox.information(
             self, _tr("Saved"),
@@ -634,10 +632,10 @@ class DiscMixin:
         # tab has to read it again next time it is looked at.
         self._translation_loaded = False
         if iso_only:
-            title = "Select a Tomba! 2 ISO"
-            filters = "Disc image (*.iso *.img);;All files (*)"
+            title = _tr("Select a Tomba! 2 ISO")
+            filters = _tr("Disc image (*.iso *.img);;All files (*)")
         else:
-            title = "Open a Tomba! 2 disc image or cue sheet"
+            title = _tr("Open a Tomba! 2 disc image or cue sheet")
             filters = source_disc.FILTER
         iso_path, _ = QFileDialog.getOpenFileName(self, title, "", filters)
         if not iso_path:
@@ -993,9 +991,9 @@ class DiscMixin:
             extras.append("SOP.BIN")
         extras_suffix = "".join(f" + {name}" for name in extras)
         summary = (
-            f"({len(edits)} disc file(s){extras_suffix} repacked into it.)"
+            _tr('({0} disc file(s){1} repacked into it.)').format(len(edits), extras_suffix)
             if has_any_edits else
-            "(No pending edits - this is an unmodified copy of the opened disc.)"
+            _tr("(No pending edits - this is an unmodified copy of the opened disc.)")
         )
         QMessageBox.information(
             self, _tr("ISO export complete"),

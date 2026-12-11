@@ -30,6 +30,7 @@ at the wrong speed.
 import struct
 
 from formats.audio import seq
+from gui.i18n import tr as _tr
 
 MTHD = b"MThd"
 MTRK = b"MTrk"
@@ -123,12 +124,12 @@ def read(blob):
     the game has nowhere to put them."""
     chunks = _read_chunks(blob)
     if not chunks or chunks[0][0] != MTHD or len(chunks[0][1]) < 6:
-        raise MidiError("This isn't a MIDI file - no MThd header in it.")
+        raise MidiError(_tr("This isn't a MIDI file - no MThd header in it."))
     fmt, tracks, division = struct.unpack_from(">HHH", chunks[0][1], 0)
     if division & 0x8000:
         raise MidiError(
-            "This file is timed in SMPTE frames rather than ticks per "
-            "beat, which a SEQ has no way to express.")
+            _tr("This file is timed in SMPTE frames rather than ticks per "
+            "beat, which a SEQ has no way to express."))
 
     merged = []
     for tag, payload in chunks[1:]:
@@ -140,8 +141,8 @@ def read(blob):
     if fmt == 1 and tracks > 1 and len(
             [t for t, _ in chunks[1:] if t == MTRK]) > 1:
         raise MidiError(
-            "This is a multi-track MIDI file. A SEQ holds exactly one "
-            "track, so save it as format 0 (a single merged track) first.")
+            _tr("This is a multi-track MIDI file. A SEQ holds exactly one "
+            "track, so save it as format 0 (a single merged track) first."))
     return division, merged
 
 
@@ -224,10 +225,7 @@ def to_seq(blob, resolution=None):
     division, events = read(blob)
     if resolution is not None and division != resolution:
         raise MidiError(
-            f"This file is {division} ticks per beat and the music it "
-            f"replaces is {resolution}. Set the sequencer's division to "
-            f"{resolution} and save it again - retiming it here would "
-            "change how the music plays.")
+            _tr("This file is {0} ticks per beat and the music it replaces is {1}. Set the sequencer's division to {2} and save it again - retiming it here would change how the music plays.").format(division, resolution, resolution))
 
     return events_to_seq(events, division)
 

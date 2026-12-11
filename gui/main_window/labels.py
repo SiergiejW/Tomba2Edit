@@ -62,7 +62,7 @@ class LabelsMixin:
             self.statusBar().showMessage(
                 _tr('No labels file matches this disc - files are listed by address only (best match {0:.0%})').format(score), 15000)
             return
-        fit = "" if score >= 0.999 else f", {score:.0%} of it found on this disc"
+        fit = "" if score >= 0.999 else _tr(', {0:.0%} of it found on this disc').format(score)
         # Rows, not files: the trail lists the same handful of files under
         # nearly every area, so 45 named files fill some 700 rows.
         self.statusBar().showMessage(
@@ -127,7 +127,7 @@ class LabelsMixin:
             labels_module.labels_dir(),
             f"{self.labels.build or 'custom'}.json")
         path, _ = QFileDialog.getSaveFileName(
-            self, _tr("Export labels"), suggested, "Labels files (*.json)")
+            self, _tr("Export labels"), suggested, _tr("Labels files (*.json)"))
         if not path:
             return
         try:
@@ -145,7 +145,7 @@ class LabelsMixin:
         """Load a labels file the user points at, and keep it."""
         path, _ = QFileDialog.getOpenFileName(
             self, _tr("Load labels file"), labels_module.labels_dir(),
-            "Labels files (*.json);;All files (*)")
+            _tr("Labels files (*.json);;All files (*)"))
         if not path:
             return
         try:

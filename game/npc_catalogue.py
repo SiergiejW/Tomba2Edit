@@ -17,6 +17,7 @@ from game import actor_models, actor_sim, game_build
 from game.labels import content_key, load as load_labels
 from psx.cpu import PASS
 from psx.mips import Image
+from gui.i18n import tr as _tr
 
 
 class RecipeError(ValueError):
@@ -51,15 +52,15 @@ class SequenceGraph:
         words and the destinations of native link records are rewritten.
         """
         if address & 3 or not 0 <= address <= 0xFFFFFFFF - self.size:
-            raise RecipeError("Animation sequence destination is invalid.")
+            raise RecipeError(_tr("Animation sequence destination is invalid."))
         mapping, cursor = {}, address + len(self.pointers) * 4
         records = sorted(self.records, key=lambda r: r.address)
         previous_end = None
         for record in records:
             if record.address in mapping or len(record.data) not in (8, 12):
-                raise RecipeError("Animation sequence graph has invalid records.")
+                raise RecipeError(_tr("Animation sequence graph has invalid records."))
             if previous_end is not None and record.address < previous_end:
-                raise RecipeError("Animation sequence records overlap.")
+                raise RecipeError(_tr("Animation sequence records overlap."))
             mapping[record.address] = cursor
             cursor += len(record.data)
             previous_end = record.address + len(record.data)
@@ -71,18 +72,18 @@ class SequenceGraph:
                 control = struct.unpack_from("<H", raw, 6)[0] & 0xC000
                 if control in (0x4000, 0xC000):
                     if len(raw) != 12:
-                        raise RecipeError("Animation link record is truncated.")
+                        raise RecipeError(_tr("Animation link record is truncated."))
                     target = struct.unpack_from("<I", raw, 8)[0]
                     struct.pack_into("<I", raw, 8, mapping[target])
                 elif len(raw) != 8:
-                    raise RecipeError("Ordinary animation record has trailing bytes.")
+                    raise RecipeError(_tr("Ordinary animation record has trailing bytes."))
                 if control == 0:
                     target = record.address + 8
                     if mapping.get(target) != mapping[record.address] + 8:
-                        raise RecipeError("Animation continuation is missing.")
+                        raise RecipeError(_tr("Animation continuation is missing."))
                 out.extend(raw)
         except KeyError as exc:
-            raise RecipeError("Animation sequence points outside its graph.") from exc
+            raise RecipeError(_tr("Animation sequence points outside its graph.")) from exc
         return bytes(out)
 
 
@@ -94,21 +95,21 @@ def sequence_graph(memory, table, poses, max_clips=256):
     an error; an invalid later entry ends the contiguous native table.
     """
     if not actor_sim._in_ram(table) or table & 3:
-        raise RecipeError("The actor has no aligned native animation table.")
+        raise RecipeError(_tr("The actor has no aligned native animation table."))
     if not 1 <= max_clips <= 256:
-        raise RecipeError("Animation table clip limit must be between 1 and 256.")
+        raise RecipeError(_tr("Animation table clip limit must be between 1 and 256."))
     raw_ram = bytes(memory.ram)
     pointers, durations, records = [], [], {}
     for clip_id in range(max_clips):
         pointer = memory.read(table + clip_id * 4, 4)
         try:
             if not actor_sim._in_ram(pointer):
-                raise SequenceError("Sequence pointer is not in RAM")
+                raise SequenceError(_tr("Sequence pointer is not in RAM"))
             clip = read_clip(raw_ram, actor_sim.RAM_BASE, pointer, poses,
                              clip_id=clip_id)
         except (SequenceError, struct.error) as exc:
             if not pointers:
-                raise RecipeError("The actor's idle animation cannot be decoded.") from exc
+                raise RecipeError(_tr("The actor's idle animation cannot be decoded.")) from exc
             break
         pointers.append(pointer)
         durations.append(clip.duration)
@@ -117,9 +118,9 @@ def sequence_graph(memory, table, poses, max_clips=256):
             size = 12 if control in (0x4000, 0xC000) else 8
             raw = memory.bytes(step.address, size)
             if len(raw) != size:
-                raise RecipeError("Animation sequence record is truncated.")
+                raise RecipeError(_tr("Animation sequence record is truncated."))
             if step.address in records and records[step.address] != raw:
-                raise RecipeError("Animation sequence records disagree.")
+                raise RecipeError(_tr("Animation sequence records disagree."))
             records[step.address] = raw
     graph = SequenceGraph(tuple(pointers), tuple(
         SequenceRecord(address, raw) for address, raw in sorted(records.items())),
@@ -189,8 +190,7 @@ class NpcRecipe:
     def describe(self):
         source = (f"TRAIL {self.trail_index}" if self.trail_index is not None
                   else f"file {self.file_id}")
-        return (f"{self.name} ({self.parts} parts, {self.sequences.clip_count} animations; "
-                f"AREA_{self.chunk_index:02X}, scene {self.scene}, variant {self.variant}; {source})")
+        return (_tr('{0} ({1} parts, {2} animations; AREA_{3:02X}, scene {4}, variant {5}; {6})').format(self.name, self.parts, self.sequences.clip_count, self.chunk_index, self.scene, self.variant, source))
 
 
 @dataclass(frozen=True)
@@ -207,7 +207,7 @@ def _resource(world, pointer):
     for file_id, (address, size) in world.files.items():
         if address == pointer and size > 0:
             return file_id, bytes(world.mem.bytes(address, size)), world.trail_slots.get(file_id)
-    raise RecipeError("The actor resource is not a complete loaded IDX entry.")
+    raise RecipeError(_tr("The actor resource is not a complete loaded IDX entry."))
 
 
 def normalize_model_groups(model_data, groups):
@@ -222,10 +222,10 @@ def normalize_model_groups(model_data, groups):
     try:
         source = list(smst_groups(model_data))
     except (ValueError, struct.error) as exc:
-        raise RecipeError("The character's model cannot be decoded.") from exc
+        raise RecipeError(_tr("The character's model cannot be decoded.")) from exc
     groups = tuple(groups)
     if not groups or any(not isinstance(i, int) or not 0 <= i < len(source) for i in groups):
-        raise RecipeError("The character's model group mapping is invalid.")
+        raise RecipeError(_tr("The character's model group mapping is invalid."))
     if groups == tuple(range(len(groups))):
         return bytes(model_data)
     order = groups + tuple(i for i in range(len(source)) if i not in groups)
@@ -278,7 +278,7 @@ def _display_name(model_data, handler, labels=None, names=None):
         name = label.name
         return name[:-6] if name.endswith(" Model") else name
     if handler == 0x80071A3C:
-        return "Zippo"
+        return _tr("Zippo")
     return f"NPC 0x{handler:08X}"
 
 
@@ -287,18 +287,18 @@ def recipe_from_actor(world, actor, build, *, chunk_index, area_index,
     """Extract one fully initialized actor before restoring/changing its scene."""
     read, address = world.mem.read, actor.address
     if actor.dead or actor.error or read(address + actor_sim.PART_COUNT, 1) != build.parts:
-        raise RecipeError("The actor did not finish initializing its model.")
+        raise RecipeError(_tr("The actor did not finish initializing its model."))
     if len(build.bones_data) != build.parts * 8:
-        raise RecipeError("The character skeleton is truncated.")
+        raise RecipeError(_tr("The character skeleton is truncated."))
     for index, (parent, _x, _y, _z) in enumerate(struct.iter_unpack("<4h", build.bones_data)):
         if not -1 <= parent < index:
-            raise RecipeError("The character skeleton is not parent-first.")
+            raise RecipeError(_tr("The character skeleton is not parent-first."))
     try:
         groups = list(smst_groups(build.model_data))
     except (ValueError, struct.error) as exc:
-        raise RecipeError("The character's model cannot be decoded.") from exc
+        raise RecipeError(_tr("The character's model cannot be decoded.")) from exc
     if len(groups) < build.parts:
-        raise RecipeError("The model has fewer groups than its skeleton.")
+        raise RecipeError(_tr("The model has fewer groups than its skeleton."))
     group_offsets = [g[1] for g in groups]
     model_address = None
     for file_id, (pointer, _size) in world.files.items():
@@ -306,9 +306,9 @@ def recipe_from_actor(world, actor, build, *, chunk_index, area_index,
             model_address = pointer
             break
     if model_address is None:
-        raise RecipeError("The model's IDX source is no longer loaded.")
+        raise RecipeError(_tr("The model's IDX source is no longer loaded."))
     if world.mem.bytes(model_address, len(build.model_data)) != build.model_data:
-        raise RecipeError("The character's temporary model slot was overwritten.")
+        raise RecipeError(_tr("The character's temporary model slot was overwritten."))
     model_groups = []
     for index in range(build.parts):
         part = read(address + actor_sim.PARTS + index * 4, 4)
@@ -316,13 +316,13 @@ def recipe_from_actor(world, actor, build, *, chunk_index, area_index,
         try:
             model_groups.append(group_offsets.index(pointer - model_address))
         except ValueError as exc:
-            raise RecipeError("The actor assembles its body from more than one model entry.") from exc
+            raise RecipeError(_tr("The actor assembles its body from more than one model entry.")) from exc
     portable_model = normalize_model_groups(build.model_data, model_groups)
     anim_file, animation_data, anim_trail = _resource(world, read(address + 0x3C, 4))
     try:
         animation = parse_anmp(animation_data)
     except (ANMPError, struct.error) as exc:
-        raise RecipeError("The actor's animation entry is not a complete ANMP.") from exc
+        raise RecipeError(_tr("The actor's animation entry is not a complete ANMP.")) from exc
     # Native pose application bounds its loop by both the frame's limb count
     # and the actor's allocated part count. Shared town ANMPs legitimately
     # alternate 15- and 16-limb frames on 15-part bodies such as Charles.
@@ -350,13 +350,13 @@ def recipe_from_actor(world, actor, build, *, chunk_index, area_index,
             except RecipeError:
                 pass
         if len(candidates) != 1:
-            raise RecipeError("The actor's native animation table is unresolved or ambiguous.")
+            raise RecipeError(_tr("The actor's native animation table is unresolved or ambiguous."))
         table, graph = next(iter(candidates.values()))
     transform = getattr(world, '_npc_catalogue_transforms', {}).get(address)
     if transform is None:
         transform = world._transform_of(actor.handler)
     if transform not in actor_sim.TRANSFORMS:
-        raise RecipeError("The actor uses an unresolved part-transform routine.")
+        raise RecipeError(_tr("The actor uses an unresolved part-transform routine."))
     scale = tuple(struct.unpack("<3h", world.mem.bytes(address + 0xB8, 6)))
     if actor.handler == 0x80071A3C:
         # Zippo's initializer keeps him hidden at 0x200; FUN_8007091C
@@ -365,7 +365,7 @@ def recipe_from_actor(world, actor, build, *, chunk_index, area_index,
     elif transform == 0x800517F8:
         scale = (0x1000, 0x1000, 0x1000)
     elif not all(0 < v <= 0x7FFF for v in scale):
-        raise RecipeError("The actor's root scale is unresolved.")
+        raise RecipeError(_tr("The actor's root scale is unresolved."))
     box = tuple(struct.unpack("<4h", world.mem.bytes(address + 0x80, 8)))
     return NpcRecipe(
         _display_name(build.model_data, actor.handler, labels, names),
@@ -390,7 +390,7 @@ def catalogue(exe_path, overlay_path, dat_path, idx_path, chunk_index,
     world = actor_sim.World(str(exe_path), str(overlay_path), str(dat_path), str(idx_path),
                             int(chunk_index), int(area_index))
     if game_build.current().name != "us-retail":
-        raise RecipeError("The NPC catalogue currently requires the US retail layout.")
+        raise RecipeError(_tr("The NPC catalogue currently requires the US retail layout."))
     if labels is None:
         path = Path(__file__).resolve().parents[1] / "labels" / "us-retail.json"
         try:
@@ -402,7 +402,7 @@ def catalogue(exe_path, overlay_path, dat_path, idx_path, chunk_index,
     world.start_workers()
     spawner = actor_sim.find_scene_spawner(Path(overlay_path).read_bytes())
     if not spawner:
-        raise RecipeError("The area's native scene spawner was not found.")
+        raise RecipeError(_tr("The area's native scene spawner was not found."))
     base = world.snapshot()
     found = {}
     for scene in range(actor_sim.MAX_SCENES):

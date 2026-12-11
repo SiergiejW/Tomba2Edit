@@ -41,6 +41,7 @@ from PyQt6.QtWidgets import QScrollArea, QVBoxLayout, QWidget
 from formats.text import biosfont
 from formats.text import fontpage
 from formats.text import translation
+from gui.i18n import tr as _tr
 
 # Which palette each colour control selects. The value is the VRAM row,
 # which is the control's own byte.
@@ -632,7 +633,7 @@ class _Canvas(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._pixmap = None
-        self._message = "No disc open - preview unavailable."
+        self._message = _tr("No disc open - preview unavailable.")
         self._background = QPixmap(BACKGROUND) if os.path.exists(BACKGROUND)             else QPixmap()
         self._pieces = None
         self._upright = False
@@ -799,7 +800,7 @@ class FontPreview(QWidget):
         """Point the preview at a disc, or None to blank it."""
         if not cd_folder:
             self.sheet = None
-            self._canvas.set_message("No disc open - preview unavailable.")
+            self._canvas.set_message(_tr("No disc open - preview unavailable."))
             return
         sheet_class = BiosSheet if self._uses_console_font() else FontSheet
         try:
@@ -808,7 +809,7 @@ class FontPreview(QWidget):
             self._canvas.set_message("")
         except Exception as exc:
             self.sheet = None
-            self._canvas.set_message(f"Font page unreadable: {exc}")
+            self._canvas.set_message(_tr('Font page unreadable: {0}').format(exc))
 
     def set_text(self, text):
         if self.sheet is None:

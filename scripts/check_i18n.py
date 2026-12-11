@@ -9,6 +9,7 @@ Broken files and entries do (exit code 1).
 """
 import ast
 import glob
+import json
 import os
 import re
 import runpy
@@ -22,11 +23,32 @@ LABEL_CALLS = {"QAction", "QCheckBox", "QGroupBox", "QLabel", "QPushButton", "QR
                "addAction", "addMenu", "addTab", "addRow", "setWindowTitle",
                "setHorizontalHeaderLabels", "setHeaderLabels", "setPlaceholderText"}
 
+def label_names():
+    """The names in labels/*.json, shown through gui.i18n.label()."""
+    kinds = ("Model", "Models", "Animation", "Collision", "Level", "Background", "Text", "Sprites")
+    found = set()
+
+    def walk(x):
+        if isinstance(x, dict):
+            if isinstance(x.get("name"), str) and x["name"]:
+                core, _, kind = x["name"].rpartition(" ")
+                found.update((core, "{0} " + kind) if kind in kinds and core else (x["name"],))
+            for value in x.values():
+                walk(value)
+        elif isinstance(x, list):
+            for value in x:
+                walk(value)
+
+    for path in glob.glob(os.path.join(ROOT, "labels", "us-*.json")):
+        with open(path, encoding="utf-8") as f:
+            walk(json.load(f))
+    return found
+
 def scan():
     """(keys used by _tr() calls, literal labels nobody wrapped)"""
     keys, unwrapped = set(), []
     paths = [os.path.join(ROOT, "main.py")]
-    for folder in ("gui", "formats", "psx"):
+    for folder in ("gui", "formats", "psx", "game"):
         paths += glob.glob(os.path.join(ROOT, folder, "**", "*.py"), recursive=True)
     for path in paths:
         if os.sep + "i18n" + os.sep in path:
@@ -50,6 +72,7 @@ def scan():
                                 and sum(c.isalpha() for c in text) > 1):
                             where = os.path.relpath(path, ROOT)
                             unwrapped.append("%s:%d %r" % (where, item.lineno, text))
+    keys |= {("label", name) for name in label_names()}
     return keys, unwrapped
 
 def problems(key, value):

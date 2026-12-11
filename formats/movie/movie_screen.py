@@ -8,6 +8,7 @@ know where the frames come from.
 from PyQt6.QtCore import Qt, QRect, pyqtSignal
 from PyQt6.QtGui import QColor, QImage, QPainter, QPixmap
 from PyQt6.QtWidgets import QSizePolicy, QWidget
+from gui.i18n import tr as _tr
 
 # The movies are 320x240 on a screen that showed them at 4:3, which is
 # the same shape, so a plain aspect-preserving fit is right.
@@ -38,7 +39,7 @@ class MovieScreen(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._pixmap = None
-        self._message = "No movie selected"
+        self._message = _tr("No movie selected")
         self.setMinimumSize(320, 240)
         self.setSizePolicy(QSizePolicy.Policy.Expanding,
                            QSizePolicy.Policy.Expanding)

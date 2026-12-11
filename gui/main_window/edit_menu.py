@@ -71,13 +71,13 @@ def add_edit_menu(window):
 
     # The keys after the tab are only shown: each editor binds its own, and a
     # second binding here would make Qt run neither.
-    undo = _action(window, menu, "&Undo\tCtrl+Z", lambda: step(0))
-    redo = _action(window, menu, "&Redo\tCtrl+Y", lambda: step(1))
+    undo = _action(window, menu, _tr("&Undo\tCtrl+Z"), lambda: step(0))
+    redo = _action(window, menu, _tr("&Redo\tCtrl+Y"), lambda: step(1))
     menu.addSeparator()
     edits = [(name, _action(window, menu, f"{text}\t{keys}", lambda _=False, n=name: clipboard(n)))
              for name, text, keys in (("cut", "Cu&t", "Ctrl+X"), ("copy", "&Copy", "Ctrl+C"),
                                       ("paste", "&Paste", "Ctrl+V"),
-                                      ("selectAll", "Select &All", "Ctrl+A"))]
+                                      ("selectAll", _tr("Select &All"), "Ctrl+A"))]
 
     def refresh():
         found = history_for(window)
@@ -95,7 +95,7 @@ def add_edit_menu(window):
 
 def add_view_menu(window):
     menu = window.menuBar().addMenu(_tr("&View"))
-    action = _action(window, menu, "&Full Screen", lambda:
+    action = _action(window, menu, _tr("&Full Screen"), lambda:
                      window.showNormal() if window.isFullScreen() else window.showFullScreen())
     action.setShortcut("F11")
     panel = window.level_panel
@@ -108,7 +108,7 @@ def add_view_menu(window):
         button.setIconVisibleInMenu(False)      # an icon would hide the tick
         show.addAction(button)
     show.addSeparator()
-    for text, slot in (("&Weather Effects", panel.set_weather), ("&Collider IDs", view.set_collider_ids)):
+    for text, slot in ((_tr("&Weather Effects"), panel.set_weather), ("&Collider IDs", view.set_collider_ids)):
         item = QAction(text, window, checkable=True)
         item.setChecked(slot == panel.set_weather and view.show_weather)
         item.toggled.connect(slot)

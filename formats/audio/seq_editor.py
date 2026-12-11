@@ -37,6 +37,7 @@ from gui import theme
 from gui.widgets import mascot
 from formats.audio.transport_icons import set_glyph
 from gui.i18n import tr as _tr
+from gui.i18n import N_
 
 # One channel, one colour. Sixteen distinguishable hues beats a legend.
 CHANNEL_COLOURS = [
@@ -52,9 +53,9 @@ EDGE = 5                # pixels at a note's right edge that resize it
 RULER = 20              # the strip along the top: bar numbers, and where
                         # the playhead is dragged - dragging it in the
                         # note area would fight drawing notes
-PLAY_HINT = ("Play the sequence as it stands now, on its own "
-             "instruments")
-PAUSE_HINT = "Pause, and carry on from here"
+PLAY_HINT = (N_("Play the sequence as it stands now, on its own "
+             "instruments"))
+PAUSE_HINT = N_("Pause, and carry on from here")
 MIN_SCALE = 0.01        # pixels per tick
 MAX_SCALE = 1.20
 UNDO_DEPTH = 100        # snapshots kept; a few hundred notes each, so
@@ -335,8 +336,8 @@ class PianoRoll(QWidget):
             painter.setPen(QPen(QColor(paint["text"])))
             painter.setFont(QFont("", 10))
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter,
-                             "No notes in this sequence.\n"
-                             "Drag on empty space to draw one.")
+                             _tr("No notes in this sequence.\n"
+                             "Drag on empty space to draw one."))
 
     # -- editing -------------------------------------------------------
 
@@ -641,7 +642,7 @@ class SequenceEditor(QDialog):
         self.instrument_pick.setEnabled(False)
 
         self.snap_pick = QComboBox()
-        for label, ticks in (("No snap", 0), ("1/16", self.resolution // 4),
+        for label, ticks in ((_tr("No snap"), 0), ("1/16", self.resolution // 4),
                              ("1/8", self.resolution // 2),
                              ("1/4", self.resolution)):
             self.snap_pick.addItem(label, ticks)
@@ -709,11 +710,11 @@ class SequenceEditor(QDialog):
         self.stop_button.setEnabled(False)
 
         self.undo_button = QPushButton()
-        set_glyph(self.undo_button, "undo", "Undo  (Ctrl+Z)")
+        set_glyph(self.undo_button, "undo", _tr("Undo  (Ctrl+Z)"))
         self.undo_button.clicked.connect(self._undo_once)
         self.undo_button.setEnabled(False)
         self.redo_button = QPushButton()
-        set_glyph(self.redo_button, "redo", "Redo  (Ctrl+Shift+Z)")
+        set_glyph(self.redo_button, "redo", _tr("Redo  (Ctrl+Shift+Z)"))
         self.redo_button.clicked.connect(self._redo_once)
         self.redo_button.setEnabled(False)
         self.loop_box = QCheckBox(_tr("Loop"))
@@ -773,7 +774,7 @@ class SequenceEditor(QDialog):
 
         for keys, slot in ((QKeySequence.StandardKey.Undo, self._undo_once),
                            (QKeySequence.StandardKey.Redo, self._redo_once),
-                           ("Ctrl+Shift+Z", self._redo_once)):
+                           (_tr("Ctrl+Shift+Z"), self._redo_once)):
             # Window-wide: the roll has the focus while editing, but so
             # can a spin box, and Ctrl+Z has to mean the same in both.
             shortcut = QShortcut(QKeySequence(keys), self)
@@ -798,7 +799,7 @@ class SequenceEditor(QDialog):
 
     def _instrument_label(self, program):
         name = self.instrument_names.get(program)
-        return f"{program}  {name}" if name else f"Program {program}"
+        return f"{program}  {name}" if name else _tr('Program {0}').format(program)
 
     def _focus_channel(self):
         """The channel the instrument box is talking about.
@@ -1134,7 +1135,7 @@ class SequenceEditor(QDialog):
         size = len(blob)
         note = self._budget(blob)
         difference = size - self.original_size
-        shape = ("same size as before" if not difference
+        shape = (_tr("same size as before") if not difference
                  else f"{abs(difference)} "
                       f"{'over' if difference > 0 else 'under'}")
         channels = len(seq_notes.channels_used(self.notes))

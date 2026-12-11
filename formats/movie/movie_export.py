@@ -11,6 +11,7 @@ import os
 import subprocess
 
 from formats.audio import audio_export
+from gui.i18n import tr as _tr
 
 # What a video export can be written as. MP4 is the one to hand someone;
 # AVI with a lossless stream is the one to take into an editor.
@@ -63,13 +64,12 @@ def write_video(path, movie, frames, wav=None, progress=None):
     ffmpeg = audio_export.ffmpeg_path()
     if not ffmpeg:
         raise ExportError(
-            "Saving a video needs ffmpeg, and there isn't one on this "
+            _tr("Saving a video needs ffmpeg, and there isn't one on this "
             "machine. Saving the frames as PNGs and the sound as a WAV "
-            "needs nothing, and loses none of the movie.")
+            "needs nothing, and loses none of the movie."))
     suffix = os.path.splitext(path)[1].lower()
     if suffix not in FORMATS:
-        raise ExportError(f"{suffix or 'that'} is not a format this writes - "
-                          f"use one of {', '.join(sorted(FORMATS))}.")
+        raise ExportError(_tr('{0} is not a format this writes - use one of {1}.').format(suffix or 'that', ', '.join(sorted(FORMATS))))
 
     import tempfile
 
@@ -98,13 +98,13 @@ def write_video(path, movie, frames, wav=None, progress=None):
                 if progress is not None and not progress(number):
                     done.stdin.close()
                     done.terminate()
-                    raise ExportError("Cancelled.")
+                    raise ExportError(_tr("Cancelled."))
             done.stdin.close()
         except BrokenPipeError:
             pass                        # ffmpeg died; its stderr says why
         errors = done.stderr.read().decode("utf-8", "replace").strip()
         if done.wait() != 0:
-            raise ExportError(errors or "ffmpeg failed")
+            raise ExportError(errors or _tr("ffmpeg failed"))
         return path
     finally:
         if audio_path and os.path.exists(audio_path):

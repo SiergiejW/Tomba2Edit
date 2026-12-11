@@ -44,6 +44,7 @@ import json
 import os
 import struct
 import sys
+from gui.i18n import tr as _tr, N_
 
 EXE_HEADER = 0x800
 T_ADDR, T_SIZE = 0x18, 0x1C
@@ -68,16 +69,16 @@ MAPS = os.path.join(
 # (header_digest) - the entry point in it is one no two builds share.
 LABELS = {
     "us-retail": "Tomba! 2 (USA)",
-    "eu-retail": "Tombi! 2 (Europe)",
-    "fr-retail": "Tombi! 2 (France)",
-    "it-retail": "Tombi! 2 (Italy)",
-    "de-retail": "Tombi! 2 (Germany)",
-    "es-retail": "Tombi! 2 (Spain)",
-    "jp-retail": "Tomba! The Wild Adventures (Japan)",
-    "proto-0928": "Tomba! 2 prototype (28 Sep 1999)",
-    "proto-1111": "Tomba! 2 prototype (11 Nov 1999)",
-    "us-demo": "Tomba! 2 (USA) demo",
-    "jp-demo": "Tomba! The Wild Adventures (Japan) taikenban",
+    "eu-retail": N_("Tombi! 2 (Europe)"),
+    "fr-retail": N_("Tombi! 2 (France)"),
+    "it-retail": N_("Tombi! 2 (Italy)"),
+    "de-retail": N_("Tombi! 2 (Germany)"),
+    "es-retail": N_("Tombi! 2 (Spain)"),
+    "jp-retail": N_("Tomba! The Wild Adventures (Japan)"),
+    "proto-0928": N_("Tomba! 2 prototype (28 Sep 1999)"),
+    "proto-1111": N_("Tomba! 2 prototype (11 Nov 1999)"),
+    "us-demo": N_("Tomba! 2 (USA) demo"),
+    "jp-demo": N_("Tomba! The Wild Adventures (Japan) taikenban"),
 }
 
 # Overlay images, by file name.
@@ -331,7 +332,7 @@ class Build:
         """Either: overlay addresses need their image, the rest are MAIN's."""
         if US_OVERLAY_BASE <= address < US_AREA_BASE:
             if not image or image == MAIN:
-                raise ValueError(f"0x{address:08X} is an overlay address - which one?")
+                raise ValueError(_tr('0x{0:08X} is an overlay address - which one?').format(address))
             return self.overlay(image, address)
         return self.main(address)
 

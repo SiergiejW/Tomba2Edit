@@ -67,6 +67,7 @@ Run as a script to check the whole thing against a hand-made map:
 import os
 import struct
 from dataclasses import dataclass
+from gui.i18n import tr as _tr
 
 CERTAIN = 1.0
 STRONG = 0.8
@@ -121,7 +122,7 @@ def _need(condition, message):
 
 
 def _u16(data, at):
-    _need(at + 2 <= len(data), "ran off the end")
+    _need(at + 2 <= len(data), _tr("ran off the end"))
     return struct.unpack_from("<H", data, at)[0]
 
 
@@ -138,16 +139,16 @@ def smst_groups(data):
     size), ...]. Raises FormatError if the blob isn't one - which is what
     the detector below runs on, and what gui/smst/smst_parser.py builds
     its meshes from."""
-    _need(len(data) >= 8, "too short for an SMST header")
+    _need(len(data) >= 8, _tr("too short for an SMST header"))
     zero, count = struct.unpack_from("<HH", data, 0)
-    _need(zero == 0, f"first word is {zero:#x}, an SMST's is 0")
+    _need(zero == 0, _tr("first word is {0:#x}, an SMST's is 0").format(zero))
     _need(1 <= count <= MAX_SMST_GROUPS, f"{count} groups")
 
     table_end = 4 + count * 4
-    _need(table_end <= len(data), f"{count} offsets don't fit in {len(data):#x} bytes")
+    _need(table_end <= len(data), _tr("{0} offsets don't fit in {1:#x} bytes").format(count, len(data)))
     offsets = struct.unpack_from(f"<{count}I", data, 4)
     _need(offsets[0] == table_end,
-          f"first offset is {offsets[0]:#x}, the table ends at {table_end:#x}")
+          _tr('first offset is {0:#x}, the table ends at {1:#x}').format(offsets[0], table_end))
 
     # An offset equal to an earlier group's is an alias - the game reads
     # groups only through this table (game/character_swap.py's spares).
@@ -159,16 +160,16 @@ def smst_groups(data):
             groups.append((i,) + own[offset][1:])
             continue
         if i:
-            _need(offset > top, f"offset {i} ({offset:#x}) doesn't climb")
+            _need(offset > top, _tr("offset {0} ({1:#x}) doesn't climb").format(i, offset))
         top = offset
         later = [o for o in offsets[i + 1:] if o > offset]
         limit = min(later) if later else len(data)
         _need(offset + SMST_GROUP_HEADER <= limit,
-              f"group {i} has no room for a header")
+              _tr('group {0} has no room for a header').format(i))
         tris, quads = struct.unpack_from("<HH", data, offset)
         size = SMST_GROUP_HEADER + tris * TRI_SIZE + quads * QUAD_SIZE
         _need(offset + size <= limit,
-              f"group {i} needs {size:#x} bytes and has {limit - offset:#x}")
+              _tr('group {0} needs {1:#x} bytes and has {2:#x}').format(i, size, limit - offset))
         groups.append((i, offset, tris, quads, size))
         own[offset] = groups[-1]
     return groups
@@ -177,7 +178,7 @@ def smst_groups(data):
 def _detect_smst(data):
     groups = smst_groups(data)
     _need(any(tris or quads for _, _, tris, quads, _ in groups),
-          "every group is empty")
+          _tr("every group is empty"))
 
     codes = 0
     bad = 0
@@ -190,14 +191,14 @@ def _detect_smst(data):
                 if data[at + 3] not in valid:
                     bad += 1
                 at += size
-    _need(bad * 4 <= codes, f"{bad} of {codes} packets have an unknown draw code")
+    _need(bad * 4 <= codes, _tr('{0} of {1} packets have an unknown draw code').format(bad, codes))
 
     used = sum(size for _, _, _, _, size in groups) + 4 + len(groups) * 4
     slack = len(data) - used
-    note = (f"{len(groups)} groups, {codes} packets"
-            + (f", {slack} bytes slack" if slack else ", fills the blob exactly"))
+    note = (_tr('{0} groups, {1} packets').format(len(groups), codes)
+            + (_tr(', {0} bytes slack').format(slack) if slack else _tr(", fills the blob exactly")))
     if bad:
-        note += f", {bad} unknown draw codes"
+        note += _tr(', {0} unknown draw codes').format(bad)
     return Match("SMST", CERTAIN if not slack and not bad else STRONG, note)
 
 
@@ -206,50 +207,49 @@ def _detect_smst(data):
 # --------------------------------------------------------------------
 
 def _detect_mdat(data):
-    _need(len(data) >= 8, "too short for a drawmap header")
+    _need(len(data) >= 8, _tr("too short for a drawmap header"))
     # Rows first, columns second - see gui/drwa/drwa_parser.py.
     rows, columns = struct.unpack_from("<HH", data, 0)
-    _need(rows and columns, f"empty {columns}x{rows} grid")
+    _need(rows and columns, _tr('empty {0}x{1} grid').format(columns, rows))
     cells = rows * columns
-    _need(cells <= MAX_DRWA_CELLS, f"{columns}x{rows} is too big for a drawmap")
+    _need(cells <= MAX_DRWA_CELLS, _tr('{0}x{1} is too big for a drawmap').format(columns, rows))
     grid_end = 4 + cells * 2
     _need(grid_end <= len(data),
-          f"a {columns}x{rows} grid needs {grid_end:#x} bytes, blob is {len(data):#x}")
+          _tr('a {0}x{1} grid needs {2:#x} bytes, blob is {3:#x}').format(columns, rows, grid_end, len(data)))
 
     grid = struct.unpack_from(f"<{cells}H", data, 4)
     data_start = _align(grid_end, POINTER_UNIT)
     pointers = sorted({v for v in grid if v != EMPTY_CELL})
-    _need(pointers, "no cell in the grid points at anything")
+    _need(pointers, _tr("no cell in the grid points at anything"))
     _need(pointers[0] * POINTER_UNIT >= data_start,
-          f"the lowest pointer names {pointers[0] * POINTER_UNIT:#x}, inside the grid")
+          _tr('the lowest pointer names {0:#x}, inside the grid').format(pointers[0] * POINTER_UNIT))
 
     at = data_start
     tris = quads = 0
     gaps = 0
     for value in pointers:
         offset = value * POINTER_UNIT
-        _need(offset >= at, f"group at {offset:#x} overlaps the one before it")
+        _need(offset >= at, _tr('group at {0:#x} overlaps the one before it').format(offset))
         gaps += offset - at
         _need(offset + MDAT_GROUP_HEADER <= len(data),
-              f"group at {offset:#x} starts past the end of the blob")
+              _tr('group at {0:#x} starts past the end of the blob').format(offset))
         gtris, gquads = struct.unpack_from("<hh", data, offset)
         _need(gtris >= 0 and gquads >= 0,
-              f"group at {offset:#x} has a negative count")
+              _tr('group at {0:#x} has a negative count').format(offset))
         size = MDAT_GROUP_HEADER + gtris * TRI_SIZE + gquads * QUAD_SIZE
         _need(offset + size <= len(data),
-              f"group at {offset:#x} needs {size:#x} bytes past the end of the blob")
+              _tr('group at {0:#x} needs {1:#x} bytes past the end of the blob').format(offset, size))
         tris += gtris
         quads += gquads
         at = offset + size
-    _need(tris or quads, "the grid points only at empty groups")
+    _need(tris or quads, _tr("the grid points only at empty groups"))
 
     slack = len(data) - at
-    note = (f"{columns}x{rows} drawmap, {len(pointers)} groups, "
-            f"{tris} tris, {quads} quads")
+    note = (_tr('{0}x{1} drawmap, {2} groups, {3} tris, {4} quads').format(columns, rows, len(pointers), tris, quads))
     if not gaps and not slack:
-        return Match("MDAT", CERTAIN, note + ", fills the blob exactly")
+        return Match("MDAT", CERTAIN, note + _tr(", fills the blob exactly"))
     return Match("MDAT", STRONG,
-                 note + f", {gaps} bytes between groups, {slack} bytes slack")
+                 note + _tr(', {0} bytes between groups, {1} bytes slack').format(gaps, slack))
 
 
 # --------------------------------------------------------------------
@@ -260,15 +260,15 @@ def _detect_scld(data):
     count = _u16(data, 0)
     _need(1 <= count <= MAX_SCLD_ENTRIES, f"{count} entries")
     _need(2 + count * 2 <= len(data),
-          f"{count} pointers don't fit in {len(data):#x} bytes")
+          _tr("{0} pointers don't fit in {1:#x} bytes").format(count, len(data)))
     pointers = list(struct.unpack_from(f"<{count}H", data, 2))
 
     # A zero pointer is a hole - parse_scld() skips those entries - so
     # only the ones that name something have to climb.
     real = [p for p in pointers if p]
-    _need(real, "every pointer is zero")
+    _need(real, _tr("every pointer is zero"))
     _need(all(real[i] <= real[i + 1] for i in range(len(real) - 1)),
-          "the pointers don't climb")
+          _tr("the pointers don't climb"))
 
     # Two layouts on the disc: most files close the table with one more
     # offset (the last entry's end), the rest stop at `count` and let
@@ -276,14 +276,13 @@ def _detect_scld(data):
     # itself - the first entry sits right behind whichever table it is.
     closed = real[0] * 2 == 2 + (count + 1) * 2
     _need(closed or real[0] * 2 == 2 + count * 2,
-          f"the first entry is at {real[0] * 2:#x}, behind neither a "
-          f"{2 + count * 2:#x}- nor a {2 + (count + 1) * 2:#x}-byte table")
+          _tr('the first entry is at {0:#x}, behind neither a {1:#x}- nor a {2:#x}-byte table').format(real[0] * 2, 2 + count * 2, 2 + (count + 1) * 2))
     if closed:
         pointers.append(_u16(data, 2 + count * 2))
         real = [p for p in pointers if p]
     pointers.append(0)      # so the last entry runs to the end of the blob
     _need(real[-1] * 2 <= len(data),
-          f"the last pointer names {real[-1] * 2:#x}, past the end of the blob")
+          _tr('the last pointer names {0:#x}, past the end of the blob').format(real[-1] * 2))
 
     entries = 0
     extent = 2 + count * 2
@@ -292,17 +291,17 @@ def _detect_scld(data):
         if not base:
             continue
         limit = pointers[i + 1] * 2 or len(data)
-        _need(base + 20 <= limit, f"entry {i} has no room for a header")
+        _need(base + 20 <= limit, _tr('entry {0} has no room for a header').format(i))
         p1, p2, p3, p4 = struct.unpack_from("<4H", data, base + 12)
         _need(20 <= p1 * 2 <= p2 * 2 <= p3 * 2 <= p4 * 2,
-              f"entry {i}'s four pointers don't climb")
-        _need(base + p4 * 2 <= limit, f"entry {i} runs past the next one")
+              _tr("entry {0}'s four pointers don't climb").format(i))
+        _need(base + p4 * 2 <= limit, _tr('entry {0} runs past the next one').format(i))
         entries += 1
         extent = max(extent, base + p4 * 2)
 
     slack = len(data) - extent
     return Match("SCLD", CERTAIN if slack < 0x800 else STRONG,
-                 f"{entries} collision entries, {slack} bytes slack")
+                 _tr('{0} collision entries, {1} bytes slack').format(entries, slack))
 
 
 # --------------------------------------------------------------------
@@ -310,26 +309,25 @@ def _detect_scld(data):
 # --------------------------------------------------------------------
 
 def _detect_bgmp(data):
-    _need(len(data) >= 0x14, "too short for a BGMP header")
+    _need(len(data) >= 0x14, _tr("too short for a BGMP header"))
     (texpage, clut, clut_x, clut_y, unk1, unk2,
      width, height, map_size, unk3, unk4) = struct.unpack_from("<HHHHHHBBHHH", data, 0)
-    _need(width and height, f"empty {width}x{height} map")
+    _need(width and height, _tr('empty {0}x{1} map').format(width, height))
     _need(map_size == width * height * 2,
-          f"map_size {map_size:#x} doesn't match {width}x{height}")
+          _tr("map_size {0:#x} doesn't match {1}x{2}").format(map_size, width, height))
     _need(0x14 + map_size <= len(data),
-          f"a {width}x{height} map needs {0x14 + map_size:#x} bytes")
+          _tr('a {0}x{1} map needs {2:#x} bytes').format(width, height, 0x14 + map_size))
     # Constant across every background on the disc - see
     # gui/bgmp/bgmp_parser.py. They are what stops a pointer table
     # happening to have a self-consistent width and height.
     _need((unk1, unk2, unk3, unk4) == (0, 0, 0, 2),
-          f"header constants are {unk1}, {unk2}, {unk3}, {unk4}, not 0, 0, 0, 2")
+          _tr('header constants are {0}, {1}, {2}, {3}, not 0, 0, 0, 2').format(unk1, unk2, unk3, unk4))
     # The x/y fields spell out the packed CLUT, and agree with it on
     # every file on the disc.
     _need(((clut & 0x3F) * 16, (clut >> 6) & 0x1FF) == (clut_x, clut_y),
-          f"CLUT {clut:#06x} doesn't agree with ({clut_x}, {clut_y})")
+          _tr("CLUT {0:#06x} doesn't agree with ({1}, {2})").format(clut, clut_x, clut_y))
     return Match("BGMP", CERTAIN,
-                 f"{width}x{height} tiles from page {texpage}, "
-                 f"{len(data) - 0x14 - map_size} bytes slack")
+                 _tr('{0}x{1} tiles from page {2}, {3} bytes slack').format(width, height, texpage, len(data) - 0x14 - map_size))
 
 
 # --------------------------------------------------------------------
@@ -342,7 +340,7 @@ def _detect_sprt(data):
     table_end = 4
     lowest = None
     while True:
-        _need(at + 4 <= len(data), "ran out of blob before the table ended")
+        _need(at + 4 <= len(data), _tr("ran out of blob before the table ended"))
         amount, offset = struct.unpack_from("<HH", data, at)
         pairs.append((amount, offset))
         at += 4
@@ -350,22 +348,22 @@ def _detect_sprt(data):
         if table_end == lowest:
             break
         _need(table_end < lowest,
-              f"the table reaches {table_end:#x}, past the first sprite at {lowest:#x}")
+              _tr('the table reaches {0:#x}, past the first sprite at {1:#x}').format(table_end, lowest))
         table_end += 4
 
     table_size = len(pairs) * 4
     pieces = 0
     for index, (amount, offset) in enumerate(pairs):
-        _need(amount, f"sprite {index} has no pieces")
+        _need(amount, _tr('sprite {0} has no pieces').format(index))
         end = offset + amount * 0x10
         _need(offset >= table_size and end <= len(data),
-              f"sprite {index}'s {amount} pieces at {offset:#x} fall outside the blob")
+              _tr("sprite {0}'s {1} pieces at {2:#x} fall outside the blob").format(index, amount, offset))
         pieces += amount
 
     covered = max(offset + amount * 0x10 for amount, offset in pairs)
     slack = len(data) - covered
     return Match("SPRT", CERTAIN if slack < 0x800 else LIKELY,
-                 f"{len(pairs)} sprites, {pieces} pieces, {slack} bytes slack")
+                 _tr('{0} sprites, {1} pieces, {2} bytes slack').format(len(pairs), pieces, slack))
 
 
 # --------------------------------------------------------------------
@@ -492,21 +490,19 @@ def _detect_txtd_jp(data, root, amount):
     first = struct.unpack_from("<H", data, 0x10)[0]
     if _subtable_at(data, (root << 2) + 0x10 + (first << 2)):
         return Match("TXTD", STRONG,
-                     f"{amount} master headers, each into its own sub-table")
+                     _tr('{0} master headers, each into its own sub-table').format(amount))
 
     paired, paired_tried = _table_reads(data, flat=False)
     if paired > 0.85:
         return Match("TXT1", STRONG,
-                     f"{paired_tried} messages, paired 4-byte table "
-                     f"({paired:.0%} reach Shift-JIS)")
+                     _tr('{0} messages, paired 4-byte table ({1:.0%} reach Shift-JIS)').format(paired_tried, paired))
 
     flat, flat_tried = _flat_units_land_after_terminators(data, root, amount)
     if flat_tried and flat > 0.9:
         return Match("TXT2", STRONG,
-                     f"{flat_tried} messages, flat 2-byte pointer table "
-                     f"({flat:.0%} land on a message start)")
+                     _tr('{0} messages, flat 2-byte pointer table ({1:.0%} land on a message start)').format(flat_tried, flat))
 
-    _need(False, "no master reaches a sub-table, Shift-JIS or a message pool")
+    _need(False, _tr("no master reaches a sub-table, Shift-JIS or a message pool"))
 
 
 def _detect_txtd(data):
@@ -519,16 +515,15 @@ def _detect_txtd(data):
     Between those two it comes down to the slot width - see
     _table_reads. Both tests are just following the file's own pointers
     and asking whether what they name is text."""
-    _need(len(data) >= 0x10, "too short for a TXTD header")
+    _need(len(data) >= 0x10, _tr("too short for a TXTD header"))
     root, amount = struct.unpack_from("<HH", data, 0)
-    _need(data[4:0x10] == bytes(12), "the twelve bytes after the header aren't zero")
-    _need(amount, "no master headers")
+    _need(data[4:0x10] == bytes(12), _tr("the twelve bytes after the header aren't zero"))
+    _need(amount, _tr("no master headers"))
     expected = _align(amount * 4, 0x10)
     _need((root << 2) == expected,
-          f"root names {(root << 2) + 0x10:#x}, the {amount}-entry table ends at "
-          f"{expected + 0x10:#x}")
+          _tr('root names {0:#x}, the {1}-entry table ends at {2:#x}').format((root << 2) + 0x10, amount, expected + 0x10))
     _need(0x10 + expected <= len(data),
-          f"{amount} master headers don't fit in {len(data):#x} bytes")
+          _tr("{0} master headers don't fit in {1:#x} bytes").format(amount, len(data)))
 
     from formats.text import dicts
     if dicts.japanese_disc():
@@ -537,17 +532,15 @@ def _detect_txtd(data):
     first = struct.unpack_from("<H", data, 0x10)[0]
     if _text_run(data, (root << 2) + 0x10 + (first << 2)) <= 0.85:
         return Match("TXTD", STRONG,
-                     f"{amount} master headers, each into its own sub-table")
+                     _tr('{0} master headers, each into its own sub-table').format(amount))
 
     flat, flat_tried = _table_reads(data, flat=True)
     paired, paired_tried = _table_reads(data, flat=False)
     if flat > paired:
         return Match("TXT2", STRONG,
-                     f"{flat_tried} messages, flat 2-byte pointer table "
-                     f"({flat:.0%} reach text, {paired:.0%} read as pairs)")
+                     _tr('{0} messages, flat 2-byte pointer table ({1:.0%} reach text, {2:.0%} read as pairs)').format(flat_tried, flat, paired))
     return Match("TXT1", STRONG,
-                 f"{paired_tried} messages, paired 4-byte table "
-                 f"({paired:.0%} reach text, {flat:.0%} read flat)")
+                 _tr('{0} messages, paired 4-byte table ({1:.0%} reach text, {2:.0%} read flat)').format(paired_tried, paired, flat))
 
 
 # --------------------------------------------------------------------
@@ -563,9 +556,9 @@ DRWB_SIZE = DRWB_SIDE * DRWB_SIDE
 
 def _detect_drwb(data):
     _need(len(data) == DRWB_SIZE,
-          f"{len(data)} bytes, not the {DRWB_SIZE} every DRWB on the disc is")
+          _tr('{0} bytes, not the {1} every DRWB on the disc is').format(len(data), DRWB_SIZE))
     set_cells = sum(1 for b in data if b)
-    _need(set_cells, "every cell is zero")
+    _need(set_cells, _tr("every cell is zero"))
 
     # With nothing in the file to check against itself, the shape is
     # the evidence: a DRWB draws connected regions, so a cell mostly
@@ -575,10 +568,9 @@ def _detect_drwb(data):
                 if data[i] == data[i + DRWB_SIDE])
     agreement = below / (len(data) - DRWB_SIDE)
     _need(agreement >= 0.5,
-          f"only {agreement:.0%} of cells match the one a row below")
+          _tr('only {0:.0%} of cells match the one a row below').format(agreement))
     return Match("DRWB", STRONG if agreement >= 0.55 else LIKELY,
-                 f"{DRWB_SIDE}x{DRWB_SIDE} flag cells, {set_cells} set, "
-                 f"{agreement:.0%} row agreement")
+                 _tr('{0}x{1} flag cells, {2} set, {3:.0%} row agreement').format(DRWB_SIDE, DRWB_SIDE, set_cells, agreement))
 
 
 # --------------------------------------------------------------------
@@ -586,32 +578,31 @@ def _detect_drwb(data):
 # --------------------------------------------------------------------
 
 def _detect_anmp(data):
-    _need(len(data) >= 8, "too short for a pointer table")
+    _need(len(data) >= 8, _tr("too short for a pointer table"))
     first = struct.unpack_from("<I", data, 0)[0] & 0xFFFFFF
-    _need(first and first % 4 == 0, f"first pointer is {first:#x}, not a whole table")
+    _need(first and first % 4 == 0, _tr('first pointer is {0:#x}, not a whole table').format(first))
     count = first // 4
     _need(2 <= count <= MAX_ANMP_POINTERS, f"{count} pointers")
-    _need(first <= len(data), f"a {count}-pointer table doesn't fit in {len(data):#x} bytes")
+    _need(first <= len(data), _tr("a {0}-pointer table doesn't fit in {1:#x} bytes").format(count, len(data)))
 
     raw = struct.unpack_from(f"<{count}I", data, 0)
     pointers = [v & 0xFFFFFF for v in raw]
     tags = {v >> 24 for v in raw}
     _need(all(pointers[i] < pointers[i + 1] for i in range(count - 1)),
-          "the pointers don't climb")
+          _tr("the pointers don't climb"))
     _need(pointers[-1] < len(data),
-          f"the last pointer names {pointers[-1]:#x}, past the end of the blob")
+          _tr('the last pointer names {0:#x}, past the end of the blob').format(pointers[-1]))
 
     # Every one of these on the disc keeps an even stride between its
     # pointers - it is a table of fixed-size animation records - which
     # is the check that stops arbitrary increasing data landing here.
     steps = {pointers[i + 1] - pointers[i] for i in range(count - 1)}
     _need(len(steps) <= max(2, count // 8),
-          f"{len(steps)} different strides between {count} pointers")
+          _tr('{0} different strides between {1} pointers').format(len(steps), count))
     return Match("ANMP", STRONG,
-                 f"{count} pointers, stride {min(steps)}"
+                 _tr('{0} pointers, stride {1}').format(count, min(steps))
                  + (f"-{max(steps)}" if len(steps) > 1 else "")
-                 + f", tags {', '.join(f'{t:#04x}' for t in sorted(tags))}"
-                 " (TANP/BETP/ALFD share this layout)")
+                 + _tr(', tags {0} (TANP/BETP/ALFD share this layout)').format(', '.join(f'{t:#04x}' for t in sorted(tags))))
 
 
 _DETECTORS = (
@@ -671,9 +662,9 @@ def entry_type(dat_file, address, size):
         dat_file.seek(address)
         matches = identify(dat_file.read(size))
     except (OSError, ValueError) as e:
-        return UNKNOWN, f"0x{address:X}, {size} bytes\ncouldn't be read: {e}"
+        return UNKNOWN, _tr("0x{0:X}, {1} bytes\ncouldn't be read: {2}").format(address, size, e)
     if not matches:
-        return UNKNOWN, f"0x{address:X}, {size} bytes\nreads as no known format"
+        return UNKNOWN, _tr('0x{0:X}, {1} bytes\nreads as no known format').format(address, size)
     detail = "\n".join(str(m) for m in matches)
     return matches[0].kind, f"0x{address:X}, {size} bytes\n{detail}"
 
@@ -689,7 +680,7 @@ def reasons(data):
         except FormatError as e:
             out[kind] = str(e)
         except (struct.error, IndexError) as e:
-            out[kind] = f"ran off the end ({e})"
+            out[kind] = _tr('ran off the end ({0})').format(e)
     return out
 
 

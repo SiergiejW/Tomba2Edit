@@ -50,6 +50,7 @@ from formats.images import img_codec
 from psx import vram as psx_vram
 from psx.vram_preview import clut_spans, paint_cluts
 from gui.i18n import tr as _tr
+from gui.i18n import N_
 
 # How the two 4bpp readings lay VRAM out: two texels per byte and two
 # bytes per halfword, so the picture is FOUR times as wide as VRAM is in
@@ -57,17 +58,17 @@ from gui.i18n import tr as _tr
 TEXEL_WIDTH = psx_vram.ATLAS_WIDTH        # 4096
 TEXEL_HEIGHT = psx_vram.VRAM_ROWS         # 512
 
-MODE_INDICES = "4bpp indices (grey)"
-MODE_FALSE = "4bpp indices (false colour)"
+MODE_INDICES = N_("4bpp indices (grey)")
+MODE_FALSE = N_("4bpp indices (false colour)")
 MODE_PALETTE = "Through CLUT"
-MODE_DIRECT = "16-bit direct (BGR555)"
+MODE_DIRECT = N_("16-bit direct (BGR555)")
 
 VIEW_TEXTURED, VIEW_VRAM = "Textured VRAM", "VRAM"
 VIEWS = (VIEW_TEXTURED, VIEW_VRAM)
 
 # What 'Read as' covers in Textured VRAM.
-REACH_UNCOLOURED = "Uncoloured texels"
-REACH_ALL = "All of VRAM"
+REACH_UNCOLOURED = N_("Uncoloured texels")
+REACH_ALL = N_("All of VRAM")
 
 # A CLUT's two lengths.
 DEPTH_16, DEPTH_256 = "16 colours", "256 colours"
@@ -376,7 +377,7 @@ class VRAMCanvas(QWidget):
         if not self.pixmap:
             painter.setPen(QColor(160, 160, 160))
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter,
-                             "No VRAM loaded")
+                             _tr("No VRAM loaded"))
             return
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         span_x = self.width() / self.zoom
@@ -846,7 +847,7 @@ class VRAMViewer(QWidget):
             image = vram_direct_image(self.vram_bytes)
             self.canvas.texels_per_halfword = 1
             if textured:
-                note = " - no patches over the 16-bit reading"
+                note = _tr(" - no patches over the 16-bit reading")
         else:
             self.canvas.texels_per_halfword = 4
             through = mode == MODE_PALETTE
@@ -889,8 +890,8 @@ class VRAMViewer(QWidget):
         from psx import vram_preview
 
         if self._area_source is None:
-            return [], (" - no area to search (opened from somewhere that "
-                        "doesn't say which one)")
+            return [], (_tr(" - no area to search (opened from somewhere that "
+                        "doesn't say which one)"))
         idx_path, dat_path, chunk_index = self._area_source
         regions = self._region_cache.get(self._area_source)
         if regions is None:
@@ -901,11 +902,10 @@ class VRAMViewer(QWidget):
                 regions = []
             self._region_cache[self._area_source] = regions
         level = vram_preview.level_regions(chunk_index)
-        note = (f" - {len(regions)} patch(es) from AREA_{chunk_index:02X}'s "
-                f"own files" if regions else
-                f" - nothing found in AREA_{chunk_index:02X}'s own files")
-        note += (f", {len(level)} from the level editor" if level else
-                 ", load it in the level editor for what its code draws")
+        note = (_tr(" - {0} patch(es) from AREA_{1:02X}'s own files").format(len(regions), chunk_index) if regions else
+                _tr(" - nothing found in AREA_{0:02X}'s own files").format(chunk_index))
+        note += (_tr(', {0} from the level editor').format(len(level)) if level else
+                 _tr(", load it in the level editor for what its code draws"))
         return regions + level, note
 
     def _painted(self, regions):

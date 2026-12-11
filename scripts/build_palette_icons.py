@@ -13,8 +13,12 @@ Every icon is the game's own art, not a drawing:
     weapon   wooden Boomerang - the 3D model the game spawns for reward 18:
              a model pickup reads the reward's palette field as the model
              file (1, resident) and its sequence as the group (16)
+    enemy    the Flying Spiker's model, from its area's own file 21
+    sign     a Fishermen signpost, as the Level Editor stands it up
+    copy     the chest twice, the one behind faded
+    warp     two of those signposts with a double arrow between them
 
-Textures come from Fishermen's VRAM with AREA_01's (the resident chunk)
+Otherwise textures come from Fishermen's VRAM with AREA_01's (the resident chunk)
 filled in underneath, the same merge the Level Editor draws with.
 Output: icons/palette/<kind>.png, 176x144 (the palette shows them at half).
 """
@@ -24,7 +28,7 @@ import sys
 from dataclasses import replace
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -34,7 +38,7 @@ from formats.images.img_viewer import chunk_bounds          # noqa: E402
 from formats.models.smst_parser import parse_smst            # noqa: E402
 from formats.sprites import pickup_art, sprt_render          # noqa: E402
 from formats.sprites.sprt_parser import load_sprt            # noqa: E402
-from gui.level.level_scene import view_offset                # noqa: E402
+from gui.level.level_scene import LevelScene, view_offset    # noqa: E402
 from psx.vram_viewer import decode_vram_bytes                # noqa: E402
 import retail_icon_render                                    # noqa: E402
 
@@ -44,6 +48,8 @@ SPRITES = {"crystal": (6, 4), "apple": (0, 0), "item": (9, None)}
 # The Red Key's ground sprite lives only in Fishermen's own sprite file.
 AREA_SPRITES = {"item": FISHERMEN}
 WEAPON_REWARD = 18
+SPIKER_AREA, SPIKER_FILE = 12, 21
+SIGN_HANDLER = 0x80073CD8
 
 
 def _files(idx, chunk):
@@ -57,15 +63,61 @@ def _files(idx, chunk):
     return out
 
 
-def _vram(cd):
+def _vram(cd, area=FISHERMEN):
     def chunk(area):
         lo, hi = chunk_bounds(os.path.join(cd, "TOMBA2.IDX"), area)
         with open(os.path.join(cd, "TOMBA2.IMG"), "rb") as f:
             f.seek(lo)
             return np.frombuffer(bytes(decode_vram_bytes(f.read(hi - lo))), np.uint8)
-    own, common = chunk(FISHERMEN).copy(), chunk(RESIDENT)
+    own, common = chunk(area).copy(), chunk(RESIDENT)
     own[own == 0] = common[:own.size][own == 0]
     return bytearray(own.tobytes())
+
+
+def _spiker(cd, idx):
+    at, size = _files(idx, SPIKER_AREA)[SPIKER_FILE]
+    with open(os.path.join(cd, "TOMBA2.DAT"), "rb") as f:
+        f.seek(at)
+        model = parse_smst(f.read(size), at)
+    return retail_icon_render.render_model(
+        model, _vram(cd, SPIKER_AREA), size=SIZE, yaw=-35.0, elevation=15.0, margin=4)
+
+
+def _signpost(retail):
+    cd = os.path.join(retail, "CD")
+    scene = LevelScene()
+    scene.load(os.path.join(cd, "TOMBA2.DAT"), os.path.join(cd, "TOMBA2.IDX"), FISHERMEN,
+               overlay_path=os.path.join(retail, "BIN", "A04.BIN"),
+               exe_path=os.path.join(retail, "MAIN.EXE"), fast=True)
+    built = scene.build()
+    number = next(n for n, i in enumerate(scene.instances) if i.face_count
+                  and getattr(i.placement, "handler", None) == SIGN_HANDLER)
+    return retail_icon_render.render_model(
+        built, _vram(cd), groups=[number], size=SIZE, yaw=45.0, elevation=15.0, margin=6)
+
+
+def _copy(chest):
+    small = chest.resize((chest.width * 3 // 4, chest.height * 3 // 4), Image.Resampling.LANCZOS)
+    faded = small.copy()
+    faded.putalpha(faded.getchannel("A").point(lambda a: a * 55 // 100))
+    canvas = Image.new("RGBA", SIZE, (0, 0, 0, 0))
+    canvas.alpha_composite(faded, (4, 2))
+    canvas.alpha_composite(small, (SIZE[0] - small.width - 4, SIZE[1] - small.height - 2))
+    return canvas
+
+
+def _warp(sign):
+    post = sign.crop(sign.getbbox())
+    post = post.resize((post.width * 104 // post.height, 104), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGBA", SIZE, (0, 0, 0, 0))
+    canvas.alpha_composite(post, (6, 34))
+    canvas.alpha_composite(post, (SIZE[0] - post.width - 6, 34))
+    draw = ImageDraw.Draw(canvas)
+    gold, left, right, y = (255, 210, 60, 255), 38, SIZE[0] - 38, 20
+    draw.line((left + 12, y, right - 12, y), fill=gold, width=10)
+    draw.polygon(((left - 6, y), (left + 18, y - 17), (left + 18, y + 17)), fill=gold)
+    draw.polygon(((right + 6, y), (right - 18, y - 17), (right - 18, y + 17)), fill=gold)
+    return canvas
 
 
 def _fit(image):
@@ -128,6 +180,11 @@ def build(retail, out_dir):
             sprite = replace(sprite, pieces=[replace(p, clut=clut) for p in sprite.pieces])
         image, _x, _y = sprt_render.render_sprite(sprite, textures)
         made[kind] = _fit(image)
+
+    made["enemy"] = _spiker(cd, idx)
+    made["sign"] = _signpost(retail)
+    made["copy"] = _copy(made["chest"])
+    made["warp"] = _warp(made["sign"])
 
     for kind, image in made.items():
         path = os.path.join(out_dir, f"{kind}.png")

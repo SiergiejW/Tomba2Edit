@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import QStyle, QStyledItemDelegate
 
 from formats.archive import format_detect
 from game.labels import content_key
-from gui.i18n import tr as _tr
+from gui.i18n import tr as _tr, label as label_text
 
 
 # A slot the IDX names but gives no bytes to: its offset is the same as
@@ -47,8 +47,7 @@ def _entry_type(dat_file, address, size, cache):
     keyed on where the bytes are, not on what they are, and finding
     what they are is exactly what the hash is for."""
     if size <= 0:
-        return EMPTY_TYPE, (f"0x{address:X}, no bytes of its own\n"
-                            "the next entry starts at this same offset"), ""
+        return EMPTY_TYPE, (_tr('0x{0:X}, no bytes of its own\nthe next entry starts at this same offset').format(address)), ""
     key = (address, size)
     if key not in cache:
         dat_file.seek(address)
@@ -160,13 +159,13 @@ def _relabel_file_item(main_window, child, label_set):
                 # Elsewhere the hand-written type is only a note. It
                 # is wrong twice on the retail disc, and the type on
                 # the row is the one the tool read out of the bytes.
-                tooltip += f"\nlabels file calls this {label.kind}"
+                tooltip += _tr('\nlabels file calls this {0}').format(label.kind)
     elif label_set:
-        tooltip += "\nnot in the labels file"
+        tooltip += _tr("\nnot in the labels file")
     if by_position:
-        tooltip += ("\nnamed by its slot, not its bytes - this build's copy "
-                    "differs from the one the labels were written against")
-    child.setText(f"{stem} {name}.{shown}" if name else f"{stem}.{shown}")
+        tooltip += (_tr("\nnamed by its slot, not its bytes - this build's copy "
+                    "differs from the one the labels were written against"))
+    child.setText(f"{stem} {label_text(name)}.{shown}" if name else f"{stem}.{shown}")
     child.setIcon(_type_icon(main_window, shown, child.icon()))
     child.setToolTip(tooltip)
     return bool(name)
@@ -203,7 +202,7 @@ def apply_labels(main_window):
         if not name and label_set:
             name = _area_name_from_mdat(area_item, label_set)
         count = main_window.count_items(area_item)
-        area_item.setText('AREA_{0:02X}'.format(index) + (f" {name}" if name else "")
+        area_item.setText('AREA_{0:02X}'.format(index) + (f" {label_text(name)}" if name else "")
                           + (f" ({count})" if count else ""))
 
     def walk(item, depth=0):
@@ -352,10 +351,11 @@ class LabelNameDelegate(QStyledItemDelegate):
     def setEditorData(self, editor, index):
         item = index.model().itemFromIndex(index)
         editor.setText(self._current_name(item) if item else "")
+        editor.setProperty("shown", editor.text())
 
     def setModelData(self, editor, model, index):
         item = model.itemFromIndex(index)
-        if item is not None:
+        if item is not None and editor.text() != editor.property("shown"):
             self._renamed(item, editor.text())
 
 

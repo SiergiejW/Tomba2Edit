@@ -20,9 +20,10 @@ import subprocess
 import wave
 
 import numpy as np
+from gui.i18n import tr as _tr, N_
 
 EXTENSIONS = ("wav", "mp3", "ogg", "flac", "m4a", "aac", "wma", "opus")
-FILTER = ("Audio (" + " ".join(f"*.{e}" for e in EXTENSIONS) + ");;All files (*)")
+FILTER = ("Audio (" + " ".join(f"*.{e}" for e in EXTENSIONS) + N_(");;All files (*)"))
 
 
 class AudioImportError(ValueError):
@@ -56,7 +57,7 @@ def _qt(path):
     from PyQt6.QtMultimedia import QAudioDecoder, QAudioFormat
 
     if QCoreApplication.instance() is None:
-        raise AudioImportError("no Qt application")
+        raise AudioImportError(_tr("no Qt application"))
     decoder = QAudioDecoder()
     wanted = QAudioFormat()
     wanted.setSampleFormat(QAudioFormat.SampleFormat.Int16)
@@ -83,24 +84,24 @@ def _qt(path):
         elif kind == QAudioFormat.SampleFormat.UInt8:
             data = (np.frombuffer(raw, np.uint8).astype(np.int16) - 128) << 8
         else:
-            failed.append("an unknown sample format")
+            failed.append(_tr("an unknown sample format"))
             return
         chunks.append(data.copy())
 
     decoder.bufferReady.connect(take)
     decoder.finished.connect(loop.quit)
-    decoder.error.connect(lambda *_: (failed.append(decoder.errorString() or "decoder error"), loop.quit()))
+    decoder.error.connect(lambda *_: (failed.append(decoder.errorString() or _tr("decoder error")), loop.quit()))
     # A decoder that neither finishes nor fails would hang the window.
     watchdog = QTimer()
     watchdog.setSingleShot(True)
-    watchdog.timeout.connect(lambda: (failed.append("the decoder stopped answering"), loop.quit()))
+    watchdog.timeout.connect(lambda: (failed.append(_tr("the decoder stopped answering")), loop.quit()))
     watchdog.start(120000)
     decoder.start()
     loop.exec()
     watchdog.stop()
     decoder.stop()
     if failed or not chunks:
-        raise AudioImportError(failed[0] if failed else "nothing was decoded")
+        raise AudioImportError(failed[0] if failed else _tr("nothing was decoded"))
     channels = max(1, shape["channels"])
     data = np.concatenate(chunks)
     return data[:len(data) // channels * channels].reshape(-1, channels), shape["rate"]
@@ -110,21 +111,21 @@ def _ffmpeg(path):
     from shutil import which
 
     if which("ffmpeg") is None:
-        raise AudioImportError("no ffmpeg on PATH")
+        raise AudioImportError(_tr("no ffmpeg on PATH"))
     done = subprocess.run(
         ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", path, "-f", "s16le",
          "-acodec", "pcm_s16le", "-ac", "2", "-ar", "44100", "pipe:1"],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if done.returncode or not done.stdout:
-        raise AudioImportError(done.stderr.decode("utf-8", "replace").strip() or "ffmpeg failed")
+        raise AudioImportError(done.stderr.decode("utf-8", "replace").strip() or _tr("ffmpeg failed"))
     return np.frombuffer(done.stdout[:len(done.stdout) // 4 * 4], "<i2").reshape(-1, 2), 44100
 
 
 def load(path):
     """(int16 frames shaped (n, channels), rate) from an audio file."""
     if not os.path.isfile(path):
-        raise AudioImportError(f"{os.path.basename(path)} is not there.")
+        raise AudioImportError(_tr('{0} is not there.').format(os.path.basename(path)))
     tried = []
     readers = ([_wav] if path.lower().endswith(".wav") else []) + [_qt, _ffmpeg]
     for reader in readers:
@@ -135,10 +136,9 @@ def load(path):
             continue
         if len(frames) and rate > 0:
             return frames, rate
-        tried.append("no audio in it")
+        tried.append(_tr("no audio in it"))
     raise AudioImportError(
-        f"{os.path.basename(path)} could not be read as audio ({'; '.join(t for t in tried if t)}). "
-        "A 16-bit WAV always works.")
+        _tr('{0} could not be read as audio ({1}). A 16-bit WAV always works.').format(os.path.basename(path), '; '.join(t for t in tried if t)))
 
 
 def stereo(frames):

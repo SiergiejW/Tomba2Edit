@@ -36,6 +36,7 @@ import numpy as np
 
 from formats.images import img_codec
 from psx import vram as psx_vram
+from gui.i18n import tr as _tr
 
 IDX_STRIDE = 0x800
 
@@ -239,10 +240,10 @@ def describe(idx_path, img_path):
     """A short report on what is claimed and what is not."""
     resident, level, free = claim_maps(idx_path, img_path)
     lines = [
-        f"resident (AREA_{RESIDENT_AREA:02X}): {int(resident.sum())} halfwords",
-        f"level chunks: {int(level.sum())} halfwords",
-        f"claimed by both: {int((resident & level).sum())} halfwords",
-        f"free: {int(free.sum())} halfwords",
+        _tr('resident (AREA_{0:02X}): {1} halfwords').format(RESIDENT_AREA, int(resident.sum())),
+        _tr('level chunks: {0} halfwords').format(int(level.sum())),
+        _tr('claimed by both: {0} halfwords').format(int((resident & level).sum())),
+        _tr('free: {0} halfwords').format(int(free.sum())),
     ]
     for page in range(32):
         column = (page % psx_vram.ATLAS_COLUMNS) * psx_vram.PAGE_HALFWORDS
@@ -250,6 +251,5 @@ def describe(idx_path, img_path):
         block = free[row:row + psx_vram.PAGE_ROWS,
                      column:column + psx_vram.PAGE_HALFWORDS]
         if block.any():
-            lines.append(f"  page {page}: {int(block.sum())} free of "
-                         f"{block.size}")
+            lines.append(_tr('  page {0}: {1} free of {2}').format(page, int(block.sum()), block.size))
     return "\n".join(lines)

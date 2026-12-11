@@ -66,6 +66,7 @@ import json
 import os
 import sys
 from dataclasses import dataclass, field
+from gui.i18n import tr as _tr
 
 # A labels file has to name at least this fraction of its own content on
 # a disc before it is offered for it. Retail labels on a retail disc
@@ -237,9 +238,9 @@ def load(path):
         with open(path, "r", encoding="utf-8") as f:
             raw = json.load(f)
     except (OSError, json.JSONDecodeError) as e:
-        raise LabelError(f"couldn't read {os.path.basename(path)}: {e}") from e
+        raise LabelError(_tr("couldn't read {0}: {1}").format(os.path.basename(path), e)) from e
     if not isinstance(raw, dict) or not isinstance(raw.get("entries"), list):
-        raise LabelError(f"{os.path.basename(path)} has no \"entries\" list")
+        raise LabelError(_tr('{0} has no "entries" list').format(os.path.basename(path)))
 
     entries = {}
     for i, item in enumerate(raw["entries"]):
@@ -247,7 +248,7 @@ def load(path):
             start = int(str(item["start"]), 16)
             end = int(str(item.get("end", "0")), 16)
         except (KeyError, TypeError, ValueError) as e:
-            raise LabelError(f"entry {i} has no readable start address: {e}") from e
+            raise LabelError(_tr('entry {0} has no readable start address: {1}').format(i, e)) from e
         name = str(item.get("name", "") or "")
         content = str(item.get("content", "") or "")
         if not content:

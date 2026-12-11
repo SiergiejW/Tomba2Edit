@@ -19,6 +19,7 @@ import struct
 import subprocess
 import sys
 import wave
+from gui.i18n import tr as _tr
 
 BITRATE = 192
 FFMPEG = "ffmpeg"
@@ -140,11 +141,11 @@ def to_mp3(wav_data, bitrate=BITRATE):
         if done.returncode == 0 and done.stdout:
             return done.stdout
         raise RuntimeError(
-            done.stderr.decode("utf-8", "replace").strip() or "ffmpeg failed")
+            done.stderr.decode("utf-8", "replace").strip() or _tr("ffmpeg failed"))
 
     raise RuntimeError(
-        "No MP3 encoder available. Install one with \"pip install lameenc\", "
-        "or install ffmpeg. Saving as WAV needs neither.")
+        _tr("No MP3 encoder available. Install one with \"pip install lameenc\", "
+        "or install ffmpeg. Saving as WAV needs neither."))
 
 
 def save(path, wav_data, bitrate=BITRATE):

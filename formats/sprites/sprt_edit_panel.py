@@ -90,7 +90,7 @@ class SpriteEditPanel(QGroupBox):
     edited = pyqtSignal()               # the VRAM in hand has changed
 
     def __init__(self, parent=None):
-        super().__init__("Edit piece", parent)
+        super().__init__(_tr("Edit piece"), parent)
         self.piece = None
         self.vram = None                # the working VRAM (mutable)
         self.original = None            # what it was when loaded
@@ -371,7 +371,7 @@ class SpriteEditPanel(QGroupBox):
                                                        index)
         chosen = QColorDialog.getColor(
             QColor(r, g, b), self,
-            f"Colour {index:X} of palette 0x{address:X}")
+            _tr('Colour {0:X} of palette 0x{1:X}').format(index, address))
         if not chosen.isValid():
             return
         was = sprt_edit.palette_entry(self.vram, address, index)[0]

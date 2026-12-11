@@ -58,14 +58,14 @@ class SopViewer(QWidget):
         tree_panel_layout = QVBoxLayout()
         tree_panel_layout.setContentsMargins(0, 0, 0, 0)
         tree_panel_layout.setSpacing(0)
-        tree_panel_layout.addWidget(panel_title.make_panel_title("Entry lines"))
+        tree_panel_layout.addWidget(panel_title.make_panel_title(_tr("Entry lines")))
         tree_panel_layout.addWidget(self.tree)
         tree_panel.setLayout(tree_panel_layout)
 
         right_panel = QWidget()
         right_layout = QVBoxLayout()
         right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.addWidget(panel_title.make_panel_title("Editing window"))
+        right_layout.addWidget(panel_title.make_panel_title(_tr("Editing window")))
 
         self.text_edit = MarginTextEdit(SCREEN_CHAR_LIMIT)
         self.text_edit.setPlaceholderText(_tr("Select a line to view/edit its text"))
@@ -111,7 +111,7 @@ class SopViewer(QWidget):
         preview_side_layout = QVBoxLayout(preview_side)
         preview_side_layout.setContentsMargins(0, 0, 0, 0)
         preview_side_layout.addWidget(
-            panel_title.make_panel_title("In-game preview"))
+            panel_title.make_panel_title(_tr("In-game preview")))
         # No box: this text is drawn straight onto the scene.
         self.preview = FontPreview(big=True, style=None)
         # The same glyph-byte switch the MAIN.EXE editor has - SOP
@@ -316,7 +316,7 @@ class SopViewer(QWidget):
             self.status_label.setText(_tr("Can't encode this text: {0}").format(e))
             return
 
-        edited_prefix = "Edited. " if offset in self._edited_offsets else ""
+        edited_prefix = _tr("Edited. ") if offset in self._edited_offsets else ""
         if encoded_len > SCREEN_CHAR_LIMIT:
             self.status_label.setStyleSheet(f"color: {SCREEN_OVERFLOW_COLOR}; font-weight: bold;")
             self.status_label.setText(

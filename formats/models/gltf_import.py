@@ -33,6 +33,7 @@ from pathlib import Path
 import numpy as np
 
 from .obj_exchange import ExchangeError, Face, MAX_FACES, _material_name, shades
+from gui.i18n import tr as _tr
 
 _COMPONENTS = {5120: "i1", 5121: "u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
 _WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
@@ -48,10 +49,10 @@ def _header(path):
             try:
                 return json.loads(start + stream.read())
             except ValueError as exc:
-                raise ExchangeError(f"{path.name} is not a glTF file.") from exc
+                raise ExchangeError(_tr('{0} is not a glTF file.').format(path.name)) from exc
         size, kind = struct.unpack_from("<II", start, 12)
         if kind != _JSON:
-            raise ExchangeError(f"{path.name} is not a readable GLB.")
+            raise ExchangeError(_tr('{0} is not a readable GLB.').format(path.name))
         return json.loads(stream.read(size))
 
 
@@ -80,18 +81,18 @@ class Document:
                 elif kind == _BIN:
                     self.buffers.append(body)
             if self.json is None:
-                raise ExchangeError(f"{self.path.name} is not a readable GLB.")
+                raise ExchangeError(_tr('{0} is not a readable GLB.').format(self.path.name))
         else:
             try:
                 self.json = json.loads(data)
             except ValueError as exc:
-                raise ExchangeError(f"{self.path.name} is not a glTF file.") from exc
+                raise ExchangeError(_tr('{0} is not a glTF file.').format(self.path.name)) from exc
         for n, buffer in enumerate(self.json.get("buffers", [])):
             if "uri" in buffer:
                 self.buffers.insert(n, self._uri(buffer["uri"]))
         if any("KHR_draco_mesh_compression" in p.get("extensions", {})
                for m in self.json.get("meshes", []) for p in m.get("primitives", [])):
-            raise ExchangeError("Draco-compressed glTF is not supported. Export without compression.")
+            raise ExchangeError(_tr("Draco-compressed glTF is not supported. Export without compression."))
 
     def _uri(self, uri):
         if uri.startswith("data:"):
@@ -99,7 +100,7 @@ class Document:
         from urllib.parse import unquote
         target = self.path.parent / unquote(uri)
         if not target.is_file():
-            raise ExchangeError(f"{self.path.name} refers to {uri}, which is not beside it.")
+            raise ExchangeError(_tr('{0} refers to {1}, which is not beside it.').format(self.path.name, uri))
         return target.read_bytes()
 
     def view(self, index):
@@ -111,7 +112,7 @@ class Document:
         """An accessor as an array; normalised integers come back 0..1."""
         a = self.json["accessors"][index]
         if "sparse" in a or "bufferView" not in a:
-            raise ExchangeError("Sparse glTF accessors are not supported.")
+            raise ExchangeError(_tr("Sparse glTF accessors are not supported."))
         kind = np.dtype(_COMPONENTS[a["componentType"]])
         width = _WIDTHS[a["type"]]
         raw, stride = self.view(a["bufferView"])
@@ -241,7 +242,7 @@ def read_gltf(path, colors=None, pair=True, spans=None):
         world = parent @ _matrix(node)
         if "mesh" in node:
             mesh = doc.json["meshes"][node["mesh"]]
-            label = node.get("name") or mesh.get("name") or f"Object {index}"
+            label = node.get("name") or mesh.get("name") or _tr('Object {0}').format(index)
             for primitive in mesh.get("primitives", []):
                 if primitive.get("mode", 4) != 4:
                     continue
@@ -258,8 +259,7 @@ def read_gltf(path, colors=None, pair=True, spans=None):
                     uv = (uv - np.array([u0, v0])) / np.array([max(u1 - u0, 1e-9), max(v1 - v0, 1e-9)])
                 if uv is not None and ((uv < -1e-6) | (uv > 1 + 1e-6)).any():
                     raise ExchangeError(
-                        f'Object "{label}", material "{material}": UVs leave the 0..1 square. '
-                        "A PS1 face cannot repeat a texture; keep each face inside the image.")
+                        _tr('Object "{0}", material "{1}": UVs leave the 0..1 square. A PS1 face cannot repeat a texture; keep each face inside the image.').format(label, material))
                 points = [tuple(float(v) for v in p) for p in position]
                 texels = ([(min(255, max(0, round(float(u) * 256 - .5))),
                             min(255, max(0, round(float(v) * 256 - .5)))) for u, v in uv]
@@ -275,7 +275,7 @@ def read_gltf(path, colors=None, pair=True, spans=None):
                                       tuple(tints[i] if tints else None for i in ring),
                                       material, label, tuple(fine[i] for i in ring) if fine else None))
                 if len(faces) > 2 * MAX_FACES:
-                    raise ExchangeError(f"More than {2 * MAX_FACES} triangles; simplify the model first.")
+                    raise ExchangeError(_tr('More than {0} triangles; simplify the model first.').format(2 * MAX_FACES))
         for child in node.get("children", []):
             walk(child, world)
 
@@ -283,11 +283,11 @@ def read_gltf(path, colors=None, pair=True, spans=None):
     for root in scenes[doc.json.get("scene", 0)].get("nodes", []):
         walk(root, np.eye(4))
     if not faces:
-        raise ExchangeError(f"{Path(path).name} holds no triangles.")
+        raise ExchangeError(_tr('{0} holds no triangles.').format(Path(path).name))
     if pair:
         faces = pair_quads(faces)
     if len(faces) > MAX_FACES:
-        raise ExchangeError(f"More than {MAX_FACES} polygons; simplify the model first.")
+        raise ExchangeError(_tr('More than {0} polygons; simplify the model first.').format(MAX_FACES))
     return faces
 
 

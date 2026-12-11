@@ -83,18 +83,18 @@ class ViewerDispatchMixin:
         # By widget rather than by index: these were fixed positions, so
         # inserting a tab anywhere before BINs renamed the wrong ones.
         for widget, label, dirty in (
-                (self.splitter, "Indexed View (IDX)", staged),
-                (self.dat_panel, "Data View (DAT)", staged),
+                (self.splitter, _tr("Indexed View (IDX)"), staged),
+                (self.dat_panel, _tr("Data View (DAT)"), staged),
                 (self.mainexe_viewer, "MAIN.EXE", n_mainexe),
                 (self.bins_viewer, "BINs", n_sop),
-                (self.music_panel, "Music", n_seq or n_bgm),
+                (self.music_panel, _tr("Music"), n_seq or n_bgm),
                 (self.sfx_panel, "SFX", n_sfx)):
             at = self.main_tabs.indexOf(widget)
             if at >= 0:
                 playing = " ♫" if "♫" in self.main_tabs.tabText(at) else ""
                 self.main_tabs.setTabText(at, _tr(label) + ("*" if dirty else "") + playing)
 
-        renamed = " Names have been changed - File > Export Labels to keep them."             if getattr(self, "labels_dirty", False) else ""
+        renamed = _tr(" Names have been changed - File > Export Labels to keep them.")             if getattr(self, "labels_dirty", False) else ""
 
         if not (n_txtd or n_files or n_mainexe or n_sop or n_seq or n_sfx or n_bgm):
             self.statusBar().showMessage(
@@ -106,13 +106,13 @@ class ViewerDispatchMixin:
             # that is not.
             parts = []
             for count, one, many in (
-                    (n_txtd, "disc file", "disc files"),
-                    (n_files, "replaced file", "replaced files"),
+                    (n_txtd, _tr("disc file"), _tr("disc files")),
+                    (n_files, _tr("replaced file"), _tr("replaced files")),
                     (n_mainexe, "MAIN.EXE entry", "MAIN.EXE entries"),
                     (n_sop, "SOP.BIN line", "SOP.BIN lines"),
                     (n_seq, "sequence", "sequences"),
-                    (n_bgm, "replaced music track", "replaced music tracks"),
-                    (n_sfx, "sound effect", "sound effects")):
+                    (n_bgm, _tr("replaced music track"), _tr("replaced music tracks")),
+                    (n_sfx, _tr("sound effect"), _tr("sound effects"))):
                 if count:
                     parts.append(f"{count} {one if count == 1 else many}")
             listed = parts[0] if len(parts) == 1 else (

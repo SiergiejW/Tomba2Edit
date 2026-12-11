@@ -149,7 +149,7 @@ class FileEditsMixin:
         found = self._town_mask(item)
         if found:
             self._stage_entry_edit(found[0], reveal(found[1], new_cells),
-                                   "DRWB opened for the imported MDAT")
+                                   _tr("DRWB opened for the imported MDAT"))
 
     def _geometry_frame_forecast(self, item, result):
         """What an imported Town MDAT needs of the frame's primitive
@@ -204,7 +204,7 @@ class FileEditsMixin:
         entry = self._entry_of(item)
         size = entry["size"]
         difference = len(data) - size
-        note = ("the same size" if not difference
+        note = (_tr("the same size") if not difference
                 else f"{abs(difference)} byte(s) "
                      f"{'larger' if difference > 0 else 'smaller'}")
         warning = ""
@@ -212,13 +212,9 @@ class FileEditsMixin:
             where = f"TRAIL, 0x{entry['address']:X}, {size} bytes"
             shared = self._areas_using_trail(entry["address"])
             if len(shared) > 1:
-                warning = (f"\n\nThis is a TRAIL file, and {len(shared)} areas "
-                           f"share it ({', '.join(shared[:6])}"
-                           f"{', ...' if len(shared) > 6 else ''}) - replacing "
-                           f"it changes it in every one of them.")
+                warning = (_tr('\n\nThis is a TRAIL file, and {0} areas share it ({1}{2}) - replacing it changes it in every one of them.').format(len(shared), ', '.join(shared[:6]), ', ...' if len(shared) > 6 else ''))
         else:
-            where = (f"AREA_{entry['area']:02X}, slot {entry['file_idx']}, "
-                     f"{size} bytes")
+            where = (_tr('AREA_{0:02X}, slot {1}, {2} bytes').format(entry['area'], entry['file_idx'], size))
         answer = QMessageBox.question(
             self, _tr("Replace this file?"),
             _tr('Replace the bytes of\n\n    {0}\n\n({1})\n\nwith {2} - {3}.{4}\n\nNothing is written to the disc until you export; this is staged like a text edit, and exporting rebuilds TOMBA2.DAT and TOMBA2.IDX around the new size.').format(item.text(), where, source, note, warning))
@@ -249,7 +245,7 @@ class FileEditsMixin:
             return
         path, _ = QFileDialog.getOpenFileName(
             self, _tr('Bytes to put in {0}').format(item.text()), "",
-            "Binary files (*.bin);;All files (*)")
+            _tr("Binary files (*.bin);;All files (*)"))
         if not path:
             return
         try:
@@ -283,8 +279,8 @@ class FileEditsMixin:
                 _tr('This disc holds no other {0} to put here.').format(kind))
             return
         source = EntryPicker.ask(
-            self, "Swap in another file",
-            f"Put the bytes of which {kind} into {item.text()}?", choices)
+            self, _tr("Swap in another file"),
+            _tr('Put the bytes of which {0} into {1}?').format(kind, item.text()), choices)
         if source is None:
             return
         chosen = source.text()
@@ -436,7 +432,7 @@ class FileEditsMixin:
                     self,
                     _tr("Save Trail Bytes"),
                     'AREA_{0:02X}_TRAIL_{1:02X}_OFFSET_{2:08X}.bin'.format(chunk_index, trail_index, offset),
-                    "Binary Files (*.bin)"
+                    _tr("Binary Files (*.bin)")
                 )
 
             elif additional_data[0] in ("vram_compressed", "vram_uncompressed"):
@@ -460,7 +456,7 @@ class FileEditsMixin:
                     self,
                     _tr("Save Exported Bytes"),
                     'AREA_{0:02X}_FILE_{1:02X}_ID_{2:X}_OFFSET_{3:08X}.bin'.format(chunk_index, file_index, id, dat_start + offset),
-                    "Binary Files (*.bin)"
+                    _tr("Binary Files (*.bin)")
                 )
 
             if save_path:

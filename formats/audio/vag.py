@@ -26,6 +26,7 @@ Two details matter and are easy to get wrong:
 import struct
 
 from formats.audio.sfx import BLOCK, BLOCK_SAMPLES, END, FILTERS, LOOP, REPEAT
+from gui.i18n import tr as _tr
 
 SHIFT_RANGE = range(13)         # 13..15 are invalid; the SPU treats them as 9
 
@@ -113,7 +114,7 @@ def from_wav(blob):
     because anything else would have to be guessed at, and a sound that
     silently comes out wrong is worse than one that refuses to load."""
     if blob[:4] != b"RIFF" or blob[8:12] != b"WAVE":
-        raise ValueError("That isn't a WAV file.")
+        raise ValueError(_tr("That isn't a WAV file."))
     at = 12
     fmt = None
     while at + 8 <= len(blob):
@@ -126,13 +127,13 @@ def from_wav(blob):
             encoding, channels, rate, _bps, _align, bits = fmt
             if encoding not in (1, 0xFFFE):
                 raise ValueError(
-                    "That WAV is compressed. Save it as plain PCM.")
+                    _tr("That WAV is compressed. Save it as plain PCM."))
             if bits not in (8, 16):
                 raise ValueError(
-                    f"That WAV is {bits}-bit. Save it as 8- or 16-bit PCM.")
+                    _tr('That WAV is {0}-bit. Save it as 8- or 16-bit PCM.').format(bits))
             return _mono(body, channels, bits), rate
         at += 8 + size + (size & 1)
-    raise ValueError("That WAV has no audio in it.")
+    raise ValueError(_tr("That WAV has no audio in it."))
 
 
 def _mono(body, channels, bits):

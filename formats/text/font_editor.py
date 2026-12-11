@@ -31,6 +31,7 @@ from formats.text import fontpage
 from formats.text import dicts
 from formats.text import translation
 from gui.i18n import tr as _tr
+from gui.i18n import N_
 
 # How the three states are marked in the grid.
 STATE_COLORS = {
@@ -39,9 +40,9 @@ STATE_COLORS = {
     "blank": QColor(60, 150, 80),
 }
 STATE_TEXT = {
-    "taken": "used by the disc's own text",
-    "art": "art nothing prints - free to draw over",
-    "blank": "empty and unnamed",
+    "taken": N_("used by the disc's own text"),
+    "art": N_("art nothing prints - free to draw over"),
+    "blank": N_("empty and unnamed"),
 }
 
 GRID_CELL = 20            # a cell's size in the picker, in screen pixels
@@ -215,7 +216,7 @@ class _PixelEditor(QWidget):
         if self.cell is None:
             painter.setPen(QPen(QColor(150, 150, 150)))
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter,
-                             "Pick a cell")
+                             _tr("Pick a cell"))
             painter.end()
             return
         for y, row in enumerate(self.cell):
