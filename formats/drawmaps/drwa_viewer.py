@@ -29,6 +29,7 @@ from formats.drawmaps.drwa_parser import DRWAError, load_drwa
 from formats.drawmaps.drwa_render import (
     COLOR_MODES, group_colors, render_footprint, render_grid)
 from gui.widgets.pixel_canvas import PixelCanvas, fit_zoom, zoom_label
+from gui.i18n import tr as _tr
 
 # A drawmap is at most 64 cells across, so it wants magnifying; the
 # footprint is drawn near a thousand pixels wide and wants shrinking.
@@ -162,12 +163,12 @@ class DRWAViewer(QWidget):
         self.footprint_scroll = _scroll_for(self.footprint_canvas)
 
         self.details_table = QTableWidget(0, 2)
-        self.details_table.setHorizontalHeaderLabels(["Field", "Value"])
+        self.details_table.setHorizontalHeaderLabels([_tr("Field"), _tr("Value")])
         _prepare_table(self.details_table)
 
         self.groups_table = QTableWidget(0, 7)
         self.groups_table.setHorizontalHeaderLabels(
-            ["#", "Cell", "Pointer", "Address", "Tris", "Quads", "Bytes"])
+            ["#", _tr("Cell"), _tr("Pointer"), _tr("Address"), _tr("Tris"), _tr("Quads"), _tr("Bytes")])
         _prepare_table(self.groups_table)
         self.groups_table.setSortingEnabled(True)
         # Qt's default indicator is descending, and re-enabling sorting
@@ -221,12 +222,12 @@ class DRWAViewer(QWidget):
         bar.setContentsMargins(10, 5, 10, 5)
         bar.setAlignment(Qt.AlignmentFlag.AlignLeft)
 
-        zoom_out = QPushButton("Zoom Out")
-        zoom_in = QPushButton("Zoom In")
+        zoom_out = QPushButton(_tr("Zoom Out"))
+        zoom_in = QPushButton(_tr("Zoom In"))
         zoom_reset = QPushButton("1:1")
         for button in (zoom_out, zoom_in, zoom_reset):
-            button.setToolTip("Zooms the grid. Ctrl+wheel zooms whichever "
-                              "view is under the pointer.")
+            button.setToolTip(_tr("Zooms the grid. Ctrl+wheel zooms whichever "
+                              "view is under the pointer."))
         zoom_out.clicked.connect(lambda: self._zoom_by(-1))
         zoom_in.clicked.connect(lambda: self._zoom_by(1))
         zoom_reset.clicked.connect(lambda: self._set_zoom(1))
@@ -238,24 +239,24 @@ class DRWAViewer(QWidget):
             self.mode_combo.setItemData(self.mode_combo.count() - 1, tip,
                                         Qt.ItemDataRole.ToolTipRole)
         self.mode_combo.setToolTip(
-            "What the colours mean. Both views always share them, so a "
-            "cell and the polygons it draws match.")
+            _tr("What the colours mean. Both views always share them, so a "
+            "cell and the polygons it draws match."))
         self.mode_combo.currentIndexChanged.connect(self._on_mode_changed)
 
-        self.grid_check = QCheckBox("Cell grid")
+        self.grid_check = QCheckBox(_tr("Cell grid"))
         self.grid_check.setChecked(True)
         self.grid_check.toggled.connect(self._on_grid_toggled)
 
-        export_grid = QPushButton("Export grid")
-        export_grid.setToolTip("Save the drawmap as a PNG, one pixel per cell")
+        export_grid = QPushButton(_tr("Export grid"))
+        export_grid.setToolTip(_tr("Save the drawmap as a PNG, one pixel per cell"))
         export_grid.clicked.connect(self.export_grid_png)
 
-        export_map = QPushButton("Export map")
-        export_map.setToolTip("Save the top-down view of the level as a PNG")
+        export_map = QPushButton(_tr("Export map"))
+        export_map.setToolTip(_tr("Save the top-down view of the level as a PNG"))
         export_map.clicked.connect(self.export_footprint_png)
 
         for w in (zoom_out, zoom_in, zoom_reset, self.zoom_label,
-                  QLabel("  Colour:"), self.mode_combo, self.grid_check,
+                  QLabel(_tr("  Colour:")), self.mode_combo, self.grid_check,
                   export_grid, export_map):
             bar.addWidget(w)
         return bar
@@ -512,14 +513,14 @@ class DRWAViewer(QWidget):
         area = f"AREA_{chunk:02X}_" if chunk is not None else ""
         default = f"{area}DRWA_{dat_start + offset:08X}_{suffix}.png"
         path, _unused = QFileDialog.getSaveFileName(
-            self, "Save as PNG", default, "PNG Image (*.png)")
+            self, _tr("Save as PNG"), default, "PNG Image (*.png)")
         if not path:
             return
         try:
             image.save(path)
         except OSError as e:
-            QMessageBox.critical(self, "Export failed",
-                                 f"Couldn't write {path}:\n\n{e}")
+            QMessageBox.critical(self, _tr("Export failed"),
+                                 _tr("Couldn't write {0}:\n\n{1}").format(path, e))
             return
         panel_title.set_info(self.info_label, f"Wrote {os.path.basename(path)}")
 

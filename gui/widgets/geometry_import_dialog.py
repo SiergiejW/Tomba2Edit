@@ -74,7 +74,7 @@ class PlacementPreview(QWidget):
 class GeometryImportDialog(QDialog):
     def __init__(self, path, target, kind, part, prepare, parent=None, cell_size=640, probe=None):
         super().__init__(parent)
-        self.setWindowTitle('Import model — choose objects, placement and textures')
+        self.setWindowTitle(_tr('Import model — choose objects, placement and textures'))
         self.resize(1100,820)
         self.path=Path(path);self.target=target;self.prepare=prepare;self.prepared=None
         # probe(faces) -> game.frame_budget.Forecast: what these faces would
@@ -99,32 +99,32 @@ class GeometryImportDialog(QDialog):
         self.yaw=self.number(-360,360,0,2)
         self.offset=[self.number(-65536,65536,0,3) for _ in range(3)]
         form=QFormLayout();form.addRow(_tr('Scale (game units per file unit)'),self.scale);form.addRow(_tr('Turn around vertical axis'),self.yaw)
-        for a,spin in zip('XYZ',self.offset):form.addRow(f'Move {a}',spin)
+        for a,spin in zip('XYZ',self.offset):form.addRow(_tr('Move {0}').format(a),spin)
         fit_button=QPushButton(_tr('Fit selected objects to target'));fit_button.clicked.connect(self.fit_target)
         reset=QPushButton(_tr('Keep exported placement'));reset.clicked.connect(self.reset_placement)
         only=QPushButton(_tr('Only highlighted object'));only.clicked.connect(self.only_highlighted)
         all_button=QPushButton(_tr('All objects'));all_button.clicked.connect(lambda:self.set_checked(None))
         select=QHBoxLayout();select.addWidget(only);select.addWidget(all_button)
         left=QWidget();left_layout=QVBoxLayout(left)
-        left_layout.addWidget(QLabel('Blender object names — click to highlight, tick to import'))
+        left_layout.addWidget(QLabel(_tr('Blender object names — click to highlight, tick to import')))
         left_layout.addWidget(self.objects,1);left_layout.addLayout(select);left_layout.addLayout(form)
         left_layout.addWidget(fit_button);left_layout.addWidget(reset)
         left_layout.addWidget(self.material_box())
-        views=QComboBox();views.addItems(['3D overview','Top (X/Z)','Front (X/Y)']);views.currentIndexChanged.connect(self.change_view)
+        views=QComboBox();views.addItems([_tr('3D overview'),_tr('Top (X/Z)'),_tr('Front (X/Y)')]);views.currentIndexChanged.connect(self.change_view)
         right=QWidget();right_layout=QVBoxLayout(right);right_layout.addWidget(views);right_layout.addWidget(self.preview,1);right_layout.addWidget(self.summary)
         self.frames_hint=QLabel();self.frames_hint.setWordWrap(True)
         self.frames_hint.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         if probe:
-            check=QPushButton('Check this selection against the game’s frame buffer');check.clicked.connect(self.check_frames)
-            self.frames_hint.setText('A level heavier than the game’s frame buffer freezes it. What counts is how much one '
-                                     'camera catches, not how many faces there are — check before importing.')
+            check=QPushButton(_tr('Check this selection against the game’s frame buffer'));check.clicked.connect(self.check_frames)
+            self.frames_hint.setText(_tr('A level heavier than the game’s frame buffer freezes it. What counts is how much one '
+                                     'camera catches, not how many faces there are — check before importing.'))
             right_layout.addWidget(check);right_layout.addWidget(self.frames_hint)
         splitter=QSplitter();splitter.addWidget(left);splitter.addWidget(right);splitter.setSizes([460,640])
         self.buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel)
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(_tr('Import selected objects'))
         self.buttons.accepted.connect(self.accept);self.buttons.rejected.connect(self.reject)
         layout=QVBoxLayout(self)
-        layout.addWidget(QLabel('Replaces the entire MDAT. Collision stays original.' if kind=='MDAT' else f'Replaces SMST part {part} only. Other parts stay unchanged.'))
+        layout.addWidget(QLabel(_tr('Replaces the entire MDAT. Collision stays original.') if kind=='MDAT' else _tr('Replaces SMST part {0} only. Other parts stay unchanged.').format(part)))
         layout.addWidget(splitter,1);layout.addWidget(self.buttons)
         self.objects.itemChanged.connect(self.refresh);self.objects.currentRowChanged.connect(self.refresh)
         for spin in [self.scale,self.yaw,*self.offset]:spin.valueChanged.connect(self.refresh)
@@ -148,7 +148,7 @@ class GeometryImportDialog(QDialog):
             self.auto=discover(self.path,names)
             for key,label,_filter in TEXTURE_MODES:self.textures.addItem(label,key)
         else:
-            self.textures.addItem('Keep the target’s textures','keep');self.textures.setEnabled(False)
+            self.textures.addItem(_tr('Keep the target’s textures'),_tr('keep'));self.textures.setEnabled(False)
         self.textures.activated.connect(self.texture_mode_picked)
         self.choose.clicked.connect(lambda:self.choose_file(self.texture_mode))
         self.choose.setVisible(False)
@@ -159,13 +159,13 @@ class GeometryImportDialog(QDialog):
         # writes is also left alone by the game (game/level_textures.py).
         self.state=None
         self.room=QComboBox()
-        self.room.addItem('Only what the replaced model frees (recommended)','freed')
-        self.room.addItem('Also VRAM a savestate shows the game leaves empty…','state')
+        self.room.addItem(_tr('Only what the replaced model frees (recommended)'),_tr('freed'))
+        self.room.addItem(_tr('Also VRAM a savestate shows the game leaves empty…'),_tr('state'))
         self.room.setEnabled(self.foreign);self.room.activated.connect(self.room_picked)
         room_row=QHBoxLayout();room_row.addWidget(QLabel(_tr('Texture room')));room_row.addWidget(self.room,1)
         self.room_hint=QLabel();self.room_hint.setWordWrap(True)
         self.shading=QComboBox()
-        self.shading.addItem('Automatic (recommended)','auto');self.shading.addItem('Ignore: light every face evenly','none')
+        self.shading.addItem(_tr('Automatic (recommended)'),_tr('auto'));self.shading.addItem(_tr('Ignore: light every face evenly'),_tr('none'))
         self.shading.currentIndexChanged.connect(self.refresh)
         shade_row=QHBoxLayout();shade_row.addWidget(QLabel(_tr('Vertex colours')));shade_row.addWidget(self.shading,1)
         self.shading_hint=QLabel();self.shading_hint.setWordWrap(True)
@@ -176,7 +176,7 @@ class GeometryImportDialog(QDialog):
 
     def room_picked(self,index):
         if self.room.itemData(index)=='state':
-            path,_=QFileDialog.getOpenFileName(self,'A savestate taken in this level',str(self.path.parent),'All files (*)')
+            path,_=QFileDialog.getOpenFileName(self,_tr('A savestate taken in this level'),str(self.path.parent),_tr('All files (*)'))
             self.state=path or self.state
         else:self.state=None
         self.room.setCurrentIndex(1 if self.state else 0)
@@ -201,12 +201,12 @@ class GeometryImportDialog(QDialog):
     def choose_file(self,mode):
         """Ask for the file behind `mode`. False if the user backed out."""
         pattern=next(f for key,_label,f in TEXTURE_MODES if key==mode)
-        path,_=QFileDialog.getOpenFileName(self,'Take textures from',str(self.path.parent),pattern)
+        path,_=QFileDialog.getOpenFileName(self,_tr('Take textures from'),str(self.path.parent),pattern)
         if not path:return False
         try:
             source=open_source(path,mode)
         except (ValueError,OSError) as exc:
-            QMessageBox.warning(self,'That file cannot be used',str(exc));return False
+            QMessageBox.warning(self,_tr('That file cannot be used'),str(exc));return False
         self.picked[mode]=merged(self.own,source) if mode=='images' else source
         self.refresh();return True
 
@@ -292,10 +292,10 @@ class GeometryImportDialog(QDialog):
         if faces:
             lo,hi=bounds(self.preview.faces)
             quads=sum(len(f.vertices)==4 for f in faces)
-            self.summary.setText(f'{len({f.object for f in faces})} objects, {len(faces)-quads:,} triangles and {quads:,} quads. Highlighted: {self.preview.selected or "(unnamed)"}.\n'
-                + 'Placed size X/Y/Z: '+', '.join(f'{hi[a]-lo[a]:,.1f}' for a in range(3))+' game units.\nFind the same object by name in Blender’s Outliner.'
-                + ('\nGLB stores triangles: the quads above are reconstructed. Use OBJ to retain authored quad boundaries.' if self.path.suffix.lower() in GLTF else ''))
-        else:self.summary.setText('Tick at least one object to import.')
+            self.summary.setText(_tr('{0} objects, {1:,} triangles and {2:,} quads. Highlighted: {3}.\n').format(len({f.object for f in faces}), len(faces)-quads, quads, self.preview.selected or "(unnamed)")
+                + _tr('Placed size X/Y/Z: ')+', '.join(f'{hi[a]-lo[a]:,.1f}' for a in range(3))+_tr(' game units.\nFind the same object by name in Blender’s Outliner.')
+                + (_tr('\nGLB stores triangles: the quads above are reconstructed. Use OBJ to retain authored quad boundaries.') if self.path.suffix.lower() in GLTF else ''))
+        else:self.summary.setText(_tr('Tick at least one object to import.'))
 
     def change_view(self,index):self.preview.view=index;self.preview.update()
 
@@ -325,8 +325,8 @@ class GeometryImportDialog(QDialog):
         """Importing without a single texture is asked about, not assumed."""
         wanted=[n for n in self.foreign_names(faces) if not untextured(n)]
         if not wanted or source.kind=='flat' or source.textured(wanted):return True
-        answer=QMessageBox.question(self,'No textures for this model',
-            self.texture_report(faces)+'\n\nImport it in plain colours anyway?',
+        answer=QMessageBox.question(self,_tr('No textures for this model'),
+            self.texture_report(faces)+_tr('\n\nImport it in plain colours anyway?'),
             QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)
         return answer==QMessageBox.StandardButton.Yes
 
@@ -346,10 +346,10 @@ class GeometryImportDialog(QDialog):
         try:
             self.frames=self.probe(self.final_faces())
         except (ValueError,OSError) as exc:
-            self.frames_hint.setText(f'Not checked: {exc}');return False
+            self.frames_hint.setText(_tr('Not checked: {0}').format(exc));return False
         finally:
             QApplication.restoreOverrideCursor()
-        self.frames_hint.setText(self.frames.text() if self.frames else 'Unchanged geometry: nothing to check.')
+        self.frames_hint.setText(self.frames.text() if self.frames else _tr('Unchanged geometry: nothing to check.'))
         return True
 
     def accept(self):
@@ -357,13 +357,13 @@ class GeometryImportDialog(QDialog):
             mode=1 if self.foreign else 0
             source=self.texture_source() if self.foreign else None
             if self.foreign and source is None:
-                QMessageBox.warning(self,'Textures','Choose the file to take the textures from, or another way to texture the model.');return
+                QMessageBox.warning(self,_tr('Textures'),_tr('Choose the file to take the textures from, or another way to texture the model.'));return
             faces=self.final_faces()
             if self.foreign and not self.confirm_untextured(faces,source):return
             # Before the slow part, while the selection can still be changed.
             if self.probe and self.check_frames() and not self.confirm_frames(self.frames):return
             self.buttons.setEnabled(False)
-            self.summary.setText('Checking geometry and packing textures. Large models can take a minute…')
+            self.summary.setText(_tr('Checking geometry and packing textures. Large models can take a minute…'))
             QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
             QApplication.processEvents()
             try:
@@ -373,7 +373,7 @@ class GeometryImportDialog(QDialog):
                 self.buttons.setEnabled(True)
         except (ValueError,OSError) as exc:
             self.refresh()
-            QMessageBox.warning(self,'Import needs adjustment',str(exc));return
+            QMessageBox.warning(self,_tr('Import needs adjustment'),str(exc));return
         if not self.confirm_shrunk():
             self.prepared=None;self.refresh();return
         super().accept()
@@ -381,11 +381,11 @@ class GeometryImportDialog(QDialog):
     def confirm_frames(self,frames):
         """A level heavier than the frame buffer freezes the game: say so now, while it can still be changed."""
         if frames is None or frames.safe:return True
-        answer=QMessageBox.question(self,'Too heavy for the game’s frame buffer',
-            frames.text()+'\n\nWhat counts is not how many faces the model has but how many one camera catches, on top of '
+        answer=QMessageBox.question(self,_tr('Too heavy for the game’s frame buffer'),
+            frames.text()+_tr('\n\nWhat counts is not how many faces the model has but how many one camera catches, on top of '
             'everything else the game draws in that frame. To get under the limit, go back and untick objects, '
             'or scale and move the model so less of it is in view at once.\n\n'
-            'Or import it as it is: Build Disc will then offer the frame-buffer patch for MAIN.EXE.\n\nImport as it is?',
+            'Or import it as it is: Build Disc will then offer the frame-buffer patch for MAIN.EXE.\n\nImport as it is?'),
             QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)
         return answer==QMessageBox.StandardButton.Yes
 
@@ -395,11 +395,9 @@ class GeometryImportDialog(QDialog):
         shrunk=textures['report']['shrunk'] if isinstance(textures,dict) else []
         if not shrunk:return True
         worst=min(shrunk,key=lambda s:int(s['scale'].split('/')[0]))
-        answer=QMessageBox.question(self,'Not all textures fit at full size',
-            f"{len(shrunk)} of {textures['report']['rectangles']} texture regions do not fit this level’s VRAM at full size "
-            f"and would be shrunk — the worst from {worst['texels']} to {worst['became']} texels.\n\n"
-            'To keep them whole, go back and '
-            +('' if self.state else 'either give the import more room (Texture room: a savestate taken in this level) or ')
-            +'untick objects you can do without.\n\nImport with the shrunk textures?',
+        answer=QMessageBox.question(self,_tr('Not all textures fit at full size'),
+            _tr('{0} of {1} texture regions do not fit this level’s VRAM at full size and would be shrunk — the worst from {2} to {3} texels.\n\nTo keep them whole, go back and ').format(len(shrunk), textures['report']['rectangles'], worst['texels'], worst['became'])
+            +('' if self.state else _tr('either give the import more room (Texture room: a savestate taken in this level) or '))
+            +_tr('untick objects you can do without.\n\nImport with the shrunk textures?'),
             QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)
         return answer==QMessageBox.StandardButton.Yes

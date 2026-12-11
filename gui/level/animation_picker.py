@@ -69,7 +69,7 @@ class AnimationPicker(QDialog):
                 from game.event_preview import tomba_catalogue
                 self._show_list(tomba_catalogue(scene))
             except Exception as exc:
-                self.note.setText(f'Tomba’s animation list is not available: {exc}')
+                self.note.setText(_tr('Tomba’s animation list is not available: {0}').format(exc))
             return
         cache = getattr(self.editor, '_catalogues', None)
         if cache is None:
@@ -78,7 +78,7 @@ class AnimationPicker(QDialog):
             self._show_list([(n, ticks, loops, '') for n, ticks, loops in cache[self.who]])
             return
         from gui.level.event_editor import CatalogueDecode
-        self.note.setText('Reading the animation table…')
+        self.note.setText(_tr('Reading the animation table…'))
         editor = self.editor
         animations = editor.bindings[editor.active].animations if editor.active is not None else None
         job = CatalogueDecode(scene, editor.instance, animations, self.who, self)
@@ -90,7 +90,7 @@ class AnimationPicker(QDialog):
         who, items, error = result
         self.editor._catalogues[who] = items
         if error and not items:
-            self.note.setText(f'No animations here: {error}')
+            self.note.setText(_tr('No animations here: {0}').format(error))
             return
         self._show_list([(n, ticks, loops, '') for n, ticks, loops in items])
 
@@ -110,7 +110,7 @@ class AnimationPicker(QDialog):
             self.list.setCurrentRow(row)
             self._selected(row)
         else:
-            self.note.setText('This model has no animation table.')
+            self.note.setText(_tr('This model has no animation table.'))
 
     # --- playing the highlighted one ---
 
@@ -122,7 +122,7 @@ class AnimationPicker(QDialog):
         self.timer.stop()
         self.generation += 1
         generation = self.generation
-        self.note.setText('Posing…')
+        self.note.setText(_tr('Posing…'))
         if self.who == 'tomba':
             if number in self._tomba:
                 self._play_tomba(self._tomba[number])
@@ -138,8 +138,8 @@ class AnimationPicker(QDialog):
         QTimer.singleShot(5000, lambda g=generation: self._still_posing(g))
 
     def _still_posing(self, generation):
-        if generation == self.generation and self.note.text() == 'Posing…':
-            self.note.setText(self.editor.status.text() or 'This animation could not be posed.')
+        if generation == self.generation and self.note.text() == _tr('Posing…'):
+            self.note.setText(self.editor.status.text() or _tr('This animation could not be posed.'))
 
     def _tomba_done(self, result):
         job = self.sender()
@@ -183,7 +183,7 @@ class AnimationPicker(QDialog):
         found = baked_facing(posed)
         self._angle = None if found is None else ((found[0] - found[1]) & 0xfff) * 360 / 4096
         self.frames, self.tick, self.loop, self.mode = frames, 0, loop, 'actor'
-        self.note.setText(f'{len(frames)} ticks' + (f', loops from tick {loop}' if loop is not None else ', then restarts'))
+        self.note.setText(_tr('{0} ticks').format(len(frames)) + (_tr(', loops from tick {0}').format(loop) if loop is not None else _tr(', then restarts')))
         self._draw(first=True)
         self.timer.start()
 
@@ -191,7 +191,7 @@ class AnimationPicker(QDialog):
         model = self.editor._entity_model(self.frames[self.tick], origin=self._origin, yaw=self._yaw, angle=self._angle)
         if model is None:
             self.timer.stop()
-            self.note.setText('This model has no geometry to show.')
+            self.note.setText(_tr('This model has no geometry to show.'))
             return
         view = self.view
         view.pose = None

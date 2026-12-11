@@ -32,6 +32,9 @@ Add `locales/<code>.py` and a line in `LANGUAGES` in `__init__.py`
 
 ## Scope
 
-Menus, buttons, tabs, group boxes, form labels, headers and window titles.
-Tooltips, message boxes and combo box items are still English. The
-translations were machine-written and not reviewed by native speakers.
+The goal is every string the user can see. Literals passed straight to a
+widget or popup in `gui/`, `formats/` and `psx/` are wrapped. Not wrapped yet:
+text held in variables or tables, and error messages raised in `game/` and
+`formats/`. Locales cover only the first menu and label set so far; the rest
+shows in English until translated. The translations were machine-written and
+not reviewed by native speakers.

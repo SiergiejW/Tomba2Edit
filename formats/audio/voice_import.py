@@ -8,6 +8,7 @@ padded with silence or cut to fit, and the user gets asked which before
 either happens.
 """
 from PyQt6.QtWidgets import QMessageBox
+from gui.i18n import tr as _tr
 
 
 _BUTTONS = (QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
@@ -27,14 +28,12 @@ def confirm_length(parent, have_samples, need_samples, rate=18900):
     have_s, need_s = have_samples / rate, need_samples / rate
     if have_samples < need_samples:
         return QMessageBox.question(
-            parent, "Shorter than the original",
-            f"The replacement is {have_s:.2f}s; the space on disc is "
-            f"{need_s:.2f}s. Fill the rest with silence?",
+            parent, _tr("Shorter than the original"),
+            _tr('The replacement is {0:.2f}s; the space on disc is {1:.2f}s. Fill the rest with silence?').format(have_s, need_s),
             _BUTTONS, QMessageBox.StandardButton.Cancel
         ) == QMessageBox.StandardButton.Yes
     return QMessageBox.question(
-        parent, "Longer than the original",
-        f"The replacement is {have_s:.2f}s; the space on disc only holds "
-        f"{need_s:.2f}s. Cut it down to fit?",
+        parent, _tr("Longer than the original"),
+        _tr('The replacement is {0:.2f}s; the space on disc only holds {1:.2f}s. Cut it down to fit?').format(have_s, need_s),
         _BUTTONS, QMessageBox.StandardButton.Cancel
     ) == QMessageBox.StandardButton.Yes

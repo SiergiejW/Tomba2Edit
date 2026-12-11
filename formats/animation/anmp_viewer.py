@@ -38,6 +38,7 @@ from formats.models.smst_parser import load_smst
 from formats.models.smst_viewer import SMSTViewer
 import struct
 import time
+from gui.i18n import tr as _tr
 
 # HOW FAST AN ANIMATION REALLY RUNS
 #
@@ -136,12 +137,12 @@ class ANMPViewer(QWidget):
         self.viewer.export_action.triggered.disconnect()
         self.viewer.export_action.triggered.connect(self.export_gltf)
         self.viewer.export_action.setToolTip(
-            "Write the posed model out as a rigged, animated glTF - the "
+            _tr("Write the posed model out as a rigged, animated glTF - the "
             "selected game clip (one traversal, with recorded timing), or "
-            "all poses in raw mode, with the palettes baked into textures.")
+            "all poses in raw mode, with the palettes baked into textures."))
 
         self.frames_table = QTableWidget(0, 4)
-        self.frames_table.setHorizontalHeaderLabels(["Frame", "Limbs", "Tag", "Offset"])
+        self.frames_table.setHorizontalHeaderLabels([_tr("Frame"), _tr("Limbs"), _tr("Tag"), _tr("Offset")])
         self.frames_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.frames_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         # Only the Name cells are editable (per-item flags).
@@ -160,17 +161,17 @@ class ANMPViewer(QWidget):
         self.clip_box = QComboBox()
         self.clip_box.currentIndexChanged.connect(self._on_clip_changed)
         self.clip_box.setEnabled(False)
-        self.sequence_info = QLabel("Open an ANMP to browse its poses.")
+        self.sequence_info = QLabel(_tr("Open an ANMP to browse its poses."))
         self.sequence_info.setWordWrap(True)
-        self.find_sequences_button = QPushButton("Find NPC sequence candidates")
+        self.find_sequences_button = QPushButton(_tr("Find NPC sequence candidates"))
         self.find_sequences_button.setToolTip(
-            "Search this area's overlay for sequence tables compatible with "
-            "these poses. Compatibility does not prove which NPC owns a table.")
+            _tr("Search this area's overlay for sequence tables compatible with "
+            "these poses. Compatibility does not prove which NPC owns a table."))
         self.find_sequences_button.clicked.connect(self._find_sequences)
         self.find_sequences_button.setEnabled(False)
 
         self.limbs_table = QTableWidget(0, 4)
-        self.limbs_table.setHorizontalHeaderLabels(["Limb", "X", "Y", "Z"])
+        self.limbs_table.setHorizontalHeaderLabels([_tr("Limb"), "X", "Y", "Z"])
         self.limbs_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.limbs_table.verticalHeader().setVisible(False)
         # NOT ResizeToContents. This table is rewritten once per frame,
@@ -186,36 +187,36 @@ class ANMPViewer(QWidget):
 
         self.model_box = QComboBox()
         self.model_box.setToolTip(
-            "Models associated with this animation by labels, packing, or "
-            "the actor-initialization code. Unrelated SMST files are omitted.")
+            _tr("Models associated with this animation by labels, packing, or "
+            "the actor-initialization code. Unrelated SMST files are omitted."))
         self.model_box.currentIndexChanged.connect(self._on_model_changed)
 
         self.skeleton_box = QComboBox()
         self.skeleton_box.setToolTip(
-            "Which bone table to pose on. When game-code bindings are "
+            _tr("Which bone table to pose on. When game-code bindings are "
             "available this contains only tables that the game actually "
             "passes with the selected model; older builds fall back to "
-            "geometric matching.")
+            "geometric matching."))
         self.skeleton_box.currentIndexChanged.connect(self._on_skeleton_changed)
 
         self.variation_box = QComboBox()
         self.variation_box.setToolTip(
-            "Spare parts the model carries but the animation never "
+            _tr("Spare parts the model carries but the animation never "
             "moves - Tomba's mouth-open head and open hands, the ghost "
             "guard's second set of tongue segments. The game draws one "
             "or the other, so picking one here hides the part it stands "
-            "in for.")
+            "in for."))
         self.variation_box.currentIndexChanged.connect(self._on_variation_changed)
 
         self.first_group_box = QSpinBox()
-        self.first_group_box.setPrefix("from part ")
+        self.first_group_box.setPrefix(_tr("from part "))
         self.first_group_box.setRange(0, 0)
         self.first_group_box.setToolTip(
-            "Which part of the model the animation's first limb drives. "
+            _tr("Which part of the model the animation's first limb drives. "
             "Normally 0 - limb 0 is part 0 - but an animation can drive "
             "one object inside an asset pack: the Machine Animation's "
             "limbs are an oven's base and lid, parts 12 and 13 of a "
-            "twenty-part room, and at 0 it animates the walls instead.")
+            "twenty-part room, and at 0 it animates the walls instead."))
         self.first_group_box.valueChanged.connect(self._on_first_group_changed)
 
         self.info_label = panel_title.make_info_label("No animation loaded")
@@ -226,12 +227,12 @@ class ANMPViewer(QWidget):
         self.play_button.setCheckable(True)
         self.play_button.toggled.connect(self._on_play_toggled)
 
-        self.autoplay_box = QCheckBox("Autoplay")
+        self.autoplay_box = QCheckBox(_tr("Autoplay"))
         self.autoplay_box.setChecked(True)
         self.autoplay_box.setToolTip(
-            "Start playback when an ANMP opens or another animation is "
+            _tr("Start playback when an ANMP opens or another animation is "
             "selected. Turning this off does not interrupt a clip already "
-            "playing.")
+            "playing."))
 
         self.slider = QSlider(Qt.Orientation.Horizontal)
         self.slider.setMinimum(0)
@@ -242,29 +243,29 @@ class ANMPViewer(QWidget):
         self.fps_box = QSpinBox()
         self.fps_box.setRange(1, 60)
         self.fps_box.setValue(DEFAULT_FPS)
-        self.fps_box.setSuffix(" fps")
+        self.fps_box.setSuffix(_tr(" fps"))
         self.fps_box.setToolTip(
-            "Table frames a second - how often a NEW pose is loaded, not "
+            _tr("Table frames a second - how often a NEW pose is loaded, not "
             "how often the screen is drawn.\n\n"
             "The game updates once per two vblanks, so the real NTSC rates "
             "are 30 divided by the hold: 30, 15, 10, 7.5, 5. Its "
             "commonest hold is 4 ticks, or 7.5 new poses/second. Set blend "
             "to match (fps x blend = 30) for raw playback with the same "
-            "update cadence as the game.")
+            "update cadence as the game."))
         self.fps_box.valueChanged.connect(self._retime)
 
         self.steps_box = QSpinBox()
         self.steps_box.setRange(1, 16)
         self.steps_box.setValue(DEFAULT_STEPS)
-        self.steps_box.setPrefix("blend x")
+        self.steps_box.setPrefix(_tr("blend x"))
         self.steps_box.setToolTip(
-            "How many poses to render between one table frame and the next, "
+            _tr("How many poses to render between one table frame and the next, "
             "easing between them instead of snapping.\n\n"
             "The game holds each frame for a number of ticks written beside "
             "it and eases across exactly those game updates - so keep blend "
             "x fps = 30 on NTSC. 15fps x2 is a common hold, 5fps x6 a slow "
             "idle, 30fps x1 an attack (no easing at "
-            "all). 1 shows the frames exactly as stored.")
+            "all). 1 shows the frames exactly as stored."))
         self.steps_box.valueChanged.connect(self._on_steps_changed)
 
         self.frame_label = QLabel("-")
@@ -274,15 +275,15 @@ class ANMPViewer(QWidget):
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._timer.timeout.connect(self._advance)
 
-        self.rest_button = QPushButton("Reset pose")
+        self.rest_button = QPushButton(_tr("Reset pose"))
         self.rest_button.setToolTip(
-            "Show the model in its rest pose - the skeleton with no "
-            "rotation applied, which is what the animation moves from.")
+            _tr("Show the model in its rest pose - the skeleton with no "
+            "rotation applied, which is what the animation moves from."))
         self.rest_button.clicked.connect(self.show_rest)
-        self.gif_button = QPushButton("Save GIF...")
+        self.gif_button = QPushButton(_tr("Save GIF..."))
         self.gif_button.setToolTip(
-            "Record the selected game animation with its real tick holds and "
-            "part swaps, or all raw ANMP poses at the Raw playback rate.")
+            _tr("Record the selected game animation with its real tick holds and "
+            "part swaps, or all raw ANMP poses at the Raw playback rate."))
         self.gif_button.clicked.connect(self.save_gif)
 
         transport = QVBoxLayout()
@@ -326,14 +327,14 @@ class ANMPViewer(QWidget):
         right_layout.setSpacing(0)
         model_row = QHBoxLayout()
         model_row.setContentsMargins(8, 4, 8, 0)
-        model_row.addWidget(QLabel("Model:"))
+        model_row.addWidget(QLabel(_tr("Model:")))
         model_row.addWidget(self.model_box, 1)
         right_layout.addLayout(model_row)
         rig_row = QHBoxLayout()
         rig_row.setContentsMargins(8, 4, 8, 0)
-        rig_row.addWidget(QLabel("Skeleton:"))
+        rig_row.addWidget(QLabel(_tr("Skeleton:")))
         rig_row.addWidget(self.skeleton_box, 2)
-        rig_row.addWidget(QLabel("Variation:"))
+        rig_row.addWidget(QLabel(_tr("Variation:")))
         rig_row.addWidget(self.variation_box, 1)
         rig_row.addWidget(self.first_group_box)
         right_layout.addLayout(rig_row)
@@ -468,9 +469,9 @@ class ANMPViewer(QWidget):
         for candidate_bank in self._banks:
             self.bank_box.addItem(candidate_bank.label, candidate_bank)
         if not self._banks:
-            self.bank_box.addItem("No decoded animation table", None)
+            self.bank_box.addItem(_tr("No decoded animation table"), None)
         self.bank_box.blockSignals(False)
-        self.find_sequences_button.setText("Rescan animation tables")
+        self.find_sequences_button.setText(_tr("Rescan animation tables"))
         self.find_sequences_button.setEnabled(
             not verified_bank and self._sequence_base is not None)
         self._on_bank_changed(0)
@@ -493,7 +494,7 @@ class ANMPViewer(QWidget):
         self._frames_by_id = {}
         self.bank_box.blockSignals(True)
         self.bank_box.clear()
-        self.bank_box.addItem("No decoded animation table", None)
+        self.bank_box.addItem(_tr("No decoded animation table"), None)
         self.bank_box.blockSignals(False)
         self.clip_box.clear()
         self.clip_box.setEnabled(False)
@@ -512,8 +513,8 @@ class ANMPViewer(QWidget):
                   if clip else self.anmp.frames)
         self.frames_table.setColumnCount(7 if clip else 5)
         self.frames_table.setHorizontalHeaderLabels(
-            ["Pose", "Name", "Limbs", "Tag", "Offset", "Ticks", "Transition"]
-            if clip else ["Pose", "Name", "Limbs", "Tag", "Offset"])
+            [_tr("Pose"), _tr("Name"), _tr("Limbs"), _tr("Tag"), _tr("Offset"), _tr("Ticks"), _tr("Transition")]
+            if clip else [_tr("Pose"), _tr("Name"), _tr("Limbs"), _tr("Tag"), _tr("Offset")])
         self.frames_table.setRowCount(len(frames))
         for row, f in enumerate(frames):
             index_item = QTableWidgetItem(str(f.index))
@@ -521,15 +522,15 @@ class ANMPViewer(QWidget):
             self.frames_table.setItem(row, 0, index_item)
             name_item = QTableWidgetItem(self.pose_name(f.index))
             name_item.setData(Qt.ItemDataRole.UserRole, f.index)
-            name_item.setToolTip("Double-click to name this pose")
+            name_item.setToolTip(_tr("Double-click to name this pose"))
             self.frames_table.setItem(row, 1, name_item)
             limbs = f"{f.limb_count}" + (" + root" if f.root else "")
             self._ro_item(row, 2, limbs)
             tag = f"0x{f.tag:02X}" + ("  *" if f.flagged else "")
             item = QTableWidgetItem(tag)
             if f.flagged:
-                item.setToolTip("bit 6 is set: this frame carries a scale "
-                                "for every limb as well as a rotation")
+                item.setToolTip(_tr("bit 6 is set: this frame carries a scale "
+                                "for every limb as well as a rotation"))
             self._ro_item(row, 3, item)
             self._ro_item(row, 4, f"0x{f.offset:X}")
             if clip:
@@ -541,9 +542,7 @@ class ANMPViewer(QWidget):
                              if clip.loop_start is not None else " / end")
                 item = QTableWidgetItem(kind)
                 item.setToolTip(
-                    f"Step {row + 1} @ 0x{step.address:08X}\n"
-                    f"Flags 0x{step.flags:04X}; payloads "
-                    f"0x{step.payload2:04X}, 0x{step.payload4:04X}")
+                    _tr('Step {0} @ 0x{1:08X}\nFlags 0x{2:04X}; payloads 0x{3:04X}, 0x{4:04X}').format(row + 1, step.address, step.flags, step.payload2, step.payload4))
                 self._ro_item(row, 6, item)
         self.frames_table.blockSignals(False)
 
@@ -558,14 +557,13 @@ class ANMPViewer(QWidget):
         bank = self.bank_box.itemData(index)
         self.clip_box.blockSignals(True)
         self.clip_box.clear()
-        self.clip_box.addItem("All poses (raw ANMP)", None)
+        self.clip_box.addItem(_tr("All poses (raw ANMP)"), None)
         if bank:
             for clip in bank.clips:
                 name = f" — {clip.name}" if clip.name else ""
                 poses = len({step.pose for step in clip.steps})
                 self.clip_box.addItem(
-                    f"0x{clip.id:02X}{name} ({len(clip.steps)} steps) "
-                    f"({poses} poses)", clip)
+                    _tr('0x{0:02X}{1} ({2} steps) ({3} poses)').format(clip.id, name, len(clip.steps), poses), clip)
         self.clip_box.blockSignals(False)
         self.clip_box.setEnabled(True)
         # Raw is deliberately first on initial load.  When the user changes
@@ -594,17 +592,12 @@ class ANMPViewer(QWidget):
                       if clip.loop_start is not None else "ends on its last pose")
             caution = "" if bank.verified else "Candidate: NPC association unverified. "
             self.sequence_info.setText(
-                f"{caution}{len(clip.steps)} steps, {clip.duration} ticks; {ending}. "
-                f"Playback: {self._tick_rate} ticks/s.")
+                _tr('{0}{1} steps, {2} ticks; {3}. Playback: {4} ticks/s.').format(caution, len(clip.steps), clip.duration, ending, self._tick_rate))
             self.sequence_info.setToolTip(
-                f"Pointer table @ 0x{bank.address:08X}; first step @ "
-                f"0x{clip.steps[0].address:08X}.\n"
-                "Uses recorded pose IDs, holds, tween flags and links. "
-                "Actor events and gameplay-driven transitions are not simulated. "
-                "Candidate IDs are relative to the displayed table start.")
+                _tr('Pointer table @ 0x{0:08X}; first step @ 0x{1:08X}.\nUses recorded pose IDs, holds, tween flags and links. Actor events and gameplay-driven transitions are not simulated. Candidate IDs are relative to the displayed table start.').format(bank.address, clip.steps[0].address))
         else:
             self.sequence_info.setText(
-                "All stored poses. No clip boundaries are implied by this order.")
+                _tr("All stored poses. No clip boundaries are implied by this order."))
             self.sequence_info.setToolTip("")
         if self.anmp:
             self._fill_frames()
@@ -754,7 +747,7 @@ class ANMPViewer(QWidget):
         found = self._sequence_candidates()
         if self._sequence_base is None:
             self.sequence_info.setText(
-                "Could not identify the overlay's load address; raw poses are available.")
+                _tr("Could not identify the overlay's load address; raw poses are available."))
             return
         self.find_sequences_button.setEnabled(False)
         self._banks = found
@@ -763,15 +756,15 @@ class ANMPViewer(QWidget):
         for bank in found:
             self.bank_box.addItem(bank.label, bank)
         if not found:
-            self.bank_box.addItem("No decoded animation table", None)
+            self.bank_box.addItem(_tr("No decoded animation table"), None)
         self.bank_box.blockSignals(False)
         if found:
             self.bank_box.setCurrentIndex(0)
             self._on_bank_changed(0)
         else:
             self.sequence_info.setText(
-                "No compatible sequence table found in this area's overlay. "
-                "The raw poses remain available.")
+                _tr("No compatible sequence table found in this area's overlay. "
+                "The raw poses remain available."))
 
     def _fill_models(self):
         """Offer plausible SMSTs and select the strongest association.
@@ -1091,10 +1084,9 @@ class ANMPViewer(QWidget):
             origin = (choice_origin or
                       ("game code" if exact_choices is not None else "inferred"))
             self.skeleton_box.addItem(
-                f"{mark}{kind} - {limbs} bones, {game_rest.describe(bones)}"
-                f", fit {score} - {label} 0x{offset:X} — {origin}", i)
+                _tr('{0}{1} - {2} bones, {3}, fit {4} - {5} 0x{6:X} — {7}').format(mark, kind, limbs, game_rest.describe(bones), score, label, offset, origin), i)
         if not self._skeleton_choices:
-            self.skeleton_box.addItem("no bone table found", -1)
+            self.skeleton_box.addItem(_tr("no bone table found"), -1)
         self.skeleton_box.setCurrentIndex(at)
         self.skeleton_box.blockSignals(False)
 
@@ -1130,7 +1122,7 @@ class ANMPViewer(QWidget):
         spares = [g for g in groups[animated:] if g.vertex_count and g.bounds]
         self.variation_box.blockSignals(True)
         self.variation_box.clear()
-        self.variation_box.addItem("Default", None)
+        self.variation_box.addItem(_tr("Default"), None)
         self._variations = {}
         def extent(g):
             x0, x1, y0, y1, z0, z1 = g.bounds
@@ -1159,7 +1151,7 @@ class ANMPViewer(QWidget):
             if spare.index in chosen:
                 continue        # already drawn - it is this limb's part
             self.variation_box.addItem(
-                f"part {spare.index} instead of {name}", spare.index)
+                _tr('part {0} instead of {1}').format(spare.index, name), spare.index)
         self.variation_box.setEnabled(self.variation_box.count() > 1)
         self.variation_box.setCurrentIndex(0)
         self.variation_box.blockSignals(False)
@@ -1392,26 +1384,26 @@ class ANMPViewer(QWidget):
         """Write model + skeleton + this animation out as one file."""
         model = getattr(self, "_export_model", None)
         if not model or not self.anmp:
-            QMessageBox.warning(self, "Nothing to export",
-                                "Load an animation and a model first.")
+            QMessageBox.warning(self, _tr("Nothing to export"),
+                                _tr("Load an animation and a model first."))
             return
         if self._export_bones is None:
             QMessageBox.warning(
-                self, "No skeleton",
-                "No bone table was found for this model, so there is "
+                self, _tr("No skeleton"),
+                _tr("No bone table was found for this model, so there is "
                 "nothing to rig the animation to. The model can still be "
-                "exported on its own from the SMST view.")
+                "exported on its own from the SMST view."))
             return
         export_clip = bool(self._clip)
         if self._clip:
             choice = QMessageBox(self)
-            choice.setWindowTitle("Export animation scope")
+            choice.setWindowTitle(_tr("Export animation scope"))
             choice.setIcon(QMessageBox.Icon.Question)
-            choice.setText("Which animation data should the GLB contain?")
+            choice.setText(_tr("Which animation data should the GLB contain?"))
             clip_button = choice.addButton(
-                "Selected game animation", QMessageBox.ButtonRole.AcceptRole)
+                _tr("Selected game animation"), QMessageBox.ButtonRole.AcceptRole)
             raw_button = choice.addButton(
-                "All raw ANMP poses", QMessageBox.ButtonRole.ActionRole)
+                _tr("All raw ANMP poses"), QMessageBox.ButtonRole.ActionRole)
             choice.addButton(QMessageBox.StandardButton.Cancel)
             choice.setDefaultButton(clip_button)
             choice.exec()
@@ -1459,13 +1451,12 @@ class ANMPViewer(QWidget):
                   skip=self.viewer.hidden_groups, unlit=unlit,
                   flat_bones=not self._inherit_scales)
         except Exception as e:
-            QMessageBox.critical(self, "Export failed",
-                                 f"Couldn't write it:\n\n{e}")
+            QMessageBox.critical(self, _tr("Export failed"),
+                                 _tr("Couldn't write it:\n\n{0}").format(e))
             return
         QMessageBox.information(
-            self, "Exported",
-            f"Wrote {len(self._export_bones)} bones and "
-            f"{len(frames)} frames at {fps}fps.")
+            self, _tr("Exported"),
+            _tr('Wrote {0} bones and {1} frames at {2}fps.').format(len(self._export_bones), len(frames), fps))
 
     def save_gif(self):
         """Record the rendered ANMP, retaining the selected playback scope.
@@ -1476,19 +1467,19 @@ class ANMPViewer(QWidget):
         part substitutions such as Tomba's hands and heads.
         """
         if not self.anmp or not self.model or self._pivots is None:
-            QMessageBox.warning(self, "Nothing to record",
-                                "Load an animation and a model first.")
+            QMessageBox.warning(self, _tr("Nothing to record"),
+                                _tr("Load an animation and a model first."))
             return
         export_clip = bool(self._clip)
         if self._clip:
             choice = QMessageBox(self)
-            choice.setWindowTitle("GIF animation scope")
+            choice.setWindowTitle(_tr("GIF animation scope"))
             choice.setIcon(QMessageBox.Icon.Question)
-            choice.setText("Which animation should the GIF record?")
+            choice.setText(_tr("Which animation should the GIF record?"))
             clip_button = choice.addButton(
-                "Selected game animation", QMessageBox.ButtonRole.AcceptRole)
+                _tr("Selected game animation"), QMessageBox.ButtonRole.AcceptRole)
             raw_button = choice.addButton(
-                "All raw ANMP poses", QMessageBox.ButtonRole.ActionRole)
+                _tr("All raw ANMP poses"), QMessageBox.ButtonRole.ActionRole)
             choice.addButton(QMessageBox.StandardButton.Cancel)
             choice.setDefaultButton(clip_button)
             choice.exec()
@@ -1504,10 +1495,8 @@ class ANMPViewer(QWidget):
                 else self.fps_box.value() * max(self.steps, 1))
         if ticks > view_gif.MAX_FRAMES:
             answer = QMessageBox.question(
-                self, "Long GIF capture",
-                f"This export contains {ticks} rendered frames (about "
-                f"{ticks / max(rate, 1):.1f} seconds). It may take a while "
-                "and create a large GIF. Record the complete animation?",
+                self, _tr("Long GIF capture"),
+                _tr('This export contains {0} rendered frames (about {1:.1f} seconds). It may take a while and create a large GIF. Record the complete animation?').format(ticks, ticks / max(rate, 1)),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
                 QMessageBox.StandardButton.Cancel)
             if answer != QMessageBox.StandardButton.Yes:
@@ -1559,7 +1548,7 @@ class ANMPViewer(QWidget):
                                      self._hierarchy, self._pivots)
         self.viewer.set_pose(transforms, self._pivots)
         self.frames_table.clearSelection()
-        self.frame_label.setText(f"rest / {len(self.anmp) if self.anmp else 0}")
+        self.frame_label.setText(_tr('rest / {0}').format(len(self.anmp) if self.anmp else 0))
         self.limbs_table.setRowCount(0)
 
     def show_position(self, sub):
@@ -1613,8 +1602,7 @@ class ANMPViewer(QWidget):
         self.viewer.set_pose(transforms, self._pivots)
         self._where = tick
         self.frame_label.setText(
-            f"Pose {self.pose_text(frame.index)} · step {row + 1}/{len(clip.steps)} · "
-            f"tick {tick + 1}/{clip.duration}")
+            _tr('Pose {0} · step {1}/{2} · tick {3}/{4}').format(self.pose_text(frame.index), row + 1, len(clip.steps), tick + 1, clip.duration))
         self.frames_table.blockSignals(True)
         self.frames_table.selectRow(row)
         self.frames_table.blockSignals(False)
@@ -1681,8 +1669,8 @@ class ANMPViewer(QWidget):
         if reshaped:
             self.limbs_table.setColumnCount(columns)
             self.limbs_table.setHorizontalHeaderLabels(
-                ["Limb", "X", "Y", "Z"]
-                + (["SX", "SY", "SZ"] if stretchy else []))
+                [_tr("Limb"), "X", "Y", "Z"]
+                + ([_tr("SX"), _tr("SY"), _tr("SZ")] if stretchy else []))
             self.limbs_table.setRowCount(len(rows))
         for r, cells in enumerate(rows):
             for c, text in enumerate(cells):

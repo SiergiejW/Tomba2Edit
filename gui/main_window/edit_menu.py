@@ -117,7 +117,7 @@ def add_view_menu(window):
     menu.addAction(view.camera_action)
     faces = QAction(_tr("Select &Triangles and Quads"), window, checkable=True)
     menu.addAction(faces)
-    faces.setToolTip("Level editor: a click selects one triangle or quad and names it")
+    faces.setToolTip(_tr("Level editor: a click selects one triangle or quad and names it"))
     faces.setChecked(view.face_mode)
     faces.toggled.connect(view.set_face_mode)
     return menu

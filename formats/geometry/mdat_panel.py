@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import (
 
 from psx import vram as psx_vram
 from gui.widgets.texture_panel import TexturePanel
+from gui.i18n import tr as _tr
 
 COLUMNS = ["Item", "Cell", "Tris", "Quads", "Size", "Page", "CLUT", "Address"]
 
@@ -48,11 +49,11 @@ class MDATPanel(QWidget):
         self.tree.itemSelectionChanged.connect(self._on_selection)
         self.tree.itemExpanded.connect(self._on_expanded)
 
-        self.summary = QLabel("No MDAT loaded", self)
+        self.summary = QLabel(_tr("No MDAT loaded"), self)
         self.summary.setWordWrap(True)
 
-        self.details = QLabel("Ctrl+click a polygon in the view, or pick one "
-                              "from the list.", self)
+        self.details = QLabel(_tr("Ctrl+click a polygon in the view, or pick one "
+                              "from the list."), self)
         self.details.setWordWrap(True)
         self.details.setMinimumHeight(78)
         self.details.setAlignment(Qt.AlignmentFlag.AlignTop)
@@ -97,7 +98,7 @@ class MDATPanel(QWidget):
         self.stage_edit(result.data, "Blender MDAT geometry")
         if getattr(self, "stage_mask", None):
             self.stage_mask(result.new_cells)
-        self.details.setText(result.note + " Staged; export the disc/files to save.")
+        self.details.setText(result.note + _tr(" Staged; export the disc/files to save."))
 
     # --- filling ------------------------------------------------------
 
@@ -110,15 +111,11 @@ class MDATPanel(QWidget):
         polygons = model.get("polygons") or ()
         rows, columns = model.get("drawmap") or (0, 0)
         self.summary.setText(
-            f"Drawmap {columns} x {rows} cells, {rows * columns} in all, "
-            f"{len(entries)} of them pointing at an entry.\n"
-            f"{model.get('tri_count', 0)} triangles and "
-            f"{model.get('quad_count', 0)} quads - {len(polygons)} polygons, "
-            f"{len(model.get('faces') or ())} drawn triangles.")
+            _tr('Drawmap {0} x {1} cells, {2} in all, {3} of them pointing at an entry.\n{4} triangles and {5} quads - {6} polygons, {7} drawn triangles.').format(columns, rows, rows * columns, len(entries), model.get('tri_count', 0), model.get('quad_count', 0), len(polygons), len(model.get('faces') or ())))
 
         for entry in entries:
             item = QTreeWidgetItem(self.tree)
-            item.setText(0, f"Entry {entry['index']}")
+            item.setText(0, _tr('Entry {0}').format(entry['index']))
             item.setText(1, f"{entry['cell']}  ({entry['col']}, {entry['row']})")
             item.setText(2, str(entry["tris"]))
             item.setText(3, str(entry["quads"]))
@@ -237,29 +234,16 @@ class MDATPanel(QWidget):
             entry = entries[polygon["entry"]]
             x, y = psx_vram.clut_address_xy(polygon["clut"])
             self.details.setText(
-                f"<b>{polygon['kind']} {polygon['slot']}</b> of entry "
-                f"{entry['index']} (cell {entry['cell']}, "
-                f"col {entry['col']}, row {entry['row']})<br>"
-                f"record at <b>0x{polygon['address']:X}</b>, "
-                f"draw type {polygon['type']} "
-                f"({'semi-transparent' if polygon['transparent'] else 'opaque'}, "
-                f"{BLEND_NAMES.get(polygon['blend'], polygon['blend'])})<br>"
-                f"texture page <b>{polygon['page']}</b>, CLUT "
-                f"<b>0x{polygon['clut']:06X}</b> at ({x}, {y})<br>"
-                f"UVs " + ", ".join(f"({u},{v})" for u, v in polygon["texels"]))
+                _tr('<b>{0} {1}</b> of entry {2} (cell {3}, col {4}, row {5})<br>record at <b>0x{6:X}</b>, draw type {7} ({8}, {9})<br>texture page <b>{10}</b>, CLUT <b>0x{11:06X}</b> at ({12}, {13})<br>UVs ').format(polygon['kind'], polygon['slot'], entry['index'], entry['cell'], entry['col'], entry['row'], polygon['address'], polygon['type'], 'semi-transparent' if polygon['transparent'] else 'opaque', BLEND_NAMES.get(polygon['blend'], polygon['blend']), polygon['page'], polygon['clut'], x, y) + ", ".join(f"({u},{v})" for u, v in polygon["texels"]))
             self._show_texture(polygon)
             return
         if entry_index is not None and entry_index < len(entries):
             entry = entries[entry_index]
             self.details.setText(
-                f"<b>Entry {entry['index']}</b> - cell {entry['cell']} "
-                f"(col {entry['col']}, row {entry['row']}), pointer "
-                f"{entry['pointer']} -> +0x{entry['offset']:X}<br>"
-                f"{entry['tris']} triangles and {entry['quads']} quads, "
-                f"{entry['size']} bytes at <b>0x{entry['address']:X}</b>")
+                _tr('<b>Entry {0}</b> - cell {1} (col {2}, row {3}), pointer {4} -> +0x{5:X}<br>{6} triangles and {7} quads, {8} bytes at <b>0x{9:X}</b>').format(entry['index'], entry['cell'], entry['col'], entry['row'], entry['pointer'], entry['offset'], entry['tris'], entry['quads'], entry['size'], entry['address']))
         else:
-            self.details.setText("Ctrl+click a polygon in the view, or pick "
-                                 "one from the list.")
+            self.details.setText(_tr("Ctrl+click a polygon in the view, or pick "
+                                 "one from the list."))
         self._show_texture(None)
 
     # The texture preview itself is gui/widgets/texture_panel.py, shared

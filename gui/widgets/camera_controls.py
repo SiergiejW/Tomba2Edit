@@ -914,9 +914,9 @@ def install_camera_tools(viewer, selected_points=None, before=None):
                         _tr("Orbit selection"), viewer)
         orbit.setCheckable(True)
         orbit.setChecked(True)
-        orbit.setToolTip("Middle-drag circles the selected faces instead of whatever is "
+        orbit.setToolTip(_tr("Middle-drag circles the selected faces instead of whatever is "
                          "in the middle of the view. Off, or with nothing selected, "
-                         "orbiting works as usual.")
+                         "orbiting works as usual."))
         viewer.orbit_action = orbit
         viewer.camera_controls.orbit_target = lambda: (
             selection_centre(selected_points()) if orbit.isChecked() else None)
@@ -964,7 +964,7 @@ def install_camera_tools(viewer, selected_points=None, before=None):
 
     camera = QAction(viewer.style().standardIcon(QStyle.StandardPixmap.SP_DesktopIcon),
                      _tr("Camera"), viewer)
-    camera.setToolTip("Mouse sensitivity for orbiting and looking around - shared by every 3D view.")
+    camera.setToolTip(_tr("Mouse sensitivity for orbiting and looking around - shared by every 3D view."))
     camera.setMenu(menu)
     toolbar.insertAction(before, camera) if before is not None else toolbar.addAction(camera)
     button = toolbar.widgetForAction(camera)

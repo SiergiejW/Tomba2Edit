@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import QMessageBox
 
 from game import character_swap, game_build, texture_migrate
 from gui.main_window.npcs import remap_project_state
+from gui.i18n import tr as _tr
 
 
 class CharacterSwapMixin:
@@ -91,7 +92,7 @@ class CharacterSwapMixin:
                     note += " Skipped: " + "; ".join(f"AREA_{c:02X}" for c, _e in failed) + "."
                 dialog.source_note.setText(note)
         except (OSError, ValueError) as error:
-            QMessageBox.warning(self, "Play as another character", str(error))
+            QMessageBox.warning(self, _tr("Play as another character"), str(error))
             return
         dialog.exec()
 
@@ -165,7 +166,7 @@ class CharacterSwapMixin:
         self._mark_swapped(idx, prepared, npcs)
         self._npc_write_manifest(root, self._translation_project_state())
         self.statusBar().showMessage(
-            "Character swap installed in the working project. Save the project to keep it.", 15000)
+            _tr("Character swap installed in the working project. Save the project to keep it."), 15000)
 
     def _install_npc_swap(self, bodies, back=()):
         """character_swap.prepare_npcs for `bodies` {NpcTarget: Source}, then

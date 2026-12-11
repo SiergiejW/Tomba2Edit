@@ -62,7 +62,7 @@ class DiscMixin:
             record = source_disc.record(path)
         except source_disc.SourceDiscError as exc:
             if not quiet:
-                QMessageBox.critical(self, "That isn't a disc image", str(exc))
+                QMessageBox.critical(self, _tr("That isn't a disc image"), str(exc))
             return None
 
         track = record["path"]
@@ -88,13 +88,8 @@ class DiscMixin:
         self._refresh_edit_status()
         if not quiet and not source_disc.is_raw_track(record):
             QMessageBox.information(
-                self, "Opened, but not a raw track",
-                f"{os.path.basename(track)} is a {record['sector_size']}-byte "
-                "sector image.\n\nThe text and graphics all work, but the "
-                "spoken dialogue and the CD music are not in it: extracting "
-                "a disc to 2048-byte sectors throws away 12% of every audio "
-                "sector, and nothing can put it back. For those, open the "
-                "disc's .cue or its Track 1 .bin instead.")
+                self, _tr("Opened, but not a raw track"),
+                _tr("{0} is a {1}-byte sector image.\n\nThe text and graphics all work, but the spoken dialogue and the CD music are not in it: extracting a disc to 2048-byte sectors throws away 12% of every audio sector, and nothing can put it back. For those, open the disc's .cue or its Track 1 .bin instead.").format(os.path.basename(track), record['sector_size']))
         return track
 
     def _load_snd(self, track):
@@ -138,14 +133,13 @@ class DiscMixin:
         wanted = source_disc.describe(self.source_disc)
         known = bool(self.source_disc)
         answer = QMessageBox.question(
-            self, "Which disc?",
-            f"The original disc image is needed to {reason}.\n\n"
-            + (f"This project was made from {wanted}, and it isn't where it "
-               "was last seen.\n\n" if known else
-               "The game's extracted files don't contain the CD audio, the "
+            self, _tr("Which disc?"),
+            _tr('The original disc image is needed to {0}.\n\n').format(reason)
+            + (_tr("This project was made from {0}, and it isn't where it was last seen.\n\n").format(wanted) if known else
+               _tr("The game's extracted files don't contain the CD audio, the "
                "spoken dialogue or the disc structure, so the image they "
-               "came from is needed too.\n\n")
-            + "Find it now?",
+               "came from is needed too.\n\n"))
+            + _tr("Find it now?"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.Yes)
         if answer != QMessageBox.StandardButton.Yes:
@@ -153,19 +147,15 @@ class DiscMixin:
 
         start = next(iter(self._disc_hints()), "")
         path, _ = QFileDialog.getOpenFileName(
-            self, "Open the disc image this project was made from",
+            self, _tr("Open the disc image this project was made from"),
             start, source_disc.FILTER)
         if not path:
             return None
 
         if known and not source_disc.matches(path, self.source_disc):
             proceed = QMessageBox.warning(
-                self, "That's a different disc",
-                f"{os.path.basename(path)} isn't the image this project was "
-                f"made from ({wanted}).\n\nBuilding from the wrong disc "
-                "produces something that looks right and is subtly not - a "
-                "different region or revision puts the game's files in "
-                "different places.\n\nUse it anyway?",
+                self, _tr("That's a different disc"),
+                _tr("{0} isn't the image this project was made from ({1}).\n\nBuilding from the wrong disc produces something that looks right and is subtly not - a different region or revision puts the game's files in different places.\n\nUse it anyway?").format(os.path.basename(path), wanted),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No)
             if proceed != QMessageBox.StandardButton.Yes:
@@ -197,15 +187,14 @@ class DiscMixin:
         it. Everything that needs it picks it up at once."""
         start = next(iter(self._disc_hints()), "")
         path, _ = QFileDialog.getOpenFileName(
-            self, "Attach the disc image this project was made from",
+            self, _tr("Attach the disc image this project was made from"),
             start, source_disc.FILTER)
         if not path:
             return
         track = self.attach_source_disc(path)
         if track:
             self.statusBar().showMessage(
-                f"Disc attached: {os.path.basename(track)} - voice, music "
-                "and Build Disc can use it now.", 8000)
+                _tr('Disc attached: {0} - voice, music and Build Disc can use it now.').format(os.path.basename(track)), 8000)
 
     def voice_image_path(self):
         """The disc to read voice from, without asking for it again.
@@ -240,9 +229,9 @@ class DiscMixin:
         if not unsaved:
             return True
         proceed = QMessageBox.question(
-            self, "Discard unsaved edits?",
-            "Not saved yet:\n\n    " + "\n    ".join(unsaved) +
-            f"\n\nOpening a new {opening} will discard them.\n\nContinue anyway?",
+            self, _tr("Discard unsaved edits?"),
+            _tr("Not saved yet:\n\n    ") + "\n    ".join(unsaved) +
+            _tr('\n\nOpening a new {0} will discard them.\n\nContinue anyway?').format(opening),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No)
         return proceed == QMessageBox.StandardButton.Yes
@@ -276,12 +265,8 @@ class DiscMixin:
             return
         if not source_disc.is_raw_track(source):
             QMessageBox.critical(
-                self, "Not a raw disc track",
-                f"{os.path.basename(source)} has 2048-byte sectors, so it "
-                "carries no CD audio and no XA music to patch around.\n\n"
-                "Build from the disc's .cue or its Track 1 .bin instead, or "
-                "use Advanced > Save ISO if a silent data-only image is "
-                "what you want.")
+                self, _tr("Not a raw disc track"),
+                _tr("{0} has 2048-byte sectors, so it carries no CD audio and no XA music to patch around.\n\nBuild from the disc's .cue or its Track 1 .bin instead, or use Advanced > Save ISO if a silent data-only image is what you want.").format(os.path.basename(source)))
             return
         mainexe_edits = self.mainexe_viewer.all_edits()
         sop_edits = self.bins_viewer.all_edits()
@@ -301,8 +286,8 @@ class DiscMixin:
                 # leaving it out of the count made Build Disc refuse a
                 # disc it was perfectly able to build.
                 and not self.snd_edits.needs_export()):
-            QMessageBox.information(self, "Nothing to save",
-                                    "No edits are pending.")
+            QMessageBox.information(self, _tr("Nothing to save"),
+                                    _tr("No edits are pending."))
             return
         is_car = os.path.splitext(source)[1].lower() == ".car"
         extension = ".car" if is_car else ".bin"
@@ -310,7 +295,7 @@ class DiscMixin:
         filters = ("Special Edition disc (*.car);;Disc track (*.bin)" if is_car
                    else "Disc track (*.bin)")
         target, _ = QFileDialog.getSaveFileName(
-            self, "Save patched disc image", default, filters)
+            self, _tr("Save patched disc image"), default, filters)
         if not target:
             return
 
@@ -359,8 +344,8 @@ class DiscMixin:
                 if self.snd_edits.needs_export():
                     replacements["TOMBA2.SND"] = self.snd_edits.rebuild()
             except Exception as exc:
-                QMessageBox.critical(self, "Save failed",
-                                     f"Could not rebuild the files: {exc}")
+                QMessageBox.critical(self, _tr("Save failed"),
+                                     _tr('Could not rebuild the files: {0}').format(exc))
                 return
 
 
@@ -370,10 +355,10 @@ class DiscMixin:
             problems = self._img_idx_problems(replacements)
             if problems:
                 QMessageBox.critical(
-                    self, "Save refused",
-                    "TOMBA2.IDX and TOMBA2.IMG do not agree, and shipping "
+                    self, _tr("Save refused"),
+                    _tr("TOMBA2.IDX and TOMBA2.IMG do not agree, and shipping "
                     "them together would make the whole disc's artwork "
-                    "unreadable:\n\n" + "\n".join(problems[:6]))
+                    "unreadable:\n\n") + "\n".join(problems[:6]))
                 return
 
             source_idx = os.path.join(os.path.dirname(self.dat_file), "TOMBA2.IDX")
@@ -395,11 +380,11 @@ class DiscMixin:
                     replacements["MAIN.EXE"] = music_edit.patch_exe(exe, voice_edits)
                 except (OSError, ValueError, TypeError) as exc:
                     QMessageBox.critical(
-                        self, "Save failed",
-                        f"The replaced music's lengths could not be written into MAIN.EXE: {exc}")
+                        self, _tr("Save failed"),
+                        _tr("The replaced music's lengths could not be written into MAIN.EXE: {0}").format(exc))
                     return
 
-            self.statusBar().showMessage("Copying the track...", 0)
+            self.statusBar().showMessage(_tr("Copying the track..."), 0)
             QApplication.processEvents()
             try:
                 notes = bin_writer.patch_track(source, target, replacements)
@@ -410,7 +395,7 @@ class DiscMixin:
                         + (f" - {music} replaced music track(s), with their "
                            "lengths set in MAIN.EXE" if music else ""))
             except Exception as exc:
-                QMessageBox.critical(self, "Save failed", str(exc))
+                QMessageBox.critical(self, _tr("Save failed"), str(exc))
                 self.statusBar().clearMessage()
                 return
 
@@ -434,8 +419,8 @@ class DiscMixin:
             "open that disc and Save BIN again to write them."
             if voice_mismatch else "")
         QMessageBox.information(
-            self, "Saved",
-            "Wrote:\n" + target + "\n\n" + "\n".join(notes) +
+            self, _tr("Saved"),
+            _tr("Wrote:\n") + target + "\n\n" + "\n".join(notes) +
             ("\n\n" + extra if extra else "") + untouched + mismatch_note)
         # Left staged rather than cleared, same as the Dialogues tab's
         # own Export patched BIN... - writing to a second destination
@@ -484,12 +469,9 @@ class DiscMixin:
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(_tr("Town is too heavy for the game's frame buffer"))
         box.setText(
-            forecast.text() + "\n\nThe frame-buffer patch changes MAIN.EXE so a heavy "
-            f"frame may use {frame_budget.PATCHED:,} bytes: it waits for the GPU before "
-            "such a frame, so those views can run slower, and everything else is as "
-            "before. Without it this disc freezes where the frames are too heavy.")
-        add = box.addButton("Add the patch (recommended)", QMessageBox.ButtonRole.AcceptRole)
-        skip = box.addButton("Build without it", QMessageBox.ButtonRole.DestructiveRole)
+            forecast.text() + _tr('\n\nThe frame-buffer patch changes MAIN.EXE so a heavy frame may use {0:,} bytes: it waits for the GPU before such a frame, so those views can run slower, and everything else is as before. Without it this disc freezes where the frames are too heavy.').format(frame_budget.PATCHED))
+        add = box.addButton(_tr("Add the patch (recommended)"), QMessageBox.ButtonRole.AcceptRole)
+        skip = box.addButton(_tr("Build without it"), QMessageBox.ButtonRole.DestructiveRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.exec()
         if box.clickedButton() is add:
@@ -527,16 +509,16 @@ class DiscMixin:
                 and not mainexe_edits and not sop_edits
                 and not self.img_dirty and not snd_edited and not level_replacements):
             QMessageBox.information(
-                self, "Nothing to export",
-                "No text, replaced file, MAIN.EXE, SOP.BIN, music or font "
-                "page edits are pending.")
+                self, _tr("Nothing to export"),
+                _tr("No text, replaced file, MAIN.EXE, SOP.BIN, music or font "
+                "page edits are pending."))
             return
 
         if not getattr(self, 'dat_file', None):
-            QMessageBox.critical(self, "Error", "No TOMBA2 ISO is open.")
+            QMessageBox.critical(self, _tr("Error"), _tr("No TOMBA2 ISO is open."))
             return
 
-        out_dir = QFileDialog.getExistingDirectory(self, "Choose output folder for the modified DAT + IDX")
+        out_dir = QFileDialog.getExistingDirectory(self, _tr("Choose output folder for the modified DAT + IDX"))
         if not out_dir:
             return
 
@@ -555,7 +537,7 @@ class DiscMixin:
         try:
             repack_files(self.dat_file, original_idx, edits, output_dat, output_idx)
         except Exception as e:
-            QMessageBox.critical(self, "Export failed", f"Failed to rebuild DAT/IDX: {e}")
+            QMessageBox.critical(self, _tr("Export failed"), _tr('Failed to rebuild DAT/IDX: {0}').format(e))
             return
 
         output_paths = [output_dat, output_idx]
@@ -580,7 +562,7 @@ class DiscMixin:
                     mainexe_edits, output_exe,
                 )
             except MainBinEditError as e:
-                QMessageBox.critical(self, "Export failed", f"Failed to rebuild MAIN.EXE: {e}")
+                QMessageBox.critical(self, _tr("Export failed"), _tr('Failed to rebuild MAIN.EXE: {0}').format(e))
                 return
             output_paths.append(output_exe)
 
@@ -592,8 +574,8 @@ class DiscMixin:
                 with open(output_snd, "wb") as f:
                     f.write(self.snd_edits.rebuild())
             except (OSError, snd_edit.SndEditError) as e:
-                QMessageBox.critical(self, "Export failed",
-                                     f"Failed to rebuild TOMBA2.SND: {e}")
+                QMessageBox.critical(self, _tr("Export failed"),
+                                     _tr('Failed to rebuild TOMBA2.SND: {0}').format(e))
                 return
             output_paths.append(output_snd)
 
@@ -605,7 +587,7 @@ class DiscMixin:
                     sop_edits, output_sop,
                 )
             except SopEditError as e:
-                QMessageBox.critical(self, "Export failed", f"Failed to rebuild SOP.BIN: {e}")
+                QMessageBox.critical(self, _tr("Export failed"), _tr('Failed to rebuild SOP.BIN: {0}').format(e))
                 return
             output_paths.append(output_sop)
 
@@ -618,13 +600,10 @@ class DiscMixin:
             extras.append("TOMBA2.SND")
         extras_suffix = "".join(f" + {name}" for name in extras)
         QMessageBox.information(
-            self, "Export complete",
-            "Wrote:\n" + "\n".join(output_paths) + "\n\n"
-            f"({len(edits)} disc file(s){extras_suffix} repacked.)\n\n"
-            "Back up your original CD files, then copy these over them "
-            "to test in-game." + ("" if img is not None else
-                                  " TOMBA2.IMG is unchanged and doesn't "
-                                  "need copying.")
+            self, _tr("Export complete"),
+            _tr("Wrote:\n") + "\n".join(output_paths) + _tr('\n\n({0} disc file(s){1} repacked.)\n\nBack up your original CD files, then copy these over them to test in-game.').format(len(edits), extras_suffix) + ("" if img is not None else
+                                  _tr(" TOMBA2.IMG is unchanged and doesn't "
+                                  "need copying."))
         )
         for address, info in self.pending_txtd_edits.items():
             self._set_txtd_tree_item_state(address, "exported")
@@ -671,7 +650,7 @@ class DiscMixin:
             iso_path = source_disc.data_track(selected_path)
             disc_record = source_disc.record(selected_path)
         except source_disc.SourceDiscError as exc:
-            QMessageBox.critical(self, "Couldn't open that disc", str(exc))
+            QMessageBox.critical(self, _tr("Couldn't open that disc"), str(exc))
             return
 
         if not self._confirm_discard_session("disc"):
@@ -702,7 +681,7 @@ class DiscMixin:
             self.iso_handler.cleanup()
             self.iso_handler = None
             self.folder_info_label.setText(_tr("Select a Tomba! 2 ISO file to begin"))
-            QMessageBox.critical(self, "Error", f"Failed to read ISO:\n\n{e}")
+            QMessageBox.critical(self, _tr("Error"), _tr('Failed to read ISO:\n\n{0}').format(e))
             return
 
         extracted_dir = self.iso_handler.get_temp_dir()
@@ -714,7 +693,7 @@ class DiscMixin:
             self.iso_handler = None
             self.dat_file = None
             self.folder_info_label.setText(_tr("Select a Tomba! 2 ISO file to begin"))
-            QMessageBox.critical(self, "Error", f"Failed to parse TOMBA2.IDX from this ISO:\n\n{e}")
+            QMessageBox.critical(self, _tr("Error"), _tr('Failed to parse TOMBA2.IDX from this ISO:\n\n{0}').format(e))
             return
 
         self._load_mainexe(self.iso_handler.extracted_files.get("MAIN.EXE"))
@@ -725,7 +704,7 @@ class DiscMixin:
         self._disc_search_failed = False
         self._theme_settings.setValue(self.DISC_SETTING, selected_path)
         self._load_snd(iso_path)
-        self.folder_info_label.setText(f"Loaded disc: {selected_path}")
+        self.folder_info_label.setText(_tr('Loaded disc: {0}').format(selected_path))
         # The Dialogues tab reads its audio out of the same track, so
         # opening the disc is enough - it should not have to be opened a
         # second time over there. A 2048-byte ISO simply has no voice in
@@ -752,7 +731,7 @@ class DiscMixin:
         if folder is None:
             folder = QFileDialog.getExistingDirectory(
                 self,
-                "Select a project folder or a Tomba! 2 game-files folder")
+                _tr("Select a project folder or a Tomba! 2 game-files folder"))
         if not folder:
             return
 
@@ -790,10 +769,10 @@ class DiscMixin:
                           if has_required_files(path)), None)
         if cd_folder is None:
             QMessageBox.critical(
-                self, "Error",
-                "Couldn't find TOMBA2.DAT, TOMBA2.IDX and TOMBA2.IMG. "
+                self, _tr("Error"),
+                _tr("Couldn't find TOMBA2.DAT, TOMBA2.IDX and TOMBA2.IMG. "
                 "Select the project folder itself, its 'Tomba 2 Game "
-                "Files' folder, or an extracted game folder."
+                "Files' folder, or an extracted game folder.")
             )
             return
 
@@ -835,7 +814,7 @@ class DiscMixin:
         except Exception as e:
             self.dat_file = None
             self.folder_info_label.setText(_tr("Select a Tomba! 2 ISO file to begin"))
-            QMessageBox.critical(self, "Error", f"Failed to parse TOMBA2.IDX from this folder:\n\n{e}")
+            QMessageBox.critical(self, _tr("Error"), _tr('Failed to parse TOMBA2.IDX from this folder:\n\n{0}').format(e))
             return
 
         # MAIN.EXE decoding consults the active character assignment too.
@@ -904,9 +883,9 @@ class DiscMixin:
             self._restore_translation_project_state(
                 manifest.get("editor_state"))
             self.folder_info_label.setText(
-                f"Loaded project: {project_root}")
+                _tr('Loaded project: {0}').format(project_root))
         else:
-            self.folder_info_label.setText(f"Loaded game files: {cd_folder}")
+            self.folder_info_label.setText(_tr('Loaded game files: {0}').format(cd_folder))
         selected = self.tree_view.selectionModel().selectedIndexes()
         if selected:
             self.on_tree_selection_changed()
@@ -923,7 +902,7 @@ class DiscMixin:
         level_replacements = self.level_panel.disc_replacements()
         level_replacements.update(self.mod_disc_files())  # boot mods
         if not self.current_iso_path or not self.iso_handler or not getattr(self, 'dat_file', None):
-            QMessageBox.critical(self, "Error", "No TOMBA2 ISO is open.")
+            QMessageBox.critical(self, _tr("Error"), _tr("No TOMBA2 ISO is open."))
             return
 
         edits = []
@@ -942,7 +921,7 @@ class DiscMixin:
         default_name = os.path.splitext(os.path.basename(self.current_iso_path))[0]
         default_name += "_edited.iso" if has_any_edits else "_copy.iso"
         output_path, _ = QFileDialog.getSaveFileName(
-            self, "Save rebuilt ISO", default_name, "ISO Image (*.iso)"
+            self, _tr("Save rebuilt ISO"), default_name, "ISO Image (*.iso)"
         )
         if not output_path:
             return
@@ -978,7 +957,7 @@ class DiscMixin:
                         mainexe_edits, tmp_exe,
                     )
                 except MainBinEditError as e:
-                    QMessageBox.critical(self, "Export failed", f"Failed to rebuild MAIN.EXE:\n\n{e}")
+                    QMessageBox.critical(self, _tr("Export failed"), _tr('Failed to rebuild MAIN.EXE:\n\n{0}').format(e))
                     return
                 with open(tmp_exe, "rb") as f:
                     replacements["MAIN.EXE"] = f.read()
@@ -991,7 +970,7 @@ class DiscMixin:
                         sop_edits, tmp_sop,
                     )
                 except SopEditError as e:
-                    QMessageBox.critical(self, "Export failed", f"Failed to rebuild SOP.BIN:\n\n{e}")
+                    QMessageBox.critical(self, _tr("Export failed"), _tr('Failed to rebuild SOP.BIN:\n\n{0}').format(e))
                     return
                 with open(tmp_sop, "rb") as f:
                     replacements["SOP.BIN"] = f.read()
@@ -1001,7 +980,7 @@ class DiscMixin:
                 replacements["TOMBA2.IMG"] = img
             build_iso(self.current_iso_path, replacements, output_path)
         except Exception as e:
-            QMessageBox.critical(self, "Export failed", f"Failed to rebuild ISO:\n\n{e}")
+            QMessageBox.critical(self, _tr("Export failed"), _tr('Failed to rebuild ISO:\n\n{0}').format(e))
             return
         finally:
             if tmp_repack_dir:
@@ -1019,12 +998,8 @@ class DiscMixin:
             "(No pending edits - this is an unmodified copy of the opened disc.)"
         )
         QMessageBox.information(
-            self, "ISO export complete",
-            f"Wrote:\n{output_path}\n\n{summary}\n\n"
-            "Note: this is a single-track, data-only ISO. If you opened a "
-            "multi-track BIN/CUE with CD audio, that audio isn't part of "
-            "this file - keep using the BIN/CUE for in-game music, and use "
-            "this ISO to check the edits landed correctly."
+            self, _tr("ISO export complete"),
+            _tr("Wrote:\n{0}\n\n{1}\n\nNote: this is a single-track, data-only ISO. If you opened a multi-track BIN/CUE with CD audio, that audio isn't part of this file - keep using the BIN/CUE for in-game music, and use this ISO to check the edits landed correctly.").format(output_path, summary)
         )
         if edits:
             for address, info in self.pending_txtd_edits.items():

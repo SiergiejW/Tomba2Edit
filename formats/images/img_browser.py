@@ -34,6 +34,7 @@ from formats.images import img_codec
 from psx import vram as psx_vram
 from gui.widgets import panel_title
 from psx.vram_viewer import VRAMViewer, decode_vram_bytes
+from gui.i18n import tr as _tr
 
 # The first row of the list: every chunk's shards in one VRAM, each over
 # the ones before it - the whole of the file at a glance.
@@ -123,23 +124,23 @@ class IMGBrowser(QWidget):
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.itemSelectionChanged.connect(self._on_chunk_selected)
 
-        self.summary = QLabel("No disc open", self)
+        self.summary = QLabel(_tr("No disc open"), self)
         self.summary.setWordWrap(True)
         self.summary.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByMouse)
 
-        self.dump = QPushButton("Dump unreferenced bytes...", self)
+        self.dump = QPushButton(_tr("Dump unreferenced bytes..."), self)
         self.dump.setToolTip(
-            "Write every region of TOMBA2.IMG the IDX never points at to "
+            _tr("Write every region of TOMBA2.IMG the IDX never points at to "
             "a folder, one file per region, so it can be looked at with "
-            "anything. Disabled when there are none.")
+            "anything. Disabled when there are none."))
         self.dump.setEnabled(False)
         self.dump.clicked.connect(self._dump_unreferenced)
 
-        self.shards_box = QCheckBox("Outline shards", self)
+        self.shards_box = QCheckBox(_tr("Outline shards"), self)
         self.shards_box.setToolTip(
-            "Ring each shard of the chosen chunk where it lands in VRAM - "
-            "the rectangles the IMG stores separately compressed.")
+            _tr("Ring each shard of the chosen chunk where it lands in VRAM - "
+            "the rectangles the IMG stores separately compressed."))
         self.shards_box.toggled.connect(self._outline_shards)
 
         # One big view: the same VRAM viewer the tree's .VRAM rows open -
@@ -172,14 +173,14 @@ class IMGBrowser(QWidget):
         self.cd_folder = cd_folder
         if not cd_folder:
             self.table.setRowCount(0)
-            self.summary.setText("No disc open")
+            self.summary.setText(_tr("No disc open"))
             self.dump.setEnabled(False)
             return
         try:
             chunks, gaps, img_size = scan(cd_folder)
         except Exception as e:
             self.table.setRowCount(0)
-            self.summary.setText(f"Couldn't read TOMBA2.IMG: {e}")
+            self.summary.setText(_tr("Couldn't read TOMBA2.IMG: {0}").format(e))
             self.dump.setEnabled(False)
             return
         self._chunks = [None] + chunks          # row 0: every chunk at once
@@ -230,7 +231,7 @@ class IMGBrowser(QWidget):
             self._show_all(path)
             return
         if not c["size"]:
-            self.viewer.info_label.setText(f"AREA_{c['chunk']:02X} has no IMG chunk.")
+            self.viewer.info_label.setText(_tr('AREA_{0:02X} has no IMG chunk.').format(c['chunk']))
             return
         with open(path, "rb") as img:
             img.seek(c["start"])
@@ -286,7 +287,7 @@ class IMGBrowser(QWidget):
         if not self._gaps or not self.cd_folder:
             return
         out = QFileDialog.getExistingDirectory(
-            self, "Where to write the unreferenced regions")
+            self, _tr("Where to write the unreferenced regions"))
         if not out:
             return
         path = os.path.join(self.cd_folder, "TOMBA2.IMG")
@@ -300,5 +301,5 @@ class IMGBrowser(QWidget):
                 written.append(name)
                 print(f"wrote {name} ({b - a} bytes)")
         QMessageBox.information(
-            self, "Written",
-            f"Wrote {len(written)} region(s) to {out}.")
+            self, _tr("Written"),
+            _tr('Wrote {0} region(s) to {1}.').format(len(written), out))

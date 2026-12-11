@@ -5,6 +5,7 @@ from PyQt6.QtGui import QColor
 
 from game import event_script as script
 from gui import theme
+from gui.i18n import tr as _tr
 
 BLOCK_ROLE = Qt.ItemDataRole.UserRole + 2
 ACTIVE_ROLE = Qt.ItemDataRole.UserRole + 3
@@ -109,7 +110,7 @@ class BlockPlayer:
                 if self.tick - tick < 20:
                     now |= matching_rows(rows, text)
             self._light(now)
-            editor.status.setText(f'Previewing {self.tick / 30:.1f} s: {said[-1][2]}')
+            editor.status.setText(_tr('Previewing {0:.1f} s: {1}').format(self.tick / 30, said[-1][2]))
         if not editor.is_conversation():
             self._move(path, n)
             for tick, animation in result['animations']:
@@ -119,7 +120,7 @@ class BlockPlayer:
         if self.tick >= max(len(path) - 1, log[-1][0] if log else 0) + 30:
             self.timer.stop()
             self._light(set())
-            editor.status.setText(f'Preview done: {result["ended"]}.')
+            editor.status.setText(_tr('Preview done: {0}.').format(result["ended"]))
         self.tick += 1
 
     def _move(self, path, n):

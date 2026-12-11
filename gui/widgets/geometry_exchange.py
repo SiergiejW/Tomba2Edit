@@ -81,19 +81,19 @@ def install_exchange(panel, kind):
         try:
             part = selection()
             stem = kind if part is None else f'SMST_part_{part:03d}'
-            path, _ = QFileDialog.getSaveFileName(panel, 'Export geometry for Blender', stem + '.obj', 'Wavefront OBJ (*.obj)')
+            path, _ = QFileDialog.getSaveFileName(panel, _tr('Export geometry for Blender'), stem + '.obj', 'Wavefront OBJ (*.obj)')
             if not path:
                 return
             if not Path(path).suffix:
                 path += '.obj'
             export_obj(path, viewer.blob, kind, part, viewer.vram_raw_bytes)
             panel.details.setText(
-                'Exported OBJ, MTL and textures. Blender: File > Import > Wavefront (.obj), '
+                _tr('Exported OBJ, MTL and textures. Blender: File > Import > Wavefront (.obj), '
                 'scale 1, Forward -Z, Up Y. Export with the same axes and scale, '
                 'UVs, Materials and Vertex Colors enabled, Triangulated Mesh disabled. '
-                'Keep T2 material names. Then use Import from Blender here.')
+                'Keep T2 material names. Then use Import from Blender here.'))
         except (ValueError, OSError) as exc:
-            QMessageBox.critical(panel, 'Geometry export failed', str(exc))
+            QMessageBox.critical(panel, _tr('Geometry export failed'), str(exc))
 
     def import_():
         try:
@@ -101,7 +101,7 @@ def install_exchange(panel, kind):
             if panel.stage_edit is None:
                 raise ExchangeError('Open this resource from a disc row before importing.')
             path, _ = QFileDialog.getOpenFileName(
-                panel, 'Replace MDAT geometry' if part is None else f'Replace only SMST part {part}', '',
+                panel, _tr('Replace MDAT geometry') if part is None else _tr('Replace only SMST part {0}').format(part), '',
                 'Blender exports (*.obj *.glb *.gltf);;Wavefront OBJ (*.obj);;glTF 2.0 (*.glb *.gltf)')
             if not path:
                 return
@@ -151,17 +151,17 @@ def install_exchange(panel, kind):
             if kind == 'SMST':
                 panel._apply_edit(result.data, result.note, f'Imported part {part}', f'Blender SMST part {part}')
                 panel.table.selectRow(part)
-                panel.details.setText(f'Imported part {part}. {result.note} Staged; export the disc/files to save.')
+                panel.details.setText(_tr('Imported part {0}. {1} Staged; export the disc/files to save.').format(part, result.note))
             else:
                 panel.apply_geometry(result)
         except (ValueError, OSError) as exc:
-            QMessageBox.critical(panel, 'Geometry import failed — original retained', str(exc))
+            QMessageBox.critical(panel, _tr('Geometry import failed — original retained'), str(exc))
 
     panel.obj_export_action = QAction(_tr('Export Blender OBJ'), panel)
     panel.obj_import_action = QAction(_tr('Import from Blender'), panel)
-    panel.obj_export_action.setToolTip('Export the whole MDAT' if kind == 'MDAT' else 'Export only the selected SMST part in its local coordinates')
-    panel.obj_import_action.setToolTip(('Replace all MDAT geometry; collision stays original' if kind == 'MDAT' else 'Replace only the selected part; all other part bodies stay byte-identical')
-                                       + '. Takes an OBJ, or a glTF (.glb), which also carries a foreign model’s textures and vertex colours.')
+    panel.obj_export_action.setToolTip(_tr('Export the whole MDAT') if kind == 'MDAT' else _tr('Export only the selected SMST part in its local coordinates'))
+    panel.obj_import_action.setToolTip((_tr('Replace all MDAT geometry; collision stays original') if kind == 'MDAT' else _tr('Replace only the selected part; all other part bodies stay byte-identical'))
+                                       + _tr('. Takes an OBJ, or a glTF (.glb), which also carries a foreign model’s textures and vertex colours.'))
     panel.obj_export_action.triggered.connect(export)
     panel.obj_import_action.triggered.connect(import_)
     viewer.toolbar.addAction(panel.obj_export_action)

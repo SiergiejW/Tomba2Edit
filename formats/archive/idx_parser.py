@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import QStyle, QStyledItemDelegate
 
 from formats.archive import format_detect
 from game.labels import content_key
+from gui.i18n import tr as _tr
 
 
 # A slot the IDX names but gives no bytes to: its offset is the same as
@@ -202,7 +203,7 @@ def apply_labels(main_window):
         if not name and label_set:
             name = _area_name_from_mdat(area_item, label_set)
         count = main_window.count_items(area_item)
-        area_item.setText(f"AREA_{index:02X}" + (f" {name}" if name else "")
+        area_item.setText('AREA_{0:02X}'.format(index) + (f" {name}" if name else "")
                           + (f" ({count})" if count else ""))
 
     def walk(item, depth=0):
@@ -250,7 +251,7 @@ def build_dat_view(main_window):
     since apply_labels_flat() and the edit-highlighting in MainWindow
     both need to find it again later."""
     model = QStandardItemModel()
-    model.setHorizontalHeaderLabels(["Name"])
+    model.setHorizontalHeaderLabels([_tr("Name")])
     root = model.invisibleRootItem()
 
     # Sort by each file's first-seen address, not by its content hash -
@@ -400,7 +401,7 @@ def parse_idx_file(main_window, cd_folder):
     trailer = 0x700
 
     model = QStandardItemModel()
-    model.setHorizontalHeaderLabels(["Name"])
+    model.setHorizontalHeaderLabels([_tr("Name")])
     root_item = model.invisibleRootItem()
 
     # (chunk_index, file_index) -> the QStandardItem for that TXTD/TXT2
@@ -524,7 +525,7 @@ def parse_idx_file(main_window, cd_folder):
                     # either, so the row isn't editable.
                     file_item.setFlags(file_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                     file_item.setForeground(QBrush(QColor(EMPTY_ROW_COLOR)))
-                    file_item.setToolTip(f"id {id}, {detail}")
+                    file_item.setToolTip(_tr('id {0}, {1}').format(id, detail))
                 else:
                     file_item.setData(
                         (stem, filetype, dat_start + offset,
@@ -584,9 +585,7 @@ def parse_idx_file(main_window, cd_folder):
             vram_item.setData(("vram_uncompressed", chunk_index, img_start,
                                img_end - img_start, img_path), Qt.ItemDataRole.UserRole)
             vram_item.setToolTip(
-                f"TOMBA2.IMG chunk {chunk_index:02X}: 0x{img_start:X} to "
-                f"0x{img_end:X}, {img_end - img_start} bytes compressed. "
-                "Textured VRAM or the plain readings in the viewer.")
+                _tr('TOMBA2.IMG chunk {0:02X}: 0x{1:X} to 0x{2:X}, {3} bytes compressed. Textured VRAM or the plain readings in the viewer.').format(chunk_index, img_start, img_end, img_end - img_start))
             area_item.appendRow(vram_item)
 
         main_window.update_folder_name(area_item)

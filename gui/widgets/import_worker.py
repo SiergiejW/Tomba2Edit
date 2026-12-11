@@ -21,13 +21,13 @@ class ImportWorker(QThread):
 
 
 def run_import(task, parent, reporting=False):
-    progress = QProgressDialog('Packing model textures into available game VRAM…', '', 0, 0, parent)
+    progress = QProgressDialog(_tr('Packing model textures into available game VRAM…'), '', 0, 0, parent)
     progress.setWindowTitle(_tr('Preparing model import'))
     progress.setWindowModality(Qt.WindowModality.ApplicationModal)
     if not reporting:
         progress.setCancelButton(None)
     else:
-        progress.setCancelButtonText('Cancel import')
+        progress.setCancelButtonText(_tr('Cancel import'))
     progress.setWindowFlag(Qt.WindowType.WindowCloseButtonHint, False)
     worker = ImportWorker(task, reporting)
     worker.message.connect(progress.setLabelText)

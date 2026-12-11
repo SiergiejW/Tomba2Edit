@@ -25,6 +25,7 @@ from formats.executable.mainbin_editor import (
 )
 from formats.executable import mainbin_parser
 from formats.executable.mainbin_parser import encode_bytes, MainBinParseError
+from gui.i18n import tr as _tr
 
 STATUS_WARNING_COLOR = "#c0392b"
 POOL_OK_COLOR = "#1e7d32"
@@ -86,7 +87,7 @@ class MainExeViewer(QWidget):
         right_layout.addWidget(panel_title.make_panel_title("Editing window"))
 
         self.text_edit = QTextEdit()
-        self.text_edit.setPlaceholderText("Select an entry to view/edit its text")
+        self.text_edit.setPlaceholderText(_tr("Select an entry to view/edit its text"))
         self.text_edit.setReadOnly(True)
         font = QFont("Courier New", 12)
         font.setWeight(QFont.Weight.Bold)
@@ -105,7 +106,7 @@ class MainExeViewer(QWidget):
         self.pool_toggle.setChecked(True)
         self.pool_toggle.setArrowType(Qt.ArrowType.DownArrow)
         self.pool_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.pool_toggle.setText("Text pool")
+        self.pool_toggle.setText(_tr("Text pool"))
         self.pool_toggle.setStyleSheet("QToolButton { border: none; font-weight: bold; }")
         self.pool_toggle.toggled.connect(self._on_pool_toggle)
 
@@ -141,13 +142,13 @@ class MainExeViewer(QWidget):
         # reads as Latin-1, which is right for the stock discs; on, it
         # reads and previews as {$XX} - the only way to use a letter
         # drawn into a spare font-page cell. See mainbin_parser.
-        self.glyph_bytes = QCheckBox("Bytes as {$XX} glyphs")
+        self.glyph_bytes = QCheckBox(_tr("Bytes as {$XX} glyphs"))
         self.glyph_bytes.setToolTip(
-            "Show every non-ASCII byte as {$XX} and preview it as font "
+            _tr("Show every non-ASCII byte as {$XX} and preview it as font "
             "page cell 0xXX, instead of reading it as a Latin-1 "
             "character.\n\nThis is how a glyph drawn into a spare cell "
             "gets used: put a letter in cell 160 and type {$A0}. What "
-            "gets written to the file is the same byte either way.")
+            "gets written to the file is the same byte either way."))
         self.glyph_bytes.toggled.connect(self._on_glyph_bytes)
         preview_side_layout.addWidget(self.glyph_bytes)
         preview_side_layout.addWidget(self.preview)
@@ -221,10 +222,10 @@ class MainExeViewer(QWidget):
         self.exe_path = exe_path
         try:
             self.build = detect_build(exe_path)
-            self.pool_toggle.setText(f"Text pool ({self.build['label']})")
+            self.pool_toggle.setText(_tr('Text pool ({0})').format(self.build['label']))
         except UnsupportedExeError:
             self.build = None
-            self.pool_toggle.setText("Text pool (unrecognized build)")
+            self.pool_toggle.setText(_tr("Text pool (unrecognized build)"))
         self.entries = _mainbin_entries(exe_path)
         self._original_texts = {e["offset"]: e["text"] for e in self.entries}
         self._entries_by_offset = {e["offset"]: e for e in self.entries}
@@ -362,9 +363,9 @@ class MainExeViewer(QWidget):
         if not _is_flowable(offset, self.build):
             self.status_label.setStyleSheet("color: gray;")
             self.status_label.setText(
-                "This entry has no known pointer-table reference, so it's "
+                _tr("This entry has no known pointer-table reference, so it's "
                 "pinned - not editable, to avoid moving or resizing something "
-                "nothing confirmed actually reads."
+                "nothing confirmed actually reads.")
             )
             return
 
@@ -372,17 +373,17 @@ class MainExeViewer(QWidget):
             encode_bytes(text)
         except MainBinParseError as e:
             self.status_label.setStyleSheet(f"color: {STATUS_WARNING_COLOR}; font-weight: bold;")
-            self.status_label.setText(f"Can't encode this text: {e}")
+            self.status_label.setText(_tr("Can't encode this text: {0}").format(e))
             return
 
         if offset in self._edited_offsets:
             self.status_label.setStyleSheet("color: gray;")
-            self.status_label.setText("Edited - will be included in the next save.")
+            self.status_label.setText(_tr("Edited - will be included in the next save."))
         elif offset in self._migration_offsets:
             self.status_label.setStyleSheet("color: gray;")
             self.status_label.setText(
-                "Legacy Polish glyph byte - will be corrected for the "
-                "system font on the next save.")
+                _tr("Legacy Polish glyph byte - will be corrected for the "
+                "system font on the next save."))
         else:
             self.status_label.setStyleSheet("color: gray;")
             self.status_label.setText("")
@@ -395,8 +396,8 @@ class MainExeViewer(QWidget):
         if self.build is None:
             self.pool_label.setStyleSheet("color: gray;")
             self.pool_label.setText(
-                "Unrecognized game build - pointer tables haven't been mapped for "
-                "this version, so entries are view-only. No editing or saving."
+                _tr("Unrecognized game build - pointer tables haven't been mapped for "
+                "this version, so entries are view-only. No editing or saving.")
             )
             return
         state = compute_pool_state(self.entries, self.build, self.pending_edits_for_pool())
@@ -404,17 +405,15 @@ class MainExeViewer(QWidget):
         if state["errors"]:
             self.pool_label.setStyleSheet(f"color: {STATUS_WARNING_COLOR};")
             self.pool_label.setText(
-                f"Text pool: {len(state['errors'])} entry(ies) have invalid text - fix "
-                f"those before the byte count is meaningful."
+                _tr('Text pool: {0} entry(ies) have invalid text - fix those before the byte count is meaningful.').format(len(state['errors']))
             )
         elif free >= 0:
             self.pool_label.setStyleSheet(f"color: {POOL_OK_COLOR};")
-            self.pool_label.setText(f"Text pool: {used} / {capacity} bytes used - {free} free")
+            self.pool_label.setText(_tr('Text pool: {0} / {1} bytes used - {2} free').format(used, capacity, free))
         else:
             self.pool_label.setStyleSheet(f"color: {POOL_OVER_COLOR};")
             self.pool_label.setText(
-                f"Text pool: {used} / {capacity} bytes used - OVER BUDGET by {-free} "
-                f"byte(s). Shorten some entries before saving."
+                _tr('Text pool: {0} / {1} bytes used - OVER BUDGET by {2} byte(s). Shorten some entries before saving.').format(used, capacity, -free)
             )
 
     def apply_import(self, texts):
@@ -575,4 +574,4 @@ class MainExeViewer(QWidget):
         self.status_label.setStyleSheet("color: gray;")
         self.status_label.setText("")
         self.pool_label.setText("")
-        self.pool_toggle.setText("Text pool")
+        self.pool_toggle.setText(_tr("Text pool"))

@@ -14,6 +14,7 @@ from gui import theme
 from formats.text.font_preview import FontPreview
 
 from icons.icons import icon_TXT2_entry
+from gui.i18n import tr as _tr
 
 NON_TEXT_ENTRY_COLOR = "gray"
 STATUS_WARNING_COLOR = "#c0392b"
@@ -94,7 +95,7 @@ class TXT2Viewer(QWidget):
 
         # Create a QTextEdit for text input with larger font
         self.text_edit = QTextEdit()
-        self.text_edit.setPlaceholderText("Select an entry to view/edit its text")
+        self.text_edit.setPlaceholderText(_tr("Select an entry to view/edit its text"))
         self.text_edit.setReadOnly(True)
 
         # Configure larger font - matches TXTDViewer exactly.
@@ -362,7 +363,7 @@ class TXT2Viewer(QWidget):
 
         except Exception as e:
             print(f"Error loading TXT2 data: {e}")
-            QMessageBox.critical(self, "Error", f"Failed to load TXT2 data: {e}")
+            QMessageBox.critical(self, _tr("Error"), _tr('Failed to load TXT2 data: {0}').format(e))
         finally:
             self._loading = False
 
@@ -402,11 +403,11 @@ class TXT2Viewer(QWidget):
             self.text_edit.setReadOnly(is_sentinel)
             self.status_label.setStyleSheet("color: gray;")  # clear any warning color from the last entry
             self.status_label.setText(
-                "This is an END marker (no text) - not editable." if is_sentinel else ""
+                _tr("This is an END marker (no text) - not editable.") if is_sentinel else ""
             )
         except Exception as e:
             print(f"Error in on_tree_selection_changed: {e}")
-            QMessageBox.critical(self, "Error", f"Failed to handle selection change: {e}")
+            QMessageBox.critical(self, _tr("Error"), _tr('Failed to handle selection change: {0}').format(e))
         finally:
             self._loading = False
 
@@ -446,7 +447,7 @@ class TXT2Viewer(QWidget):
                 self.status_label.setText(warning)
             else:
                 self.status_label.setStyleSheet("color: gray;")
-                self.status_label.setText("Edited - will be included in the next Save IDX/DAT.")
+                self.status_label.setText(_tr("Edited - will be included in the next Save IDX/DAT."))
 
     def _entry_length_warning(self, location, entry):
         """Warning string if this TXT2 (id 3) entry's edit is risky, else

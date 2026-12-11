@@ -42,7 +42,7 @@ class NpcCatalogueDialog(QDialog):
         self.search.textChanged.connect(self.filter)
         self.available = QListWidget()
         self.available.currentItemChanged.connect(self.selection_changed)
-        self.details = QLabel('Find characters in an area, then register or import one.')
+        self.details = QLabel(_tr('Find characters in an area, then register or import one.'))
         self.details.setWordWrap(True)
         left = QWidget()
         left_layout = QVBoxLayout(left)
@@ -69,8 +69,8 @@ class NpcCatalogueDialog(QDialog):
         self.name = QLineEdit()
         self.name.setPlaceholderText(_tr('Name in the NPC picker'))
         self.state_path = QLineEdit()
-        self.state_path.setPlaceholderText('Only needed when the character needs additional textures')
-        self.state_path.setToolTip('A savestate taken while standing in the destination area.')
+        self.state_path.setPlaceholderText(_tr('Only needed when the character needs additional textures'))
+        self.state_path.setToolTip(_tr('A savestate taken while standing in the destination area.'))
         state_row = QHBoxLayout()
         state_row.addWidget(self.state_path, 1)
         browse = QPushButton(_tr('Browse…'))
@@ -87,8 +87,8 @@ class NpcCatalogueDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
-        intro = QLabel('Register a complete character to make its model and animations selectable. '
-                       'Choose another source area to bring a character into this area.')
+        intro = QLabel(_tr('Register a complete character to make its model and animations selectable. '
+                       'Choose another source area to bring a character into this area.'))
         intro.setWordWrap(True)
         layout.addWidget(intro)
         layout.addLayout(form)
@@ -123,7 +123,7 @@ class NpcCatalogueDialog(QDialog):
         self.import_button.setEnabled(False)
         self.import_button.setText(_tr('Register for this area') if self.destination.currentData() == self.source.currentData()
                                    else _tr('Import into this area'))
-        self.details.setText('Click Find characters to read this source area.')
+        self.details.setText(_tr('Click Find characters to read this source area.'))
 
     def scan(self):
         chunk = self.source.currentData()
@@ -152,7 +152,7 @@ class NpcCatalogueDialog(QDialog):
                 self.status.setToolTip('\n'.join(f'Scene {scene}: {reason}' for scene, _handler, reason in rejected[:25]))
             self.status.setText(text)
         except Exception as error:
-            QMessageBox.warning(self, 'Character search', str(error))
+            QMessageBox.warning(self, _tr('Character search'), str(error))
         finally:
             self.scan_button.setEnabled(True)
 
@@ -175,8 +175,7 @@ class NpcCatalogueDialog(QDialog):
         if recipe is None:
             return
         self.name.setText(recipe.name)
-        self.details.setText(f'{recipe.parts} model parts; {recipe.sequences.clip_count} animations. '
-                             'The model, skeleton, animations and required textures are kept together.')
+        self.details.setText(_tr('{0} model parts; {1} animations. The model, skeleton, animations and required textures are kept together.').format(recipe.parts, recipe.sequences.clip_count))
 
     def registered_changed(self):
         self.use_button.setEnabled(self.registered.currentItem() is not None)
@@ -190,7 +189,7 @@ class NpcCatalogueDialog(QDialog):
 
     def browse_state(self):
         path, _filter = QFileDialog.getOpenFileName(
-            self, 'Savestate from the destination area', self.state_path.text(),
+            self, _tr('Savestate from the destination area'), self.state_path.text(),
             'Emulator savestates (*.sav *.state *.sstate *.000 *.001 *.002);;All files (*)')
         if path:
             self.state_path.setText(path)
@@ -216,9 +215,8 @@ class NpcCatalogueDialog(QDialog):
                 if candidate.layout == model.layout:
                     self.registered.setCurrentRow(row)
                     break
-            self.status.setText(f'{model.name} is now available in New NPC and Change NPC model. '
-                                'Save Project, then Build Disc to use it in game.')
+            self.status.setText(_tr('{0} is now available in New NPC and Change NPC model. Save Project, then Build Disc to use it in game.').format(model.name))
         except Exception as error:
-            QMessageBox.warning(self, 'NPC model import', str(error))
+            QMessageBox.warning(self, _tr('NPC model import'), str(error))
         finally:
             self.import_button.setEnabled(self.available.currentItem() is not None)

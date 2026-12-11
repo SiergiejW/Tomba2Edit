@@ -30,6 +30,7 @@ from formats.audio import midi, seq, soundfont
 from formats.audio.transport_icons import set_glyph
 from gui.widgets import mascot
 from gui.widgets.waveform import WaveView, peaks
+from gui.i18n import tr as _tr
 
 SETTINGS = ("Tomba2Edit", "Tomba2Edit")
 LAST_FONT = "midi/last_soundfont"
@@ -103,7 +104,7 @@ class MidiExportDialog(QDialog):
 
     def __init__(self, data, at, suggested, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Export sequence as MIDI")
+        self.setWindowTitle(_tr("Export sequence as MIDI"))
         self.suggested = suggested
         self.font = None
         self._render = None
@@ -123,13 +124,13 @@ class MidiExportDialog(QDialog):
         self.font_pick = QComboBox()
         self.font_pick.setMinimumWidth(280)
         self.font_pick.setToolTip(
-            "A sound set to listen through - .sf2 or .dls. Windows' own "
+            _tr("A sound set to listen through - .sf2 or .dls. Windows' own "
             "gm.dls is picked by default, which is what every other "
             "program on this machine plays a .mid through.\n\nIt is not "
             "saved into the MIDI - a MIDI file has nowhere to put one - "
-            "it only decides what you hear here.")
+            "it only decides what you hear here."))
         self.font_pick.activated.connect(self._font_picked)
-        browse = QPushButton("Browse...")
+        browse = QPushButton(_tr("Browse..."))
         browse.clicked.connect(self._browse)
 
         self.play_button = QPushButton()
@@ -159,7 +160,7 @@ class MidiExportDialog(QDialog):
         # -- the channels ---------------------------------------------
         self.table = QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(
-            ["Channel", "Notes", "Program in the game", "Send it out as"])
+            [_tr("Channel"), _tr("Notes"), _tr("Program in the game"), _tr("Send it out as")])
         self.table.setSelectionBehavior(
             QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.verticalHeader().setVisible(False)
@@ -171,11 +172,11 @@ class MidiExportDialog(QDialog):
         self.table.setColumnWidth(1, 60)
         self.table.setColumnWidth(2, 160)
 
-        self.also_wav = QCheckBox("Also save what I am hearing as a WAV")
+        self.also_wav = QCheckBox(_tr("Also save what I am hearing as a WAV"))
         self.also_wav.setToolTip(
-            "Write the SoundFont rendering beside the .mid, so the sound "
+            _tr("Write the SoundFont rendering beside the .mid, so the sound "
             "you picked survives the export even though the MIDI itself "
-            "cannot carry it.")
+            "cannot carry it."))
         self.also_wav.setEnabled(False)
 
         self.status = QLabel()
@@ -187,10 +188,10 @@ class MidiExportDialog(QDialog):
         buttons.accepted.connect(self._save)
         buttons.rejected.connect(self.reject)
         self.save_button = buttons.button(QDialogButtonBox.StandardButton.Save)
-        self.save_button.setText("Save MIDI...")
+        self.save_button.setText(_tr("Save MIDI..."))
 
         top = QHBoxLayout()
-        top.addWidget(QLabel("SoundFont"))
+        top.addWidget(QLabel(_tr("SoundFont")))
         top.addWidget(self.font_pick, 1)
         top.addWidget(browse)
         top.addWidget(self.play_button)
@@ -210,9 +211,9 @@ class MidiExportDialog(QDialog):
         layout.addLayout(top)
         layout.addWidget(self.wave)
         layout.addWidget(QLabel(
-            "<b>What each part will play as.</b> The numbers on the left "
+            _tr("<b>What each part will play as.</b> The numbers on the left "
             "are the game's; the ones on the right are what gets written "
-            "into the MIDI."))
+            "into the MIDI.")))
         layout.addWidget(self.table, 1)
         layout.addLayout(footer)
         layout.addWidget(buttons)
@@ -250,7 +251,7 @@ class MidiExportDialog(QDialog):
             self.table.setItem(row, 2, cell)
 
             box = QComboBox()
-            box.addItem(f"Leave it at {program}", program)
+            box.addItem(_tr('Leave it at {0}').format(program), program)
             for number, name in enumerate(GM_NAMES):
                 box.addItem(f"{number}  {name}", number)
             box.setCurrentIndex(0)
@@ -288,7 +289,7 @@ class MidiExportDialog(QDialog):
                 # Discard this now-stale result and immediately render the
                 # newest mapping when its worker returns.
                 self._rerender = True
-                self.status.setText("Updating the live preview...")
+                self.status.setText(_tr("Updating the live preview..."))
         self._describe()
 
     def _mapped_events(self):
@@ -321,7 +322,7 @@ class MidiExportDialog(QDialog):
         recent = [p for p in recent if os.path.isfile(p) and p not in known]
 
         self.font_pick.clear()
-        self.font_pick.addItem("None - export without listening", None)
+        self.font_pick.addItem(_tr("None - export without listening"), None)
         for label, path in system:
             self.font_pick.addItem(label, path)
         for path in recent:
@@ -348,7 +349,7 @@ class MidiExportDialog(QDialog):
     def _browse(self):
         start = self.settings.value(LAST_FONT) or ""
         path, _ = QFileDialog.getOpenFileName(
-            self, "Choose a sound set", os.path.dirname(start) if start else "",
+            self, _tr("Choose a sound set"), os.path.dirname(start) if start else "",
             "Sound sets (*.sf2 *.dls);;SoundFont (*.sf2);;"
             "Downloadable sounds (*.dls);;All files (*)")
         if not path:
@@ -373,15 +374,15 @@ class MidiExportDialog(QDialog):
     def _open(self, path):
         if not soundfont.available():
             self.status.setText(
-                "Listening needs numpy, which isn't installed - the MIDI "
-                "itself still exports.")
+                _tr("Listening needs numpy, which isn't installed - the MIDI "
+                "itself still exports."))
             return False
         try:
             self.font = soundfont.load(path)
         except (OSError, soundfont.SoundFontError, ValueError,
                 struct.error) as exc:
             self.font = None
-            self.status.setText(f"Couldn't read that sound set: {exc}")
+            self.status.setText(_tr("Couldn't read that sound set: {0}").format(exc))
             self.play_button.setEnabled(False)
             return False
         self._wav = None
@@ -392,20 +393,18 @@ class MidiExportDialog(QDialog):
     def _describe(self):
         if self.font is None:
             self.status.setText(
-                "The programs in this sequence point at the game's own "
+                _tr("The programs in this sequence point at the game's own "
                 "sound bank, not at General MIDI - so opened anywhere else "
                 "it plays on whatever those numbers mean there. Choose a "
-                "SoundFont to hear what that will be.")
+                "SoundFont to hear what that will be."))
             return
         presets = len(self.font.presets)
         remap = self._remap()
         self.status.setText(
-            f"<b>{self.font.title}</b> - {presets} preset(s), "
-            f"{len([s for s in self.font.samples if s])} sample(s). Press "
-            "play to hear the export."
-            + (f" {len(remap)} channel(s) remapped." if remap else "")
-            + "<br><span style='color:#8a8f98'>A preview: pitch, looping, "
-            "envelopes and level, but no filters or effects.</span>")
+            _tr('<b>{0}</b> - {1} preset(s), {2} sample(s). Press play to hear the export.').format(self.font.title, presets, len([s for s in self.font.samples if s]))
+            + (_tr(' {0} channel(s) remapped.').format(len(remap)) if remap else "")
+            + _tr("<br><span style='color:#8a8f98'>A preview: pitch, looping, "
+            "envelopes and level, but no filters or effects.</span>"))
 
     # -- listening ----------------------------------------------------
 
@@ -421,7 +420,7 @@ class MidiExportDialog(QDialog):
             self._start(self._wav)
             return
         self.play_button.setEnabled(False)
-        self.status.setText("Rendering through the SoundFont...")
+        self.status.setText(_tr("Rendering through the SoundFont..."))
         generation = self._render_generation
         render = _Render(self._mapped_events(), self.resolution,
                          self.tempo, self.font)
@@ -438,7 +437,7 @@ class MidiExportDialog(QDialog):
             return
         self.play_button.setEnabled(True)
         if left is None:
-            self.status.setText(f"Could not render that: {note}")
+            self.status.setText(_tr('Could not render that: {0}').format(note))
             return
         self._wav = soundfont.to_wav_bytes(left, right)
         self.also_wav.setEnabled(True)
@@ -495,7 +494,7 @@ class MidiExportDialog(QDialog):
 
     def _save(self):
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export sequence as MIDI", self.suggested,
+            self, _tr("Export sequence as MIDI"), self.suggested,
             "MIDI file (*.mid);;All files (*)")
         if not path:
             return
@@ -511,7 +510,7 @@ class MidiExportDialog(QDialog):
             with open(path, "wb") as f:
                 f.write(blob)
         except (OSError, ValueError) as exc:
-            self.status.setText(f"Could not write that: {exc}")
+            self.status.setText(_tr('Could not write that: {0}').format(exc))
             return
         self.saved_path = path
         if self.also_wav.isChecked() and self._wav:
@@ -521,7 +520,7 @@ class MidiExportDialog(QDialog):
                     f.write(self._wav)
                 self.saved_audio = audio
             except OSError as exc:
-                self.status.setText(f"The MIDI saved; the WAV did not: {exc}")
+                self.status.setText(_tr('The MIDI saved; the WAV did not: {0}').format(exc))
                 return
         self.accept()
 
@@ -529,7 +528,7 @@ class MidiExportDialog(QDialog):
         self.player.stop()
         if self._render is not None and self._render.isRunning():
             self._closing = True
-            self.status.setText("Finishing the active SoundFont render before closing...")
+            self.status.setText(_tr("Finishing the active SoundFont render before closing..."))
             self.setEnabled(False)
             event.ignore()
             return

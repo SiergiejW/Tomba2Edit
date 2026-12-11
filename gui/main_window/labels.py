@@ -16,6 +16,7 @@ from formats.archive.idx_parser import (
     content_hashes,
     row_label_data)
 from game import labels as labels_module
+from gui.i18n import tr as _tr
 
 
 class LabelsMixin:
@@ -59,15 +60,13 @@ class LabelsMixin:
 
         if self.labels is None:
             self.statusBar().showMessage(
-                "No labels file matches this disc - files are listed by "
-                f"address only (best match {score:.0%})", 15000)
+                _tr('No labels file matches this disc - files are listed by address only (best match {0:.0%})').format(score), 15000)
             return
         fit = "" if score >= 0.999 else f", {score:.0%} of it found on this disc"
         # Rows, not files: the trail lists the same handful of files under
         # nearly every area, so 45 named files fill some 700 rows.
         self.statusBar().showMessage(
-            f"Named {named} rows from the {source} labels for "
-            f"\"{self.labels.name}\" ({self.labels.named} names){fit}", 15000)
+            _tr('Named {0} rows from the {1} labels for "{2}" ({3} names){4}').format(named, source, self.labels.name, self.labels.named, fit), 15000)
 
     def rename_row(self, item, name):
         """A row was renamed in the tree. Names live in the labels file,
@@ -120,41 +119,40 @@ class LabelsMixin:
         """Write the names currently on the tree out as a labels file."""
         if self.labels is None:
             QMessageBox.information(
-                self, "Nothing to export",
-                "No names are loaded or typed in yet. Rename something in the "
-                "tree first, or import a labels file.")
+                self, _tr("Nothing to export"),
+                _tr("No names are loaded or typed in yet. Rename something in the "
+                "tree first, or import a labels file."))
             return
         suggested = os.path.join(
             labels_module.labels_dir(),
             f"{self.labels.build or 'custom'}.json")
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export labels", suggested, "Labels files (*.json)")
+            self, _tr("Export labels"), suggested, "Labels files (*.json)")
         if not path:
             return
         try:
             labels_module.save(self.labels, path)
         except OSError as e:
-            QMessageBox.critical(self, "Export failed", f"Couldn't write it:\n\n{e}")
+            QMessageBox.critical(self, _tr("Export failed"), _tr("Couldn't write it:\n\n{0}").format(e))
             return
         self.labels.path = path
         self.labels_dirty = False
         self._refresh_edit_status()
         self.statusBar().showMessage(
-            f"Exported {self.labels.named} names ({len(self.labels)} entries) "
-            f"to {os.path.basename(path)}", 15000)
+            _tr('Exported {0} names ({1} entries) to {2}').format(self.labels.named, len(self.labels), os.path.basename(path)), 15000)
 
     def load_labels_dialog(self):
         """Load a labels file the user points at, and keep it."""
         path, _ = QFileDialog.getOpenFileName(
-            self, "Load labels file", labels_module.labels_dir(),
+            self, _tr("Load labels file"), labels_module.labels_dir(),
             "Labels files (*.json);;All files (*)")
         if not path:
             return
         try:
             label_set = labels_module.load(path)
         except labels_module.LabelError as e:
-            QMessageBox.critical(self, "Not a labels file",
-                                 f"Couldn't read that as a labels file:\n\n{e}")
+            QMessageBox.critical(self, _tr("Not a labels file"),
+                                 _tr("Couldn't read that as a labels file:\n\n{0}").format(e))
             return
 
         self.labels_override = label_set
@@ -162,18 +160,15 @@ class LabelsMixin:
         if not self.dat_file:
             # Nothing open yet - it'll be applied when a disc is.
             self.statusBar().showMessage(
-                f"Labels \"{label_set.name}\" loaded - open a disc to use them", 15000)
+                _tr('Labels "{0}" loaded - open a disc to use them').format(label_set.name), 15000)
             self.builtin_labels_action.setEnabled(True)
             return
         idx_path = os.path.join(os.path.dirname(self.dat_file), "TOMBA2.IDX")
         self.load_labels_for_disc(idx_path)
         if self.labels.score(content_hashes(self)) < labels_module.MATCH_THRESHOLD:
             QMessageBox.warning(
-                self, "Labels don't fit this disc",
-                f"\"{label_set.name}\" names {len(label_set)} addresses and "
-                "hardly any of them are in this disc's IDX. The names have "
-                "been applied anyway - they are probably for a different "
-                "build, or for one that hasn't been repacked yet.")
+                self, _tr("Labels don't fit this disc"),
+                _tr('"{0}" names {1} addresses and hardly any of them are in this disc\'s IDX. The names have been applied anyway - they are probably for a different build, or for one that hasn\'t been repacked yet.').format(label_set.name, len(label_set)))
 
     def use_builtin_labels(self):
         """Drop a hand-loaded labels file and go back to whichever

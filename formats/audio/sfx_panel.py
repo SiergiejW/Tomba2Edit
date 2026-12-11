@@ -24,6 +24,7 @@ from gui.widgets.waveform import peaks
 from gui.widgets import mascot
 from formats.audio.audio_transport import AudioTransport, KEY
 from gui.widgets.name_store import NameStore
+from gui.i18n import tr as _tr
 
 
 def seconds(samples, rate):
@@ -61,10 +62,10 @@ class SfxPanel(QWidget):
         self._cache = {}
         self.names = NameStore("sfx")
 
-        self.pick = QPushButton("Open BIN/IMG...")
+        self.pick = QPushButton(_tr("Open BIN/IMG..."))
         self.pick.setToolTip(
-            "Only needed for a disc opened as a folder - opening a BIN "
-            "normally sets this up on its own")
+            _tr("Only needed for a disc opened as a folder - opening a BIN "
+            "normally sets this up on its own"))
         self.pick.clicked.connect(self._browse)
 
         self.transport = AudioTransport(
@@ -89,23 +90,23 @@ class SfxPanel(QWidget):
         # that holds TOMBA2.SND, which is what makes a swap survive a
         # project save and reach the disc.
         self.snd_edits = None
-        self.replace_btn = QPushButton("Replace with WAV...")
+        self.replace_btn = QPushButton(_tr("Replace with WAV..."))
         self.replace_btn.setToolTip(
-            "Swap the selected sound for a WAV. It is resampled to the "
+            _tr("Swap the selected sound for a WAV. It is resampled to the "
             "rate the game plays this one at and encoded to the SPU's "
             "ADPCM; the bank's waveforms share a fixed area, so there is "
-            "a byte budget and it is shown after every swap")
+            "a byte budget and it is shown after every swap"))
         self.replace_btn.clicked.connect(self._replace)
         self.replace_btn.setEnabled(False)
 
-        self.export_all = QPushButton("Save all as WAV...")
-        self.export_all.setToolTip("Write every waveform into a folder, "
-                                   "using the names given here")
+        self.export_all = QPushButton(_tr("Save all as WAV..."))
+        self.export_all.setToolTip(_tr("Write every waveform into a folder, "
+                                   "using the names given here"))
         self.export_all.clicked.connect(self._save_all)
         self.export_all.setEnabled(False)
 
-        self.status = QLabel("No disc open - the sound effects live in "
-                             "TOMBA2.SND on the disc.")
+        self.status = QLabel(_tr("No disc open - the sound effects live in "
+                             "TOMBA2.SND on the disc."))
         self.status.setWordWrap(True)
 
         # Individual saves first, the bulk one last, all in the one row -
@@ -128,7 +129,7 @@ class SfxPanel(QWidget):
 
     def _browse(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "Open the disc's data track", "",
+            self, _tr("Open the disc's data track"), "",
             "Disc image (*.bin *.img *.iso);;All files (*)")
         if path:
             self.set_image(path)
@@ -139,11 +140,11 @@ class SfxPanel(QWidget):
         try:
             data = voice.extract_file(path, "TOMBA2.SND")
         except Exception as exc:
-            self.status.setText(f"Could not read the disc: {exc}")
+            self.status.setText(_tr('Could not read the disc: {0}').format(exc))
             return
         if not data:
             self.status.setText(
-                f"{os.path.basename(path)} has no TOMBA2.SND in it.")
+                _tr('{0} has no TOMBA2.SND in it.').format(os.path.basename(path)))
             self.transport.set_entries([])
             return
         # A project's edited copy wins over the disc's, so a swapped
@@ -153,7 +154,7 @@ class SfxPanel(QWidget):
             try:
                 data = self.snd_edits.rebuild()
             except Exception as exc:
-                self.status.setText(f"Could not load the edited sound bank: {exc}")
+                self.status.setText(_tr('Could not load the edited sound bank: {0}').format(exc))
                 return
         elif self.snd_edits is not None:
             self.snd_edits.set_source(data)
@@ -184,7 +185,7 @@ class SfxPanel(QWidget):
         self._source_rates.clear()
         self.export_all.setEnabled(False)
         self.replace_btn.setEnabled(False)
-        self.status.setText("Open a sound bank from a project or disc.")
+        self.status.setText(_tr("Open a sound bank from a project or disc."))
 
     def set_project_bank(self, exe_path, bin_dir, track):
         self.reset_bank()
@@ -232,11 +233,10 @@ class SfxPanel(QWidget):
         self.replace_btn.setEnabled(self.snd_edits is not None)
         named = len(self.names.names())
         self.status.setText(
-            f"{label}: {len(slots)} waveforms in "
-            f"{1 + max(s[0] for s in slots)} banks"
-            + (f", {named} named ({disc})." if disc else ".")
-            + " Select one and press F2, or Rename, to name it. A looping "
-            "one repeats until you play something else.")
+            _tr('{0}: {1} waveforms in {2} banks').format(label, len(slots), 1 + max(s[0] for s in slots))
+            + (_tr(', {0} named ({1}).').format(named, disc) if disc else ".")
+            + _tr(" Select one and press F2, or Rename, to name it. A looping "
+            "one repeats until you play something else."))
 
     # --- playing ------------------------------------------------------
 
@@ -277,9 +277,9 @@ class SfxPanel(QWidget):
     def _renamed(self, key, name):
         path = self.names.rename(key, name)
         self.status.setText(
-            (f"Named {key}." if name else f"Cleared the name for {key}.")
-            + (f" Saved to {os.path.basename(path)}." if path else
-               " No disc serial found, so the name was not saved."))
+            (_tr('Named {0}.').format(key) if name else _tr('Cleared the name for {0}.').format(key))
+            + (_tr(' Saved to {0}.').format(os.path.basename(path)) if path else
+               _tr(" No disc serial found, so the name was not saved.")))
 
     def _save_one(self, key, path):
         if key not in self._by_key:
@@ -287,9 +287,9 @@ class SfxPanel(QWidget):
         try:
             audio_export.save(path, self._wav(key))
         except Exception as exc:
-            self.status.setText(f"Could not save: {exc}")
+            self.status.setText(_tr('Could not save: {0}').format(exc))
             return
-        self.status.setText(f"Wrote {os.path.basename(path)}.")
+        self.status.setText(_tr('Wrote {0}.').format(os.path.basename(path)))
 
     def _sound_menu(self, pos):
         table = self.transport.list
@@ -310,18 +310,18 @@ class SfxPanel(QWidget):
 
         key = self.transport.current_key()
         if key not in self._by_key:
-            self.status.setText("Pick a sound in the list first.")
+            self.status.setText(_tr("Pick a sound in the list first."))
             return
         if self.snd_edits is None or not self.snd_edits.loaded():
             self.status.setText(
-                "The sound file isn't loaded, so there is nowhere to put a "
-                "replacement. Open the disc or a project first.")
+                _tr("The sound file isn't loaded, so there is nowhere to put a "
+                "replacement. Open the disc or a project first."))
             return
         bank, index = (int(part) for part in key.split(":"))
         offset, size, held = self._by_key[key]
 
         path, _ = QFileDialog.getOpenFileName(
-            self, "Replace this sound with a WAV", "",
+            self, _tr("Replace this sound with a WAV"), "",
             "WAV audio (*.wav);;All files (*)")
         if not path:
             return
@@ -329,7 +329,7 @@ class SfxPanel(QWidget):
             with open(path, "rb") as f:
                 samples, rate = vag.from_wav(f.read())
         except (OSError, ValueError) as exc:
-            self.status.setText(f"Couldn't use that WAV: {exc}")
+            self.status.setText(_tr("Couldn't use that WAV: {0}").format(exc))
             return
 
         # Resampled to whatever rate the game plays this slot at, so the
@@ -359,24 +359,21 @@ class SfxPanel(QWidget):
             kept = (room // sfx.BLOCK) * sfx.BLOCK_SAMPLES
             if kept <= 0:
                 self.status.setText(
-                    f"There is no room at all for sound {key}: the other "
-                    f"waveforms in bank {bank} already fill it.")
+                    _tr('There is no room at all for sound {0}: the other waveforms in bank {1} already fill it.').format(key, bank))
                 return
             lost = (len(samples) - kept) / float(target)
             ask = QMessageBox(self)
             ask.setIcon(QMessageBox.Icon.Question)
-            ask.setWindowTitle("Longer than the slot")
+            ask.setWindowTitle(_tr("Longer than the slot"))
             ask.setText(
-                f"That sound is {len(blob) - room:,} byte(s) too big for "
-                f"bank {bank}.")
+                _tr('That sound is {0:,} byte(s) too big for bank {1}.').format(len(blob) - room, bank))
             fit = (self.snd_edits.full_length_rate(bank, index, target, rate, len(original), room, initial_shift=lower_by)
                    if key in self._rates else None)
             detail = (f"Keep the entire recording at {fit[0]:,} Hz with reduced high frequencies, "
                       "or trim it at the current rate. " if fit else "")
-            ask.setInformativeText(detail + f"Trimming keeps {kept / target:.2f} seconds "
-                                   f"and removes {lost:.2f} seconds from the end.")
-            full = ask.addButton("Keep full length", QMessageBox.ButtonRole.AcceptRole) if fit else None
-            cut = ask.addButton("Cut it to fit", QMessageBox.ButtonRole.AcceptRole)
+            ask.setInformativeText(detail + _tr('Trimming keeps {0:.2f} seconds and removes {1:.2f} seconds from the end.').format(kept / target, lost))
+            full = ask.addButton(_tr("Keep full length"), QMessageBox.ButtonRole.AcceptRole) if fit else None
+            cut = ask.addButton(_tr("Cut it to fit"), QMessageBox.ButtonRole.AcceptRole)
             ask.addButton(QMessageBox.StandardButton.Cancel)
             ask.setDefaultButton(full or cut)
             ask.exec()
@@ -412,20 +409,17 @@ class SfxPanel(QWidget):
         self._edited_keys.add(key)
         table = self.transport.list
         if target != current:
-            table.item(table.currentRow(), table.name_col + 6).setText(f"{target} Hz")
+            table.item(table.currentRow(), table.name_col + 6).setText(_tr('{0} Hz').format(target))
         table.item(table.currentRow(), table.name_col + 4).setText(
             seconds(sfx.length(len(blob)), target))
         wav = self._wav(key)
         self.transport.show_wave(wav, self._caption(key))
         self.transport.set_preview(key, peaks(wav))
         self.status.setText(
-            f"Sound {key} replaced from {os.path.basename(path)} - "
-            f"{len(samples):,} samples at {target} Hz"
-            + (" (cut to fit)" if trimmed else "")
-            + (", looping." if held else ".")
-            + f" Bank {bank} now uses {state['used']:,} of "
-            f"{state['capacity']:,} bytes - {state['free']:,} free. Save the "
-            "project to keep it.")
+            _tr('Sound {0} replaced from {1} - {2:,} samples at {3} Hz').format(key, os.path.basename(path), len(samples), target)
+            + (_tr(" (cut to fit)") if trimmed else "")
+            + (_tr(", looping.") if held else ".")
+            + _tr(' Bank {0} now uses {1:,} of {2:,} bytes - {3:,} free. Save the project to keep it.').format(bank, state['used'], state['capacity'], state['free']))
 
     def _room_for(self, bank, index):
         """How many bytes this one waveform is allowed to take.
@@ -439,7 +433,7 @@ class SfxPanel(QWidget):
 
     def _save_all(self):
         folder = QFileDialog.getExistingDirectory(
-            self, "Write every waveform into...")
+            self, _tr("Write every waveform into..."))
         if not folder:
             return
         written = 0
@@ -453,9 +447,9 @@ class SfxPanel(QWidget):
                                   self._wav(key))
                 written += 1
             except Exception as exc:
-                self.status.setText(f"Stopped at {stem}: {exc}")
+                self.status.setText(_tr('Stopped at {0}: {1}').format(stem, exc))
                 return
-        self.status.setText(f"Wrote {written} waveforms into {folder}.")
+        self.status.setText(_tr('Wrote {0} waveforms into {1}.').format(written, folder))
 
     def closeEvent(self, event):
         self.transport.stop()

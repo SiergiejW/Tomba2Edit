@@ -28,6 +28,7 @@ from formats.sprites.sprt_edit_panel import SpriteEditPanel
 from formats.sprites.sprt_parser import SPRTError, load_sprt
 from formats.sprites.sprt_render import (
     VRAMTextures, draw_cell_borders, piece_color, render_sheet, render_sprite)
+from gui.i18n import tr as _tr
 
 # Which columns of the sprite table hold the name somebody typed and the
 # sprite's own index - see formats/models/smst_viewer.py's NAME_COLUMN/
@@ -192,7 +193,7 @@ class SPRTViewer(QWidget):
 
         self.sprite_table = QTableWidget(0, 7)
         self.sprite_table.setHorizontalHeaderLabels(
-            ["Name", "#", "Pieces", "W", "H", "Pages", "At"])
+            [_tr("Name"), "#", _tr("Pieces"), "W", "H", _tr("Pages"), _tr("At")])
         self._prepare_table(self.sprite_table)
         # Double-click (or F2) a Name to say what that sprite is - the
         # only editable column; _prepare_table's NoEditTriggers is
@@ -202,16 +203,16 @@ class SPRTViewer(QWidget):
             QAbstractItemView.EditTrigger.DoubleClicked
             | QAbstractItemView.EditTrigger.EditKeyPressed)
         self.sprite_table.setToolTip(
-            "Double-click a Name to say what that sprite is.\n\n"
+            _tr("Double-click a Name to say what that sprite is.\n\n"
             "Kept against the bank's own bytes rather than its position, "
-            "so a bank shared by several areas is named once.")
+            "so a bank shared by several areas is named once."))
         self.sprite_table.itemSelectionChanged.connect(self._on_sprite_row_changed)
         self.sprite_table.itemChanged.connect(self._on_sprite_item_changed)
 
         self.piece_table = QTableWidget(0, 13)
         self.piece_table.setHorizontalHeaderLabels(
-            ["#", "Draw", "U", "V", "W", "H", "Page", "bpp", "CLUT", "STP",
-             "Flip", "Pos", "At"])
+            ["#", _tr("Draw"), "U", "V", "W", "H", _tr("Page"), _tr("bpp"), _tr("CLUT"), _tr("STP"),
+             _tr("Flip"), _tr("Pos"), _tr("At")])
         self._prepare_table(self.piece_table)
         self.piece_table.itemSelectionChanged.connect(self._on_piece_row_changed)
 
@@ -273,47 +274,47 @@ class SPRTViewer(QWidget):
         bar.setContentsMargins(10, 5, 10, 5)
         bar.setAlignment(Qt.AlignmentFlag.AlignLeft)
 
-        self.sheet_btn = QPushButton("Whole bank")
+        self.sheet_btn = QPushButton(_tr("Whole bank"))
         self.sheet_btn.setCheckable(True)
         self.sheet_btn.setChecked(True)
-        self.sheet_btn.setToolTip("Every sprite of this file on one grid, "
-                                  "each drawn around its own origin")
+        self.sheet_btn.setToolTip(_tr("Every sprite of this file on one grid, "
+                                  "each drawn around its own origin"))
         self.sheet_btn.toggled.connect(self._on_mode_toggled)
 
-        zoom_out = QPushButton("Zoom Out")
-        zoom_in = QPushButton("Zoom In")
+        zoom_out = QPushButton(_tr("Zoom Out"))
+        zoom_in = QPushButton(_tr("Zoom In"))
         zoom_reset = QPushButton("1:1")
         zoom_out.clicked.connect(lambda: self._zoom_by(-1))
         zoom_in.clicked.connect(lambda: self._zoom_by(1))
         zoom_reset.clicked.connect(lambda: self._set_zoom(1))
         self.zoom_label = QLabel(f"{DEFAULT_ZOOM}x")
 
-        self.origin_check = QCheckBox("Origin")
+        self.origin_check = QCheckBox(_tr("Origin"))
         self.origin_check.setChecked(True)
-        self.origin_check.setToolTip("Crosshair at each sprite's origin - the "
-                                     "point its pieces are placed relative to")
+        self.origin_check.setToolTip(_tr("Crosshair at each sprite's origin - the "
+                                     "point its pieces are placed relative to"))
         self.origin_check.toggled.connect(self._on_origin_toggled)
 
-        self.outline_check = QCheckBox("Piece outlines")
-        self.outline_check.setToolTip("Outline each piece of the single sprite "
-                                      "in its own colour")
+        self.outline_check = QCheckBox(_tr("Piece outlines"))
+        self.outline_check.setToolTip(_tr("Outline each piece of the single sprite "
+                                      "in its own colour"))
         self.outline_check.setEnabled(False)  # single-sprite view only, and we open on the sheet
         self.outline_check.toggled.connect(self._on_outline_toggled)
 
-        self.grid_check = QCheckBox("Grid")
+        self.grid_check = QCheckBox(_tr("Grid"))
         self.grid_check.setChecked(True)
         self.grid_check.toggled.connect(self._on_grid_toggled)
 
-        export_btn = QPushButton("Export PNG")
-        export_btn.setToolTip("Save what's on screen - the whole bank or the "
-                              "single sprite - as a transparent PNG")
+        export_btn = QPushButton(_tr("Export PNG"))
+        export_btn.setToolTip(_tr("Save what's on screen - the whole bank or the "
+                              "single sprite - as a transparent PNG"))
         export_btn.clicked.connect(self.export_png)
 
-        export_all_btn = QPushButton("Export Sheet")
+        export_all_btn = QPushButton(_tr("Export Sheet"))
         export_all_btn.setToolTip(
-            "Save the whole bank as one PNG - every card laid out on a "
+            _tr("Save the whole bank as one PNG - every card laid out on a "
             "sheet - named after this file in the tree. Works whether or "
-            "not the Whole bank view is on.")
+            "not the Whole bank view is on."))
         export_all_btn.clicked.connect(self.export_bank_png)
 
         for w in (self.sheet_btn, zoom_out, zoom_in, zoom_reset, self.zoom_label,
@@ -745,13 +746,13 @@ class SPRTViewer(QWidget):
             image = self._sprite_image(self.current_index or 0)[0]
             default = f"{stem}_{self.current_index or 0:03d}.png"
         path, _unused = QFileDialog.getSaveFileName(
-            self, "Save sprite as PNG", default, "PNG Image (*.png)")
+            self, _tr("Save sprite as PNG"), default, "PNG Image (*.png)")
         if not path:
             return
         try:
             image.save(path)
         except OSError as e:
-            QMessageBox.critical(self, "Export failed", f"Couldn't write {path}:\n\n{e}")
+            QMessageBox.critical(self, _tr("Export failed"), _tr("Couldn't write {0}:\n\n{1}").format(path, e))
             return
         panel_title.set_info(self.info_label, f"Wrote {os.path.basename(path)}")
 
@@ -784,14 +785,14 @@ class SPRTViewer(QWidget):
         default = (self.export_name
                    or f"{area}SPRT_{dat_start + offset:08X}") + ".png"
         path, _picked = QFileDialog.getSaveFileName(
-            self, "Save the whole bank as PNG", default, "PNG Image (*.png)")
+            self, _tr("Save the whole bank as PNG"), default, "PNG Image (*.png)")
         if not path:
             return
         try:
             image.save(path)
         except OSError as e:
-            QMessageBox.critical(self, "Export failed",
-                                 f"Couldn't write {path}:\n\n{e}")
+            QMessageBox.critical(self, _tr("Export failed"),
+                                 _tr("Couldn't write {0}:\n\n{1}").format(path, e))
             return
         panel_title.set_info(
             self.info_label,

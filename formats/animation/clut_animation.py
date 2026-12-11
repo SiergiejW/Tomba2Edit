@@ -26,6 +26,7 @@ from PyQt6.QtWidgets import QStyle
 from formats.animation import clut_anim
 from game import texture_window
 from formats.animation import uv_anim
+from gui.i18n import tr as _tr
 
 # How many of the game's animation ticks to play per second. The routine
 # that walks the tables counts calls, and how often it is called is in
@@ -140,7 +141,7 @@ class ClutAnimationMixin:
         animated palettes has been opened."""
         action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay),
-            "Animate", self)
+            _tr("Animate"), self)
         action.setCheckable(True)
         action.setEnabled(False)
         action.setToolTip(ANIMATE_TOOLTIP)

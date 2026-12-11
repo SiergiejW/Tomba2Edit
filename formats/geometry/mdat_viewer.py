@@ -32,6 +32,7 @@ from PyQt6.QtWidgets import (
     QMainWindow, QTreeView, QWidget, QVBoxLayout, QLabel, QSplitter,
     QStackedWidget, QStatusBar, QToolBar, QFileDialog, QMessageBox, QStyle,
 )
+from gui.i18n import tr as _tr
 
 # The selection outline: yellow for the selected polygon, a dimmer amber
 # for the rest of the drawmap entry it belongs to.
@@ -107,7 +108,7 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
         # Texture mode button
         self.texture_mode_enabled = True  # Default to textured mode
-        self.texture_mode_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DialogYesButton), "Texture Mode", self)
+        self.texture_mode_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DialogYesButton), _tr("Texture Mode"), self)
         self.texture_mode_action.setCheckable(True)
         self.texture_mode_action.setChecked(True)  # Start as enabled
         self.texture_mode_action.toggled.connect(self.toggle_texture_mode)
@@ -116,7 +117,7 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         # Culling toggle button - on by default, so a room is looked
         # into rather than at the back of its own far wall.
         self.culling_enabled = True  # Track state
-        self.culling_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_BrowserReload), "Backface Culling", self)
+        self.culling_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_BrowserReload), _tr("Backface Culling"), self)
         self.culling_action.setCheckable(True)
         self.culling_action.setChecked(True)
         self.culling_action.toggled.connect(self.toggle_culling)
@@ -124,13 +125,13 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
         # Collision overlay toggle - off by default, drawn once its SCLD
         # data has been loaded via load_collision_data().
-        self.collision_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_MessageBoxWarning), "Show Collision", self)
+        self.collision_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_MessageBoxWarning), _tr("Show Collision"), self)
         self.collision_action.setCheckable(True)
         self.collision_action.setChecked(False)
         self.collision_action.setToolTip(
-            "Draw the SCLD collision that falls inside this room. The Collision options "
+            _tr("Draw the SCLD collision that falls inside this room. The Collision options "
             "button beside this one chooses what it shows and how it is coloured - the "
-            "same menu as the level editor and the SCLD viewer.")
+            "same menu as the level editor and the SCLD viewer."))
         self.collision_action.toggled.connect(self.toggle_collision)
         self.toolbar.addAction(self.collision_action)
         self.collision_options = CollisionOptions.shared()
@@ -140,26 +141,26 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
         self.toolbar.addAction(self.make_animate_action())
 
-        frame_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogContentsView), "Frame Level", self)
-        frame_action.setToolTip("Put the whole room back in shot")
+        frame_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogContentsView), _tr("Frame Level"), self)
+        frame_action.setToolTip(_tr("Put the whole room back in shot"))
         frame_action.triggered.connect(lambda: self.frame_level())
         self.toolbar.addAction(frame_action)
 
         self.origin_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_ArrowUp),
-            "Origin", self)
+            _tr("Origin"), self)
         self.origin_action.setCheckable(True)
         self.origin_action.setChecked(self.show_origin)
         self.origin_action.setToolTip(
-            "Mark the world origin: X red, Y green, Z blue, with the "
+            _tr("Mark the world origin: X red, Y green, Z blue, with the "
             "negative half of each axis dimmed. A room and its collision "
             "are placed against this point, so it is where to look when "
-            "the two do not line up.")
+            "the two do not line up."))
         self.origin_action.toggled.connect(self.toggle_origin)
         self.toolbar.addAction(self.origin_action)
 
         # Export button
-        self.export_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DialogOpenButton), "Export glTF", self)
+        self.export_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DialogOpenButton), _tr("Export glTF"), self)
         self.export_action.triggered.connect(self.export_to_glb)
         self.toolbar.addAction(self.export_action)
 
@@ -167,11 +168,11 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         # as the view draws it, one game frame a tick (gui/widgets/view_gif.py).
         self.gif_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay),
-            "Save GIF", self)
+            _tr("Save GIF"), self)
         self.gif_action.setToolTip(
-            "Record one loop of everything this view animates - palettes, "
+            _tr("Record one loop of everything this view animates - palettes, "
             "UV strips and whole texture cells - as an animated GIF, from "
-            "where the camera is now.")
+            "where the camera is now."))
         self.gif_action.triggered.connect(self.save_gif)
         self.toolbar.addAction(self.gif_action)
         from gui.widgets.camera_controls import install_camera_tools
@@ -186,7 +187,7 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         # Controls hint overlay - static, bottom-right corner.
         self.controls_label = QLabel(self)
         self.controls_label.setObjectName("viewerOverlay")
-        self.controls_label.setText("Left-click: select polygon\n" + CONTROLS_HINT)
+        self.controls_label.setText(_tr("Left-click: select polygon\n") + CONTROLS_HINT)
         self.controls_label.raise_()
 
         # Layout
@@ -202,7 +203,7 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         No skeleton here - an MDAT (and the SCLD that reuses this view)
         is scenery, so it exports as one static mesh split by palette."""
         if not self.model_data:
-            QMessageBox.warning(self, "Nothing to export", "No model is loaded.")
+            QMessageBox.warning(self, _tr("Nothing to export"), _tr("No model is loaded."))
             return
         file_path, unlit = export_dialog.ask_model_path(
             self, "Save model", self.export_name or "model")
@@ -214,11 +215,11 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             write(file_path, self.model_data, self.vram_raw_bytes,
                   name=self.export_name or "model", unlit=unlit)
         except Exception as e:
-            QMessageBox.critical(self, "Export failed", f"Couldn't write it:\n\n{e}")
+            QMessageBox.critical(self, _tr("Export failed"), _tr("Couldn't write it:\n\n{0}").format(e))
             return
         cluts = len({e[1] for e in self.model_data.get("texture_info") or ()})
         QMessageBox.information(
-            self, "Exported", f"Wrote the model and {cluts} baked palette texture(s).")
+            self, _tr("Exported"), _tr('Wrote the model and {0} baked palette texture(s).').format(cluts))
 
     def toggle_origin(self, checked):
         self.show_origin = checked

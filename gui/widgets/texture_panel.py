@@ -112,15 +112,15 @@ class TexturePanel(QGroupBox):
 
         self.png_button = QPushButton(_tr("Save PNG..."), self)
         self.png_button.setToolTip(
-            "Write this polygon's texture page out as it is coloured here "
-            "- 256x256, with its palette applied.")
+            _tr("Write this polygon's texture page out as it is coloured here "
+            "- 256x256, with its palette applied."))
         self.png_button.clicked.connect(self._save_png)
         self.gif_button = QPushButton(_tr("Save GIF..."), self)
         self.gif_button.setToolTip(
-            "Write the polygon's texture out as an animated GIF, one frame "
+            _tr("Write the polygon's texture out as an animated GIF, one frame "
             "per step of whatever animates it - the palette being swapped, "
             "the UVs stepping across the page, or the whole 64x64 cell an "
-            "area's cell drawer steps and scrolls it through.")
+            "area's cell drawer steps and scrolls it through."))
         self.gif_button.clicked.connect(self._save_gif)
         buttons = QHBoxLayout()
         buttons.setContentsMargins(0, 0, 0, 0)
@@ -245,7 +245,7 @@ class TexturePanel(QGroupBox):
         if polygon is None:
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save texture page", self._stem_for(polygon) + ".png",
+            self, _tr("Save texture page"), self._stem_for(polygon) + ".png",
             "PNG image (*.png)")
         if not path:
             return
@@ -260,11 +260,11 @@ class TexturePanel(QGroupBox):
             return
         frames = self._gif_frames(polygon)
         if not frames:
-            QMessageBox.information(self, "Nothing to animate",
-                                    "This polygon's texture doesn't animate.")
+            QMessageBox.information(self, _tr("Nothing to animate"),
+                                    _tr("This polygon's texture doesn't animate."))
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save animated texture", self._stem_for(polygon) + ".gif",
+            self, _tr("Save animated texture"), self._stem_for(polygon) + ".gif",
             "GIF image (*.gif)")
         if not path:
             return
@@ -273,13 +273,12 @@ class TexturePanel(QGroupBox):
             images[0].save(path, save_all=True, append_images=images[1:],
                            duration=[ms for _image, ms in frames], loop=0)
         except Exception as e:
-            QMessageBox.critical(self, "Export failed",
-                                 f"Couldn't write it:\n\n{e}")
+            QMessageBox.critical(self, _tr("Export failed"),
+                                 _tr("Couldn't write it:\n\n{0}").format(e))
             return
         QMessageBox.information(
-            self, "Exported",
-            f"Wrote {len(images)} frame(s) of {images[0].width // GIF_SCALE}"
-            f"x{images[0].height // GIF_SCALE} texels.")
+            self, _tr("Exported"),
+            _tr('Wrote {0} frame(s) of {1}x{2} texels.').format(len(images), images[0].width // GIF_SCALE, images[0].height // GIF_SCALE))
 
     def _gif_frames(self, polygon):
         """[(image, milliseconds), ...] over one loop of whatever animates

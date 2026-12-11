@@ -31,6 +31,7 @@ from PyQt6.QtWidgets import (
 )
 from formats.models import gltf_export
 from gui.widgets.origin_axes import OriginAxes
+from gui.i18n import tr as _tr
 
 
 class SCLDViewer(CameraEventMixin, QOpenGLWidget):
@@ -105,15 +106,15 @@ class SCLDViewer(CameraEventMixin, QOpenGLWidget):
 
         self.collision_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_DialogYesButton),
-            "Collision", self)
+            _tr("Collision"), self)
         self.collision_action.setCheckable(True)
         self.collision_action.setChecked(True)
         self.collision_action.setToolTip(
-            "Show or hide the collision. The Collision options button beside this "
+            _tr("Show or hide the collision. The Collision options button beside this "
             "one chooses what it shows (floors, ceilings, sloped faces, walls, lane "
             "switches, plane links, plane lines, the cell grid, record crosses, curtains, "
             "plane numbers) and how it is coloured, and holds the legend. Click a line "
-            "for what the record is.")
+            "for what the record is."))
         self.collision_action.toggled.connect(self.toggle_collision)
         self.toolbar.addAction(self.collision_action)
         add_menu_button(self.toolbar, self.options.menu(self, numbers=True),
@@ -121,52 +122,52 @@ class SCLDViewer(CameraEventMixin, QOpenGLWidget):
 
         self.only_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogDetailedView),
-            "Only plane", self)
+            _tr("Only plane"), self)
         self.only_action.setCheckable(True)
         self.only_action.setToolTip(
-            "Draw only the plane selected in the table. Its lane switches still "
-            "point at the planes they lead to, which stay hidden.")
+            _tr("Draw only the plane selected in the table. Its lane switches still "
+            "point at the planes they lead to, which stay hidden."))
         self.only_action.toggled.connect(self.toggle_only_selected)
         self.toolbar.addAction(self.only_action)
 
         self.view_level_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogDetailedView),
-            "Level", self)
+            _tr("Level"), self)
         self.view_level_action.setCheckable(True)
         self.view_level_action.setChecked(False)
         self.view_level_action.setToolTip(
-            "Show this area's MDAT room under the collision, flat grey with its "
+            _tr("Show this area's MDAT room under the collision, flat grey with its "
             "edges, to check the collision against the real geometry. One SCLD "
-            "can cover more ground than the one room shown.")
+            "can cover more ground than the one room shown."))
         self.view_level_action.toggled.connect(self.toggle_level)
         self.toolbar.addAction(self.view_level_action)
 
         frame_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogContentsView),
-            "Frame", self)
-        frame_action.setToolTip("Put all of this file's collision back in shot, whatever is hidden")
+            _tr("Frame"), self)
+        frame_action.setToolTip(_tr("Put all of this file's collision back in shot, whatever is hidden"))
         frame_action.triggered.connect(lambda: self.frame_collision())
         self.toolbar.addAction(frame_action)
 
         self.origin_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_ArrowUp),
-            "Origin", self)
+            _tr("Origin"), self)
         self.origin_action.setCheckable(True)
         self.origin_action.setChecked(self.show_origin)
         self.origin_action.setToolTip(
-            "Mark the world origin: X red, Y green, Z blue, with the "
+            _tr("Mark the world origin: X red, Y green, Z blue, with the "
             "negative half of each axis dimmed. Collision and the room "
-            "it belongs to are placed against this point.")
+            "it belongs to are placed against this point."))
         self.origin_action.toggled.connect(self.toggle_origin)
         self.toolbar.addAction(self.origin_action)
 
         self.export_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_DialogOpenButton),
-            "Export glTF", self)
+            _tr("Export glTF"), self)
         self.export_action.setToolTip(
-            "Write this file's collision out as a glTF: a point per record, "
+            _tr("Write this file's collision out as a glTF: a point per record, "
             "and every line shown here (floors, ceilings, walls, lane switches "
-            "and the rest) in the colours they are drawn in.")
+            "and the rest) in the colours they are drawn in."))
         self.export_action.triggered.connect(self.export_to_gltf)
         self.toolbar.addAction(self.export_action)
         from gui.widgets.camera_controls import install_camera_tools
@@ -240,11 +241,11 @@ class SCLDViewer(CameraEventMixin, QOpenGLWidget):
         """Write the collision out, exactly as it is being shown: a point per
         record, and every line drawn."""
         if not self.scld_data:
-            QMessageBox.warning(self, "Nothing to export",
-                                "No SCLD is loaded.")
+            QMessageBox.warning(self, _tr("Nothing to export"),
+                                _tr("No SCLD is loaded."))
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save collision", (self.export_name or "collision") + ".glb",
+            self, _tr("Save collision"), (self.export_name or _tr("collision")) + ".glb",
             "glTF binary (*.glb)")
         if not path:
             return
@@ -270,12 +271,12 @@ class SCLDViewer(CameraEventMixin, QOpenGLWidget):
                         np.array(verts, dtype=np.float32) / scale, colors)
                        if verts else None))
         except Exception as e:
-            QMessageBox.critical(self, "Export failed",
-                                 f"Couldn't write it:\n\n{e}")
+            QMessageBox.critical(self, _tr("Export failed"),
+                                 _tr("Couldn't write it:\n\n{0}").format(e))
             return
         QMessageBox.information(
-            self, "Exported",
-            f"Wrote {len(pts)} record points and {len(verts) // 2} lines.")
+            self, _tr("Exported"),
+            _tr('Wrote {0} record points and {1} lines.').format(len(pts), len(verts) // 2))
 
     def _upload_mesh(self, model_data):
         vertices = model_data.get("vertices") or []
@@ -587,10 +588,7 @@ class SCLDViewer(CameraEventMixin, QOpenGLWidget):
                     totals[k] += v
         cam = self.camera_controls
         self.stats_label.setText(
-            f"Planes: {len(entries)}  Records: {sum(len(e.path) for e in entries)}\n"
-            f"Floors {totals['floor']}  Ceilings {totals['ceiling']}  "
-            f"Sloped faces {totals['slope']}  Walls {totals['wall']}  "
-            f"Lane switches {totals['junction']}\n" + cam.status_text()
+            _tr('Planes: {0}  Records: {1}\nFloors {2}  Ceilings {3}  Sloped faces {4}  Walls {5}  Lane switches {6}\n').format(len(entries), sum(len(e.path) for e in entries), totals['floor'], totals['ceiling'], totals['slope'], totals['wall'], totals['junction']) + cam.status_text()
         )
         self.stats_label.adjustSize()
         self.stats_label.move(6, self.height() - self.stats_label.height() - 6)
@@ -866,9 +864,9 @@ class SCLDDebugPanel(QWidget):
             index_item = number(row, 0, e.index + 1)
             index_item.setData(Qt.ItemDataRole.UserRole, e.index)
             index_item.setData(Qt.ItemDataRole.UserRole + 1, e.base)
-            index_item.setToolTip(f"entry {e.index}")
+            index_item.setToolTip(_tr('entry {0}').format(e.index))
             leads = QTableWidgetItem(f"{ends(e.ls)} \u2192 {ends(e.le)}")
-            leads.setToolTip(f"{e.ls:02X}_into_{e.le:02X}")
+            leads.setToolTip('{0:02X}_into_{1:02X}'.format(e.ls, e.le))
             self.table.setItem(row, 1, leads)
             self.table.setItem(row, 2, QTableWidgetItem(f"0x{e.base:X}"))
             number(row, 3, len(e.path))

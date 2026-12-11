@@ -54,6 +54,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QFileDialog,
 from formats.audio import audio_export
 from formats.audio.transport_icons import set_glyph
 from gui.widgets.waveform import WaveDelegate, WaveView, peaks
+from gui.i18n import tr as _tr
 
 KEY =Qt.ItemDataRole.UserRole
 DESCRIPTION = Qt.ItemDataRole.UserRole + 1
@@ -235,57 +236,57 @@ class AudioTransport(QWidget):
         set_glyph(following, "next")
         following.clicked.connect(lambda: self.step(1))
 
-        rename = QPushButton("Rename")
-        rename.setToolTip("Give this entry a name of your own (or press F2). "
-                          "Names are saved per disc.")
+        rename = QPushButton(_tr("Rename"))
+        rename.setToolTip(_tr("Give this entry a name of your own (or press F2). "
+                          "Names are saved per disc."))
         rename.clicked.connect(self.rename_current)
         self.autoplay = QCheckBox(self._autoplay_label)
         self.autoplay.setChecked(self._autoplay_default)
         if self._select_plays:
             self.autoplay.setToolTip(
-                "Play an entry as soon as it's selected, instead of only "
+                _tr("Play an entry as soon as it's selected, instead of only "
                 "on double-click or Play, and move on to the next one "
-                "when it ends."
-                + (" On by default." if self._autoplay_default else
-                  " Off by default so browsing the list with the arrow "
-                  "keys doesn't talk over itself."))
+                "when it ends.")
+                + (_tr(" On by default.") if self._autoplay_default else
+                  _tr(" Off by default so browsing the list with the arrow "
+                  "keys doesn't talk over itself.")))
         else:
             self.autoplay.setToolTip(
-                "When the song you started finishes, move on and play "
+                _tr("When the song you started finishes, move on and play "
                 "the next one - selecting a row never starts it playing "
                 "on its own; only double-click, Play, or an entry this "
-                "already carries you into does that."
-                + (" On by default." if self._autoplay_default else
-                  " Off by default."))
-        self.loop = QCheckBox("Loop")
+                "already carries you into does that.")
+                + (_tr(" On by default.") if self._autoplay_default else
+                  _tr(" Off by default.")))
+        self.loop = QCheckBox(_tr("Loop"))
         self.loop.setChecked(False)
         if self._loop_beats_autoplay:
             self.loop.setToolTip(
-                "Repeat whatever is currently playing instead of playing "
+                _tr("Repeat whatever is currently playing instead of playing "
                 "it once. Off by default. Takes priority over Autoplay "
                 "while both are checked - a looping track keeps looping "
                 "rather than handing off to the next one. Unchecking it "
                 "lets the current pass finish and then, if Autoplay is "
                 "on, moves to the next entry; unchecking it doesn't cut "
-                "the loop off mid-playback.")
+                "the loop off mid-playback."))
         else:
             self.loop.setToolTip(
-                "Repeat an entry marked as a loop instead of playing it "
+                _tr("Repeat an entry marked as a loop instead of playing it "
                 "once. Off by default. Autoplay overrides it while both "
                 "are checked - browsing entry to entry would otherwise "
                 "never move on from one that loops. Unchecking it stops "
                 "a loop already playing, rather than waiting for the "
-                "next one you pick.")
+                "next one you pick."))
         self.loop.toggled.connect(self._loop_toggled)
 
-        self.save_wav = QPushButton("Save selected to WAV...")
+        self.save_wav = QPushButton(_tr("Save selected to WAV..."))
         self.save_wav.clicked.connect(lambda: self._save("wav"))
-        self.save_mp3 = QPushButton("Save selected to MP3...")
+        self.save_mp3 = QPushButton(_tr("Save selected to MP3..."))
         self.save_mp3.clicked.connect(lambda: self._save("mp3"))
         if not audio_export.have_mp3():
             self.save_mp3.setToolTip(
-                "No MP3 encoder found. Install one with "
-                "\"pip install lameenc\", or put ffmpeg on PATH.")
+                _tr("No MP3 encoder found. Install one with "
+                "\"pip install lameenc\", or put ffmpeg on PATH."))
 
         self.position = QSlider(Qt.Orientation.Horizontal)
         self.position.setRange(0, 0)
@@ -341,8 +342,8 @@ class AudioTransport(QWidget):
         # sound.
         self.wave = WaveView()
         self.wave.setToolTip(
-            "What is playing, drawn end to end. Click or drag to jump "
-            "to a moment.")
+            _tr("What is playing, drawn end to end. Click or drag to jump "
+            "to a moment."))
         self.wave.scrubbed.connect(self._wave_scrubbed)
         self.wave.link_clicked.connect(
             lambda: self._timeline_target is not None
@@ -391,10 +392,10 @@ class AudioTransport(QWidget):
             row.addWidget(self.time)
         row.addStretch(1)
         if self._has_pitch:
-            row.addWidget(QLabel("Pitch"))
+            row.addWidget(QLabel(_tr("Pitch")))
             row.addWidget(self.pitch)
             row.addWidget(self.pitch_box)
-        row.addWidget(QLabel("Volume"))
+        row.addWidget(QLabel(_tr("Volume")))
         row.addWidget(self.volume)
         tools = QHBoxLayout()
         tools.addWidget(rename)
@@ -530,7 +531,7 @@ class AudioTransport(QWidget):
         self._timeline_target_provider = provider
         self.wave.set_link("TXTD" if provider else None)
         self.wave.setToolTip(self.wave.toolTip() + (
-            "\nThe TXTD button opens the line being spoken." if provider
+            _tr("\nThe TXTD button opens the line being spoken.") if provider
             else ""))
         self._update_timeline_text(self.wave.position)
 
@@ -595,7 +596,7 @@ class AudioTransport(QWidget):
         table.verticalHeader().setVisible(False)
         table.setSortingEnabled(True)
         table.setHorizontalHeaderLabels(
-            (["Wave"] if table.name_col else []) + ["Name"] + table.columns)
+            ([_tr("Wave")] if table.name_col else []) + [_tr("Name")] + table.columns)
         # Interactive on every column - a person can drag any of them -
         # but the name starts at a fixed, narrower width rather than
         # Stretch's whole-remaining-space default.
@@ -945,7 +946,7 @@ class AudioTransport(QWidget):
         stem = audio_export.safe_name(
             self.name_at(row) or item.data(DESCRIPTION) or "audio")
         chosen, _ = QFileDialog.getSaveFileName(
-            self, f"Save as {suffix.upper()}",
+            self, _tr('Save as {0}').format(suffix.upper()),
             f"{stem}.{suffix}",
             f"{suffix.upper()} audio (*.{suffix})")
         if not chosen:

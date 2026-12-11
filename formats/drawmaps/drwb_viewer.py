@@ -33,6 +33,7 @@ from formats.drawmaps.drwb_parser import (
 from formats.drawmaps.drwb_render import COLOR_MODES, render_grid, render_planes
 from formats.geometry.mdat import area_mdat_entries
 from gui.widgets.pixel_canvas import PixelCanvas, fit_zoom, zoom_label
+from gui.i18n import tr as _tr
 
 GRID_MAX_FIT_ZOOM = 16
 PLANES_MAX_FIT_ZOOM = 4
@@ -106,12 +107,12 @@ class DRWBViewer(QWidget):
         self.planes_scroll = _scroll_for(self.planes_canvas)
 
         self.details_table = QTableWidget(0, 2)
-        self.details_table.setHorizontalHeaderLabels(["Field", "Value"])
+        self.details_table.setHorizontalHeaderLabels([_tr("Field"), _tr("Value")])
         _prepare_table(self.details_table)
 
         self.values_table = QTableWidget(0, 4)
         self.values_table.setHorizontalHeaderLabels(
-            ["Byte", "Bits", "Cells", "With geometry"])
+            [_tr("Byte"), _tr("Bits"), _tr("Cells"), _tr("With geometry")])
         _prepare_table(self.values_table)
 
         self.grid_title = panel_title.make_panel_title("Flag map")
@@ -160,8 +161,8 @@ class DRWBViewer(QWidget):
         bar.setContentsMargins(10, 5, 10, 5)
         bar.setAlignment(Qt.AlignmentFlag.AlignLeft)
 
-        zoom_out = QPushButton("Zoom Out")
-        zoom_in = QPushButton("Zoom In")
+        zoom_out = QPushButton(_tr("Zoom Out"))
+        zoom_in = QPushButton(_tr("Zoom In"))
         zoom_reset = QPushButton("1:1")
         zoom_out.clicked.connect(lambda: self._zoom_by(-1))
         zoom_in.clicked.connect(lambda: self._zoom_by(1))
@@ -177,34 +178,34 @@ class DRWBViewer(QWidget):
 
         self.bit_spin = QSpinBox()
         self.bit_spin.setRange(0, BITS - 1)
-        self.bit_spin.setPrefix("bit ")
-        self.bit_spin.setToolTip("Which flag the \"One flag\" mode draws")
+        self.bit_spin.setPrefix(_tr("bit "))
+        self.bit_spin.setToolTip(_tr("Which flag the \"One flag\" mode draws"))
         self.bit_spin.valueChanged.connect(self._on_mode_changed)
 
-        self.geometry_check = QCheckBox("Compare with level")
+        self.geometry_check = QCheckBox(_tr("Compare with level"))
         self.geometry_check.setChecked(True)
         self.geometry_check.setToolTip(
-            "Dim the cells that carry flags but hold no geometry, and mark "
+            _tr("Dim the cells that carry flags but hold no geometry, and mark "
             "in red any geometry with no flag over it - which nothing on "
-            "the disc has")
+            "the disc has"))
         self.geometry_check.toggled.connect(self._on_mode_changed)
 
-        self.stored_check = QCheckBox("Stored layout")
+        self.stored_check = QCheckBox(_tr("Stored layout"))
         self.stored_check.setToolTip(
-            "Draw the grid the way the file stores it - transposed against "
+            _tr("Draw the grid the way the file stores it - transposed against "
             "the level - for reading alongside a hex editor. The comparison "
-            "with the level is off in this view.")
+            "with the level is off in this view."))
         self.stored_check.toggled.connect(self._on_mode_changed)
 
-        self.grid_check = QCheckBox("Cell grid")
+        self.grid_check = QCheckBox(_tr("Cell grid"))
         self.grid_check.setChecked(True)
         self.grid_check.toggled.connect(self._on_grid_toggled)
 
-        export_btn = QPushButton("Export PNG")
+        export_btn = QPushButton(_tr("Export PNG"))
         export_btn.clicked.connect(self.export_png)
 
         for w in (zoom_out, zoom_in, zoom_reset, self.zoom_label,
-                  QLabel("  Colour:"), self.mode_combo, self.bit_spin,
+                  QLabel(_tr("  Colour:")), self.mode_combo, self.bit_spin,
                   self.geometry_check, self.stored_check, self.grid_check,
                   export_btn):
             bar.addWidget(w)
@@ -301,8 +302,8 @@ class DRWBViewer(QWidget):
                   self.planes_canvas, PLANES_MAX_FIT_ZOOM)
 
         self.grid_title.setText(
-            "Flag map, as stored (transposed against the level)" if stored
-            else "Flag map, laid over the level - X across, Z down")
+            _tr("Flag map, as stored (transposed against the level)") if stored
+            else _tr("Flag map, laid over the level - X across, Z down"))
         self._apply_selection()
 
     def _fit(self, view, image_size, scroll, canvas, max_zoom):
@@ -447,14 +448,14 @@ class DRWBViewer(QWidget):
         area = f"AREA_{chunk:02X}_" if chunk is not None else ""
         default = f"{area}DRWB_{dat_start + offset:08X}.png"
         path, _unused = QFileDialog.getSaveFileName(
-            self, "Save as PNG", default, "PNG Image (*.png)")
+            self, _tr("Save as PNG"), default, "PNG Image (*.png)")
         if not path:
             return
         try:
             self._grid_image.save(path)
         except OSError as e:
-            QMessageBox.critical(self, "Export failed",
-                                 f"Couldn't write {path}:\n\n{e}")
+            QMessageBox.critical(self, _tr("Export failed"),
+                                 _tr("Couldn't write {0}:\n\n{1}").format(path, e))
             return
         panel_title.set_info(self.info_label, f"Wrote {os.path.basename(path)}")
 

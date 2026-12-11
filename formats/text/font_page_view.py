@@ -31,6 +31,7 @@ from formats.text import dicts
 from formats.text import translation
 from gui.widgets import mascot
 from gui.widgets.pixel_canvas import PaintCanvas, PixelCanvas, fit_zoom, zoom_label
+from gui.i18n import tr as _tr
 
 
 # SPRITES THAT ARE IN MORE THAN ONE PIECE
@@ -866,12 +867,12 @@ class FontPageView(QWidget):
 
         self.build_box = QComboBox()
         self.build_box.setToolTip(
-            "Which disc's layout to read the page with. Auto works it "
+            _tr("Which disc's layout to read the page with. Auto works it "
             "out from the page itself - the US discs leave rows 224-239 "
             "empty and the European ones fill them with artwork - and "
             "from the words only one executable carries. Override it if "
-            "a disc this has never seen guesses wrong.")
-        self.build_box.addItem("Auto", None)
+            "a disc this has never seen guesses wrong."))
+        self.build_box.addItem(_tr("Auto"), None)
         for _b in dicts.builds():
             self.build_box.addItem(_b, _b)
         self.build_box.currentIndexChanged.connect(self._build_changed)
@@ -879,75 +880,75 @@ class FontPageView(QWidget):
         self.page_tabs = QTabBar()
         self.page_tabs.setExpanding(False)
         self.page_tabs.setToolTip(
-            "Which page to edit. The fonts are one 4bpp page of the IMG "
+            _tr("Which page to edit. The fonts are one 4bpp page of the IMG "
             "and the title screen is another - its menu is artwork, not "
-            "text, so it can only be translated by redrawing it here.")
+            "text, so it can only be translated by redrawing it here."))
         for kind in PAGE_KINDS:
             self.page_tabs.addTab(kind.label)
         self.page_tabs.currentChanged.connect(self._page_changed)
 
         self.clut_box = QComboBox()
         self.clut_box.setToolTip(
-            "Which of the page's own palettes to draw it with. A 4bpp "
+            _tr("Which of the page's own palettes to draw it with. A 4bpp "
             "page holds indices, not colours - the same rows are white "
             "text in a dialogue box and orange artwork on a menu - so "
             "this is a choice about how to look at it, not a property "
-            "of the data.")
+            "of the data."))
         self.clut_box.currentIndexChanged.connect(self._redraw)
 
-        self.regions_check = QCheckBox("Regions")
+        self.regions_check = QCheckBox(_tr("Regions"))
         self.regions_check.setChecked(True)
         self.regions_check.setToolTip(
-            "Mark where the two fonts, the menu artwork and the "
-            "palettes sit in the page.")
+            _tr("Mark where the two fonts, the menu artwork and the "
+            "palettes sit in the page."))
         self.regions_check.toggled.connect(self._toggle_regions)
 
-        self.cells_check = QCheckBox("What's selectable")
+        self.cells_check = QCheckBox(_tr("What's selectable"))
         self.cells_check.setChecked(True)
         self.cells_check.setToolTip(
-            "Outline everything that can be picked - each glyph cell, "
-            "each double-width glyph as one, and each menu sprite.")
+            _tr("Outline everything that can be picked - each glyph cell, "
+            "each double-width glyph as one, and each menu sprite."))
         self.cells_check.toggled.connect(self._toggle_cells)
 
-        self.export_button = QPushButton("Export...")
+        self.export_button = QPushButton(_tr("Export..."))
         self.export_button.setToolTip(
-            "Write whatever is selected out as a PNG, in the colours it "
+            _tr("Write whatever is selected out as a PNG, in the colours it "
             "is drawn in here. Edit it anywhere, then bring it back with "
-            "Import.")
+            "Import."))
         self.export_button.clicked.connect(self.export_selection)
 
-        self.import_button = QPushButton("Import...")
+        self.import_button = QPushButton(_tr("Import..."))
         self.import_button.setToolTip(
-            "Replace the selected part with a PNG of the same size. "
+            _tr("Replace the selected part with a PNG of the same size. "
             "Every pixel is matched to the nearest colour in that part's "
             "own palette, because the page stores palette indices, not "
             "colours - so an edit can only use the colours the game has "
-            "for it.")
+            "for it."))
         self.import_button.clicked.connect(self.import_selection)
 
-        self.page_export = QPushButton("Export page...")
+        self.page_export = QPushButton(_tr("Export page..."))
         self.page_export.setToolTip(
-            "Write the WHOLE page out as one indexed PNG - every glyph, "
+            _tr("Write the WHOLE page out as one indexed PNG - every glyph, "
             "every sprite, the palettes and all. One pixel per texel, "
             "and the pixel values ARE the 4-bit indices, so a page "
-            "exported and imported back is unchanged to the byte.")
+            "exported and imported back is unchanged to the byte."))
         self.page_export.clicked.connect(self.export_page)
 
-        self.page_import = QPushButton("Import page...")
+        self.page_import = QPushButton(_tr("Import page..."))
         self.page_import.setToolTip(
-            "Replace the whole page from an indexed PNG of the same "
+            _tr("Replace the whole page from an indexed PNG of the same "
             "size. It has to stay indexed (mode P): the pixels are CLUT "
             "indices, not colours, so a flattened RGB copy would have "
-            "thrown away the only thing that matters.")
+            "thrown away the only thing that matters."))
         self.page_import.clicked.connect(self.import_page)
 
-        self.info = QLabel("No disc open.")
+        self.info = QLabel(_tr("No disc open."))
 
         bar = QHBoxLayout()
         bar.setContentsMargins(8, 4, 8, 4)
-        bar.addWidget(QLabel("Build:"))
+        bar.addWidget(QLabel(_tr("Build:")))
         bar.addWidget(self.build_box)
-        bar.addWidget(QLabel("Palette:"))
+        bar.addWidget(QLabel(_tr("Palette:")))
         bar.addWidget(self.clut_box, 1)
         bar.addWidget(self.regions_check)
         bar.addWidget(self.cells_check)
@@ -988,11 +989,11 @@ class FontPageView(QWidget):
         # editor a small, always-visible drawing reminder without taking
         # a pixel from the detail editor on the right.
         self.draw_help = QLabel(
-            "<b>Zippo's drawing help</b><br>"
+            _tr("<b>Zippo's drawing help</b><br>"
             "Select a glyph or menu word, choose a colour below the zoomed "
             "view, then left-drag to draw. Right-click a texel to pick its "
             "colour. Copy/Paste, Undo and Reset work on the selection; "
-            "Save writes the page back to the project.")
+            "Save writes the page back to the project."))
         self.draw_help.setWordWrap(True)
         self.draw_help.setStyleSheet("color: #a8a8b0;")
         self.draw_help.setContentsMargins(8, 3, 8, 3)
@@ -1027,8 +1028,7 @@ class FontPageView(QWidget):
         self.detail.show_selection(None, None, None, "Nothing selected")
         self._redraw()
         note = "" if chosen else f" (auto: {self.detected_why})"
-        self.info.setText(f"Reading the page as {build}, "
-                          f"grid at row {self.glyph_top}{note}")
+        self.info.setText(_tr('Reading the page as {0}, grid at row {1}{2}').format(build, self.glyph_top, note))
 
     def _letters(self):
         """What each code means on this build, with claims laid over.
@@ -1055,9 +1055,8 @@ class FontPageView(QWidget):
         self._end_stroke()
         if self.history:
             answer = QMessageBox.question(
-                self, "Unsaved changes",
-                f"{len(self.history)} change(s) to {self.kind.label} have "
-                "not been written to the IMG. Leave them behind?")
+                self, _tr("Unsaved changes"),
+                _tr('{0} change(s) to {1} have not been written to the IMG. Leave them behind?').format(len(self.history), self.kind.label))
             if answer != QMessageBox.StandardButton.Yes:
                 self.page_tabs.blockSignals(True)
                 self.page_tabs.setCurrentIndex(PAGE_KINDS.index(self.kind))
@@ -1089,7 +1088,7 @@ class FontPageView(QWidget):
         rather than what it held mid-way through."""
         self._end_stroke()
         if not self.history or not self.page:
-            self.info.setText("Nothing to undo")
+            self.info.setText(_tr("Nothing to undo"))
             return
         name, texels = self.history.pop()
         for x, y, was in reversed(texels):
@@ -1097,7 +1096,7 @@ class FontPageView(QWidget):
         self._redraw()
         self._refresh_detail()
         left = f"{len(self.history)} left" if self.history else "nothing left"
-        self.info.setText(f"Undid {name} ({len(texels)} texels) - {left}")
+        self.info.setText(_tr('Undid {0} ({1} texels) - {2}').format(name, len(texels), left))
 
     def reset(self):
         """Put the selection back to how the disc has it.
@@ -1116,7 +1115,7 @@ class FontPageView(QWidget):
             return
         box, _palette = self._selected_box()
         if box is None:
-            self.info.setText("Select a glyph to reset")
+            self.info.setText(_tr("Select a glyph to reset"))
             return
         kind, what = self.selection
         palette_was = self._palette_key(kind, what)
@@ -1145,16 +1144,13 @@ class FontPageView(QWidget):
         self._refresh_detail()
         said = describe(*self.selection, build=self.build)
         if touched and repalette:
-            self.info.setText(f"Reset {said} - {touched} texel(s) put back, "
-                              f"palette back to {palette_now[0]}/"
-                              f"{palette_now[1]}")
+            self.info.setText(_tr('Reset {0} - {1} texel(s) put back, palette back to {2}/{3}').format(said, touched, palette_now[0], palette_now[1]))
         elif touched:
-            self.info.setText(f"Reset {said} - {touched} texel(s) put back")
+            self.info.setText(_tr('Reset {0} - {1} texel(s) put back').format(said, touched))
         elif repalette:
-            self.info.setText(f"Reset {said} - palette back to "
-                              f"{palette_now[0]}/{palette_now[1]}")
+            self.info.setText(_tr('Reset {0} - palette back to {1}/{2}').format(said, palette_now[0], palette_now[1]))
         else:
-            self.info.setText(f"{said} was unchanged")
+            self.info.setText(_tr('{0} was unchanged').format(said))
 
     def _mark_clut(self, on):
         """Outline the selected palette's own 16 words in the page.
@@ -1189,14 +1185,13 @@ class FontPageView(QWidget):
         if kind == "sprite":
             self.states[what] = tuple(key)
             self._redraw()
-            self.info.setText(f"{what} drawn with palette "
-                              f"{key[0]}/{key[1]}")
+            self.info.setText(_tr('{0} drawn with palette {1}/{2}').format(what, key[0], key[1]))
         else:
             for i, (row, slot, _pal) in enumerate(self.cluts):
                 if (row, slot) == tuple(key):
                     self.clut_box.setCurrentIndex(i)   # redraws the page
                     break
-            self.info.setText(f"Fonts drawn with palette {key[0]}/{key[1]}")
+            self.info.setText(_tr('Fonts drawn with palette {0}/{1}').format(key[0], key[1]))
         self._flash_clut()
 
     def _flash_clut(self):
@@ -1212,13 +1207,13 @@ class FontPageView(QWidget):
         """Keep the selected glyph's texels, to paste elsewhere."""
         box, _palette = self._selected_box()
         if box is None or not self.page:
-            self.info.setText("Select a glyph to copy")
+            self.info.setText(_tr("Select a glyph to copy"))
             return
         x, y, width, height = box
         self.clipboard = [[self.page[y + row][x + col] for col in range(width)]
                           for row in range(height)]
         self.info.setText(
-            f"Copied {describe(*self.selection, build=self.build)} ({width}x{height})")
+            _tr('Copied {0} ({1}x{2})').format(describe(*self.selection, build=self.build), width, height))
 
     def paste_selection(self):
         """Put the copied glyph into the selection.
@@ -1227,11 +1222,11 @@ class FontPageView(QWidget):
         pasted into an 8-wide cell should lose its right half rather
         than be squashed into something nobody drew."""
         if not self.clipboard:
-            self.info.setText("Nothing copied yet")
+            self.info.setText(_tr("Nothing copied yet"))
             return
         box, _palette = self._selected_box()
         if box is None or not self.page:
-            self.info.setText("Select where to paste")
+            self.info.setText(_tr("Select where to paste"))
             return
         x, y, width, height = box
         self._end_stroke()
@@ -1247,8 +1242,8 @@ class FontPageView(QWidget):
         self._redraw()
         self._refresh_detail()
         self.info.setText(
-            f"Pasted into {describe(*self.selection, build=self.build)} - {touched} texel(s)"
-            if touched else "Pasted - nothing differed")
+            _tr('Pasted into {0} - {1} texel(s)').format(describe(*self.selection, build=self.build), touched)
+            if touched else _tr("Pasted - nothing differed"))
 
     def _letter_warning(self, code, char):
         """(what is wrong with this assignment, whether to apply it).
@@ -1324,13 +1319,13 @@ class FontPageView(QWidget):
         try:
             translation.save(self.cd_folder, self.table)
         except Exception as e:
-            QMessageBox.critical(self, "Could not save the table", str(e))
+            QMessageBox.critical(self, _tr("Could not save the table"), str(e))
             return
         if warning:
             self.detail.warn(warning)
         self.info.setText(
-            f"{code:#04x} now draws {char!r}" if char
-            else f"{code:#04x} released - text reaches it as {{${code:02X}}}")
+            _tr('{0:#04x} now draws {1!r}').format(code, char) if char
+            else _tr('{0:#04x} released - text reaches it as {{${1:02X}}}').format(code, code))
 
     def _refresh_detail(self):
         """Show the current selection again after the page changed."""
@@ -1386,7 +1381,7 @@ class FontPageView(QWidget):
     def _detail_edited(self):
         """A texel was painted on the right - redraw the page."""
         self._redraw()
-        self.info.setText("Edited - press Save to IMG to keep it")
+        self.info.setText(_tr("Edited - press Save to IMG to keep it"))
 
     def set_source(self, cd_folder, keep_palette=False):
         """Read the page and its palettes off the disc.
@@ -1417,7 +1412,7 @@ class FontPageView(QWidget):
                 self.original = [row[:] for row in self.page]
                 self.cluts = fontpage.read_cluts(cd_folder, self.kind.spec)
             except Exception as e:
-                self.info.setText(f"Could not read the page: {e}")
+                self.info.setText(_tr('Could not read the page: {0}').format(e))
         # Which disc is this? Everything about the layout follows.
         #
         # Read the FONTS page for this specifically, never self.page -
@@ -1458,15 +1453,13 @@ class FontPageView(QWidget):
                     note = f"  - {name}"
             if (row, slot) == wanted:
                 at = i
-            self.clut_box.addItem(f"row {row} slot {slot}{note}", i)
+            self.clut_box.addItem(_tr('row {0} slot {1}{2}').format(row, slot, note), i)
         self.clut_box.setCurrentIndex(at)
         self.clut_box.blockSignals(False)
         if self.page:
             spec = self.kind.spec
             self.info.setText(
-                f"{spec.name}: {spec.width}x{spec.height} page, "
-                f"{len(self.cluts)} palettes, read as {self.build} "
-                f"(grid at row {self.glyph_top})")
+                _tr('{0}: {1}x{2} page, {3} palettes, read as {4} (grid at row {5})').format(spec.name, spec.width, spec.height, len(self.cluts), self.build, self.glyph_top))
         self._redraw()
 
     def what_is_at(self, x, y):
@@ -1658,14 +1651,14 @@ class FontPageView(QWidget):
         """Write the selected part out as a PNG."""
         box, palette = self._selected_box()
         if box is None or not self.page:
-            QMessageBox.information(self, "Nothing selected",
-                                    "Click a glyph or a sprite first.")
+            QMessageBox.information(self, _tr("Nothing selected"),
+                                    _tr("Click a glyph or a sprite first."))
             return
         x, y, width, height = box
         kind, what = self.selection
         stem = f"{what}" if kind in ("sprite", "deep") else f"{kind}_{what:#04x}"
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export selection", f"{stem}.png".replace("/", "-"),
+            self, _tr("Export selection"), f"{stem}.png".replace("/", "-"),
             "PNG (*.png)")
         if not path:
             return
@@ -1688,12 +1681,11 @@ class FontPageView(QWidget):
                             image.setPixelColor(dx + col, dy + row,
                                                 QColor(*entry))
             if not image.save(path):
-                QMessageBox.critical(self, "Export failed",
-                                     f"Couldn't write {path}")
+                QMessageBox.critical(self, _tr("Export failed"),
+                                     _tr("Couldn't write {0}").format(path))
                 return
             self.info.setText(
-                f"Wrote {width}x{height} to {path} - assembled from "
-                f"{len(placed)} pieces")
+                _tr('Wrote {0}x{1} to {2} - assembled from {3} pieces').format(width, height, path, len(placed)))
             return
         if kind == "deep":
             # One pixel per byte, so what comes out is the picture at the
@@ -1714,9 +1706,9 @@ class FontPageView(QWidget):
                     if entry and entry[3]:
                         image.setPixelColor(col, row, QColor(*entry))
         if not image.save(path):
-            QMessageBox.critical(self, "Export failed", f"Couldn't write {path}")
+            QMessageBox.critical(self, _tr("Export failed"), _tr("Couldn't write {0}").format(path))
             return
-        self.info.setText(f"Wrote {width}x{height} to {path}")
+        self.info.setText(_tr('Wrote {0}x{1} to {2}').format(width, height, path))
 
     def import_selection(self):
         """Read a PNG back into the selected part.
@@ -1728,16 +1720,16 @@ class FontPageView(QWidget):
         the format, not a limitation of this."""
         box, palette = self._selected_box()
         if box is None or not self.page:
-            QMessageBox.information(self, "Nothing selected",
-                                    "Click a glyph or a sprite first.")
+            QMessageBox.information(self, _tr("Nothing selected"),
+                                    _tr("Click a glyph or a sprite first."))
             return
         if not palette:
-            QMessageBox.warning(self, "No palette",
-                                "That part has no palette to match against.")
+            QMessageBox.warning(self, _tr("No palette"),
+                                _tr("That part has no palette to match against."))
             return
         x, y, width, height = box
         path, _ = QFileDialog.getOpenFileName(
-            self, "Import into selection", "", "Images (*.png *.bmp *.jpg)")
+            self, _tr("Import into selection"), "", "Images (*.png *.bmp *.jpg)")
         if not path:
             return
         if self.selection[0] == "deep":
@@ -1745,13 +1737,12 @@ class FontPageView(QWidget):
             return
         image = QImage(path)
         if image.isNull():
-            QMessageBox.critical(self, "Import failed", "Could not read it.")
+            QMessageBox.critical(self, _tr("Import failed"), _tr("Could not read it."))
             return
         if image.width() != width or image.height() != height:
             answer = QMessageBox.question(
-                self, "Different size",
-                f"That image is {image.width()}x{image.height()} and the "
-                f"selection is {width}x{height}. Scale it to fit?")
+                self, _tr("Different size"),
+                _tr('That image is {0}x{1} and the selection is {2}x{3}. Scale it to fit?').format(image.width(), image.height(), width, height))
             if answer != QMessageBox.StandardButton.Yes:
                 return
             image = image.scaled(width, height,
@@ -1776,8 +1767,7 @@ class FontPageView(QWidget):
             self._redraw()
             self._refresh_detail()
             self.info.setText(
-                f"Imported {width}x{height} back into {len(placed)} "
-                f"pieces - {touched} texel(s), press Save")
+                _tr('Imported {0}x{1} back into {2} pieces - {3} texel(s), press Save').format(width, height, len(placed), touched))
             return
         for row in range(height):
             for col in range(width):
@@ -1787,8 +1777,7 @@ class FontPageView(QWidget):
                     image.pixelColor(col, row), palette)
         self._end_stroke("import")
         self._redraw()
-        self.info.setText(f"Imported {width}x{height} - not written yet, "
-                          "press Save to IMG")
+        self.info.setText(_tr('Imported {0}x{1} - not written yet, press Save to IMG').format(width, height))
 
     def _import_picture(self, path, box):
         """Replace an 8bpp picture, and give it a palette of its own.
@@ -1805,13 +1794,12 @@ class FontPageView(QWidget):
         try:
             picture = Image.open(path).convert("RGB")
         except Exception as e:
-            QMessageBox.critical(self, "Import failed", str(e))
+            QMessageBox.critical(self, _tr("Import failed"), str(e))
             return
         if picture.size != (width, height):
             answer = QMessageBox.question(
-                self, "Different size",
-                f"That picture is {picture.size[0]}x{picture.size[1]} and the "
-                f"title screen is {width}x{height}. Scale it to fit?")
+                self, _tr("Different size"),
+                _tr('That picture is {0}x{1} and the title screen is {2}x{3}. Scale it to fit?').format(picture.size[0], picture.size[1], width, height))
             if answer != QMessageBox.StandardButton.Yes:
                 return
             picture = picture.resize((width, height), Image.LANCZOS)
@@ -1855,8 +1843,7 @@ class FontPageView(QWidget):
         self._redraw()
         self._refresh_detail()
         self.info.setText(
-            f"Replaced the {width}x{height} picture and rebuilt its 256 "
-            f"colours - {touched} texel(s) changed, press Save")
+            _tr('Replaced the {0}x{1} picture and rebuilt its 256 colours - {2} texel(s) changed, press Save').format(width, height, touched))
 
     def export_page(self):
         """The whole page out as one indexed PNG.
@@ -1867,13 +1854,13 @@ class FontPageView(QWidget):
         choice. Carrying the current palette in the PNG makes the file
         legible in an image editor without changing a pixel value."""
         if not self.page or not self.cd_folder:
-            QMessageBox.information(self, "No disc open",
-                                    "Open a disc first.")
+            QMessageBox.information(self, _tr("No disc open"),
+                                    _tr("Open a disc first."))
             return
         spec = self.kind.spec
         stem = f"{spec.name.lower().replace(' ', '_')}_page.png"
         path, _ = QFileDialog.getSaveFileName(
-            self, f"Export {spec.name} page", stem, "PNG (*.png)")
+            self, _tr('Export {0} page').format(spec.name), stem, "PNG (*.png)")
         if not path:
             return
         which = self.clut_box.currentData()
@@ -1882,27 +1869,25 @@ class FontPageView(QWidget):
         try:
             fontpage.export_png(self.cd_folder, path, clut, spec)
         except Exception as e:
-            QMessageBox.critical(self, "Export failed", str(e))
+            QMessageBox.critical(self, _tr("Export failed"), str(e))
             return
         self.info.setText(
-            f"Wrote the whole {spec.width}x{spec.height} page to {path}")
+            _tr('Wrote the whole {0}x{1} page to {2}').format(spec.width, spec.height, path))
 
     def import_page(self):
         """Replace the whole page from an indexed PNG."""
         if not self.page or not self.cd_folder:
-            QMessageBox.information(self, "No disc open",
-                                    "Open a disc first.")
+            QMessageBox.information(self, _tr("No disc open"),
+                                    _tr("Open a disc first."))
             return
         spec = self.kind.spec
         path, _ = QFileDialog.getOpenFileName(
-            self, f"Import a {spec.name} page", "", "PNG (*.png)")
+            self, _tr('Import a {0} page').format(spec.name), "", "PNG (*.png)")
         if not path:
             return
         answer = QMessageBox.question(
-            self, "Replace the whole page?",
-            f"This writes every texel of {spec.name} into TOMBA2.IMG at "
-            "once, palettes included, and it is not undoable here - "
-            "Undo only takes back edits made in this tab.\n\nGo ahead?")
+            self, _tr("Replace the whole page?"),
+            _tr('This writes every texel of {0} into TOMBA2.IMG at once, palettes included, and it is not undoable here - Undo only takes back edits made in this tab.\n\nGo ahead?').format(spec.name))
         if answer != QMessageBox.StandardButton.Yes:
             return
         # The palette the export was written with, so a file an editor
@@ -1913,7 +1898,7 @@ class FontPageView(QWidget):
         try:
             count = fontpage.import_png(self.cd_folder, path, spec, clut)
         except Exception as e:
-            QMessageBox.critical(self, "Import failed", str(e))
+            QMessageBox.critical(self, _tr("Import failed"), str(e))
             return
         self.history = []
         self.stroke = []
@@ -1923,8 +1908,7 @@ class FontPageView(QWidget):
                                      self._palette_key(*self.selection))
             self._refresh_detail()
         self.info.setText(
-            f"Replaced the whole page from {os.path.basename(path)} - "
-            f"{count} shard(s) rewritten")
+            _tr('Replaced the whole page from {0} - {1} shard(s) rewritten').format(os.path.basename(path), count))
         self.saved.emit()
 
     def save_page(self):
@@ -1943,7 +1927,7 @@ class FontPageView(QWidget):
             if self.table is not None:
                 translation.save(self.cd_folder, self.table)
         except Exception as e:
-            QMessageBox.critical(self, "Save failed", str(e))
+            QMessageBox.critical(self, _tr("Save failed"), str(e))
             return
         self.set_source(self.cd_folder, keep_palette=True)
         # Re-reading builds a NEW page, and the detail panel was left
@@ -1955,8 +1939,7 @@ class FontPageView(QWidget):
                                      self._palette_key(*self.selection))
             self._refresh_detail()
         self.info.setText(
-            f"Wrote {changes} change(s) to TOMBA2.IMG - "
-            "save the disc image to keep it")
+            _tr('Wrote {0} change(s) to TOMBA2.IMG - save the disc image to keep it').format(changes))
         self.saved.emit()
 
     def _toggle_regions(self, on):
@@ -2277,12 +2260,12 @@ class _Detail(QWidget):
                                   QSizePolicy.Policy.Ignored)
         self.scroll.setMinimumWidth(200)
 
-        self.title = QLabel("Nothing selected")
+        self.title = QLabel(_tr("Nothing selected"))
         self.clut_box = QComboBox()
         self.clut_box.setToolTip(
-            "Which palette to read the selection through. The menu words "
+            _tr("Which palette to read the selection through. The menu words "
             "are one artwork in four colours - this is how to see, and "
-            "set, which one you are editing.")
+            "set, which one you are editing."))
         self.clut_box.currentIndexChanged.connect(self._palette_changed)
         self.swatches = _Swatches()
         self.swatches.picked.connect(self._set_index)
@@ -2300,11 +2283,11 @@ class _Detail(QWidget):
         self.char_edit.setMaxLength(16)
         self.char_edit.setFixedWidth(120)
         self.char_edit.setToolTip(
-            "The character this code draws. Type a new one to reassign "
+            _tr("The character this code draws. Type a new one to reassign "
             "it - a Polish build wanting 'a with ogonek' takes a code "
             "the disc spends on a symbol it never prints. {$XX} means "
             "the cell has no letter and text reaches it only as that raw "
-            "byte; clearing the field puts it back to that.")
+            "byte; clearing the field puts it back to that."))
         self.char_edit.editingFinished.connect(self._rename)
 
         # A sprite is 30 to 166 texels wide against a glyph's 8, so one
@@ -2316,69 +2299,69 @@ class _Detail(QWidget):
         self.zoom_in = QPushButton("+")
         self.zoom_in.setFixedWidth(28)
         self.zoom_in.clicked.connect(lambda: self._zoom_by(1))
-        self.zoom_fit = QPushButton("Fit")
+        self.zoom_fit = QPushButton(_tr("Fit"))
         self.zoom_fit.setFixedWidth(40)
         self.zoom_fit.clicked.connect(self._fit)
         self.zoom_label = QLabel("")
         self.zoom_label.setMinimumWidth(48)
 
-        self.grid_check = QCheckBox("Show grid")
+        self.grid_check = QCheckBox(_tr("Show grid"))
         self.grid_check.setChecked(True)
         self.grid_check.setToolTip(
-            "Rule the zoomed selection into texels. Counting them is the "
+            _tr("Rule the zoomed selection into texels. Counting them is the "
             "point of being zoomed in, but the lines sit over the art, so "
             "they come off when you want to see the shape rather than "
-            "measure it.")
+            "measure it."))
         self.grid_check.toggled.connect(self._toggle_grid)
 
         self.note = QLabel("")
         self.note.setWordWrap(True)
         self.note.setStyleSheet("color: #c8a04a;")
 
-        self.show_button = QPushButton("Show")
+        self.show_button = QPushButton(_tr("Show"))
         self.show_button.setToolTip(
-            "Hold to mark where this palette sits in the page. The last "
+            _tr("Hold to mark where this palette sits in the page. The last "
             "32 rows are palettes rather than pixels, four to a row, and "
             "nothing on screen says which sixteen words belong to the "
-            "one being used.")
+            "one being used."))
         self.show_button.pressed.connect(lambda: self.show_clut.emit(True))
         self.show_button.released.connect(lambda: self.show_clut.emit(False))
 
-        self.copy_button = QPushButton("Copy")
+        self.copy_button = QPushButton(_tr("Copy"))
         self.copy_button.setToolTip(
-            "Take a copy of the selected glyph, to paste over another "
-            "one. Making an accented letter starts as the plain letter.")
+            _tr("Take a copy of the selected glyph, to paste over another "
+            "one. Making an accented letter starts as the plain letter."))
         self.copy_button.clicked.connect(self.copy_wanted)
 
-        self.paste_button = QPushButton("Paste")
+        self.paste_button = QPushButton(_tr("Paste"))
         self.paste_button.setToolTip(
-            "Put the copied glyph into the selection, from its top-left "
+            _tr("Put the copied glyph into the selection, from its top-left "
             "corner. Anything past the edge is left off rather than "
-            "wrapping.")
+            "wrapping."))
         self.paste_button.clicked.connect(self.paste_wanted)
 
-        self.undo_button = QPushButton("Undo")
-        self.undo_button.setToolTip("Put back the last texel painted.")
+        self.undo_button = QPushButton(_tr("Undo"))
+        self.undo_button.setToolTip(_tr("Put back the last texel painted."))
         self.undo_button.clicked.connect(self.undo_wanted)
 
-        self.reset_button = QPushButton("Reset")
+        self.reset_button = QPushButton(_tr("Reset"))
         self.reset_button.setToolTip(
-            "Put the selected glyph back to how the disc has it. Only "
-            "the selection, and undoable like anything else.")
+            _tr("Put the selected glyph back to how the disc has it. Only "
+            "the selection, and undoable like anything else."))
         self.reset_button.clicked.connect(self.reset_wanted)
 
-        self.save_button = QPushButton("Save")
+        self.save_button = QPushButton(_tr("Save"))
         self.save_button.setToolTip(
-            "Write the page and the character table back to the disc's "
+            _tr("Write the page and the character table back to the disc's "
             "files, then read them again so the view shows what was "
             "actually written. The disc image itself is still saved the "
-            "usual way.")
+            "usual way."))
         self.save_button.clicked.connect(self.save_wanted)
 
         head = QHBoxLayout()
         head.setContentsMargins(8, 4, 8, 0)
-        self.palette_label = QLabel("Palette:")
-        self.letter_label = QLabel("Assigned letter:")
+        self.palette_label = QLabel(_tr("Palette:"))
+        self.letter_label = QLabel(_tr("Assigned letter:"))
 
         head.addWidget(self.palette_label)
         head.addWidget(self.clut_box, 1)
@@ -2386,7 +2369,7 @@ class _Detail(QWidget):
 
         zoom_row = QHBoxLayout()
         zoom_row.setContentsMargins(8, 0, 8, 0)
-        zoom_row.addWidget(QLabel("Zoom:"))
+        zoom_row.addWidget(QLabel(_tr("Zoom:")))
         zoom_row.addWidget(self.zoom_out)
         zoom_row.addWidget(self.zoom_in)
         zoom_row.addWidget(self.zoom_fit)
@@ -2450,7 +2433,7 @@ class _Detail(QWidget):
         for i, (row, slot, _pal) in enumerate(self.cluts):
             if current is not None and (row, slot) == tuple(current):
                 at = i
-            self.clut_box.addItem(f"row {row} slot {slot}", (row, slot))
+            self.clut_box.addItem(_tr('row {0} slot {1}').format(row, slot), (row, slot))
         self.clut_box.setCurrentIndex(at)
         self.clut_box.blockSignals(False)
 
@@ -2667,10 +2650,10 @@ class _Swatches(QWidget):
         self.palette = None
         self.index = 1
         self.setFixedHeight(self.SIZE + 8)
-        self.setToolTip("What the brush paints. 0 is transparent - the "
+        self.setToolTip(_tr("What the brush paints. 0 is transparent - the "
                         "page's way of drawing nothing - so picking it "
                         "makes the brush an eraser. Right-clicking the "
-                        "glyph takes the colour under the cursor.")
+                        "glyph takes the colour under the cursor."))
 
     def set_palette(self, palette):
         self.palette = palette

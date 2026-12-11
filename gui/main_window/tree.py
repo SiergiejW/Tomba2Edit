@@ -189,7 +189,7 @@ class TreeMixin:
         rename.triggered.connect(lambda _checked=False: view.edit(index))
         if not renameable:
             rename.setToolTip(
-                "Only AREA folders and the files in them carry names")
+                _tr("Only AREA folders and the files in them carry names"))
 
         area_item = item
         while area_item.parent() is not None:
@@ -217,15 +217,15 @@ class TreeMixin:
             if entry is not None:
                 replace = menu.addAction(_tr("Replace File..."))
                 replace.setToolTip(
-                    "Put the bytes of a file from disk here. Staged like a "
+                    _tr("Put the bytes of a file from disk here. Staged like a "
                     "text edit - exporting rebuilds the DAT and IDX around "
-                    "whatever size it is.")
+                    "whatever size it is."))
                 replace.triggered.connect(
                     lambda _checked=False: self.import_selected_bytes(item))
                 swap = menu.addAction(_tr("Swap With..."))
                 swap.setToolTip(
-                    "Put another entry of the same type here - one model "
-                    "where another was.")
+                    _tr("Put another entry of the same type here - one model "
+                    "where another was."))
                 swap.triggered.connect(
                     lambda _checked=False: self.swap_selected_bytes(item))
                 if entry["key"] in self.pending_file_edits:

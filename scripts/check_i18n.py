@@ -24,7 +24,10 @@ LABEL_CALLS = {"QAction", "QCheckBox", "QGroupBox", "QLabel", "QPushButton", "QR
 def scan():
     """(keys used by _tr() calls, literal labels nobody wrapped)"""
     keys, unwrapped = set(), []
-    for path in glob.glob(os.path.join(ROOT, "gui", "**", "*.py"), recursive=True):
+    paths = [os.path.join(ROOT, "main.py")]
+    for folder in ("gui", "formats", "psx"):
+        paths += glob.glob(os.path.join(ROOT, folder, "**", "*.py"), recursive=True)
+    for path in paths:
         if os.sep + "i18n" + os.sep in path:
             continue
         with open(path, encoding="utf-8") as f:

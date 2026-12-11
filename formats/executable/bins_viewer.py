@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import QTreeView, QWidget, QVBoxLayout, QSplitter, QLabel, 
 from formats.executable.sop_viewer import SopViewer
 from formats.text.txtd_viewer import EDITED_ENTRY_COLOR, EXPORTED_ENTRY_COLOR
 from gui.widgets import panel_title
+from gui.i18n import tr as _tr
 
 BIN_LOCATION_ROLE = Qt.ItemDataRole.UserRole + 1
 
@@ -45,9 +46,9 @@ class BinsViewer(QWidget):
 
         self.stack = QStackedWidget()
         self.placeholder = QLabel(
-            "Select SOP.BIN (the intro story text) to view or edit it.\n\n"
+            _tr("Select SOP.BIN (the intro story text) to view or edit it.\n\n"
             "The other overlay files here aren't currently understood well "
-            "enough to edit safely - listed for visibility only."
+            "enough to edit safely - listed for visibility only.")
         )
         self.placeholder.setWordWrap(True)
         self.placeholder.setStyleSheet("color: gray; padding: 16px;")

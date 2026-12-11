@@ -28,6 +28,7 @@ from PyQt6.QtWidgets import (
 
 from gui.widgets.pixel_canvas import PaintCanvas, fit_zoom
 from formats.sprites import sprt_edit
+from gui.i18n import tr as _tr
 
 # The palette strip's swatches.
 SWATCH = 22
@@ -122,30 +123,30 @@ class SpriteEditPanel(QGroupBox):
         self.clut_box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.clut_box.setMinimumWidth(240)
         self.clut_box.setToolTip(
-            "The palettes this bank's own pieces use, commonest first - "
+            _tr("The palettes this bank's own pieces use, commonest first - "
             "those are the ones the area is known to have loaded, which "
             "is most of what makes a recolour work. Any other 16-halfword "
             "aligned address can be typed instead.\n\nChoosing one only "
-            "previews it; Apply writes it into the piece.")
+            "previews it; Apply writes it into the piece."))
         self.clut_box.activated.connect(self._clut_chosen)
         self.clut_box.lineEdit().returnPressed.connect(self._clut_typed)
-        self.copy_clut = QPushButton("From another area...", self)
+        self.copy_clut = QPushButton(_tr("From another area..."), self)
         self.copy_clut.setToolTip(
-            "Take a palette out of another area, copy it somewhere every "
+            _tr("Take a palette out of another area, copy it somewhere every "
             "area can reach, and point this piece at the copy.\n\nTyping "
             "the other area's address alone does not work: the address "
             "means whatever THIS area loaded there, which is usually "
-            "nothing.")
+            "nothing."))
         self.copy_clut.clicked.connect(self._copy_clut_from_area)
-        self.apply_clut = QPushButton("Apply palette", self)
+        self.apply_clut = QPushButton(_tr("Apply palette"), self)
         self.apply_clut.setToolTip(
-            "Point this piece at the previewed palette. Two bytes of the "
-            "SPRT record change and no texel moves.")
+            _tr("Point this piece at the previewed palette. Two bytes of the "
+            "SPRT record change and no texel moves."))
         self.apply_clut.clicked.connect(self._commit_clut)
 
         clut_row = QHBoxLayout()
         clut_row.setContentsMargins(0, 0, 0, 0)
-        clut_row.addWidget(QLabel("CLUT:", self))
+        clut_row.addWidget(QLabel(_tr("CLUT:"), self))
         clut_row.addWidget(self.clut_box, 1)
         clut_row.addWidget(self.copy_clut)
         clut_row.addWidget(self.apply_clut)
@@ -155,23 +156,23 @@ class SpriteEditPanel(QGroupBox):
         # edit, not discovered after it.
         self.users_label = QLabel(self)
         self.users_label.setWordWrap(True)
-        self.edit_colour = QPushButton("Edit colour...", self)
+        self.edit_colour = QPushButton(_tr("Edit colour..."), self)
         self.edit_colour.setToolTip(
-            "Change the selected swatch. This edits the PALETTE, so every "
+            _tr("Change the selected swatch. This edits the PALETTE, so every "
             "piece drawing through it changes too - the count beside this "
-            "says how many.")
+            "says how many."))
         self.edit_colour.clicked.connect(self._edit_colour)
-        self.make_hole = QPushButton("Make transparent", self)
+        self.make_hole = QPushButton(_tr("Make transparent"), self)
         self.make_hole.setToolTip(
-            "Write the hardware's nothing-at-all value into the selected "
+            _tr("Write the hardware's nothing-at-all value into the selected "
             "swatch. That is a plain zero halfword - the PSX has no alpha "
-            "- and it is how every hole in every sprite is made.")
+            "- and it is how every hole in every sprite is made."))
         self.make_hole.clicked.connect(self._make_transparent)
-        self.fork_clut = QPushButton("Duplicate palette", self)
+        self.fork_clut = QPushButton(_tr("Duplicate palette"), self)
         self.fork_clut.setToolTip(
-            "Copy these sixteen colours to a free slot and point this "
+            _tr("Copy these sixteen colours to a free slot and point this "
             "piece at the copy, so editing them stops affecting the other "
-            "pieces that share the original.")
+            "pieces that share the original."))
         self.fork_clut.clicked.connect(self._fork_clut)
 
         colour_row = QHBoxLayout()
@@ -181,27 +182,27 @@ class SpriteEditPanel(QGroupBox):
         colour_row.addWidget(self.fork_clut)
         colour_row.addWidget(self.users_label, 1)
 
-        self.info = QLabel("Pick a piece to edit it.", self)
+        self.info = QLabel(_tr("Pick a piece to edit it."), self)
         self.info.setWordWrap(True)
 
-        self.undo_button = QPushButton("Undo", self)
-        self.undo_button.setToolTip("Take back the last stroke or import.")
+        self.undo_button = QPushButton(_tr("Undo"), self)
+        self.undo_button.setToolTip(_tr("Take back the last stroke or import."))
         self.undo_button.clicked.connect(self.undo)
-        self.import_button = QPushButton("Import PNG...", self)
+        self.import_button = QPushButton(_tr("Import PNG..."), self)
         self.import_button.setToolTip(
-            "Replace this piece's art with a PNG, matched to its own 16 "
+            _tr("Replace this piece's art with a PNG, matched to its own 16 "
             "colours. Anything transparent becomes the palette's "
-            "transparent entry.")
+            "transparent entry."))
         self.import_button.clicked.connect(self.import_png)
-        self.export_button = QPushButton("Export PNG...", self)
+        self.export_button = QPushButton(_tr("Export PNG..."), self)
         self.export_button.setToolTip(
-            "Write this piece out at 1:1 with its palette, ready to be "
-            "drawn on and imported back.")
+            _tr("Write this piece out at 1:1 with its palette, ready to be "
+            "drawn on and imported back."))
         self.export_button.clicked.connect(self.export_png)
-        self.save_button = QPushButton("Save to IMG", self)
+        self.save_button = QPushButton(_tr("Save to IMG"), self)
         self.save_button.setToolTip(
-            "Write the changed texels into this area's TOMBA2.IMG chunk. "
-            "Only the halfwords that actually differ are written.")
+            _tr("Write the changed texels into this area's TOMBA2.IMG chunk. "
+            "Only the halfwords that actually differ are written."))
         self.save_button.clicked.connect(self.save)
 
         buttons = QHBoxLayout()
@@ -247,7 +248,7 @@ class SpriteEditPanel(QGroupBox):
         self.clut_box.clear()
         for address, count in sorted(pool, key=lambda p: (-p[1], p[0])):
             self.clut_box.addItem(
-                f"0x{address:X}  ({count} piece{'s' if count != 1 else ''})",
+                _tr('0x{0:X}  ({1} piece{2})').format(address, count, 's' if count != 1 else ''),
                 address)
         self.clut_box.blockSignals(False)
 
@@ -262,15 +263,15 @@ class SpriteEditPanel(QGroupBox):
             self.piece = None
             self.canvas.clear()
             self.palette.set_palette([])
-            self.info.setText("Pick a piece to edit it.")
+            self.info.setText(_tr("Pick a piece to edit it."))
             self._enable(False)
             return
         if piece.is_8bpp:
             self.piece = None
             self.canvas.clear()
             self.info.setText(
-                "This piece is 8bpp. Nothing on the retail disc is, and "
-                "painting it is not supported.")
+                _tr("This piece is 8bpp. Nothing on the retail disc is, and "
+                "painting it is not supported."))
             self._enable(False)
             return
         self.colours = sprt_edit.palette(vram, piece)
@@ -282,10 +283,9 @@ class SpriteEditPanel(QGroupBox):
         self._show_users()
         self._redraw(fit=True)
         self.info.setText(
-            f"piece {piece.index}: {piece.ww}x{piece.hh} texels, page "
-            f"{piece.texpage}, CLUT 0x{piece.clut_address:X}"
-            + ("  (mirrored)" if piece.hflip or piece.vflip else "")
-            + "  -  left button paints, right button picks a colour.")
+            _tr('piece {0}: {1}x{2} texels, page {3}, CLUT 0x{4:X}').format(piece.index, piece.ww, piece.hh, piece.texpage, piece.clut_address)
+            + (_tr("  (mirrored)") if piece.hflip or piece.vflip else "")
+            + _tr("  -  left button paints, right button picks a colour."))
         self._enable(True)
 
     # --- palette ---------------------------------------------------
@@ -310,8 +310,7 @@ class SpriteEditPanel(QGroupBox):
         try:
             self._preview_clut(int(words[0], 16) if words else 0)
         except ValueError:
-            self.info.setText(f"'{self.clut_box.currentText()}' is not a hex "
-                              f"address")
+            self.info.setText(_tr("'{0}' is not a hex address").format(self.clut_box.currentText()))
 
     def _preview_clut(self, address):
         """Draw the piece through another palette, without changing it.
@@ -334,9 +333,9 @@ class SpriteEditPanel(QGroupBox):
         self._redraw()
         same = address == self.piece.clut_address
         self.info.setText(
-            f"previewing CLUT 0x{address:X}"
-            + ("  (this piece's own)" if same else
-               "  -  Apply to point the piece at it"))
+            _tr('previewing CLUT 0x{0:X}').format(address)
+            + (_tr("  (this piece's own)") if same else
+               _tr("  -  Apply to point the piece at it")))
 
     # --- editing the palette itself ---------------------------------
 
@@ -357,15 +356,11 @@ class SpriteEditPanel(QGroupBox):
         n = len(users)
         if n <= 1:
             self.users_label.setText(
-                f"0x{address:X} is used by this piece only - editing its "
-                f"colours affects nothing else.")
+                _tr('0x{0:X} is used by this piece only - editing its colours affects nothing else.').format(address))
         else:
             where = ", ".join(f"{s}/{p}" for s, p in users[:6])
             self.users_label.setText(
-                f"<b>0x{address:X} is shared by {n} pieces</b> "
-                f"(sprite/piece {where}{'...' if n > 6 else ''}) - editing "
-                f"a colour changes all of them. Duplicate it first to "
-                f"change only this one.")
+                _tr('<b>0x{0:X} is shared by {1} pieces</b> (sprite/piece {2}{3}) - editing a colour changes all of them. Duplicate it first to change only this one.').format(address, n, where, '...' if n > 6 else ''))
 
     def _edit_colour(self):
         address = self._clut_address()
@@ -403,9 +398,9 @@ class SpriteEditPanel(QGroupBox):
         self._redraw()
         n = len(sprt_edit.clut_users(self.sprt, address)) if self.sprt else 1
         self.info.setText(
-            f"colour {index:X} of 0x{address:X}: 0x{was:04X} -> 0x{now:04X}"
-            + (f"  -  {n} pieces draw through it" if n > 1 else "")
-            + "  -  Save to IMG to keep it.")
+            _tr('colour {0:X} of 0x{1:X}: 0x{2:04X} -> 0x{3:04X}').format(index, address, was, now)
+            + (_tr('  -  {0} pieces draw through it').format(n) if n > 1 else "")
+            + _tr("  -  Save to IMG to keep it."))
         print(f"palette 0x{address:X} colour {index:X}: "
               f"0x{was:04X} -> 0x{now:04X} ({n} user(s))")
         self.edited.emit()
@@ -426,9 +421,9 @@ class SpriteEditPanel(QGroupBox):
                                     limit=1, align=16)
         if not spots:
             QMessageBox.information(
-                self, "Nowhere to put it",
-                "There is no free 16-halfword slot that every area leaves "
-                "alone.")
+                self, _tr("Nowhere to put it"),
+                _tr("There is no free 16-halfword slot that every area leaves "
+                "alone."))
             return
         x, y, _page = spots[0]
         destination = x * 2 + y * psx_vram.VRAM_STRIDE
@@ -436,8 +431,7 @@ class SpriteEditPanel(QGroupBox):
         self._preview_clut(destination)
         self._commit_clut()
         self.info.setText(
-            f"palette duplicated to 0x{destination:X} - this piece now has "
-            f"its own copy. Save to IMG to write the colours.")
+            _tr('palette duplicated to 0x{0:X} - this piece now has its own copy. Save to IMG to write the colours.').format(destination))
         print(f"palette 0x{address:X} duplicated to 0x{destination:X}")
         self.edited.emit()
 
@@ -465,20 +459,19 @@ class SpriteEditPanel(QGroupBox):
             return
         address = self._previewing
         if address is None or address == self.piece.clut_address:
-            self.info.setText("That is already this piece's palette.")
+            self.info.setText(_tr("That is already this piece's palette."))
             return
         try:
             blob = sprt_edit.set_piece_clut(self.blob, self.piece, address)
         except ValueError as e:
-            QMessageBox.critical(self, "Can't use that palette", str(e))
+            QMessageBox.critical(self, _tr("Can't use that palette"), str(e))
             return
         self.blob = blob
         was = self.piece.clut_address
         self.piece.clut = sprt_edit.clut_attribute(address, self.piece.clut)
         self._previewing = None
         self.info.setText(
-            f"piece {self.piece.index} now draws through 0x{address:X} "
-            f"(was 0x{was:X}) - staged, save the ISO or files to keep it.")
+            _tr('piece {0} now draws through 0x{1:X} (was 0x{2:X}) - staged, save the ISO or files to keep it.').format(self.piece.index, address, was))
         print(f"sprite piece {self.piece.index}: CLUT 0x{was:X} -> "
               f"0x{address:X}")
         self.clut_committed(blob)
@@ -527,7 +520,7 @@ class SpriteEditPanel(QGroupBox):
     def undo(self):
         self._end_stroke()
         if not self._history:
-            self.info.setText("Nothing to undo")
+            self.info.setText(_tr("Nothing to undo"))
             return
         name, texels = self._history.pop()
         # Newest first, so a texel painted twice in one stroke ends up
@@ -536,8 +529,7 @@ class SpriteEditPanel(QGroupBox):
             self.indices[row][col] = was
         sprt_edit.apply_indices(self.vram, self.piece, self.indices)
         self._redraw()
-        self.info.setText(f"Undid {name} ({len(texels)} texel(s)); "
-                          f"{len(self._history)} left")
+        self.info.setText(_tr('Undid {0} ({1} texel(s)); {2} left').format(name, len(texels), len(self._history)))
         self.edited.emit()
 
     # --- PNG -----------------------------------------------------------
@@ -551,7 +543,7 @@ class SpriteEditPanel(QGroupBox):
         if self.piece is None:
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export this piece", self._stem() + ".png", "PNG (*.png)")
+            self, _tr("Export this piece"), self._stem() + ".png", "PNG (*.png)")
         if not path:
             return
         sprt_edit.image_from_indices(self.indices, self.colours).save(path)
@@ -561,20 +553,18 @@ class SpriteEditPanel(QGroupBox):
         if self.piece is None:
             return
         path, _ = QFileDialog.getOpenFileName(
-            self, "Import a PNG over this piece", "", "PNG (*.png)")
+            self, _tr("Import a PNG over this piece"), "", "PNG (*.png)")
         if not path:
             return
         try:
             image = Image.open(path)
         except Exception as e:
-            QMessageBox.critical(self, "Couldn't read it", str(e))
+            QMessageBox.critical(self, _tr("Couldn't read it"), str(e))
             return
         if image.size != (self.piece.ww, self.piece.hh):
             answer = QMessageBox.question(
-                self, "Different size",
-                f"{os.path.basename(path)} is {image.size[0]}x"
-                f"{image.size[1]} and this piece is {self.piece.ww}x"
-                f"{self.piece.hh}.\n\nScale it to fit?")
+                self, _tr("Different size"),
+                _tr('{0} is {1}x{2} and this piece is {3}x{4}.\n\nScale it to fit?').format(os.path.basename(path), image.size[0], image.size[1], self.piece.ww, self.piece.hh))
             if answer != QMessageBox.StandardButton.Yes:
                 return
         self._end_stroke()
@@ -589,8 +579,7 @@ class SpriteEditPanel(QGroupBox):
         sprt_edit.apply_indices(self.vram, self.piece, self.indices)
         self._redraw()
         changed = len(self._history[-1][1])
-        self.info.setText(f"Imported {os.path.basename(path)} - "
-                          f"{changed} texel(s) changed.")
+        self.info.setText(_tr('Imported {0} - {1} texel(s) changed.').format(os.path.basename(path), changed))
         print(f"imported {path} over piece {self.piece.index}: "
               f"{changed} texel(s) changed")
         self.edited.emit()
@@ -604,24 +593,20 @@ class SpriteEditPanel(QGroupBox):
             return
         if self.cd_folder is None or self.chunk_index is None:
             QMessageBox.information(
-                self, "Nowhere to write it",
-                "This bank wasn't opened from a disc, so there is no IMG "
-                "chunk to write into.")
+                self, _tr("Nowhere to write it"),
+                _tr("This bank wasn't opened from a disc, so there is no IMG "
+                "chunk to write into."))
             return
         rects = sprt_edit.changed_rects(self.original, self.vram)
         if not rects:
-            self.info.setText("Nothing has changed.")
+            self.info.setText(_tr("Nothing has changed."))
             return
         shards = sprt_edit.shards_for(self.vram, rects)
         idx = os.path.join(self.cd_folder, "TOMBA2.IDX")
         img = os.path.join(self.cd_folder, "TOMBA2.IMG")
         answer = QMessageBox.question(
-            self, "Write to TOMBA2.IMG?",
-            f"{len(shards)} shard(s), "
-            f"{sum(w * h * 2 for _x, _y, w, h, _p in shards)} bytes, into "
-            f"AREA_{self.chunk_index:02X}'s chunk.\n\nThe file gets longer, "
-            f"so every chunk after it moves and TOMBA2.IDX is rewritten to "
-            f"match.\n\nGo ahead?")
+            self, _tr("Write to TOMBA2.IMG?"),
+            _tr("{0} shard(s), {1} bytes, into AREA_{2:02X}'s chunk.\n\nThe file gets longer, so every chunk after it moves and TOMBA2.IDX is rewritten to match.\n\nGo ahead?").format(len(shards), sum(w * h * 2 for _x, _y, w, h, _p in shards), self.chunk_index))
         if answer != QMessageBox.StandardButton.Yes:
             return
         try:
@@ -634,13 +619,12 @@ class SpriteEditPanel(QGroupBox):
                                                                   shards)},
                 idx, img)
         except Exception as e:
-            QMessageBox.critical(self, "Couldn't write it",
-                                 f"TOMBA2.IMG was not changed:\n\n{e}")
+            QMessageBox.critical(self, _tr("Couldn't write it"),
+                                 _tr('TOMBA2.IMG was not changed:\n\n{0}').format(e))
             return
         self.original = bytes(self.vram)
         self.info.setText(
-            f"Wrote {len(shards)} shard(s); TOMBA2.IMG grew by "
-            f"{info['grew_by']} bytes.")
+            _tr('Wrote {0} shard(s); TOMBA2.IMG grew by {1} bytes.').format(len(shards), info['grew_by']))
         print(f"sprite edit written: {len(shards)} shard(s), {info}")
         self.saved_to_img()
 

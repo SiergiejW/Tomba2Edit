@@ -2,6 +2,7 @@
 from PyQt6.QtCore import QMimeData, QPoint, QSize, Qt
 from PyQt6.QtGui import QDrag, QIcon
 from PyQt6.QtWidgets import QAbstractItemView, QListView, QListWidget, QListWidgetItem
+from gui.i18n import tr as _tr
 
 MIME = "application/x-tomba2-pickup"
 PRESETS = (("chest", "Chest", "Red chest"),
@@ -40,11 +41,11 @@ class PlacementPalette(QListWidget):
         self.setDragDropMode(QAbstractItemView.DragDropMode.DragOnly)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.setToolTip("Drag a preset into the level. Change its contents or type in Selected.")
+        self.setToolTip(_tr("Drag a preset into the level. Change its contents or type in Selected."))
         for kind, label, default in PRESETS:
             item = QListWidgetItem(preset_icon(kind), label, self)
             item.setData(Qt.ItemDataRole.UserRole, kind)
-            item.setToolTip(f"{default} — drag into the viewport")
+            item.setToolTip(_tr('{0} — drag into the viewport').format(default))
 
     def startDrag(self, actions):
         item = self.currentItem()

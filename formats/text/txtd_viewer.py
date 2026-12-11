@@ -28,6 +28,7 @@ from gui import theme
 
 # Import the necessary icons
 from icons.icons import icon_TXTD_master, icon_TXTD_entry
+from gui.i18n import tr as _tr
 
 # Custom item-data role used to link a tree row back to its
 # (master_index, entry_index) position in self.current_data.
@@ -297,7 +298,7 @@ class TXTDViewer(QWidget):
 
         # Create a QTextEdit for text input with larger font
         self.text_edit = MarginTextEdit(SCREEN_CHAR_LIMIT)
-        self.text_edit.setPlaceholderText("Select an entry to view/edit its text")
+        self.text_edit.setPlaceholderText(_tr("Select an entry to view/edit its text"))
         self.text_edit.setReadOnly(True)
 
         # Configure larger font
@@ -325,14 +326,14 @@ class TXTDViewer(QWidget):
         # game in the source language. On by default because that is
         # almost always what is meant; off when the two are deliberately
         # being made to differ.
-        self.twin_check = QCheckBox("Edit duplicate twin texts")
+        self.twin_check = QCheckBox(_tr("Edit duplicate twin texts"))
         self.twin_check.setChecked(True)
         self.twin_check.setToolTip(
-            "Apply each edit to every other text file whose bytes are "
+            _tr("Apply each edit to every other text file whose bytes are "
             "identical to this one - the purified copy of a cursed "
             "area's text, and the like. Only files that hash the same "
             "are touched, so a pair that has already been made to differ "
-            "is left alone.")
+            "is left alone."))
         self.twin_check.toggled.connect(self.twin_edits_toggled)
 
         # Raw text on top, the same text as the game draws it below,
@@ -369,19 +370,19 @@ class TXTDViewer(QWidget):
         # master uses is not established, so it is a choice here rather
         # than a guess - if a line plays the wrong clip, step the table.
         voice_row = QHBoxLayout()
-        self.open_voice_button = QPushButton("Open BIN/IMG")
+        self.open_voice_button = QPushButton(_tr("Open BIN/IMG"))
         self.open_voice_button.setToolTip(
-            "The disc's data track (Track 1) - the voice track only "
-            "survives there, not in a CD folder or an ISO")
+            _tr("The disc's data track (Track 1) - the voice track only "
+            "survives there, not in a CD folder or an ISO"))
         self.open_voice_button.clicked.connect(self._browse_voice)
         voice_row.addWidget(self.open_voice_button)
         self.known_voice_disc = QComboBox()
-        self.known_voice_disc.addItem("Known discs (iso/)...")
+        self.known_voice_disc.addItem(_tr("Known discs (iso/)..."))
         for label, path in disc_library.find_discs():
             self.known_voice_disc.addItem(label, path)
         self.known_voice_disc.setEnabled(self.known_voice_disc.count() > 1)
         self.known_voice_disc.setToolTip(
-            "Data tracks already found under the project's iso/ folder")
+            _tr("Data tracks already found under the project's iso/ folder"))
         # Left to itself a combo is as wide as its longest entry, and
         # these are full disc paths - 700-odd pixels of minimum width,
         # which set the whole window's. Elide instead: the full text is
@@ -402,8 +403,8 @@ class TXTDViewer(QWidget):
         self.stop_voice_button.setEnabled(False)
         self.voice_time = QLabel("0:00.00 / 0:00.00")
         self.voice_time.setToolTip(
-            "Clip time, followed by this voice's position on the full "
-            "Dialogues channel timeline")
+            _tr("Clip time, followed by this voice's position on the full "
+            "Dialogues channel timeline"))
         self._voice_timeline = None
         self._voice_timeline_rate = 0
 
@@ -411,11 +412,11 @@ class TXTDViewer(QWidget):
         # it - the same view the audio tabs use, and the same seek.
         self.voice_wave = WaveView(height=44)
         self.voice_wave.setToolTip(
-            "This line's voice. Click or drag to jump to a moment.")
+            _tr("This line's voice. Click or drag to jump to a moment."))
         self.voice_wave.scrubbed.connect(self._voice_scrubbed)
         self.voice_seek = QSlider(Qt.Orientation.Horizontal)
         self.voice_seek.setRange(0, 0)
-        self.voice_seek.setToolTip("Where the voice has got to")
+        self.voice_seek.setToolTip(_tr("Where the voice has got to"))
         self.voice_seek.sliderPressed.connect(self._voice_grab)
         self.voice_seek.sliderReleased.connect(self._voice_release)
         self.voice_seek.valueChanged.connect(self._voice_slid)
@@ -432,22 +433,22 @@ class TXTDViewer(QWidget):
         self.voice_player.durationChanged.connect(self._voice_sized)
         self.voice_player.playbackStateChanged.connect(self._voice_state)
         self._voice_buffer = None
-        self.export_voice_button = QPushButton("Export...")
+        self.export_voice_button = QPushButton(_tr("Export..."))
         self.export_voice_button.setToolTip(
-            "Save this line's own voice clip(s) as a WAV")
+            _tr("Save this line's own voice clip(s) as a WAV"))
         self.export_voice_button.clicked.connect(self._export_voice_line)
         self.export_voice_button.setEnabled(False)
-        self.import_voice_button = QPushButton("Import...")
+        self.import_voice_button = QPushButton(_tr("Import..."))
         self.import_voice_button.setToolTip(
-            "Replace this line's own sectors with a WAV - staged in "
+            _tr("Replace this line's own sectors with a WAV - staged in "
             "memory until the Dialogues tab's Export patched BIN writes "
-            "it out")
+            "it out"))
         self.import_voice_button.clicked.connect(self._import_voice_line)
         self.import_voice_button.setEnabled(False)
-        self.autoplay_voice = QCheckBox("Autoplay")
+        self.autoplay_voice = QCheckBox(_tr("Autoplay"))
         self.autoplay_voice.setChecked(True)
         self.autoplay_voice.setToolTip(
-            "Play the line's voice as soon as it is selected")
+            _tr("Play the line's voice as soon as it is selected"))
         self.voice_note = QLabel("")
         self.voice_note.setWordWrap(True)
         voice_row.addWidget(self.export_voice_button)
@@ -677,7 +678,7 @@ class TXTDViewer(QWidget):
                 entry_group = entry_groups[m_idx] if m_idx < len(entry_groups) else None
                 if entry_group is not None:
                     master_item.setText(
-                        f"Master Header {master_header['adr']:04X} ({entry_group['entry_amount']} entries)")
+                        _tr('Master Header {0:04X} ({1} entries)').format(master_header['adr'], entry_group['entry_amount']))
 
                     for e_idx, entry in enumerate(entry_group.get("entries", [])):
                         location = (m_idx, e_idx)
@@ -694,7 +695,7 @@ class TXTDViewer(QWidget):
 
         except Exception as e:
             print(f"Error loading TXTD data: {e}")
-            QMessageBox.critical(self, "Error", f"Failed to load TXTD data: {e}")
+            QMessageBox.critical(self, _tr("Error"), _tr('Failed to load TXTD data: {0}').format(e))
         finally:
             self._loading = False
 
@@ -732,7 +733,7 @@ class TXTDViewer(QWidget):
                 # A master-header row: show a summary, not editable.
                 self._current_entry_item = None
                 self.text_edit.setReadOnly(True)
-                self.text_edit.setText(f"Master Header with {selected_item.rowCount()} entries")
+                self.text_edit.setText(_tr('Master Header with {0} entries').format(selected_item.rowCount()))
                 self.status_label.setText("")
                 return
 
@@ -753,7 +754,7 @@ class TXTDViewer(QWidget):
             self.text_edit.setReadOnly(is_sentinel)
             if is_sentinel:
                 self.status_label.setStyleSheet("color: gray;")
-                self.status_label.setText("This is an END marker (no text) - not editable.")
+                self.status_label.setText(_tr("This is an END marker (no text) - not editable."))
             else:
                 self._update_screen_width_status(entry["text"])
             self._refresh_voice_button()
@@ -761,7 +762,7 @@ class TXTDViewer(QWidget):
                 self._play_voice()
         except Exception as e:
             print(f"Error in on_tree_selection_changed: {e}")
-            QMessageBox.critical(self, "Error", f"Failed to handle selection change: {e}")
+            QMessageBox.critical(self, _tr("Error"), _tr('Failed to handle selection change: {0}').format(e))
         finally:
             self._loading = False
 
@@ -794,7 +795,7 @@ class TXTDViewer(QWidget):
         from PyQt6.QtWidgets import QFileDialog
 
         path, _ = QFileDialog.getOpenFileName(
-            self, "Open the disc's data track (Track 1)", "",
+            self, _tr("Open the disc's data track (Track 1)"), "",
             "Disc track (*.bin *.img);;All files (*)")
         if path:
             self.set_voice_source(path, self._voice_overlay)
@@ -921,20 +922,19 @@ class TXTDViewer(QWidget):
         try:
             samples, rate, note = voice.clip_for(entry, master_index)
         except Exception as exc:
-            QMessageBox.critical(self, "Export", f"Could not read that "
-                                 f"line's voice: {exc}")
+            QMessageBox.critical(self, _tr("Export"), _tr("Could not read that line's voice: {0}").format(exc))
             return
         if not samples:
-            QMessageBox.information(self, "Export", note)
+            QMessageBox.information(self, _tr("Export"), note)
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save this line's voice", "", "WAV audio (*.wav)")
+            self, _tr("Save this line's voice"), "", "WAV audio (*.wav)")
         if not path:
             return
         try:
             audio_export.save(path, xa.wav_bytes(samples, rate))
         except Exception as exc:
-            QMessageBox.critical(self, "Export", f"Could not save: {exc}")
+            QMessageBox.critical(self, _tr("Export"), _tr('Could not save: {0}').format(exc))
             return
         self._set_voice_note(f"Wrote {path.split(chr(92))[-1]}. {note}")
 
@@ -946,9 +946,9 @@ class TXTDViewer(QWidget):
         frame = xa.framing(self._voice_image) or xa.RAW
         if frame != xa.RAW:
             QMessageBox.warning(
-                self, "Import", "Importing needs a raw disc track "
+                self, _tr("Import"), _tr("Importing needs a raw disc track "
                 "(BIN/IMG) opened, not an extracted VOICE.XA - the "
-                "original sectors have to be there to patch.")
+                "original sectors have to be there to patch."))
             return
         master_index = self._current_entry_item.data(ENTRY_LOCATION_ROLE)[0]
         self._resolve_then(
@@ -962,23 +962,23 @@ class TXTDViewer(QWidget):
         try:
             abs_indices, note = voice.sectors_for(entry, master_index)
         except Exception as exc:
-            QMessageBox.critical(self, "Import",
-                                 f"Could not locate that line: {exc}")
+            QMessageBox.critical(self, _tr("Import"),
+                                 _tr('Could not locate that line: {0}').format(exc))
             return
         if not abs_indices:
-            QMessageBox.information(self, "Import",
-                                    note or "This line has no voice.")
+            QMessageBox.information(self, _tr("Import"),
+                                    note or _tr("This line has no voice."))
             return
         path, _ = QFileDialog.getOpenFileName(
-            self, "Replace this line's voice with...", "",
+            self, _tr("Replace this line's voice with..."), "",
             "WAV audio (*.wav)")
         if not path:
             return
         try:
             pcm, rate, channels = audio_export.load_wav(path)
         except Exception as exc:
-            QMessageBox.critical(self, "Import",
-                                 f"Could not read that WAV: {exc}")
+            QMessageBox.critical(self, _tr("Import"),
+                                 _tr('Could not read that WAV: {0}').format(exc))
             return
         samples = audio_export.resample(
             audio_export.to_mono(pcm, channels), rate, 18900)
@@ -989,8 +989,8 @@ class TXTDViewer(QWidget):
             count = self._edits.stage_clip(
                 self._voice_image, abs_indices, samples)
         except Exception as exc:
-            QMessageBox.critical(self, "Import",
-                                 f"Could not stage that: {exc}")
+            QMessageBox.critical(self, _tr("Import"),
+                                 _tr('Could not stage that: {0}').format(exc))
             return
         self._set_voice_note(
             f"Staged this line ({count} sector(s)) - "
@@ -1233,13 +1233,11 @@ class TXTDViewer(QWidget):
             self.status_label.setStyleSheet(f"color: {SCREEN_OVERFLOW_COLOR}; font-weight: bold;")
             prefix = "Edited. " if edited else ""
             self.status_label.setText(
-                f"{prefix}longest line is {visible_len} characters (tags excluded) - "
-                f"likely to run off the screen (fits about {SCREEN_CHAR_LIMIT}, past "
-                f"the grey line above)."
+                _tr('{0}longest line is {1} characters (tags excluded) - likely to run off the screen (fits about {2}, past the grey line above).').format(prefix, visible_len, SCREEN_CHAR_LIMIT)
             )
         elif edited:
             self.status_label.setStyleSheet("color: gray;")
-            self.status_label.setText("Edited - will be included in the next Export Files.")
+            self.status_label.setText(_tr("Edited - will be included in the next Export Files."))
         else:
             self.status_label.setStyleSheet("color: gray;")
             self.status_label.setText("")

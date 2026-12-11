@@ -5,6 +5,7 @@ works on them. Unlit adds KHR_materials_unlit: the baked texture times the
 vertex colour and nothing else - what the PlayStation draws.
 """
 from PyQt6.QtWidgets import QFileDialog
+from gui.i18n import tr as _tr
 
 LIT_GLB = "glTF binary, lit (*.glb)"
 UNLIT_GLB = "glTF binary, unlit (*.glb)"
@@ -19,7 +20,7 @@ def ask_model_path(parent, title, stem, text=True):
     the chosen filter picks lit or unlit."""
     filters = [LIT_GLB, UNLIT_GLB] + ([LIT_GLTF, UNLIT_GLTF] if text else [])
     path, chosen = QFileDialog.getSaveFileName(
-        parent, title, (stem or "model") + ".glb", ";;".join(filters))
+        parent, title, (stem or _tr("model")) + ".glb", ";;".join(filters))
     if not path:
         return None, False
     gltf = chosen in (LIT_GLTF, UNLIT_GLTF)

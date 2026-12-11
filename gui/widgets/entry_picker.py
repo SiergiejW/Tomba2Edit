@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
     QDialog, QDialogButtonBox, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QVBoxLayout,
 )
+from gui.i18n import tr as _tr
 
 ROLE = Qt.ItemDataRole.UserRole
 
@@ -27,7 +28,7 @@ class EntryPicker(QDialog):
 
         self.search = QLineEdit(self)
         self.search.setPlaceholderText(
-            "Search by name or offset (e.g. Tomba, 55F54, 19-11Da4)...")
+            _tr("Search by name or offset (e.g. Tomba, 55F54, 19-11Da4)..."))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._filter)
 
@@ -86,7 +87,7 @@ class EntryPicker(QDialog):
     def _update_count(self):
         shown = sum(1 for row in range(self.list.count())
                     if not self.list.item(row).isHidden())
-        self.count.setText(f"{shown} of {self.list.count()} shown")
+        self.count.setText(_tr('{0} of {1} shown').format(shown, self.list.count()))
 
     def chosen(self):
         """The selected value, or None."""

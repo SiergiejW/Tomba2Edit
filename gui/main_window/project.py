@@ -19,6 +19,7 @@ from formats.executable.mainbin_editor import (
     repack_pool as mainbin_repack_pool)
 from formats.executable.sop_editor import repack_pool as sop_repack_pool
 from game import labels as labels_module
+from gui.i18n import tr as _tr
 
 
 def _replace(source, destination, tries=40):
@@ -178,7 +179,7 @@ class ProjectMixin:
         """
         if not getattr(self, "dat_file", None):
             QMessageBox.information(
-                self, "No disc open", "Open a Tomba! 2 disc first.")
+                self, _tr("No disc open"), _tr("Open a Tomba! 2 disc first."))
             return False
 
         if not self.level_panel.apply_changes():
@@ -186,7 +187,7 @@ class ProjectMixin:
 
         if project_dir is None:
             project_dir = QFileDialog.getExistingDirectory(
-                self, "Choose an empty or existing project folder")
+                self, _tr("Choose an empty or existing project folder"))
         if not project_dir:
             return False
         game_folder_name = "Tomba 2 Game Files"
@@ -205,7 +206,7 @@ class ProjectMixin:
         try:
             os.makedirs(cd_dir, exist_ok=True)
         except OSError as exc:
-            QMessageBox.critical(self, "Project save failed", str(exc))
+            QMessageBox.critical(self, _tr("Project save failed"), str(exc))
             return False
 
         edits = self._pack_pending_txtd_edits()
@@ -403,7 +404,7 @@ class ProjectMixin:
                            os.path.join(project_dir, "tomba2project.json"))
 
         except Exception as exc:
-            QMessageBox.critical(self, "Project save failed", str(exc))
+            QMessageBox.critical(self, _tr("Project save failed"), str(exc))
             return False
 
         if in_place:
@@ -434,14 +435,8 @@ class ProjectMixin:
         if not announce:
             return True
         QMessageBox.information(
-            self, "Project saved",
-            "Your working copy is now self-contained:\n\n"
-            f"    {project_dir}\n\n"
-            "To continue later, choose File > Open Project Folder / "
-            "Game Folder and select this project folder. "
-            "It contains the character "
-            "table and font page with the translated text, so no separate "
-            "letters.json or temporary extraction is needed.")
+            self, _tr("Project saved"),
+            _tr('Your working copy is now self-contained:\n\n    {0}\n\nTo continue later, choose File > Open Project Folder / Game Folder and select this project folder. It contains the character table and font page with the translated text, so no separate letters.json or temporary extraction is needed.').format(project_dir))
         return True
 
     def _confirm_project_before_close(self, event):
@@ -457,13 +452,13 @@ class ProjectMixin:
                         or self.level_panel.has_unsaved_changes())
             if has_work:
                 answer = QMessageBox.question(
-                    self, "Save the project first?",
-                    "This disc was opened from an image, so its extracted "
+                    self, _tr("Save the project first?"),
+                    _tr("This disc was opened from an image, so its extracted "
                     "files are temporary. Closing now can lose the font "
                     "page, character assignments, and untranslated edits.\n\n"
                     "Yes - save a project now\n"
                     "No - close and discard the temporary working copy\n"
-                    "Cancel - stay in the editor",
+                    "Cancel - stay in the editor"),
                     QMessageBox.StandardButton.Yes
                     | QMessageBox.StandardButton.No
                     | QMessageBox.StandardButton.Cancel,
@@ -527,14 +522,11 @@ class ProjectMixin:
             disc_digest=(self.source_disc or {}).get("digest"))
         if refused:
             QMessageBox.warning(
-                self, "Staged voice not restored",
-                "This project has re-recorded dialogue in it, but "
-                f"{refused}.\n\nEverything else opened normally. The voice "
-                "edits are still in the project file and will come back if "
-                "you open it with the disc they were made against.")
+                self, _tr("Staged voice not restored"),
+                _tr('This project has re-recorded dialogue in it, but {0}.\n\nEverything else opened normally. The voice edits are still in the project file and will come back if you open it with the disc they were made against.').format(refused))
         elif loaded:
             self.statusBar().showMessage(
-                f"{loaded} staged voice sector(s) restored.", 8000)
+                _tr('{0} staged voice sector(s) restored.').format(loaded), 8000)
         self._refresh_edit_status()
 
     @classmethod
@@ -577,42 +569,41 @@ class ProjectMixin:
         if path is None:
             start = self._theme_settings.value(self.PROJECT_SETTING, "", str)
             path, _ = QFileDialog.getOpenFileName(
-                self, "Open a project", start,
-                f"{project_file.FILTER};;All files (*)")
+                self, _tr("Open a project"), start,
+                _tr('{0};;All files (*)').format(project_file.FILTER))
         if not path:
             return False
         work = self._project_work_dir()
         try:
             manifest = project_file.unpack(path, work)
         except project_file.ProjectFileError as exc:
-            QMessageBox.critical(self, "Couldn't open that project", str(exc))
+            QMessageBox.critical(self, _tr("Couldn't open that project"), str(exc))
             return False
         if manifest.get("format") != project_file.FORMAT:
             QMessageBox.critical(
-                self, "Couldn't open that project",
-                f"{os.path.basename(path)} doesn't identify itself as a "
-                "Tomba 2 project.")
+                self, _tr("Couldn't open that project"),
+                _tr("{0} doesn't identify itself as a Tomba 2 project.").format(os.path.basename(path)))
             return False
         self._project_file_path = path
         self._theme_settings.setValue(self.PROJECT_SETTING, path)
         self.open_folder_dialog(work)
         # open_folder_dialog names the working directory, which is a
         # temp path and means nothing to anybody. Say what was opened.
-        self.folder_info_label.setText(f"Loaded project: {path}")
+        self.folder_info_label.setText(_tr('Loaded project: {0}').format(path))
         return True
 
     def save_project_file(self, path=None):
         """Save to a .t2p, asking where if it isn't already known."""
         if not getattr(self, "dat_file", None):
             QMessageBox.information(
-                self, "No disc open", "Open a Tomba! 2 disc first.")
+                self, _tr("No disc open"), _tr("Open a Tomba! 2 disc first."))
             return False
         if path is None:
             start = self._project_file_path or self._theme_settings.value(
                 self.PROJECT_SETTING, "", str)
             path, _ = QFileDialog.getSaveFileName(
-                self, "Save project", start,
-                f"{project_file.FILTER};;All files (*)")
+                self, _tr("Save project"), start,
+                _tr('{0};;All files (*)').format(project_file.FILTER))
             if not path:
                 return False
             if not path.lower().endswith(project_file.EXTENSION):
@@ -628,15 +619,15 @@ class ProjectMixin:
         try:
             project_file.pack(work, path)
         except project_file.ProjectFileError as exc:
-            QMessageBox.critical(self, "Project save failed", str(exc))
+            QMessageBox.critical(self, _tr("Project save failed"), str(exc))
             return False
 
         self._project_file_path = path
         self._theme_settings.setValue(self.PROJECT_SETTING, path)
         size = os.path.getsize(path) / (1024 * 1024)
-        self.folder_info_label.setText(f"Loaded project: {path}")
+        self.folder_info_label.setText(_tr('Loaded project: {0}').format(path))
         self.statusBar().showMessage(
-            f"Saved {os.path.basename(path)} ({size:.0f} MB)", 8000)
+            _tr('Saved {0} ({1:.0f} MB)').format(os.path.basename(path), size), 8000)
         return True
 
     def save_project(self):

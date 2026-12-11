@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import QMessageBox
 from formats.images.img_viewer import chunk_bounds as img_browser_bounds
 from psx import vram as psx_vram
 from psx.vram_viewer import decode_vram_bytes
+from gui.i18n import tr as _tr
 
 
 class TextureMigrationMixin:
@@ -125,18 +126,13 @@ class TextureMigrationMixin:
             return
 
         answer = QMessageBox.question(
-            self, "The textures did not come with it",
-            f"{item.text()} draws from "
-            + (f"texture page(s) {', '.join(str(p) for p in missing_pages)}"
+            self, _tr("The textures did not come with it"),
+            _tr('{0} draws from ').format(item.text())
+            + (_tr('texture page(s) {0}').format(', '.join(str(p) for p in missing_pages))
                if missing_pages else "")
-            + (" and " if missing_pages and missing_cluts else "")
-            + (f"{len(missing_cluts)} palette(s)" if missing_cluts else "")
-            + f" that at least one of the {len(destinations)} area(s) using "
-            f"this file does not have loaded.\n\nThis file is reached from "
-            f"{where}, and the art is in AREA_{came_from:02X}.\n\n"
-            f"Until it is copied somewhere all of them can reach, the model "
-            f"will draw with whatever those areas happen to keep at those "
-            f"addresses.\n\nSet that up now?",
+            + (_tr(" and ") if missing_pages and missing_cluts else "")
+            + (_tr('{0} palette(s)').format(len(missing_cluts)) if missing_cluts else "")
+            + _tr(' that at least one of the {0} area(s) using this file does not have loaded.\n\nThis file is reached from {1}, and the art is in AREA_{2:02X}.\n\nUntil it is copied somewhere all of them can reach, the model will draw with whatever those areas happen to keep at those addresses.\n\nSet that up now?').format(len(destinations), where, came_from),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.Yes)
         if answer != QMessageBox.StandardButton.Yes:

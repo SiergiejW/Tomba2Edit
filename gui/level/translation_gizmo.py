@@ -3,6 +3,7 @@ import numpy as np
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QColor,QPainter,QPen,QVector4D,QRegion
 from PyQt6.QtWidgets import QWidget
+from gui.i18n import tr as _tr
 
 LOCKED = '#9aa0a6'
 AXES = (('X',(0.,0.,1.),'#ef6262'),('Y',(0.,-1.,0.),'#6fcf78'),('Z',(1.,0.,0.),'#64a7ff'))
@@ -35,7 +36,7 @@ class TranslationGizmo(QWidget):
         self.locked=not editable
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,self.locked)
         self.setGeometry(v.rect())
-        self.setToolTip('Drag X, Y or Z to move the authored position. Esc cancels. Native actions may move the entity after it spawns.')
+        self.setToolTip(_tr('Drag X, Y or Z to move the authored position. Esc cancels. Native actions may move the entity after it spawns.'))
         matrix=v._model_view_projection();anchor=np.array((instance.x,instance.y,instance.z))
         start=self.project(anchor,matrix);self.origin=start
         if start is None:self.hide();return

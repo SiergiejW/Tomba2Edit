@@ -25,6 +25,7 @@ from formats.images import img_codec
 from psx import vram as psx_vram
 from gui.widgets import panel_title
 from psx.vram_viewer import VRAMCanvas, decode_vram_bytes, vram_index_image
+from gui.i18n import tr as _tr
 
 # The IDX record stride, the same 0x800 every other reader of it uses.
 IDX_STRIDE = 0x800
@@ -53,20 +54,20 @@ class IMGViewer(QWidget):
         self._area_source = None        # (idx_path, dat_path, chunk_index)
         self._region_cache = {}
 
-        self.textured_btn = QPushButton("Textured (as used)", self)
+        self.textured_btn = QPushButton(_tr("Textured (as used)"), self)
         self.textured_btn.setCheckable(True)
         self.textured_btn.setChecked(True)
         self.textured_btn.setToolTip(
-            "Reconstruct this chunk by finding every SMST, SPRT and BGMP "
+            _tr("Reconstruct this chunk by finding every SMST, SPRT and BGMP "
             "file that samples it and painting each patch through its "
             "own CLUT, instead of the flat grey index view - a best "
             "effort from the disc's own data (see "
-            "psx/vram_preview.py), not a guarantee.")
+            "psx/vram_preview.py), not a guarantee."))
         self.textured_btn.toggled.connect(self._render)
 
         self.table = QTableWidget(0, 8)
         self.table.setHorizontalHeaderLabels(
-            ["#", "X", "Y", "W", "H", "Packed", "Raw", "Ratio"])
+            ["#", "X", "Y", "W", "H", _tr("Packed"), _tr("Raw"), _tr("Ratio")])
         self.table.setSelectionBehavior(
             QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(
@@ -79,7 +80,7 @@ class IMGViewer(QWidget):
         self.table.itemSelectionChanged.connect(self._on_shard_selected)
 
         self.canvas = VRAMCanvas(self)
-        self.summary = QLabel("No IMG chunk loaded")
+        self.summary = QLabel(_tr("No IMG chunk loaded"))
         self.summary.setWordWrap(True)
 
         left = QWidget(self)

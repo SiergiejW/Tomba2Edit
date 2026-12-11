@@ -59,6 +59,7 @@ from psx import state_vram, vram_map
 from game import texture_migrate
 from formats.images.img_viewer import chunk_bounds
 from psx.vram_viewer import VRAMCanvas, decode_vram_bytes, vram_index_image
+from gui.i18n import tr as _tr
 
 PLACED = QColor(255, 60, 60)
 PALETTE_MARK = QColor(120, 200, 255)
@@ -75,7 +76,7 @@ class MigrateDialog(QDialog):
 
     def __init__(self, blob, vram, cd_folder, name="model", parent=None):
         super().__init__(parent)
-        self.setWindowTitle(f"Textures - {name}")
+        self.setWindowTitle(_tr('Textures - {0}').format(name))
         self.resize(1180, 760)
         self.blob = blob
         self.vram = vram                 # what the model was drawn against
@@ -107,28 +108,28 @@ class MigrateDialog(QDialog):
             item.setCheckState(Qt.CheckState.Unchecked)
             item.setData(Qt.ItemDataRole.UserRole, area)
             if area in vram_map.ALWAYS_RESIDENT:
-                item.setText(f"AREA_{area:02X}  (always loaded)")
+                item.setText(_tr('AREA_{0:02X}  (always loaded)').format(area))
                 item.setCheckState(Qt.CheckState.Checked)
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEnabled)
             self.areas.addItem(item)
         self.areas.itemChanged.connect(lambda _i: self.replan())
         self.areas.currentItemChanged.connect(lambda *_: self.refresh_preview())
 
-        all_button = QPushButton("Tick every area")
+        all_button = QPushButton(_tr("Tick every area"))
         all_button.clicked.connect(lambda: self._set_all(True))
-        none_button = QPushButton("Untick all")
+        none_button = QPushButton(_tr("Untick all"))
         none_button.clicked.connect(lambda: self._set_all(False))
 
         self.states_label = QLabel(
-            "No savestate loaded - the disc's own claims are all accounted "
-            "for; what the game writes at runtime is not.", self)
+            _tr("No savestate loaded - the disc's own claims are all accounted "
+            "for; what the game writes at runtime is not."), self)
         self.states_label.setWordWrap(True)
-        state_button = QPushButton("Add savestate(s)...")
+        state_button = QPushButton(_tr("Add savestate(s)..."))
         state_button.setToolTip(
-            "Optional. A savestate is the only thing that shows what the "
+            _tr("Optional. A savestate is the only thing that shows what the "
             "game writes into VRAM itself while running - nothing on the "
             "disc records it. Add one per area you care about and the "
-            "free map accounts for those writes too.")
+            "free map accounts for those writes too."))
         state_button.clicked.connect(self._add_states)
 
 
@@ -136,15 +137,15 @@ class MigrateDialog(QDialog):
         # destroying something, because that is what it does - and see
         # vram_map.owners_of for why it only works when the art being
         # overwritten belongs to the chunk being written into.
-        self.overwrite = QCheckBox("Overwrite art that is already there",
+        self.overwrite = QCheckBox(_tr("Overwrite art that is already there"),
                                    self)
         self.overwrite.setToolTip(
-            "Place even where the ticked areas already keep artwork, "
+            _tr("Place even where the ticked areas already keep artwork, "
             "destroying it.\n\nThis only works when the space belongs to "
             "the SAME chunk you are writing into - your shard is added "
             "last and wins. Space owned by another area's chunk cannot "
             "be taken this way: that chunk loads after the resident one "
-            "and would overwrite you instead.")
+            "and would overwrite you instead."))
         self.overwrite.toggled.connect(self.replan)
 
         # --- where the textures go ---
@@ -159,43 +160,43 @@ class MigrateDialog(QDialog):
             box.valueChanged.connect(self._manual_move)
         self.moving = QComboBox(self)
         self.moving.setToolTip(
-            "Everything the plan has to place - each patch of texture AND "
+            _tr("Everything the plan has to place - each patch of texture AND "
             "each palette. Pick one here and the Page/X/Y below move THAT "
             "one; the red and blue boxes in the preview show where each "
-            "would land.")
+            "would land."))
         self.moving.currentIndexChanged.connect(self._show_current_move)
 
-        auto = QPushButton("Auto-place")
-        auto.setToolTip("Find the first spot that fits in the free space.")
+        auto = QPushButton(_tr("Auto-place"))
+        auto.setToolTip(_tr("Find the first spot that fits in the free space."))
         auto.clicked.connect(self.replan)
 
-        place_box = QGroupBox("Placement (halfwords)", self)
+        place_box = QGroupBox(_tr("Placement (halfwords)"), self)
         place_form = QFormLayout(place_box)
-        place_form.addRow("Moving", self.moving)
-        place_form.addRow("Page", self.page_box)
+        place_form.addRow(_tr("Moving"), self.moving)
+        place_form.addRow(_tr("Page"), self.page_box)
         place_form.addRow("X", self.x_box)
         place_form.addRow("Y", self.y_box)
         place_form.addRow("", auto)
         hint = QLabel(
-            "Palettes are in the Moving list too - pick one to move it. "
+            _tr("Palettes are in the Moving list too - pick one to move it. "
             "X steps by 4 for a texture and by 16 for a palette, which is "
-            "the only alignment a CLUT address can express.", self)
+            "the only alignment a CLUT address can express."), self)
         hint.setWordWrap(True)
         place_form.addRow("", hint)
 
         self.destination = QComboBox(self)
-        self.destination.addItem("AREA_01 - loaded in every area", 1)
+        self.destination.addItem(_tr("AREA_01 - loaded in every area"), 1)
         for area in sorted(self.shard_table):
             if area != 1:
-                self.destination.addItem(f"AREA_{area:02X}", area)
+                self.destination.addItem('AREA_{0:02X}'.format(area), area)
         self.destination.setToolTip(
-            "Which chunk the pixels are written into. AREA_01's is loaded "
+            _tr("Which chunk the pixels are written into. AREA_01's is loaded "
             "everywhere, so that is where art meant to be seen everywhere "
-            "belongs.")
+            "belongs."))
 
         # --- preview ---
         self.canvas = VRAMCanvas(self)
-        self.preview_label = QLabel("Pick an area to preview it.", self)
+        self.preview_label = QLabel(_tr("Pick an area to preview it."), self)
         self.preview_label.setWordWrap(True)
 
         self.report = QPlainTextEdit(self)
@@ -205,7 +206,7 @@ class MigrateDialog(QDialog):
         left = QWidget(self)
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)
-        left_layout.addWidget(QLabel("This model must work in:", self))
+        left_layout.addWidget(QLabel(_tr("This model must work in:"), self))
         left_layout.addWidget(self.areas, 1)
         row = QHBoxLayout()
         row.addWidget(all_button)
@@ -215,7 +216,7 @@ class MigrateDialog(QDialog):
         left_layout.addWidget(self.states_label)
         left_layout.addWidget(self.overwrite)
         left_layout.addWidget(place_box)
-        left_layout.addWidget(QLabel("Write the pixels into:", self))
+        left_layout.addWidget(QLabel(_tr("Write the pixels into:"), self))
         left_layout.addWidget(self.destination)
 
         right = QWidget(self)
@@ -233,7 +234,7 @@ class MigrateDialog(QDialog):
         splitter.setSizes([330, 850])
 
         self.buttons = QDialogButtonBox(self)
-        self.apply_button = QPushButton("Apply - copy the pixels, fix the UVs")
+        self.apply_button = QPushButton(_tr("Apply - copy the pixels, fix the UVs"))
         self.apply_button.clicked.connect(self.apply_plan)
         self.buttons.addButton(self.apply_button,
                                QDialogButtonBox.ButtonRole.AcceptRole)
@@ -309,7 +310,7 @@ class MigrateDialog(QDialog):
 
     def _add_states(self):
         paths, _ = QFileDialog.getOpenFileNames(
-            self, "Savestates to read VRAM from")
+            self, _tr("Savestates to read VRAM from"))
         if not paths:
             return
         reference = self.chunk_vram(1)
@@ -319,7 +320,7 @@ class MigrateDialog(QDialog):
             try:
                 vram = state_vram.read(path, reference)
             except Exception as e:
-                QMessageBox.warning(self, "Couldn't read that state",
+                QMessageBox.warning(self, _tr("Couldn't read that state"),
                                     f"{os.path.basename(path)}: {e}")
                 continue
             here = state_vram.occupancy(vram)
@@ -334,7 +335,7 @@ class MigrateDialog(QDialog):
             return
         self._occupied = occupied
         self.states_label.setText(
-            "Savestates: " + "; ".join(
+            _tr("Savestates: ") + "; ".join(
                 f"{name} (areas {', '.join(f'{a:02X}' for a in areas)})"
                 for name, areas in self._states))
         self.replan()
@@ -369,9 +370,7 @@ class MigrateDialog(QDialog):
             if len(keep_pages) == len(boxes) and len(keep_cluts) == len(cluts):
                 self.plan = None
                 self.report.setPlainText(
-                    "Nothing to move: every page and palette this model "
-                    "samples is already present, byte for byte, in all "
-                    f"{len(areas)} ticked area(s).")
+                    _tr('Nothing to move: every page and palette this model samples is already present, byte for byte, in all {0} ticked area(s).').format(len(areas)))
                 self.moving.clear()
                 self.canvas.emphasis = None
                 self.apply_button.setEnabled(False)
@@ -383,9 +382,7 @@ class MigrateDialog(QDialog):
         except Exception as e:
             self.plan = None
             self.report.setPlainText(
-                f"Cannot place this: {e}\n\nNothing has been changed. Fewer "
-                f"ticked areas means more free space; so does putting the "
-                f"art somewhere only some areas can see.")
+                _tr('Cannot place this: {0}\n\nNothing has been changed. Fewer ticked areas means more free space; so does putting the art somewhere only some areas can see.').format(e))
             self.moving.clear()
             self.canvas.emphasis = None
             self.apply_button.setEnabled(False)
@@ -400,12 +397,12 @@ class MigrateDialog(QDialog):
         for n, move in enumerate(self.plan.moves):
             w, h = move.src_rect[2], move.src_rect[3]
             self.moving.addItem(
-                f"texture  [{n}] page {move.page}, {w}x{h} halfwords",
-                ("move", n))
+                _tr('texture  [{0}] page {1}, {2}x{3} halfwords').format(n, move.page, w, h),
+                (_tr("move"), n))
         for old in sorted(self.plan.cluts):
             self.moving.addItem(
-                f"palette  0x{old:X}  (16 halfwords, X steps by 16)",
-                ("clut", old))
+                _tr('palette  0x{0:X}  (16 halfwords, X steps by 16)').format(old),
+                (_tr("clut"), old))
         self.moving.blockSignals(False)
         self._show_current_move()
 
@@ -481,7 +478,7 @@ class MigrateDialog(QDialog):
             self.plan = texture_migrate.place(
                 self.blob, moves, clut_dest, keep_cluts)
         except Exception as e:
-            self.report.setPlainText(f"That placement will not work: {e}")
+            self.report.setPlainText(_tr('That placement will not work: {0}').format(e))
             self.apply_button.setEnabled(False)
             return
         # Follow it - typing a new X/Y is exactly the moment the point
@@ -498,7 +495,7 @@ class MigrateDialog(QDialog):
             self.new_blob = texture_migrate.retarget(self.blob, self.plan)
             self.shards = texture_migrate.shards_for(self.plan, self.vram)
         except Exception as e:
-            self.report.setPlainText(f"Cannot apply this: {e}")
+            self.report.setPlainText(_tr('Cannot apply this: {0}').format(e))
             self.apply_button.setEnabled(False)
             return
 
@@ -660,8 +657,7 @@ class MigrateDialog(QDialog):
                         f"in AREA_{destination:02X}'s own chunk, which this "
                         f"area does not load.")
         self.preview_label.setText(
-            f"AREA_{area:02X} as the game has it - chunks {loaded} "
-            f"together. {note}")
+            _tr('AREA_{0:02X} as the game has it - chunks {1} together. {2}').format(area, loaded, note))
 
     # --- applying -----------------------------------------------------
 
@@ -675,20 +671,15 @@ class MigrateDialog(QDialog):
             print(f"migrated {self.name}: nothing to copy, every texture "
                   f"and palette it needs is already there.")
             QMessageBox.information(
-                self, "Nothing to copy",
-                "Every texture and palette this model needs is already in "
+                self, _tr("Nothing to copy"),
+                _tr("Every texture and palette this model needs is already in "
                 "VRAM, so TOMBA2.IMG is untouched.\n\nOnly the model's UVs "
-                "changed, and they are staged - save to keep them.")
+                "changed, and they are staged - save to keep them."))
             self.accept()
             return
         answer = QMessageBox.question(
-            self, "Rewrite TOMBA2.IMG?",
-            f"{len(self.shards)} shard(s) are added to AREA_"
-            f"{chunk_index:02X}'s chunk in\n{self.cd_folder}\n\n"
-            f"That makes TOMBA2.IMG longer, so every chunk after it moves "
-            f"and TOMBA2.IDX is rewritten to match. The model's new UVs "
-            f"are staged as an ordinary file edit and are not written "
-            f"until you save.\n\nGo ahead?")
+            self, _tr("Rewrite TOMBA2.IMG?"),
+            _tr("{0} shard(s) are added to AREA_{1:02X}'s chunk in\n{2}\n\nThat makes TOMBA2.IMG longer, so every chunk after it moves and TOMBA2.IDX is rewritten to match. The model's new UVs are staged as an ordinary file edit and are not written until you save.\n\nGo ahead?").format(len(self.shards), chunk_index, self.cd_folder))
         if answer != QMessageBox.StandardButton.Yes:
             return
         try:
@@ -701,14 +692,12 @@ class MigrateDialog(QDialog):
                                       {chunk_index: new_chunk},
                                       self.idx, self.img)
         except Exception as e:
-            QMessageBox.critical(self, "Couldn't write it",
-                                 f"TOMBA2.IMG was not changed:\n\n{e}")
+            QMessageBox.critical(self, _tr("Couldn't write it"),
+                                 _tr('TOMBA2.IMG was not changed:\n\n{0}').format(e))
             return
         print(f"migrated {self.name}:\n{self.plan.describe()}")
         print(f"TOMBA2.IMG rewritten: {info}")
         QMessageBox.information(
-            self, "Done",
-            f"TOMBA2.IMG grew by {info['grew_by']} bytes and TOMBA2.IDX was "
-            f"rewritten.\n\nThe model's UVs are staged - save the ISO or the "
-            f"files to keep them.")
+            self, _tr("Done"),
+            _tr("TOMBA2.IMG grew by {0} bytes and TOMBA2.IDX was rewritten.\n\nThe model's UVs are staged - save the ISO or the files to keep them.").format(info['grew_by']))
         self.accept()

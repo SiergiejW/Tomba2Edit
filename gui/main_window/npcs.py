@@ -11,6 +11,7 @@ from formats.archive import project_file, repacker
 from formats.archive.idx_parser import parse_idx_file
 from game import game_build, labels as labels_module, npc_catalogue, npc_resources
 from gui.widgets.import_worker import run_import
+from gui.i18n import tr as _tr
 
 
 def remap_project_state(state, before_idx, after_idx):
@@ -198,9 +199,9 @@ class NpcMixin:
                 prepared = run_import(task, parent, reporting=True)
                 break
             except npc_resources.DestinationStateRequired as error:
-                QMessageBox.information(parent, 'Destination savestate needed', str(error))
+                QMessageBox.information(parent, _tr('Destination savestate needed'), str(error))
                 state_path, _filter = QFileDialog.getOpenFileName(
-                    parent, f'Savestate from AREA_{destination:02X}', '',
+                    parent, _tr('Savestate from AREA_{0:02X}').format(destination), '',
                     'Emulator savestates (*.sav *.state *.sstate *.000 *.001 *.002);;All files (*)')
                 if not state_path:
                     return None
@@ -213,7 +214,7 @@ class NpcMixin:
         self._npc_reload_project(root, manifest, state, active)
         self._npc_mark_imported(prepared.model, destination, overlay)
         self._npc_write_manifest(root, self._translation_project_state())
-        self.statusBar().showMessage(prepared.report + ' Save Project to keep this registration.', 15000)
+        self.statusBar().showMessage(prepared.report + _tr(' Save Project to keep this registration.'), 15000)
         return prepared.model
 
     def _npc_mark_imported(self, model, chunk, overlay):
@@ -258,5 +259,5 @@ class NpcMixin:
             dialog.exec()
             return dialog.imported_model if dialog.imported_destination == chunk else None
         except (OSError, ValueError) as error:
-            QMessageBox.warning(self, 'NPC catalogue', str(error))
+            QMessageBox.warning(self, _tr('NPC catalogue'), str(error))
             return None

@@ -42,6 +42,7 @@ from formats.movie import movie_export
 from formats.audio.transport_icons import set_glyph
 from gui.widgets.waveform import WaveView, peaks
 from formats.movie.movie_screen import MovieScreen, clock
+from gui.i18n import tr as _tr
 
 # How far ahead of the playhead the worker decodes, and how many frames
 # are kept at all. 300 frames of 320x240 RGB is about 70 MB, which buys
@@ -144,7 +145,7 @@ class MoviePanel(QWidget):
         # --- the list of movies -----------------------------------------
         self.list = QTableWidget(0, 5)
         self.list.setHorizontalHeaderLabels(
-            ["Movie", "Frames", "Length", "Size", "Sound"])
+            [_tr("Movie"), _tr("Frames"), _tr("Length"), _tr("Size"), _tr("Sound")])
         self.list.setSelectionBehavior(
             QAbstractItemView.SelectionBehavior.SelectRows)
         self.list.setSelectionMode(
@@ -177,14 +178,14 @@ class MoviePanel(QWidget):
         # moves the other.
         self.wave = WaveView()
         self.wave.setToolTip(
-            "The movie's soundtrack. Click or drag to jump to a moment.")
+            _tr("The movie's soundtrack. Click or drag to jump to a moment."))
         self.wave.scrubbed.connect(self._wave_scrubbed)
 
         self.timeline = QSlider(Qt.Orientation.Horizontal)
         self.timeline.setRange(0, 0)
         self.timeline.setToolTip(
-            "Every frame of an STR stands on its own, so this seeks "
-            "anywhere for the cost of one frame")
+            _tr("Every frame of an STR stands on its own, so this seeks "
+            "anywhere for the cost of one frame"))
         self.timeline.sliderPressed.connect(self._grab)
         self.timeline.sliderReleased.connect(self._release)
         self.timeline.valueChanged.connect(self._slid)
@@ -233,39 +234,39 @@ class MoviePanel(QWidget):
         self._ticker.timeout.connect(self._tick)
 
         # --- exporting ---------------------------------------------------
-        self.save_frame = QPushButton("Save frame...")
-        self.save_frame.setToolTip("Write the frame on screen as a PNG")
+        self.save_frame = QPushButton(_tr("Save frame..."))
+        self.save_frame.setToolTip(_tr("Write the frame on screen as a PNG"))
         self.save_frame.clicked.connect(self._save_frame)
-        self.save_video = QPushButton("Save video...")
+        self.save_video = QPushButton(_tr("Save video..."))
         self.save_video.setToolTip(
-            "Write the whole movie, sound and all, as an MP4, MKV or AVI")
+            _tr("Write the whole movie, sound and all, as an MP4, MKV or AVI"))
         self.save_video.clicked.connect(self._save_video)
-        self.save_frames = QPushButton("Save all frames...")
+        self.save_frames = QPushButton(_tr("Save all frames..."))
         self.save_frames.setToolTip(
-            "Write every frame into a folder as numbered PNGs")
+            _tr("Write every frame into a folder as numbered PNGs"))
         self.save_frames.clicked.connect(self._save_frames)
-        self.save_audio = QPushButton("Save sound...")
+        self.save_audio = QPushButton(_tr("Save sound..."))
         self.save_audio.setToolTip(
-            "Write the movie's soundtrack as a WAV or MP3")
+            _tr("Write the movie's soundtrack as a WAV or MP3"))
         self.save_audio.clicked.connect(self._save_audio)
-        self.save_str = QPushButton("Save .STR...")
+        self.save_str = QPushButton(_tr("Save .STR..."))
         self.save_str.setToolTip(
-            "Write the movie's own sectors out unchanged - a 2352-byte "
+            _tr("Write the movie's own sectors out unchanged - a 2352-byte "
             "STR when the disc was opened as a BIN, which players and "
-            "emulators read directly")
+            "emulators read directly"))
         self.save_str.clicked.connect(self._save_str)
 
-        self.pick = QPushButton("Open BIN or folder...")
+        self.pick = QPushButton(_tr("Open BIN or folder..."))
         self.pick.setToolTip(
-            "Only needed for a disc opened as a folder without a MOVIE "
-            "beside it - opening a BIN normally sets this up on its own")
+            _tr("Only needed for a disc opened as a folder without a MOVIE "
+            "beside it - opening a BIN normally sets this up on its own"))
         self.pick.clicked.connect(self._browse)
 
         self.range_box = QComboBox()
-        self.range_box.addItems(["Whole movie", "From here on",
-                                 "This frame only"])
+        self.range_box.addItems([_tr("Whole movie"), _tr("From here on"),
+                                 _tr("This frame only")])
         self.range_box.setToolTip(
-            "How much of the movie the video and frame exports write")
+            _tr("How much of the movie the video and frame exports write"))
 
         self.status = panel_title.make_info_label(
             "No disc open. Open the disc's data track to get the movies "
@@ -279,11 +280,11 @@ class MoviePanel(QWidget):
         transport.addSpacing(12)
         transport.addWidget(self.position)
         transport.addStretch(1)
-        transport.addWidget(QLabel("Volume"))
+        transport.addWidget(QLabel(_tr("Volume")))
         transport.addWidget(self.volume)
 
         exports = QHBoxLayout()
-        exports.addWidget(QLabel("Export"))
+        exports.addWidget(QLabel(_tr("Export")))
         exports.addWidget(self.range_box)
         for button in (self.save_frame, self.save_frames, self.save_video,
                        self.save_audio, self.save_str):
@@ -318,11 +319,11 @@ class MoviePanel(QWidget):
 
     def _browse(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "Open the disc's data track", "",
+            self, _tr("Open the disc's data track"), "",
             "Disc track (*.bin *.img);;All files (*)")
         if not path:
             folder = QFileDialog.getExistingDirectory(
-                self, "...or the folder the disc was extracted into")
+                self, _tr("...or the folder the disc was extracted into"))
             path = folder or None
         if path:
             self.set_source(path)
@@ -548,8 +549,7 @@ class MoviePanel(QWidget):
         total = len(self.movie.frames)
         fps = self.movie.fps or 1.0
         self.position.setText(
-            f"frame {self._current + 1} / {total}    "
-            f"{clock(self._current / fps)} / {clock(self.movie.duration)}")
+            _tr('frame {0} / {1}    {2} / {3}').format(self._current + 1, total, clock(self._current / fps), clock(self.movie.duration)))
         self.wave.set_position(
             self._current / max(1, total - 1) if total > 1 else 0.0)
 
@@ -718,8 +718,8 @@ class MoviePanel(QWidget):
         if not self.movie:
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save this frame",
-            f"{self._stem()}_{self._current:05d}.png", "PNG image (*.png)")
+            self, _tr("Save this frame"),
+            '{0}_{1:05d}.png'.format(self._stem(), self._current), "PNG image (*.png)")
         if not path:
             return
         frame = self._cache.get(self._current)
@@ -728,7 +728,7 @@ class MoviePanel(QWidget):
         try:
             movie_export.save_png(path, frame)
         except Exception as exc:
-            QMessageBox.critical(self, "Could not save", str(exc))
+            QMessageBox.critical(self, _tr("Could not save"), str(exc))
             return
         panel_title.set_info(self.status,
                              f"Wrote {os.path.basename(path)}.")
@@ -737,7 +737,7 @@ class MoviePanel(QWidget):
         if not self.movie:
             return
         folder = QFileDialog.getExistingDirectory(
-            self, "Write the frames into...")
+            self, _tr("Write the frames into..."))
         if not folder:
             return
         first, last = self._range()
@@ -747,7 +747,7 @@ class MoviePanel(QWidget):
                     folder, self._stem(), self._frames(first, last, "Writing"))
             except Exception as exc:
                 panel_title.set_info(self.status, f"Stopped: {exc}")
-                QMessageBox.critical(self, "Could not save", str(exc))
+                QMessageBox.critical(self, _tr("Could not save"), str(exc))
                 return
         panel_title.set_info(
             self.status, f"Wrote {written} frame(s) into {folder}.")
@@ -757,14 +757,14 @@ class MoviePanel(QWidget):
             return
         if not movie_export.have_ffmpeg():
             QMessageBox.information(
-                self, "No ffmpeg",
-                "Saving a video needs ffmpeg on PATH, and there isn't one.\n\n"
+                self, _tr("No ffmpeg"),
+                _tr("Saving a video needs ffmpeg on PATH, and there isn't one.\n\n"
                 "\"Save all frames\" and \"Save sound\" need nothing and "
                 "lose none of the movie - the frames come out as PNGs and "
-                "the soundtrack as a WAV.")
+                "the soundtrack as a WAV."))
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save the movie", f"{self._stem()}.mp4",
+            self, _tr("Save the movie"), '{0}.mp4'.format(self._stem()),
             "MP4 video (*.mp4);;Matroska (*.mkv);;AVI, lossless (*.avi)")
         if not path:
             return
@@ -786,7 +786,7 @@ class MoviePanel(QWidget):
                     wav)
             except Exception as exc:
                 panel_title.set_info(self.status, f"Stopped: {exc}")
-                QMessageBox.critical(self, "Could not save", str(exc))
+                QMessageBox.critical(self, _tr("Could not save"), str(exc))
                 return
         panel_title.set_info(self.status, (
             f"Wrote {os.path.basename(path)} - {last - first + 1} frames at "
@@ -800,7 +800,7 @@ class MoviePanel(QWidget):
         if not self.movie or not self.movie.has_audio:
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save the soundtrack", f"{self._stem()}.wav",
+            self, _tr("Save the soundtrack"), '{0}.wav'.format(self._stem()),
             "WAV audio (*.wav);;MP3 audio (*.mp3)")
         if not path:
             return
@@ -813,7 +813,7 @@ class MoviePanel(QWidget):
                 audio_export.save(path, self._wav)
             except Exception as exc:
                 panel_title.set_info(self.status, f"Stopped: {exc}")
-                QMessageBox.critical(self, "Could not save", str(exc))
+                QMessageBox.critical(self, _tr("Could not save"), str(exc))
                 return
         panel_title.set_info(self.status, f"Wrote {os.path.basename(path)}.")
 
@@ -821,14 +821,14 @@ class MoviePanel(QWidget):
         if not self.movie:
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save the movie's sectors", self.movie.name,
+            self, _tr("Save the movie's sectors"), self.movie.name,
             "STR movie (*.str);;All files (*)")
         if not path:
             return
         try:
             movie_export.write_str(path, self.movie)
         except Exception as exc:
-            QMessageBox.critical(self, "Could not save", str(exc))
+            QMessageBox.critical(self, _tr("Could not save"), str(exc))
             return
         panel_title.set_info(self.status, (
             f"Wrote {os.path.basename(path)} - {self.movie.stride} bytes "

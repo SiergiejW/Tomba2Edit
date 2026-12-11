@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import QFileDialog, QMessageBox
 
 from game import texture_window
 from formats.animation.clut_animation import TICK_HZ, UV_TICKS_PER_FRAME
+from gui.i18n import tr as _tr
 
 # However long the loop, a GIF stops here - eight seconds of game time.
 MAX_FRAMES = 240
@@ -111,11 +112,11 @@ def _transparent_gif(image):
 def save(parent, frames, name, *, transparent=False):
     """Ask where, and write `frames` there. True if written."""
     if not frames:
-        QMessageBox.information(parent, "Nothing to record",
-                                "Nothing here comes out any different from one "
-                                "game frame to the next.")
+        QMessageBox.information(parent, _tr("Nothing to record"),
+                                _tr("Nothing here comes out any different from one "
+                                "game frame to the next."))
         return False
-    path, _ = QFileDialog.getSaveFileName(parent, "Save animated GIF", name + ".gif",
+    path, _ = QFileDialog.getSaveFileName(parent, _tr("Save animated GIF"), name + ".gif",
                                           "GIF image (*.gif)")
     if not path:
         return False
@@ -129,7 +130,7 @@ def save(parent, frames, name, *, transparent=False):
             options["transparency"] = 255
         images[0].save(path, **options)
     except Exception as e:
-        QMessageBox.critical(parent, "Export failed", f"Couldn't write it:\n\n{e}")
+        QMessageBox.critical(parent, _tr("Export failed"), _tr("Couldn't write it:\n\n{0}").format(e))
         return False
     print(f"wrote {path}: {len(images)} frame(s)")
     return True

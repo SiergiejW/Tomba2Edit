@@ -36,6 +36,7 @@ from formats.audio.voice_edit import VoiceEditStore
 from formats.audio.audio_transport import AudioTransport, KEY, clock
 from gui.widgets.name_store import NameStore
 from formats.audio.voice_import import confirm_length
+from gui.i18n import tr as _tr
 
 
 class _Decode(QThread):
@@ -116,24 +117,24 @@ class VoicePanel(QWidget):
         self.names = NameStore("dialogue")
         self._edits = VoiceEditStore()
 
-        self.pick = QPushButton("Open BIN/IMG...")
+        self.pick = QPushButton(_tr("Open BIN/IMG..."))
         self.pick.setToolTip(
-            "Only needed for a disc opened as a folder - opening a BIN "
-            "normally sets this up on its own")
+            _tr("Only needed for a disc opened as a folder - opening a BIN "
+            "normally sets this up on its own"))
         self.pick.clicked.connect(self._browse)
         self.known = QComboBox()
-        self.known.addItem("Known discs (iso/)...")
+        self.known.addItem(_tr("Known discs (iso/)..."))
         for label, path in disc_library.find_discs():
             self.known.addItem(label, path)
         self.known.setEnabled(self.known.count() > 1)
         self.known.setToolTip(
-            "Data tracks already found under the project's iso/ folder")
+            _tr("Data tracks already found under the project's iso/ folder"))
         self.known.activated.connect(self._open_known)
-        self.extract = QPushButton("Extract VOICE.XA...")
+        self.extract = QPushButton(_tr("Extract VOICE.XA..."))
         self.extract.setToolTip(
-            "Write a VOICE.XA that actually works into a CD folder - the "
+            _tr("Write a VOICE.XA that actually works into a CD folder - the "
             "Form 2 payloads, 2324 bytes a sector, which an ordinary file "
-            "copy truncates to 2048")
+            "copy truncates to 2048"))
         self.extract.clicked.connect(self._extract)
         self.extract.setEnabled(False)
 
@@ -152,28 +153,28 @@ class VoicePanel(QWidget):
         self.transport.timeline_link_requested.connect(
             lambda target: self.txtd_requested.emit(*target))
 
-        self.export_all = QPushButton("Save all as WAV...")
-        self.export_all.setToolTip("Write every channel into a folder, "
-                                   "using the names given here")
+        self.export_all = QPushButton(_tr("Save all as WAV..."))
+        self.export_all.setToolTip(_tr("Write every channel into a folder, "
+                                   "using the names given here"))
         self.export_all.clicked.connect(self._save_all)
         self.export_all.setEnabled(False)
 
-        self.import_btn = QPushButton("Import WAV into selected...")
+        self.import_btn = QPushButton(_tr("Import WAV into selected..."))
         self.import_btn.setToolTip(
-            "Replace the selected channel's own sectors with a WAV - "
-            "staged in memory until Export patched BIN writes it out")
+            _tr("Replace the selected channel's own sectors with a WAV - "
+            "staged in memory until Export patched BIN writes it out"))
         self.import_btn.clicked.connect(self._import_selected)
         self.import_btn.setEnabled(False)
 
-        self.export_patched = QPushButton("Export patched BIN...")
+        self.export_patched = QPushButton(_tr("Export patched BIN..."))
         self.export_patched.setToolTip(
-            "Write every staged edit (from here and the TXTD tab) into a "
-            "copy of the data track")
+            _tr("Write every staged edit (from here and the TXTD tab) into a "
+            "copy of the data track"))
         self.export_patched.clicked.connect(self._export_patched)
         self.export_patched.setEnabled(False)
 
-        self.status = QLabel("No disc open - the voice track needs a raw "
-                             "2352-byte data track, not a CD folder or ISO.")
+        self.status = QLabel(_tr("No disc open - the voice track needs a raw "
+                             "2352-byte data track, not a CD folder or ISO."))
         self.status.setWordWrap(True)
 
         top = QHBoxLayout()
@@ -295,7 +296,7 @@ class VoicePanel(QWidget):
         # of the two .bin files beside it is a coin toss - so take the
         # cue and resolve it to the data track ourselves.
         path, _ = QFileDialog.getOpenFileName(
-            self, "Open the disc's data track", "",
+            self, _tr("Open the disc's data track"), "",
             "Disc (*.cue *.bin *.img);;Extracted voice (*.XA);;"
             "All files (*)")
         if path:
@@ -403,7 +404,7 @@ class VoicePanel(QWidget):
         self.export_all.setEnabled(False)
         self.import_btn.setEnabled(False)
         self.export_patched.setEnabled(False)
-        self.status.setText("No voice track loaded for this disc.")
+        self.status.setText(_tr("No voice track loaded for this disc."))
 
     def set_image(self, path):
         """Point the panel at a disc track, or a good VOICE.XA.
@@ -429,10 +430,7 @@ class VoicePanel(QWidget):
             # on. See formats/audio/voice's own note on why.
             if not source_disc.is_raw_track(path):
                 self.status.setText(
-                    f"{os.path.basename(path)} has 2048-byte sectors, so the "
-                    "spoken dialogue isn't in it - extracting a disc that way "
-                    "drops 12% of every audio sector. Open the disc's .cue or "
-                    "its Track 1 .bin instead.")
+                    _tr("{0} has 2048-byte sectors, so the spoken dialogue isn't in it - extracting a disc that way drops 12% of every audio sector. Open the disc's .cue or its Track 1 .bin instead.").format(os.path.basename(path)))
                 return
             self.status.setText(str(exc))
             return
@@ -466,11 +464,10 @@ class VoicePanel(QWidget):
             "channel. The area's BIN dispatch is read from the open "
             "disc. A dash means no dispatch has named it yet.")
         self.status.setText(
-            f"{os.path.basename(path)}: {len(entries)} channels, "
-            f"{self.sectors:,} sectors"
-            + (f", {len(self.names.names())} named ({disc})." if disc else ".")
-            + " Pick one to decode and play it whole - the seek bar scrubs "
-            "through it, and F2 names it.")
+            _tr('{0}: {1} channels, {2:,} sectors').format(os.path.basename(path), len(entries), self.sectors)
+            + (_tr(', {0} named ({1}).').format(len(self.names.names()), disc) if disc else ".")
+            + _tr(" Pick one to decode and play it whole - the seek bar scrubs "
+            "through it, and F2 names it."))
         self.extract.setEnabled(True)
         self.export_all.setEnabled(True)
         self.image_opened.emit(path)
@@ -485,19 +482,17 @@ class VoicePanel(QWidget):
         if not self.image:
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Write VOICE.XA", "VOICE.XA", "XA audio (*.XA)")
+            self, _tr("Write VOICE.XA"), "VOICE.XA", "XA audio (*.XA)")
         if not path:
             return
-        self.status.setText("Extracting...")
+        self.status.setText(_tr("Extracting..."))
         try:
             voice.extract_voice(self.image, path)
         except Exception as exc:
-            self.status.setText(f"Could not extract: {exc}")
+            self.status.setText(_tr('Could not extract: {0}').format(exc))
             return
         self.status.setText(
-            f"Wrote {os.path.basename(path)} - {os.path.getsize(path):,} "
-            "bytes. That copy opens on its own, so a CD folder can carry "
-            "working audio.")
+            _tr('Wrote {0} - {1:,} bytes. That copy opens on its own, so a CD folder can carry working audio.').format(os.path.basename(path), os.path.getsize(path)))
 
     # --- playing ------------------------------------------------------
 
@@ -545,7 +540,7 @@ class VoicePanel(QWidget):
             self._ready(key, cached, play)
             return
         self._stop_decode()
-        self.status.setText(f"Decoding channel {channel}...")
+        self.status.setText(_tr('Decoding channel {0}...').format(channel))
         # Taken now rather than read inside the thread: self._edits.sectors
         # could gain a new import while this decode is still running, and
         # a dict read concurrently with a write from the GUI thread is
@@ -569,13 +564,12 @@ class VoicePanel(QWidget):
             return
         key = f"VOICE.XA:{channel}"
         if wav is None:
-            self.status.setText(f"Could not decode channel {channel}.")
+            self.status.setText(_tr('Could not decode channel {0}.').format(channel))
             self._pending_save = None
             return
         self._cache[channel] = wav
         self.status.setText(
-            f"Channel {channel} at {rate} Hz - decoded once and kept, so "
-            "coming back to it is instant.")
+            _tr('Channel {0} at {1} Hz - decoded once and kept, so coming back to it is instant.').format(channel, rate))
         self._ready(key, wav, play=self.transport.current_key() == key)
 
     def _decode_channel(self, channel):
@@ -613,9 +607,9 @@ class VoicePanel(QWidget):
     def _renamed(self, key, name):
         path = self.names.rename(key, name)
         self.status.setText(
-            (f"Named {key}." if name else f"Cleared the name for {key}.")
-            + (f" Saved to {os.path.basename(path)}." if path else
-               " No disc serial found, so the name was not saved."))
+            (_tr('Named {0}.').format(key) if name else _tr('Cleared the name for {0}.').format(key))
+            + (_tr(' Saved to {0}.').format(os.path.basename(path)) if path else
+               _tr(" No disc serial found, so the name was not saved.")))
 
     def _save(self, key, path):
         """Write a channel out. A channel takes a few seconds to decode,
@@ -632,7 +626,7 @@ class VoicePanel(QWidget):
     def _save_all(self):
         """Write every channel into a folder, decoding as it goes."""
         folder = QFileDialog.getExistingDirectory(
-            self, "Write every channel into...")
+            self, _tr("Write every channel into..."))
         if not folder:
             return
         self._stop_decode()
@@ -642,7 +636,7 @@ class VoicePanel(QWidget):
             name = self.names.get(key)
             stem = audio_export.safe_name(
                 f"{row:02d}_channel_{channel}" + (f"_{name}" if name else ""))
-            self.status.setText(f"Saving {row}/{total}: {stem}...")
+            self.status.setText(_tr('Saving {0}/{1}: {2}...').format(row, total, stem))
             QApplication.processEvents()
             try:
                 wav = self._cache.get(channel)
@@ -660,36 +654,36 @@ class VoicePanel(QWidget):
                     self._cache[channel] = wav
                 audio_export.save(os.path.join(folder, f"{stem}.wav"), wav)
             except Exception as exc:
-                self.status.setText(f"Stopped at {stem}: {exc}")
+                self.status.setText(_tr('Stopped at {0}: {1}').format(stem, exc))
                 return
-        self.status.setText(f"Wrote {total} channel(s) into {folder}.")
+        self.status.setText(_tr('Wrote {0} channel(s) into {1}.').format(total, folder))
 
     # --- importing ------------------------------------------------------
 
     def _import_selected(self):
         key = self.transport.current_key()
         if not key or key not in self._by_key:
-            QMessageBox.information(self, "Import",
-                                    "Select a channel first.")
+            QMessageBox.information(self, _tr("Import"),
+                                    _tr("Select a channel first."))
             return
         frame = xa.framing(self.image) or xa.RAW
         if frame != xa.RAW:
             QMessageBox.warning(
-                self, "Import", "Importing needs a raw disc track "
+                self, _tr("Import"), _tr("Importing needs a raw disc track "
                 "(BIN/IMG) opened, not an extracted VOICE.XA - the "
-                "original sectors have to be there to patch.")
+                "original sectors have to be there to patch."))
             return
         channel = self._channel_of(key)
         path, _ = QFileDialog.getOpenFileName(
-            self, f"Replace channel {channel} with...", "",
+            self, _tr('Replace channel {0} with...').format(channel), "",
             "WAV audio (*.wav)")
         if not path:
             return
         try:
             pcm, rate, channels = audio_export.load_wav(path)
         except Exception as exc:
-            QMessageBox.critical(self, "Import",
-                                 f"Could not read that WAV: {exc}")
+            QMessageBox.critical(self, _tr("Import"),
+                                 _tr('Could not read that WAV: {0}').format(exc))
             return
         samples = audio_export.resample(
             audio_export.to_mono(pcm, channels), rate, 18900)
@@ -698,8 +692,8 @@ class VoicePanel(QWidget):
             chans = xa.channel_map(f, self.lba, self.sectors, frame)
         found = next((k for k in chans if k[1] == channel), None)
         if found is None:
-            QMessageBox.warning(self, "Import",
-                                "That channel isn't in this track anymore.")
+            QMessageBox.warning(self, _tr("Import"),
+                                _tr("That channel isn't in this track anymore."))
             return
         abs_indices = [self.lba + i for i in chans[found]]
         needed = len(abs_indices) * xa.SAMPLES_PER_SECTOR
@@ -708,31 +702,29 @@ class VoicePanel(QWidget):
         try:
             count = self._edits.stage_clip(self.image, abs_indices, samples)
         except Exception as exc:
-            QMessageBox.critical(self, "Import",
-                                 f"Could not stage that: {exc}")
+            QMessageBox.critical(self, _tr("Import"),
+                                 _tr('Could not stage that: {0}').format(exc))
             return
         self._cache.pop(channel, None)
         self.export_patched.setEnabled(True)
         self.status.setText(
-            f"Staged channel {channel} ({count} sector(s)) - "
-            f"{self._edits.count()} sector(s) staged in all. Export "
-            "patched BIN... writes them out.")
+            _tr('Staged channel {0} ({1} sector(s)) - {2} sector(s) staged in all. Export patched BIN... writes them out.').format(channel, count, self._edits.count()))
 
     def _export_patched(self):
         if not self._edits.count():
-            QMessageBox.information(self, "Export", "No edits staged yet.")
+            QMessageBox.information(self, _tr("Export"), _tr("No edits staged yet."))
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Write the patched data track", "",
+            self, _tr("Write the patched data track"), "",
             "Disc track (*.bin *.img)")
         if not path:
             return
-        self.status.setText("Writing patched track...")
+        self.status.setText(_tr("Writing patched track..."))
         QApplication.processEvents()
         try:
             n = self._edits.export(path)
         except Exception as exc:
-            QMessageBox.critical(self, "Export", f"Could not write: {exc}")
+            QMessageBox.critical(self, _tr("Export"), _tr('Could not write: {0}').format(exc))
             return
         # Without this, the patched Track 1 is orphaned: nothing that
         # reads bin/cue discs (most emulators included) will touch a
@@ -745,17 +737,15 @@ class VoicePanel(QWidget):
         except Exception as exc:
             note = f"Wrote the track, but could not write its cue: {exc}"
         self.status.setText(
-            f"Wrote {os.path.basename(path)} with {n} patched sector(s). "
-            f"{note} Open the .cue in your emulator - not the .bin "
-            "directly - in place of the original disc.")
+            _tr('Wrote {0} with {1} patched sector(s). {2} Open the .cue in your emulator - not the .bin directly - in place of the original disc.').format(os.path.basename(path), n, note))
 
     def _write(self, path, wav):
         try:
             audio_export.save(path, wav)
         except Exception as exc:
-            self.status.setText(f"Could not save: {exc}")
+            self.status.setText(_tr('Could not save: {0}').format(exc))
             return
-        self.status.setText(f"Wrote {os.path.basename(path)}.")
+        self.status.setText(_tr('Wrote {0}.').format(os.path.basename(path)))
 
     def _stop_decode(self):
         if self._decode is not None and self._decode.isRunning():

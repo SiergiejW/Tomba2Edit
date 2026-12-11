@@ -49,6 +49,7 @@ from formats.models import smst_edit
 from game import labels
 from game import placement
 from formats.models.smst_parser import parse_smst, read_smst_bytes
+from gui.i18n import tr as _tr
 
 # Which columns of the part table hold the name somebody typed and the
 # checkbox that shows or hides a part. Name leads, since that's what a
@@ -259,7 +260,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
         self.texture_mode_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_DialogYesButton),
-            "Texture Mode", self)
+            _tr("Texture Mode"), self)
         self.texture_mode_action.setCheckable(True)
         self.texture_mode_action.setChecked(True)
         self.texture_mode_action.toggled.connect(self.toggle_texture_mode)
@@ -267,7 +268,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
         self.culling_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_BrowserReload),
-            "Backface Culling", self)
+            _tr("Backface Culling"), self)
         self.culling_action.setCheckable(True)
         self.culling_action.setChecked(self.culling_enabled)
         self.culling_action.toggled.connect(self.toggle_culling)
@@ -275,32 +276,32 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
         self.spread_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogDetailedView),
-            "Spread Parts", self)
+            _tr("Spread Parts"), self)
         self.spread_action.setCheckable(True)
         self.spread_action.setChecked(self.spread)
         self.spread_action.setToolTip(
-            "Lay the parts out on a grid. Nothing in an SMST says where a "
+            _tr("Lay the parts out on a grid. Nothing in an SMST says where a "
             "part belongs - that is in the animation data - so stacked at "
-            "the origin is how the file actually has them.")
+            "the origin is how the file actually has them."))
         self.spread_action.toggled.connect(self.toggle_spread)
         self.toolbar.addAction(self.spread_action)
 
         frame_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogContentsView),
-            "Frame Model", self)
+            _tr("Frame Model"), self)
         frame_action.triggered.connect(self.frame_model)
         self.toolbar.addAction(frame_action)
 
         self.origin_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_ArrowUp),
-            "Origin", self)
+            _tr("Origin"), self)
         self.origin_action.setCheckable(True)
         self.origin_action.setChecked(self.show_origin)
         self.origin_action.setToolTip(
-            "Mark the world origin: X red, Y green, Z blue, with the "
+            _tr("Mark the world origin: X red, Y green, Z blue, with the "
             "negative half of each axis dimmed. An SMST's parts are each "
             "modelled around their own origin, so this is where they are "
-            "all stacked before a skeleton stands them up.")
+            "all stacked before a skeleton stands them up."))
         self.origin_action.toggled.connect(self.toggle_origin)
         self.toolbar.addAction(self.origin_action)
         self.toolbar.addAction(self.make_animate_action())
@@ -311,7 +312,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         # is one too many.
         self.export_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_DialogOpenButton),
-            "Export glTF", self)
+            _tr("Export glTF"), self)
         self.export_action.triggered.connect(self.export_to_gltf)
         self.toolbar.addAction(self.export_action)
 
@@ -319,11 +320,11 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         # as the view draws it, one game frame a tick (gui/widgets/view_gif.py).
         self.gif_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay),
-            "Save GIF", self)
+            _tr("Save GIF"), self)
         self.gif_action.setToolTip(
-            "Record one loop of everything this view animates - palettes, "
+            _tr("Record one loop of everything this view animates - palettes, "
             "UV strips and whole texture cells - as an animated GIF, from "
-            "where the camera is now.")
+            "where the camera is now."))
         self.gif_action.triggered.connect(self.save_gif)
         self.toolbar.addAction(self.gif_action)
         from gui.widgets.camera_controls import install_camera_tools
@@ -1125,7 +1126,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         area, so a model exported while its animation is open carries
         the same skeleton it is being posed on here."""
         if not self.model_data:
-            QMessageBox.warning(self, "Nothing to export", "No SMST is loaded.")
+            QMessageBox.warning(self, _tr("Nothing to export"), _tr("No SMST is loaded."))
             return
         file_path, unlit = export_dialog.ask_model_path(
             self, "Save model", self.export_name or "model")
@@ -1139,14 +1140,12 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                   name=self.export_name or "model",
                   skip=self.hidden_groups, unlit=unlit)
         except Exception as e:
-            QMessageBox.critical(self, "Export failed", f"Couldn't write it:\n\n{e}")
+            QMessageBox.critical(self, _tr("Export failed"), _tr("Couldn't write it:\n\n{0}").format(e))
             return
         rigged = " with its skeleton" if self.export_bones else ""
         QMessageBox.information(
-            self, "Exported",
-            f"Wrote the model{rigged} and "
-            f"{len({e[1] for e in self.model_data.get('texture_info') or ()})} "
-            f"baked palette texture(s).")
+            self, _tr("Exported"),
+            _tr('Wrote the model{0} and {1} baked palette texture(s).').format(rigged, len({e[1] for e in self.model_data.get('texture_info') or ()})))
 
     # --- camera ------------------------------------------------------
 
@@ -1598,13 +1597,13 @@ class SMSTPanel(QWidget):
 
         self.table = QTableWidget(0, 7, self)
         self.table.setHorizontalHeaderLabels(
-            ["Name", "Part", "Tris", "Quads", "Size", "Offset", "Extent"])
+            [_tr("Name"), _tr("Part"), _tr("Tris"), _tr("Quads"), _tr("Size"), _tr("Offset"), _tr("Extent")])
         self.table.setToolTip(
-            "Double-click a Name to say what that part is.\n\n"
+            _tr("Double-click a Name to say what that part is.\n\n"
             "Kept against the file's own bytes rather than its id, so a "
             "model that appears in several areas is named once - see "
             "game/placement.py. The Level Editor reads the same "
-            "names.")
+            "names."))
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         # Double-click (or F2) to rename a part - NoEditTriggers here
@@ -1639,18 +1638,18 @@ class SMSTPanel(QWidget):
         # so MainWindow knows the export must carry it.
         self.img_written = None
 
-        show_all = QPushButton("Show all", self)
+        show_all = QPushButton(_tr("Show all"), self)
         show_all.clicked.connect(self._show_all)
-        isolate = QPushButton("Isolate selected", self)
+        isolate = QPushButton(_tr("Isolate selected"), self)
         isolate.clicked.connect(self._isolate_selected)
-        self.migrate = QPushButton("Textures...", self)
+        self.migrate = QPushButton(_tr("Textures..."), self)
         self.migrate.setToolTip(
-            "Where this model's textures live, and whether they are "
+            _tr("Where this model's textures live, and whether they are "
             "reachable from anywhere but the area they were packed "
             "for.\n\nA model whose art sits in one level's own IMG "
             "chunk draws wrong everywhere else; this copies what is "
             "missing into the resident chunk and rewrites the model's "
-            "UVs to match.")
+            "UVs to match."))
         self.migrate.clicked.connect(self._open_migrate)
 
         buttons = QHBoxLayout()
@@ -1659,7 +1658,7 @@ class SMSTPanel(QWidget):
         buttons.addWidget(isolate)
         buttons.addWidget(self.migrate)
 
-        self.details = QLabel("Click a polygon in the view.", self)
+        self.details = QLabel(_tr("Click a polygon in the view."), self)
         self.details.setWordWrap(True)
         self.details.setMinimumHeight(66)
         self.details.setAlignment(Qt.AlignmentFlag.AlignTop)
@@ -1806,20 +1805,19 @@ class SMSTPanel(QWidget):
         index = self.table.item(row, PART_COLUMN).data(Qt.ItemDataRole.UserRole)
         label = self._part_label(index)
         menu = QMenu(self)
-        copy = menu.addAction(f"Copy {label}")
+        copy = menu.addAction(_tr('Copy {0}').format(label))
         copy.triggered.connect(lambda: self._copy_part(index))
         clip = smst_edit.clipboard()
         if clip is None:
-            paste = menu.addAction("Paste over this part")
+            paste = menu.addAction(_tr("Paste over this part"))
             paste.setEnabled(False)
         else:
             clip_name = f'"{clip["name"]}", ' if clip.get("name") else ""
             paste = menu.addAction(
-                f"Paste the copied part ({clip_name}{clip['tris']} tris, "
-                f"{clip['quads']} quads) over {label}")
+                _tr('Paste the copied part ({0}{1} tris, {2} quads) over {3}').format(clip_name, clip['tris'], clip['quads'], label))
             paste.triggered.connect(lambda: self._paste_part(index))
         menu.addSeparator()
-        clear = menu.addAction(f"Clear {label} (make it empty)")
+        clear = menu.addAction(_tr('Clear {0} (make it empty)').format(label))
         clear.setEnabled(not self.viewer.groups[index].empty
                          if index < len(self.viewer.groups) else False)
         clear.triggered.connect(lambda: self._clear_part(index))
@@ -1833,15 +1831,15 @@ class SMSTPanel(QWidget):
         folder = self.cd_folder
         if not folder:
             QMessageBox.information(
-                self, "No disc open",
-                "The IMG and IDX have to be on hand to work out where a "
-                "texture could go, so open a disc first.")
+                self, _tr("No disc open"),
+                _tr("The IMG and IDX have to be on hand to work out where a "
+                "texture could go, so open a disc first."))
             return
         if not self.viewer.vram_raw_bytes:
             QMessageBox.information(
-                self, "No VRAM",
-                "This model has no VRAM loaded, so there is nothing to "
-                "read its textures out of.")
+                self, _tr("No VRAM"),
+                _tr("This model has no VRAM loaded, so there is nothing to "
+                "read its textures out of."))
             return
         dialog = MigrateDialog(self.viewer.blob, self.viewer.vram_raw_bytes,
                                folder, self.viewer.export_name or "model",
@@ -1861,7 +1859,7 @@ class SMSTPanel(QWidget):
         try:
             clip = smst_edit.copy_group(self.viewer.blob, index)
         except Exception as e:
-            QMessageBox.critical(self, "Copy failed", str(e))
+            QMessageBox.critical(self, _tr("Copy failed"), str(e))
             return
         model = self.viewer.model_data
         name = self._name_of(index)
@@ -1878,7 +1876,7 @@ class SMSTPanel(QWidget):
         try:
             blob, note = smst_edit.paste_group(self.viewer.blob, index, clip)
         except Exception as e:
-            QMessageBox.critical(self, "Paste failed", str(e))
+            QMessageBox.critical(self, _tr("Paste failed"), str(e))
             return
         label = self._part_label(index)
         self._apply_edit(blob, note, f"Pasted over {label}",
@@ -1891,7 +1889,7 @@ class SMSTPanel(QWidget):
         try:
             blob, note = smst_edit.clear_group(self.viewer.blob, index)
         except Exception as e:
-            QMessageBox.critical(self, "Clear failed", str(e))
+            QMessageBox.critical(self, _tr("Clear failed"), str(e))
             return
         label = self._part_label(index)
         self._apply_edit(blob, note, f"Cleared {label}", f"cleared {label}")
@@ -1939,8 +1937,8 @@ class SMSTPanel(QWidget):
         saved, so a confirmation would buy nothing but a click."""
         if not self._refresh_view(blob):
             QMessageBox.critical(
-                self, "Edit failed",
-                "The rebuilt model wouldn't parse, so nothing was changed.")
+                self, _tr("Edit failed"),
+                _tr("The rebuilt model wouldn't parse, so nothing was changed."))
             return
         if self.stage_edit is not None:
             self.stage_edit(blob, label)
@@ -1949,7 +1947,7 @@ class SMSTPanel(QWidget):
             staged = ("NOT staged: this SMST wasn't opened from a disc row, "
                       "so it is on screen only")
         print(f"{label}: {extra}{note} ({staged})")
-        self.details.setText(f"<b>{heading}</b><br>{note}<br><i>{staged}</i>")
+        self.details.setText(_tr('<b>{0}</b><br>{1}<br><i>{2}</i>').format(heading, note, staged))
 
     def _stem(self, polygon):
         """What an exported page or GIF is called: the part the polygon
@@ -1977,22 +1975,14 @@ class SMSTPanel(QWidget):
         """Spell out what a picked polygon is, and show its texture."""
         polygons = self.viewer.polygons
         if index is None or index >= len(polygons):
-            self.details.setText("Click a polygon in the view.")
+            self.details.setText(_tr("Click a polygon in the view."))
             self.texture.show_polygon(None)
             return
         polygon = polygons[index]
         model = self.viewer.model_data
         x, y = psx_vram.clut_address_xy(polygon["clut"])
         self.details.setText(
-            f"<b>{polygon['kind']} {polygon['slot']}</b> of "
-            f"{self._part_label(polygon['group'])}<br>"
-            f"packet at <b>0x{polygon['address']:X}</b>, draw type "
-            f"{polygon['type']} "
-            f"({'semi-transparent' if polygon['transparent'] else 'opaque'}, "
-            f"{BLEND_NAMES.get(polygon['blend'], polygon['blend'])})<br>"
-            f"texture page <b>{polygon['page']}</b>, CLUT "
-            f"<b>0x{polygon['clut']:06X}</b> at ({x}, {y})<br>"
-            f"UVs " + ", ".join(f"({u},{v})" for u, v in polygon["texels"]))
+            _tr('<b>{0} {1}</b> of {2}<br>packet at <b>0x{3:X}</b>, draw type {4} ({5}, {6})<br>texture page <b>{7}</b>, CLUT <b>0x{8:06X}</b> at ({9}, {10})<br>UVs ').format(polygon['kind'], polygon['slot'], self._part_label(polygon['group']), polygon['address'], polygon['type'], 'semi-transparent' if polygon['transparent'] else 'opaque', BLEND_NAMES.get(polygon['blend'], polygon['blend']), polygon['page'], polygon['clut'], x, y) + ", ".join(f"({u},{v})" for u, v in polygon["texels"]))
         self.texture.show_polygon(polygon)
 
     def _show_all(self):

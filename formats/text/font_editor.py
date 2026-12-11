@@ -30,6 +30,7 @@ from PyQt6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QLabel,
 from formats.text import fontpage
 from formats.text import dicts
 from formats.text import translation
+from gui.i18n import tr as _tr
 
 # How the three states are marked in the grid.
 STATE_COLORS = {
@@ -236,7 +237,7 @@ class FontEditor(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Font & translation")
+        self.setWindowTitle(_tr("Font & translation"))
         self.cd_folder = None
         self.dat_path = None
         self.page = None
@@ -265,7 +266,7 @@ class FontEditor(QWidget):
                                self.pen_box.currentData()))
 
         self.char_edit = QLineEdit()
-        self.char_edit.setPlaceholderText("character this code means, e.g. ą")
+        self.char_edit.setPlaceholderText(_tr("character this code means, e.g. ą"))
         self.char_edit.setMaxLength(12)
 
         # Where the grid starts differs by build - the European pages
@@ -279,31 +280,31 @@ class FontEditor(QWidget):
         self.state_label = QLabel("")
         self.state_label.setWordWrap(True)
 
-        assign = QPushButton("Assign character")
+        assign = QPushButton(_tr("Assign character"))
         assign.clicked.connect(self._assign)
-        write = QPushButton("Write glyph to disc")
+        write = QPushButton(_tr("Write glyph to disc"))
         write.clicked.connect(self._write_glyph)
-        save = QPushButton("Save translation")
+        save = QPushButton(_tr("Save translation"))
         save.clicked.connect(self._save_table)
-        export = QPushButton("Export glyph PNG")
+        export = QPushButton(_tr("Export glyph PNG"))
         export.clicked.connect(self._export_glyph)
-        imp = QPushButton("Import glyph PNG")
+        imp = QPushButton(_tr("Import glyph PNG"))
         imp.clicked.connect(self._import_glyph)
 
         side = QWidget()
         side_layout = QVBoxLayout(side)
-        side_layout.addWidget(QLabel("Glyph"))
+        side_layout.addWidget(QLabel(_tr("Glyph")))
         side_layout.addWidget(self.editor)
         pen_row = QHBoxLayout()
-        pen_row.addWidget(QLabel("Pen"))
+        pen_row.addWidget(QLabel(_tr("Pen")))
         pen_row.addWidget(self.pen_box)
         side_layout.addLayout(pen_row)
         top_row = QHBoxLayout()
-        top_row.addWidget(QLabel("Grid top"))
+        top_row.addWidget(QLabel(_tr("Grid top")))
         top_row.addWidget(self.top_box)
         side_layout.addLayout(top_row)
         side_layout.addWidget(self.state_label)
-        side_layout.addWidget(QLabel("Means"))
+        side_layout.addWidget(QLabel(_tr("Means")))
         side_layout.addWidget(self.char_edit)
         side_layout.addWidget(assign)
         side_layout.addWidget(write)
@@ -317,7 +318,7 @@ class FontEditor(QWidget):
         split.addWidget(side)
         split.setStretchFactor(0, 3)
 
-        self.status = QLabel("No disc open.")
+        self.status = QLabel(_tr("No disc open."))
         layout = QVBoxLayout(self)
         layout.addWidget(split)
         layout.addWidget(self.status)
@@ -338,12 +339,12 @@ class FontEditor(QWidget):
         self.cd_folder = cd_folder
         self.dat_path = dat_path
         if not cd_folder:
-            self.status.setText("No disc open.")
+            self.status.setText(_tr("No disc open."))
             return
         try:
             self.page = fontpage.read_page(cd_folder)
         except Exception as exc:
-            self.status.setText(f"Font page unreadable: {exc}")
+            self.status.setText(_tr('Font page unreadable: {0}').format(exc))
             return
         table = translation.load(cd_folder)
         self.top = (top or table.glyph_top or _default_top(cd_folder))
@@ -358,9 +359,7 @@ class FontEditor(QWidget):
         where = os.path.basename(cd_folder)
         if measured is None and dat_path:
             self.status.setText(
-                f"{where} - translation: {name}. Measuring which codes the "
-                "disc's text uses; until it lands, every named code is "
-                "marked taken.")
+                _tr("{0} - translation: {1}. Measuring which codes the disc's text uses; until it lands, every named code is marked taken.").format(where, name))
             self._start_measure(dat_path)
         else:
             self._report_free(where, name)
@@ -369,8 +368,7 @@ class FontEditor(QWidget):
         free = sum(1 for s in self.grid.states.values() if s != "taken")
         art = sum(1 for s in self.grid.states.values() if s == "art")
         self.status.setText(
-            f"{where} - translation: {name}. {free} codes free "
-            f"({art} of them holding art nothing prints).")
+            _tr('{0} - translation: {1}. {2} codes free ({3} of them holding art nothing prints).').format(where, name, free, art))
 
     def _start_measure(self, dat_path):
         # A scan of the disc just closed would answer for the wrong one.
@@ -402,8 +400,8 @@ class FontEditor(QWidget):
                 and self._measure.isInterruptionRequested():
             return                      # the window is closing
         if not used or self.page is None:
-            self.status.setText("Could not measure the disc's text; every "
-                                "named code is marked taken.")
+            self.status.setText(_tr("Could not measure the disc's text; every "
+                                "named code is marked taken."))
             return
         self.used_codes = set(used)
         self._refresh_grid()
@@ -437,13 +435,13 @@ class FontEditor(QWidget):
         state = self.grid.states.get(code, "taken")
         char = translation.active().letters().get(code)
         self.state_label.setText(
-            f"Code {code} (0x{code:02X}) - {STATE_TEXT[state]}")
+            _tr('Code {0} (0x{1:02X}) - {2}').format(code, code, STATE_TEXT[state]))
         self.char_edit.setText("" if char is None else char)
 
     def _touched(self):
         if self.code is not None:
             self.status.setText(
-                f"Code 0x{self.code:02X} edited - not written yet.")
+                _tr('Code 0x{0:02X} edited - not written yet.').format(self.code))
 
     def _assign(self):
         if self.code is None:
@@ -452,13 +450,12 @@ class FontEditor(QWidget):
             translation.active().claim(self.code,
                                        self.char_edit.text() or None)
         except ValueError as exc:
-            QMessageBox.warning(self, "Not a drawable code", str(exc))
+            QMessageBox.warning(self, _tr("Not a drawable code"), str(exc))
             return
         translation.apply(translation.active())
         self._refresh_grid()
         self.status.setText(
-            f"0x{self.code:02X} now means {self.char_edit.text()!r}. "
-            "Save the translation to keep it.")
+            _tr('0x{0:02X} now means {1!r}. Save the translation to keep it.').format(self.code, self.char_edit.text()))
 
     def _write_glyph(self):
         if self.code is None or self.editor.cell is None:
@@ -467,10 +464,10 @@ class FontEditor(QWidget):
         try:
             fontpage.write_page(self.cd_folder, self.page)
         except Exception as exc:
-            QMessageBox.warning(self, "Could not write", str(exc))
+            QMessageBox.warning(self, _tr("Could not write"), str(exc))
             return
         self._refresh_grid()
-        self.status.setText(f"Glyph 0x{self.code:02X} written to the IMG.")
+        self.status.setText(_tr('Glyph 0x{0:02X} written to the IMG.').format(self.code))
 
     def _save_table(self):
         if not self.cd_folder:
@@ -478,32 +475,31 @@ class FontEditor(QWidget):
         table = translation.active()
         table.glyph_top = self.top
         path = translation.save(self.cd_folder, table)
-        self.status.setText(f"Translation saved to {path}")
+        self.status.setText(_tr('Translation saved to {0}').format(path))
 
     def _export_glyph(self):
         if self.code is None or self.editor.cell is None:
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export glyph", f"glyph_{self.code:02X}.png", "PNG (*.png)")
+            self, _tr("Export glyph"), 'glyph_{0:02X}.png'.format(self.code), "PNG (*.png)")
         if not path:
             return
         _cell_image(self.editor.cell).save(path)
-        self.status.setText(f"Glyph exported to {path}")
+        self.status.setText(_tr('Glyph exported to {0}').format(path))
 
     def _import_glyph(self):
         if self.code is None:
             return
         path, _ = QFileDialog.getOpenFileName(
-            self, "Import glyph", "", "PNG (*.png)")
+            self, _tr("Import glyph"), "", "PNG (*.png)")
         if not path:
             return
         image = QPixmap(path).toImage()
         if image.width() != fontpage.GLYPH_W or \
                 image.height() != fontpage.GLYPH_H:
             QMessageBox.warning(
-                self, "Wrong size",
-                f"A glyph is {fontpage.GLYPH_W}x{fontpage.GLYPH_H}; that "
-                f"file is {image.width()}x{image.height()}.")
+                self, _tr("Wrong size"),
+                _tr('A glyph is {0}x{1}; that file is {2}x{3}.').format(fontpage.GLYPH_W, fontpage.GLYPH_H, image.width(), image.height()))
             return
         # Anything not transparent becomes the fill; the outline is drawn
         # in afterwards by hand, since a flat PNG carries no index.

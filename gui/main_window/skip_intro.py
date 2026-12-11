@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import QMessageBox
 from formats.audio import voice
 from formats.archive import project_file
 from game import game_build, skip_intro
+from gui.i18n import tr as _tr
 
 BOOT_EXE_KEY = "boot_exe"
 
@@ -122,7 +123,7 @@ class SkipIntroMixin:
         finally:
             self.refresh_boot_mod_actions()
         self.statusBar().showMessage(
-            done + " (in the working project; Build Disc ships it).", 15000)
+            done + _tr(" (in the working project; Build Disc ships it)."), 15000)
 
     def _list_mod_files(self, patches):
         """Name the files in the manifest, so a packed .t2p keeps them."""

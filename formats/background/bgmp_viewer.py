@@ -26,6 +26,7 @@ from formats.background.bgmp_render import (
     BackgroundTextures, detect_page_y_offset, palette_swatch,
     render_background, render_page)
 from gui.widgets.pixel_canvas import PixelCanvas, fit_zoom, zoom_label
+from gui.i18n import tr as _tr
 
 # Frames per second for the palette-cycling preview. The real rate is in
 # the game's code, not the file - this is just slow enough to read.
@@ -135,11 +136,11 @@ class BGMPViewer(QWidget):
         self.page_scroll = _scroll_for(self.page_canvas)
 
         self.details_table = QTableWidget(0, 2)
-        self.details_table.setHorizontalHeaderLabels(["Field", "Value"])
+        self.details_table.setHorizontalHeaderLabels([_tr("Field"), _tr("Value")])
         _prepare_table(self.details_table)
 
         self.palette_table = QTableWidget(0, 4)
-        self.palette_table.setHorizontalHeaderLabels(["#", "Colours", "Tiles", "Cycle"])
+        self.palette_table.setHorizontalHeaderLabels(["#", _tr("Colours"), _tr("Tiles"), _tr("Cycle")])
         _prepare_table(self.palette_table)
         self.palette_table.itemSelectionChanged.connect(self._on_palette_row_changed)
 
@@ -189,51 +190,51 @@ class BGMPViewer(QWidget):
         bar.setContentsMargins(10, 5, 10, 5)
         bar.setAlignment(Qt.AlignmentFlag.AlignLeft)
 
-        zoom_out = QPushButton("Zoom Out")
-        zoom_in = QPushButton("Zoom In")
+        zoom_out = QPushButton(_tr("Zoom Out"))
+        zoom_in = QPushButton(_tr("Zoom In"))
         zoom_reset = QPushButton("1:1")
         for button in (zoom_out, zoom_in, zoom_reset):
-            button.setToolTip("Zooms the background. Ctrl+wheel zooms whichever "
-                              "view is under the pointer.")
+            button.setToolTip(_tr("Zooms the background. Ctrl+wheel zooms whichever "
+                              "view is under the pointer."))
         zoom_out.clicked.connect(lambda: self._zoom_by(-1))
         zoom_in.clicked.connect(lambda: self._zoom_by(1))
         zoom_reset.clicked.connect(lambda: self._set_zoom(1))
         self.zoom_label = QLabel("1x")
 
-        self.grid_check = QCheckBox("Tile grid")
+        self.grid_check = QCheckBox(_tr("Tile grid"))
         self.grid_check.setChecked(True)
         self.grid_check.toggled.connect(self._on_grid_toggled)
 
         self.offset_spin = QSpinBox()
         self.offset_spin.setRange(0, TILE - 1)
-        self.offset_spin.setPrefix("Page Y ")
+        self.offset_spin.setPrefix(_tr("Page Y "))
         self.offset_spin.setToolTip(
-            "How far down the texture page this background's tile grid "
+            _tr("How far down the texture page this background's tile grid "
             "starts. Nothing in the file says - it's detected from the "
-            "artwork, and every background but AREA_04's wants 0.")
+            "artwork, and every background but AREA_04's wants 0."))
         self.offset_spin.valueChanged.connect(self._on_offset_changed)
 
-        self.cycle_check = QCheckBox("Cycle palettes")
+        self.cycle_check = QCheckBox(_tr("Cycle palettes"))
         self.cycle_check.setToolTip(
-            "Rotate the palettes whose colours form a closed ring - what "
+            _tr("Rotate the palettes whose colours form a closed ring - what "
             "makes the water glitter. The ring is in the data; the speed "
-            "and direction are a reconstruction.")
+            "and direction are a reconstruction."))
         self.cycle_check.toggled.connect(self._on_cycle_toggled)
 
-        self.alpha_check = QCheckBox("Colour 0 transparent")
+        self.alpha_check = QCheckBox(_tr("Colour 0 transparent"))
         self.alpha_check.setToolTip(
-            "Backgrounds are drawn opaque, so the PSX's transparent colour "
+            _tr("Backgrounds are drawn opaque, so the PSX's transparent colour "
             "shows as black. Tick this to punch it out instead, which is how "
-            "to see which tiles are empty.")
+            "to see which tiles are empty."))
         self.alpha_check.toggled.connect(self._on_alpha_toggled)
 
-        export_btn = QPushButton("Export PNG")
-        export_btn.setToolTip("Save the assembled background as a PNG")
+        export_btn = QPushButton(_tr("Export PNG"))
+        export_btn.setToolTip(_tr("Save the assembled background as a PNG"))
         export_btn.clicked.connect(self.export_png)
 
-        export_page_btn = QPushButton("Export page")
-        export_page_btn.setToolTip("Save the source texture page, as coloured "
-                                   "by the palette shown below")
+        export_page_btn = QPushButton(_tr("Export page"))
+        export_page_btn.setToolTip(_tr("Save the source texture page, as coloured "
+                                   "by the palette shown below"))
         export_page_btn.clicked.connect(self.export_page_png)
 
         for w in (zoom_out, zoom_in, zoom_reset, self.zoom_label,
@@ -452,8 +453,7 @@ class BGMPViewer(QWidget):
         offset = (f", rolled up {self.page_y_offset}px to the tile grid"
                   if self.page_y_offset else "")
         self.page_title.setText(
-            f"Source texture page {self.bgmp_data.texpage}, "
-            f"palette {self.page_palette}{offset}")
+            _tr('Source texture page {0}, palette {1}{2}').format(self.bgmp_data.texpage, self.page_palette, offset))
 
     # --- palette cycling ---
 
@@ -589,13 +589,13 @@ class BGMPViewer(QWidget):
         area = f"AREA_{chunk:02X}_" if chunk is not None else ""
         default = f"{area}BGMP_{dat_start + offset:08X}_{suffix}.png"
         path, _unused = QFileDialog.getSaveFileName(
-            self, "Save as PNG", default, "PNG Image (*.png)")
+            self, _tr("Save as PNG"), default, "PNG Image (*.png)")
         if not path:
             return
         try:
             image.save(path)
         except OSError as e:
-            QMessageBox.critical(self, "Export failed", f"Couldn't write {path}:\n\n{e}")
+            QMessageBox.critical(self, _tr("Export failed"), _tr("Couldn't write {0}:\n\n{1}").format(path, e))
             return
         panel_title.set_info(self.info_label, f"Wrote {os.path.basename(path)}")
 

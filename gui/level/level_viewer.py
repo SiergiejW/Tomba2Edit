@@ -209,7 +209,7 @@ class LevelViewer(SMSTViewer):
         self.spread_action.setVisible(False)
         self.export_action.setText(_tr("Export level"))
         for action in self.toolbar.actions():
-            if action.text() == "Frame Model":
+            if action.text() == _tr("Frame Model"):
                 action.setText(_tr("Frame Level"))
         self.controls_label.setText(CONTROLS)
 
@@ -238,12 +238,12 @@ class LevelViewer(SMSTViewer):
         modes.setExclusive(True)
         self.preview_action = QAction(_tr("Simulation mode"), self)
         self.preview_action.setToolTip(
-            "The area as the game runs it: every actor's code run, effects "
-            "and idle poses recorded. Slow to load; nothing can be added.")
+            _tr("The area as the game runs it: every actor's code run, effects "
+            "and idle poses recorded. Slow to load; nothing can be added."))
         self.edit_action = QAction(_tr("Edit mode"), self)
         self.edit_action.setToolTip(
-            "Initialise NPCs, objects and interiors without recording animation "
-            "or effects. Drag pickups from the palette and use the selection gizmo.")
+            _tr("Initialise NPCs, objects and interiors without recording animation "
+            "or effects. Drag pickups from the palette and use the selection gizmo."))
         for action in (self.preview_action, self.edit_action):
             action.setCheckable(True)
             modes.addAction(action)
@@ -258,10 +258,10 @@ class LevelViewer(SMSTViewer):
         self.toolbar.removeAction(self.camera_action)
 
         self.gif_action.setToolTip(
-            "Record the selected row alone, framed, over one loop of whatever "
+            _tr("Record the selected row alone, framed, over one loop of whatever "
             "moves it - a recorded effect, a sprite, palettes, UV strips, "
             "texture cells - as an animated GIF. With nothing selected, the "
-            "whole view.")
+            "whole view."))
         self.show_markers = True
         self.marker_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogInfoView),
@@ -269,10 +269,10 @@ class LevelViewer(SMSTViewer):
         self.marker_action.setCheckable(True)
         self.marker_action.setChecked(True)
         self.marker_action.setToolTip(
-            "Everything drawn over the level that is not the level: warp doors and their destinations, "
+            _tr("Everything drawn over the level that is not the level: warp doors and their destinations, "
             "timed (hourglass), signpost (!) and save-point badges, markers for the objects whose model "
             "isn't known, and the lines the actors' own code draws (ropes, chains, fishing lines). "
-            "One switch for all of them.")
+            "One switch for all of them."))
         self.marker_action.toggled.connect(self._toggle_markers)
         self.toolbar.insertAction(self.export_action, self.marker_action)
 
@@ -283,12 +283,12 @@ class LevelViewer(SMSTViewer):
         self.background_action.setCheckable(True)
         self.background_action.setChecked(True)
         self.background_action.setToolTip(
-            "Draw the area's BGMP behind the room.\n\n"
+            _tr("Draw the area's BGMP behind the room.\n\n"
             "It is a tall strip rather than geometry, hung round the "
             "camera: look up and you see the top of it, level and you get "
             "the horizon in the middle, down and you get the ground. It "
             "repeats sideways as you turn, and keeps its own proportions "
-            "rather than being stretched to the window.")
+            "rather than being stretched to the window."))
         self.background_action.toggled.connect(self._toggle_background)
         self.toolbar.insertAction(self.marker_action, self.background_action)
 
@@ -298,12 +298,12 @@ class LevelViewer(SMSTViewer):
         self.sprite_action.setCheckable(True)
         self.sprite_action.setChecked(True)
         self.sprite_action.setToolTip(
-            "Draw the crystals and apples. Fire, glare, steam and other "
+            _tr("Draw the crystals and apples. Fire, glare, steam and other "
             "sprite effects remain visible when this is off.\n\n"
             "They are sprites out of the bank every area shares rather "
             "than models, animated and recoloured per reward the way the "
             "game does it - see gui/level/pickup_sprites.py. Chests are "
-            "models and are drawn with the rest of the level.")
+            "models and are drawn with the rest of the level."))
         self.sprite_action.toggled.connect(self._toggle_sprites)
         self.toolbar.insertAction(self.background_action, self.sprite_action)
 
@@ -314,8 +314,8 @@ class LevelViewer(SMSTViewer):
         self.badge_action.setCheckable(True)
         self.badge_action.setChecked(True)
         self.badge_action.setToolTip(
-            "Mark everything gated or timed with an hourglass - what only "
-            "stands once an event is done, or only in one phase of a scene.")
+            _tr("Mark everything gated or timed with an hourglass - what only "
+            "stands once an event is done, or only in one phase of a scene."))
         self.badge_action.toggled.connect(self._toggle_badges)
         self.toolbar.insertAction(self.sprite_action, self.badge_action)
 
@@ -332,7 +332,7 @@ class LevelViewer(SMSTViewer):
         self.collision_action.setCheckable(True)
         self.collision_action.setChecked(True)
         self.collision_action.setToolTip(
-            "Draw the area's collision as lines. The Collision options button beside "
+            _tr("Draw the area's collision as lines. The Collision options button beside "
             "this one chooses what it shows and how it is coloured.\n\n"
             "A SCLD area is drawn as the game reads it: floors (ramps at their true "
             "heights), ceilings, walls, and the lane switches between planes - "
@@ -340,7 +340,7 @@ class LevelViewer(SMSTViewer):
             "line for what the record is. Coal Mining Town and Circus Village have "
             "no SCLD: their streets and rooms are planes built into the overlay, "
             "outlined here - green floor, red wall edge, yellow door - see "
-            "formats/collision/town_collision.py.")
+            "formats/collision/town_collision.py."))
         self.collision_action.toggled.connect(self._toggle_collision)
         self.toolbar.insertAction(self.sprite_action, self.collision_action)
         self.collision_options = CollisionOptions.shared()
@@ -356,18 +356,18 @@ class LevelViewer(SMSTViewer):
         self.lines_action.setCheckable(True)
         self.lines_action.setChecked(True)
         self.lines_action.setToolTip(
-            "Draw the lines the actors' own code draws - ropes, chains, "
+            _tr("Draw the lines the actors' own code draws - ropes, chains, "
             "fishing lines.\n\nNo model holds them: they are read back out "
             "of the primitives each actor's draw routine puts out when it is "
-            "run - see game/actor_sim.py.")
+            "run - see game/actor_sim.py."))
         self.lines_action.toggled.connect(self._toggle_lines)
         self.toolbar.insertAction(self.collision_action, self.lines_action)
 
         self.toolbar.removeAction(self.orbit_action)
         self.orbit_action.setToolTip(
-            "Middle-drag circles the selected object instead of whatever is "
+            _tr("Middle-drag circles the selected object instead of whatever is "
             "in the middle of the view. Off, orbiting works as usual even "
-            "with something still selected.")
+            "with something still selected."))
         self.orbit_action.setChecked(True)      # always on: no button for it
         # The badges and lines follow the one Symbols button; their own buttons are gone.
         self.toolbar.removeAction(self.badge_action)
@@ -1560,7 +1560,7 @@ class LevelViewer(SMSTViewer):
         self._moving = (instance.index, mode, anchor, normal, start,
                         None if instance.pickup is None else instance.pickup.plane)
         self.setCursor(Qt.CursorShape.SizeAllCursor)
-        self.controls_label.setText("Move: follow mouse | Left-click: place | Esc/right-click: cancel")
+        self.controls_label.setText(_tr("Move: follow mouse | Left-click: place | Esc/right-click: cancel"))
 
     def _finish_move(self, cancel=False):
         if self._moving is None:
@@ -1782,7 +1782,7 @@ class LevelViewer(SMSTViewer):
             options.insert(0, single)
         options.append("The view - rendered in 3D, framed on it")
         choice, ok = QInputDialog.getItem(
-            self, "Save GIF", "This row is a sprite. Save it as:", options, 0, False)
+            self, _tr("Save GIF"), _tr("This row is a sprite. Save it as:"), options, 0, False)
         if not ok:
             return True
         if choice == single:
@@ -1792,7 +1792,7 @@ class LevelViewer(SMSTViewer):
         label = "".join(c if c.isalnum() or c in "._-" else "_"
                         for c in self.instances[index].label)
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save sprite rip", f"{name}_{index:03d}_{label}"[:80] + ".gif",
+            self, _tr("Save sprite rip"), f"{name}_{index:03d}_{label}"[:80] + ".gif",
             "GIF image (*.gif)")
         if path:
             sprite_rip.save_gif(path, frames)
@@ -1867,7 +1867,7 @@ class LevelViewer(SMSTViewer):
         view colours them. What is hidden stays out, so a room exports on
         its own."""
         if not self.model_data or not self.model_data.get("vertices"):
-            QMessageBox.warning(self, "Nothing to export", "No level is loaded.")
+            QMessageBox.warning(self, _tr("Nothing to export"), _tr("No level is loaded."))
             return
         path, unlit = export_dialog.ask_model_path(
             self, "Save level", self.export_name or "level", text=False)
@@ -1878,13 +1878,11 @@ class LevelViewer(SMSTViewer):
                 path, self.export_objects(), self.vram_raw_bytes,
                 name=self.export_name or "level", unlit=unlit)
         except Exception as e:
-            QMessageBox.critical(self, "Export failed", f"Couldn't write it:\n\n{e}")
+            QMessageBox.critical(self, _tr("Export failed"), _tr("Couldn't write it:\n\n{0}").format(e))
             return
         QMessageBox.information(
-            self, "Exported",
-            f"Wrote {written} object(s) in {groups} group(s), each on its own "
-            f"origin: models, sprites as cards, lines as edges, markers as "
-            f"empties.")
+            self, _tr("Exported"),
+            _tr('Wrote {0} object(s) in {1} group(s), each on its own origin: models, sprites as cards, lines as edges, markers as empties.').format(written, groups))
 
     def export_objects(self):
         """Everything showing, for gltf_export.write_scene_glb: each instance

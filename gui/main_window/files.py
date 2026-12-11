@@ -10,6 +10,7 @@ import struct
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QFileDialog, QMessageBox
 from gui.widgets.entry_picker import EntryPicker
+from gui.i18n import tr as _tr
 
 
 class FileEditsMixin:
@@ -219,12 +220,8 @@ class FileEditsMixin:
             where = (f"AREA_{entry['area']:02X}, slot {entry['file_idx']}, "
                      f"{size} bytes")
         answer = QMessageBox.question(
-            self, "Replace this file?",
-            f"Replace the bytes of\n\n    {item.text()}\n\n"
-            f"({where})\n\nwith {source} - {note}.{warning}\n\n"
-            f"Nothing is written to the disc until you export; this is "
-            f"staged like a text edit, and exporting rebuilds TOMBA2.DAT "
-            f"and TOMBA2.IDX around the new size.")
+            self, _tr("Replace this file?"),
+            _tr('Replace the bytes of\n\n    {0}\n\n({1})\n\nwith {2} - {3}.{4}\n\nNothing is written to the disc until you export; this is staged like a text edit, and exporting rebuilds TOMBA2.DAT and TOMBA2.IDX around the new size.').format(item.text(), where, source, note, warning))
         return answer == QMessageBox.StandardButton.Yes
 
     def _areas_using_trail(self, address):
@@ -247,11 +244,11 @@ class FileEditsMixin:
         """Replace a file's bytes from a file on disk."""
         item = item if item is not None else self._selected_tree_item()
         if self._entry_of(item) is None:
-            QMessageBox.warning(self, "Nothing to replace",
-                                "Pick a file inside an AREA's data folder.")
+            QMessageBox.warning(self, _tr("Nothing to replace"),
+                                _tr("Pick a file inside an AREA's data folder."))
             return
         path, _ = QFileDialog.getOpenFileName(
-            self, f"Bytes to put in {item.text()}", "",
+            self, _tr('Bytes to put in {0}').format(item.text()), "",
             "Binary files (*.bin);;All files (*)")
         if not path:
             return
@@ -259,7 +256,7 @@ class FileEditsMixin:
             with open(path, "rb") as f:
                 data = f.read()
         except OSError as e:
-            QMessageBox.critical(self, "Couldn't read that", str(e))
+            QMessageBox.critical(self, _tr("Couldn't read that"), str(e))
             return
         if self._confirm_replacement(item, data, os.path.basename(path)):
             self._stage_file_edit(item, data, os.path.basename(path))
@@ -275,15 +272,15 @@ class FileEditsMixin:
         item = item if item is not None else self._selected_tree_item()
         entry = self._entry_of(item)
         if entry is None:
-            QMessageBox.warning(self, "Nothing to replace",
-                                "Pick a file inside an AREA's data folder.")
+            QMessageBox.warning(self, _tr("Nothing to replace"),
+                                _tr("Pick a file inside an AREA's data folder."))
             return
         kind = item.text().rsplit(".", 1)[-1].upper()
         choices = self._entries_of_type(kind, exclude=entry["key"])
         if not choices:
             QMessageBox.information(
-                self, "Nothing to swap with",
-                f"This disc holds no other {kind} to put here.")
+                self, _tr("Nothing to swap with"),
+                _tr('This disc holds no other {0} to put here.').format(kind))
             return
         source = EntryPicker.ask(
             self, "Swap in another file",
@@ -293,8 +290,8 @@ class FileEditsMixin:
         chosen = source.text()
         data = self._entry_bytes(source)
         if data is None:
-            QMessageBox.critical(self, "Couldn't read that",
-                                 "That entry's bytes could not be read.")
+            QMessageBox.critical(self, _tr("Couldn't read that"),
+                                 _tr("That entry's bytes could not be read."))
             return
         if self._confirm_replacement(item, data, chosen):
             self._stage_file_edit(item, data, chosen)
@@ -413,13 +410,13 @@ class FileEditsMixin:
     def export_selected_bytes(self, item=None):
         selected_item = item if item is not None else self._selected_tree_item()
         if selected_item is None:
-            QMessageBox.warning(self, "Warning", "No item selected.")
+            QMessageBox.warning(self, _tr("Warning"), _tr("No item selected."))
             return
 
         additional_data = selected_item.data(Qt.ItemDataRole.UserRole)
         chunk_file_info = selected_item.data(Qt.ItemDataRole.UserRole + 2)  # NEW
         if not additional_data:
-            QMessageBox.warning(self, "Warning", "Selected item does not contain exportable data.")
+            QMessageBox.warning(self, _tr("Warning"), _tr("Selected item does not contain exportable data."))
             return
 
         try:
@@ -437,8 +434,8 @@ class FileEditsMixin:
 
                 save_path, _ = QFileDialog.getSaveFileName(
                     self,
-                    "Save Trail Bytes",
-                    f"AREA_{chunk_index:02X}_TRAIL_{trail_index:02X}_OFFSET_{offset:08X}.bin",
+                    _tr("Save Trail Bytes"),
+                    'AREA_{0:02X}_TRAIL_{1:02X}_OFFSET_{2:08X}.bin'.format(chunk_index, trail_index, offset),
                     "Binary Files (*.bin)"
                 )
 
@@ -461,15 +458,15 @@ class FileEditsMixin:
 
                 save_path, _ = QFileDialog.getSaveFileName(
                     self,
-                    "Save Exported Bytes",
-                    f"AREA_{chunk_index:02X}_FILE_{file_index:02X}_ID_{id:X}_OFFSET_{dat_start + offset:08X}.bin",
+                    _tr("Save Exported Bytes"),
+                    'AREA_{0:02X}_FILE_{1:02X}_ID_{2:X}_OFFSET_{3:08X}.bin'.format(chunk_index, file_index, id, dat_start + offset),
                     "Binary Files (*.bin)"
                 )
 
             if save_path:
                 with open(save_path, "wb") as out_file:
                     out_file.write(data)
-                QMessageBox.information(self, "Success", f"Exported bytes to {save_path}")
+                QMessageBox.information(self, _tr("Success"), _tr('Exported bytes to {0}').format(save_path))
 
         except Exception as e:
-            QMessageBox.critical(self, "Error", f"Failed to export bytes: {e}")
+            QMessageBox.critical(self, _tr("Error"), _tr('Failed to export bytes: {0}').format(e))

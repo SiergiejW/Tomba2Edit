@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
 from formats.archive.idx_parser import row_label_data
 from formats.text import fontpage
 from gui.main_window.common import EDITED_TXTD_ITEM_COLOR, EXPORTED_TXTD_ITEM_COLOR
+from gui.i18n import tr as _tr
 
 
 class TextMixin:
@@ -80,8 +81,8 @@ class TextMixin:
     def _font_page_folder(self):
         """The CD folder of the disc that is open, or None with a note."""
         if not self.dat_file:
-            QMessageBox.information(self, "No disc open",
-                                    "Open an ISO or a CD folder first.")
+            QMessageBox.information(self, _tr("No disc open"),
+                                    _tr("Open an ISO or a CD folder first."))
             return None
         return os.path.dirname(self.dat_file)
 
@@ -150,26 +151,23 @@ class TextMixin:
 
         if not records:
             QMessageBox.information(
-                self, "Nothing to export",
-                "There is no text here to export. Open a text file in the "
-                "DAT Assets tab first.")
+                self, _tr("Nothing to export"),
+                _tr("There is no text here to export. Open a text file in the "
+                "DAT Assets tab first."))
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export text for translating", suggested, self.TEXT_FILTER)
+            self, _tr("Export text for translating"), suggested, self.TEXT_FILTER)
         if not path:
             return
         try:
             translation_io.dump(records, path,
                                 build=getattr(self, "build", ""))
         except (OSError, translation_io.TranslationIOError) as exc:
-            QMessageBox.critical(self, "Export failed", str(exc))
+            QMessageBox.critical(self, _tr("Export failed"), str(exc))
             return
         QMessageBox.information(
-            self, "Text exported",
-            f"{len(records)} entr{'y' if len(records) == 1 else 'ies'} "
-            f"written to {os.path.basename(path)}.\n\n"
-            "Translate the text only - every {$TAG} has to come back "
-            "exactly as it went out.")
+            self, _tr("Text exported"),
+            _tr('{0} entr{1} written to {2}.\n\nTranslate the text only - every {{$TAG}} has to come back exactly as it went out.').format(len(records), 'y' if len(records) == 1 else 'ies', os.path.basename(path)))
 
     def _current_text_viewer(self):
         """(viewer, its file entry) for whichever text file is on
@@ -198,14 +196,14 @@ class TextMixin:
         viewer, entry = self._current_text_viewer()
         if entry is None:
             QMessageBox.information(
-                self, "No text file open",
-                "Open a TXTD, TXT1 or TXT2 file in the DAT Assets tab first.")
+                self, _tr("No text file open"),
+                _tr("Open a TXTD, TXT1 or TXT2 file in the DAT Assets tab first."))
             return
         location = viewer.selected_location()
         if location is None:
             QMessageBox.information(
-                self, "No entry selected",
-                "Pick an entry in the list on the left first.")
+                self, _tr("No entry selected"),
+                _tr("Pick an entry in the list on the left first."))
             return
         records = self._records_for_file(entry, only={location})
         self._write_text_export(records, "entry.json")
@@ -215,8 +213,8 @@ class TextMixin:
         _viewer, entry = self._current_text_viewer()
         if entry is None:
             QMessageBox.information(
-                self, "No text file open",
-                "Open a TXTD, TXT1 or TXT2 file in the DAT Assets tab first.")
+                self, _tr("No text file open"),
+                _tr("Open a TXTD, TXT1 or TXT2 file in the DAT Assets tab first."))
             return
         records = self._records_for_file(entry)
         self._write_text_export(records, f"{entry['address']:08X}.json")
@@ -227,8 +225,8 @@ class TextMixin:
         from formats.text import translation_io
 
         if not self.dat_file:
-            QMessageBox.information(self, "No disc open",
-                                    "Open an ISO or a CD folder first.")
+            QMessageBox.information(self, _tr("No disc open"),
+                                    _tr("Open an ISO or a CD folder first."))
             return
         records = []
         failed = []
@@ -257,8 +255,8 @@ class TextMixin:
             QApplication.restoreOverrideCursor()
         if failed:
             QMessageBox.warning(
-                self, "Some files could not be read",
-                "These were left out of the export:\n\n" + "\n".join(failed[:12]))
+                self, _tr("Some files could not be read"),
+                _tr("These were left out of the export:\n\n") + "\n".join(failed[:12]))
         self._write_text_export(records, "tomba2-script.json")
 
     def import_text(self):
@@ -272,27 +270,25 @@ class TextMixin:
         from formats.text import translation_io
 
         if not self.dat_file:
-            QMessageBox.information(self, "No disc open",
-                                    "Open an ISO or a CD folder first.")
+            QMessageBox.information(self, _tr("No disc open"),
+                                    _tr("Open an ISO or a CD folder first."))
             return
         path, _ = QFileDialog.getOpenFileName(
-            self, "Import translated text", "", self.TEXT_FILTER)
+            self, _tr("Import translated text"), "", self.TEXT_FILTER)
         if not path:
             return
         try:
             meta, records = translation_io.load(path)
         except translation_io.TranslationIOError as exc:
-            QMessageBox.critical(self, "Import failed", str(exc))
+            QMessageBox.critical(self, _tr("Import failed"), str(exc))
             return
         if not self._confirm_import_build(meta, path):
             return
         grouped, bad_ids = translation_io.group_by_kind(records)
         if not grouped:
             QMessageBox.warning(
-                self, "Nothing to import",
-                f"{os.path.basename(path)} holds {len(records)} entr"
-                f"{'y' if len(records) == 1 else 'ies'}, none of them named "
-                "the way this tool names them.")
+                self, _tr("Nothing to import"),
+                _tr('{0} holds {1} entr{2}, none of them named the way this tool names them.').format(os.path.basename(path), len(records), 'y' if len(records) == 1 else 'ies'))
             return
         if not self._offer_new_characters(grouped):
             return
@@ -314,12 +310,12 @@ class TextMixin:
         table = translation.active()
         if not table.chars:
             QMessageBox.information(
-                self, "Nothing assigned",
-                "No cell has been given a letter yet. Assign some in the "
-                "Translation tab first.")
+                self, _tr("Nothing assigned"),
+                _tr("No cell has been given a letter yet. Assign some in the "
+                "Translation tab first."))
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export letter assignments", "letters.json",
+            self, _tr("Export letter assignments"), "letters.json",
             "JSON (*.json);;All files (*)")
         if not path:
             return
@@ -327,12 +323,11 @@ class TextMixin:
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(table.to_json(), f, ensure_ascii=False, indent=2)
         except OSError as exc:
-            QMessageBox.critical(self, "Export failed", str(exc))
+            QMessageBox.critical(self, _tr("Export failed"), str(exc))
             return
         QMessageBox.information(
-            self, "Assignments exported",
-            f"{len(table.chars)} letter(s) written to "
-            f"{os.path.basename(path)}.")
+            self, _tr("Assignments exported"),
+            _tr('{0} letter(s) written to {1}.').format(len(table.chars), os.path.basename(path)))
 
     def import_letters(self):
         """Take a saved set of letter-to-cell assignments.
@@ -345,11 +340,11 @@ class TextMixin:
         from formats.text import translation
 
         if not self.dat_file:
-            QMessageBox.information(self, "No disc open",
-                                    "Open an ISO or a CD folder first.")
+            QMessageBox.information(self, _tr("No disc open"),
+                                    _tr("Open an ISO or a CD folder first."))
             return
         path, _ = QFileDialog.getOpenFileName(
-            self, "Import letter assignments", "",
+            self, _tr("Import letter assignments"), "",
             "JSON (*.json);;All files (*)")
         if not path:
             return
@@ -358,23 +353,19 @@ class TextMixin:
                 incoming = translation.Table.from_json(json.load(f))
         except (OSError, ValueError, KeyError, TypeError) as exc:
             QMessageBox.critical(
-                self, "Import failed",
-                f"{os.path.basename(path)} is not a letter assignment "
-                f"file: {exc}")
+                self, _tr("Import failed"),
+                _tr('{0} is not a letter assignment file: {1}').format(os.path.basename(path), exc))
             return
         if not incoming.chars:
-            QMessageBox.warning(self, "Nothing to import",
-                                f"{os.path.basename(path)} assigns no cells.")
+            QMessageBox.warning(self, _tr("Nothing to import"),
+                                _tr('{0} assigns no cells.').format(os.path.basename(path)))
             return
         table = translation.active()
         mode = QMessageBox.StandardButton.Yes
         if table.chars:
             mode = QMessageBox.question(
-                self, "Merge or replace?",
-                f"{os.path.basename(path)} assigns {len(incoming.chars)} "
-                f"cell(s). This disc already has {len(table.chars)}.\n\n"
-                "Yes - merge, letting the file win where they disagree\n"
-                "No - replace, dropping what this disc has\n",
+                self, _tr("Merge or replace?"),
+                _tr('{0} assigns {1} cell(s). This disc already has {2}.\n\nYes - merge, letting the file win where they disagree\nNo - replace, dropping what this disc has\n').format(os.path.basename(path), len(incoming.chars), len(table.chars)),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
                 | QMessageBox.StandardButton.Cancel,
                 QMessageBox.StandardButton.Yes)
@@ -396,7 +387,7 @@ class TextMixin:
         try:
             translation.save(cd_folder, merged)
         except Exception as exc:
-            QMessageBox.critical(self, "Could not save the table", str(exc))
+            QMessageBox.critical(self, _tr("Could not save the table"), str(exc))
             return
         if getattr(self, "_translation_loaded", False):
             self.font_page_view.set_source(cd_folder)
@@ -406,7 +397,7 @@ class TextMixin:
                 "Draw any that are blank in the Translation tab.")
         if clashes:
             note += "\n\nSkipped:\n    " + "\n    ".join(clashes)
-        QMessageBox.information(self, "Assignments imported", note)
+        QMessageBox.information(self, _tr("Assignments imported"), note)
 
     def _confirm_import_build(self, meta, path):
         """Stop an export from one disc being poured into another."""
@@ -415,11 +406,8 @@ class TextMixin:
         if not theirs or not mine or theirs == mine:
             return True
         answer = QMessageBox.question(
-            self, "Different build",
-            f"{os.path.basename(path)} was exported from a {theirs} disc and "
-            f"this one is {mine}.\n\nThe two do not lay their text files out "
-            "the same way, so most entries will land somewhere else or "
-            "nowhere at all.\n\nImport it anyway?",
+            self, _tr("Different build"),
+            _tr('{0} was exported from a {1} disc and this one is {2}.\n\nThe two do not lay their text files out the same way, so most entries will land somewhere else or nowhere at all.\n\nImport it anyway?').format(os.path.basename(path), theirs, mine),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No)
         return answer == QMessageBox.StandardButton.Yes
@@ -466,33 +454,20 @@ class TextMixin:
         game, pool = self._import_alphabet_check(grouped)
         if pool:
             QMessageBox.warning(
-                self, "Some letters cannot go in MAIN.EXE or SOP.BIN",
-                "These are drawn by the console, out of a font that is not "
-                "on the disc, so there is no cell to give them:\n\n"
-                f"    {' '.join(pool)}\n\n"
-                "Those entries will import, but will not pack until the "
-                "letters are gone. Everything else is unaffected.")
+                self, _tr("Some letters cannot go in MAIN.EXE or SOP.BIN"),
+                _tr('These are drawn by the console, out of a font that is not on the disc, so there is no cell to give them:\n\n    {0}\n\nThose entries will import, but will not pack until the letters are gone. Everything else is unaffected.').format(' '.join(pool)))
         if not game:
             return True
         listed = " ".join(game)
         if dicts.japanese_disc():
             QMessageBox.warning(
-                self, "New letters on the Japanese disc",
-                f"These are not in this disc's alphabet:\n\n    {listed}\n\n"
-                "Assigning cells is not offered here - the Japanese build "
-                "draws its text from the console's font, not from a page "
-                "this tool can add to. The import will go ahead; those "
-                "entries will not pack.")
+                self, _tr("New letters on the Japanese disc"),
+                _tr("These are not in this disc's alphabet:\n\n    {0}\n\nAssigning cells is not offered here - the Japanese build draws its text from the console's font, not from a page this tool can add to. The import will go ahead; those entries will not pack.").format(listed))
             return True
         cd_folder = os.path.dirname(self.dat_file)
         answer = QMessageBox.question(
-            self, "New letters",
-            f"This translation uses {len(game)} letter"
-            f"{'' if len(game) == 1 else 's'} the disc has no code for:\n\n"
-            f"    {listed}\n\n"
-            "Give each one a free cell in the font page now?\n\n"
-            "That claims the code so the text can be packed. The cells "
-            "stay blank until you draw the glyphs in the Translation tab.",
+            self, _tr("New letters"),
+            _tr('This translation uses {0} letter{1} the disc has no code for:\n\n    {2}\n\nGive each one a free cell in the font page now?\n\nThat claims the code so the text can be packed. The cells stay blank until you draw the glyphs in the Translation tab.').format(len(game), '' if len(game) == 1 else 's', listed),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
             | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Yes)
@@ -503,7 +478,7 @@ class TextMixin:
         try:
             page = fontpage.read_page(cd_folder)
         except Exception as exc:
-            QMessageBox.critical(self, "Could not read the font page", str(exc))
+            QMessageBox.critical(self, _tr("Could not read the font page"), str(exc))
             return False
         picked, unplaced = translation.suggest_codes(
             page, game, top=self.preview_glyph_top())
@@ -514,7 +489,7 @@ class TextMixin:
             translation.apply(table)
             translation.save(cd_folder, table)
         except Exception as exc:
-            QMessageBox.critical(self, "Could not claim the cells", str(exc))
+            QMessageBox.critical(self, _tr("Could not claim the cells"), str(exc))
             return False
         if getattr(self, "_translation_loaded", False):
             self.font_page_view.set_source(cd_folder)
@@ -527,7 +502,7 @@ class TextMixin:
             message += ("\n\nNo room for: " + " ".join(unplaced) +
                         "\nEvery other cell on the page is already spoken "
                         "for. Free some in the Translation tab first.")
-        QMessageBox.information(self, "Cells claimed", message)
+        QMessageBox.information(self, _tr("Cells claimed"), message)
         return True
 
     def _apply_imported(self, grouped):
@@ -618,7 +593,7 @@ class TextMixin:
             lines.append(f"{len(report['missed'])} named nothing on this "
                          f"disc:\n    {shown}{more}")
         lines.append("Nothing is on the disc yet - use Save to write it.")
-        QMessageBox.information(self, f"Imported {name}", "\n\n".join(lines))
+        QMessageBox.information(self, _tr('Imported {0}').format(name), "\n\n".join(lines))
 
     def preview_glyph_top(self):
         """Which page row this disc's dialogue grid starts at.
@@ -721,7 +696,7 @@ class TextMixin:
         if cd_folder is None:
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export font page", "fontpage.png", "PNG (*.png)")
+            self, _tr("Export font page"), "fontpage.png", "PNG (*.png)")
         if not path:
             return
         try:
@@ -731,9 +706,9 @@ class TextMixin:
                          if pal[2][:3] == (255, 255, 255)), None)
             fontpage.export_png(cd_folder, path, clut)
         except Exception as exc:
-            QMessageBox.critical(self, "Export failed", str(exc))
+            QMessageBox.critical(self, _tr("Export failed"), str(exc))
             return
-        self.statusBar().showMessage(f"Font page written to {path}", 8000)
+        self.statusBar().showMessage(_tr('Font page written to {0}').format(path), 8000)
 
     def import_font_page(self):
         """Read an edited page back into TOMBA2.IMG.
@@ -744,7 +719,7 @@ class TextMixin:
         if cd_folder is None:
             return
         path, _ = QFileDialog.getOpenFileName(
-            self, "Import font page", "", "PNG (*.png)")
+            self, _tr("Import font page"), "", "PNG (*.png)")
         if not path:
             return
         try:
@@ -755,13 +730,12 @@ class TextMixin:
                          if pal[2][:3] == (255, 255, 255)), None)
             count = fontpage.import_png(cd_folder, path, clut=clut)
         except Exception as exc:
-            QMessageBox.critical(self, "Import failed", str(exc))
+            QMessageBox.critical(self, _tr("Import failed"), str(exc))
             return
         QMessageBox.information(
-            self, "Font page imported",
-            f"Rewrote {count} shard(s) in TOMBA2.IMG.\n\n"
-            "Reopen the disc to see it in the VRAM view.")
-        self.statusBar().showMessage(f"Font page imported from {path}", 8000)
+            self, _tr("Font page imported"),
+            _tr('Rewrote {0} shard(s) in TOMBA2.IMG.\n\nReopen the disc to see it in the VRAM view.').format(count))
+        self.statusBar().showMessage(_tr('Font page imported from {0}').format(path), 8000)
 
     def _set_twin_edits(self, on):
         """Turn twin-following on or off, and recolour what changes.
@@ -979,8 +953,7 @@ class TextMixin:
                     edits.append({"area": twin_chunk, "file_idx": twin_file,
                                   "data": packed_bytes})
         except txtd_packer.TxtdPackError as e:
-            QMessageBox.critical(self, "Text encoding error",
-                                  f"Couldn't encode an entry's text:\n\n{e}\n\n"
-                                  "Fix that entry and try exporting again.")
+            QMessageBox.critical(self, _tr("Text encoding error"),
+                                  _tr("Couldn't encode an entry's text:\n\n{0}\n\nFix that entry and try exporting again.").format(e))
             return None
         return edits

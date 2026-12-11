@@ -36,6 +36,7 @@ from psx import vram as psx_vram
 from psx import vram_map
 from formats.images.img_viewer import chunk_bounds
 from psx.vram_viewer import decode_vram_bytes
+from gui.i18n import tr as _tr
 
 SWATCH = 20
 
@@ -68,7 +69,7 @@ class PaletteImportDialog(QDialog):
 
     def __init__(self, cd_folder, destination_chunk=1, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Copy a palette from another area")
+        self.setWindowTitle(_tr("Copy a palette from another area"))
         self.resize(620, 260)
         self.cd_folder = cd_folder
         self.destination_chunk = destination_chunk
@@ -81,21 +82,21 @@ class PaletteImportDialog(QDialog):
 
         self.source_box = QComboBox(self)
         for area in sorted(self.shard_table):
-            self.source_box.addItem(f"AREA_{area:02X}", area)
+            self.source_box.addItem('AREA_{0:02X}'.format(area), area)
         self.source_box.currentIndexChanged.connect(self._refresh)
 
         self.address_box = QLineEdit(self)
-        self.address_box.setPlaceholderText("e.g. F8CE0")
+        self.address_box.setPlaceholderText(_tr("e.g. F8CE0"))
         self.address_box.textChanged.connect(self._refresh)
 
         self.everywhere = QCheckBox(
-            "Put it where NO area writes (needed for a bank used "
-            "everywhere)", self)
+            _tr("Put it where NO area writes (needed for a bank used "
+            "everywhere)"), self)
         self.everywhere.setChecked(True)
         self.everywhere.setToolTip(
-            "AREA_01's sprite bank is loaded in every area, so a palette "
+            _tr("AREA_01's sprite bank is loaded in every area, so a palette "
             "it uses has to survive in every area too. Untick only if "
-            "this sprite is used in one place.")
+            "this sprite is used in one place."))
         self.everywhere.toggled.connect(self._refresh)
 
         self.swatches = _Swatches(self)
@@ -103,13 +104,13 @@ class PaletteImportDialog(QDialog):
         self.note.setWordWrap(True)
 
         form = QFormLayout()
-        form.addRow("Take it from", self.source_box)
-        form.addRow("Palette address (hex)", self.address_box)
+        form.addRow(_tr("Take it from"), self.source_box)
+        form.addRow(_tr("Palette address (hex)"), self.address_box)
         form.addRow("", self.everywhere)
-        form.addRow("Colours", self.swatches)
+        form.addRow(_tr("Colours"), self.swatches)
 
         self.buttons = QDialogButtonBox(self)
-        self.ok = QPushButton("Copy it and use it")
+        self.ok = QPushButton(_tr("Copy it and use it"))
         self.ok.clicked.connect(self._apply)
         self.buttons.addButton(self.ok, QDialogButtonBox.ButtonRole.AcceptRole)
         self.buttons.addButton(QDialogButtonBox.StandardButton.Cancel)
@@ -160,7 +161,7 @@ class PaletteImportDialog(QDialog):
         data, problem = self._source_bytes()
         if data is None:
             self.swatches.set_colours([])
-            self.note.setText(problem or "Type the palette's VRAM address.")
+            self.note.setText(problem or _tr("Type the palette's VRAM address."))
             return
         self.swatches.set_colours(
             psx_vram.read_palette(data, 0, 16, transparent_zero=True))
@@ -172,9 +173,9 @@ class PaletteImportDialog(QDialog):
                                     limit=1, align=16)
         if not spots:
             self.note.setText(
-                "There is nowhere free to put it. Untick the box above to "
+                _tr("There is nowhere free to put it. Untick the box above to "
                 "look only at the destination area, which has far more "
-                "room.")
+                "room."))
             return
         x, y, _page = spots[0]
         self.address = x * 2 + y * psx_vram.VRAM_STRIDE
@@ -182,11 +183,7 @@ class PaletteImportDialog(QDialog):
         where = ("no area writes" if self.everywhere.isChecked()
                  else f"AREA_{self.destination_chunk:02X} does not write")
         self.note.setText(
-            f"Copy 32 bytes into AREA_{self.destination_chunk:02X}'s chunk "
-            f"at <b>0x{self.address:X}</b> (halfword {x}, {y}) - a spot "
-            f"{where}.<br><br>The piece will be pointed there. A savestate "
-            f"is not loaded, so anything the game uploads at runtime is not "
-            f"accounted for.")
+            _tr("Copy 32 bytes into AREA_{0:02X}'s chunk at <b>0x{1:X}</b> (halfword {2}, {3}) - a spot {4}.<br><br>The piece will be pointed there. A savestate is not loaded, so anything the game uploads at runtime is not accounted for.").format(self.destination_chunk, self.address, x, y, where))
         self.ok.setEnabled(True)
 
     # --- writing ------------------------------------------------------
@@ -206,8 +203,8 @@ class PaletteImportDialog(QDialog):
                     chunk, [(x, y, 16, 1, self._data)])},
                 self.idx, self.img)
         except Exception as e:
-            QMessageBox.critical(self, "Couldn't write it",
-                                 f"TOMBA2.IMG was not changed:\n\n{e}")
+            QMessageBox.critical(self, _tr("Couldn't write it"),
+                                 _tr('TOMBA2.IMG was not changed:\n\n{0}').format(e))
             return
         print(f"palette copied to 0x{self.address:X} in "
               f"AREA_{self.destination_chunk:02X}: {info}")

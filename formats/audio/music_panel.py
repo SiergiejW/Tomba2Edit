@@ -36,6 +36,7 @@ from gui.widgets import mascot
 from formats.audio.audio_transport import AudioTransport, clock
 from gui.widgets.name_store import NameStore
 from gui.widgets.waveform import Notes
+from gui.i18n import tr as _tr
 
 # The streamed music files, in the order they are listed.
 STREAMS = ("BGM.XA", "DEMO.XA")
@@ -135,10 +136,10 @@ class MusicPanel(QWidget):
         self._pending_save = None   # (key, path) waiting on a decode
         self.names = NameStore("music")
 
-        self.pick = QPushButton("Open BIN/IMG...")
+        self.pick = QPushButton(_tr("Open BIN/IMG..."))
         self.pick.setToolTip(
-            "Only needed for a disc opened as a folder - opening a BIN "
-            "normally sets this up on its own")
+            _tr("Only needed for a disc opened as a folder - opening a BIN "
+            "normally sets this up on its own"))
         self.pick.clicked.connect(self._browse)
 
         # Music of the user's own in a BGM slot - formats/audio/music_edit.py.
@@ -146,14 +147,14 @@ class MusicPanel(QWidget):
         self.edits = None
         self._pieces = {}           # key -> (lba, piece) for the streamed tracks
         self._encode = None
-        self.replace = QPushButton("Replace Music...")
+        self.replace = QPushButton(_tr("Replace Music..."))
         self.replace.setToolTip(
-            "Put an MP3 or WAV of your own in place of the selected BGM "
-            "track. It is given its own length, so it loops at its own end")
+            _tr("Put an MP3 or WAV of your own in place of the selected BGM "
+            "track. It is given its own length, so it loops at its own end"))
         self.replace.clicked.connect(self._replace)
         self.replace.setEnabled(False)
-        self.restore = QPushButton("Restore Original")
-        self.restore.setToolTip("Take the selected track's replacement back out")
+        self.restore = QPushButton(_tr("Restore Original"))
+        self.restore.setToolTip(_tr("Take the selected track's replacement back out"))
         self.restore.clicked.connect(self._restore)
         self.restore.setEnabled(False)
         self.transport = AudioTransport(
@@ -202,9 +203,9 @@ class MusicPanel(QWidget):
         # bar shows the one that is playing instead.
         self.transport.enable_previews(self._preview)
 
-        self.export_all = QPushButton("Save all as WAV...")
-        self.export_all.setToolTip("Write every piece of music into a "
-                                   "folder, using the names given here")
+        self.export_all = QPushButton(_tr("Save all as WAV..."))
+        self.export_all.setToolTip(_tr("Write every piece of music into a "
+                                   "folder, using the names given here"))
         self.export_all.clicked.connect(self._save_all)
         self.export_all.setEnabled(False)
 
@@ -214,33 +215,33 @@ class MusicPanel(QWidget):
         # MainWindow sets snd_edits to the store that holds TOMBA2.SND,
         # which is what makes an imported sequence survive a save.
         self.snd_edits = None
-        self.export_midi = QPushButton("Export MIDI...")
+        self.export_midi = QPushButton(_tr("Export MIDI..."))
         self.export_midi.setToolTip(
-            "Write the selected sequence out as a .mid to edit in any "
+            _tr("Write the selected sequence out as a .mid to edit in any "
             "sequencer. Note timing is exact; the instruments are the "
-            "game's own sound bank, so it will not sound right elsewhere")
+            "game's own sound bank, so it will not sound right elsewhere"))
         self.export_midi.clicked.connect(self._export_midi)
         self.export_midi.setEnabled(False)
 
-        self.edit_notes = QPushButton("Edit notes...")
+        self.edit_notes = QPushButton(_tr("Edit notes..."))
         self.edit_notes.setToolTip(
-            "Open the selected sequence in a piano roll - drag notes "
+            _tr("Open the selected sequence in a piano roll - drag notes "
             "about, draw new ones, and see what it costs against the "
-            "space the ten sequences share")
+            "space the ten sequences share"))
         self.edit_notes.clicked.connect(self._edit_notes)
         self.edit_notes.setEnabled(False)
 
-        self.import_midi = QPushButton("Import MIDI...")
+        self.import_midi = QPushButton(_tr("Import MIDI..."))
         self.import_midi.setToolTip(
-            "Replace the selected sequence with an edited .mid. All ten "
+            _tr("Replace the selected sequence with an edited .mid. All ten "
             "share one fixed region on the disc, so there is a byte budget "
-            "and it is shown after every import")
+            "and it is shown after every import"))
         self.import_midi.clicked.connect(self._import_midi)
         self.import_midi.setEnabled(False)
 
         self.status = QLabel(
-            "No disc open. The music is streamed CD-XA, which only survives "
-            "in a raw data track - not a CD folder or an ISO.")
+            _tr("No disc open. The music is streamed CD-XA, which only survives "
+            "in a raw data track - not a CD folder or an ISO."))
         self.status.setWordWrap(True)
 
         top = QHBoxLayout()
@@ -259,7 +260,7 @@ class MusicPanel(QWidget):
             holder = QWidget()
             inner = QVBoxLayout(holder)
             inner.setContentsMargins(0, 0, 0, 0)
-            inner.addWidget(QLabel(f"<b>{title}</b>"))
+            inner.addWidget(QLabel(_tr('<b>{0}</b>').format(title)))
             inner.addWidget(table, 1)
             return holder
 
@@ -280,7 +281,7 @@ class MusicPanel(QWidget):
 
     def _browse(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "Open the disc's data track", "",
+            self, _tr("Open the disc's data track"), "",
             "Disc track (*.bin *.img);;All files (*)")
         if path:
             self.set_image(path)
@@ -317,12 +318,11 @@ class MusicPanel(QWidget):
                     piece["of"] = per_channel[piece["channel"]]
                     self._pieces[f"{name}:{piece['channel']}:{piece['ordinal'] + 1}"] = (lba, piece)
         except Exception as exc:
-            self.status.setText(f"Could not read the disc: {exc}")
+            self.status.setText(_tr('Could not read the disc: {0}').format(exc))
             return
         if not self._pieces:
             self.status.setText(
-                f"{os.path.basename(path)} has no streamed music in it - "
-                "an ISO or a CD folder cannot carry it.")
+                _tr('{0} has no streamed music in it - an ISO or a CD folder cannot carry it.').format(os.path.basename(path)))
             self.transport.set_entries([])
             self.export_all.setEnabled(False)
             self.replace.setEnabled(False)
@@ -335,10 +335,10 @@ class MusicPanel(QWidget):
         self.replace.setEnabled(self.edits is not None)
         self.restore.setEnabled(self.edits is not None)
         self.status.setText(
-            f"{os.path.basename(path)}: {count} piece(s) of music"
-            + (f", {len(self.names.names())} named ({disc})." if disc else ".")
-            + " A track takes a few seconds to decode the first time, then "
-            "it is kept. Select one and press F2, or Rename, to name it.")
+            _tr('{0}: {1} piece(s) of music').format(os.path.basename(path), count)
+            + (_tr(', {0} named ({1}).').format(len(self.names.names()), disc) if disc else ".")
+            + _tr(" A track takes a few seconds to decode the first time, then "
+            "it is kept. Select one and press F2, or Rename, to name it."))
 
     def _overrides(self):
         """Staged sectors, if they are this disc's."""
@@ -397,20 +397,19 @@ class MusicPanel(QWidget):
         status line saying why not."""
         key = self.transport.key_in(self.transport.lists[0])
         if key == "TRACK2":
-            self.status.setText("Track 2 is plain CD audio, a file of its own beside the "
-                                "data track - not something this replaces.")
+            self.status.setText(_tr("Track 2 is plain CD audio, a file of its own beside the "
+                                "data track - not something this replaces."))
             return None
         if key not in self._pieces:
-            self.status.setText("Pick a piece in the BGM list on the left first.")
+            self.status.setText(_tr("Pick a piece in the BGM list on the left first."))
             return None
         lba, piece = self._pieces[key]
         if piece["entry"] is None:
             self.status.setText(
-                f"{key.split(':')[0]} has no track table in MAIN.EXE to give a replacement "
-                "its own length, so only BGM.XA's tracks can be replaced.")
+                _tr("{0} has no track table in MAIN.EXE to give a replacement its own length, so only BGM.XA's tracks can be replaced.").format(key.split(':')[0]))
             return None
         if self.edits is None:
-            self.status.setText("Open the disc or a project first: there is nowhere to keep a replacement.")
+            self.status.setText(_tr("Open the disc or a project first: there is nowhere to keep a replacement."))
             return None
         return key, lba, piece
 
@@ -420,11 +419,11 @@ class MusicPanel(QWidget):
             return
         key, lba, piece = chosen
         path, _ = QFileDialog.getOpenFileName(
-            self, f"Music to put in place of {self._caption(key)}", "", audio_import.FILTER)
+            self, _tr('Music to put in place of {0}').format(self._caption(key)), "", audio_import.FILTER)
         if not path:
             return
         self.transport.stop()
-        self.status.setText(f"Reading {os.path.basename(path)}...")
+        self.status.setText(_tr('Reading {0}...').format(os.path.basename(path)))
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             frames, rate = audio_import.load(path)
@@ -435,48 +434,42 @@ class MusicPanel(QWidget):
         finally:
             QApplication.restoreOverrideCursor()
         if not len(sounding):
-            self.status.setText(f"{os.path.basename(path)} is silent from end to end.")
+            self.status.setText(_tr('{0} is silent from end to end.').format(os.path.basename(path)))
             return
         name = os.path.basename(path)
         length, holds = len(sounding) / rate, music_edit.seconds(piece)
         if length > holds and QMessageBox.question(
-                self, "Longer than the slot",
-                f"{name} is {clock(int(length * 1000))} long. This track's place on the disc holds "
-                f"{clock(int(holds * 1000))}: the next track starts where it ends, and no coding makes "
-                "a slot last longer than the drive takes to pass it.\n\n"
-                f"Cut it to {clock(int(holds * 1000))}, fading out over the last second? "
-                "It then loops from there back to its start.",
+                self, _tr("Longer than the slot"),
+                _tr("{0} is {1} long. This track's place on the disc holds {2}: the next track starts where it ends, and no coding makes a slot last longer than the drive takes to pass it.\n\nCut it to {3}, fading out over the last second? It then loops from there back to its start.").format(name, clock(int(length * 1000)), clock(int(holds * 1000)), clock(int(holds * 1000))),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
                 QMessageBox.StandardButton.Cancel) != QMessageBox.StandardButton.Yes:
-            self.status.setText("Nothing was replaced.")
+            self.status.setText(_tr("Nothing was replaced."))
             return
         self._stop_decode()
         self.replace.setEnabled(False)
         self.restore.setEnabled(False)
         self._encode = _Encode(self.edits, self.image, lba, piece, frames, rate)
         self._encode.progress.connect(
-            lambda percent: self.status.setText(f"Coding {name} for the disc... {percent}%"))
+            lambda percent: self.status.setText(_tr('Coding {0} for the disc... {1}%').format(name, percent)))
         self._encode.done.connect(
             lambda result, why: self._replaced(key, piece, name, result, why))
-        self.status.setText(f"Resampling {name} to {music_edit.RATE} Hz...")
+        self.status.setText(_tr('Resampling {0} to {1} Hz...').format(name, music_edit.RATE))
         self._encode.start()
 
     def _replaced(self, key, piece, name, result, why):
         self.replace.setEnabled(True)
         self.restore.setEnabled(True)
         if result is None:
-            self.status.setText(f"Could not replace it: {why}")
+            self.status.setText(_tr('Could not replace it: {0}').format(why))
             return
         used, cut, length = result
         self._cache.pop(key, None)
         self._fill(select=key)
         self.edits_changed.emit()
         self.status.setText(
-            f"{self._caption(key)} is now {name}, {clock(int(length * 1000))}"
-            + (" - cut to fit, with a fade" if cut else "")
-            + f". It loops at its own end: the track's length goes from {len(piece['indices'])} to "
-            f"{used + 1} sectors in MAIN.EXE when the disc is built. Preview plays the encoded audio; "
-            "the game also applies its Music volume and mixer attenuation. Build Disc writes it, Save Project keeps it.")
+            _tr('{0} is now {1}, {2}').format(self._caption(key), name, clock(int(length * 1000)))
+            + (_tr(" - cut to fit, with a fade") if cut else "")
+            + _tr(". It loops at its own end: the track's length goes from {0} to {1} sectors in MAIN.EXE when the disc is built. Preview plays the encoded audio; the game also applies its Music volume and mixer attenuation. Build Disc writes it, Save Project keeps it.").format(len(piece['indices']), used + 1))
 
     def _restore(self):
         chosen = self._selected_piece()
@@ -484,14 +477,14 @@ class MusicPanel(QWidget):
             return
         key, lba, piece = chosen
         if not music_edit.staged(self.edits, lba, piece):
-            self.status.setText(f"{self._caption(key)} is the disc's own music already.")
+            self.status.setText(_tr("{0} is the disc's own music already.").format(self._caption(key)))
             return
         self.transport.stop()
         music_edit.unstage(self.edits, lba, piece)
         self._cache.pop(key, None)
         self._fill(select=key)
         self.edits_changed.emit()
-        self.status.setText(f"{self._caption(key)} is the disc's own music again.")
+        self.status.setText(_tr("{0} is the disc's own music again.").format(self._caption(key)))
 
     @staticmethod
     def _audio_track(path):
@@ -529,12 +522,12 @@ class MusicPanel(QWidget):
                 f.seek(CDDA_PREGAP)
                 wav = xa.wav_bytes_raw(f.read(), CDDA_RATE, 2)
             self._cache[key] = wav
-            self.status.setText("Track 2: CD audio, 44100 Hz stereo.")
+            self.status.setText(_tr("Track 2: CD audio, 44100 Hz stereo."))
             self._ready(key, wav, play)
             return
         lba, indices = payload
         self._stop_decode()
-        self.status.setText("Decoding..." if play else "Decoding to save...")
+        self.status.setText(_tr("Decoding...") if play else _tr("Decoding to save..."))
         # A copy of what is staged: a replacement can be coded while this runs.
         overrides = dict(self._overrides() or {}) or None
         self._decode = _Decode(key, self.image, lba, indices, overrides)
@@ -543,11 +536,11 @@ class MusicPanel(QWidget):
 
     def _decoded(self, key, wav, note):
         if wav is None:
-            self.status.setText(f"Could not decode that channel: {note}")
+            self.status.setText(_tr('Could not decode that channel: {0}').format(note))
             self._pending_save = None
             return
         self._cache[key] = wav
-        self.status.setText(f"{note} - decoded once and kept.")
+        self.status.setText(_tr('{0} - decoded once and kept.').format(note))
         self._ready(key, wav, play=self.transport.current_key() == key)
 
     def _ready(self, key, wav, play):
@@ -593,9 +586,9 @@ class MusicPanel(QWidget):
         store = self.seq_names if key in self._seqs else self.names
         path = store.rename(key, name)
         self.status.setText(
-            (f"Named {key}." if name else f"Cleared the name for {key}.")
-            + (f" Saved to {os.path.basename(path)}." if path else
-               " No disc serial found, so the name was not saved."))
+            (_tr('Named {0}.').format(key) if name else _tr('Cleared the name for {0}.').format(key))
+            + (_tr(' Saved to {0}.').format(os.path.basename(path)) if path else
+               _tr(" No disc serial found, so the name was not saved.")))
 
     def _save(self, key, path):
         """Save a piece of music. Decoding one takes a few seconds, so
@@ -616,7 +609,7 @@ class MusicPanel(QWidget):
         that isn't already cached in turn, which for the streamed
         channels can take a while - the status line tracks progress."""
         folder = QFileDialog.getExistingDirectory(
-            self, "Write every piece of music into...")
+            self, _tr("Write every piece of music into..."))
         if not folder:
             return
         self._stop_decode()
@@ -625,7 +618,7 @@ class MusicPanel(QWidget):
             name = self.names.get(key)
             stem = audio_export.safe_name(f"{row:02d}_{key}"
                                           + (f"_{name}" if name else ""))
-            self.status.setText(f"Saving {row}/{total}: {stem}...")
+            self.status.setText(_tr('Saving {0}/{1}: {2}...').format(row, total, stem))
             # This decodes on the GUI thread, one track after another -
             # pump the event loop so the status line above actually
             # updates and the window doesn't read as hung while it does.
@@ -634,9 +627,9 @@ class MusicPanel(QWidget):
                 wav = self._decode_sync(key)
                 audio_export.save(os.path.join(folder, f"{stem}.wav"), wav)
             except Exception as exc:
-                self.status.setText(f"Stopped at {stem}: {exc}")
+                self.status.setText(_tr('Stopped at {0}: {1}').format(stem, exc))
                 return
-        self.status.setText(f"Wrote {total} piece(s) of music into {folder}.")
+        self.status.setText(_tr('Wrote {0} piece(s) of music into {1}.').format(total, folder))
 
     def _decode_sync(self, key):
         """The bytes for `key`, decoding and caching them now rather
@@ -662,9 +655,9 @@ class MusicPanel(QWidget):
         try:
             audio_export.save(path, wav)
         except Exception as exc:
-            self.status.setText(f"Could not save: {exc}")
+            self.status.setText(_tr('Could not save: {0}').format(exc))
             return
-        self.status.setText(f"Wrote {os.path.basename(path)}.")
+        self.status.setText(_tr('Wrote {0}.').format(os.path.basename(path)))
 
     def _stop_decode(self):
         if self._decode is not None and self._decode.isRunning():
@@ -763,7 +756,7 @@ class MusicPanel(QWidget):
 
         chosen = self._selected_sequence()
         if chosen is None:
-            self.status.setText("Pick a sequence on the right first.")
+            self.status.setText(_tr("Pick a sequence on the right first."))
             return
         key, data, at, _bank, slot, origin = chosen
         name = self.seq_names.names().get(key) or (
@@ -772,7 +765,7 @@ class MusicPanel(QWidget):
         try:
             dialog = MidiExportDialog(data, at, suggested, parent=self)
         except (ValueError, OSError) as exc:
-            self.status.setText(f"Could not read that sequence: {exc}")
+            self.status.setText(_tr('Could not read that sequence: {0}').format(exc))
             return
         if not dialog.exec() or not dialog.saved_path:
             return
@@ -781,10 +774,7 @@ class MusicPanel(QWidget):
                  f"{os.path.basename(dialog.saved_audio)}."
                  if dialog.saved_audio else "")
         self.status.setText(
-            f"Wrote {os.path.basename(dialog.saved_path)} - {resolution} "
-            f"ticks per beat.{extra} Keep that division when you save it "
-            "back, and keep it a single track: a SEQ has no way to express "
-            "either being different.")
+            _tr('Wrote {0} - {1} ticks per beat.{2} Keep that division when you save it back, and keep it a single track: a SEQ has no way to express either being different.').format(os.path.basename(dialog.saved_path), resolution, extra))
 
     def _edit_notes(self):
         """Open the piano roll on the selected sequence."""
@@ -793,13 +783,13 @@ class MusicPanel(QWidget):
 
         chosen = self._selected_sequence()
         if chosen is None:
-            self.status.setText("Pick a sequence on the right first.")
+            self.status.setText(_tr("Pick a sequence on the right first."))
             return
         key, data, at, _bank, slot, origin = chosen
         if self.snd_edits is None or not self.snd_edits.loaded():
             self.status.setText(
-                "The music file isn't loaded, so an edit would have nowhere "
-                "to go. Open the disc or a project first.")
+                _tr("The music file isn't loaded, so an edit would have nowhere "
+                "to go. Open the disc or a project first."))
             return
         # An overlay's sequences open the same way; what they cannot do
         # is be written back, because they live inside A0x.BIN rather
@@ -837,9 +827,7 @@ class MusicPanel(QWidget):
         self._seq_cache.pop(key, None)
         self._load_sequences(self.image)
         self.status.setText(
-            f"Slot {slot} edited - sequences now use {state['used']} of "
-            f"{state['capacity']} bytes, {state['free']} free. Play it to "
-            "hear it; save the project to keep it.")
+            _tr('Slot {0} edited - sequences now use {1} of {2} bytes, {3} free. Play it to hear it; save the project to keep it.').format(slot, state['used'], state['capacity'], state['free']))
 
     def _instrument_names(self, bank):
         """{program: what its samples are called}, where they are named.
@@ -870,26 +858,24 @@ class MusicPanel(QWidget):
 
         chosen = self._selected_sequence()
         if chosen is None:
-            self.status.setText("Pick a sequence on the right first.")
+            self.status.setText(_tr("Pick a sequence on the right first."))
             return
         key, data, at, _bank, slot, origin = chosen
         if self.snd_edits is None or not self.snd_edits.loaded():
             self.status.setText(
-                "The music file isn't loaded, so there is nowhere to put an "
-                "imported sequence. Open the disc or a project first.")
+                _tr("The music file isn't loaded, so there is nowhere to put an "
+                "imported sequence. Open the disc or a project first."))
             return
         if origin != "TOMBA2.SND" or slot is None:
             # An overlay's sequences sit inside A0x.BIN, which is a
             # different file with a different layout. Saying so beats
             # writing into the wrong one.
             self.status.setText(
-                f"{origin}'s sequences are inside the area overlay, not "
-                "TOMBA2.SND, and replacing those isn't supported yet. The "
-                "ten in TOMBA2.SND can be replaced.")
+                _tr("{0}'s sequences are inside the area overlay, not TOMBA2.SND, and replacing those isn't supported yet. The ten in TOMBA2.SND can be replaced.").format(origin))
             return
 
         path, _ = QFileDialog.getOpenFileName(
-            self, "Import a MIDI over this sequence", "",
+            self, _tr("Import a MIDI over this sequence"), "",
             "MIDI file (*.mid *.midi);;All files (*)")
         if not path:
             return
@@ -898,7 +884,7 @@ class MusicPanel(QWidget):
             with open(path, "rb") as f:
                 blob = midi.to_seq(f.read(), resolution=resolution)
         except (OSError, midi.MidiError, ValueError) as exc:
-            self.status.setText(f"Couldn't use that MIDI: {exc}")
+            self.status.setText(_tr("Couldn't use that MIDI: {0}").format(exc))
             return
         try:
             state = self.snd_edits.stage_sequence(slot, blob)
@@ -910,10 +896,7 @@ class MusicPanel(QWidget):
         self._seq_cache.pop(key, None)
         self._load_sequences(self.image)
         self.status.setText(
-            f"Slot {slot} replaced from {os.path.basename(path)}. "
-            f"Sequences now use {state['used']} of {state['capacity']} bytes "
-            f"- {state['free']} free. Save the project to keep it, or Build "
-            "Disc to hear it in the game.")
+            _tr('Slot {0} replaced from {1}. Sequences now use {2} of {3} bytes - {4} free. Save the project to keep it, or Build Disc to hear it in the game.').format(slot, os.path.basename(path), state['used'], state['capacity'], state['free']))
 
     def _seq_wanted(self, key):
         if key not in self._seqs or self._snd is None:
@@ -923,7 +906,7 @@ class MusicPanel(QWidget):
             self.transport.play_bytes(cached)
             return
         self._stop_render()
-        self.status.setText("Playing the sequence on its instruments...")
+        self.status.setText(_tr("Playing the sequence on its instruments..."))
         data, at, bank, _slot, _origin = self._seqs[key]
         self._render = _Render(key, data, at, self._snd, bank)
         self._render.done.connect(self._seq_rendered)
@@ -931,10 +914,10 @@ class MusicPanel(QWidget):
 
     def _seq_rendered(self, key, wav, note):
         if wav is None:
-            self.status.setText(f"Could not render that sequence: {note}")
+            self.status.setText(_tr('Could not render that sequence: {0}').format(note))
             return
         self._seq_cache[key] = wav
-        self.status.setText(f"{note} - rendered once and kept.")
+        self.status.setText(_tr('{0} - rendered once and kept.').format(note))
         if self.transport.current_key() == key:
             self._show_sequence(key)
             self.transport.play_bytes(wav)

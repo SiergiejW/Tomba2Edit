@@ -36,6 +36,7 @@ from formats.audio import xa
 from gui import theme
 from gui.widgets import mascot
 from formats.audio.transport_icons import set_glyph
+from gui.i18n import tr as _tr
 
 # One channel, one colour. Sixteen distinguishable hues beats a legend.
 CHANNEL_COLOURS = [
@@ -559,8 +560,8 @@ class SequenceEditor(QDialog):
                  instrument_names=None, applyable=True, parent=None):
         super().__init__(parent)
         self.setWindowTitle(
-            f"Edit sequence - {slot}" if isinstance(slot, str)
-            else f"Edit sequence - slot {slot}")
+            _tr('Edit sequence - {0}').format(slot) if isinstance(slot, str)
+            else _tr('Edit sequence - slot {0}').format(slot))
         self.resize(940, 600)
         self._budget = budget or (lambda blob: None)
         # False for a sequence that can be looked at and played with but
@@ -618,9 +619,9 @@ class SequenceEditor(QDialog):
         area.setWidgetResizable(False)
 
         self.channel_pick = QComboBox()
-        self.channel_pick.addItem("All channels", None)
+        self.channel_pick.addItem(_tr("All channels"), None)
         for channel in seq_notes.channels_used(self.notes):
-            self.channel_pick.addItem(f"Channel {channel}", channel)
+            self.channel_pick.addItem(_tr('Channel {0}').format(channel), channel)
         self.channel_pick.currentIndexChanged.connect(self._channel)
 
         # Which instrument a channel plays. A program is an index into
@@ -631,8 +632,8 @@ class SequenceEditor(QDialog):
         self.instrument_pick = QComboBox()
         self.instrument_pick.setMinimumWidth(150)
         self.instrument_pick.setToolTip(
-            "The instrument the shown channel plays. Changing it rewrites "
-            "that channel's program changes")
+            _tr("The instrument the shown channel plays. Changing it rewrites "
+            "that channel's program changes"))
         for program in self._bank_programs():
             self.instrument_pick.addItem(self._instrument_label(program),
                                          program)
@@ -652,7 +653,7 @@ class SequenceEditor(QDialog):
         self.zoom.setRange(2, 60)
         self.zoom.setValue(6)
         self.zoom.setSuffix(" %")
-        self.zoom.setToolTip("How wide a beat is drawn")
+        self.zoom.setToolTip(_tr("How wide a beat is drawn"))
         self.zoom.valueChanged.connect(self._zoom)
 
         # Zippo sits with the numbers. The byte budget is the one thing
@@ -669,15 +670,7 @@ class SequenceEditor(QDialog):
         # tooltip nobody hovers over. It never changes, so it costs one
         # line of layout and saves the guessing.
         self.help = QLabel(
-            f"<span style='color:{theme.colours()['dim']}'>"
-            "<b>Drag</b> a note to move · its <b>right edge</b> to "
-            "lengthen · <b>empty space</b> to draw · <b>right-drag</b> "
-            "to rub out<br>"
-            "<b>Middle-drag</b> pans · <b>Ctrl+wheel</b> zooms "
-            "(<b>+Shift</b> taller) · <b>top strip</b> moves the "
-            "playhead · <b>↑↓</b> nudge · <b>Del</b> removes · "
-            "<b>Ctrl+Z</b> undoes"
-            "</span>")
+            _tr("<span style='color:{0}'><b>Drag</b> a note to move · its <b>right edge</b> to lengthen · <b>empty space</b> to draw · <b>right-drag</b> to rub out<br><b>Middle-drag</b> pans · <b>Ctrl+wheel</b> zooms (<b>+Shift</b> taller) · <b>top strip</b> moves the playhead · <b>↑↓</b> nudge · <b>Del</b> removes · <b>Ctrl+Z</b> undoes</span>").format(theme.colours()['dim']))
         self.help.setWordWrap(True)
 
         beside = QVBoxLayout()
@@ -700,8 +693,8 @@ class SequenceEditor(QDialog):
         if not self.applyable:
             self.apply_button.setEnabled(False)
             self.apply_button.setToolTip(
-                "This sequence can't be written back yet - see the note "
-                "beside Zippo.")
+                _tr("This sequence can't be written back yet - see the note "
+                "beside Zippo."))
         buttons.rejected.connect(self.reject)
 
         # One button for both: it shows what pressing it will do, which
@@ -723,18 +716,18 @@ class SequenceEditor(QDialog):
         set_glyph(self.redo_button, "redo", "Redo  (Ctrl+Shift+Z)")
         self.redo_button.clicked.connect(self._redo_once)
         self.redo_button.setEnabled(False)
-        self.loop_box = QCheckBox("Loop")
-        self.loop_box.setToolTip("Keep repeating until Stop")
-        self.hear_notes = QCheckBox("Hear notes")
+        self.loop_box = QCheckBox(_tr("Loop"))
+        self.loop_box.setToolTip(_tr("Keep repeating until Stop"))
+        self.hear_notes = QCheckBox(_tr("Hear notes"))
         self.hear_notes.setChecked(True)
         self.hear_notes.setToolTip(
-            "Sound each note as it is drawn or moved to a new pitch")
+            _tr("Sound each note as it is drawn or moved to a new pitch"))
         if not self.sound.ready():
             for widget in (self.play_button, self.stop_button,
                            self.loop_box, self.hear_notes):
                 widget.setEnabled(False)
-                widget.setToolTip("The sound bank isn't loaded, so this "
-                                  "sequence can't be played here.")
+                widget.setToolTip(_tr("The sound bank isn't loaded, so this "
+                                  "sequence can't be played here."))
 
         # Two rows rather than one: every control added to a single row
         # sets the dialog's minimum width, and by the time the transport
@@ -750,13 +743,13 @@ class SequenceEditor(QDialog):
         transport.addWidget(self.redo_button)
 
         top = QHBoxLayout()
-        top.addWidget(QLabel("Show:"))
+        top.addWidget(QLabel(_tr("Show:")))
         top.addWidget(self.channel_pick)
-        top.addWidget(QLabel("Plays:"))
+        top.addWidget(QLabel(_tr("Plays:")))
         top.addWidget(self.instrument_pick)
-        top.addWidget(QLabel("Snap:"))
+        top.addWidget(QLabel(_tr("Snap:")))
         top.addWidget(self.snap_pick)
-        top.addWidget(QLabel("Zoom:"))
+        top.addWidget(QLabel(_tr("Zoom:")))
         top.addWidget(self.zoom)
         top.addStretch(1)
         # A one-line instruction here sets the dialog's minimum width,
@@ -764,10 +757,10 @@ class SequenceEditor(QDialog):
         # open half again as far as it needs to be. It lives on the
         # roll instead, where it is asked for rather than shouted.
         self.roll.setToolTip(
-            "Drag a note to move it, its right edge to lengthen it.\n"
+            _tr("Drag a note to move it, its right edge to lengthen it.\n"
             "Drag on empty space to draw one, right-click to delete.\n"
             "Ctrl+wheel zooms, Ctrl+Shift+wheel stretches it vertically.\n"
-            "Drag the strip along the top to move the playhead.")
+            "Drag the strip along the top to move the playhead."))
 
         layout = QVBoxLayout(self)
         layout.addLayout(transport)
@@ -994,12 +987,12 @@ class SequenceEditor(QDialog):
         try:
             blob = self.encoded(channel)
         except Exception as exc:
-            self.status.setText(f"Can't play that: {exc}")
+            self.status.setText(_tr("Can't play that: {0}").format(exc))
             return
         self._rendered_channel = channel
         self._resume_to = at
         self.play_button.setEnabled(False)
-        self.status.setText("Rendering on the sound bank...")
+        self.status.setText(_tr("Rendering on the sound bank..."))
         self._render = _Render(blob, self.sound.snd, self.sound.bank)
         self._render.done.connect(self._played)
         self._render.start()
@@ -1008,7 +1001,7 @@ class SequenceEditor(QDialog):
         self.play_button.setEnabled(True)
         at, self._resume_to = self._resume_to, 0
         if wav is None:
-            self.status.setText(f"Could not play that: {note}")
+            self.status.setText(_tr('Could not play that: {0}').format(note))
             return
         self._rendered = wav
         self.sound.play(wav, self.loop_box.isChecked())
@@ -1135,7 +1128,7 @@ class SequenceEditor(QDialog):
         try:
             blob = self.encoded()
         except Exception as exc:
-            self.status.setText(f"Can't encode that: {exc}")
+            self.status.setText(_tr("Can't encode that: {0}").format(exc))
             self.apply_button.setEnabled(False)
             return
         size = len(blob)
@@ -1148,12 +1141,8 @@ class SequenceEditor(QDialog):
         over = note is not None and "too big" in note
         dim = theme.colours()["dim"]
         self.status.setText(
-            f"<b>{len(self.notes)}</b> notes on <b>{channels}</b> "
-            f"channel{'' if channels == 1 else 's'} &nbsp;·&nbsp; "
-            f"<b>{size}</b> bytes <span style='color:{dim}'>"
-            f"({shape})</span>"
-            + (f"<br><span style='color:{'#d65f4f' if over else dim}'>"
-               f"{note}</span>" if note else ""))
+            _tr("<b>{0}</b> notes on <b>{1}</b> channel{2} &nbsp;·&nbsp; <b>{3}</b> bytes <span style='color:{4}'>({5})</span>").format(len(self.notes), channels, '' if channels == 1 else 's', size, dim, shape)
+            + (_tr("<br><span style='color:{0}'>{1}</span>").format('#d65f4f' if over else dim, note) if note else ""))
         self.apply_button.setEnabled(self.applyable and not over)
 
     def _apply(self):
@@ -1162,6 +1151,6 @@ class SequenceEditor(QDialog):
         try:
             self.result_blob = self.encoded()
         except Exception as exc:
-            self.status.setText(f"Can't encode that: {exc}")
+            self.status.setText(_tr("Can't encode that: {0}").format(exc))
             return
         self.accept()

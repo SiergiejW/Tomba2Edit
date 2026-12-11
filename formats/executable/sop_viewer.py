@@ -20,6 +20,7 @@ from formats.text.font_preview import FontPreview
 from formats.executable.sop_editor import sop_entries, compute_pool_state, detect_build, UnsupportedSopError, SCREEN_CHAR_LIMIT
 from formats.executable import mainbin_parser
 from formats.executable.mainbin_parser import encode_bytes, MainBinParseError
+from gui.i18n import tr as _tr
 
 STATUS_WARNING_COLOR = "#c0392b"
 SCREEN_OVERFLOW_COLOR = "#e67e22"
@@ -67,7 +68,7 @@ class SopViewer(QWidget):
         right_layout.addWidget(panel_title.make_panel_title("Editing window"))
 
         self.text_edit = MarginTextEdit(SCREEN_CHAR_LIMIT)
-        self.text_edit.setPlaceholderText("Select a line to view/edit its text")
+        self.text_edit.setPlaceholderText(_tr("Select a line to view/edit its text"))
         self.text_edit.setReadOnly(True)
         font = QFont("Courier New", 12)
         font.setWeight(QFont.Weight.Bold)
@@ -84,7 +85,7 @@ class SopViewer(QWidget):
         self.pool_toggle.setChecked(True)
         self.pool_toggle.setArrowType(Qt.ArrowType.DownArrow)
         self.pool_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.pool_toggle.setText("Text pool")
+        self.pool_toggle.setText(_tr("Text pool"))
         self.pool_toggle.setStyleSheet("QToolButton { border: none; font-weight: bold; }")
         self.pool_toggle.toggled.connect(self._on_pool_toggle)
 
@@ -115,13 +116,13 @@ class SopViewer(QWidget):
         self.preview = FontPreview(big=True, style=None)
         # The same glyph-byte switch the MAIN.EXE editor has - SOP
         # shares its encoder, so it shares the problem and the fix.
-        self.glyph_bytes = QCheckBox("Bytes as {$XX} glyphs")
+        self.glyph_bytes = QCheckBox(_tr("Bytes as {$XX} glyphs"))
         self.glyph_bytes.setToolTip(
-            "Show every non-ASCII byte as {$XX} and preview it as font "
+            _tr("Show every non-ASCII byte as {$XX} and preview it as font "
             "page cell 0xXX, instead of reading it as a Latin-1 "
             "character.\n\nThis is how a glyph drawn into a spare cell "
             "gets used: put a letter in cell 160 and type {$A0}. What "
-            "gets written to the file is the same byte either way.")
+            "gets written to the file is the same byte either way."))
         self.glyph_bytes.toggled.connect(self._on_glyph_bytes)
         preview_side_layout.addWidget(self.glyph_bytes)
         preview_side_layout.addWidget(self.preview)
@@ -165,10 +166,10 @@ class SopViewer(QWidget):
         self.sop_path = sop_path
         try:
             self.build = detect_build(sop_path)
-            self.pool_toggle.setText(f"Text pool ({self.build['label']})")
+            self.pool_toggle.setText(_tr('Text pool ({0})').format(self.build['label']))
         except UnsupportedSopError:
             self.build = None
-            self.pool_toggle.setText("Text pool (unrecognized build)")
+            self.pool_toggle.setText(_tr("Text pool (unrecognized build)"))
         self.entries = sop_entries(sop_path)
         self._original_texts = {e["offset"]: e["text"] for e in self.entries}
         self._entries_by_offset = {e["offset"]: e for e in self.entries}
@@ -305,27 +306,25 @@ class SopViewer(QWidget):
     def _update_status(self, offset, text):
         if self.build is None:
             self.status_label.setStyleSheet("color: gray;")
-            self.status_label.setText("Unrecognized game build - view-only, not editable.")
+            self.status_label.setText(_tr("Unrecognized game build - view-only, not editable."))
             return
 
         try:
             encoded_len = len(encode_bytes(text))
         except MainBinParseError as e:
             self.status_label.setStyleSheet(f"color: {STATUS_WARNING_COLOR}; font-weight: bold;")
-            self.status_label.setText(f"Can't encode this text: {e}")
+            self.status_label.setText(_tr("Can't encode this text: {0}").format(e))
             return
 
         edited_prefix = "Edited. " if offset in self._edited_offsets else ""
         if encoded_len > SCREEN_CHAR_LIMIT:
             self.status_label.setStyleSheet(f"color: {SCREEN_OVERFLOW_COLOR}; font-weight: bold;")
             self.status_label.setText(
-                f"{edited_prefix}{encoded_len} characters - likely to run off the screen "
-                f"(fits about {SCREEN_CHAR_LIMIT}, past the grey line above). This is a "
-                f"display concern, separate from the save's byte budget."
+                _tr("{0}{1} characters - likely to run off the screen (fits about {2}, past the grey line above). This is a display concern, separate from the save's byte budget.").format(edited_prefix, encoded_len, SCREEN_CHAR_LIMIT)
             )
         elif edited_prefix:
             self.status_label.setStyleSheet("color: gray;")
-            self.status_label.setText("Edited - will be included in the next save.")
+            self.status_label.setText(_tr("Edited - will be included in the next save."))
         else:
             self.status_label.setStyleSheet("color: gray;")
             self.status_label.setText("")
@@ -338,8 +337,8 @@ class SopViewer(QWidget):
         if self.build is None:
             self.pool_label.setStyleSheet("color: gray;")
             self.pool_label.setText(
-                "Unrecognized game build - text layout hasn't been mapped for "
-                "this version, so lines are view-only. No editing or saving."
+                _tr("Unrecognized game build - text layout hasn't been mapped for "
+                "this version, so lines are view-only. No editing or saving.")
             )
             return
         state = compute_pool_state(self.entries, self.build, self.pending_edits_for_pool())
@@ -347,17 +346,15 @@ class SopViewer(QWidget):
         if state["errors"]:
             self.pool_label.setStyleSheet(f"color: {STATUS_WARNING_COLOR};")
             self.pool_label.setText(
-                f"Text pool: {len(state['errors'])} line(s) have invalid text - fix "
-                f"those before the byte count is meaningful."
+                _tr('Text pool: {0} line(s) have invalid text - fix those before the byte count is meaningful.').format(len(state['errors']))
             )
         elif free >= 0:
             self.pool_label.setStyleSheet(f"color: {POOL_OK_COLOR};")
-            self.pool_label.setText(f"Text pool: {used} / {capacity} bytes used - {free} free")
+            self.pool_label.setText(_tr('Text pool: {0} / {1} bytes used - {2} free').format(used, capacity, free))
         else:
             self.pool_label.setStyleSheet(f"color: {POOL_OVER_COLOR};")
             self.pool_label.setText(
-                f"Text pool: {used} / {capacity} bytes used - OVER BUDGET by {-free} "
-                f"byte(s). Shorten some lines before saving."
+                _tr('Text pool: {0} / {1} bytes used - OVER BUDGET by {2} byte(s). Shorten some lines before saving.').format(used, capacity, -free)
             )
 
     def pending_edits_for_pool(self):
@@ -438,4 +435,4 @@ class SopViewer(QWidget):
         self.status_label.setStyleSheet("color: gray;")
         self.status_label.setText("")
         self.pool_label.setText("")
-        self.pool_toggle.setText("Text pool")
+        self.pool_toggle.setText(_tr("Text pool"))

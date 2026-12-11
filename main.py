@@ -1,5 +1,6 @@
 import sys
 from PyQt6.QtWidgets import QApplication
+from gui.i18n import tr as _tr
 
 # Labels carry symbols a Windows console codepage cannot print (the gated
 # mark); a print must never be what brings the app down.
@@ -27,11 +28,8 @@ def _install_crash_report():
         try:
             from PyQt6.QtWidgets import QMessageBox
             QMessageBox.critical(
-                None, "Tomba2Edit hit a bug",
-                f"{kind.__name__}: {value}\n\n"
-                f"The full traceback is in:\n{log}\n\n"
-                "The program has to close now. Anything already written "
-                "to disc is fine; unsaved edits are not.")
+                None, _tr("Tomba2Edit hit a bug"),
+                _tr('{0}: {1}\n\nThe full traceback is in:\n{2}\n\nThe program has to close now. Anything already written to disc is fine; unsaved edits are not.').format(kind.__name__, value, log))
         except Exception:
             pass
 

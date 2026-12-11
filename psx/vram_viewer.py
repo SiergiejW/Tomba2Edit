@@ -49,6 +49,7 @@ from PyQt6.QtWidgets import (
 from formats.images import img_codec
 from psx import vram as psx_vram
 from psx.vram_preview import clut_spans, paint_cluts
+from gui.i18n import tr as _tr
 
 # How the two 4bpp readings lay VRAM out: two texels per byte and two
 # bytes per halfword, so the picture is FOUR times as wide as VRAM is in
@@ -509,9 +510,9 @@ class VRAMViewer(QWidget):
         for view in VIEWS:
             self.view_tabs.addTab(view)
         self.view_tabs.setToolTip(
-            "Textured VRAM: this area's art, each patch through the CLUT "
+            _tr("Textured VRAM: this area's art, each patch through the CLUT "
             "its SMST/SPRT/BGMP file or the level editor's capture draws "
-            "it with.\nVRAM: the plain readings.")
+            "it with.\nVRAM: the plain readings."))
         self.view_tabs.currentChanged.connect(self._view_changed)
 
         self.canvas = VRAMCanvas(self)
@@ -523,59 +524,59 @@ class VRAMViewer(QWidget):
         self.mode_box.addItems(
             [MODE_INDICES, MODE_FALSE, MODE_PALETTE, MODE_DIRECT])
         self.mode_box.setToolTip(
-            "How to read the bytes. VRAM holds textures and palettes "
+            _tr("How to read the bytes. VRAM holds textures and palettes "
             "together with nothing marking which is which, so this is a "
             "choice about what you are looking for, not about what the "
             "data is.\n\nFalse colour gives each of the 16 indices its own "
             "made-up colour - neighbouring indices stand apart where grey "
-            "blurs them.")
+            "blurs them."))
         self.mode_box.currentTextChanged.connect(self._mode_changed)
-        self.mode_label = QLabel("Read as:")
+        self.mode_label = QLabel(_tr("Read as:"))
 
         self.clut_box = QComboBox()
         self.clut_box.setEditable(True)
         self.clut_box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.clut_box.setToolTip(
-            "Which palette to draw the texels through. The list is the "
+            _tr("Which palette to draw the texels through. The list is the "
             "palettes the loaded model actually samples; anything else "
             "can be typed as a hex byte address, or right-click a "
-            "palette row on the image.")
+            "palette row on the image."))
         self.clut_box.lineEdit().returnPressed.connect(self._clut_typed)
         self.clut_box.activated.connect(self._clut_chosen)
         self.depth_box = QComboBox()
         self.depth_box.addItems([DEPTH_16, DEPTH_256])
         self.depth_box.setToolTip(
-            "The CLUT's length: 16 colours read VRAM as 4bpp texels, 256 "
-            "colours as 8bpp ones - the two lengths the hardware has.")
+            _tr("The CLUT's length: 16 colours read VRAM as 4bpp texels, 256 "
+            "colours as 8bpp ones - the two lengths the hardware has."))
         self.depth_box.currentTextChanged.connect(self._depth_changed)
 
-        self.cross_box = QCheckBox("Crosshair")
+        self.cross_box = QCheckBox(_tr("Crosshair"))
         self.cross_box.setToolTip(
-            "A CLUT crosshair the arrow keys steer (Shift: a page across "
+            _tr("A CLUT crosshair the arrow keys steer (Shift: a page across "
             "or 16 rows). Steering it reads VRAM through the palette "
-            "under it.")
+            "under it."))
         self.cross_box.toggled.connect(self._toggle_crosshair)
         self.reach_box = QComboBox()
         self.reach_box.addItems([REACH_UNCOLOURED, REACH_ALL])
         self.reach_box.setToolTip(
-            "In Textured VRAM, what the 'Read as' reading covers: only "
-            "texels no known asset draws, or the whole of VRAM.")
+            _tr("In Textured VRAM, what the 'Read as' reading covers: only "
+            "texels no known asset draws, or the whole of VRAM."))
         self.reach_box.currentTextChanged.connect(self._rerender)
-        self.cluts_box = QCheckBox("CLUTs in colour")
+        self.cluts_box = QCheckBox(_tr("CLUTs in colour"))
         self.cluts_box.setChecked(True)
         self.cluts_box.setToolTip(
-            "Draw every palette row a known asset draws through (and the "
-            "crosshair's) in its own colours instead of as grey indices.")
+            _tr("Draw every palette row a known asset draws through (and the "
+            "crosshair's) in its own colours instead of as grey indices."))
         self.cluts_box.toggled.connect(self._rerender)
 
-        self.grid_btn = QPushButton("Page grid")
+        self.grid_btn = QPushButton(_tr("Page grid"))
         self.grid_btn.setCheckable(True)
         self.grid_btn.setToolTip(
-            "Mark the texture pages - 64 halfwords across, 256 rows "
-            "down, which is the tile a face's draw code selects.")
+            _tr("Mark the texture pages - 64 halfwords across, 256 rows "
+            "down, which is the tile a face's draw code selects."))
         self.grid_btn.toggled.connect(self._toggle_grid)
 
-        fit_btn = QPushButton("Fit")
+        fit_btn = QPushButton(_tr("Fit"))
         fit_btn.clicked.connect(self.canvas.fit)
         one_btn = QPushButton("1:1")
         one_btn.clicked.connect(lambda: self.canvas.set_zoom(1.0))
@@ -584,13 +585,13 @@ class VRAMViewer(QWidget):
         out_btn = QPushButton("-")
         out_btn.clicked.connect(lambda: self.canvas.set_zoom(self.canvas.zoom / 2))
 
-        export_btn = QPushButton("Export PNG")
-        export_btn.setToolTip("Write what is on screen out at full size.")
+        export_btn = QPushButton(_tr("Export PNG"))
+        export_btn.setToolTip(_tr("Write what is on screen out at full size."))
         export_btn.clicked.connect(self.export_png)
-        raw_btn = QPushButton("Export raw")
+        raw_btn = QPushButton(_tr("Export raw"))
         raw_btn.setToolTip(
-            "Write the whole megabyte of decompressed VRAM out as it "
-            "stands, for a hex editor or another tool.")
+            _tr("Write the whole megabyte of decompressed VRAM out as it "
+            "stands, for a hex editor or another tool."))
         raw_btn.clicked.connect(self.export_raw)
 
         # Two short rows rather than one long one: a wide toolbar is a
@@ -599,7 +600,7 @@ class VRAMViewer(QWidget):
         top.setContentsMargins(8, 4, 8, 0)
         top.addWidget(self.mode_label)
         top.addWidget(self.mode_box)
-        top.addWidget(QLabel("CLUT:"))
+        top.addWidget(QLabel(_tr("CLUT:")))
         top.addWidget(self.clut_box)
         top.addWidget(self.depth_box)
         top.addStretch(1)
@@ -610,7 +611,7 @@ class VRAMViewer(QWidget):
             options.addWidget(widget)
         options.addStretch(1)
 
-        self.info_label = QLabel("No VRAM loaded")
+        self.info_label = QLabel(_tr("No VRAM loaded"))
         # A long line clips instead of widening the viewer.
         self.info_label.setSizePolicy(QSizePolicy.Policy.Ignored,
                                       QSizePolicy.Policy.Preferred)
@@ -667,7 +668,7 @@ class VRAMViewer(QWidget):
         try:
             self.set_vram_bytes(decode_vram_bytes(img_data), name)
         except Exception as e:
-            self.info_label.setText(f"Error loading VRAM: {e}")
+            self.info_label.setText(_tr('Error loading VRAM: {0}').format(e))
             return False
         if self.mdat_viewer:
             self.mdat_viewer.set_vram_image(vram_index_image(self.vram_bytes),
@@ -796,7 +797,7 @@ class VRAMViewer(QWidget):
         try:
             self.set_clut_address(int(text, 16))
         except ValueError:
-            self.info_label.setText(f"'{text}' is not a hex address")
+            self.info_label.setText(_tr("'{0}' is not a hex address").format(text))
 
     def _clut_chosen(self, index):
         address = self.clut_box.itemData(index)
@@ -877,8 +878,8 @@ class VRAMViewer(QWidget):
         self.canvas.set_image(image)
         self.info_label.setText(
             f"{self.source_name}: {image.width()}x{image.height()}, "
-            + ("textured over " if textured else "") + mode
-            + (f", CLUT 0x{self.clut_address:X} ({self._colours()} colours)"
+            + (_tr("textured over ") if textured else "") + mode
+            + (_tr(', CLUT 0x{0:X} ({1} colours)').format(self.clut_address, self._colours())
                if mode == MODE_PALETTE else "") + note)
 
     def _regions(self):
@@ -928,8 +929,7 @@ class VRAMViewer(QWidget):
         page = (halfword // psx_vram.PAGE_HALFWORDS
                 + (y // psx_vram.PAGE_ROWS) * psx_vram.ATLAS_COLUMNS)
         self.info_label.setText(
-            f"{self.source_name}  x {x} y {y}  halfword ({halfword}, {y})  "
-            f"VRAM 0x{address:X}  page {page}  zoom {self.canvas.zoom:.2f}x")
+            _tr('{0}  x {1} y {2}  halfword ({3}, {4})  VRAM 0x{5:X}  page {6}  zoom {7:.2f}x').format(self.source_name, x, y, halfword, y, address, page, self.canvas.zoom))
 
     # --- export -------------------------------------------------------
 
@@ -937,28 +937,28 @@ class VRAMViewer(QWidget):
         if self._image is None:
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save the VRAM picture",
-            f"{self.source_name}.png", "PNG (*.png)")
+            self, _tr("Save the VRAM picture"),
+            '{0}.png'.format(self.source_name), "PNG (*.png)")
         if not path:
             return
         if self._image.save(path, "PNG"):
             print(f"wrote {path}")
         else:
-            QMessageBox.critical(self, "Export failed",
-                                 f"Couldn't write {path}")
+            QMessageBox.critical(self, _tr("Export failed"),
+                                 _tr("Couldn't write {0}").format(path))
 
     def export_raw(self):
         if self.vram_bytes is None:
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save the raw VRAM",
-            f"{self.source_name}.vram", "Raw VRAM (*.vram *.bin)")
+            self, _tr("Save the raw VRAM"),
+            '{0}.vram'.format(self.source_name), "Raw VRAM (*.vram *.bin)")
         if not path:
             return
         try:
             with open(path, "wb") as f:
                 f.write(self.vram_bytes)
         except OSError as e:
-            QMessageBox.critical(self, "Export failed", f"Couldn't write it:\n\n{e}")
+            QMessageBox.critical(self, _tr("Export failed"), _tr("Couldn't write it:\n\n{0}").format(e))
             return
         print(f"wrote {path} ({len(self.vram_bytes)} bytes)")

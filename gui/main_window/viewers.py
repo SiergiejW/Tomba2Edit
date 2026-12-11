@@ -98,7 +98,7 @@ class ViewerDispatchMixin:
 
         if not (n_txtd or n_files or n_mainexe or n_sop or n_seq or n_sfx or n_bgm):
             self.statusBar().showMessage(
-                ("No pending edits." + renamed) if renamed else "No pending edits.")
+                (_tr("No pending edits.") + renamed) if renamed else _tr("No pending edits."))
         else:
             # Built from whatever is actually pending rather than
             # listing every kind with a zero beside it - the line is
@@ -118,8 +118,7 @@ class ViewerDispatchMixin:
             listed = parts[0] if len(parts) == 1 else (
                 ", ".join(parts[:-1]) + " and " + parts[-1])
             self.statusBar().showMessage(
-                f"Pending edits: {listed} - use Build Disc or Save "
-                f"Project when ready.{renamed}")
+                _tr('Pending edits: {0} - use Build Disc or Save Project when ready.{1}').format(listed, renamed))
 
     def on_tree_selection_changed(self):
         try:
@@ -141,8 +140,8 @@ class ViewerDispatchMixin:
                                 IMG.seek(start)
                                 chunk = IMG.read(size)
                         except OSError as e:
-                            QMessageBox.critical(self, "Error",
-                                                 f"Couldn't read TOMBA2.IMG:\n\n{e}")
+                            QMessageBox.critical(self, _tr("Error"),
+                                                 _tr("Couldn't read TOMBA2.IMG:\n\n{0}").format(e))
                             return
                         self.widgets_area.setCurrentWidget(self.widgets["IMG"])
                         # Lets the Textured toggle go looking for this
@@ -168,8 +167,8 @@ class ViewerDispatchMixin:
                             IMG.seek(img_start)
                             imgdata = IMG.read(size)
                     except OSError as e:
-                        QMessageBox.critical(self, "Error",
-                                             f"Couldn't read TOMBA2.IMG:\n\n{e}")
+                        QMessageBox.critical(self, _tr("Error"),
+                                             _tr("Couldn't read TOMBA2.IMG:\n\n{0}").format(e))
                         return
                     self.widgets_area.setCurrentWidget(self.widgets["VRAM"])
                     self.vram_viewer.set_area_source(
@@ -232,10 +231,10 @@ class ViewerDispatchMixin:
                                         self.overlay_for_area(txtd_chunk_index),
                                         replace_overlay=True)
                                 else:
-                                    QMessageBox.critical(self, "Error", "DAT file not loaded.")
+                                    QMessageBox.critical(self, _tr("Error"), _tr("DAT file not loaded."))
                             except Exception as e:
                                 print(f"Error loading TXTD file: {e}")
-                                QMessageBox.critical(self, "Error", f"Failed to load TXTD file: {e}")
+                                QMessageBox.critical(self, _tr("Error"), _tr('Failed to load TXTD file: {0}').format(e))
 
                     elif widget == self.widgets["TXT2"]:  # also handles TXT1 rows
                         file_path = selected_item.data(Qt.ItemDataRole.UserRole + 1)
@@ -264,10 +263,10 @@ class ViewerDispatchMixin:
                                         size=entry_size
                                     )
                                 else:
-                                    QMessageBox.critical(self, "Error", "DAT file not loaded.")
+                                    QMessageBox.critical(self, _tr("Error"), _tr("DAT file not loaded."))
                             except Exception as e:
                                 print(f"Error loading TXT2 file: {e}")
-                                QMessageBox.critical(self, "Error", f"Failed to load TXT2 file: {e}")
+                                QMessageBox.critical(self, _tr("Error"), _tr('Failed to load TXT2 file: {0}').format(e))
 
                     elif widget == self.widgets["MDAT"]:
                         try:
@@ -345,7 +344,7 @@ class ViewerDispatchMixin:
                                     lambda result, item=selected_item:
                                     self._geometry_frame_forecast(item, result))
                                 if not success:
-                                    QMessageBox.critical(self, "Error", "Failed to load MDAT data")
+                                    QMessageBox.critical(self, _tr("Error"), _tr("Failed to load MDAT data"))
                                 self.mdat_panel.populate()
 
                                 # The room's animated textures - palettes
@@ -376,10 +375,10 @@ class ViewerDispatchMixin:
                                     except Exception as e:
                                         print(f"Could not load collision data for AREA_{chunk_index:02X}: {e}")
                             else:
-                                QMessageBox.critical(self, "Error", "DAT file not loaded.")
+                                QMessageBox.critical(self, _tr("Error"), _tr("DAT file not loaded."))
                         except Exception as e:
                             print(f"Error loading MDAT file: {e}")
-                            QMessageBox.critical(self, "Error", f"Failed to load MDAT file: {e}")
+                            QMessageBox.critical(self, _tr("Error"), _tr('Failed to load MDAT file: {0}').format(e))
 
                     elif widget == self.widgets["SMST"]:
                         # The VRAM has to be in place before the model
@@ -443,14 +442,14 @@ class ViewerDispatchMixin:
                                     if chunk_index is not None else None)
                                 if not success:
                                     QMessageBox.critical(
-                                        self, "Error",
-                                        "Failed to load SMST data - see the console "
-                                        "for what didn't read.")
+                                        self, _tr("Error"),
+                                        _tr("Failed to load SMST data - see the console "
+                                        "for what didn't read."))
                             else:
-                                QMessageBox.critical(self, "Error", "DAT file not loaded.")
+                                QMessageBox.critical(self, _tr("Error"), _tr("DAT file not loaded."))
                         except Exception as e:
                             print(f"Error loading SMST file: {e}")
-                            QMessageBox.critical(self, "Error", f"Failed to load SMST file: {e}")
+                            QMessageBox.critical(self, _tr("Error"), _tr('Failed to load SMST file: {0}').format(e))
 
                     elif widget == self.widgets["ANMP"]:
                         # An animation names no model, so the viewer is
@@ -493,10 +492,10 @@ class ViewerDispatchMixin:
                                         self._anmp_model_vram(model_address, area)),
                                     preferred=self._preferred_models(selected_item))
                             else:
-                                QMessageBox.critical(self, "Error", "DAT file not loaded.")
+                                QMessageBox.critical(self, _tr("Error"), _tr("DAT file not loaded."))
                         except Exception as e:
                             print(f"Error loading ANMP file: {e}")
-                            QMessageBox.critical(self, "Error", f"Failed to load animation: {e}")
+                            QMessageBox.critical(self, _tr("Error"), _tr('Failed to load animation: {0}').format(e))
 
                     elif widget == self.widgets["SCLD"]:
                         try:
@@ -523,12 +522,12 @@ class ViewerDispatchMixin:
                                 if success:
                                     self.scld_panel.populate_table()
                                 else:
-                                    QMessageBox.critical(self, "Error", "Failed to load SCLD data")
+                                    QMessageBox.critical(self, _tr("Error"), _tr("Failed to load SCLD data"))
                             else:
-                                QMessageBox.critical(self, "Error", "DAT file not loaded.")
+                                QMessageBox.critical(self, _tr("Error"), _tr("DAT file not loaded."))
                         except Exception as e:
                             print(f"Error loading SCLD file: {e}")
-                            QMessageBox.critical(self, "Error", f"Failed to load SCLD file: {e}")
+                            QMessageBox.critical(self, _tr("Error"), _tr('Failed to load SCLD file: {0}').format(e))
 
                     elif widget == self.widgets["DRWB"]:
                         # Needs the IDX as well as the DAT: the map is
@@ -545,10 +544,10 @@ class ViewerDispatchMixin:
                                     self.dat_file, dat_start, offset, entry_size,
                                     chunk_index=chunk_index, idx_path=idx_path)
                             else:
-                                QMessageBox.critical(self, "Error", "DAT file not loaded.")
+                                QMessageBox.critical(self, _tr("Error"), _tr("DAT file not loaded."))
                         except Exception as e:
                             print(f"Error loading DRWB file: {e}")
-                            QMessageBox.critical(self, "Error", f"Failed to load DRWB file: {e}")
+                            QMessageBox.critical(self, _tr("Error"), _tr('Failed to load DRWB file: {0}').format(e))
 
                     elif widget in (self.widgets["SPRT"], self.widgets["BGMP"]):
                         # Both formats are nothing but references into the
@@ -576,10 +575,10 @@ class ViewerDispatchMixin:
                                 loader(self.dat_file, dat_start, offset, entry_size,
                                        chunk_index=chunk_index, vram_bytes=vram_bytes)
                             else:
-                                QMessageBox.critical(self, "Error", "DAT file not loaded.")
+                                QMessageBox.critical(self, _tr("Error"), _tr("DAT file not loaded."))
                         except Exception as e:
                             print(f"Error loading {kind} file: {e}")
-                            QMessageBox.critical(self, "Error", f"Failed to load {kind} file: {e}")
+                            QMessageBox.critical(self, _tr("Error"), _tr('Failed to load {0} file: {1}').format(kind, e))
 
                     else:
                         print(f"No specialized viewer for {file_type} files")
@@ -587,4 +586,4 @@ class ViewerDispatchMixin:
                     print("No additional data found.")
         except Exception as e:
             print(f"Error in on_tree_selection_changed: {e}")
-            QMessageBox.critical(self, "Error", f"Failed to handle selection change: {e}")
+            QMessageBox.critical(self, _tr("Error"), _tr('Failed to handle selection change: {0}').format(e))
