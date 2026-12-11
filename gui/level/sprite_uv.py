@@ -63,6 +63,35 @@ def _animated(steps, loops):
     return dict(steps[0][0], steps=steps, loops=loops)
 
 
+MAX_POLYGONS = 300      # a whole room is thousands of faces: not one picture
+
+
+def _faces_of(polygons, instance):
+    low = instance.first_face
+    return [p for p in polygons if low <= p["first_face"] < low + instance.face_count]
+
+
+def geometry_polygon(viewer, index):
+    """The polygon record of a selected object drawn as geometry, or None.
+
+    Every face of it is ringed on the page of its first one. A recorded effect
+    is a run of instances shown one a tick, so those become the steps."""
+    polygons = (viewer.model_data or {}).get("polygons") or ()
+    instances = viewer.instances
+    if not polygons or index is None or not 0 <= index < len(instances):
+        return None
+    frames = next((f for f in getattr(viewer, "_flips", ()) if index in f), (index,))
+    steps = []
+    for number in frames:
+        faces = _faces_of(polygons, instances[number])
+        if len(faces) > MAX_POLYGONS:
+            return None
+        steps.append((_polygon(f"object {number}",
+                               [(p["page"], p["clut"], [tuple(t) for t in p["texels"]])
+                                for p in faces]), 1))
+    return _animated(steps, True)
+
+
 def polygon_for(scene, instance, tick=0):
     """The polygon record of what `instance` is drawn from as a sprite, or None.
 

@@ -42,7 +42,7 @@ class LevelLoad(QThread):
                 with open(os.path.join(directory, "worker.log"), "w+") as errors:
                     self.process = subprocess.Popen(command + [manifest, directory],
                         cwd=os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-                        stdout=subprocess.PIPE, stderr=errors, text=True,
+                        stdout=subprocess.PIPE, stderr=errors, text=True, encoding="utf-8", errors="replace",
                         env=dict(os.environ, TOMBA2EDIT_LANGUAGE=i18n.language),
                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                     if self.cancelled.is_set():

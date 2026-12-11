@@ -105,6 +105,7 @@ class TexturePanel(QGroupBox):
         self._stem_for = stem or (lambda p: f"page{p['page']}_clut{p['clut']:06X}")
         self._preview = None
         self._preview_frames = None
+        self._picture_key = None
         self._preview_timer = QTimer(self)
         self._preview_timer.timeout.connect(self._poll_animation)
 
@@ -154,6 +155,7 @@ class TexturePanel(QGroupBox):
         """Show one polygon's texture, or nothing when given None."""
         self._preview = polygon
         self._preview_frames = None
+        self._picture_key = None
         vram = getattr(self.viewer, "vram_raw_bytes", None)
         usable = (polygon is not None and vram
                   and len(vram) >= psx_vram.VRAM_SIZE)
@@ -261,13 +263,18 @@ class TexturePanel(QGroupBox):
         self._preview_frames = key
         palette_frame, uv_frame = state
 
-        self.clut_strip.setPixmap(
-            swatch(self._palette_at(polygon, palette_frame),
-                   self.clut_strip.height()))
-        rgb = self._page_rgb(polygon, palette_frame)
-        # QImage doesn't own the buffer it is handed, so copy it.
-        self.uv_canvas.set_image(QImage(rgb.tobytes(), PAGE, PAGE, PAGE * 3,
-                                        QImage.Format.Format_RGB888).copy())
+        # Rebuilding the page image resizes the canvas and jolts the scroll area, so
+        # when only the outline has moved (a sprite's next frame) leave it alone.
+        picture = (psx_vram.page_origin(polygon["page"]), polygon["clut"], palette_frame)
+        if fit or picture != self._picture_key:
+            self._picture_key = picture
+            self.clut_strip.setPixmap(
+                swatch(self._palette_at(polygon, palette_frame),
+                       self.clut_strip.height()))
+            rgb = self._page_rgb(polygon, palette_frame)
+            # QImage doesn't own the buffer it is handed, so copy it.
+            self.uv_canvas.set_image(QImage(rgb.tobytes(), PAGE, PAGE, PAGE * 3,
+                                            QImage.Format.Format_RGB888).copy())
         if fit:
             self.uv_canvas.set_zoom(
                 fit_zoom((PAGE, PAGE), self._page_scroll.viewport().size()))

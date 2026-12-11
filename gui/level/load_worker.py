@@ -174,6 +174,7 @@ def background(scene, vram, overlay, fast=False):
 def main(argv):
     from gui.level.level_scene import LevelScene
     manifest, directory = argv
+    sys.stdout.reconfigure(encoding="utf-8")   # status lines carry the language
     i18n.use(os.environ.get("TOMBA2EDIT_LANGUAGE") or i18n.saved_language())
     with open(manifest, encoding="utf-8") as f:
         args = json.load(f)

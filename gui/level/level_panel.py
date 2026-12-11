@@ -865,7 +865,10 @@ class LevelEditorPanel(QWidget):
             weather = self.viewer.native_snow = native_snow.WeatherOverlay(
                 self.viewer, self.view_box.currentData)
         if weather is not None:
-            weather.run(self.chunk, self.viewer.show_weather and enabled is not False, clone_weather)
+            # Time stopped: nothing falls, whatever the area's weather is set to.
+            stopped = getattr(self.scene, "progress", None) == TIME_STOPPED
+            weather.run(self.chunk, self.viewer.show_weather and enabled is not False and not stopped,
+                        clone_weather)
         if checked:
             if self.viewer.animating:
                 self._sprite_timer.start(max(20, round(1000 / TICK_HZ)))
@@ -1508,8 +1511,9 @@ class LevelEditorPanel(QWidget):
             return None
         from gui.level import sprite_uv
         try:
-            return sprite_uv.polygon_for(self.scene, instance,
-                                         getattr(self.viewer, "_sprite_tick", 0))
+            return (sprite_uv.polygon_for(self.scene, instance,
+                                          getattr(self.viewer, "_sprite_tick", 0))
+                    or sprite_uv.geometry_polygon(self.viewer, index))
         except Exception as exc:
             print(f"sprite UV preview: {exc}", flush=True)
             return None
