@@ -596,7 +596,7 @@ class AudioTransport(QWidget):
         table.verticalHeader().setVisible(False)
         table.setSortingEnabled(True)
         table.setHorizontalHeaderLabels(
-            ([_tr("Wave")] if table.name_col else []) + [_tr("Name")] + table.columns)
+            ([_tr("Wave")] if table.name_col else []) + [_tr("Name")] + [_tr(c) for c in table.columns])
         # Interactive on every column - a person can drag any of them -
         # but the name starts at a fixed, narrower width rather than
         # Stretch's whole-remaining-space default.

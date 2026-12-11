@@ -25,7 +25,7 @@ import math
 import sys
 
 import numpy as np
-from gui.i18n import tr as _tr
+from gui.i18n import tr as _tr, N_
 
 # What the camera is looking at, when nothing has said otherwise.
 DEFAULT_SCENE_RADIUS = 5.0
@@ -152,16 +152,16 @@ MIN_FRAME_RADIUS = 0.05
 # on every platform, the middle button included for a mouse plugged into
 # the same Mac.
 if sys.platform == "darwin":
-    CONTROLS_HINT = ("Option-drag: orbit | Option+Shift-drag: pan\n"
+    CONTROLS_HINT = (N_("Option-drag: orbit | Option+Shift-drag: pan\n"
                      "Option + right-drag: zoom | Pinch: zoom\n"
                      "Right-drag: look around | Scroll: zoom\n"
                      "Hold right + WASD: move | Q/E: up/down\n"
-                     "Shift: fast | F: frame what is picked")
+                     "Shift: fast | F: frame what is picked"))
 else:
-    CONTROLS_HINT = ("Middle-drag: orbit | Shift + middle: pan\n"
+    CONTROLS_HINT = (N_("Middle-drag: orbit | Shift + middle: pan\n"
                      "Right-drag: look around | Scroll: zoom, speed while looking\n"
                      "Hold right + WASD: move | Q/E: up/down\n"
-                     "Shift: fast | F: frame what is picked")
+                     "Shift: fast | F: frame what is picked"))
 
 
 def navigating(event):
@@ -368,10 +368,9 @@ class CameraControls:
 
     def status_text(self):
         """The camera's own two lines of the stats overlay."""
-        return (f"Camera: {self.camera_x:.2f}, {self.camera_y:.2f}, "
-                f"{self.camera_z:.2f}\n"
-                f"Rotation: h {self.camera_angle_h:.1f}°, "
-                f"v {self.camera_angle_v:.1f}°")
+        return _tr("Camera: {0}\nRotation: h {1}°, v {2}°").format(
+            f"{self.camera_x:.2f}, {self.camera_y:.2f}, {self.camera_z:.2f}",
+            f"{self.camera_angle_h:.1f}", f"{self.camera_angle_v:.1f}")
 
     # --- movement ---
 

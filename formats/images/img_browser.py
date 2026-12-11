@@ -34,7 +34,7 @@ from formats.images import img_codec
 from psx import vram as psx_vram
 from gui.widgets import panel_title
 from psx.vram_viewer import VRAMViewer, decode_vram_bytes
-from gui.i18n import tr as _tr
+from gui.i18n import tr as _tr, N_
 
 # The first row of the list: every chunk's shards in one VRAM, each over
 # the ones before it - the whole of the file at a glance.
@@ -42,8 +42,8 @@ ALL_CHUNKS = "(all chunks)"
 
 IDX_STRIDE = 0x800
 
-COLUMNS = ["Area", "IMG start", "IMG end", "Size", "Shards", "VRAM bytes",
-           "Slack", "Notes"]
+COLUMNS = [N_("Area"), N_("IMG start"), N_("IMG end"), N_("Size"), N_("Shards"), N_("VRAM bytes"),
+           N_("Slack"), N_("Notes")]
 
 
 def scan(cd_folder):
@@ -112,7 +112,7 @@ class IMGBrowser(QWidget):
         self._chunks = []
 
         self.table = QTableWidget(0, len(COLUMNS), self)
-        self.table.setHorizontalHeaderLabels(COLUMNS)
+        self.table.setHorizontalHeaderLabels([_tr(c) for c in COLUMNS])
         self.table.setSelectionBehavior(
             QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(

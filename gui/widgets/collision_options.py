@@ -12,50 +12,50 @@ from PyQt6.QtGui import QAction, QActionGroup
 from PyQt6.QtWidgets import QLabel, QMenu, QToolButton, QWidgetAction
 
 from gui.widgets import collision_overlay as overlay
-from gui.i18n import tr as _tr
+from gui.i18n import tr as _tr, N_
 
 SETTINGS = ("Tomba2Edit", "Tomba2Edit")
 PREFIX = "collision/"
 
 # (field, label, what it shows). Order is menu order; "" starts a new group.
 ITEMS = (
-    ("", "Surfaces (the plane's line, cell by cell)"),
-    ("floors", "Floors",
-     "What Tomba stands on (kind bit 0). A ramp's line rises across its cell by the "
-     "record's `rise`, so slopes are drawn at their true heights."),
-    ("ceilings", "Ceilings",
-     "Surfaces overhead (kind bit 1). Gold ones can be gripped with the Grapple "
-     "(kind bits 0x10 / 0x20) when colouring by type."),
-    ("slopes", "Sloped faces",
-     "Records with kind bit 0x80 that are not floors - a wall face that slants "
-     "across its cell, tested by its height there."),
-    ("walls", "Walls",
-     "Records that block an actor moving one way along the plane (kind bits 0x04 / 0x08), "
+    ("", N_("Surfaces (the plane's line, cell by cell)")),
+    ("floors", N_("Floors"),
+     N_("What Tomba stands on (kind bit 0). A ramp's line rises across its cell by the "
+     "record's `rise`, so slopes are drawn at their true heights.")),
+    ("ceilings", N_("Ceilings"),
+     N_("Surfaces overhead (kind bit 1). Gold ones can be gripped with the Grapple "
+     "(kind bits 0x10 / 0x20) when colouring by type.")),
+    ("slopes", N_("Sloped faces"),
+     N_("Records with kind bit 0x80 that are not floors - a wall face that slants "
+     "across its cell, tested by its height there.")),
+    ("walls", N_("Walls"),
+     N_("Records that block an actor moving one way along the plane (kind bits 0x04 / 0x08), "
      "drawn as a vertical from the record's height to height + rise where the game stops the "
-     "probe. Gold ones are Grapple targets (kind bit 0x100)."),
-    ("", "Game logic"),
-    ("junction_down", "Direction hints: Down input", "Show the Down hint at a crossing; untick for Up. One native arrow pair per location."),
-    ("junctions", "Lane switches",
-     "A cell where Up or Down takes Tomba to another plane. The arrow stands on the switch "
+     "probe. Gold ones are Grapple targets (kind bit 0x100).")),
+    ("", N_("Game logic")),
+    ("junction_down", N_("Direction hints: Down input"), N_("Show the Down hint at a crossing; untick for Up. One native arrow pair per location.")),
+    ("junctions", N_("Lane switches"),
+     N_("A cell where Up or Down takes Tomba to another plane. The arrow stands on the switch "
      "cell and points at the nearest point of the plane it leads to. Click it for the "
-     "destination, walking / hop mode and the body-height window."),
-    ("links", "Plane links",
-     "The plane reached off each end of a plane (the header's ls / le; 0 means a wall), "
-     "and cells that redirect to another plane."),
-    ("", "Structure"),
-    ("baselines", "Plane lines",
-     "Each plane's own line, from its first endpoint to its last (arrow), at its typical "
-     "floor height."),
-    ("cells", "Cell grid",
-     "The 64-unit cells that hold geometry, at their surface height."),
-    ("samples", "Record crosses",
-     "A cross at the middle of every record drawn - the original look, handy to count them."),
-    ("fill", "Curtains",
-     "A translucent strip hanging under each floor and rising over each ceiling, to read "
-     "the planes as sheets."),
-    ("numbers", "Plane numbers",
-     "Each plane's number at its middle, in the colour it has in 'Plane' colouring "
-     "(views that can draw text)."),
+     "destination, walking / hop mode and the body-height window.")),
+    ("links", N_("Plane links"),
+     N_("The plane reached off each end of a plane (the header's ls / le; 0 means a wall), "
+     "and cells that redirect to another plane.")),
+    ("", N_("Structure")),
+    ("baselines", N_("Plane lines"),
+     N_("Each plane's own line, from its first endpoint to its last (arrow), at its typical "
+     "floor height.")),
+    ("cells", N_("Cell grid"),
+     N_("The 64-unit cells that hold geometry, at their surface height.")),
+    ("samples", N_("Record crosses"),
+     N_("A cross at the middle of every record drawn - the original look, handy to count them.")),
+    ("fill", N_("Curtains"),
+     N_("A translucent strip hanging under each floor and rising over each ceiling, to read "
+     "the planes as sheets.")),
+    ("numbers", N_("Plane numbers"),
+     N_("Each plane's number at its middle, in the colour it has in 'Plane' colouring "
+     "(views that can draw text).")),
 )
 
 
@@ -110,16 +110,16 @@ class CollisionOptions(QObject):
         for item in ITEMS:
             if len(item) == 2:
                 menu.addSeparator()
-                menu.addAction(item[1]).setEnabled(False)
+                menu.addAction(_tr(item[1])).setEnabled(False)
                 continue
             name, label, tip = item
             if name == "numbers" and not numbers:
                 continue
-            action = QAction(label, menu)
+            action = QAction(_tr(label), menu)
             action.setCheckable(True)
             action.setChecked(getattr(self.style, name))
-            action.setToolTip(tip)
-            action.setStatusTip(tip)
+            action.setToolTip(_tr(tip))
+            action.setStatusTip(_tr(tip))
             action.toggled.connect(lambda on, n=name: self._set(n, on))
             menu.addAction(action)
             actions[name] = action
@@ -129,11 +129,11 @@ class CollisionOptions(QObject):
         group = QActionGroup(colour)
         group.setExclusive(True)
         for key, label, tip in overlay.COLOR_MODES:
-            action = QAction(label, colour)
+            action = QAction(_tr(label), colour)
             action.setCheckable(True)
             action.setChecked(self.style.color == key)
-            action.setToolTip(tip)
-            action.setStatusTip(tip)
+            action.setToolTip(_tr(tip))
+            action.setStatusTip(_tr(tip))
             action.triggered.connect(lambda _c=False, k=key: self._set("color", k))
             group.addAction(action)
             colour.addAction(action)
@@ -188,18 +188,18 @@ class CollisionOptions(QObject):
             self.changed.emit()
 
 
-TOOLTIP = ("What the collision shows and how it is coloured: floors, ceilings, sloped "
+TOOLTIP = (N_("What the collision shows and how it is coloured: floors, ceilings, sloped "
            "faces, walls, lane switches, plane links, plane lines, the cell grid, record "
            "crosses, curtains - and a legend of the colours. The same menu in the level "
-           "editor, the MDAT view and the SCLD viewer; the choice is remembered.")
+           "editor, the MDAT view and the SCLD viewer; the choice is remembered."))
 
 
-def add_menu_button(toolbar, menu, icon, before=None, text="Collision options"):
+def add_menu_button(toolbar, menu, icon, before=None, text=N_("Collision options")):
     """A toolbar button that opens `menu` when clicked - next to the Collision toggle, in
     `toolbar` before action `before` (at the end when None). Returns its action."""
-    action = QAction(icon, text, toolbar)
+    action = QAction(icon, _tr(text), toolbar)
     action.setMenu(menu)
-    action.setToolTip(TOOLTIP)
+    action.setToolTip(_tr(TOOLTIP))
     if before is None:
         toolbar.addAction(action)
     else:

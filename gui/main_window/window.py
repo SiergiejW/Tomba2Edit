@@ -87,7 +87,7 @@ from gui.main_window.vram import VramMixin
 from gui.main_window.disc import DiscMixin
 from gui.main_window.project import ProjectMixin
 from gui import i18n
-from gui.i18n import tr as _tr
+from gui.i18n import tr as _tr, N_
 
 
 class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMixin, CharacterSwapMixin, SkipIntroMixin, FileEditsMixin, TextureMigrationMixin, TextMixin, VramMixin, DiscMixin, ProjectMixin, QMainWindow):
@@ -536,12 +536,12 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         toolbar.addAction(save_project_as_action)
         # Toolbar buttons get their own shorter captions - the menu has
         # room for "Save Project As..." and a row of icons does not.
-        for action, caption in ((open_project_action, "Open Project"),
-                                (open_action, "Open BIN"),
-                                (export_action, "Export raw binary"),
-                                (export_bin_action, "Build Disc"),
-                                (save_project_as_action, "Export Project")):
-            action.setIconText(caption)
+        for action, caption in ((open_project_action, N_("Open Project")),
+                                (open_action, N_("Open BIN")),
+                                (export_action, N_("Export raw binary")),
+                                (export_bin_action, N_("Build Disc")),
+                                (save_project_as_action, N_("Export Project"))):
+            action.setIconText(_tr(caption))
         toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
         toolbar.setMovable(False)
         toolbar.setFloatable(False)

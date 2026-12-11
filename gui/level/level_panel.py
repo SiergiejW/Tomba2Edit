@@ -45,9 +45,9 @@ from gui.level.level_viewer import LevelViewer
 from gui.widgets.texture_panel import TexturePanel
 from gui.widgets.panel_title import make_panel_title
 from gui.level.placement_palette import PlacementPalette
-from gui.i18n import tr as _tr
+from gui.i18n import tr as _tr, N_
 
-COLUMNS = ["Instance", "Model", "X", "Y", "Z", "Angle"]
+COLUMNS = [N_("Instance"), N_("Model"), "X", "Y", "Z", N_("Angle")]
 # How many of an interior's rows the Rooms box names.
 ROOM_NAMES = 3
 
@@ -206,7 +206,7 @@ class LevelEditorPanel(QWidget):
         self.summary.setWordWrap(True)
 
         self.table = QTableWidget(0, len(COLUMNS), self)
-        self.table.setHorizontalHeaderLabels(COLUMNS)
+        self.table.setHorizontalHeaderLabels([_tr(c) for c in COLUMNS])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -380,10 +380,10 @@ class LevelEditorPanel(QWidget):
         # Area on the left, Progress in the middle, Rooms on the right.
         # Styled by gui/theme.py: these choose what the whole tab shows,
         # so they read as controls rather than as part of the status text.
-        for box, text, stretch in ((self.area_box, "Area", 3),
-                                   (self.progress_box, "Progress", 1),
-                                   (self.view_box, "Rooms", 3)):
-            label = QLabel(text, self)
+        for box, text, stretch in ((self.area_box, N_("Area"), 3),
+                                   (self.progress_box, N_("Progress"), 1),
+                                   (self.view_box, N_("Rooms"), 3)):
+            label = QLabel(_tr(text), self)
             label.setObjectName("prominentPickerLabel")
             box.setObjectName("prominentPicker")
             box.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -418,7 +418,7 @@ class LevelEditorPanel(QWidget):
         palette_panel = QWidget(self)
         palette_layout = QVBoxLayout(palette_panel)
         palette_layout.setContentsMargins(6, 3, 6, 0)
-        self.palette_label = QLabel(_tr(_tr("Add objects — drag into the level")), self)
+        self.palette_label = QLabel((_tr("Add objects — drag into the level")), self)
         palette_layout.addWidget(self.palette_label)
         palette_layout.addWidget(self.palette)
         viewport_splitter = QSplitter(Qt.Orientation.Vertical, self)

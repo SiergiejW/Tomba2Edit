@@ -5,11 +5,12 @@ content below it - and the status line along the bottom of a viewer,
 which needs holding back from the layout."""
 
 from PyQt6.QtWidgets import QLabel, QSizePolicy
+from gui.i18n import tr as _tr
 
 
 def make_panel_title(text):
     # Styled by gui/theme.py under PANEL_TITLE, so a theme switch reaches it.
-    label = QLabel(text)
+    label = QLabel(_tr(text))
     label.setObjectName("panelTitle")
     return label
 
@@ -26,9 +27,9 @@ def make_info_label(text=""):
     sentence. Ignored horizontally takes the label out of that sum
     entirely; a line too long for the window is clipped instead, and
     set_info() keeps the whole of it in the tooltip."""
-    label = QLabel(text)
+    label = QLabel(_tr(text) if text else "")
     label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-    label.setToolTip(text)
+    label.setToolTip(label.text())
     return label
 
 

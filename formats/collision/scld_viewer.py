@@ -31,7 +31,7 @@ from PyQt6.QtWidgets import (
 )
 from formats.models import gltf_export
 from gui.widgets.origin_axes import OriginAxes
-from gui.i18n import tr as _tr
+from gui.i18n import tr as _tr, N_
 
 
 class SCLDViewer(CameraEventMixin, QOpenGLWidget):
@@ -179,7 +179,7 @@ class SCLDViewer(CameraEventMixin, QOpenGLWidget):
 
         self.controls_label = QLabel(self)
         self.controls_label.setObjectName("viewerOverlay")
-        self.controls_label.setText(CONTROLS_HINT)
+        self.controls_label.setText(_tr(CONTROLS_HINT))
         self.controls_label.raise_()
 
         layout = QVBoxLayout(self)
@@ -791,26 +791,26 @@ class SCLDDebugPanel(QWidget):
     byte offset into the blob is in the Base column, for cross-referencing
     against a hex editor."""
 
-    HEADERS = ["Plane", "Start \u2192 end leads to", "Base", "Records", "Floors", "Ceil.",
-               "Walls", "Switches", "Slope (unkn)"]
-    TIPS = ["The plane's number, as ls / le and lane switches name it (the entry index is one less)",
-            "What is reached off the plane's first and last end: another plane, or a wall "
-            "(0). The header bytes ls_into_le are in the cell's tooltip",
-            "Byte offset of this plane in the blob",
-            "table3 records: every surface and wall the plane holds",
-            "Floor records (kind bit 0)", "Ceiling records (kind bit 1)",
-            "Wall records (kind bits 0x04 / 0x08)",
-            "Lane switches: Up / Down cells that lead to another plane",
-            "The plane's gradient across its shorter axis (unkn, 2.14 fixed point)"]
+    HEADERS = [N_("Plane"), N_("Start \u2192 end leads to"), N_("Base"), N_("Records"), N_("Floors"), N_("Ceil."),
+               N_("Walls"), N_("Switches"), N_("Slope (unkn)")]
+    TIPS = [N_("The plane's number, as ls / le and lane switches name it (the entry index is one less)"),
+            N_("What is reached off the plane's first and last end: another plane, or a wall "
+            "(0). The header bytes ls_into_le are in the cell's tooltip"),
+            N_("Byte offset of this plane in the blob"),
+            N_("table3 records: every surface and wall the plane holds"),
+            N_("Floor records (kind bit 0)"), N_("Ceiling records (kind bit 1)"),
+            N_("Wall records (kind bits 0x04 / 0x08)"),
+            N_("Lane switches: Up / Down cells that lead to another plane"),
+            N_("The plane's gradient across its shorter axis (unkn, 2.14 fixed point)")]
 
     def __init__(self, viewer: SCLDViewer, parent=None):
         super().__init__(parent)
         self.viewer = viewer
 
         self.table = QTableWidget(0, len(self.HEADERS), self)
-        self.table.setHorizontalHeaderLabels(self.HEADERS)
+        self.table.setHorizontalHeaderLabels([_tr(c) for c in self.HEADERS])
         for column, tip in enumerate(self.TIPS):
-            self.table.horizontalHeaderItem(column).setToolTip(tip)
+            self.table.horizontalHeaderItem(column).setToolTip(_tr(tip))
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)

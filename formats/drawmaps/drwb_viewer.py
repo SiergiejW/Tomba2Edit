@@ -171,8 +171,8 @@ class DRWBViewer(QWidget):
 
         self.mode_combo = QComboBox()
         for key, label, tip in COLOR_MODES:
-            self.mode_combo.addItem(label, key)
-            self.mode_combo.setItemData(self.mode_combo.count() - 1, tip,
+            self.mode_combo.addItem(_tr(label), key)
+            self.mode_combo.setItemData(self.mode_combo.count() - 1, _tr(tip),
                                         Qt.ItemDataRole.ToolTipRole)
         self.mode_combo.currentIndexChanged.connect(self._on_mode_changed)
 

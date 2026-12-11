@@ -49,7 +49,7 @@ from formats.models import smst_edit
 from game import labels
 from game import placement
 from formats.models.smst_parser import parse_smst, read_smst_bytes
-from gui.i18n import tr as _tr
+from gui.i18n import tr as _tr, N_
 
 # Which columns of the part table hold the name somebody typed and the
 # checkbox that shows or hides a part. Name leads, since that's what a
@@ -336,7 +336,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
         self.controls_label = QLabel(self)
         self.controls_label.setObjectName("viewerOverlay")
-        self.controls_label.setText(CONTROLS_HINT)
+        self.controls_label.setText(_tr(CONTROLS_HINT))
         self.controls_label.raise_()
 
         layout = QVBoxLayout(self)

@@ -10,6 +10,7 @@ Broken files and entries do (exit code 1).
 import ast
 import glob
 import os
+import re
 import runpy
 import sys
 
@@ -37,7 +38,8 @@ def scan():
                 continue
             name = getattr(node.func, "attr", getattr(node.func, "id", None))
             args = [a.value for a in node.args if isinstance(a, ast.Constant)]
-            if name == "_tr" and args and len(args) == len(node.args):
+            if (name in ("_tr", "N_", "make_panel_title", "make_info_label")
+                    and args and args[0] and len(args) == len(node.args)):
                 keys.add((args[1], args[0]) if len(args) > 1 else args[0])
             elif name in LABEL_CALLS:
                 for arg in node.args:
@@ -55,7 +57,9 @@ def problems(key, value):
     if not isinstance(value, str) or not value:
         yield "empty"
         return
-    if ("&" in text.replace("&&", "")) != ("&" in value.replace("&&", "")):
+    # "&" before a space is the word "and", not a shortcut mark
+    mark = re.compile(r"&(?![&\s])")
+    if bool(mark.search(text.replace("&&", ""))) != bool(mark.search(value.replace("&&", ""))):
         yield "'&' shortcut mark differs"
     if ("\t" in text) != ("\t" in value):
         yield "tab-separated shortcut differs"

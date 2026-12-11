@@ -13,6 +13,7 @@ import colorsys
 from PIL import Image
 
 from formats.drawmaps.drwb_parser import BITS
+from gui.i18n import N_
 
 EMPTY_COLOR = (0, 0, 0, 0)          # left to the canvas's own checker
 
@@ -31,16 +32,16 @@ GOLDEN_RATIO_CONJUGATE = 0.6180339887498949
 
 # key -> (menu label, what the colour means)
 COLOR_MODES = (
-    ("value", "Byte value",
-     "A colour per distinct byte, so cells holding the same flags match"),
-    ("low", "Low nibble",
-     "Bits 0-3 only. In the big files these are a subset of the high nibble"),
-    ("high", "High nibble",
-     "Bits 4-7 only"),
-    ("count", "Flags set",
-     "How many of the eight bits are on, blue (one) to red (most)"),
-    ("bit", "One flag",
-     "A single bit's cells, chosen with the spin box beside this menu"),
+    ("value", N_("Byte value"),
+     N_("A colour per distinct byte, so cells holding the same flags match")),
+    ("low", N_("Low nibble"),
+     N_("Bits 0-3 only. In the big files these are a subset of the high nibble")),
+    ("high", N_("High nibble"),
+     N_("Bits 4-7 only")),
+    ("count", N_("Flags set"),
+     N_("How many of the eight bits are on, blue (one) to red (most)")),
+    ("bit", N_("One flag"),
+     N_("A single bit's cells, chosen with the spin box beside this menu")),
 )
 
 

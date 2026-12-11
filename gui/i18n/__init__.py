@@ -70,6 +70,10 @@ language = saved_language()
 _catalog = load_catalog(language)
 _qt_translator = None
 
+def N_(text):
+    """Mark a table entry for translation; tr() it where it is shown."""
+    return text
+
 def tr(text, context=None):
     if context:
         found = _catalog.get((context, text))
@@ -146,6 +150,8 @@ def _relabel(app, back, old):
                 put(new)
         if isinstance(obj, (QAction, QAbstractButton, QLabel)):
             apply("text", obj.text, obj.setText)
+        if isinstance(obj, QAction):
+            apply("icon", obj.iconText, obj.setIconText)
         if isinstance(obj, (QMenu, QGroupBox)):
             apply("title", obj.title, obj.setTitle)
         if isinstance(obj, QLineEdit):

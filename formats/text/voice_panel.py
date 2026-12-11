@@ -36,7 +36,7 @@ from formats.audio.voice_edit import VoiceEditStore
 from formats.audio.audio_transport import AudioTransport, KEY, clock
 from gui.widgets.name_store import NameStore
 from formats.audio.voice_import import confirm_length
-from gui.i18n import tr as _tr
+from gui.i18n import tr as _tr, N_
 
 
 class _Decode(QThread):
@@ -140,7 +140,7 @@ class VoicePanel(QWidget):
 
         self.transport = AudioTransport(
             source="Dialogues",
-            columns=["Index", "Channel", "Sectors", "Length", "Heard in"])
+            columns=[N_("Index"), N_("Channel"), N_("Sectors"), N_("Length"), N_("Heard in")])
         # Index/Channel/Length are compact; the final descriptive column
         # absorbs the spare width whenever this tab is resized.
         self.transport.list.fill_last_column = True

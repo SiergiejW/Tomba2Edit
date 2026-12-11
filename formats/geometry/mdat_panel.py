@@ -19,9 +19,9 @@ from PyQt6.QtWidgets import (
 
 from psx import vram as psx_vram
 from gui.widgets.texture_panel import TexturePanel
-from gui.i18n import tr as _tr
+from gui.i18n import tr as _tr, N_
 
-COLUMNS = ["Item", "Cell", "Tris", "Quads", "Size", "Page", "CLUT", "Address"]
+COLUMNS = [N_("Item"), N_("Cell"), N_("Tris"), N_("Quads"), N_("Size"), N_("Page"), N_("CLUT"), N_("Address")]
 
 # What a row's UserRole carries: ("entry", index) or ("polygon", index).
 ROLE = Qt.ItemDataRole.UserRole
@@ -42,7 +42,7 @@ class MDATPanel(QWidget):
 
         self.tree = QTreeWidget(self)
         self.tree.setColumnCount(len(COLUMNS))
-        self.tree.setHeaderLabels(COLUMNS)
+        self.tree.setHeaderLabels([_tr(c) for c in COLUMNS])
         self.tree.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.tree.setUniformRowHeights(True)
         self.tree.setRootIsDecorated(True)

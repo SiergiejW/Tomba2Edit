@@ -24,7 +24,7 @@ from gui.widgets.waveform import peaks
 from gui.widgets import mascot
 from formats.audio.audio_transport import AudioTransport, KEY
 from gui.widgets.name_store import NameStore
-from gui.i18n import tr as _tr
+from gui.i18n import tr as _tr, N_
 
 
 def seconds(samples, rate):
@@ -70,7 +70,7 @@ class SfxPanel(QWidget):
 
         self.transport = AudioTransport(
             source="SFX", previews=True,
-            columns=["Index", "Bank", "Slot", "Length", "Loop", "Rate"], pitch=True)
+            columns=[N_("Index"), N_("Bank"), N_("Slot"), N_("Length"), N_("Loop"), N_("Rate")], pitch=True)
         # Worth having here and not on Music: an effect's waveform is
         # already in memory once TOMBA2.SND is open, so a thumbnail is
         # a decode of a few kilobytes with no disc read behind it. They

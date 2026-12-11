@@ -2,19 +2,19 @@
 from PyQt6.QtCore import QMimeData, QPoint, QSize, Qt
 from PyQt6.QtGui import QDrag, QIcon
 from PyQt6.QtWidgets import QAbstractItemView, QListView, QListWidget, QListWidgetItem
-from gui.i18n import tr as _tr
+from gui.i18n import tr as _tr, N_
 
 MIME = "application/x-tomba2-pickup"
-PRESETS = (("chest", "Chest", "Red chest"),
-           ("crystal", "Crystal", "100 AP crystal"),
-           ("item", "Item", "Red Key"),
-           ("apple", "Health", "Red apple"),
-           ("weapon", "Weapon", "Wooden Boomerang"),
-           ("npc", "NPC", "New NPC (model chosen on drop)"),
-           ("enemy", "Enemy", "Another of one of the area's creatures (chosen on drop)"),
-           ("copy", "Copy object", "Another of the selected object, or one chosen on drop"),
-           ("sign", "Signpost", "New signpost with your text (edits a selected custom one)"),
-           ("warp", "Warp pair", "Two linked warp posts: drop one, then drop the other"))
+PRESETS = (("chest", N_("Chest"), N_("Red chest")),
+           ("crystal", N_("Crystal"), N_("100 AP crystal")),
+           ("item", N_("Item"), N_("Red Key")),
+           ("apple", N_("Health"), N_("Red apple")),
+           ("weapon", N_("Weapon"), N_("Wooden Boomerang")),
+           ("npc", N_("NPC"), N_("New NPC (model chosen on drop)")),
+           ("enemy", N_("Enemy"), N_("Another of one of the area's creatures (chosen on drop)")),
+           ("copy", N_("Copy object"), N_("Another of the selected object, or one chosen on drop")),
+           ("sign", N_("Signpost"), N_("New signpost with your text (edits a selected custom one)")),
+           ("warp", N_("Warp pair"), N_("Two linked warp posts: drop one, then drop the other")))
 
 
 def preset_icon(kind):
@@ -43,9 +43,9 @@ class PlacementPalette(QListWidget):
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setToolTip(_tr("Drag a preset into the level. Change its contents or type in Selected."))
         for kind, label, default in PRESETS:
-            item = QListWidgetItem(preset_icon(kind), label, self)
+            item = QListWidgetItem(preset_icon(kind), _tr(label), self)
             item.setData(Qt.ItemDataRole.UserRole, kind)
-            item.setToolTip(_tr('{0} — drag into the viewport').format(default))
+            item.setToolTip(_tr('{0} — drag into the viewport').format(_tr(default)))
 
     def startDrag(self, actions):
         item = self.currentItem()

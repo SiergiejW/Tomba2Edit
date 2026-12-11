@@ -32,7 +32,7 @@ from PyQt6.QtWidgets import (
     QMainWindow, QTreeView, QWidget, QVBoxLayout, QLabel, QSplitter,
     QStackedWidget, QStatusBar, QToolBar, QFileDialog, QMessageBox, QStyle,
 )
-from gui.i18n import tr as _tr
+from gui.i18n import tr as _tr, N_
 
 # The selection outline: yellow for the selected polygon, a dimmer amber
 # for the rest of the drawmap entry it belongs to.
@@ -187,7 +187,7 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         # Controls hint overlay - static, bottom-right corner.
         self.controls_label = QLabel(self)
         self.controls_label.setObjectName("viewerOverlay")
-        self.controls_label.setText(_tr("Left-click: select polygon\n") + CONTROLS_HINT)
+        self.controls_label.setText(_tr("Left-click: select polygon\n") + _tr(CONTROLS_HINT))
         self.controls_label.raise_()
 
         # Layout

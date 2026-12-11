@@ -30,6 +30,7 @@ from PyQt6.QtOpenGL import QOpenGLBuffer, QOpenGLVertexArrayObject
 from gui import gl_profile
 from formats.collision import scld_render
 from formats.collision.scld_geometry import geometry, view as game_to_view
+from gui.i18n import N_, tr as _tr
 
 TICK = 12.0                 # half a sample's cross, world units
 SURFACE_ALPHA = 1.0
@@ -60,12 +61,12 @@ CELL_COLOR = (0.38, 0.38, 0.45)
 
 # How a SCLD is coloured: (key, menu label, what it means).
 COLOR_MODES = (
-    ("type", "What it is", "floor green, ceiling blue, wall red, sloped face orange, "
-                           "Grapple-able gold"),
-    ("plane", "Plane", "one hue per plane, stable between views"),
-    ("material", "Class (footsteps)", "one hue per surface class - kind bits 8-11, which "
-                                      "pick what Tomba's footsteps do; class 0 is grey"),
-    ("slope", "Plane gradient (unkn)", "by the plane's own gradient value; flat planes grey"),
+    ("type", N_("What it is"), N_("floor green, ceiling blue, wall red, sloped face orange, "
+                           "Grapple-able gold")),
+    ("plane", N_("Plane"), N_("one hue per plane, stable between views")),
+    ("material", N_("Class (footsteps)"), N_("one hue per surface class - kind bits 8-11, which "
+                                      "pick what Tomba's footsteps do; class 0 is grey")),
+    ("slope", N_("Plane gradient (unkn)"), N_("by the plane's own gradient value; flat planes grey")),
 )
 
 
@@ -121,31 +122,31 @@ def legend_html(style=None):
     rows = []
     if style.color == "type":
         rows += [(PLAIN_SURFACE, "floor"), (CEILING_COLOR, "ceiling"),
-                 (PLAIN_WALL, "wall - blocks one way along the plane"),
-                 (SLOPE_COLOR, "sloped face (kind bit 0x80, not a floor)"),
-                 (GRAPPLE_COLOR, "Grapple sticks (wall kind 0x100, ceiling 0x10 / 0x20)")]
+                 (PLAIN_WALL, N_("wall - blocks one way along the plane")),
+                 (SLOPE_COLOR, N_("sloped face (kind bit 0x80, not a floor)")),
+                 (GRAPPLE_COLOR, N_("Grapple sticks (wall kind 0x100, ceiling 0x10 / 0x20)"))]
     elif style.color == "plane":
-        rows.append(((0.9, 0.5, 0.5), "each plane its own hue"))
+        rows.append(((0.9, 0.5, 0.5), N_("each plane its own hue")))
     elif style.color == "material":
-        rows.append((material_color(0), "class 0 - plain ground"))
+        rows.append((material_color(0), N_("class 0 - plain ground")))
         for c in (1, 2, 3, 4, 5, 6, 7, 10):
             note = (" - footstep sound 2" if c in (1, 2) else
                     " - footstep sound 0x8A (high nibble 0)" if c in (5, 6) else
                     " - footstep sound 0x90" if c == 10 else "")
             rows.append((material_color(c << 8), f"class {c}{note}"))
     else:
-        rows.append(((0.9, 0.5, 0.5), "hue by the plane's gradient; grey = flat"))
+        rows.append(((0.9, 0.5, 0.5), N_("hue by the plane's gradient; grey = flat")))
     if style.junctions:
-        rows += [((1.0, 0.15, 0.9), "lane switch: the plane walked, both ways"),
-                 ((1.0, 0.65, 0.0), "lane switch: into the plane it switches to")]
+        rows += [((1.0, 0.15, 0.9), N_("lane switch: the plane walked, both ways")),
+                 ((1.0, 0.65, 0.0), N_("lane switch: into the plane it switches to"))]
     if style.links:
-        rows += [(LINK_COLOR, "plane end leading to another plane"),
-                 (REDIRECT_COLOR, "cell that redirects to another plane")]
+        rows += [(LINK_COLOR, N_("plane end leading to another plane")),
+                 (REDIRECT_COLOR, N_("cell that redirects to another plane"))]
     if style.baselines:
-        rows.append((BASELINE_COLOR, "the plane's own line; the arrow is its end"))
+        rows.append((BASELINE_COLOR, N_("the plane's own line; the arrow is its end")))
     if style.cells:
-        rows.append((CELL_COLOR, "a 64-unit cell holding geometry"))
-    return "<br>".join(f"{swatch(rgb)} {text}" for rgb, text in rows)
+        rows.append((CELL_COLOR, N_("a 64-unit cell holding geometry")))
+    return "<br>".join(f"{swatch(rgb)} {_tr(text)}" for rgb, text in rows)
 
 
 def pick_sample(lines, mvp, scale, x, y, width, height, reach=10):

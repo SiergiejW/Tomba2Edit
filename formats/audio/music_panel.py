@@ -36,7 +36,7 @@ from gui.widgets import mascot
 from formats.audio.audio_transport import AudioTransport, clock
 from gui.widgets.name_store import NameStore
 from gui.widgets.waveform import Notes
-from gui.i18n import tr as _tr
+from gui.i18n import tr as _tr, N_
 
 # The streamed music files, in the order they are listed.
 STREAMS = ("BGM.XA", "DEMO.XA")
@@ -159,7 +159,7 @@ class MusicPanel(QWidget):
         self.restore.setEnabled(False)
         self.transport = AudioTransport(
             source="Music",
-            columns=["Index", "Length", "Stream", "Channel", "Track"],
+            columns=[N_("Index"), N_("Length"), N_("Stream"), N_("Channel"), N_("Track")],
             # Any piece of music can be repeated - there's no "this one
             # loops, that one doesn't" the way an SFX sample has - and
             # once Loop is checked it should keep the current song
@@ -193,7 +193,7 @@ class MusicPanel(QWidget):
         self.sfx_names = NameStore("sfx")
         # A second list on the same player; keys tell the two apart.
         self.sequence_list = self.transport.add_list(
-            columns=["Index", "Length", "Slot", "From", "Use", "Instruments"],
+            columns=[N_("Index"), N_("Length"), N_("Slot"), N_("From"), N_("Use"), N_("Instruments")],
             source="Sequences", previews=True)
         # Only the sequences get a thumbnail. Theirs is free - the
         # notes are already in the file, and drawing them costs a

@@ -10,6 +10,7 @@ in the drawmap, the footprint says where it sits in the level.
 import colorsys
 
 from PIL import Image, ImageDraw
+from gui.i18n import N_
 
 # Same golden-ratio hue trick as formats.collision.scld_render.entry_color -
 # consecutive groups land far apart on the wheel rather than fading into
@@ -24,22 +25,22 @@ FOOTPRINT_SIZE = 900
 
 # key -> (menu label, what the colour means)
 COLOR_MODES = (
-    ("order", "Pointer order",
-     "Hue by the order the groups sit in the file, which is the order "
-     "their cells are read in"),
-    ("size", "Group size",
-     "How many bytes of geometry the cell's group holds - blue is small, "
-     "red is the largest on the level"),
-    ("faces", "Face count",
-     "Triangles and quads together, blue to red"),
-    ("x", "World X",
-     "Where the group actually is along X, blue to red"),
-    ("y", "World height",
-     "Where the group actually is along Y, blue (low) to red (high)"),
-    ("z", "World Z",
-     "Where the group actually is along Z, blue to red"),
-    ("flat", "Occupied only",
-     "One colour for every cell that points at geometry"),
+    ("order", N_("Pointer order"),
+     N_("Hue by the order the groups sit in the file, which is the order "
+     "their cells are read in")),
+    ("size", N_("Group size"),
+     N_("How many bytes of geometry the cell's group holds - blue is small, "
+     "red is the largest on the level")),
+    ("faces", N_("Face count"),
+     N_("Triangles and quads together, blue to red")),
+    ("x", N_("World X"),
+     N_("Where the group actually is along X, blue to red")),
+    ("y", N_("World height"),
+     N_("Where the group actually is along Y, blue (low) to red (high)")),
+    ("z", N_("World Z"),
+     N_("Where the group actually is along Z, blue to red")),
+    ("flat", N_("Occupied only"),
+     N_("One colour for every cell that points at geometry")),
 )
 
 

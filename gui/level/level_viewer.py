@@ -167,8 +167,9 @@ def clamped_background_pitch(camera_pitch, vertical_span,
 STATUS_HOLD_MS = 4000
 STATUS_FADE_MS = 1200
 
-CONTROLS = ("Left-click: select | click it again: the part under the "
-            "cursor | F: frame it\n" + CONTROLS_HINT)
+def controls_text():
+    return (_tr("Left-click: select | click it again: the part under the cursor | F: frame it")
+            + "\n" + _tr(CONTROLS_HINT))
 
 
 class LevelViewer(SMSTViewer):
@@ -211,7 +212,7 @@ class LevelViewer(SMSTViewer):
         for action in self.toolbar.actions():
             if action.text() == _tr("Frame Model"):
                 action.setText(_tr("Frame Level"))
-        self.controls_label.setText(CONTROLS)
+        self.controls_label.setText(controls_text())
 
         # What a progressive load is doing now; fades once it is done.
         self.status_label = QLabel(self)
@@ -1581,7 +1582,7 @@ class LevelViewer(SMSTViewer):
         else:
             self.instance_moved.emit(index)
         self.unsetCursor()
-        self.controls_label.setText(CONTROLS)
+        self.controls_label.setText(controls_text())
 
     def mouseMoveEvent(self, event):
         if self._moving is not None:
@@ -2996,9 +2997,8 @@ class LevelViewer(SMSTViewer):
         objects = [i for i in instances if i.role in ("object", "pickup")]
         drawn = sum(1 for i in objects if i.face_count)
         model = self.model_data or {}
-        line = (f"Objects: {drawn}/{len(objects)} placed  "
-                f"Tris: {model.get('tri_count', 0)}  "
-                f"Quads: {model.get('quad_count', 0)}")
+        line = _tr("Objects: {0}/{1} placed  Tris: {2}  Quads: {3}").format(
+            drawn, len(objects), model.get('tri_count', 0), model.get('quad_count', 0))
         moving = set(self.clut_animations) | set(self.uv_animations)
         if moving:
             what = []
@@ -3010,7 +3010,7 @@ class LevelViewer(SMSTViewer):
             if self.anim_timer.isActive():
                 line += f", tick {self.anim_tick}"
         if self.face_mode:
-            line += "\n" + (self.describe_face() or "Click a triangle or quad to select it")
+            line += "\n" + (self.describe_face() or _tr("Click a triangle or quad to select it"))
         self.stats_label.setText(line + "\n"
                                  + self.camera_controls.status_text())
         self._place_labels()

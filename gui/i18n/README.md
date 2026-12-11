@@ -15,6 +15,9 @@ Add a context when the same English word means something else in another
 place, or is ambiguous alone ("Lines": ropes, not lines of text). The locale
 entry is `("animation preview", "Play"): "..."`.
 
+A translation must keep every `{0}` field. To drop an English plural ending that
+is passed as a field, keep it as `{1:.0}`, which prints nothing.
+
 Don't wrap game data, file names, or text the code compares against
 (`if action.text() == ...`) unless both sides use `_tr`.
 
@@ -35,6 +38,8 @@ Add `locales/<code>.py` and a line in `LANGUAGES` in `__init__.py`
 The goal is every string the user can see. Literals passed straight to a
 widget or popup in `gui/`, `formats/` and `psx/` are wrapped. Not wrapped yet:
 text held in variables or tables, and error messages raised in `game/` and
-`formats/`. Locales cover only the first menu and label set so far; the rest
-shows in English until translated. The translations were machine-written and
-not reviewed by native speakers.
+`formats/`. Polish
+covers every wrapped string; the other locales cover only the first menu and
+label set, so the rest shows in English there. Tooltips and combo box items
+change language after a restart. The translations were machine-written and not
+reviewed by native speakers.
