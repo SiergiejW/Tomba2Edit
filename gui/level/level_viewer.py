@@ -372,6 +372,8 @@ class LevelViewer(SMSTViewer):
             "with something still selected."))
         self.orbit_action.setChecked(True)      # always on: no button for it
         # The badges and lines follow the one Symbols button; their own buttons are gone.
+        self.toolbar.removeAction(self.orbit_view_action)     # a level is flown through
+        self.camera_controls.orbit_view = False
         self.toolbar.removeAction(self.badge_action)
         self.toolbar.removeAction(self.lines_action)
         self.camera_controls.orbit_target = self._orbit_target

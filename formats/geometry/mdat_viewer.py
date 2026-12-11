@@ -189,6 +189,12 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.controls_label.setObjectName("viewerOverlay")
         self.controls_label.setText(_tr("Left-click: select polygon\n") + _tr(CONTROLS_HINT))
         self.controls_label.raise_()
+        from gui.widgets.camera_controls import install_orbit_view
+        install_orbit_view(
+            self, "mdat", False,
+            lambda: (np.array(self.model_data["vertices"], dtype=np.float32) / UNIT_SCALE
+                     if self.model_data and self.model_data.get("vertices") else None),
+            _tr("Left-click: select polygon\n"))
 
         # Layout
         layout = QVBoxLayout(self)

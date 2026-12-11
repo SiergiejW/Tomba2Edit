@@ -338,6 +338,9 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.controls_label.setObjectName("viewerOverlay")
         self.controls_label.setText(_tr(CONTROLS_HINT))
         self.controls_label.raise_()
+        from gui.widgets.camera_controls import install_orbit_view
+        install_orbit_view(self, "smst", True,
+                           lambda: self._positions() if self.model_data else None)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)

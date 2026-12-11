@@ -164,6 +164,21 @@ else:
                      "Shift: fast | F: frame what is picked"))
 
 
+ORBIT_VIEW_HINT = N_("Right-drag: orbit | Shift + right: pan\n"
+                     "Middle-drag: orbit | Scroll: zoom\n"
+                     "F: frame what is picked")
+
+
+def view_rotation(heading, pitch):
+    """Rx(pitch) * Ry(heading), the rotation every view builds its matrix from."""
+    h, v = math.radians(heading), math.radians(pitch)
+    around_x = np.array(((1, 0, 0), (0, math.cos(v), -math.sin(v)),
+                         (0, math.sin(v), math.cos(v))))
+    around_y = np.array(((math.cos(h), 0, math.sin(h)), (0, 1, 0),
+                         (-math.sin(h), 0, math.cos(h))))
+    return around_x @ around_y
+
+
 def navigating(event):
     """Whether a press belongs to the camera rather than to what is drawn.
 
@@ -286,6 +301,7 @@ class CameraControls:
         # the view has to select.
         self.camera_mode = False
         self._restore_pos = None
+        self._look_anchor = QPoint()      # global; where the pointer was warped to
 
         # How far in front of the camera the point it orbits sits. Set
         # by frame() to whatever it framed at, and kept in step by the
@@ -299,6 +315,10 @@ class CameraControls:
         # selection, while its Orbit selection toggle is on. None, or a
         # callable returning a world point or None.
         self.orbit_target = None
+        # Orbit view: the right button circles orbit_centre() (a world point
+        # or None) rather than looking around.
+        self.orbit_view = False
+        self.orbit_centre = None
 
         # Key states
         self.keys_pressed = {
@@ -540,6 +560,34 @@ class CameraControls:
             Qt.CursorShape.SizeAllCursor if panning
             else Qt.CursorShape.ClosedHandCursor))
 
+    def begin_turn(self, panning=False):
+        """Take the right button in orbit view. Whatever is circled stays
+        where it is on screen, so starting a drag never moves the view."""
+        if self.camera_mode:
+            return
+        self.stop_glide()
+        if panning:
+            self.begin_orbit(panning=True)
+            return
+        pivot = self.orbit_target() if self.orbit_target else None
+        if pivot is None and self.orbit_centre:
+            pivot = self.orbit_centre()
+        self.orbit_mode = "turn"
+        self._orbit_pivot = self.orbit_pivot() if pivot is None else tuple(pivot)
+        self.widget.setCursor(QCursor(Qt.CursorShape.ClosedHandCursor))
+
+    def turn(self, dx, dy):
+        """Circle the held pivot, keeping its place in the view."""
+        scale = self.mouse_sensitivity * self.settings.sensitivity
+        pivot = np.array(self._orbit_pivot)
+        camera = np.array((self.camera_x, self.camera_y, self.camera_z))
+        seen = view_rotation(self.camera_angle_h, self.camera_angle_v) @ (pivot + camera)
+        self._apply_look(dx * scale, dy * scale)
+        camera = view_rotation(self.camera_angle_h, self.camera_angle_v).T @ seen - pivot
+        self.camera_x, self.camera_y, self.camera_z = (float(v) for v in camera)
+        # The wheel and a pan measure from what is straight ahead.
+        self.orbit_distance = max(float(np.linalg.norm(seen)), self.scene_radius * MIN_ORBIT)
+
     def end_orbit(self):
         if self.orbit_mode is None:
             return
@@ -739,7 +787,7 @@ class CameraControls:
 
     def begin_look(self):
         """Take the mouse for looking around: hide the pointer and warp
-        it to the middle, which is where every move is measured from."""
+        it to the middle, where it has room to move in every direction."""
         if self.camera_mode:
             return
         self.camera_mode = True
@@ -750,7 +798,12 @@ class CameraControls:
         self.display_center = [self.widget.width() // 2,
                                self.widget.height() // 2]
         self.widget.setCursor(QCursor(Qt.CursorShape.BlankCursor))
+        self._warp_look()
+
+    def _warp_look(self):
         QCursor.setPos(self.widget.mapToGlobal(QPoint(*self.display_center)))
+        # Read back: scaled screens round, and the next delta starts here.
+        self._look_anchor = QCursor.pos()
 
     def end_look(self):
         """Give the mouse back, where it was picked up."""
@@ -779,6 +832,8 @@ class CameraControls:
         if event.button() == Qt.MouseButton.RightButton:
             if navigating(event):
                 self.begin_dolly()
+            elif self.orbit_view:
+                self.begin_turn(panning=panning)
             else:
                 self.begin_look()
         elif event.button() == Qt.MouseButton.MiddleButton:
@@ -792,6 +847,8 @@ class CameraControls:
         if event.button() == Qt.MouseButton.RightButton:
             self.end_dolly()
             self.end_look()
+            if self.orbit_view:
+                self.end_orbit()
         elif event.button() in (Qt.MouseButton.MiddleButton,
                                 Qt.MouseButton.LeftButton):
             self.end_orbit()
@@ -799,16 +856,15 @@ class CameraControls:
     def mouseMoveEvent(self, event):
         """Handle mouse movement"""
         if self.camera_mode:
-            pos = event.position()
-            dx = pos.x() - self.display_center[0]
-            dy = pos.y() - self.display_center[1]
-
-            # Applied at once, at TombaEdit's rate - it follows the hand.
-            scale = self.look_sensitivity * self.settings.sensitivity
-            self._apply_look(dx * scale, dy * scale)
-
-            QCursor.setPos(self.widget.mapToGlobal(QPoint(*self.display_center)))
-            self.widget.update()
+            # The pointer itself, not event.position(): an event queued before
+            # the warp still names the click point and would swing the view.
+            delta = QCursor.pos() - self._look_anchor
+            if not delta.isNull():
+                # Applied at once, at TombaEdit's rate - it follows the hand.
+                scale = self.look_sensitivity * self.settings.sensitivity
+                self._apply_look(delta.x() * scale, delta.y() * scale)
+                self._warp_look()
+                self.widget.update()
         elif self.orbit_mode is not None:
             # Plain deltas here, and the pointer left where it is: a
             # drag that circles something wants to be watched, unlike
@@ -821,6 +877,8 @@ class CameraControls:
                 self.pan(dx, dy)
             elif self.orbit_mode == "dolly":
                 self.dolly(dy)
+            elif self.orbit_mode == "turn":
+                self.turn(dx, dy)
             else:
                 self.orbit(dx, dy)
             self.widget.update()
@@ -895,6 +953,40 @@ def selection_centre(points):
     if not len(array):
         return None
     return tuple(float(v) for v in (array.min(axis=0) + array.max(axis=0)) / 2)
+
+
+def install_orbit_view(viewer, key, default, points, hint_prefix=""):
+    """Add the Orbit view toggle to `viewer.toolbar`, remembered under `key`.
+    `points()` returns everything shown, in view units, or None."""
+    from PyQt6.QtGui import QAction
+    from PyQt6.QtWidgets import QStyle
+    settings, controls = camera_settings(), viewer.camera_controls
+    action = QAction(viewer.style().standardIcon(QStyle.StandardPixmap.SP_DialogResetButton),
+                     _tr("Orbit view"), viewer)
+    action.setCheckable(True)
+    action.setToolTip(_tr("Right-drag circles the model instead of looking around. "
+                          "Shift + right-drag pans. Turn it off to fly with WASD."))
+    controls.orbit_centre = lambda: selection_centre(points())
+
+    def apply(on):
+        controls.end_orbit()
+        controls.orbit_view = on
+        viewer.controls_label.setText(hint_prefix + _tr(ORBIT_VIEW_HINT if on else CONTROLS_HINT))
+        viewer.controls_label.adjustSize()
+        viewer.controls_label.move(viewer.width() - viewer.controls_label.width() - 6,
+                                   viewer.height() - viewer.controls_label.height() - 6)
+
+    def toggled(on):
+        settings._store.setValue(f"camera/orbit_view_{key}", on)
+        apply(on)
+
+    saved = settings._store.value(f"camera/orbit_view_{key}", default)
+    action.setChecked(saved in (True, "true", "1", 1))
+    action.toggled.connect(toggled)
+    viewer.toolbar.addAction(action)
+    viewer.orbit_view_action = action
+    apply(action.isChecked())
+    return action
 
 
 def install_camera_tools(viewer, selected_points=None, before=None):
