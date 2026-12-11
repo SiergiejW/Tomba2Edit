@@ -1,9 +1,9 @@
-"""A private Coal Mining Town resource page and a reciprocal walking exit (US).
+"""Playable US retail clones linked to Coal Mining Town's walking exit.
 
-Both maps use native area 2 so that actors, collision and arrival records keep
-their native interpretation. The portal requests one alternate full load.
-MAIN always loads A02 first. Its small dispatcher then reads the private IDX
-page and tail-calls the resident CD reader to replace A02 with the clone.
+The clone keeps its donor's native area ID: 2 for town overlay collision,
+1 for the mine's SCLD planes. A portal requests one alternate full load.
+MAIN first loads the donor overlay. Its dispatcher reads the private IDX
+page and tail-calls the resident CD reader to install the clone overlay.
 """
 import struct
 

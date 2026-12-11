@@ -80,7 +80,7 @@ def _free_slot(exe):
         if not over:
             break
         at = (max(over) + 0xF) & ~0xF
-    if at + SLOT_BYTES > pickup_edit.TABLES_LIMIT:
+    if at + SLOT_BYTES > pickup_edit.tables_limit(exe):
         raise placement.PlacementError(_tr("The free RAM window has no room for another object table."))
     return at
 

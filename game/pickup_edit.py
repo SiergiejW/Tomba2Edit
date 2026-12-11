@@ -44,6 +44,15 @@ WINDOW_LIMIT = WINDOW_END - game_build.US_OVERLAY_BASE
 NPC_REGION_SIZE = 0x1000
 TABLES_LIMIT = EVENT_START - NPC_REGION_SIZE - game_build.US_OVERLAY_BASE
 
+
+def tables_limit(exe):
+    from game import town_clone
+    hook = 0x800453F0 - 0x80010000 + 0x800
+    if exe[hook:hook+4] == struct.pack("<I", 0x0C000000 | ((town_clone.DISPATCH >> 2) & 0x03FFFFFF)):
+        from game import clone_environment
+        return clone_environment.START - game_build.US_OVERLAY_BASE
+    return TABLES_LIMIT
+
 # The first layout put the reward table at overlay +0x70000 and a copy in
 # MAIN.EXE. That is inside the resident System chunk: loading any padded
 # overlay zeroed the shared sprite bank, the sprite part loop then never
@@ -624,7 +633,7 @@ def repair_legacy_layout(exe_path, overlay_paths):
     target = TABLES_OFFSET
     for number in sorted(moved):
         name, address, raw = moved[number]
-        if target + TABLE_CAPACITY > TABLES_LIMIT:
+        if target + TABLE_CAPACITY > tables_limit(exe):
             raise placement.PlacementError(_tr("The free RAM window has no room for every moved table."))
         data = out.setdefault(name, bytearray(datas[name]))
         if len(data) < target + TABLE_CAPACITY:
@@ -706,7 +715,7 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
                 if not overlaps:
                     break
                 target = (max(overlaps) + 0xF) & ~0xF
-            if target + TABLE_CAPACITY > TABLES_LIMIT:
+            if target + TABLE_CAPACITY > tables_limit(exe):
                 raise placement.PlacementError(_tr("The free RAM window has no room for another pickup table."))
             if len(overlay) < target + TABLE_CAPACITY:
                 overlay.extend(bytes(target + TABLE_CAPACITY - len(overlay)))

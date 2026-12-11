@@ -1776,9 +1776,10 @@ class LevelScene:
         x, y, z = point
         room = self._pickup_view(view)
         datasets = town_collision.find(self.overlay_data) if self.overlay_data else []
+        wanted = town_collision.room_dataset(self.area_index, room - 1) if isinstance(room, int) else 0
         floors = []
         for number, dataset in enumerate(datasets):
-            if (number == 0) != (room is None):
+            if number != wanted:
                 continue
             for plane in dataset.planes:
                 if plane.kind not in ("floor", "foothold"):

@@ -86,7 +86,7 @@ class KujaraSnow:
             state = _s32(state * M + 1)
             lz = ((state >> 16) + dz) & CUBE
             depth = origin[2] + lz
-            if depth < 0x2711 or (origin[1] + ly < -8999 and depth < 0x2CED):
+            if isinstance(self, CloneSnow) or depth < 0x2711 or (origin[1] + ly < -8999 and depth < 0x2CED):
                 out.append((origin[0] + held[0], origin[1] + held[1], origin[2] + held[2]))
                 held = (((first >> 16) + dx) & CUBE, ly, lz)
         return out
@@ -97,6 +97,7 @@ class TempleRain:
     places 32 drops of one LCG sequence in the same camera cube as the snow, each a half-transparent
     line from white to grey reaching twice the last tick's motion back."""
 
+    count = 32
     DRIFT = (-12, 101, 56)
 
     def __init__(self):
@@ -110,7 +111,7 @@ class TempleRain:
         origin = [_s16(int(camera[k]) - 0x400 + int(forward[k] * 0x800)) for k in range(3)]
         drift = (self.x, self.y, self.z)
         state, out = 0, []
-        for _ in range(32):
+        for _ in range(self.count):
             point = []
             for k in range(3):
                 point.append(origin[k] + (((state >> 16) + _s16(drift[k] - origin[k])) & CUBE))
@@ -125,6 +126,12 @@ from PyQt6.QtWidgets import QWidget
 
 # By chunk: the cursed areas only.
 EFFECTS = {8: KujaraSnow, 12: TempleRain}
+
+
+class CloneSnow(KujaraSnow):
+    def tick(self):
+        self.x, self.y, self.z = (_s16(value + delta) for value, delta in
+                                  zip((self.x, self.y, self.z), self.drift))
 
 
 class WeatherOverlay(QWidget):
@@ -143,11 +150,26 @@ class WeatherOverlay(QWidget):
         self.timer.timeout.connect(self._tick)
         self.hide()
 
-    def run(self, chunk, on):
+    def run(self, chunk, on, clone_weather=0):
         kind = EFFECTS.get(chunk)
-        if kind is None:
+        if clone_weather:
+            from game import clone_environment
+            if getattr(self.effect, 'settings', None) != clone_weather:
+                weather, intensity, wind = clone_weather
+                count = clone_environment.COUNTS[weather][intensity]
+                drift = clone_environment.drift(weather, wind)
+                if weather == 1:
+                    self.effect = CloneSnow()
+                    self.effect.drift = drift
+                    self.effect.count = count - 1
+                else:
+                    self.effect = TempleRain()
+                    self.effect.count = count
+                    self.effect.DRIFT = drift
+                self.effect.settings = clone_weather
+        elif kind is None:
             on = False
-        elif not isinstance(self.effect, kind):
+        elif type(self.effect) is not kind or hasattr(self.effect, 'settings'):
             self.effect = kind()
         self._rooms = None
         if on:

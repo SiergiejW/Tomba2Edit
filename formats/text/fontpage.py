@@ -585,6 +585,6 @@ def glyphs(page, top=GLYPH_TOP):
         box = glyph_box(code, top)
         if box is None:
             return out
-        left, top, right, bottom = box
-        out[code] = tuple(tuple(page[y][left:right]) for y in range(top, bottom))
+        left, gtop, right, bottom = box
+        out[code] = tuple(tuple(page[y][left:right]) for y in range(gtop, bottom))
         code += 1

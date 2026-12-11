@@ -71,6 +71,14 @@ _REVERSE_LETTERS = {}
 _TOKENS = []
 
 
+# Cyrillic letters drawn by the same shape as a Latin one.
+HOMOGLYPHS = {
+    "А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H", "О": "O",
+    "Р": "P", "С": "C", "Т": "T", "Х": "X", "а": "a", "е": "e", "о": "o",
+    "р": "p", "с": "c", "х": "x", "у": "y",
+}
+
+
 def refresh_tables(prefer=None):
     """Rebuild the reverse lookup from the table currently in force.
 
@@ -91,6 +99,18 @@ def refresh_tables(prefer=None):
     for byte, s in (prefer or {}).items():
         if s:
             _REVERSE_LETTERS[s] = byte
+    # Cyrillic typed into a disc whose page draws it with Latin-shaped cells
+    # (the Russian translations reuse A, B, E, K ...): the look-alike's code.
+    # And a letter missing in one case: the other case's code.
+    for cyrillic, latin in HOMOGLYPHS.items():
+        if cyrillic not in _REVERSE_LETTERS and latin in _REVERSE_LETTERS:
+            _REVERSE_LETTERS[cyrillic] = _REVERSE_LETTERS[latin]
+    for low in "абвгдежзийклмнопрстуфхцчшщъыьэюяё":
+        up = low.upper()
+        if low not in _REVERSE_LETTERS and up in _REVERSE_LETTERS:
+            _REVERSE_LETTERS[low] = _REVERSE_LETTERS[up]
+        elif up not in _REVERSE_LETTERS and low in _REVERSE_LETTERS:
+            _REVERSE_LETTERS[up] = _REVERSE_LETTERS[low]
     _TOKENS[:] = sorted(_REVERSE_LETTERS.keys(), key=len, reverse=True)
 
 

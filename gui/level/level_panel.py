@@ -834,15 +834,27 @@ class LevelEditorPanel(QWidget):
         but the weather, which View > Show has of its own."""
         # The cursed areas' own snow and rain - see gui/level/native_snow.py.
         from gui.level import native_snow
-        from game import area_settings
-        enabled = area_settings.weather_enabled(getattr(self.scene, "overlay_data", b""), self.chunk)
+        from game import area_settings, clone_environment, town_clone
+        overlay = getattr(self.scene, "overlay_data", b"")
+        clone_weather = 0
+        enabled = area_settings.weather_enabled(overlay, self.chunk)
+        is_clone = self.chunk == town_clone.CHUNK and bool(overlay) and town_clone.side(overlay) == 1
+        self.weather_action.setText(_tr('Clone weather…') if is_clone else _tr('Outdoor weather…'))
+        if is_clone:
+            try:
+                selected = clone_environment.read(overlay)[1]
+                if selected:
+                    clone_weather = (selected, *clone_environment.controls(overlay))
+            except ValueError:
+                clone_weather = 0
+            enabled = bool(clone_weather)
         self.weather_action.setVisible(enabled is not None)
         weather = getattr(self.viewer, "native_snow", None)
-        if weather is None and self.chunk in native_snow.EFFECTS:
+        if weather is None and (clone_weather or self.chunk in native_snow.EFFECTS):
             weather = self.viewer.native_snow = native_snow.WeatherOverlay(
                 self.viewer, self.view_box.currentData)
         if weather is not None:
-            weather.run(self.chunk, self.viewer.show_weather and enabled is not False)
+            weather.run(self.chunk, self.viewer.show_weather and enabled is not False, clone_weather)
         if checked:
             if self.viewer.animating:
                 self._sprite_timer.start(max(20, round(1000 / TICK_HZ)))
@@ -1670,12 +1682,39 @@ class LevelEditorPanel(QWidget):
         if not window.reveal_address(address, prefer):
             QMessageBox.information(self, _tr("Level geometry"), _tr("The mesh could not be located in the Indexed View."))
 
+    def _set_clone_environment(self, track=None, weather=None, controls=None):
+        from game import clone_environment
+        path = self.scene.overlay_path
+        overlay = Path(path).read_bytes()
+        current_track, current_weather = clone_environment.read(overlay)
+        weather = current_weather if weather is None else weather
+        intensity, wind = controls or clone_environment.controls(overlay)
+        donor = None
+        if weather:
+            name = clone_environment.SOURCES[weather][0]
+            source = self.window().bin_file_path(name)
+            if source:
+                donor = Path(source).read_bytes()
+        main, clone = clone_environment.edit(
+            Path(self.exe_path).read_bytes(), overlay,
+            current_track if track is None else track,
+            weather, donor, intensity, wind)
+        self._write_placement_files({self.exe_path: main, path: clone})
+        self._placement_files['MAIN.EXE'] = main
+        self._placement_files[os.path.basename(path)] = clone
+        self.scene.overlay_data = clone
+        self._scene_memory_cache.clear()
+        self._sync_motion_animation(self.viewer.animate_action.isChecked())
+
     def _choose_area_weather(self):
-        from game import area_settings
+        from game import area_settings, clone_environment, town_clone
         if self.scene is None or self._loading:
             return
         try:
             path = self.scene.overlay_path
+            if self.chunk == town_clone.CHUNK:
+                self._clone_weather_dialog(Path(path).read_bytes())
+                return
             effect = _tr(area_settings.WEATHER[self.chunk][0])
             active = area_settings.weather_enabled(Path(path).read_bytes(), self.chunk)
             if active is None:
@@ -1694,9 +1733,40 @@ class LevelEditorPanel(QWidget):
         except (OSError, ValueError) as exc:
             QMessageBox.information(self, _tr("Level weather"), str(exc))
 
+    def _clone_weather_dialog(self, overlay):
+        from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QSpinBox
+        from game import clone_environment
+        dialog = QDialog(self)
+        dialog.setWindowTitle(_tr('Clone weather…'))
+        form = QFormLayout(dialog)
+        effect = QComboBox()
+        effect.addItems([_tr(name) for name in clone_environment.WEATHER])
+        effect.setCurrentIndex(clone_environment.read(overlay)[1])
+        intensity, wind = clone_environment.controls(overlay)
+        density = QComboBox()
+        density.addItems([_tr('Light'), _tr('Normal'), _tr('Heavy')])
+        density.setCurrentIndex(intensity)
+        drift = QSpinBox()
+        drift.setRange(-40, 40)
+        drift.setValue(wind)
+        drift.setToolTip(_tr('Extra drift along world X per frame. Zero uses the original direction.'))
+        form.addRow(_tr('Outdoor weather'), effect)
+        form.addRow(_tr('Intensity'), density)
+        form.addRow(_tr('Wind adjustment'), drift)
+        for control in (density, drift):
+            control.setEnabled(bool(effect.currentIndex()))
+            effect.currentIndexChanged.connect(lambda index, widget=control: widget.setEnabled(bool(index)))
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        if dialog.exec() and self.apply_changes():
+            self._set_clone_environment(weather=effect.currentIndex(), controls=(density.currentIndex(), drift.value()))
+            self.viewer.show_status(_tr('Level weather set to {0}.').format(effect.currentText()), done=True)
+
     def _choose_area_music(self):
         from formats.audio import audio_names
-        from game import area_settings
+        from game import area_settings, clone_environment, town_clone
         if self.scene is None or self._loading:
             return
         try:
@@ -1711,6 +1781,16 @@ class LevelEditorPanel(QWidget):
                 channel, ordinal = divmod(track, 8)
                 name = names.get(f"BGM.XA:{channel}:{ordinal+1}", "Unnamed track")
                 labels.append(_tr('{0}  (channel {1}, track {2})').format(name, channel, ordinal+1))
+            if self.chunk == town_clone.CHUNK:
+                current = clone_environment.read(Path(self.scene.overlay_path).read_bytes())[0]
+                labels.insert(0, _tr('Use original level music'))
+                ids = (-1, *ids)
+                picked, ok = QInputDialog.getItem(self, _tr('Background music'),
+                    _tr('Music for this clone only:'), labels, ids.index(current), False)
+                if ok and self.apply_changes():
+                    self._set_clone_environment(track=ids[labels.index(picked)])
+                    self.viewer.show_status(_tr('Background music set to {0}.').format(picked), done=True)
+                return
             state = "purified" if purified else "normal"
             picked, ok = QInputDialog.getItem(self, _tr("Background music"),
                 _tr("Default track for this area's {0} version:").format(state), labels,

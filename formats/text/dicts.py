@@ -48,11 +48,77 @@ for _k in range(32):
     ACCENT_BLOCK[160 + _k] = chr(0xC0 + _k)
     ACCENT_BLOCK[192 + _k] = chr(0xE0 + _k)
 
+# RUSSIAN FAN TRANSLATIONS
+#
+# Both Russian discs are the US disc with the same file layout, and neither
+# adds a glyph row: each repaints cells of the Latin grid with Cyrillic
+# letters the translators needed and leaves the rest alone. A cell that was
+# repainted is named here by the letter it now draws; a Cyrillic letter that
+# looks like a Latin one (A B E K M H O P C T X, a e o p c x y) reuses the
+# Latin cell and has no entry - the packers fold those together, see
+# txtd_packer.HOMOGLYPHS.
+#
+# Read off the pages: every cell whose shape differs from the US page was
+# identified by its drawing, and the choice checked against how often the
+# disc's changed text bytes use that code (Paradox: 'o' 10.9%, 'e' 7.6%,
+# 't' 7.1% - the order Russian has them in).
+#
+# RGR Studio sets capitals only; its lowercase cells stay Latin.
+_RU_RGR = {
+    6: "Б", 10: "Ж", 19: "З", 20: "Ч", 32: "Ы", 36: "Д", 38: "Г", 39: "Щ",
+    42: "Ь", 44: "Ц", 46: "Й", 47: "Ш", 49: "Ф", 50: "Я", 51: "Э", 53: "И",
+    54: "Л", 55: "Ю", 57: "У", 58: "П",
+}
+# Paradox writes lowercase into some capital cells (the code a letter sits
+# at is the Latin letter it sounds like: з on B, ч on E, л on L, о on O).
+_RU_PARADOX = {
+    34: "з", 36: "б", 37: "ч", 44: "л", 47: "о", 66: "в", 68: "д", 70: "ы",
+    71: "ш", 72: "н", 74: "п", 75: "к", 77: "м", 78: "и", 79: "ф", 81: "э",
+    82: "я", 83: "ь", 84: "т", 85: "ю", 86: "ц", 87: "ж", 90: "г",
+}
+
+# Per-cell fingerprints (sha1 of the glyph's rows, first 8 hex digits) of
+# the repainted cells, taken from each disc. detect() calls a page one of
+# these when most of its cells match; an edited glyph or two does not undo it.
+_RUSSIAN_MARKS = {
+    "ru-rgr": {6: '48eef091', 10: 'c6699c14', 19: '68ef834c', 20: '85064ce3',
+               32: 'c82f9ab4', 36: 'eac1b6bf', 38: '92f8e6c2', 39: '12593281',
+               42: '37511929', 44: 'b1a5ced3', 46: '856cc9b9', 47: 'f11ae483',
+               49: '6b243012', 50: '5caf21d4', 51: 'ecdabc5a', 53: 'ac6fedd4',
+               54: 'f834f251', 55: '07b8c1fd', 57: '37727d47', 58: 'd0e762f9'},
+    "ru-paradox": {34: 'a8996f22', 36: '59a64dfe', 37: '29efe210',
+                   44: 'ba5bcc47', 47: '78018f29', 66: '86d72424',
+                   68: '71e410af', 70: '9211a6d4', 71: '6ee7c398',
+                   72: 'b51c7c03', 74: '788281f8', 75: '060b8fc0',
+                   77: '9b7e5dd1', 78: 'bf4111c7', 79: '5f99dd47',
+                   81: '12c1106e', 82: '051f77ed', 83: '158dbf56',
+                   84: '4f60d090', 85: '47181fe4', 86: '2e252f9a',
+                   87: 'cf857d40', 90: '36af74f0'},
+}
+
+
+def _russian_build(page):
+    """"ru-rgr" or "ru-paradox" if the page's grid carries that translation's
+    letters, else None. Needs the US grid position (40)."""
+    import hashlib
+    from formats.text.fontpage import glyphs
+    cells = glyphs(page, 40)
+    for build, marks in _RUSSIAN_MARKS.items():
+        hit = sum(1 for code, digest in marks.items()
+                  if code in cells and hashlib.sha1(
+                      repr(cells[code]).encode()).hexdigest()[:8] == digest)
+        if hit * 4 >= len(marks) * 3:
+            return build
+    return None
+
+
 # Builds whose font page is the Latin grid. The value is what to add to
 # the shared base; the base already names the codes US text uses.
 _LATIN = {
     "us-retail": {},
     "us-demo": {},
+    "ru-rgr": _RU_RGR,
+    "ru-paradox": _RU_PARADOX,
     "de-retail": ACCENT_BLOCK,
     "sp-retail": ACCENT_BLOCK,
     # The rest of the PAL family lays its page out identically and
@@ -70,6 +136,8 @@ _LATIN = {
 GLYPH_TOP = {
     "us-retail": 40,
     "us-demo": 40,
+    "ru-rgr": 40,
+    "ru-paradox": 40,
     # 64, not 66. Matching the European page against the US "@ABC" row
     # peaks at 66, but that finds where the LETTERS line up, not where
     # the cell begins: the US glyphs sit flush with the top of their
@@ -184,6 +252,8 @@ def glyph_top(build=DEFAULT_BUILD):
 FRAME_TOP = {
     "us-retail": 136,
     "us-demo": 136,
+    "ru-rgr": 136,
+    "ru-paradox": 136,
     "de-retail": 208,
     "sp-retail": 208,
     "eu-retail": 208,
@@ -269,6 +339,9 @@ def detect(page, exe=b""):
             break
 
     if below == 0:
+        russian = _russian_build(page)
+        if russian:
+            return russian, _tr("rows 224-239 are empty (the US layout) and the grid carries this Russian translation's Cyrillic letters")
         return (language if language and language.startswith("us")
                 else DEFAULT_BUILD), (
             _tr("rows 224-239 are empty, which is the US layout")

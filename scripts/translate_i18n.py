@@ -21,6 +21,7 @@ import check_i18n as check
 MODEL = "gemma3:12b"
 URL = "http://127.0.0.1:11434/api/chat"
 BATCH = 25
+MAX_LOAD = 100        # no pauses: the card itself is power-limited (nvidia-smi -pl)
 WORKERS = 4          # start Ollama with OLLAMA_NUM_PARALLEL=4
 NAMES = {
     "zh": "Simplified Chinese", "ru": "Russian", "ja": "Japanese",
@@ -77,8 +78,12 @@ def ask(language, batch):
     }
     request = urllib.request.Request(URL, json.dumps(body).encode(),
                                      {"Content-Type": "application/json"})
-    with urllib.request.urlopen(request, timeout=600) as reply:
-        return json.loads(json.load(reply)["message"]["content"])
+    started = time.time()
+    try:
+        with urllib.request.urlopen(request, timeout=600) as reply:
+            return json.loads(json.load(reply)["message"]["content"])
+    finally:
+        time.sleep((time.time() - started) * (100 - MAX_LOAD) / MAX_LOAD)
 
 
 def save(code, strings):
