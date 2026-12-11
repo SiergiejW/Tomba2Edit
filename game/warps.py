@@ -11,7 +11,7 @@ The tables are laid end to end, so a table's length is the distance to the
 next one's start. US retail addresses.
 """
 import struct
-from gui.i18n import tr as _tr
+from gui.i18n import tr as _tr, label as label_text
 
 POINTERS = 0x800A54A8            # src_PtrWarpSpawnCoordinates: one pointer per area
 SECTION_BASE = 0x800A55B0        # g_AreaSectionBaseIndices: a byte per area
@@ -423,6 +423,7 @@ def destinations(exe, overlay, handler, interior=None, area=None, scene=None, sl
 
 def destination_label(destination):
     kind, number, arrival, name = destination
+    name = label_text(name) if name else name
     if kind == 'door':
         return _tr('warp: through to door {0}').format(arrival) + (f' ({name})' if name else '')
     if kind == 'interior':

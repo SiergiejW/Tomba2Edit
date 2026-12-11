@@ -78,7 +78,7 @@ class TranslationGizmo(QWidget):
             p.setPen(QPen(QColor(LOCKED),1.6));p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawArc(QRectF(x+2,y-6,8,10),0,180*16);p.setBrush(QColor(LOCKED))
             p.drawRoundedRect(QRectF(x,y+1,12,9),2,2)
-            p.setPen(QColor(LOCKED));p.drawText(QPointF(x+17,y+10),'locked')
+            p.setPen(QColor(LOCKED));p.drawText(QPointF(x+17,y+10),_tr('locked'))
 
     def mousePressEvent(self,event):
         if event.button()==Qt.MouseButton.RightButton and self.drag is not None:

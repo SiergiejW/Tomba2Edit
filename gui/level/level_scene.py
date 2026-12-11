@@ -62,7 +62,7 @@ from psx import vram as psx_vram
 from game import scene_cache
 from game import placement as placement_module
 from formats.models.smst_parser import parse_smst
-from gui.i18n import tr as _tr, N_
+from gui.i18n import tr as _tr, N_, label as _label_text
 
 # SDAT ids that are always the same thing in an area, whatever build.
 ROOM_ID = 8
@@ -240,7 +240,15 @@ def file_label(content, slot=None):
             if entry is not None and entry.name:
                 name = entry.name
                 break
-    return re.sub(r"\s+Models?$", "", name)
+    return _label_text(re.sub(r"\s+Models?$", "", name))
+
+
+def _plane_kind(kind):
+    return {"wall": _tr("wall", "plane kind"), "door": _tr("door", "plane kind"),
+            "floor": _tr("floor", "plane kind"), "ladder": _tr("ladder", "plane kind"),
+            "net": _tr("net", "plane kind"), "camera": _tr("camera", "plane kind"),
+            "foothold": _tr("foothold", "plane kind"), "ball": _tr("ball", "plane kind"),
+            "other": _tr("other", "plane kind")}.get(kind, kind)
 
 
 def interior_name(scene):
@@ -3255,7 +3263,7 @@ class LevelScene:
                 if shown:
                     overlay.add_town(lines, (plane,), view_point, plain=True)
                     middle = np.array(plane.outline(), dtype=float).mean(axis=0)
-                    lines.labels.append((view_point(tuple(middle)), f"{plane.kind} {number}.{plane.index}",
+                    lines.labels.append((view_point(tuple(middle)), f"{_plane_kind(plane.kind)} {number}.{plane.index}",
                                          (1.0, 1.0, 1.0)))
         return lines
 
