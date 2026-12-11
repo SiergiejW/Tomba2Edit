@@ -8,7 +8,7 @@ STRINGS = {
     "&View": "&منظر",
     "3D View": "3D منظر",
     "Add a copy of this page that runs only if…": "اس صفحے کی نقل شامل کریں جو صرف تب چلے جب…",
-    "Add objects — drag into the level": "اشیاء شامل کریں — لیول میں گھسیٹیں",
+    "Add objects - drag into the level": "اشیاء شامل کریں - لیول میں گھسیٹیں",
     "Add savestate(s)…": "سیو اسٹیٹ شامل کریں…",
     "Address": "پتہ",
     "Advanced": "اعلیٰ",

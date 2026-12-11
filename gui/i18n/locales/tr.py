@@ -8,7 +8,7 @@ STRINGS = {
     "&View": "Görü&nüm",
     "3D View": "3B Görünüm",
     "Add a copy of this page that runs only if…": "Bu sayfanın yalnızca şu durumda çalışan kopyasını ekle…",
-    "Add objects — drag into the level": "Nesne ekle — bölüme sürükleyin",
+    "Add objects - drag into the level": "Nesne ekle - bölüme sürükleyin",
     "Add savestate(s)…": "Durum kaydı ekle…",
     "Address": "Adres",
     "Advanced": "Gelişmiş",

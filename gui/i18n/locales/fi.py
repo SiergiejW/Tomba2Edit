@@ -8,7 +8,7 @@ STRINGS = {
     "&View": "N&äkymä",
     "3D View": "3D-näkymä",
     "Add a copy of this page that runs only if…": "Lisää sivusta kopio, joka ajetaan vain jos…",
-    "Add objects — drag into the level": "Lisää objekteja — vedä kenttään",
+    "Add objects - drag into the level": "Lisää objekteja - vedä kenttään",
     "Add savestate(s)…": "Lisää tilatallennuksia…",
     "Address": "Osoite",
     "Advanced": "Lisäasetukset",

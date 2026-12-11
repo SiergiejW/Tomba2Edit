@@ -75,7 +75,7 @@ class PlacementPreview(QWidget):
 class GeometryImportDialog(QDialog):
     def __init__(self, path, target, kind, part, prepare, parent=None, cell_size=640, probe=None):
         super().__init__(parent)
-        self.setWindowTitle(_tr('Import model — choose objects, placement and textures'))
+        self.setWindowTitle(_tr('Import model - choose objects, placement and textures'))
         self.resize(1100,820)
         self.path=Path(path);self.target=target;self.prepare=prepare;self.prepared=None
         # probe(faces) -> game.frame_budget.Forecast: what these faces would
@@ -89,7 +89,7 @@ class GeometryImportDialog(QDialog):
         counts={}
         for f in self.faces:counts[f.object]=counts.get(f.object,0)+1
         for name,count in counts.items():
-            row=QListWidgetItem(f'{name or "(unnamed)"} — {count:,} faces')
+            row=QListWidgetItem(f'{name or "(unnamed)"} - {count:,} faces')
             row.setData(Qt.ItemDataRole.UserRole,name)
             row.setFlags(row.flags()|Qt.ItemFlag.ItemIsUserCheckable)
             row.setCheckState(Qt.CheckState.Checked);self.objects.addItem(row)
@@ -107,7 +107,7 @@ class GeometryImportDialog(QDialog):
         all_button=QPushButton(_tr('All objects'));all_button.clicked.connect(lambda:self.set_checked(None))
         select=QHBoxLayout();select.addWidget(only);select.addWidget(all_button)
         left=QWidget();left_layout=QVBoxLayout(left)
-        left_layout.addWidget(QLabel(_tr('Blender object names — click to highlight, tick to import')))
+        left_layout.addWidget(QLabel(_tr('Blender object names - click to highlight, tick to import')))
         left_layout.addWidget(self.objects,1);left_layout.addLayout(select);left_layout.addLayout(form)
         left_layout.addWidget(fit_button);left_layout.addWidget(reset)
         left_layout.addWidget(self.material_box())
@@ -118,7 +118,7 @@ class GeometryImportDialog(QDialog):
         if probe:
             check=QPushButton(_tr('Check this selection against the game’s frame buffer'));check.clicked.connect(self.check_frames)
             self.frames_hint.setText(_tr('A level heavier than the game’s frame buffer freezes it. What counts is how much one '
-                                     'camera catches, not how many faces there are — check before importing.'))
+                                     'camera catches, not how many faces there are - check before importing.'))
             right_layout.addWidget(check);right_layout.addWidget(self.frames_hint)
         splitter=QSplitter();splitter.addWidget(left);splitter.addWidget(right);splitter.setSizes([460,640])
         self.buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel)
@@ -245,7 +245,7 @@ class GeometryImportDialog(QDialog):
             text=_tr('None of these {0} materials has a texture; they import as plain colours.').format(len(names))
         elif self.texture_mode=='auto':
             text=(_tr('No textures found. ')
-                  +(_tr('This file has no images in it') if self.linear else _tr('This OBJ’s MTL names no image files — Blender leaves packed images out of an OBJ —'))
+                  +(_tr('This file has no images in it') if self.linear else _tr('This OBJ’s MTL names no image files - Blender leaves packed images out of an OBJ -'))
                   +_tr(' and no .glb or .vram beside it has these material names. Export glTF (.glb) from Blender, which carries the images inside it, or choose a source above.'))
         else:
             text=_tr('{0} has no texture for any of these {1} materials. Choose another file.').format(source.label, len(wanted))
@@ -396,7 +396,7 @@ class GeometryImportDialog(QDialog):
         if not shrunk:return True
         worst=min(shrunk,key=lambda s:int(s['scale'].split('/')[0]))
         answer=QMessageBox.question(self,_tr('Not all textures fit at full size'),
-            _tr('{0} of {1} texture regions do not fit this level’s VRAM at full size and would be shrunk — the worst from {2} to {3} texels.\n\nTo keep them whole, go back and ').format(len(shrunk), textures['report']['rectangles'], worst['texels'], worst['became'])
+            _tr('{0} of {1} texture regions do not fit this level’s VRAM at full size and would be shrunk - the worst from {2} to {3} texels.\n\nTo keep them whole, go back and ').format(len(shrunk), textures['report']['rectangles'], worst['texels'], worst['became'])
             +('' if self.state else _tr('either give the import more room (Texture room: a savestate taken in this level) or '))
             +_tr('untick objects you can do without.\n\nImport with the shrunk textures?'),
             QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)

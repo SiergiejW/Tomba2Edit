@@ -124,7 +124,7 @@ class BinsViewer(QWidget):
         # the useful part.  Keep it immediately beside the name, with the
         # byte count deliberately secondary.
         label = overlay["name"] + (f" ({description})" if description else "")
-        return f"{label} — {overlay['size']} bytes"
+        return f"{label} - {overlay['size']} bytes"
 
     @classmethod
     def _make_item(cls, overlay, description=""):

@@ -8,7 +8,7 @@ STRINGS = {
     "&View": "&عرض",
     "3D View": "عرض ثلاثي الأبعاد",
     "Add a copy of this page that runs only if…": "إضافة نسخة من هذه الصفحة تعمل فقط إذا…",
-    "Add objects — drag into the level": "إضافة كائنات — اسحبها إلى المرحلة",
+    "Add objects - drag into the level": "إضافة كائنات - اسحبها إلى المرحلة",
     "Add savestate(s)…": "إضافة حالات محفوظة…",
     "Address": "العنوان",
     "Advanced": "متقدم",

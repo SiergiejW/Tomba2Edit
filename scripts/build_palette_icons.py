@@ -16,7 +16,7 @@ Every icon is the game's own art, not a drawing:
     enemy    the Flying Spiker's model, from its area's own file 21
     sign     a Fishermen signpost, as the Level Editor stands it up
     copy     the chest twice, the one behind faded
-    warp     two of those signposts with a double arrow between them
+    warp     two house doors with a double arrow between them
 
 Otherwise textures come from Fishermen's VRAM with AREA_01's (the resident chunk)
 filled in underneath, the same merge the Level Editor draws with.
@@ -50,6 +50,7 @@ AREA_SPRITES = {"item": FISHERMEN}
 WEAPON_REWARD = 18
 SPIKER_AREA, SPIKER_FILE = 12, 21
 SIGN_HANDLER = 0x80073CD8
+DOOR = 7     # the Fishermen scene's house door with the fish on it
 
 
 def _files(idx, chunk):
@@ -83,17 +84,26 @@ def _spiker(cd, idx):
         model, _vram(cd, SPIKER_AREA), size=SIZE, yaw=-35.0, elevation=15.0, margin=4)
 
 
-def _signpost(retail):
+def _fishermen(retail):
     cd = os.path.join(retail, "CD")
     scene = LevelScene()
     scene.load(os.path.join(cd, "TOMBA2.DAT"), os.path.join(cd, "TOMBA2.IDX"), FISHERMEN,
-               overlay_path=os.path.join(retail, "BIN", "A04.BIN"),
+               overlay_path=os.path.join(retail, "BIN", "A00.BIN"),
                exe_path=os.path.join(retail, "MAIN.EXE"), fast=True)
-    built = scene.build()
+    return scene, scene.build(), _vram(cd)
+
+
+def _signpost(scene, built, vram):
     number = next(n for n, i in enumerate(scene.instances) if i.face_count
                   and getattr(i.placement, "handler", None) == SIGN_HANDLER)
+    # from the front: the post is behind the board
     return retail_icon_render.render_model(
-        built, _vram(cd), groups=[number], size=SIZE, yaw=45.0, elevation=15.0, margin=6)
+        built, vram, groups=[number], size=SIZE, yaw=-135.0, elevation=15.0, margin=6)
+
+
+def _door(built, vram):
+    return retail_icon_render.render_model(
+        built, vram, groups=[DOOR], size=SIZE, yaw=45.0, elevation=15.0, margin=6)
 
 
 def _copy(chest):
@@ -106,8 +116,8 @@ def _copy(chest):
     return canvas
 
 
-def _warp(sign):
-    post = sign.crop(sign.getbbox())
+def _warp(door):
+    post = door.crop(door.getbbox())
     post = post.resize((post.width * 104 // post.height, 104), Image.Resampling.LANCZOS)
     canvas = Image.new("RGBA", SIZE, (0, 0, 0, 0))
     canvas.alpha_composite(post, (6, 34))
@@ -182,9 +192,10 @@ def build(retail, out_dir):
         made[kind] = _fit(image)
 
     made["enemy"] = _spiker(cd, idx)
-    made["sign"] = _signpost(retail)
+    scene, built, area_vram = _fishermen(retail)
+    made["sign"] = _signpost(scene, built, area_vram)
     made["copy"] = _copy(made["chest"])
-    made["warp"] = _warp(made["sign"])
+    made["warp"] = _warp(_door(built, area_vram))
 
     for kind, image in made.items():
         path = os.path.join(out_dir, f"{kind}.png")

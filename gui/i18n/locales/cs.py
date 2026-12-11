@@ -8,7 +8,7 @@ STRINGS = {
     "&View": "Po&hled",
     "3D View": "3D pohled",
     "Add a copy of this page that runs only if…": "Přidat kopii stránky, která běží jen když…",
-    "Add objects — drag into the level": "Přidat objekty — přetáhněte do úrovně",
+    "Add objects - drag into the level": "Přidat objekty - přetáhněte do úrovně",
     "Add savestate(s)…": "Přidat uložené stavy…",
     "Address": "Adresa",
     "Advanced": "Pokročilé",

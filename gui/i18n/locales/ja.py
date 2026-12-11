@@ -8,7 +8,7 @@ STRINGS = {
     "&View": "表示(&V)",
     "3D View": "3Dビュー",
     "Add a copy of this page that runs only if…": "このページのコピーを追加（条件を満たすときのみ実行）…",
-    "Add objects — drag into the level": "オブジェクトを追加 — レベルにドラッグ",
+    "Add objects - drag into the level": "オブジェクトを追加 - レベルにドラッグ",
     "Add savestate(s)…": "ステートセーブを追加…",
     "Address": "アドレス",
     "Advanced": "詳細",

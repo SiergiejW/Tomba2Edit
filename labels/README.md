@@ -2,7 +2,7 @@
 
 Nothing in `TOMBA2.DAT` carries a filename. The IDX gives each SDAT entry a
 type id, and `formats/archive/format_detect.py` reads the type of a trail file out
-of its own bytes, so the tree can say what a file *is* — but "the MDAT at
+of its own bytes, so the tree can say what a file *is* - but "the MDAT at
 0x1B724" is as close as either gets to saying *which* one it is.
 
 The names are knowledge that only exists outside the disc, worked out by hand
@@ -13,7 +13,7 @@ adding one is all it takes to support another build.
 
 ## Which one gets used
 
-Not by checksum — this tool edits and repacks discs, so a checksum would stop
+Not by checksum - this tool edits and repacks discs, so a checksum would stop
 matching the moment it was used in anger. Each labels file is instead scored
 against the disc in front of it: how many of the addresses it names are really
 in that disc's IDX. The right file scores 1.00 and the wrong one 0.02, and
@@ -42,21 +42,21 @@ throw your work away.
 }
 ```
 
-- `start`, `end` — hex offsets into `TOMBA2.DAT`, `end` inclusive, the way the
+- `start`, `end` - hex offsets into `TOMBA2.DAT`, `end` inclusive, the way the
   hand-written `TOMBAMAP` txt files wrote them. Only `start` is used to match a
   file; `end` is kept so nothing from the original map is lost.
-- `type` — what the person who mapped it recorded. The tool works the type out
+- `type` - what the person who mapped it recorded. The tool works the type out
   for itself (`formats/archive/format_detect.py`) and does not take this as
   authority. It uses it for two things: to say in the tooltip when the two
-  disagree — there are two such disagreements in `us-retail.json`, and in both
-  the tool is right — and to pick a name inside the animation family, where
+  disagree - there are two such disagreements in `us-retail.json`, and in both
+  the tool is right - and to pick a name inside the animation family, where
   TANP, BETP, ALFD, ALFP and MDAP are all one container and the bytes can only
   say "ANMP". There is deliberately no id table here: ids mean different things
   on different builds, so anything that leaned on them would be wrong for every
   build nobody had written a table for.
-- `name` — what shows in the tree. Leave it out or `""` for an address that is
+- `name` - what shows in the tree. Leave it out or `""` for an address that is
   recorded but not identified; those rows keep their address and nothing else.
-- `dat_size`, `serial` — notes to whoever reads the file. Nothing matches on
+- `dat_size`, `serial` - notes to whoever reads the file. Nothing matches on
   them; the disc is identified by the addresses (see above).
 
 ## Other sections
@@ -66,9 +66,9 @@ throw your work away.
   "areas": {"0C": "Water Temple"}
 ```
 
-- `bins` — what each overlay in the disc's `BIN/` folder is, shown beside it in
+- `bins` - what each overlay in the disc's `BIN/` folder is, shown beside it in
   the BINs tab. `A0F.BIN` says nothing on its own.
-- `areas` — a name for an `AREA_nn` folder in the tree. Optional: an area is
+- `areas` - a name for an `AREA_nn` folder in the tree. Optional: an area is
   normally named after the level inside it, taken from its MDAT's own entry, so
   this is only for areas that have no MDAT or whose level wants a different
   name. Keys are the hex chunk number.
@@ -77,13 +77,13 @@ throw your work away.
   "poses": {"3f7a9c1e5b0d2468": {"0": "Stand", "4": "Jump start"}}
 ```
 
-- `poses` — names for poses inside an ANMP, typed in the ANMP tab. Keyed by
+- `poses` - names for poses inside an ANMP, typed in the ANMP tab. Keyed by
   the ANMP's content hash, then pose index.
 
 ## Builds
 
 `us-retail.json` is SCUS-94454 and `us-demo.json` the US standalone demo. Other
-regions are different builds with different addresses and need their own file —
+regions are different builds with different addresses and need their own file -
 SLPS-02350 and the SCES discs are not covered by these.
 
 ## Converting an old TOMBAMAP

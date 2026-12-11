@@ -560,7 +560,7 @@ class ANMPViewer(QWidget):
         self.clip_box.addItem(_tr("All poses (raw ANMP)"), None)
         if bank:
             for clip in bank.clips:
-                name = f" — {clip.name}" if clip.name else ""
+                name = f" - {clip.name}" if clip.name else ""
                 poses = len({step.pose for step in clip.steps})
                 self.clip_box.addItem(
                     _tr('0x{0:02X}{1} ({2} steps) ({3} poses)').format(clip.id, name, len(clip.steps), poses), clip)
@@ -733,9 +733,9 @@ class ANMPViewer(QWidget):
         found.sort(key=lambda bank: (*score(bank), -bank.address), reverse=True)
         for index, candidate in enumerate(found):
             used, _local, clips, _steps = score(candidate)
-            marker = _tr(" — best match") if index == 0 else ""
+            marker = _tr(" - best match") if index == 0 else ""
             source = getattr(candidate, "source", "Overlay")
-            candidate.label = (_tr('{0} animations @ 0x{1:08X} — {2} clips, {3}/{4} poses{5}').format(source, candidate.address, clips, used, len(poses), marker))
+            candidate.label = (_tr('{0} animations @ 0x{1:08X} - {2} clips, {3}/{4} poses{5}').format(source, candidate.address, clips, used, len(poses), marker))
         return found
 
     def _find_sequences(self):
@@ -1082,7 +1082,7 @@ class ANMPViewer(QWidget):
             origin = (choice_origin or
                       (_tr("game code") if exact_choices is not None else "inferred"))
             self.skeleton_box.addItem(
-                _tr('{0}{1} - {2} bones, {3}, fit {4} - {5} 0x{6:X} — {7}').format(mark, kind, limbs, game_rest.describe(bones), score, label, offset, origin), i)
+                _tr('{0}{1} - {2} bones, {3}, fit {4} - {5} 0x{6:X} - {7}').format(mark, kind, limbs, game_rest.describe(bones), score, label, offset, origin), i)
         if not self._skeleton_choices:
             self.skeleton_box.addItem(_tr("no bone table found"), -1)
         self.skeleton_box.setCurrentIndex(at)

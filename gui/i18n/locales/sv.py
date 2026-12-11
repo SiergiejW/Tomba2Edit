@@ -8,7 +8,7 @@ STRINGS = {
     "&View": "&Vy",
     "3D View": "3D-vy",
     "Add a copy of this page that runs only if…": "Lägg till en kopia av sidan som bara körs om…",
-    "Add objects — drag into the level": "Lägg till objekt — dra in i banan",
+    "Add objects - drag into the level": "Lägg till objekt - dra in i banan",
     "Add savestate(s)…": "Lägg till sparade tillstånd…",
     "Address": "Adress",
     "Advanced": "Avancerat",

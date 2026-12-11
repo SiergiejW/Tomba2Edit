@@ -18,7 +18,7 @@ the action stack on the left, previews on the right.
   and `f_LoadCurrentScriptActorScript` 0x80070888 (a0). Paths that build
   different pointers give one page each. Dynamic tables stay unresolved.
 - **Rows** read like RPG Maker: `◆ Wait 21 ticks (0.70 s)`,
-  `◆ Spawn presentation: dialogue 3, entry 2 — "Whoooa!…"`,
+  `◆ Spawn presentation: dialogue 3, entry 2 - "Whoooa!…"`,
   `◆ If progress[44] == 7 ⟶ #19 if true`. Rows inside a forward jump are
   indented, jump targets show `◁ #NN`, and colours mark the kind of action.
   Jumps into shared resident scripts stay external pointers.

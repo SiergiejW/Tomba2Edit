@@ -154,7 +154,7 @@ def install_exchange(panel, kind):
             else:
                 panel.apply_geometry(result)
         except (ValueError, OSError) as exc:
-            QMessageBox.critical(panel, _tr('Geometry import failed — original retained'), str(exc))
+            QMessageBox.critical(panel, _tr('Geometry import failed - original retained'), str(exc))
 
     panel.obj_export_action = QAction(_tr('Export Blender OBJ'), panel)
     panel.obj_import_action = QAction(_tr('Import from Blender'), panel)

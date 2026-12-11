@@ -8,7 +8,7 @@ STRINGS = {
     "&View": "&Տեսք",
     "3D View": "3D տեսք",
     "Add a copy of this page that runs only if…": "Ավելացնել էջի պատճեն, որն աշխատում է միայն եթե…",
-    "Add objects — drag into the level": "Ավելացնել օբյեկտներ — քաշեք մակարդակ",
+    "Add objects - drag into the level": "Ավելացնել օբյեկտներ - քաշեք մակարդակ",
     "Add savestate(s)…": "Ավելացնել վիճակի պահպանումներ…",
     "Address": "Հասցե",
     "Advanced": "Ընդլայնված",

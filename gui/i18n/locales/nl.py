@@ -8,7 +8,7 @@ STRINGS = {
     "&View": "Beel&d",
     "3D View": "3D-weergave",
     "Add a copy of this page that runs only if…": "Kopie van deze pagina toevoegen die alleen draait als…",
-    "Add objects — drag into the level": "Objecten toevoegen — sleep ze in het level",
+    "Add objects - drag into the level": "Objecten toevoegen - sleep ze in het level",
     "Add savestate(s)…": "Savestates toevoegen…",
     "Address": "Adres",
     "Advanced": "Geavanceerd",

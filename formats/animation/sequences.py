@@ -199,7 +199,7 @@ def tomba_bank(sources, anmp, resource_id=None):
             clips[i].name = _tr("Ground movement")
         clips[0xCA].name = _tr("Airborne / fall")
         clips[0xCB].name = _tr("Airborne / fall variant")
-        return Bank(_tr("Tomba (US) — 239 animations"), table, clips, True)
+        return Bank(_tr("Tomba (US) - 239 animations"), table, clips, True)
     return None
 
 

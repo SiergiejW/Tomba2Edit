@@ -421,7 +421,7 @@ class LevelEditorPanel(QWidget):
         palette_row.setContentsMargins(6, 3, 6, 0)
         palette_layout = QVBoxLayout()
         palette_row.addLayout(palette_layout, 1)
-        self.palette_label = QLabel((_tr("Add objects — drag into the level")), self)
+        self.palette_label = QLabel((_tr("Add objects - drag into the level")), self)
         palette_layout.addWidget(self.palette_label)
         palette_layout.addWidget(self.palette)
         viewport_splitter = QSplitter(Qt.Orientation.Vertical, self)
@@ -534,8 +534,8 @@ class LevelEditorPanel(QWidget):
         reload this area its way, same camera, same room."""
         self.progress_box.setEnabled(not edit and self.scene is not None)
         self.palette_label.setText(
-            _tr("Add objects — drag into the level") if edit
-            else _tr("Add objects — switch to Edit mode to place them"))
+            _tr("Add objects - drag into the level") if edit
+            else _tr("Add objects - switch to Edit mode to place them"))
         self.palette.setEnabled(edit and self.scene is not None
                                 and not getattr(self, "_loading", False))
         if self.chunk is not None and self.dat_path:
@@ -757,7 +757,7 @@ class LevelEditorPanel(QWidget):
         self._sync_motion_animation(self.viewer.animate_action.isChecked())
         self._stage_seen = True
         count = sum(i.flip is None for i in scene.instances)
-        self.summary.setText(_tr('AREA_{0:02X}: {1} — {2} objects. ').format(self.chunk, _tr(title), count)
+        self.summary.setText(_tr('AREA_{0:02X}: {1} - {2} objects. ').format(self.chunk, _tr(title), count)
                             + (_tr('Loaded in {0:.1f}s.').format(time.perf_counter() - self._stage_started)
                                if complete else _tr("You can explore while loading continues.")))
         if complete:
@@ -2134,7 +2134,7 @@ class LevelEditorPanel(QWidget):
         scene = self.scene
         overlay = Path(scene.overlay_path).read_bytes()
         choices = npc_resources.registered_models(overlay)
-        labels = [m.describe() + ' — registered' for m in choices]
+        labels = [m.describe() + ' - registered' for m in choices]
         spawner = scene._scene_spawner()
         if spawner:
             QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)

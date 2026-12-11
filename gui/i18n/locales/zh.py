@@ -8,7 +8,7 @@ STRINGS = {
     "&View": "视图(&V)",
     "3D View": "3D 视图",
     "Add a copy of this page that runs only if…": "添加本页副本，仅在满足条件时运行…",
-    "Add objects — drag into the level": "添加物体 — 拖入关卡",
+    "Add objects - drag into the level": "添加物体 - 拖入关卡",
     "Add savestate(s)…": "添加即时存档…",
     "Address": "地址",
     "Advanced": "高级",

@@ -8,7 +8,7 @@ STRINGS = {
     "&View": "E&xibir",
     "3D View": "Visão 3D",
     "Add a copy of this page that runs only if…": "Adicionar uma cópia desta página que só roda se…",
-    "Add objects — drag into the level": "Adicionar objetos — arraste para a fase",
+    "Add objects - drag into the level": "Adicionar objetos - arraste para a fase",
     "Add savestate(s)…": "Adicionar estados salvos…",
     "Address": "Endereço",
     "Advanced": "Avançado",

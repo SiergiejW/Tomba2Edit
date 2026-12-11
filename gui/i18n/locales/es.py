@@ -8,7 +8,7 @@ STRINGS = {
     "&View": "&Ver",
     "3D View": "Vista 3D",
     "Add a copy of this page that runs only if…": "Añadir una copia de esta página que solo se ejecute si…",
-    "Add objects — drag into the level": "Añadir objetos — arrástralos al nivel",
+    "Add objects - drag into the level": "Añadir objetos - arrástralos al nivel",
     "Add savestate(s)…": "Añadir estados guardados…",
     "Address": "Dirección",
     "Advanced": "Avanzado",

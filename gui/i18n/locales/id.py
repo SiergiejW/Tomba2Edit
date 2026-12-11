@@ -8,7 +8,7 @@ STRINGS = {
     "&View": "T&ampilan",
     "3D View": "Tampilan 3D",
     "Add a copy of this page that runs only if…": "Tambah salinan halaman ini yang hanya berjalan jika…",
-    "Add objects — drag into the level": "Tambah objek — seret ke level",
+    "Add objects - drag into the level": "Tambah objek - seret ke level",
     "Add savestate(s)…": "Tambah savestate…",
     "Address": "Alamat",
     "Advanced": "Lanjutan",

@@ -3,6 +3,7 @@ import struct
 from pathlib import Path
 import numpy as np
 from game import actor_sim, actor_assembly, event_script
+from gui.i18n import tr as _tr, N_
 
 def _hold(world,actor,table,animation,step,max_ticks=120):
     """Play `animation` unblended on the emulated actor to its end, so the
@@ -665,7 +666,6 @@ def _zippo_actor(scene):
 
 
 import threading
-from gui.i18n import tr as _tr, N_
 _ZIPPO_LOCK = threading.Lock()      # one emulated Zippo, shared: two jobs at once corrupted each other's frames
 
 

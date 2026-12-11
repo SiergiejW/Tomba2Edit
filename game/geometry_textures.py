@@ -68,7 +68,7 @@ def prepare(cd, entry, edits, source, source_vram, *, part=None, overlay=None, k
         target, shards, vram, report = level_textures.install(
             source, source_vram, usage.free, loaded, tries=12, cancelled=cancelled,
             progress=lambda attempt,placed,left: status(
-                _tr('Packing textures: attempt {0}/12 — {1} regions placed, {2} unresolved').format(attempt+1, placed, left)))
+                _tr('Packing textures: attempt {0}/12 - {1} regions placed, {2} unresolved').format(attempt+1, placed, left)))
         status(_tr('Compressing the new texture uploads…'))
         start, end = struct.unpack_from('<II', original_idx, area*2048)
         updated = img_writer.paint(original_img[start:end], img_writer.merged(shards))

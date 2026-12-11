@@ -8,7 +8,7 @@ STRINGS = {
     "&View": "ভিউ(&V)",
     "3D View": "3D ভিউ",
     "Add a copy of this page that runs only if…": "এই পাতার কপি যোগ করুন যা কেবল তখন চলে যখন…",
-    "Add objects — drag into the level": "বস্তু যোগ করুন — লেভেলে টেনে আনুন",
+    "Add objects - drag into the level": "বস্তু যোগ করুন - লেভেলে টেনে আনুন",
     "Add savestate(s)…": "সেভস্টেট যোগ করুন…",
     "Address": "ঠিকানা",
     "Advanced": "উন্নত",

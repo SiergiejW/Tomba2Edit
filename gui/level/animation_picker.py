@@ -100,7 +100,7 @@ class AnimationPicker(QDialog):
         self.list.clear()
         row = 0
         for n, ticks, loops, name in items:
-            text = f'{n} — {ticks} ticks' + (', loops' if loops else '') + (f' — {name}' if name else '')
+            text = f'{n} - {ticks} ticks' + (', loops' if loops else '') + (f' - {name}' if name else '')
             item = QListWidgetItem(text)
             item.setData(Qt.ItemDataRole.UserRole, n)
             self.list.addItem(item)

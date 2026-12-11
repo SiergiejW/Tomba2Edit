@@ -140,7 +140,7 @@ through or behind new scenery when it does not match those paths.
 ## Limits and validation
 
 * Positions round to integer game units and must fit signed 16-bit storage.
-  UVs address the material's 256Ă—256 PSX page and must stay inside 0..1.
+  UVs address the material's 256Ă-256 PSX page and must stay inside 0..1.
 * Vertex colours use the game's 0â€“15 range, represented as 0â€“1 in OBJ; neutral
   is 9/15. Missing colours preserve matching original packets; new faces
   without colours receive neutral shading. Enable Vertex Colors on export.
@@ -345,7 +345,7 @@ are diagnostic/source material and can exceed the drawing budget.
   completed the opening dialogue and ran **10,200 gameplay frames** with
   movement, jumps and menu input. Per-frame checks peaked at **67,500 / 81,920
   bytes** on that gameplay route. A further 4:3 route also passed.
-* **DuckStation 0.1-12074**, using the user's widescreen and 9Ă— resolution
+* **DuckStation 0.1-12074**, using the user's widescreen and 9Ă- resolution
   overrides, passed **1,800 completed game frames** of walking and jumping.
   A debugger breakpoint after drawing checked the arena on every game frame:
   peak **68,048 / 81,920 bytes**. Controller input was supplied through a

@@ -14,6 +14,7 @@ from game import native_blocks
 from gui.level import c_syntax,script_blocks
 from game import event_script as script, game_build
 from gui import theme
+from gui.i18n import tr as _tr, N_
 
 class VoiceDecode(QObject):
     decoded=pyqtSignal(object)
@@ -611,7 +612,7 @@ class ShowTextDialog(QDialog):
         row.addWidget(ok);row.addWidget(cancel);layout.addLayout(row)
         self.show_entry()
     def show_entry(self):
-        self.where.setText(_tr('Dialogue {0}, entry {1} — control codes like {{$END}} stay as written.').format(self.master, self.entry))
+        self.where.setText(_tr('Dialogue {0}, entry {1} - control codes like {{$END}} stay as written.').format(self.master, self.entry))
         self.text.setPlainText(self.bank['entries'][self.master]['entries'][self.entry]['text'])
     def choose(self):
         picker=DialoguePicker(self,self.bank,self.master,self.entry)
@@ -640,7 +641,7 @@ class DialoguePicker(QDialog):
         self.masters=QComboBox()
         for n,m in enumerate(bank['entries']):
             first=next((plain_line(e['text']) for e in m['entries'] if plain_line(e['text'])),'')
-            self.masters.addItem(_tr('Dialogue {0} ({1} entries) — {2}').format(n, len(m["entries"]), first[:50]),n)
+            self.masters.addItem(_tr('Dialogue {0} ({1} entries) - {2}').format(n, len(m["entries"]), first[:50]),n)
         layout.addWidget(self.masters)
         self.entries=QListWidget();layout.addWidget(self.entries,1)
         self.text=QPlainTextEdit();self.text.setReadOnly(True);self.text.setMaximumHeight(110);layout.addWidget(self.text)
@@ -771,8 +772,6 @@ def yaw_toward(source,target):
 
 import numpy as np
 from game import actor_sim
-from gui.i18n import tr as _tr
-from gui.i18n import N_
 
 
 # The stand-in Tomba's model id in the level scene: past any real trail id.
@@ -1617,7 +1616,7 @@ class EventEditor(QDialog):
         if self.active is None:
             if self.native_handler:
                 from game.event_preview import native_code_at
-                try:self.code_preview.setPlainText(_tr('Native handler — this entity’s behaviour runs here (it has no event pages, so this code is all there is).\n\n')+self._handler_c()+native_code_at(self.exe,self.overlay,self.native_handler,160,tag=self._overlay_tag()))
+                try:self.code_preview.setPlainText(_tr('Native handler - this entity’s behaviour runs here (it has no event pages, so this code is all there is).\n\n')+self._handler_c()+native_code_at(self.exe,self.overlay,self.native_handler,160,tag=self._overlay_tag()))
                 except ValueError as exc:self.code_preview.setPlainText(str(exc))
                 self.preview_tabs.setCurrentWidget(self.code_tab)
             else:self.code_preview.setPlainText(_tr('No native handler is associated with this entity.'))
@@ -2019,18 +2018,18 @@ class EventEditor(QDialog):
             elif c.opcode==13 and c.operands[0]&0xff==0:
                 page=self.conversation_page(c.operands[1])
                 if page is not None:
-                    text+=_tr(' — conversation script, tab C{0}').format(c.operands[1])
+                    text+=_tr(' - conversation script, tab C{0}').format(c.operands[1])
                     first=self._first_line(self.bindings[page].script)
                     if first:text+=f': “{first}”'
-                else:text+=_tr(' — conversation script not in this area file (set at run time)')
+                else:text+=_tr(' - conversation script not in this area file (set at run time)')
             elif c.opcode==40 and c.operands[0] in (2,3):
                 name=self.item_name(c.operands[1])
-                if name:text+=f' — {name}'
+                if name:text+=f' - {name}'
             elif c.opcode==62:
                 text='◆ '+self.script_block(c).title
             elif c.opcode==40 and c.operands[0] in (0,1):
                 line=self.system_message(c.operands[1])
-                if line:text+=f' — “{line}”'
+                if line:text+=f' - “{line}”'
         except (ValueError,OSError,KeyError,IndexError,TypeError):pass
         return text
 
@@ -2143,7 +2142,7 @@ class EventEditor(QDialog):
         nodes=self.drafts.get(self.active,())
         for c,parts in zip(nodes,self.row_parts(nodes)):
             item=QListWidgetItem();self._fill_row(item,parts)
-            if c.opcode not in script.LABELS:item.setToolTip(_tr('Undecoded native action — its code is in the Native code tab.'))
+            if c.opcode not in script.LABELS:item.setToolTip(_tr('Undecoded native action - its code is in the Native code tab.'))
             self.actions.addItem(item)
         self.actions.blockSignals(False)
         self.page_fields['count'].setText(str(len(nodes)))
@@ -2175,7 +2174,7 @@ class EventEditor(QDialog):
         self._anim_combo=None
         if c.opcode in script.MOVE_TURN_OPS and (c.opcode!=58 or script.move_turn_key(c)):
             key=script.move_turn_key(c)
-            button=QPushButton((f'{key[0]}: {key[1]}' if key else _tr('Move / Turn'))+_tr('   — change who / what…'))
+            button=QPushButton((f'{key[0]}: {key[1]}' if key else _tr('Move / Turn'))+_tr('   - change who / what…'))
             button.clicked.connect(self.change_move_turn)
             self.form.insertRow(0,_tr('Move / Turn'),button)
         if not self.raw.isChecked():
@@ -2357,8 +2356,8 @@ class EventEditor(QDialog):
                 combo.blockSignals(True);combo.clear()
                 if not cache[key]:combo.addItem(_tr('(animations unavailable here)'),None)
                 for n,ticks,loops in cache[key]:
-                    combo.addItem(_tr('{0} — {1} ticks').format(n, ticks)+(_tr(', loops') if loops else ''),n)
-                if anim.value()<0:combo.insertItem(0,_tr('−1 — back to rest'),-1)
+                    combo.addItem(_tr('{0} - {1} ticks').format(n, ticks)+(_tr(', loops') if loops else ''),n)
+                if anim.value()<0:combo.insertItem(0,_tr('−1 - back to rest'),-1)
                 combo.blockSignals(False);self._sync_animation_combo()
             except RuntimeError:self._anim_combo=None
             return
@@ -2416,7 +2415,7 @@ class EventEditor(QDialog):
             self.form.addRow(_tr('Jump to row'),jump)
         targets=', '.join((_tr('Next') if p is None else _tr('Jump'))+f': 0x{a:X}' for a,p in c.edges)
         extra=_tr(' Branch form: this action always takes its jump.') if c.dead_tail else ''
-        self.flow.setText(_tr('{0} — native command 0x{1:02X}, flags 0x{2:04X}. ').format(c.label, c.opcode, c.header&0xf800)+(targets or _tr('Ends this script.'))+extra)
+        self.flow.setText(_tr('{0} - native command 0x{1:02X}, flags 0x{2:04X}. ').format(c.label, c.opcode, c.header&0xf800)+(targets or _tr('Ends this script.'))+extra)
         self.show_text(c)
         self.update_path(row)
         if c.opcode==47:self.play_voice.setEnabled(True)
@@ -2721,7 +2720,7 @@ class EventEditor(QDialog):
             text=native_code(self.exe,self.overlay,c)
             if c.opcode==62:
                 target=script.code_pointer(c)
-                try:text=_tr('Script calls native code at 0x{0:08X}\n\n').format(target)+native_code_at(self.exe,self.overlay,target,160,tag=self._overlay_tag())+'\n\n— dispatcher —\n'+text
+                try:text=_tr('Script calls native code at 0x{0:08X}\n\n').format(target)+native_code_at(self.exe,self.overlay,target,160,tag=self._overlay_tag())+'\n\n- dispatcher -\n'+text
                 except ValueError as exc:text=_tr('Native code target 0x{0:08X}: {1}\n\n').format(target, exc)+text
             elif c.opcode==21:
                 pointer=script.code_pointer(c)
@@ -2735,7 +2734,7 @@ class EventEditor(QDialog):
 
     def _sound_buttons(self):
         # The dispatcher's listing under a native call is not the block's own code.
-        self._code_calls=script.sound_calls(self.code_preview.toPlainText().split('— dispatcher —')[0])
+        self._code_calls=script.sound_calls(self.code_preview.toPlainText().split('- dispatcher -')[0])
         while self.code_sounds.count():self.code_sounds.takeAt(0).widget().deleteLater()
         for call in self._code_calls:
             button=QPushButton(_tr('▶ Sound 0x{0:02X}').format(call[0]))
@@ -2824,7 +2823,7 @@ class EventEditor(QDialog):
             entries=self.bank['entries'][master]['entries']
             self.text_choices.blockSignals(True)
             if entry<0:
-                self.text_choices.addItem(_tr('Runtime-selected dialogue — browse candidates'),None)
+                self.text_choices.addItem(_tr('Runtime-selected dialogue - browse candidates'),None)
                 for index,value in enumerate(entries):self.text_choices.addItem(_tr('Candidate {0}: ').format(index)+plain_line(value['text']),index)
             elif entry<len(entries):self.text_choices.addItem(_tr('Dialogue entry {0}').format(entry),entry)
             else:raise ValueError(_tr('The dialogue entry is outside this master.'))

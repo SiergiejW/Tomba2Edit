@@ -2,7 +2,7 @@
 
 Open Tomba's animation under **AREA_01** (the second IDX area), resource
 ID 4. On the supported US retail build the ANMP viewer automatically
-offers **Tomba (US) — 239 animations**. Choose an animation ID in the
+offers **Tomba (US) - 239 animations**. Choose an animation ID in the
 dropdown. Every entry ends with its distinct pose count. The rows show
 the actual pose order, tick duration,
 tween/hold flag and loop target. Selecting a row shows that step's pose;

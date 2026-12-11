@@ -8,7 +8,7 @@ STRINGS = {
     "&View": "&Skats",
     "3D View": "3D skats",
     "Add a copy of this page that runs only if…": "Pievienot lapas kopiju, kas darbojas tikai, ja…",
-    "Add objects — drag into the level": "Pievienot objektus — velciet līmenī",
+    "Add objects - drag into the level": "Pievienot objektus - velciet līmenī",
     "Add savestate(s)…": "Pievienot saglabātos stāvokļus…",
     "Address": "Adrese",
     "Advanced": "Papildu",

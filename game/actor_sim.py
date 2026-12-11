@@ -2151,7 +2151,7 @@ class World:
                 out[part] = mem.bytes(part + 0x18, 0x20)
         # Some actors retain only local offsets in RAM; _parts() resolves
         # those through the parent chain for the viewer.  Attachment handlers
-        # do not—they read the transform block directly—so materialise the
+        # do not-they read the transform block directly-so materialise the
         # resolved pose in the saved block as the game renderer would.
         for part in actor.parts:
             if not part.address:

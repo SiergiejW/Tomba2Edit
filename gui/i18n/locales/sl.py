@@ -8,7 +8,7 @@ STRINGS = {
     "&View": "Po&gled",
     "3D View": "3D-pogled",
     "Add a copy of this page that runs only if…": "Dodaj kopijo strani, ki teče le, če…",
-    "Add objects — drag into the level": "Dodaj predmete — povlecite jih v stopnjo",
+    "Add objects - drag into the level": "Dodaj predmete - povlecite jih v stopnjo",
     "Add savestate(s)…": "Dodaj shranjena stanja…",
     "Address": "Naslov",
     "Advanced": "Napredno",

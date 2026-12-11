@@ -8,7 +8,7 @@ STRINGS = {
     "&View": "&Vaade",
     "3D View": "3D-vaade",
     "Add a copy of this page that runs only if…": "Lisa lehe koopia, mis töötab ainult siis, kui…",
-    "Add objects — drag into the level": "Lisa objekte — lohista tasemele",
+    "Add objects - drag into the level": "Lisa objekte - lohista tasemele",
     "Add savestate(s)…": "Lisa salvestatud olekud…",
     "Address": "Aadress",
     "Advanced": "Täpsemad",

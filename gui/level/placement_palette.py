@@ -47,7 +47,7 @@ class PlacementPalette(QListWidget):
         for kind, label, default in PRESETS:
             item = QListWidgetItem(preset_icon(kind), _tr(label), self)
             item.setData(Qt.ItemDataRole.UserRole, kind)
-            item.setToolTip(_tr('{0} — drag into the viewport').format(_tr(default)))
+            item.setToolTip(_tr('{0} - drag into the viewport').format(_tr(default)))
 
     def startDrag(self, actions):
         item = self.currentItem()
