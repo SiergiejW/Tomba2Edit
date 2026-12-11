@@ -82,6 +82,7 @@ class SfxPanel(QWidget):
         self._uses = None           # "bank:index" -> {Hz: [where]}, US retail only
         self._setups = {}           # "bank:index" -> {Hz: how the game plays it}
         self._exe, self._overlays, self._job = b"", {}, None
+        self._reverbed = {}
         QApplication.instance().aboutToQuit.connect(self._join_jobs)
         self._cache = {}
         self.names = NameStore("sfx")
@@ -94,7 +95,8 @@ class SfxPanel(QWidget):
 
         self.transport = AudioTransport(
             source="SFX", previews=True,
-            columns=[N_("Index"), N_("Bank"), N_("Slot"), N_("Length"), N_("Loop"), N_("Rate")], pitch=True)
+            columns=[N_("Index"), N_("Bank"), N_("Slot"), N_("Length"), N_("Loop"), N_("Rate"),
+                     N_("Reverb"), N_("Volume"), N_("Ends"), N_("Uses")], pitch=True)
         # Worth having here and not on Music: an effect's waveform is
         # already in memory once TOMBA2.SND is open, so a thumbnail is
         # a decode of a few kilobytes with no disc read behind it. They
@@ -272,6 +274,57 @@ class SfxPanel(QWidget):
                 self._rate_text(table.item(row, table.name_col).data(KEY)))
         self._cache.clear()
         self._rate_tooltips()
+        self._show_traits()
+
+    def _traits(self, key):
+        """(reverb, volume, how it ends) for how the game plays a waveform, or None."""
+        from game.event_preview import sound_definition
+        from formats.audio import spu
+        found = self._setups.get(key)
+        if not found:
+            return None
+        how = found.get(self._rates.get(key)) or next(iter(found.values()))
+        if how[0] == "note":
+            bank = how[1]
+            if bank not in self._reverbed:
+                self._reverbed[bank] = seq._reverb_tones(self._snd, bank)
+            reverb = int(key.split(":")[1]) in self._reverbed[bank]
+            return reverb, "", _tr("music")
+        _kind, sound, area, pitch = how
+        d = sound_definition(self._exe, self._overlays.get(area, b""), self._snd, area or 0, sound, pitch)
+        left, right = spu.effect_volumes(spu.definition_volume(d["volume"]), d["vab_volume"],
+                                         d["program"], d["tone"])
+        offset, size = d["sample"]
+        if d["partition"] == spu.TIMED_PARTITION:
+            ends = _tr("timed 8.5 s")
+        elif not spu.loops(self._snd, offset, size):
+            ends = _tr("once")
+        elif d["adsr"][1] & 0x4000 and (d["adsr"][1] >> 6) & 0x7F != 0x7F:
+            ends = _tr("fades out")
+        else:
+            ends = _tr("until stopped")
+        return d["reverb"], f"{max(left, right) * 100 // 0x4000}%", ends
+
+    def _show_traits(self):
+        """Fill the Reverb, Volume, Ends and Uses columns once the uses are known."""
+        table = self.transport.list
+        first = table.name_col + 1 + table.columns.index("Reverb")
+        self._reverbed = {}
+        for row in range(table.rowCount()):
+            key = table.item(row, table.name_col).data(KEY)
+            try:
+                traits = self._traits(key)
+            except Exception:
+                traits = None
+            uses = sum(len(w) for w in (self._uses or {}).get(key, {}).values())
+            values = (("", "", "", str(uses) if uses else "") if traits is None else
+                      (_tr("yes") if traits[0] else _tr("no"), traits[1], traits[2], str(uses)))
+            for column, value in enumerate(values, first):
+                table.item(row, column).setText(value)
+        self.transport.column_tip("Volume", _tr("How loud the game plays it, of the chip's full level. "
+                                                "Not set for music instruments, which follow the notes."))
+        self.transport.column_tip("Ends", _tr("How it stops: once, until the game stops it, fading out by "
+                                              "itself, or cut off after 8.5 s."))
 
     def _rate_text(self, key):
         rate = self._rates.get(key)
@@ -323,7 +376,7 @@ class SfxPanel(QWidget):
                 key, f"SFX {number}",
                 (number, bank, index,
                  seconds(sfx.length(size), rate or sfx.RATE),
-                 "loop" if held else "", self._rate_text(key)),
+                 "loop" if held else "", self._rate_text(key), "", "", "", ""),
                 held,
             ))
         self.transport.set_entries(entries, self.names.names())
@@ -533,7 +586,7 @@ class SfxPanel(QWidget):
         self._edited_keys.add(key)
         table = self.transport.list
         if target != current:
-            table.item(table.currentRow(), table.name_col + 6).setText(_tr('{0} Hz').format(target))
+            table.item(table.currentRow(), table.name_col + 1 + table.columns.index('Rate')).setText(_tr('{0} Hz').format(target))
         table.item(table.currentRow(), table.name_col + 4).setText(
             seconds(sfx.length(len(blob)), target))
         wav = self._wav(key)[0]

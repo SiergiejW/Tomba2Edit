@@ -1532,6 +1532,14 @@ class EventEditor(QDialog):
         try:return Path(self.panel.scene.overlay_path).stem
         except AttributeError:return None
 
+    def _handler_text(self):
+        """The handler's address, with its name from the decomp where it has one."""
+        from game import decomp_view
+        text=f'0x{self.native_handler:08X}'
+        try:name=decomp_view.function_name(self._overlay_tag(),self.native_handler)
+        except (OSError,ValueError):name=None
+        return f'{text}  {name}' if name else text
+
     def _handler_c(self):
         """The handler's decompiled C (the project's Ghidra export), headed, or '' when it has no entry."""
         from game import decomp_view
@@ -1608,7 +1616,7 @@ class EventEditor(QDialog):
         binding=self.bindings[self.active] if self.active is not None else None
         for key,value in (('script',binding and f'0x{binding.script:08X}'),
                           ('caller',binding and (_tr('table slot 0x{0:08X}').format(binding.caller) if binding.table else f'0x{binding.caller:08X}')),
-                          ('count',None),('handler',self.native_handler and f'0x{self.native_handler:08X}'),('music',self.native_music_text())):
+                          ('count',None),('handler',self.native_handler and self._handler_text()),('music',self.native_music_text())):
             self.page_fields[key].setText(value or _tr('None'));self.page_fields[key].setCursorPosition(0)
             if key=='music':self.music_player_button.setEnabled(bool(value))     # no cue to hear or change
         self.logic_button.setEnabled(bool(self.bindings))                  # nothing to show without pages

@@ -81,6 +81,18 @@ def _overlay_names(tag):
     return _names[tag]
 
 
+def function_name(tag, address):
+    """The name of the routine at `address`: the project's own, in MAIN.EXE or overlay `tag`,
+    else Ghidra's FUN_<tag>__<address> when the export has it, else None."""
+    _load()
+    for where in ('MAIN', tag):
+        for name, at in _overlay_names(where).items():
+            if at == address:
+                return name
+    ghidra = f'FUN_{tag}__{address:08x}'
+    return ghidra if ghidra in _index else None
+
+
 def function_with_callees(tag, address, symbol_name=None, depth=2):
     """The C of the routine and, below it, of the overlay routines it calls (to `depth` levels,
     each once): what the handler actually does, as Ghidra read it. None when the export has no entry."""
