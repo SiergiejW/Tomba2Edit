@@ -395,7 +395,7 @@ class LevelEditorPanel(QWidget):
 
         self.settings_button = QPushButton(_tr("Level settings"), self)
         settings = QMenu(self.settings_button)
-        self.clone_action = settings.addAction(_tr("Clone Coal Mining Town and link exits…"), self._clone_town)
+        self.clone_action = settings.addAction(_tr("Clone level and link exits…"), self._clone_town)
         settings.addAction(_tr("Export level template…"), self._export_level_template)
         self.geometry_action = settings.addAction(_tr("Edit level geometry…"), self._open_geometry)
         self.music_action = settings.addAction(_tr("Background music…"), self._choose_area_music)
@@ -494,7 +494,9 @@ class LevelEditorPanel(QWidget):
         for chunk in rooms:
             name = (area_names or {}).get(chunk)
             if chunk == 48 and self.overlay_for_area(chunk):
-                name = _tr("Coal Mining Town (clone)")
+                from game import town_clone
+                area = town_clone.template_area(Path(self.overlay_for_area(chunk)).read_bytes())
+                name = town_clone.TEMPLATES[area] + " (clone)"
             self.area_box.addItem(label_text(name) or 'AREA_{0:02X}'.format(chunk), chunk)
         self._filling = False
         self._enable(bool(rooms))
@@ -1574,9 +1576,13 @@ class LevelEditorPanel(QWidget):
         import tempfile
         from formats.archive import project_file
         from game import town_clone
+        choices = list(town_clone.TEMPLATES.values())
+        chosen, ok = QInputDialog.getItem(self, _tr("Clone level and link exits"),
+            _tr("Connect Coal Mining Town's walking exit to a copy of:"), choices, 0, False)
+        if not ok:
+            return
         path, _ = QFileDialog.getSaveFileName(self,
-            _tr("Create project with linked original and cloned town"),
-            _tr("Coal Mining Town clone.t2p"), _tr(project_file.FILTER))
+            _tr("Create linked level project"), chosen + " clone.t2p", project_file.FILTER)
         if not path:
             return
         if not path.lower().endswith(".t2p"):
@@ -1592,7 +1598,8 @@ class LevelEditorPanel(QWidget):
                 files = town_clone.build(*[(cd / ("TOMBA2." + ext)).read_bytes()
                                            for ext in ("DAT", "IDX", "IMG")],
                                          (root / "MAIN.EXE").read_bytes(),
-                                         (root / "BIN/A02.BIN").read_bytes())
+                                         (root / "BIN/A02.BIN").read_bytes(),
+                                         (root / "BIN/A01.BIN").read_bytes() if chosen == town_clone.TEMPLATES[1] else None)
                 for name, blob in files.items():
                     folder = cd if name.startswith("TOMBA2.") else root / "BIN" if name.endswith(".BIN") else root
                     (folder / name).write_bytes(blob)
@@ -1759,7 +1766,7 @@ class LevelEditorPanel(QWidget):
         from game import warps
         from pathlib import Path
         if self.chunk == 48 and area == 44:
-            area = 2
+            area = self.scene.area_index
         if area >= warps.AREAS or not self.exe_path:
             return
         rows = warps.spawns(Path(self.exe_path).read_bytes(), area)

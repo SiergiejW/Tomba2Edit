@@ -35,7 +35,7 @@ def _code(address, rows):
                     for i, row in enumerate(rows))
 
 
-def _main(exe):
+def _main(exe, template):
     area_settings.music_offset(exe, 2, False)
     off = HELPER - 0x80010000 + 2048
     hook = 0x800453F0 - 0x80010000 + 2048
@@ -46,7 +46,7 @@ def _main(exe):
     code = _code(HELPER, [
         "andi t0,a1,255", "sll t0,t0,3", "lui t1,0x800c", "addu t1,t0,t1",
         "lw a2,-7908(t1)", f"j {CD_READ}", "lw a1,-7912(t1)",
-        "lbu t0,-1936(s0)", _tr("addiu t1,zero,2"), f"bne t0,t1,{INDEX}", "nop",
+        "lbu t0,-1936(s0)", f"addiu t1,zero,{template}", f"bne t0,t1,{INDEX}", "nop",
         f"j {BOOT}", "nop", "nop", "nop"])
     out[off:off+60] = code
     out[hook:hook+4] = _code(0x800453F0, [f"jal {DISPATCH}"])
@@ -55,36 +55,48 @@ def _main(exe):
 
 def side(overlay):
     at = START - BASE
-    if overlay[at:at+8] == TAG and overlay[at+8] in (0, 1):
+    if len(overlay) > at+8 and overlay[at:at+8] == TAG and overlay[at+8] in (0, 1):
         return overlay[at+8]
     return None
 
 
-def _overlay(original, clone, trail_slot):
+TEMPLATES = {2: "Coal Mining Town", 1: "Large Mine Underground"}
+
+
+def template_area(overlay):
+    """Old town-only clone projects have zero in the template field."""
+    at = SIDE - BASE + 1
+    return 1 if overlay[at:at+1] == b"\x01" else 2
+
+
+def _overlay(original, clone, trail_slot, template, patch_exit):
     at = START - BASE
-    if area_settings.town_exit(original) is None or any(original[at:END-BASE]):
-        raise ValueError(_tr("The town exit or its reserved patch space has been modified."))
+    if (patch_exit and area_settings.town_exit(original) is None) or any(original[at:END-BASE]):
+        raise ValueError("The town exit or its reserved patch space has been modified.")
     if len(original) > pickup_edit.WINDOW_LIMIT:
-        raise ValueError(_tr("The town overlay exceeds the US runtime allocation."))
+        raise ValueError("The town overlay exceeds the US runtime allocation.")
     out = bytearray(original.ljust(END-BASE, b"\0"))
-    out[at:at+9] = TAG + bytes([clone])
+    out[at:at+10] = TAG + bytes([clone, template])
     # The generic IDX reader accepts an explicit page in worker mode 1.
     # Restore the worker's native area/mode before handing off to gameplay.
     trail = -2952 + repacker.HEADER_SIZE + trail_slot * 8
     rows = ["lui t0,0x8004", "lw t1,0x50b4(t0)", "nop",
-            _tr('bne t1,zero,{0}').format(BOOT+28), _tr("sw zero,0x50b4(t0)"), f"j {INDEX}", "nop"]
-    rows += [_tr("addiu sp,sp,-24"), _tr("sw ra,20(sp)"), "lui t0,0x1f80",
-             "lw t1,0x138(t0)", _tr("addiu t2,zero,1"), "sb t2,109(t1)",
-             _tr('addiu t2,zero,{0}').format(CHUNK), "sb t2,110(t1)", f"jal {INDEX}", "nop",
-             "lui t0,0x1f80", "lw t1,0x138(t0)", _tr("addiu t2,zero,2"),
-             "sb t2,109(t1)", "sb t2,110(t1)", "lui t0,0x800f",
+            f"bne t1,zero,{BOOT+28}", "sw zero,0x50b4(t0)", f"j {INDEX}", "nop"]
+    rows += ["addiu sp,sp,-24", "sw ra,20(sp)", "lui t0,0x1f80",
+             "lw t1,0x138(t0)", "addiu t2,zero,1", "sb t2,109(t1)",
+             f"addiu t2,zero,{CHUNK}", "sb t2,110(t1)", f"jal {INDEX}", "nop",
+             "lui t0,0x1f80", "lw t1,0x138(t0)", "addiu t2,zero,2",
+             "sb t2,109(t1)", f"addiu t2,zero,{template}", "sb t2,110(t1)", "lui t0,0x800f",
              f"lw t1,{trail}(t0)", f"lw a2,{trail+4}(t0)", "lui t2,0x800c",
              "subu a2,a2,t1", "lw a1,-7936(t2)", "srl t1,t1,11", "addu a1,a1,t1",
-             "lui a0,0x8011", "addiu a0,a0,-28772", _tr("lw ra,20(sp)"),
-             f"j {CD_READ}", _tr("addiu sp,sp,24")]
+             "lui a0,0x8011", "addiu a0,a0,-28772", "lw ra,20(sp)",
+             f"j {CD_READ}", "addiu sp,sp,24"]
     boot = _code(BOOT, rows)
     assert BOOT + len(boot) <= PORTALS
     out[BOOT-BASE:BOOT-BASE+len(boot)] = boot
+    if not patch_exit:
+        return bytes(out)
+    destination = 0x0102 if template == 1 else 0x0200
     for i, (site, _, _) in enumerate(area_settings.EXIT_SITES):
         entry = PORTALS + i * 48
         reg = "v1" if i == 2 else "v0"
@@ -92,20 +104,26 @@ def _overlay(original, clone, trail_slot):
         # even when the CD reader replaces the overlay at the same address.
         stub = _code(entry, ["lui t0,0x8015", f"lbu t1,{SIDE & 0xffff}(t0)",
                             "lui t0,0x8004", "xori t1,t1,1", "sw t1,0x50b4(t0)",
-                            "lui t0,0x1f80", _tr("addiu t1,zero,255"), "sb t1,511(t0)",
-                            f"j {site+8}", _tr('addiu {0},zero,512').format(reg)])
+                            "lui t0,0x1f80", "addiu t1,zero,255", "sb t1,511(t0)",
+                            f"j {site+8}", f"addiu {reg},zero,{destination}"])
         out[entry-BASE:entry-BASE+len(stub)] = stub
         out[site-BASE:site-BASE+4] = _code(site, [f"j {entry}"])
     return bytes(out)
 
 
-def build(dat, idx, img, exe, overlay):
+def build(dat, idx, img, exe, overlay, mine_overlay=None):
     """Return a self-contained patched project file set without touching inputs."""
     if len(idx) != CHUNK * 2048:
         raise ValueError(_tr("Cloning needs a 48-page US project without an existing clone."))
-    main = _main(exe)
+    template = 1 if mine_overlay is not None else 2
+    if template == 1:
+        # Plane 16 in the mine has a native return boundary to town arrival 0.
+        off = 0x8010C46C - BASE
+        if mine_overlay[off:off+4] != _code(0x8010C46C, ["addiu v1,zero,512"]):
+            raise ValueError("The mine's return boundary has an unfamiliar destination.")
+    main = _main(exe, template)
     chunks = repacker._idx_chunks_from_bytes(idx, len(dat))
-    town = chunks[6]
+    town = chunks[4 + template]
     split = max(c["dat_end"] for c in chunks)
     source_trails = [(s,e) for s,e in town["trail_ranges"] if s]
     if (split % 2048 or len(img) % 2048 or town["img_end"] > len(img)
@@ -122,8 +140,11 @@ def build(dat, idx, img, exe, overlay):
     for s,e in source_trails:
         trails.append((len(data), len(data)+e-s))
         data.extend(repacker.pad_to_sector(dat[s:e]))
-    source = _overlay(overlay, 0, len(trails))
-    clone = _overlay(overlay, 1, len(trails))
+    source = _overlay(overlay, 0, len(trails), template, True)
+    originals = {"A02.BIN": source}
+    if template == 1:
+        originals["A01.BIN"] = _overlay(mine_overlay, 0, len(trails), template, False)
+    clone = _overlay(mine_overlay if template == 1 else overlay, 1, len(trails), template, template == 2)
     trails.append((len(data), len(data)+len(clone)))
     data.extend(repacker.pad_to_sector(clone))
     textures = img[town["img_start"]:town["img_end"]]
@@ -132,7 +153,7 @@ def build(dat, idx, img, exe, overlay):
     index = repacker._idx_bytes_from_chunks(chunks, idx + bytes(2048))
     repacker._idx_chunks_from_bytes(index, len(data))
     return {"TOMBA2.IDX":index, "TOMBA2.DAT":bytes(data), "TOMBA2.IMG":img+textures,
-            "MAIN.EXE":main, "A02.BIN":source}
+            "MAIN.EXE":main, **originals}
 
 
 def clone_record(idx):

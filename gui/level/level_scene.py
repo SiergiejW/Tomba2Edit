@@ -2055,7 +2055,8 @@ class LevelScene:
             return None
         chunk = self.chunk_index
         if chunk == 48 and self.overlay_path and os.path.basename(self.overlay_path).upper() == "TOWNCLONE.BIN":
-            return 2
+            from game.town_clone import template_area
+            return template_area(self.overlay_data)
         if chunk in PURIFIED_CHUNKS:
             # The purified copy is the same area to the game (src_CurrentArea):
             # its per-area tables - A04's area-bank Potato sprite - are that one's.
@@ -2865,12 +2866,14 @@ class LevelScene:
                     editable_exit = target is not None
                     linked = town_clone.side(overlay)
                     if linked is not None:
-                        target = (2 if linked else town_clone.CHUNK - FIRST_AREA_CHUNK, 0)
+                        target = (2 if linked else town_clone.CHUNK - FIRST_AREA_CHUNK,
+                                  2 if not linked and town_clone.template_area(overlay) == 1 else 0)
                     if target is None and any(d[:3] == ('area', 1, 2) for d in
                                               warps.destinations(exe, overlay, 0x801122A4)):
                         target = (1, 2)
                     if target is not None:
-                        destination = ('area', *target, _tr("Coal Mining Town (clone)") if linked == 0 else warps.area_name(target[0]))
+                        clone_name = town_clone.TEMPLATES[town_clone.template_area(overlay)] + " (clone)"
+                        destination = ('area', *target, clone_name if linked == 0 else warps.area_name(target[0]))
                         label = warps.destination_label(destination)
                         instances.append(Instance(
                             index=len(instances), role='spawned', label=label,
@@ -3239,7 +3242,7 @@ class LevelScene:
         datasets = town_collision.find(self.overlay_data) if self.overlay_data else ()
         inside = ()
         if datasets and rooms and view in rooms:
-            number = town_collision.room_dataset((self.chunk_index - 4) % 22, view - 1)
+            number = town_collision.room_dataset(self.area_index, view - 1)
             if number < len(datasets):
                 inside = self._room_town_planes(view, datasets[number].planes)
         for number, dataset in enumerate(datasets):
