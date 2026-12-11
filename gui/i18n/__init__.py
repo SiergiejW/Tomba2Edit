@@ -131,12 +131,13 @@ def in_english(text):
         _to_english = language, live.Translator(_catalog, {})
     return _to_english[1](text)
 
-def catch_up(written_in):
-    """Re-render text that arrived in another language than the current one,
-    e.g. from a loader started before the switch."""
-    if written_in != language:
-        from gui.i18n import live
-        live.relabel(QApplication.instance(), load_catalog(written_in), _catalog)
+def translator_from(written_in):
+    """For strings that arrive in another language than the current one, e.g.
+    from a loader started before a switch. None when there is nothing to do."""
+    if written_in == language:
+        return None
+    from gui.i18n import live
+    return live.Translator(load_catalog(written_in), _catalog)
 
 def install(app):
     """Start the app in the saved language."""

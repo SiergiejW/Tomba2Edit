@@ -87,7 +87,9 @@ class Translator:
             if name in names:
                 regex += "(?P=f%d)" % names.index(name)
             else:
-                regex += "(?P<f%d>.*?)" % len(names)
+                # a numeric format only ever printed a number
+                numeric = spec and spec[-1] in ",dfXx%"
+                regex += "(?P<f%d>%s)" % (len(names), r"[-+0-9A-Fa-f,. %]*?" if numeric else ".*?")
                 names.append(name)
         # "{0}: {1}" and the like would match anything
         if names and sum(c.isalpha() for c in re.sub(r"\{[^}]*\}", "", shown)) >= 2:

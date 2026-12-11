@@ -715,6 +715,11 @@ class LevelEditorPanel(QWidget):
                 selected = self._stage_key(old)
         scene = LevelScene()
         scene.__dict__.update(state)
+        late = i18n.translator_from(self._stage_language)
+        if late:
+            for instance in scene.instances:
+                instance.note, instance.label = late(instance.note), late(instance.label)
+            scene.notes = [late(note) for note in scene.notes]
         self.scene = scene
         self._update_area_scripts()
         # Textured VRAM colours what this stage saw drawn.
@@ -770,7 +775,6 @@ class LevelEditorPanel(QWidget):
         self.summary.setText(_tr('AREA_{0:02X}: {1} - {2} objects. ').format(self.chunk, _tr(title), count)
                             + (_tr('Loaded in {0:.1f}s.').format(time.perf_counter() - self._stage_started)
                                if complete else _tr("You can explore while loading continues.")))
-        i18n.catch_up(self._stage_language)
         if complete:
             target = getattr(self, '_warp_arrival', None)
             if target is not None and target[0] == self.chunk:
