@@ -9,6 +9,8 @@ import threading
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
+from gui import i18n
+
 
 class LevelLoad(QThread):
     stage = pyqtSignal(object)
@@ -39,6 +41,7 @@ class LevelLoad(QThread):
                     self.process = subprocess.Popen(command + [manifest, directory],
                         cwd=os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
                         stdout=subprocess.PIPE, stderr=errors, text=True,
+                        env=dict(os.environ, TOMBA2EDIT_LANGUAGE=i18n.language),
                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                     if self.cancelled.is_set():
                         self.process.terminate()

@@ -368,7 +368,7 @@ def hierarchy(bones):
         elif known and len(bones) == 17 and i - len(COMMON) < len(TOMBA_EXTRA):
             name = TOMBA_EXTRA[i - len(COMMON)]
         else:
-            name = f"bone {i}"
+            name = _tr('bone {0}').format(i)
         out.append((name, None if parent < 0 else parent))
     return tuple(out)
 

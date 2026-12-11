@@ -214,8 +214,8 @@ class RewardArt:
         if self.name:
             return self.name
         if self.reward in GRANTS:
-            return GRANTS[self.reward]
-        return f"item {self.item}" if self.item >= 0 else "something"
+            return _tr(GRANTS[self.reward])
+        return _tr('item {0}').format(self.item) if self.item >= 0 else "something"
 
     def label(self):
         """Short enough for a row in the Level Editor's list."""
@@ -419,7 +419,7 @@ def reward_art(exe_path, count=REWARD_COUNT, overlay=None, area=None):
             sequence, clut, width, height, item = fields
             art = RewardArt(reward=reward, width=width, height=height, item=item,
                             sequence=sequence, clut=clut,
-                            name=names.get(item, f"item {item}"))
+                            name=names.get(item, _tr('item {0}').format(item)))
             try:
                 if art.resident:
                     art.frames, art.loops = _sequence(data, base, sequence)

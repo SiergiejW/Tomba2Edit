@@ -361,28 +361,28 @@ class Pickup:
         doesn't use that table at all."""
         if self.chest:
             what = CHEST_KINDS.get(self.reward & PICKUP_REWARD_MASK,
-                                   f"chest kind {self.reward}")
-            holds = art.grants if art is not None else f"reward {self.contents}"
+                                   _tr('chest kind {0}').format(self.reward))
+            holds = art.grants if art is not None else _tr('reward {0}').format(self.contents)
             return f"{what}: {holds} #{self.bit}"
-        what = art.label() if art is not None else f"reward {self.reward}"
+        what = art.label() if art is not None else _tr('reward {0}').format(self.reward)
         return f"{what} #{self.bit}"
 
     def describe(self, art=None):
         if self.chest:
             what = CHEST_KINDS.get(self.reward & PICKUP_REWARD_MASK,
-                                   f"chest kind {self.reward}")
-            holds = (f"{art.grants} (reward {self.contents})"
-                     if art is not None else f"reward {self.contents}")
+                                   _tr('chest kind {0}').format(self.reward))
+            holds = (_tr('{0} (reward {1})').format(art.grants, self.contents)
+                     if art is not None else _tr('reward {0}').format(self.contents))
             ground = _tr(" dropped to the ground") if self.behaviour else ""
             return (_tr('{0}, holds {1}, effect {2}, chest bit {3}, plane {4}{5}').format(what, holds, self.effect, self.bit, self.plane, ground))
-        bits = [f"reward {self.reward}",
-                f"{'apple' if self.apple else 'chest'} bit {self.bit}",
-                f"plane {self.plane}"]
+        bits = [_tr('reward {0}').format(self.reward),
+                _tr('{0} bit {1}').format('apple' if self.apple else 'chest', self.bit),
+                _tr('plane {0}').format(self.plane)]
         if art is not None:
             bits.insert(0, art.grants)
             frames = "/".join(str(f.frame) for f in art.frames)
             if frames:
-                bits.append(f"sprite {frames}"
+                bits.append(_tr('sprite {0}').format(frames)
                             + (" looping" if art.loops else ""))
             where = art.clut_xy
             if where:

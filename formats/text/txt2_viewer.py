@@ -76,6 +76,7 @@ class TXT2Viewer(QWidget):
 
         # Create the tree view
         self.tree = QTreeView()
+        self.tree.setProperty("game_text", True)   # never retranslated
         self.tree_model = QStandardItemModel()
         self.tree.setModel(self.tree_model)
         self.tree.setHeaderHidden(True)
@@ -203,7 +204,7 @@ class TXT2Viewer(QWidget):
         editable dialogue (see that function's docstring)."""
         addr_str, preview, is_sentinel = self._entry_label_parts(entry)
         if is_sentinel:
-            return f"{addr_str} (END marker)"
+            return _tr('{0} (END marker)').format(addr_str)
         suspect_flag = "" if txt2.is_probably_text(entry.get("text") or "") else _tr("  [not text?]")
         if preview:
             return f"{addr_str} ({preview}){suspect_flag}"

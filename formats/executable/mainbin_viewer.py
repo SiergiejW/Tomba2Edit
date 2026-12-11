@@ -69,6 +69,7 @@ class MainExeViewer(QWidget):
         splitter = QSplitter(Qt.Orientation.Horizontal)
 
         self.tree = QTreeView()
+        self.tree.setProperty("game_text", True)   # never retranslated
         self.tree_model = QStandardItemModel()
         self.tree.setModel(self.tree_model)
         self.tree.setHeaderHidden(True)
@@ -211,6 +212,9 @@ class MainExeViewer(QWidget):
         if offset is not None and offset in self._entries_by_offset:
             self.preview.set_text(self._entries_by_offset[offset]["text"])
 
+    def retranslate(self, tr):
+        self._folder_labels = {k: tr(v) for k, v in self._folder_labels.items()}
+
     def load_exe(self, exe_path):
         """Scan exe_path's string pool and populate the tree. Safe to call
         again with a new path (e.g. a freshly opened ISO/folder) - fully
@@ -246,7 +250,7 @@ class MainExeViewer(QWidget):
             category_order = [t["label"] for t in self.build["tables"]] + [PINNED_CATEGORY]
             folders = {}
             for label in category_order:
-                folder = QStandardItem(label)
+                folder = QStandardItem(_tr(label))
                 folder.setFlags(folder.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 folder.setForeground(QBrush(QColor("gray")))
                 folders[label] = folder
@@ -260,7 +264,7 @@ class MainExeViewer(QWidget):
             for label in category_order:
                 folder = folders[label]
                 if folder.rowCount() > 0:
-                    base_label = f"{label} ({folder.rowCount()})"
+                    base_label = f"{_tr(label)} ({folder.rowCount()})"
                     folder.setText(base_label)
                     self._folders[label] = folder
                     self._folder_labels[label] = base_label

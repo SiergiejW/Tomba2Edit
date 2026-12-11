@@ -250,7 +250,7 @@ class DRWBViewer(QWidget):
             for file_index, dat_start, offset, size in area_mdat_entries(
                     idx_path, dat_file_path, chunk_index):
                 try:
-                    candidates.append((f"file {file_index:02X}",
+                    candidates.append((_tr('file {0:02X}').format(file_index),
                                        load_drwa(dat_file_path, dat_start,
                                                  offset, size)))
                 except (DRWAError, OSError, struct.error):
@@ -322,8 +322,8 @@ class DRWBViewer(QWidget):
         shared, low_only, high_only = drwb.nibble_overlap()
         bounds = drwb.bounds()
         rows = [
-            (_tr("Grid"), f"{drwb.side} x {drwb.side} cells"),
-            (_tr("Blob"), f"0x{drwb.size:X} bytes @ 0x{drwb.address:08X}"),
+            (_tr("Grid"), _tr('{0} x {1} cells').format(drwb.side, drwb.side)),
+            (_tr("Blob"), _tr('0x{0:X} bytes @ 0x{1:08X}').format(drwb.size, drwb.address)),
             (_tr("Cells set"), f"{drwb.set_count} of {drwb.side * drwb.side}"),
             (_tr("Distinct bytes"), str(len(drwb.values))),
             (_tr("Flags used"), ", ".join(str(b) for b in drwb.bits_used) or "-"),
@@ -338,8 +338,7 @@ class DRWBViewer(QWidget):
         if self.drwa is not None:
             covered, total, extra = coverage(self.drwb, self.drwa)
             rows.extend([
-                (_tr("Level"), f"MDAT {self.mdat_label}, "
-                          f"{self.drwa.width} x {self.drwa.height} cells"),
+                (_tr("Level"), _tr('MDAT {0}, {1} x {2} cells').format(self.mdat_label, self.drwa.width, self.drwa.height)),
                 (_tr("Geometry covered"), f"{covered} of {total}"
                                      + (_tr(" - all of it") if covered == total else "")),
                 (_tr("Flagged, no geometry"), str(extra)),
@@ -348,7 +347,7 @@ class DRWBViewer(QWidget):
             rows.append((_tr("Level"), _tr("no MDAT to compare against")))
         for label, count in zip(range(BITS), drwb.bit_counts):
             if count:
-                rows.append((_tr('Flag {0}').format(label), f"{count} cells"))
+                rows.append((_tr('Flag {0}').format(label), _tr('{0} cells').format(count)))
 
         self.details_table.setRowCount(len(rows))
         for row, (fieldname, value) in enumerate(rows):
@@ -390,7 +389,7 @@ class DRWBViewer(QWidget):
         where = (_tr('stored cell (col {0}, row {1})').format(a, b) if stored
                  else _tr('level cell (X {0}, Z {1})').format(a, b))
         bits = ", ".join(str(n) for n in range(BITS) if byte >> n & 1) or "none"
-        parts = [f"{where} = 0x{byte:02X} ({byte:08b}), flags {bits}"]
+        parts = [_tr('{0} = 0x{1:02X} ({2:08b}), flags {3}').format(where, byte, byte, bits)]
         if self.occupied is not None and not stored:
             parts.append(_tr("level has geometry here") if (a, b) in self.occupied
                          else _tr("no geometry here"))
@@ -407,7 +406,7 @@ class DRWBViewer(QWidget):
         parts = [
             _tr('{0}x{1} cells, {2} set').format(drwb.side, drwb.side, drwb.set_count),
             _tr('{0} distinct bytes').format(len(drwb.values)),
-            f"flags {', '.join(str(b) for b in drwb.bits_used) or 'none'}",
+            _tr('flags {0}').format(', '.join(str(b) for b in drwb.bits_used) or 'none'),
         ]
         if chunk is not None:
             parts.append(f"AREA_{chunk:02X}")

@@ -149,7 +149,7 @@ class NpcCatalogueDialog(QDialog):
             text = _tr('{0} complete character models found.').format(len(recipes))
             if rejected:
                 text += _tr(' {0} native actor configurations could not be imported.').format(len(rejected))
-                self.status.setToolTip('\n'.join(f'Scene {scene}: {reason}' for scene, _handler, reason in rejected[:25]))
+                self.status.setToolTip('\n'.join(_tr('Scene {0}: {1}').format(scene, reason) for scene, _handler, reason in rejected[:25]))
             self.status.setText(text)
         except Exception as error:
             QMessageBox.warning(self, _tr('Character search'), str(error))

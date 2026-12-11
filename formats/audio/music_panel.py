@@ -419,7 +419,7 @@ class MusicPanel(QWidget):
             return
         key, lba, piece = chosen
         path, _ = QFileDialog.getOpenFileName(
-            self, _tr('Music to put in place of {0}').format(self._caption(key)), "", audio_import.FILTER)
+            self, _tr('Music to put in place of {0}').format(self._caption(key)), "", _tr(audio_import.FILTER))
         if not path:
             return
         self.transport.stop()
@@ -693,7 +693,7 @@ class MusicPanel(QWidget):
         self.sfx_names.load(path)
         instruments = self.sfx_names.names()
         found = [(slot, "TOMBA2.SND", snd, at, seq.MUSIC_BANK,
-                  seq.RESIDENT_USES.get(slot, ""))
+                  _tr(seq.RESIDENT_USES.get(slot, "")))
                  for slot, at in seq.resident(snd)]
         for name in seq.OVERLAY_SLOTS:
             try:
@@ -702,7 +702,7 @@ class MusicPanel(QWidget):
                 data = None
             for slot, at in seq.overlay(name, data or b""):
                 found.append((slot, name, data, at, seq.bank_for(name),
-                              seq.AREA_USES.get(slot, "")))
+                              _tr(seq.AREA_USES.get(slot, ""))))
         entries = []
         for number, (slot, origin, data, at, bank, use) in enumerate(found, 1):
             key = f"{origin}:{at:X}"
@@ -760,7 +760,7 @@ class MusicPanel(QWidget):
             return
         key, data, at, _bank, slot, origin = chosen
         name = self.seq_names.names().get(key) or (
-            f"{origin} slot {slot}" if slot is not None else f"{origin} {at:X}")
+            _tr('{0} slot {1}').format(origin, slot) if slot is not None else f"{origin} {at:X}")
         suggested = "".join(c for c in name if c.isalnum() or c in " -_") + ".mid"
         try:
             dialog = MidiExportDialog(data, at, suggested, parent=self)
@@ -927,7 +927,7 @@ class MusicPanel(QWidget):
             return
         self.transport.show_sequence(
             preview.notes, preview.span,
-            f"{self._caption(key)}  -  {len(preview.notes)} notes")
+            _tr('{0}  -  {1} notes').format(self._caption(key), len(preview.notes)))
 
     def _seq_save(self, key, path):
         if key not in self._seqs or self._snd is None:

@@ -1923,7 +1923,7 @@ class LevelViewer(SMSTViewer):
                     ("surface", lines.surface, lines.surface_colors),
                     ("vertical", lines.vertical, lines.vertical_colors)):
                 if points:
-                    out.append({"name": f"collision {layer}", "group": _tr("Collision"),
+                    out.append({"name": _tr('collision {0}').format(layer), "group": _tr("Collision"),
                                 "origin": (0.0, 0.0, 0.0), "lines": (points, colors)})
         return out
 
@@ -2029,7 +2029,7 @@ class LevelViewer(SMSTViewer):
             instance = (self.instances[owner]
                         if owner is not None and owner < len(self.instances) else None)
             out.append({
-                "name": (f"{owner:03d} {instance.label} lines" if instance is not None
+                "name": (_tr('{0:03d} {1} lines').format(owner, instance.label) if instance is not None
                          else "lines"),
                 "group": _tr("Lines"),
                 "origin": ((instance.x, instance.y, instance.z)
@@ -3009,7 +3009,7 @@ class LevelViewer(SMSTViewer):
                 what.append(f"{len(self.uv_animations)} UV")
             line += "  " + _tr("Animated: {0}").format(", ".join(what))
             if self.anim_timer.isActive():
-                line += f", tick {self.anim_tick}"
+                line += _tr(', tick {0}').format(self.anim_tick)
         if self.face_mode:
             line += "\n" + (self.describe_face() or _tr("Click a triangle or quad to select it"))
         self.stats_label.setText(line + "\n"

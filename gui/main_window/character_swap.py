@@ -214,7 +214,7 @@ class CharacterSwapMixin:
             c = chunks[t.chunk]
             for fid, off in c["sdat_pointers"]:
                 if fid == t.file_id:
-                    marks.append((c["dat_start"] + off, f"{t.name} (changed)"))
+                    marks.append((c["dat_start"] + off, f"{_tr(t.name)} (changed)"))
         for start, label in marks:
             item = self.address_item.get(start)
             entry = self._entry_of(item)

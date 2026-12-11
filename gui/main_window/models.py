@@ -5,6 +5,7 @@ say which skeleton poses it. Both are worked out here - from the
 handler code, from the approved pairings, and, failing those,
 from how near the two files sit on the disc.
 """
+from gui.i18n import tr as _tr
 import os
 import re
 import struct
@@ -13,6 +14,7 @@ from PyQt6.QtCore import Qt
 from formats.animation import game_rest, pairings
 from formats.archive.idx_parser import row_label_data
 from game import handler_models
+from gui.i18n import in_english
 
 
 class ModelsMixin:
@@ -82,7 +84,7 @@ class ModelsMixin:
         pages = {}
         for page, clut, *_rest in model.get("texture_info") or ():
             pages.setdefault(clut, set()).add(page)
-        choices = [(f"page {', '.join(str(p) for p in sorted(used))}", clut)
+        choices = [(_tr('page {0}').format(', '.join(str(p) for p in sorted(used))), clut)
                    for clut, used in sorted(pages.items())]
         self.vram_viewer.set_clut_choices(choices)
         # For the VRAM view's Textured mode - see psx/vram_preview.
@@ -262,14 +264,14 @@ class ModelsMixin:
             seen_contents.add(content)
             out.append((row_item.text(), data[2], size, trusted))
 
-        subject = self._row_subject(item.text())
+        subject = self._row_subject(in_english(item.text()))
         parent = item.parent()
 
         # 0. Anything already judged right for this animation. A
         # judgement beats every guess below it, and one made in another
         # area still applies - see formats/animation/pairings.py on why a name
         # is what travels.
-        approved = self._approved_models().get(pairings.subject(item.text()))
+        approved = self._approved_models().get(pairings.subject(in_english(item.text())))
         if approved:
             model = self.tree_view.model()
             wanted = []
@@ -282,7 +284,7 @@ class ModelsMixin:
                         stack.append(child)
                         found = row_label_data(child)
                         if (found and found[1] == "SMST"
-                                and pairings.subject(child.text()) in approved):
+                                and pairings.subject(in_english(child.text())) in approved):
                             wanted.append(child)
             for row_item in sorted(wanted, key=self._nearness(item)):
                 add(row_item, True)
@@ -308,7 +310,7 @@ class ModelsMixin:
                         stack.append(child)
                         found = row_label_data(child)
                         if found and found[1] == "SMST":
-                            models.append((self._row_subject(child.text()), child))
+                            models.append((self._row_subject(in_english(child.text())), child))
             matched = False
             for length in range(len(words), 0, -1):
                 wanted = " ".join(words[:length])
@@ -328,7 +330,7 @@ class ModelsMixin:
                 for row_item in sorted(
                         tomba_models,
                         key=lambda c: (
-                            0 if self._row_subject(c.text()) == "tomba" else 1,
+                            0 if self._row_subject(in_english(c.text())) == "tomba" else 1,
                             near(c))):
                     add(row_item, True)
 
@@ -350,7 +352,7 @@ class ModelsMixin:
                 near = self._nearness(item)
                 for row_item in sorted(inside,
                                        key=lambda c: (near(c)[0],
-                                                      len(c.text()), near(c))):
+                                                      len(in_english(c.text())), near(c))):
                     add(row_item, True)
 
         # 2. The model packed just above it in this area, then just below.

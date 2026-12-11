@@ -122,7 +122,7 @@ class CharacterSwapDialog(QDialog):
         self.costumes.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         for row, c in enumerate(cs.COSTUMES):
             others = sharing[c.slot]
-            item = _read_only(c.name + (" *" if others else ""))
+            item = _read_only(_tr(c.name) + (" *" if others else ""))
             item.setData(Qt.ItemDataRole.UserRole, [c.slot])
             if others:
                 item.setToolTip(_tr('Shares one skeleton in MAIN.EXE with {0}: change them together, with bodies on the same rig (a variant and its original are).').format(', '.join(others)))
@@ -141,7 +141,7 @@ class CharacterSwapDialog(QDialog):
         self.others.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.others.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         for row, t in enumerate(cs.TUXEDO_TARGETS):
-            item = _read_only(_tr('Outro: {0}').format(t.name))
+            item = _read_only(_tr('Outro: {0}').format(_tr(t.name)))
             item.setToolTip(_tr("The ending shows one of the two; both are built on one skeleton, so give "
                             "them bodies on the same rig (a body and its recolour are)."))
             self.others.setItem(row, 0, item)
@@ -183,7 +183,7 @@ class CharacterSwapDialog(QDialog):
         self.bones.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.bones.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         for bone in range(17):
-            label = _read_only(f"{bone}  {cs.BONE_NAMES[bone]}")
+            label = _read_only(f"{bone}  {_tr(cs.BONE_NAMES[bone])}")
             self.bones.setItem(bone, 0, label)
             combo = QComboBox()
             combo.currentIndexChanged.connect(self._bones_edited)
@@ -259,7 +259,7 @@ class CharacterSwapDialog(QDialog):
         self.viewer = SMSTViewer(self)
         self.preview_costume = QComboBox()
         for c in cs.COSTUMES:
-            self.preview_costume.addItem(c.name, c.slot)
+            self.preview_costume.addItem(_tr(c.name), c.slot)
         self.preview_costume.currentIndexChanged.connect(self._refresh_preview)
         self.clip_box = QComboBox()
         for clip in self.bank.clips:
@@ -812,8 +812,8 @@ class CharacterSwapDialog(QDialog):
                _tr("Tabby is then put back in the intro, the last pig boss area and the outro, as the "
                "retail disc has her.\n\n") if self.tabby_back.isChecked() else "")
         if npc_bodies or npc_back:
-            npc += ("".join(f"{t.name} <- {src.name}\n" for t, src in npc_bodies.items())
-                    + "".join(_tr('{0}: back as the retail disc has it\n').format(t.name) for t in npc_back) + "\n")
+            npc += ("".join(f"{_tr(t.name)} <- {_tr(src.name)}\n" for t, src in npc_bodies.items())
+                    + "".join(_tr('{0}: back as the retail disc has it\n').format(_tr(t.name)) for t in npc_back) + "\n")
         head = (_tr('{0} replace {1} costume(s) in the working project:\n\n{2}\n\nTOMBA2.DAT, .IDX, .IMG and MAIN.EXE are rewritten.\n\n').format(', '.join(names), len(slots), prepared.report)
                 if prepared is not None else "")
         answer = QMessageBox.question(self, _tr("Install?"), head + npc + _tr("Save the project afterwards to keep it."))

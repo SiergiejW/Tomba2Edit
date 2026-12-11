@@ -530,7 +530,7 @@ def from_recipe(recipe):
     n = len(recipe.bones_data) // 8
     bones = [struct.unpack_from("<4h", recipe.bones_data, i * 8) for i in range(n)]
     return Source(recipe.name, bytes(recipe.model_data), bones, recipe.chunk_index,
-                  f"AREA_{recipe.chunk_index:02X} handler 0x{recipe.handler:08X}")
+                  _tr('AREA_{0:02X} handler 0x{1:08X}').format(recipe.chunk_index, recipe.handler))
 
 
 # --- bodies to and from Blender ---------------------------------------
@@ -989,7 +989,7 @@ def body_from_file(path, skeleton, texture_source=None, faces=None, resident_art
         for name, centres in by_object.items():
             _w, dist = _closest(np.array(centres, float), rig)
             if float(np.median(dist)) > FAR_OBJECT:
-                far.append(f"'{name}' ({float(np.median(dist)):.0f} units)")
+                far.append(_tr("'{0}' ({1:.0f} units)").format(name, float(np.median(dist))))
     joints = _joints(rig.bones)
     parts = [[] for _ in rig.bones]
     keep = set()
@@ -1053,7 +1053,7 @@ def body_from_file(path, skeleton, texture_source=None, faces=None, resident_art
     note = (_tr("{0}: {1} faces on {2}'s rig{3}; {4} reuse art already loaded, {5} use art from other areas, ").format(Path(path).name, len(faces), skeleton.name, fitted, len(reused), sum(1 for c in native.values() if c != 'retail'))
             + (_tr('{0} use retail art from the source disc, ').format(sum(1 for c in native.values() if c == 'retail'))
                if retail is not None else "")
-            + f"{summary['copied'] + summary['reduced']} new picture(s)"
+            + _tr('{0} new picture(s)').format(summary['copied'] + summary['reduced'])
             + (_tr(' ({0} reduced to 16 colours)').format(summary['reduced']) if summary['reduced'] else "")
             + (_tr('. CHECK IN BLENDER - far from the body: {0}').format(', '.join(far)) if far else ""))
     body = Source(Path(path).stem, model, list(rig.bones), None, note, vram, str(path),
@@ -1185,7 +1185,7 @@ def variant(source, model_a, model_b, name=None, art=None, resident=None):
         bodies.append(bytes(body))
     model = smst_edit.rebuild(None, bodies)
     out = replace(source, name=name or source.name + " (variant)", model=model, keep=frozenset(keep),
-                  note=source.note + f"; {moved} face(s) re-dressed")
+                  note=source.note + _tr('; {0} face(s) re-dressed').format(moved))
     if art is not None and redressed:
         out = _with_art(out, redressed, art, resident)
     return out, moved
@@ -1743,7 +1743,7 @@ def prepare(exe_path, dat_path, idx_path, img_path, source, slots, plans,
             if whole or c.dropped(plans[c.slot], g):
                 sampled(one, replaced)
             else:
-                keepers.append((f"{c.name} group {g}", one))
+                keepers.append((_tr('{0} group {1}').format(c.name, g), one))
         if whole:               # where its art was is its to take back
             sampled(sources[c.slot].model, replaced)
     # retail costume art nothing reads any more is costume art still
@@ -1760,8 +1760,8 @@ def prepare(exe_path, dat_path, idx_path, img_path, source, slots, plans,
         ptrs = c['sdat_pointers']
         spans = [(c['dat_start'] + off,
                   c['dat_start'] + (ptrs[k + 1][1] if k + 1 < len(ptrs) else c['dat_end'] - c['dat_start']),
-                  f"AREA_{n:02X} file {fid}") for k, (fid, off) in enumerate(ptrs)]
-        spans += [(s, e, f"trail 0x{s:X}") for s, e in c['trail_ranges']]
+                  _tr('AREA_{0:02X} file {1}').format(n, fid)) for k, (fid, off) in enumerate(ptrs)]
+        spans += [(s, e, _tr('trail 0x{0:X}').format(s)) for s, e in c['trail_ranges']]
         for start, end, name in spans:
             if start in seen_files:
                 continue
@@ -1855,7 +1855,7 @@ def prepare(exe_path, dat_path, idx_path, img_path, source, slots, plans,
         g["moved"] = texture_migrate.retarget(g["staged"], found) if found else g["staged"]
         if found:
             additions += texture_migrate.shards_for(found, g["vram"])
-        origin = (_tr("its own pictures") if key[0] == "vram" else f"chunk 0x{key[1]:X}")
+        origin = (_tr("its own pictures") if key[0] == "vram" else _tr('chunk 0x{0:X}').format(key[1]))
         names = ', '.join(g['names'])
         if g["painted"]:
             lines.append(_tr('Art of {0}: {1} face(s) read it where ').format(names, g['painted'])

@@ -58,7 +58,7 @@ def room_row_name(instance):
     given name, else its handler's decomp name made readable."""
     if instance.pickup is not None:
         return instance.label.replace("⧖ ", "")
-    label = instance.label.replace("⧖ ", "").replace(" (draws nothing)", "")
+    label = instance.label.replace("⧖ ", "").replace(_tr("{0} (draws nothing)").format(""), "")
     label = re.sub(r"(?:interior|room) \d+: ", "", label)
     handler = re.search(r"\bf_(?:Update|Handle)?([A-Za-z0-9]+?)(?:Actor)?\b", label)
     if handler:
@@ -459,6 +459,15 @@ class LevelEditorPanel(QWidget):
 
     # --- the disc -----------------------------------------------------
 
+    def retranslate(self, tr):
+        """Notes live on the scene's objects, not on a widget."""
+        self._scene_memory_cache.clear()
+        if self.scene is None:
+            return
+        for instance in self.scene.instances:
+            instance.note = tr(instance.note)
+        self.scene.notes = [tr(note) for note in self.scene.notes]
+
     def set_disc(self, dat_path, idx_path, overlay_for_area, vram_for_area,
                  area_names=None, exe_path=None):
         """Point the tab at an open disc. `overlay_for_area` and
@@ -604,6 +613,7 @@ class LevelEditorPanel(QWidget):
         self._stage_progress = chosen
         self._stage_started = time.perf_counter()
         generation = self._load_generation
+        self._stage_language = i18n.language     # the worker's, too
         self.summary.setText(_tr('AREA_{0:02X}: loading room and background…').format(chunk))
         self.viewer.show_status(_tr('AREA_{0:02X}: loading room and background…').format(chunk))
         # Navigation, room filtering and selection remain available. Editing
@@ -760,6 +770,7 @@ class LevelEditorPanel(QWidget):
         self.summary.setText(_tr('AREA_{0:02X}: {1} - {2} objects. ').format(self.chunk, _tr(title), count)
                             + (_tr('Loaded in {0:.1f}s.').format(time.perf_counter() - self._stage_started)
                                if complete else _tr("You can explore while loading continues.")))
+        i18n.catch_up(self._stage_language)
         if complete:
             target = getattr(self, '_warp_arrival', None)
             if target is not None and target[0] == self.chunk:
@@ -1049,7 +1060,7 @@ class LevelEditorPanel(QWidget):
                 continue
             who = f"{owners[part][1]}: " if part < len(owners) else ""
             rows.append(PartRow(instance, part,
-                                f"part {part} - {who}{self._source_text(instance.sources[part])}"))
+                                _tr('part {0} - {1}{2}').format(part, who, self._source_text(instance.sources[part]))))
         return rows if len(rows) > 1 else []
 
     def _nest(self, instances):
@@ -1259,8 +1270,8 @@ class LevelEditorPanel(QWidget):
             else:
                 shown = [n for n in dict.fromkeys(names) if n][:ROOM_NAMES]
                 more = len(set(names)) - len(shown)
-                what = (f"{len(rows)} row(s): " + ", ".join(shown)
-                        + (f" +{more} more" if more > 0 else ""))
+                what = (_tr('{0} row(s): ').format(len(rows)) + ", ".join(shown)
+                        + (_tr(' +{0} more').format(more) if more > 0 else ""))
             title = getattr(self.scene, "room_names", {}).get(scene - 1)
             self.view_box.addItem(_tr('Room {0}').format(scene - 1) + (f" ({title})" if title else "") + f" - {what}", scene)
             self.view_box.setItemData(self.view_box.count() - 1,
@@ -1369,7 +1380,7 @@ class LevelEditorPanel(QWidget):
 
     def _fill_row(self, row, instance):
         if instance.assembly is not None and len(instance.sources) > 1:
-            model = f"{instance.name} ({len(instance.sources)} parts)"
+            model = _tr('{0} ({1} parts)').format(instance.name, len(instance.sources))
         elif instance.sources:
             model = " + ".join(self._source_text(s) for s in instance.sources)
         elif instance.drawn_as_sprite:
@@ -1508,15 +1519,15 @@ class LevelEditorPanel(QWidget):
         placement = instance.placement
         if placement is not None:
             bits.append(_tr('kind {0} slot {1}').format(placement.kind, placement.slot))
-            bits.append(f"handler 0x{placement.handler:X}"
+            bits.append(_tr('handler 0x{0:X}').format(placement.handler)
                         if isinstance(placement.handler, int)
-                        else f"handler {placement.handler}")
+                        else _tr('handler {0}').format(placement.handler))
             bits.append(_tr('record {0} of table {1} @ 0x{2:X} in the overlay').format(placement.index, placement.table, placement.offset))
             sign = self.sign_for(placement)
             if sign is not None:
                 bits.append(_tr('signpost, shows sign text {0}: ').format(sign[0]) + repr(sign[1]))
         if instance.room is not None:
-            bits.append(f"room MDAT {instance.room}")
+            bits.append(_tr('room MDAT {0}').format(instance.room))
         if instance.sources:
             bits.append("model " + ", ".join(self._source_text(s)
                                              for s in instance.sources))
@@ -1561,7 +1572,7 @@ class LevelEditorPanel(QWidget):
         from game import town_clone
         path, _ = QFileDialog.getSaveFileName(self,
             _tr("Create project with linked original and cloned town"),
-            _tr("Coal Mining Town clone.t2p"), project_file.FILTER)
+            _tr("Coal Mining Town clone.t2p"), _tr(project_file.FILTER))
         if not path:
             return
         if not path.lower().endswith(".t2p"):
@@ -1654,7 +1665,7 @@ class LevelEditorPanel(QWidget):
             return
         try:
             path = self.scene.overlay_path
-            effect = area_settings.WEATHER[self.chunk][0]
+            effect = _tr(area_settings.WEATHER[self.chunk][0])
             active = area_settings.weather_enabled(Path(path).read_bytes(), self.chunk)
             if active is None:
                 raise ValueError(_tr("This level has an unfamiliar weather controller."))
@@ -1715,7 +1726,7 @@ class LevelEditorPanel(QWidget):
                 raise ValueError(_tr("This overlay has an unfamiliar walking exit."))
             exe = Path(self.exe_path).read_bytes()
             areas = [i for i in range(warps.AREAS) if area_settings.arrivals(exe, i)]
-            names = [f"{warps.area_name(i)} (area {i})" for i in areas]
+            names = [_tr('{0} (area {1})').format(warps.area_name(i), i) for i in areas]
             name, ok = QInputDialog.getItem(self, _tr("Change exit destination"), _tr("Area:"), names,
                 areas.index(current[0]) if current[0] in areas else 0, False)
             if not ok:
@@ -2061,7 +2072,7 @@ class LevelEditorPanel(QWidget):
         category = "chest" if record.chest else self._pickup_category(record)
         if record.chest:
             for value, label in placement_module.CHEST_KINDS.items():
-                self.pickup_kind.addItem(label.capitalize(), value)
+                self.pickup_kind.addItem(_tr(label).capitalize(), value)
             self.pickup_kind.setCurrentIndex(self.pickup_kind.findData(record.art_reward))
         else:
             self.pickup_kind.addItem(category.capitalize(), category)

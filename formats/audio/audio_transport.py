@@ -949,7 +949,7 @@ class AudioTransport(QWidget):
         chosen, _ = QFileDialog.getSaveFileName(
             self, _tr('Save as {0}').format(suffix.upper()),
             f"{stem}.{suffix}",
-            f"{suffix.upper()} audio (*.{suffix})")
+            _tr('{0} audio (*.{1})').format(suffix.upper(), suffix))
         if not chosen:
             return
         if os.path.splitext(chosen)[1].lower() != f".{suffix}":

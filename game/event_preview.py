@@ -295,9 +295,9 @@ def _sym_text(sym):
     if sym is None:return '?'
     if sym[0]=='arg':return _tr('this actor')
     if sym[0]=='ret':return _tr('the actor it just created')
-    if sym[0]=='g':return GLOBAL_WORDS.get(sym[1]) or _tr('the value in {0}').format(event_script._global(sym[1]))
+    if sym[0]=='g':return _tr(GLOBAL_WORDS.get(sym[1]) or "") or _tr('the value in {0}').format(event_script._global(sym[1]))
     if sym[0]=='f':
-        base=_sym_text(sym[1]);name=FIELD_NAMES.get(sym[2])
+        base=_sym_text(sym[1]);name=_tr(FIELD_NAMES.get(sym[2]) or "")
         return f'{name or "field +0x%02X"%sym[2]} of {base}' if sym[1][0]=='arg' or True else base
     return '?'
 
@@ -372,11 +372,11 @@ def native_gist(exe,overlay,callback,count=200):
     """native_steps as short technical lines."""
     out=[]
     for step in native_steps(exe,overlay,callback,count):
-        if step[0]=='set':out.append(f'sets {step[1]} = {step[2]}')
+        if step[0]=='set':out.append(_tr('sets {0} = {1}').format(step[1], step[2]))
         elif step[0]=='field':out.append(_tr('sets {0} of {1} = {2}').format(FIELD_NAMES.get(step[2],"+0x%02X"%step[2]), step[1], step[3]))
         else:
             shown=', '.join('?' if v is None else (f'0x{v:X}' if v>=0x8000 else str(v)) for v in step[2])
-            out.append(f'calls {step[1]}({shown})')
+            out.append(_tr('calls {0}({1})').format(step[1], shown))
     return out
 
 def _signed(v):
@@ -385,9 +385,9 @@ def _signed(v):
 # Known game routines in plain words: name -> (arguments) -> phrase.
 PLAIN={
  'f_AddItemWithMessage':lambda a:_tr('give {0} (with its message)').format(event_script.item_label(a[0])) if a[0] is not None else _tr('give an item (with its message)'),
- 'f_AddItemWithoutMessage':lambda a:f'give {event_script.item_label(a[0])}' if a[0] is not None else _tr('give an item'),
+ 'f_AddItemWithoutMessage':lambda a:_tr('give {0}').format(event_script.item_label(a[0])) if a[0] is not None else _tr('give an item'),
  'f_RemoveItemWithMessage':lambda a:_tr('take {0} (with its message)').format(event_script.item_label(a[0])) if a[0] is not None else _tr('take an item'),
- 'f_RemoveItemWithoutMessage':lambda a:f'take {event_script.item_label(a[0])}' if a[0] is not None else _tr('take an item'),
+ 'f_RemoveItemWithoutMessage':lambda a:_tr('take {0}').format(event_script.item_label(a[0])) if a[0] is not None else _tr('take an item'),
  'f_RemoveItemWithAltMessage':lambda a:_tr('take {0} (other message)').format(event_script.item_label(a[0])) if a[0] is not None else _tr('take an item'),
  'f_PlaySoundEffect':lambda a:_tr('play sound 0x{0:02X}').format(a[0]) if a[0] is not None else _tr('play a sound'),
  'f_PlaySoundEffectWithPitchOffset':lambda a:_tr('play sound 0x{0:02X}').format(a[0]) if a[0] is not None else _tr('play a sound'),
@@ -397,8 +397,8 @@ PLAIN={
  'f_SetCameraMode':lambda a:_tr('set the camera mode'),
  'f_ApproachFixedPosition3D':lambda a:_tr('move toward a fixed point'),
  'f_ApproachCameraPositionAndRebuildView':lambda a:_tr('move the camera'),
- 'f_StartEvent':lambda a:f'start {event_script.event_label(_signed(a[0]))}' if a[0] is not None else _tr('start an event'),
- 'f_UpdateEvent':lambda a:f'complete {event_script.event_label(_signed(a[0]))}' if a[0] is not None else _tr('complete an event'),
+ 'f_StartEvent':lambda a:_tr('start {0}').format(event_script.event_label(_signed(a[0]))) if a[0] is not None else _tr('start an event'),
+ 'f_UpdateEvent':lambda a:_tr('complete {0}').format(event_script.event_label(_signed(a[0]))) if a[0] is not None else _tr('complete an event'),
  'f_QueueResourceMessage':lambda a:_tr('show system message {0}').format(a[0]) if a[0] is not None else _tr('show a system message'),
  'f_QueueItemMessage':lambda a:_tr('show the message for {0}').format(event_script.item_label(a[0])) if a[0] is not None else _tr('show an item message'),
  'f_QueuePopupMessage':lambda a:_tr('show a popup message'),
@@ -483,7 +483,7 @@ def native_code_at(exe,overlay,callback,count=64,tag=None,with_c=True):
     from game import fun_names
     c=fun_names.rename(c,exe,overlay)
     head=(_tr('As C, {0}; a routine like this runs every tick until it returns 1:').format(source)+chr(10)+c+chr(10)+chr(10)) if c else ''
-    return f'Callback 0x{callback:08X}\n\n'+head+'\n'.join(lines)
+    return _tr('Callback 0x{0:08X}\n\n').format(callback)+head+'\n'.join(lines)
 
 def sound_definition(exe,overlay,snd,area,sound_id,pitch_offset=0):
     """What a sound-command ID keys on; ValueError if nothing."""

@@ -150,10 +150,10 @@ def describe_polygon(polygon, *, owner=""):
     if owner:
         bits.append(f"in {owner}")
     if polygon.get("slot") is not None:
-        bits.append(f"slot {polygon['slot']}")
-    bits.append(f"packet @ 0x{polygon['address']:X}")
-    bits.append(f"page {polygon['page']}")
-    bits.append(f"clut 0x{polygon['clut']:X}")
+        bits.append(_tr('slot {0}').format(polygon['slot']))
+    bits.append(_tr('packet @ 0x{0:X}').format(polygon['address']))
+    bits.append(_tr('page {0}').format(polygon['page']))
+    bits.append(_tr('clut 0x{0:X}').format(polygon['clut']))
     if polygon.get("transparent"):
         bits.append(_tr('semi-transparent (blend {0})').format(polygon.get('blend')))
     texels = polygon.get("texels")

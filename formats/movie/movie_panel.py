@@ -372,8 +372,7 @@ class MoviePanel(QWidget):
                 self.list.setItem(row, column, item)
         silent = [m.name for m in self.movies if not m.has_audio]
         panel_title.set_info(self.status, (
-            f"{len(self.movies)} movie(s) in "
-            f"{os.path.basename(path) or path}."
+            _tr('{0} movie(s) in {1}.').format(len(self.movies), os.path.basename(path) or path)
             + (_tr(' No sound in {0}: the soundtrack is in Form 2 sectors, which neither a 2048-byte copy nor a rebuilt ISO carries - open the bin/cue data track for it.').format(', '.join(silent))
                if silent else "")))
         self.list.setCurrentCell(0, 0)
@@ -394,7 +393,7 @@ class MoviePanel(QWidget):
         # scrubbing from flickering, but across a change of movie it
         # means the timeline says LOGO frame 51 over a frame of the
         # opening - which reads as the wrong movie having been decoded.
-        self.screen.show_message(f"Decoding {self.movie.name}...")
+        self.screen.show_message(_tr('Decoding {0}...').format(self.movie.name))
         self.timeline.blockSignals(True)
         self.timeline.setRange(0, max(len(self.movie.frames) - 1, 0))
         self.timeline.setValue(0)
@@ -723,7 +722,7 @@ class MoviePanel(QWidget):
             QMessageBox.critical(self, _tr("Could not save"), str(exc))
             return
         panel_title.set_info(self.status,
-                             f"Wrote {os.path.basename(path)}.")
+                             _tr('Wrote {0}.').format(os.path.basename(path)))
 
     def _save_frames(self):
         if not self.movie:
@@ -806,7 +805,7 @@ class MoviePanel(QWidget):
                 panel_title.set_info(self.status, _tr('Stopped: {0}').format(exc))
                 QMessageBox.critical(self, _tr("Could not save"), str(exc))
                 return
-        panel_title.set_info(self.status, f"Wrote {os.path.basename(path)}.")
+        panel_title.set_info(self.status, _tr('Wrote {0}.').format(os.path.basename(path)))
 
     def _save_str(self):
         if not self.movie:

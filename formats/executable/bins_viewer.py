@@ -32,6 +32,7 @@ class BinsViewer(QWidget):
         splitter = QSplitter(Qt.Orientation.Horizontal)
 
         self.tree = QTreeView()
+        self.tree.setProperty("game_text", True)   # never retranslated
         self.tree_model = QStandardItemModel()
         self.tree.setModel(self.tree_model)
         self.tree.setHeaderHidden(True)
@@ -124,7 +125,7 @@ class BinsViewer(QWidget):
         # the useful part.  Keep it immediately beside the name, with the
         # byte count deliberately secondary.
         label = overlay["name"] + (f" ({description})" if description else "")
-        return f"{label} - {overlay['size']} bytes"
+        return _tr('{0} - {1} bytes').format(label, overlay['size'])
 
     @classmethod
     def _make_item(cls, overlay, description=""):

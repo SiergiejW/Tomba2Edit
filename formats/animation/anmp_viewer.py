@@ -39,6 +39,7 @@ from formats.models.smst_viewer import SMSTViewer
 import struct
 import time
 from gui.i18n import tr as _tr
+from gui.i18n import in_english
 
 # HOW FAST AN ANIMATION REALLY RUNS
 #
@@ -614,7 +615,7 @@ class ANMPViewer(QWidget):
         The Ghost Guard's A06 actor switches its nine tongue bones from
         groups 7..15 to 16..24 for animations 10..13.
         """
-        label = self.model_box.currentText().casefold()
+        label = in_english(self.model_box.currentText()).casefold()
         # Raw mode still needs the normal short tongue selected explicitly;
         # otherwise the spanning heuristic can expose the long attack tongue.
         if "ghost guard" in label:
@@ -629,7 +630,7 @@ class ANMPViewer(QWidget):
     def _ghost_long_bones(self):
         """A06's alternate nine-bone layout for the extended tongue."""
         base = self._base_actor_bones
-        if ("ghost guard" not in self.model_box.currentText().casefold()
+        if ("ghost guard" not in in_english(self.model_box.currentText()).casefold()
                 or self._current_area != 6 or not base or len(base) != 16):
             return None
         from formats.animation import skeleton_tree as skeleton_reader
@@ -651,7 +652,7 @@ class ANMPViewer(QWidget):
         """Switch actor-specific rest layouts which accompany part swaps."""
         if not self.model or not self._base_actor_bones:
             return
-        label = self.model_box.currentText().casefold()
+        label = in_english(self.model_box.currentText()).casefold()
         if "ghost guard" not in label:
             return
         long = bool(self._clip and 10 <= self._clip.id <= 13)
@@ -982,7 +983,7 @@ class ANMPViewer(QWidget):
             chosen = chosen or choices[0]
             label, offset, bones, limbs, grade = chosen
             self._inherit_scales = not (
-                "sea anemone" in self.model_box.currentText().casefold()
+                "sea anemone" in in_english(self.model_box.currentText()).casefold()
                 and label.upper().startswith("A04") and limbs == 5)
             if not self._inherit_scales:
                 print("[ANMP] transform: Sea Anemone custom scale path "
@@ -1144,7 +1145,7 @@ class ANMPViewer(QWidget):
             if best is None:
                 continue
             name = (self._hierarchy[best][0]
-                    if best < len(self._hierarchy) else f"limb {best}")
+                    if best < len(self._hierarchy) else _tr('limb {0}').format(best))
             self._variations[spare.index] = best
             if spare.index in chosen:
                 continue        # already drawn - it is this limb's part
@@ -1266,7 +1267,7 @@ class ANMPViewer(QWidget):
     def _find_sea_variants(self):
         """Locate the three SMST archives selected by A04's payload mode."""
         self._sea_variants = {}
-        label = self.model_box.currentText().casefold()
+        label = in_english(self.model_box.currentText()).casefold()
         if "sea anemone" not in label:
             return
         color = "pink" if "pink" in label else "blue" if "blue" in label else ""
@@ -1655,7 +1656,7 @@ class ANMPViewer(QWidget):
             rows.append((_tr("root (move)"), f"{x:.1f}", f"{y:.1f}", f"{z:.1f}")
                         + (("", "", "") if stretchy else ()))
         for i, (x, y, z) in enumerate(rotations):
-            name = self._hierarchy[i][0] if i < len(self._hierarchy) else f"limb {i}"
+            name = self._hierarchy[i][0] if i < len(self._hierarchy) else _tr('limb {0}').format(i)
             cells = (name, f"{math.degrees(x):7.1f}",
                      f"{math.degrees(y):7.1f}", f"{math.degrees(z):7.1f}")
             if stretchy:
@@ -1791,9 +1792,9 @@ class ANMPViewer(QWidget):
         if not self.anmp:
             return
         counts = self.anmp.limb_counts
-        shape = ", ".join(f"{n} limbs x{c}" for n, c in sorted(counts.items()))
+        shape = ", ".join(_tr('{0} limbs x{1}').format(n, c) for n, c in sorted(counts.items()))
         flagged = sum(1 for f in self.anmp.frames if f.flagged)
-        parts = [f"{len(self.anmp)} frames", shape]
+        parts = [_tr('{0} frames').format(len(self.anmp)), shape]
         if flagged:
             parts.append(_tr('{0} carrying a per-limb scale').format(flagged))
         if self.model:

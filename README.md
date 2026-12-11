@@ -303,6 +303,18 @@ documentation and technical discoveries.
 * **[Tomba Club Wiki](https://tomba.club/wiki/Tomba!_2:_The_Evil_Swine_Return/Technical_information)** - technical documentation
 * **[Tomba Club Discord](https://discord.gg/7RPgnxrTt)** - discussion and collaboration
 
+With thanks to the **Tomba Club** as a whole, and to **Vervalkon**, **Folkin**,
+**Tramontane**, **RiSNFoX**, **Zerovii**, **Dada**, **AtanoKSi** and
+**Dedok179**.
+
+---
+
+## Licence
+
+The code is under the [MIT licence](LICENSE): use, change and share it,
+keeping the copyright notice that credits SiergiejW. The licence does not
+cover Tomba! 2 itself, its data or its artwork, which belong to their owners.
+
 ---
 
 ## Keywords

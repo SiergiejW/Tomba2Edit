@@ -318,9 +318,9 @@ class BGMPViewer(QWidget):
         width, height = bgmp.pixel_size
         parts = [
             _tr('{0}x{1} tiles ({2}x{3} px)').format(bgmp.width, bgmp.height, width, height),
-            f"page {bgmp.texpage}",
+            _tr('page {0}').format(bgmp.texpage),
             _tr('CLUT 0x{0:04X} at ({1},{2}), {3} of {4} palettes used').format(bgmp.clut, bgmp.clut_x, bgmp.clut_y, len(bgmp.palettes_used), bgmp.palettes_fit),
-            f"blob 0x{bgmp.size:X} @ 0x{dat_start + offset:08X}",
+            _tr('blob 0x{0:X} @ 0x{1:08X}').format(bgmp.size, dat_start + offset),
         ]
         if chunk is not None:
             parts.append(f"AREA_{chunk:02X}")
@@ -371,11 +371,11 @@ class BGMPViewer(QWidget):
             ("CLUT x, y", f"{bgmp.clut_x}, {bgmp.clut_y}"),
             (_tr("Palettes below it"), str(bgmp.palettes_fit)),
             (_tr("Page Y offset"), _tr('{0} px (detected)').format(self.page_y_offset)),
-            (_tr("Map"), f"{bgmp.width} x {bgmp.height} tiles"),
+            (_tr("Map"), _tr('{0} x {1} tiles').format(bgmp.width, bgmp.height)),
             (_tr("Pixels"), "{} x {}".format(*bgmp.pixel_size)),
             (_tr("Map bytes"), f"0x{bgmp.map_size:X}"),
             (_tr("Trailer"), " ".join(f"0x{v:04X}" for v in bgmp.trailer) or "-"),
-            (_tr("Slack"), f"{bgmp.slack} bytes"),
+            (_tr("Slack"), _tr('{0} bytes').format(bgmp.slack)),
             ("unk1, unk2", f"0x{bgmp.unk1:X}, 0x{bgmp.unk2:X}"),
             ("unk3, unk4", f"0x{bgmp.unk3:X}, 0x{bgmp.unk4:X}"),
         ]

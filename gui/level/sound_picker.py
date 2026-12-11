@@ -63,7 +63,7 @@ class SoundDialog(QDialog):
             name = ""
             try:
                 bank, vag = sound_wave(*source, number)[:2]
-                name = names.get(f"{bank}:{vag}", f"bank {bank}, waveform {vag}")
+                name = names.get(f"{bank}:{vag}", _tr('bank {0}, waveform {1}').format(bank, vag))
             except Exception:                    # no sound behind this number
                 if number != current:
                     continue

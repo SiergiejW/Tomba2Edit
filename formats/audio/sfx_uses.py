@@ -1,5 +1,6 @@
 """Every pitch the game keys each waveform on at: sound definitions, the pitch
 arguments in code and event scripts, and the notes of the music."""
+from gui.i18n import tr as _tr
 import struct
 
 from formats.audio import seq, sfx
@@ -112,7 +113,7 @@ def collect(exe, snd, overlays):
         if found:
             bank, tone, note, fine = found
             rate = None if pitch is None else sfx.effect_rate(note, fine, tone.center, tone.shift, pitch)
-            add(bank, tone.vag, rate, f"sound 0x{sound:02X}{where}")
+            add(bank, tone.vag, rate, _tr('sound 0x{0:02X}{1}').format(sound, where))
 
     resident_calls = code_calls(exe[sfx.EXE_HEADER:], load)
     areas = [(None, None)] + [(area, blob) for area, blob in sorted(overlays.items())]
@@ -128,9 +129,9 @@ def collect(exe, snd, overlays):
         if area is None:
             calls = {(sound, pitch, " from code") for sound, pitch in resident_calls}
         else:
-            calls = {(sound, pitch, f" from {sfx.OVERLAYS[area][:3]} code")
+            calls = {(sound, pitch, _tr(' from {0} code').format(sfx.OVERLAYS[area][:3]))
                      for sound, pitch in code_calls(overlay, sfx.OVERLAY_BASE)}
-            calls |= {(sound, pitch, f" from a {sfx.OVERLAYS[area][:3]} script")
+            calls |= {(sound, pitch, _tr(' from a {0} script').format(sfx.OVERLAYS[area][:3]))
                       for sound, pitch in script_calls(exe, overlay)}
         for sound, pitch, where in sorted(calls, key=str):
             if pitch != 0:
@@ -139,7 +140,7 @@ def collect(exe, snd, overlays):
     music = [(seq.MUSIC_BANK, snd, at, "music") for _slot, at in seq.resident(snd)]
     for area, overlay in sorted(overlays.items()):
         name = sfx.OVERLAYS[area]
-        music += [(seq.bank_for(name), overlay, at, f"{name[:3]} music")
+        music += [(seq.bank_for(name), overlay, at, _tr('{0} music').format(name[:3]))
                   for _slot, at in seq.overlay(name, overlay)]
     for bank, data, at, label in music:
         notes, _length = seq.perform(data, at)
@@ -147,7 +148,7 @@ def collect(exe, snd, overlays):
             for tone in tones.get(bank, {}).get(state["program"], (0, 0, ()))[2]:
                 if tone.low <= key <= tone.high:
                     rate = sfx.pitch_rate(seq.note_pitch(key, tone))
-                    add(bank, tone.vag, rate, f"{label}, note {key}")
+                    add(bank, tone.vag, rate, _tr('{0}, note {1}').format(label, key))
     return uses
 
 

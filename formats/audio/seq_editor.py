@@ -702,7 +702,7 @@ class SequenceEditor(QDialog):
         # two side by side never quite manage - a pause that turns into
         # a play, sitting next to a play, is a riddle.
         self.play_button = QPushButton()
-        set_glyph(self.play_button, "play", PLAY_HINT)
+        set_glyph(self.play_button, "play", _tr(PLAY_HINT))
         self.play_button.clicked.connect(self._play_pause)
         self.stop_button = QPushButton()
         set_glyph(self.stop_button, "stop")
@@ -1061,7 +1061,7 @@ class SequenceEditor(QDialog):
         # The button shows what pressing it will do next, not what the
         # player is doing now.
         set_glyph(self.play_button, "pause" if playing else "play",
-                  PAUSE_HINT if playing else PLAY_HINT)
+                  _tr(PAUSE_HINT if playing else PLAY_HINT))
 
     # -- undo ----------------------------------------------------------
     #

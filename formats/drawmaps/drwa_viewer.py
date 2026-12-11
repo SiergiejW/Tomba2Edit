@@ -329,7 +329,7 @@ class DRWAViewer(QWidget):
         _path, dat_start, offset, chunk = self._source
         occupied = len(drwa.groups)
         rows = [
-            (_tr("Grid"), f"{drwa.width} x {drwa.height} cells"),
+            (_tr("Grid"), _tr('{0} x {1} cells').format(drwa.width, drwa.height)),
             (_tr("Cells used"), f"{occupied} of {drwa.cell_count} "
                            f"({occupied * 100 // max(drwa.cell_count, 1)}%)"),
             ("DRWA at", f"0x{drwa.address:08X}"),
@@ -337,16 +337,16 @@ class DRWAViewer(QWidget):
             (_tr("First group at"), f"+0x{drwa.data_start:X}"
                                + (_tr(' ({0} byte pad)').format(drwa.padding) if drwa.padding else "")),
             (_tr("Geometry"), _tr('{0} tris, {1} quads').format(drwa.tri_count, drwa.quad_count)),
-            ("MDAT extent", f"0x{drwa.extent:X} bytes"),
-            ("IDX says", f"0x{drwa.declared_size:X} bytes"
-                         + ("" if drwa.slack == 0 else f", {drwa.slack} spare")),
+            ("MDAT extent", _tr('0x{0:X} bytes').format(drwa.extent)),
+            ("IDX says", _tr('0x{0:X} bytes').format(drwa.declared_size)
+                         + ("" if drwa.slack == 0 else _tr(', {0} spare').format(drwa.slack))),
             (_tr("Groups back to back"), "yes" if drwa.contiguous else "no"),
         ]
         if chunk is not None:
             rows.insert(0, (_tr("Area"), f"AREA_{chunk:02X}"))
         if drwa.strays:
             rows.append((_tr("Not pointers"), ", ".join(
-                f"cell {c} = 0x{v:04X}" for c, v in drwa.strays[:4])))
+                _tr('cell {0} = 0x{1:04X}').format(c, v) for c, v in drwa.strays[:4])))
         measured = drwa.cell_size()
         if measured:
             dx, dz, fit = measured
@@ -429,8 +429,7 @@ class DRWAViewer(QWidget):
         bounds = group.bounds
         where = ""
         if bounds:
-            where = (f", world X {bounds[0]}..{bounds[1]} "
-                     f"Y {bounds[2]}..{bounds[3]} Z {bounds[4]}..{bounds[5]}")
+            where = (_tr(', world X {0}..{1} Y {2}..{3} Z {4}..{5}').format(bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5]))
         line = (_tr('cell ({0},{1}) = 0x{2:04X} -> 0x{3:08X}: group {4}, {5} tris, {6} quads, 0x{7:X} bytes{8}').format(group.col, group.row, group.pointer, self.drwa.address + group.offset, group.index, group.tris, group.quads, group.size, where))
         self._update_info(line)
         print(f"selected: DRWA @ 0x{self.drwa.address:X}  cell "
@@ -462,7 +461,7 @@ class DRWAViewer(QWidget):
         parts = [
             _tr('{0}x{1} cells, {2} pointing at geometry').format(drwa.width, drwa.height, len(drwa.groups)),
             _tr('{0} tris, {1} quads').format(drwa.tri_count, drwa.quad_count),
-            f"MDAT 0x{drwa.extent:X} bytes @ 0x{drwa.address:08X}",
+            _tr('MDAT 0x{0:X} bytes @ 0x{1:08X}').format(drwa.extent, drwa.address),
         ]
         if chunk is not None:
             parts.append(f"AREA_{chunk:02X}")

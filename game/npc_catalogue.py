@@ -189,7 +189,7 @@ class NpcRecipe:
 
     def describe(self):
         source = (f"TRAIL {self.trail_index}" if self.trail_index is not None
-                  else f"file {self.file_id}")
+                  else _tr('file {0}').format(self.file_id))
         return (_tr('{0} ({1} parts, {2} animations; AREA_{3:02X}, scene {4}, variant {5}; {6})').format(self.name, self.parts, self.sequences.clip_count, self.chunk_index, self.scene, self.variant, source))
 
 

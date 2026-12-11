@@ -89,7 +89,7 @@ class GeometryImportDialog(QDialog):
         counts={}
         for f in self.faces:counts[f.object]=counts.get(f.object,0)+1
         for name,count in counts.items():
-            row=QListWidgetItem(f'{name or "(unnamed)"} - {count:,} faces')
+            row=QListWidgetItem(_tr('{0} - {1:,} faces').format(name or "(unnamed)", count))
             row.setData(Qt.ItemDataRole.UserRole,name)
             row.setFlags(row.flags()|Qt.ItemFlag.ItemIsUserCheckable)
             row.setCheckState(Qt.CheckState.Checked);self.objects.addItem(row)
@@ -231,7 +231,7 @@ class GeometryImportDialog(QDialog):
         if source.kind=='flat':
             return lead+_tr('{0} materials become plain colours. Nothing of their textures is imported.').format(len(names))
         found=source.textured(wanted)
-        where={'model':f'inside {source.label}' if self.linear else _tr('named by the MTL of {0}').format(source.label),
+        where={'model':_tr('inside {0}').format(source.label) if self.linear else _tr('named by the MTL of {0}').format(source.label),
                'beside':_tr('in {0}, found beside this file').format(source.label)}.get(source.origin,f'in {source.label}')
         if wanted and len(found)==len(wanted):
             text=_tr('Textures for all {0} textured materials are {1}.').format(len(wanted), where)

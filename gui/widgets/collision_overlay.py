@@ -133,7 +133,7 @@ def legend_html(style=None):
             note = (_tr(" - footstep sound 2") if c in (1, 2) else
                     _tr(" - footstep sound 0x8A (high nibble 0)") if c in (5, 6) else
                     _tr(" - footstep sound 0x90") if c == 10 else "")
-            rows.append((material_color(c << 8), f"class {c}{note}"))
+            rows.append((material_color(c << 8), _tr('class {0}{1}').format(c, note)))
     else:
         rows.append(((0.9, 0.5, 0.5), N_("hue by the plane's gradient; grey = flat")))
     if style.junctions:

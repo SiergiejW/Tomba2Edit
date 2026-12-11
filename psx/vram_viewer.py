@@ -60,7 +60,7 @@ TEXEL_HEIGHT = psx_vram.VRAM_ROWS         # 512
 
 MODE_INDICES = N_("4bpp indices (grey)")
 MODE_FALSE = N_("4bpp indices (false colour)")
-MODE_PALETTE = "Through CLUT"
+MODE_PALETTE = N_("Through CLUT")
 MODE_DIRECT = N_("16-bit direct (BGR555)")
 
 VIEW_TEXTURED, VIEW_VRAM = "Textured VRAM", "VRAM"
@@ -71,7 +71,7 @@ REACH_UNCOLOURED = N_("Uncoloured texels")
 REACH_ALL = N_("All of VRAM")
 
 # A CLUT's two lengths.
-DEPTH_16, DEPTH_256 = "16 colours", "256 colours"
+DEPTH_16, DEPTH_256 = N_("16 colours"), N_("256 colours")
 
 
 def _false_colours():
@@ -522,8 +522,8 @@ class VRAMViewer(QWidget):
         self.canvas.crosshair_moved.connect(self._crosshair_moved)
 
         self.mode_box = QComboBox()
-        self.mode_box.addItems(
-            [MODE_INDICES, MODE_FALSE, MODE_PALETTE, MODE_DIRECT])
+        for text in (MODE_INDICES, MODE_FALSE, MODE_PALETTE, MODE_DIRECT):
+            self.mode_box.addItem(_tr(text), text)
         self.mode_box.setToolTip(
             _tr("How to read the bytes. VRAM holds textures and palettes "
             "together with nothing marking which is which, so this is a "
@@ -545,7 +545,8 @@ class VRAMViewer(QWidget):
         self.clut_box.lineEdit().returnPressed.connect(self._clut_typed)
         self.clut_box.activated.connect(self._clut_chosen)
         self.depth_box = QComboBox()
-        self.depth_box.addItems([DEPTH_16, DEPTH_256])
+        for text in (DEPTH_16, DEPTH_256):
+            self.depth_box.addItem(_tr(text), text)
         self.depth_box.setToolTip(
             _tr("The CLUT's length: 16 colours read VRAM as 4bpp texels, 256 "
             "colours as 8bpp ones - the two lengths the hardware has."))
@@ -558,7 +559,8 @@ class VRAMViewer(QWidget):
             "under it."))
         self.cross_box.toggled.connect(self._toggle_crosshair)
         self.reach_box = QComboBox()
-        self.reach_box.addItems([REACH_UNCOLOURED, REACH_ALL])
+        for text in (REACH_UNCOLOURED, REACH_ALL):
+            self.reach_box.addItem(_tr(text), text)
         self.reach_box.setToolTip(
             _tr("In Textured VRAM, what the 'Read as' reading covers: only "
             "texels no known asset draws, or the whole of VRAM."))
@@ -679,7 +681,7 @@ class VRAMViewer(QWidget):
     def load_cvrm_data(self, img_data):
         """The same chunk, read as 16-bit colour."""
         self.view_tabs.setCurrentIndex(VIEWS.index(VIEW_VRAM))
-        self.mode_box.setCurrentText(MODE_DIRECT)
+        self.mode_box.setCurrentIndex(self.mode_box.findData(MODE_DIRECT))
         return self.load_vram_data(img_data, self.source_name)
 
     def process_vram(self, img_data):
@@ -719,7 +721,7 @@ class VRAMViewer(QWidget):
             self.canvas.crosshair = psx_vram.clut_address_xy(address)
 
     def _colours(self):
-        return 256 if self.depth_box.currentText() == DEPTH_256 else 16
+        return 256 if self.depth_box.currentData() == DEPTH_256 else 16
 
     def _tangible(self):
         """Move onto a palette that shows something, if the current one is
@@ -758,19 +760,19 @@ class VRAMViewer(QWidget):
 
     def _read_through(self):
         """Switch 'Read as' to the CLUT reading (re-renders either way)."""
-        if self.mode_box.currentText() != MODE_PALETTE:
-            self.mode_box.setCurrentText(MODE_PALETTE)
+        if self.mode_box.currentData() != MODE_PALETTE:
+            self.mode_box.setCurrentIndex(self.mode_box.findData(MODE_PALETTE))
         else:
             self._rerender()
 
     def _mode_changed(self, mode):
-        if mode == MODE_PALETTE:
+        if self.mode_box.currentData() == MODE_PALETTE:
             self._tangible()
         self._rerender()
 
     def _depth_changed(self, _text):
         self.canvas.crosshair_colours = self._colours()
-        if self.mode_box.currentText() == MODE_PALETTE:
+        if self.mode_box.currentData() == MODE_PALETTE:
             self._tangible()
         self._rerender()
 
@@ -839,7 +841,7 @@ class VRAMViewer(QWidget):
         if self.vram_bytes is None:
             return
         textured = self._view() == VIEW_TEXTURED
-        mode = self.mode_box.currentText()
+        mode = self.mode_box.currentData()
         note = ""
         self.canvas.crosshair_colours = self._colours()
         self.reach_box.setEnabled(textured)
@@ -863,7 +865,7 @@ class VRAMViewer(QWidget):
             spans = set()
             if textured:
                 regions, note = self._regions()
-                if self.reach_box.currentText() != REACH_ALL:
+                if self.reach_box.currentData() != REACH_ALL:
                     layer = self._painted(regions)
                     drawn = layer[..., 3] > 0
                     rgba[drawn] = layer[drawn]

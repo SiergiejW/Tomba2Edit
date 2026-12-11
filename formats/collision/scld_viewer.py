@@ -851,7 +851,7 @@ class SCLDDebugPanel(QWidget):
         self.table.setRowCount(len(entries))
 
         def ends(n):
-            return f"plane {n}" if n else "wall"
+            return _tr('plane {0}').format(n) if n else "wall"
 
         def number(row, column, value):
             item = QTableWidgetItem()

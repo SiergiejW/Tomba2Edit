@@ -313,13 +313,13 @@ class MoveTurnDialog(QDialog):
         super().__init__(parent);self.setWindowTitle(_tr('Move / Turn'));self.choice=None
         layout=QVBoxLayout(self);form=QFormLayout();layout.addLayout(form)
         self.who=QComboBox();self.what=QComboBox()
-        for who in dict.fromkeys(w for w,_a,_o,_v in script.MOVE_TURN):self.who.addItem(who)
+        for who in dict.fromkeys(w for w,_a,_o,_v in script.MOVE_TURN):self.who.addItem(_tr(who),who)
         form.addRow(_tr('Who'),self.who);form.addRow(_tr('What'),self.what)
         self.who.currentIndexChanged.connect(self.fill)
         key=script.move_turn_key(command) if command is not None else None
-        if key:self.who.setCurrentText(key[0])
+        if key:self.who.setCurrentIndex(self.who.findData(key[0]))
         self.fill()
-        if key:self.what.setCurrentText(key[1])
+        if key:self.what.setCurrentIndex(self.what.findData(key[1]))
         note=QLabel(_tr('Only combinations the game has a command for are offered. Positions and angles are set afterwards in the '
                     'command’s parameters.'));note.setWordWrap(True);layout.addWidget(note)
         row=QHBoxLayout();row.addStretch()
@@ -329,10 +329,10 @@ class MoveTurnDialog(QDialog):
     def fill(self):
         self.what.clear()
         for who,what,_op,_values in script.MOVE_TURN:
-            if who==self.who.currentText():self.what.addItem(what)
+            if who==self.who.currentData():self.what.addItem(_tr(what),what)
     def accept(self):
         for who,what,op,values in script.MOVE_TURN:
-            if who==self.who.currentText() and what==self.what.currentText():self.choice=(op,tuple(values));break
+            if who==self.who.currentData() and what==self.what.currentData():self.choice=(op,tuple(values));break
         super().accept()
 
 
@@ -513,7 +513,7 @@ class LogicDialog(QDialog):
             if c.opcode in (0,1,62,18,19,40,41) or (c.opcode in (5,6,9,10,40) and not parts):
                 parts.append(editor.describe(c)[:90])
             if len(parts)>=3:break
-        return f'Page {n+1}: '+(' / '.join(parts) if parts else editor.describe(nodes[0])[:90] if nodes else ''),len(nodes)
+        return _tr('Page {0}: ').format(n+1)+(' / '.join(parts) if parts else editor.describe(nodes[0])[:90] if nodes else ''),len(nodes)
     def _build(self,editor):
         nodes={}
         for n,binding in enumerate(editor.bindings):
@@ -1442,10 +1442,10 @@ class EventEditor(QDialog):
         names={0:_tr('Show text…'),1:_tr('Show text + gesture…'),11:_tr('Start conversation music'),
                36:_tr('This actor: move to a position'),35:_tr('This actor: move along an axis'),17:_tr('This actor: set position'),
                31:_tr('This actor: turn to an angle')}
-        self.command_choices=[(names.get(op,script.LABELS[op]),op) for op in script.INSERTABLE if op not in script.MOVE_TURN_OPS]
-        self.command_choices+=[(label,(op,tuple(values))) for label,op,values in script.INSERT_VARIANTS if op not in script.MOVE_TURN_OPS]
-        self.command_choices+=[('Move / Turn…','Move / Turn…')]
-        self.command_choices+=[('If event state…','If event state…'),('If area progress…','If area progress…')]
+        self.command_choices=[(_tr(names.get(op,script.LABELS[op])),op) for op in script.INSERTABLE if op not in script.MOVE_TURN_OPS]
+        self.command_choices+=[(_tr(label),(op,tuple(values))) for label,op,values in script.INSERT_VARIANTS if op not in script.MOVE_TURN_OPS]
+        self.command_choices+=[(_tr('Move / Turn…'),'Move / Turn…')]
+        self.command_choices+=[(_tr('If event state…'),'If event state…'),(_tr('If area progress…'),'If area progress…')]
         from PyQt6.QtGui import QKeySequence,QShortcut
         self._undo,self._redo,self._text_session=[],[],None
         for keys,slot in (('Ctrl+Z',self.undo),('Ctrl+Y',self.redo),('Ctrl+Shift+Z',self.redo)):
@@ -1549,7 +1549,7 @@ class EventEditor(QDialog):
             names=script._names['items']
             shown=[names.get(r['item'],str(r['item'])) for r in items]
             return shown[0] if len(shown)==1 else f'{shown[0]} +{len(shown)-1}'
-        return f'state {value}'
+        return _tr('state {0}').format(value)
 
     def _selector_tip(self,binding):
         field,value=binding.selector
@@ -2876,7 +2876,7 @@ class EventEditor(QDialog):
         for value,_at,conditions in found:
             text=plain_line(entries[value]['text']) if 0<=value<len(entries) else _tr('(outside this dialogue)')
             when=('  when '+'; '.join(conditions[:3])) if conditions else ''
-            lines.append(f'• entry {value}: “{text}”{when}')
+            lines.append(_tr('• entry {0}: “{1}”{2}').format(value, text, when))
         return head+_tr('Entries it can pick:\n')+'\n'.join(lines)
 
     PROGRESS_OPS={4:0,6:1,12:1,43:1}      # op: the operand holding the progress index

@@ -406,7 +406,7 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             return None
         entries = (self.model_data or {}).get("entries") or ()
         entry = entries[polygon["entry"]] if polygon["entry"] < len(entries) else None
-        owner = f"entry {polygon['entry']}"
+        owner = _tr('entry {0}').format(polygon['entry'])
         if entry is not None:
             owner += f" (@ 0x{entry['address']:X})"
         return polygon_pick.describe_polygon(polygon, owner=owner)
@@ -948,12 +948,12 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                         for a in set(self.clut_animations) | set(self.uv_animations))
             parts = []
             if self.clut_animations:
-                parts.append(f"{len(self.clut_animations)} palette(s)")
+                parts.append(_tr('{0} palette(s)').format(len(self.clut_animations)))
             if self.uv_animations:
                 parts.append(f"{len(self.uv_animations)} UV")
-            line += f"  Animated: {', '.join(parts)}, {drawn} tri(s)"
+            line += _tr('  Animated: {0}, {1} tri(s)').format(', '.join(parts), drawn)
             if self.anim_timer.isActive():
-                line += f"  tick {self.anim_tick}"
+                line += _tr('  tick {0}').format(self.anim_tick)
         self.stats_label.setText(line + "\n" + cam.status_text())
         self.stats_label.adjustSize()
         self.stats_label.move(6, self.height() - self.stats_label.height() - 6)

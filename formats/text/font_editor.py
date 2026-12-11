@@ -436,7 +436,7 @@ class FontEditor(QWidget):
         state = self.grid.states.get(code, "taken")
         char = translation.active().letters().get(code)
         self.state_label.setText(
-            _tr('Code {0} (0x{1:02X}) - {2}').format(code, code, STATE_TEXT[state]))
+            _tr('Code {0} (0x{1:02X}) - {2}').format(code, code, _tr(STATE_TEXT[state])))
         self.char_edit.setText("" if char is None else char)
 
     def _touched(self):

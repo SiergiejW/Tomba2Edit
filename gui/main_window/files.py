@@ -205,11 +205,10 @@ class FileEditsMixin:
         size = entry["size"]
         difference = len(data) - size
         note = (_tr("the same size") if not difference
-                else f"{abs(difference)} byte(s) "
-                     f"{'larger' if difference > 0 else 'smaller'}")
+                else _tr('{0} byte(s) {1}').format(abs(difference), 'larger' if difference > 0 else 'smaller'))
         warning = ""
         if entry["kind"] == "trail":
-            where = f"TRAIL, 0x{entry['address']:X}, {size} bytes"
+            where = _tr('TRAIL, 0x{0:X}, {1} bytes').format(entry['address'], size)
             shared = self._areas_using_trail(entry["address"])
             if len(shared) > 1:
                 warning = (_tr('\n\nThis is a TRAIL file, and {0} areas share it ({1}{2}) - replacing it changes it in every one of them.').format(len(shared), ', '.join(shared[:6]), ', ...' if len(shared) > 6 else ''))
@@ -351,7 +350,7 @@ class FileEditsMixin:
         # has no meaningful order and the address is what the disc reads
         # in.
         out.sort(key=lambda row: row[1])
-        return [(f"{name}  ({size} bytes)", item)
+        return [(_tr('{0}  ({1} bytes)').format(name, size), item)
                 for name, _address, size, item in out]
 
     def _selected_tree_item(self):

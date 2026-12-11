@@ -246,7 +246,7 @@ def file_label(content, slot=None):
 def interior_name(scene):
     """A room by the game's own interior number (src_Interior), which is its
     scene index less one."""
-    return f"room {scene - 1}"
+    return _tr('room {0}').format(scene - 1)
 
 
 @dataclass
@@ -519,7 +519,7 @@ class Instance:
             model = (", ".join(_tr('id {0} group {1}').format(f, g) for f, g in self.sources)
                      or _tr("no model known"))
         if self.assembly is not None:
-            model = f"{len(self.sources)} parts"
+            model = _tr('{0} parts').format(len(self.sources))
         if self.name:
             model = f"{self.name} - {model}"
         note = f"{self.note}<br>" if self.note else ""
@@ -605,7 +605,7 @@ def room_entries(idx_path, dat_path, chunk_index):
         except (OSError, ValueError, struct.error):
             continue
         if best and best[0].kind == "MDAT":
-            out.append((address, size, f"trail 0x{address:X}"))
+            out.append((address, size, _tr('trail 0x{0:X}').format(address)))
     return out
 
 
@@ -1046,7 +1046,7 @@ class LevelScene:
             self.placements = placement_module.load_placements(overlay_path)
             if publish is not None and not fast:
                 self.instances = [Instance(index=n, role="room",
-                    label=f"Area ({where})", room=n)
+                    label=_tr('Area ({0})').format(where), room=n)
                     for n, (where, _room) in enumerate(self.rooms)]
                 for record in self.placements:
                     x, y, z = view_point(record.position)
@@ -1375,7 +1375,7 @@ class LevelScene:
             counts = collections.Counter(self.handler_name(a.handler) for a in live)
             top = ", ".join(f"{n}x {name}" for name, n in counts.most_common(LOG_CLASSES))
             more = len(counts) - LOG_CLASSES
-            line += f" - {len(live)} actor(s)" + (f": {top}" if top else "") + (
+            line += _tr(' - {0} actor(s)').format(len(live)) + (f": {top}" if top else "") + (
                 _tr(', +{0} more class(es)').format(more) if more > 0 else "")
         print(line, flush=True)
 
@@ -1471,14 +1471,14 @@ class LevelScene:
         if read is not None and handler == 0x80073CD8:
             sign = self._sign_text(read(actor.address + actor_sim.SLOT, 1))
             if sign:
-                return f'{self.handler_name(handler)} signpost: {sign}'      # the handler name stays: Events finds the NPC by it
+                return _tr('{0} signpost: {1}').format(self.handler_name(handler), sign)      # the handler name stays: Events finds the NPC by it
         if read is not None and handler == actor_sim.CHEST_HANDLER:
             kind = read(actor.address + actor_sim.SLOT, 1) & 0x7F
             contents = (read(actor.address + actor_sim.CHEST_CONTENTS, 2)
                         & actor_sim.CONTENTS_MASK)
             art = self.reward_art.get(contents)
-            what = placement_module.CHEST_KINDS.get(kind, f"chest kind {kind}")
-            return f"{what}: {art.grants if art is not None else f'reward {contents}'}"
+            what = _tr(placement_module.CHEST_KINDS.get(kind, _tr('chest kind {0}').format(kind)))
+            return f"{what}: {art.grants if art is not None else _tr('reward {0}').format(contents)}"
         if read is not None and handler == actor_sim.SECONDARY_ITEM_HANDLER:
             reward = read(actor.address + actor_sim.SLOT, 1) & 0x7F
             art = self.reward_art.get(reward)
@@ -1519,9 +1519,9 @@ class LevelScene:
         file_id, _n = files.most_common(1)[0]
         named = (self.named(tuple(s for s in posed.sources if s[0] == file_id))
                  or self._part_named(posed.sources))
-        where = (f"trail {file_id - actor_sim.TRAIL_ID:#x}"
+        where = (_tr('trail {0:#x}').format(file_id - actor_sim.TRAIL_ID)
                  if file_id >= actor_sim.TRAIL_ID else f"id {file_id}")
-        what = named or f"{where}, {len(posed.sources)} parts"
+        what = named or _tr('{0}, {1} parts').format(where, len(posed.sources))
         return f"{what} ({label})"
 
     def _posed(self, actors, anchor, position, yaw, name):
@@ -1554,8 +1554,8 @@ class LevelScene:
             return None
         spawned = len(actors) - 1
         note = (_tr('built by running its own code: {0} parts').format(len(pieces))
-                + (f", {spawned} spawned actor(s)" if spawned else "")
-                + f"<br>handler {self.handler_name(anchor.handler)}")
+                + (_tr(', {0} spawned actor(s)').format(spawned) if spawned else "")
+                + _tr('<br>handler {0}').format(self.handler_name(anchor.handler)))
         if discarded:
             note += (f"<br>{_tr(DISCARDED_NOTE)}: "
                      + ", ".join(sorted({self.handler_name(a.handler) for a in discarded})))
@@ -2230,7 +2230,7 @@ class LevelScene:
         for number, (where, _room) in enumerate(self.rooms):
             instances.append(Instance(
                 index=len(instances), role="room",
-                label=f"Area ({where})", room=number))
+                label=_tr('Area ({0})').format(where), room=number))
 
         room_box = self.room_bounds()
         used = set()
@@ -2270,8 +2270,8 @@ class LevelScene:
                                     and np.linalg.norm(a.position - actor.position)
                                     > CHARACTER_APART)
                     near = [a for a in tree if near_head(a)]
-                    loose.append((f"scene: {self._actor_name(actor)}", near))
-                    loose.extend((f"scene: {self._actor_name(a)}",
+                    loose.append((_tr('scene: {0}').format(self._actor_name(actor)), near))
+                    loose.extend((_tr('scene: {0}').format(self._actor_name(a)),
                                   [x for x in actor_sim.subtree(world, a)
                                    if x not in near])
                                  for a in tree if a not in near
@@ -2308,8 +2308,7 @@ class LevelScene:
                 tree = actor_sim.subtree(world, actor)
                 near = [a for a in tree if a is actor or np.linalg.norm(
                     a.position - actor.position) <= CHILD_REACH]
-                loose.extend((f"{record.kind}.{record.slot} spawned: "
-                              f"{self._actor_name(a)}", [a])
+                loose.extend((_tr('{0}.{1} spawned: {2}').format(record.kind, record.slot, self._actor_name(a)), [a])
                              for a in tree if a not in near)
                 assembly = self._posed(
                     near, actor, np.array(record.position, dtype=np.float64),
@@ -2321,8 +2320,7 @@ class LevelScene:
                     kept_sprite, art = art, None
             elif actor is not None and not hidden:
                 # A sprite's own spawns - 52.0's two clouds - stand apart.
-                loose.extend((f"{record.kind}.{record.slot} spawned: "
-                              f"{self._actor_name(a)}", [a])
+                loose.extend((_tr('{0}.{1} spawned: {2}').format(record.kind, record.slot, self._actor_name(a)), [a])
                              for a in actor_sim.subtree(world, actor) if a is not actor)
             if assembly is None and not art and not hidden:
                 assembly = actor_assembly.assemble(self.overlay_data, record)
@@ -2402,7 +2400,7 @@ class LevelScene:
                 # Its class's sprite state still shows, beside the model.
                 instances.append(Instance(
                     index=len(instances), role="spawned",
-                    label=f"{record.kind}.{record.slot} sprite",
+                    label=_tr('{0}.{1} sprite').format(record.kind, record.slot),
                     art=kept_sprite, x=x, y=y, z=z,
                     object_sprite=True,
                     note=_tr("the sprite state of {0}.{1}'s class").format(record.kind, record.slot)))
@@ -2490,13 +2488,13 @@ class LevelScene:
                 if model:
                     instances.append(Instance(
                         index=len(instances), role="spawned",
-                        label=f"{record.name(art)}: contents", sources=(drop,),
+                        label=_tr('{0}: contents').format(record.name(art)), sources=(drop,),
                         name=self.named((drop,)), x=cx, y=cy, z=cz, scene=scene,
                         note=_tr('reward {0}, what the chest gives when opened - a model, file and group from its reward entry').format(record.contents)))
                 elif art.frames:
                     instances.append(Instance(
                         index=len(instances), role="spawned",
-                        label=f"{record.name(art)}: contents", art=art,
+                        label=_tr('{0}: contents').format(record.name(art)), art=art,
                         x=cx, y=cy, z=cz, scene=scene,
                         note=_tr('reward {0}, what the chest gives when opened').format(record.contents)))
 
@@ -2594,7 +2592,7 @@ class LevelScene:
                     if not any(a.lines or a.polys for a in tree):
                         instances.append(Instance(
                             index=len(instances), role="spawned",
-                            label=f"{label} (draws nothing)", x=x, y=y, z=z,
+                            label=_tr('{0} (draws nothing)').format(label), x=x, y=y, z=z,
                             marker=True, scene=scene,
                             note=_tr('{0}, from its scene table: its code ran and drew nothing').format(interior_name(scene))
                                  + (f"<br>{gate}" if gate else "")))
@@ -2626,7 +2624,7 @@ class LevelScene:
                           None)
             if anchor is None:
                 continue
-            label = f"⧖ event: {self.handler_name(handler)}"
+            label = _tr('⧖ event: {0}').format(self.handler_name(handler))
             posed = self._posed(tree, anchor, anchor.position, 0, label)
             if posed is None:
                 continue
@@ -2749,7 +2747,7 @@ class LevelScene:
                         instances.append(Instance(
                             index=len(instances), role="spawned",
                             label=_tr('{0}: drawn by its code').format(head)
-                                  + (f" (frame {frame})" if frame else ""),
+                                  + (_tr(' (frame {0})').format(frame) if frame else ""),
                             sources=sources, authored=True, scene=scene,
                             x=float(cx), y=float(cy), z=float(cz),
                             name=_tr('{0}: drawn by its code').format(head), note=note,
@@ -2794,7 +2792,7 @@ class LevelScene:
                 continue
             instances.append(Instance(
                 index=len(instances), role="scenery",
-                label=f"scenery {group.index}",
+                label=_tr('scenery {0}').format(group.index),
                 sources=((ASSET_PACK_ID, group.index),), authored=True))
         self.instances = instances
         # The worker serialises scenes without their emulated RAM. Retain
@@ -3140,7 +3138,7 @@ class LevelScene:
                 scene.setdefault("polygons", []).append(dict(
                     polygon, index=polygon["index"], first_face=polygon["first_face"] + face_shift,
                     first_vertex=polygon["first_vertex"] + shift,
-                    owner=owner + (f" entry {entry}" if entry is not None else "")))
+                    owner=owner + (_tr(' entry {0}').format(entry) if entry is not None else "")))
         scene["vertices"].extend(model["vertices"][first:first + count])
         scene["vertex_colors"].extend(model["vertex_colors"][first:first + count])
         scene["texture_coords"].extend(model["texture_coords"][first:first + count])

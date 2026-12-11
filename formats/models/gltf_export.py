@@ -634,7 +634,7 @@ def _rig_flat(gltf, buffer, bones, frames, fps, name):
     """
     from formats.animation.anmp_skeleton import pose_transforms
 
-    hierarchy = tuple((f"bone {i}", None if parent < 0 else parent)
+    hierarchy = tuple((_tr('bone {0}').format(i), None if parent < 0 else parent)
                       for i, (parent, *_offset) in enumerate(bones))
     pivots = []
     for parent, x, y, z in bones:

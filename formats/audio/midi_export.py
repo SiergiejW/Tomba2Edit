@@ -246,7 +246,7 @@ class MidiExportDialog(QDialog):
                 cell.setData(Qt.ItemDataRole.DisplayRole, value)
                 cell.setFlags(Qt.ItemFlag.ItemIsEnabled)
                 self.table.setItem(row, column, cell)
-            cell = QTableWidgetItem(f"program {program}")
+            cell = QTableWidgetItem(_tr('program {0}').format(program))
             cell.setFlags(Qt.ItemFlag.ItemIsEnabled)
             self.table.setItem(row, 2, cell)
 

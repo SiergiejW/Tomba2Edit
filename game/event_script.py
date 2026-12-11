@@ -159,7 +159,7 @@ class Command:
     @property
     def operands(self): return list(struct.unpack_from('<'+'h'* (7 if self.extended else 3), self.raw, 2))
     @property
-    def label(self): return LABELS.get(self.opcode, f'Area action 0x{self.opcode:X}' if self.opcode >= 63 else f'Native action 0x{self.opcode:X}')
+    def label(self): return _tr(LABELS[self.opcode]) if self.opcode in LABELS else _tr('Area action 0x{0:X}').format(self.opcode) if self.opcode >= 63 else _tr('Native action 0x{0:X}').format(self.opcode)
     @property
     def fallthrough(self): return next((a for a, p in self.edges if p is None), None)
     @property
@@ -215,12 +215,12 @@ def load_names(exe, exe_path=None):
 
 def event_label(n):
     name = _names['events'].get(n)
-    return f'event {n} “{name}”' if name else f'event {n}'
+    return _tr('event {0} “{1}”').format(n, name) if name else _tr('event {0}').format(n)
 
 
 def item_label(n):
     name = _names['items'].get(n)
-    return f'item {n} “{name}”' if name else f'item {n}'
+    return _tr('item {0} “{1}”').format(n, name) if name else _tr('item {0}').format(n)
 
 
 _OPS = {-1: 'always', 0: '==', 1: '<=', 2: '>=', 3: '& any'}
@@ -229,7 +229,7 @@ _NOT = {-1: 'never', 0: '!=', 1: '>', 2: '<', 3: N_('& none of')}
 
 def event_value(value):
     value &= 0xFF
-    return {0: _tr('not started'), 255: 'cleared'}.get(value, f'step {value}')
+    return {0: _tr('not started'), 255: 'cleared'}.get(value, _tr('step {0}').format(value))
 
 
 def condition_text(op, mode, index, value, negate=False):
@@ -237,10 +237,10 @@ def condition_text(op, mode, index, value, negate=False):
     44 an event state, 42 the dialogue selector."""
     if op == 42:
         return _tr('dialogue selector {0} {1}').format("!=" if negate else "==", mode)
-    what = event_label(index) if op == 44 else f'progress {index}'
+    what = event_label(index) if op == 44 else _tr('progress {0}').format(index)
     if mode == -1:
         return 'never' if negate else 'always'
-    rel = (_NOT if negate else _OPS).get(mode, f'mode {mode}')
+    rel = (_NOT if negate else _OPS).get(mode, _tr('mode {0}').format(mode))
     shown = f'{value} ({event_value(value)})' if op == 44 and mode in (0, 1, 2) else f'0x{value & 0xFF:02X}' if mode == 3 else str(value)
     return f'{what} {rel} {shown}'
 
@@ -269,14 +269,14 @@ def set_branch_target(command, target_address):
 def summary(c):
     """One readable line per action, RPG-Maker style."""
     o = c.operands; op = c.opcode
-    def cond(mode): return CONDITIONS[mode+1] if -1 <= mode <= 3 else f'mode {mode}'
+    def cond(mode): return CONDITIONS[mode+1] if -1 <= mode <= 3 else _tr('mode {0}').format(mode)
     if op == 5: return _tr('Wait: {0} ticks ({1:.2f} s)').format(o[0]+1, (o[0]+1)/TICK_HZ)
     if op in (0, 1):
         entry = '?' if o[1] < 0 else str(o[1])
         # 0x8000: the gesture plays on src_CurrentScriptActor, not this entity.
         who = _tr('Zippo') if o[0] & 0x8000 else 'actor'
         head = _tr('Text') if op == 0 else _tr('Text + gesture')
-        return f'{head}: {o[0]&0xfff},{entry}' + (_tr('  (entry chosen at run time)') if o[1] < 0 else '') + (f', {who} animation {o[2]}' if op == 1 else '')
+        return f'{head}: {o[0]&0xfff},{entry}' + (_tr('  (entry chosen at run time)') if o[1] < 0 else '') + (_tr(', {0} animation {1}').format(who, o[2]) if op == 1 else '')
     if op == 30:
         who = _tr('Zippo') if o[0] & 1 else _tr('this actor')
         # -1: the actor's rest animation (+0x7B), f_RunScriptedActorAnimationCommand.
@@ -284,13 +284,13 @@ def summary(c):
         return _tr('Play animation {0} on {1}').format(o[1], who) + (', wait' if o[0] & 2 else '')
     if op == 40:
         if o[0] == 10: return _tr('Wait: the open message to close')
-        kind = {0: 'message', 1: 'message', 2: _tr('item message'), 3: _tr('item message'), 4: _tr('alt message'), 5: _tr('alt message'), 10: 'skip'}.get(o[0], f'mode {o[0]}')
-        return _tr('Show {0} {1}').format(kind, o[1]) + (f' (group {o[2]})' if o[0] in (0, 1) else '') + (', wait' if o[0] & 1 else '')
+        kind = {0: 'message', 1: 'message', 2: _tr('item message'), 3: _tr('item message'), 4: _tr('alt message'), 5: _tr('alt message'), 10: 'skip'}.get(o[0], _tr('mode {0}').format(o[0]))
+        return _tr('Show {0} {1}').format(kind, o[1]) + (_tr(' (group {0})').format(o[2]) if o[0] in (0, 1) else '') + (', wait' if o[0] & 1 else '')
     if op == 46: return _tr('Play sound 0x{0:02X} (pitch {1:+d}, volume {2:+d})').format(o[0]&255, o[1], o[2])
     if op == 47: return _tr('Stop voice') if o[1] < 0 else _tr('Play voice {0} (mode {1})').format(o[1], o[0])
     if op == 10:
-        held = ' and '.join(n for b, n in ((1, f'X {o[1]}'), (2, f'height {o[2]}')) if o[0] & b)
-        return _tr('Wait: Tomba to take cutscene control') + (f', holding {held}' if held else '')
+        held = ' and '.join(n for b, n in ((1, f'X {o[1]}'), (2, _tr('height {0}').format(o[2]))) if o[0] & b)
+        return _tr('Wait: Tomba to take cutscene control') + (_tr(', holding {0}').format(held) if held else '')
     if op in (18, 19):
         # f_RunStartEventCommand / f_RunUpdateEventCommand: waiting for the
         # event banner to finish is the default, so only not waiting is said.
@@ -300,9 +300,9 @@ def summary(c):
         return f'{verb} {label[0].upper()}{label[1:]}' + (_tr(' (goes on while its banner shows)') if o[1] else '')
     def _what(value, low=0x3ff):
         if value & 0x2000: return _tr('linked reward {0}').format(value & 0xff)
-        if value & 0x1000: return f'weapon {value & low}'
+        if value & 0x1000: return _tr('weapon {0}').format(value & low)
         given = _names['items'].get(value & low)
-        return f'“{given}” (item {value & low})' if given else f'item {value & low}'
+        return _tr('“{0}” (item {1})').format(given, value & low) if given else _tr('item {0}').format(value & low)
     if op == 38:
         return _tr('Spawn pickup: {0} (behaviour {1}, effect {2})').format(_what(o[0] & 0xfff, 0xfff), o[1], o[2])
     if op == 39:
@@ -327,7 +327,7 @@ def summary(c):
         return (_tr('Start conversation {0} (handler {1}: {2}){3}').format(o[1], handler, what, where)
                 + (_tr(', no wait') if o[0] & 0x8000 else ''))
     if op == 14: return _tr('Run the conversation (its native handler shows the dialogue; waits until it ends)')
-    if op == 54: return _tr('Set Tomba location {0}: X {1}, height {2}').format(o[0], o[1], o[2]) + (f', depth {o[3]}' if c.extended else '')
+    if op == 54: return _tr('Set Tomba location {0}: X {1}, height {2}').format(o[0], o[1], o[2]) + (_tr(', depth {0}').format(o[3]) if c.extended else '')
     if op == 52:
         mode = o[0] & 0xF
         what = (_tr('Turn Tomba to {0:.0f}°').format(o[1] * 360 / 4096) if mode == 0 else
@@ -356,7 +356,7 @@ def summary(c):
         who, mode = _tr('Zippo') if o[0] & 0x8000 else 'actor', o[0] & 0x7fff
         if mode == 0:
             return _tr('Turn {0} to {1:.0f}°').format(who, o[2]*360/4096) + (_tr(', {0} units a tick').format(o[1]) if o[1] > 0 else _tr(', at once'))
-        offset = f' (plus {o[2]*360/4096:.0f}°)' if o[2] and mode in (1, 2, 3) else ''
+        offset = _tr(' (plus {0:.0f}°)').format(o[2]*360/4096) if o[2] and mode in (1, 2, 3) else ''
         if mode == 1: return _tr('Turn {0} to face Tomba').format(who) + offset
         if mode == 2: return _tr('Turn {0} away from Tomba').format(who) + offset
         if mode == 3: return _tr('Turn {0} to face this NPC').format(who) + offset
@@ -384,7 +384,7 @@ def summary(c):
         if o[0] == 0: return _tr('End conversation music (area track resumes)')
         sound = music_sound(o[1])
         where = _tr('sound 0x{0:02X}, SEQ slot {1}').format(sound, music_slot(sound)) if sound else _tr('cue outside the table')
-        return _tr('Start conversation music cue {0} ({1})').format(o[1], where) + (f', letterbox {o[0]}' if o[0] != 1 else '')
+        return _tr('Start conversation music cue {0} ({1})').format(o[1], where) + (_tr(', letterbox {0}').format(o[0]) if o[0] != 1 else '')
     if op == 62: return _tr('Run native code 0x{0:08X}').format(code_pointer(c))
     params = ', '.join(str(v) for v in o)
     return f'{c.label} ({params})'
@@ -940,7 +940,7 @@ def test_text(test):
         return _tr('Tomba is using an item') if (op, value) in (('ne', 0), ('ge', 1)) else _tr('Tomba is not using an item') if (op, value) in (('eq', 0), ('le', 0)) else _tr('item-use state {0} {1}').format(op, value)
     if kind == 'used':
         given = _names['items'].get(value)
-        name = f'“{given}”' if given else f'item {value}'
+        name = f'“{given}”' if given else _tr('item {0}').format(value)
         return _tr('the item Tomba used is {0}').format(name) if op == 'eq' else _tr('the item Tomba used is not {0}').format(name) if op == 'ne' else _tr('the item Tomba used id {0} {1}').format(op, value)
     if kind == 'contact':
         if op == 'eq' and value == 2: return _tr('a used item has touched this NPC')
@@ -948,7 +948,7 @@ def test_text(test):
         return _tr('NPC contact state {0} {1}').format(({"eq": "==", "ne": "!=", "ge": ">=", "le": "<="})[op], value)
     if kind == 'item':
         given = _names['items'].get(index)
-        name = f'“{given}”' if given else f'item {index}'
+        name = f'“{given}”' if given else _tr('item {0}').format(index)
         if op == 'ge': return _tr('Tomba has {0}').format(name) if value == 1 else _tr('Tomba has at least {0} × {1}').format(value, name)
         if op == 'le': return _tr('Tomba has no {0}').format(name) if value == 0 else _tr('Tomba has at most {0} × {1}').format(value, name)
         if op == 'eq': return _tr('Tomba has no {0}').format(name) if value == 0 else _tr('Tomba has exactly {0} × {1}').format(value, name)
@@ -1449,8 +1449,8 @@ def _symbol(address):
 def _global(address):
     if EVENT_STATES <= address < EVENT_STATES + 0x100: return event_label(address - EVENT_STATES)
     if INVENTORY <= address < INVENTORY + 0x100: return _tr('count of {0}').format(item_label(address - INVENTORY))
-    if AREA_PROGRESS <= address < AREA_PROGRESS + 0x100: return f'progress {address - AREA_PROGRESS}'
-    return GLOBALS.get(address, f'game byte 0x{address:08X}')
+    if AREA_PROGRESS <= address < AREA_PROGRESS + 0x100: return _tr('progress {0}').format(address - AREA_PROGRESS)
+    return GLOBALS.get(address, _tr('game byte 0x{0:08X}').format(address))
 
 
 def _describe(flow, image, reg, at, depth=0):
@@ -1477,10 +1477,10 @@ def _describe(flow, image, reg, at, depth=0):
                 return _global((base + i.imm) & 0xFFFFFFFF)
             if i.rs in (4, 16, 17, 18, 19):
                 name = ACTOR_FIELDS.get(i.imm)
-                if name is None: return f'NPC byte {i.imm}'
-                if name.startswith('variant'): return f'actor {name}'
+                if name is None: return _tr('NPC byte {0}').format(i.imm)
+                if name.startswith('variant'): return _tr('actor {0}').format(name)
                 if name in ('item contact', 'script state'): return f'NPC {name}'
-                return f'NPC {name} counter' if name in ('state', 'phase', 'step', 'sub-step', 'control') else f'actor {name}'
+                return _tr('NPC {0} counter').format(name) if name in ('state', 'phase', 'step', 'sub-step', 'control') else _tr('actor {0}').format(name)
             return '?'
         if i.name == 'addiu':
             base = _describe(flow, image, i.rs, a, depth + 1)

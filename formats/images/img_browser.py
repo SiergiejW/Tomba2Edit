@@ -187,7 +187,7 @@ class IMGBrowser(QWidget):
         self._gaps = gaps
 
         self.table.setRowCount(len(chunks) + 1)
-        self.table.setItem(0, 0, QTableWidgetItem(ALL_CHUNKS))
+        self.table.setItem(0, 0, QTableWidgetItem(_tr(ALL_CHUNKS)))
         for row, c in enumerate(chunks, start=1):
             cells = (f"AREA_{c['chunk']:02X}",
                      f"0x{c['start']:X}", f"0x{c['end']:X}",
@@ -205,7 +205,7 @@ class IMGBrowser(QWidget):
         lines = [
             _tr('TOMBA2.IMG is {0} bytes (0x{1:X}). {2} of {3} areas carry a chunk.').format(img_size, img_size, len(live), len(chunks)),
             _tr('Unreferenced by the IDX: <b>{0}</b> bytes').format(unreferenced)
-            + (f" in {len(gaps)} region(s)." if gaps else _tr(" - the whole file "
+            + (_tr(' in {0} region(s).').format(len(gaps)) if gaps else _tr(" - the whole file "
                "is reachable.")),
             _tr('Slack inside chunks: <b>{0}</b> bytes.').format(slack),
         ]

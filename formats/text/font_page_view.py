@@ -1028,7 +1028,7 @@ class FontPageView(QWidget):
         self.canvas.clut_mark = None
         self.detail.show_selection(None, None, None, _tr("Nothing selected"))
         self._redraw()
-        note = "" if chosen else f" (auto: {self.detected_why})"
+        note = "" if chosen else _tr(' (auto: {0})').format(self.detected_why)
         self.info.setText(_tr('Reading the page as {0}, grid at row {1}{2}').format(build, self.glyph_top, note))
 
     def _letters(self):
@@ -1096,7 +1096,7 @@ class FontPageView(QWidget):
             self.page[y][x] = was
         self._redraw()
         self._refresh_detail()
-        left = f"{len(self.history)} left" if self.history else _tr("nothing left")
+        left = _tr('{0} left').format(len(self.history)) if self.history else _tr("nothing left")
         self.info.setText(_tr('Undid {0} ({1} texels) - {2}').format(name, len(texels), left))
 
     def reset(self):
@@ -1449,7 +1449,7 @@ class FontPageView(QWidget):
         if self.page:
             spec = self.kind.spec
             self.info.setText(
-                _tr('{0}: {1}x{2} page, {3} palettes, read as {4} (grid at row {5})').format(spec.name, spec.width, spec.height, len(self.cluts), self.build, self.glyph_top))
+                _tr('{0}: {1}x{2} page, {3} palettes, read as {4} (grid at row {5})').format(_tr(spec.name), spec.width, spec.height, len(self.cluts), self.build, self.glyph_top))
         self._redraw()
 
     def what_is_at(self, x, y):
@@ -1508,7 +1508,7 @@ class FontPageView(QWidget):
         whole point of picking one - so it is given in both bases, with
         the texel the cell starts at and where that lands in VRAM."""
         spec = self.kind.spec
-        bits = [f"{spec.name} page", f"texel ({x}, {y})", f"{kind}"]
+        bits = [_tr("{0} page").format(_tr(spec.name)), _tr('texel ({0}, {1})').format(x, y), f"{kind}"]
         if kind in ("glyph", "system") and what is not None:
             bits.append(_tr('cell {0} (0x{1:02X}, {2} decimal)').format(what, what, what))
         elif kind == "palette" and what is not None:
@@ -1523,8 +1523,7 @@ class FontPageView(QWidget):
         # Where the click lands in the whole of VRAM, which is what a
         # hex editor or the VRAM view wants.
         vram_x, vram_y = spec.x + x, spec.y + y
-        bits.append(f"VRAM texel ({vram_x}, {vram_y}) "
-                    f"= 0x{vram_x // 2 + vram_y * 0x800:X}")
+        bits.append(_tr('VRAM texel ({0}, {1}) = 0x{2:X}').format(vram_x, vram_y, vram_x // 2 + vram_y * 0x800))
         print("selected: " + "  ".join(b for b in bits if b))
 
     def _move_selection(self, dx, dy):
@@ -1850,7 +1849,7 @@ class FontPageView(QWidget):
         spec = self.kind.spec
         stem = f"{spec.name.lower().replace(' ', '_')}_page.png"
         path, _ = QFileDialog.getSaveFileName(
-            self, _tr('Export {0} page').format(spec.name), stem, "PNG (*.png)")
+            self, _tr('Export {0} page').format(_tr(spec.name)), stem, "PNG (*.png)")
         if not path:
             return
         which = self.clut_box.currentData()
@@ -1872,12 +1871,12 @@ class FontPageView(QWidget):
             return
         spec = self.kind.spec
         path, _ = QFileDialog.getOpenFileName(
-            self, _tr('Import a {0} page').format(spec.name), "", "PNG (*.png)")
+            self, _tr('Import a {0} page').format(_tr(spec.name)), "", "PNG (*.png)")
         if not path:
             return
         answer = QMessageBox.question(
             self, _tr("Replace the whole page?"),
-            _tr('This writes every texel of {0} into TOMBA2.IMG at once, palettes included, and it is not undoable here - Undo only takes back edits made in this tab.\n\nGo ahead?').format(spec.name))
+            _tr('This writes every texel of {0} into TOMBA2.IMG at once, palettes included, and it is not undoable here - Undo only takes back edits made in this tab.\n\nGo ahead?').format(_tr(spec.name)))
         if answer != QMessageBox.StandardButton.Yes:
             return
         # The palette the export was written with, so a file an editor
@@ -2013,14 +2012,13 @@ def first_of(code, build=None):
 def describe(kind, what, build=None):
     """What a selection is, in words."""
     if kind == "deep":
-        return f"{what} (8bpp picture)"
+        return _tr('{0} (8bpp picture)').format(what)
     if kind == "sprite":
-        return f"sprite: {what}"
+        return _tr('sprite: {0}').format(what)
     if kind in ("glyph", "system") and what is not None:
         wide = (" (double)" if kind == "glyph" and glyph_cells(what, build) > 1
                 else "")
-        return (f"{'dialogue' if kind == 'glyph' else 'system'} glyph "
-                f"{what:#04x}{wide}")
+        return (_tr('{0} glyph {1:#04x}{2}').format('dialogue' if kind == 'glyph' else 'system', what, wide))
     if kind == "palette" and what:
         return _tr('palette row {0} slot {1}').format(what[0], what[1])
     return "artwork"
@@ -2189,7 +2187,7 @@ class _PageCanvas(PixelCanvas):
             y = scale(top)
             painter.drawLine(0, y, scale(kind.spec.width), y)
             painter.setPen(QPen(colour, 1))
-            painter.drawText(4, y + 12, f"{name}  (rows {top}-{bottom - 1})")
+            painter.drawText(4, y + 12, _tr('{0}  (rows {1}-{2})').format(name, top, bottom - 1))
 
 
 class _Detail(QWidget):

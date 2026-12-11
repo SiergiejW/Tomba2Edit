@@ -342,7 +342,7 @@ def import_png(cd_folder, path, spec=None, clut=None, keep_cluts=True):
     image = Image.open(path)
     if image.size != (spec.width, spec.height):
         raise FontPageError(
-            _tr('{0} is {1}x{2}, and {3} is {4}x{5}.').format(os.path.basename(path), image.size[0], image.size[1], spec.name, spec.width, spec.height))
+            _tr('{0} is {1}x{2}, and {3} is {4}x{5}.').format(os.path.basename(path), image.size[0], image.size[1], _tr(spec.name), spec.width, spec.height))
 
     exact = image.mode == "P" and (clut is None or _palettes_match(image, clut))
     if exact:
@@ -377,7 +377,7 @@ def write_page(cd_folder, page, what=N_("the page"), spec=None):
     spec = spec or FONTS
     if len(page) != spec.width * spec.height:
         raise FontPageError(
-            _tr('{0} has {1} pixels; {2} is {3}.').format(what, len(page), spec.name, spec.width * spec.height))
+            _tr('{0} has {1} pixels; {2} is {3}.').format(what, len(page), _tr(spec.name), spec.width * spec.height))
     if max(page) > 15:
         raise FontPageError(
             _tr('{0} uses index {1}; the page is 4bpp, so only 0-15 exist.').format(what, max(page)))

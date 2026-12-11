@@ -279,6 +279,7 @@ class TXTDViewer(QWidget):
 
         # Create the tree view
         self.tree = QTreeView()
+        self.tree.setProperty("game_text", True)   # never retranslated
         self.tree_model = QStandardItemModel()
         self.tree.setModel(self.tree_model)
         self.tree.setHeaderHidden(True)
@@ -541,7 +542,7 @@ class TXTDViewer(QWidget):
         addr_str, preview, is_sentinel = self._entry_label_parts(
             entry, master_index)
         if is_sentinel:
-            return f"{addr_str} (END marker)"
+            return _tr('{0} (END marker)').format(addr_str)
         if preview:
             return f"{addr_str} ({preview})"
         return addr_str
@@ -777,14 +778,14 @@ class TXTDViewer(QWidget):
         bits = [_tr('TXTD master {0} entry {1}').format(m_idx, e_idx),
                 _tr('master ptr 0x{0:04X}').format(master['master_adr'])]
         if entry.get("pointer_at") is not None:
-            bits.append(f"header @ 0x{entry['pointer_at']:X}")
-        bits.append(f"adr 0x{entry.get('adr', 0):04X}")
-        bits.append(f"extra 0x{entry.get('extra', 0):04X}")
+            bits.append(_tr('header @ 0x{0:X}').format(entry['pointer_at']))
+        bits.append(_tr('adr 0x{0:04X}').format(entry.get('adr', 0)))
+        bits.append(_tr('extra 0x{0:04X}').format(entry.get('extra', 0)))
         if is_sentinel:
             bits.append("END marker")
         elif entry.get("real") is not None:
-            bits.append(f"text @ 0x{entry['real']:X}")
-            bits.append(f"{len(entry.get('text') or '')} chars")
+            bits.append(_tr('text @ 0x{0:X}').format(entry['real']))
+            bits.append(_tr('{0} chars').format(len(entry.get('text') or '')))
         print("selected: " + "  ".join(bits))
 
     # --- voice ---------------------------------------------------------
@@ -934,7 +935,7 @@ class TXTDViewer(QWidget):
         except Exception as exc:
             QMessageBox.critical(self, _tr("Export"), _tr('Could not save: {0}').format(exc))
             return
-        self._set_voice_note(f"Wrote {path.split(chr(92))[-1]}. {note}")
+        self._set_voice_note(_tr('Wrote {0}. {1}').format(path.split(chr(92))[-1], note))
 
     def _import_voice_line(self):
         entry = self._selected_entry()

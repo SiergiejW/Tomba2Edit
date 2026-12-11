@@ -580,7 +580,7 @@ class TextMixin:
         if report["missed"]:
             shown = "\n    ".join(report["missed"][:10])
             more = ("" if len(report["missed"]) <= 10
-                    else f"\n    ...and {len(report['missed']) - 10} more")
+                    else _tr('\n    ...and {0} more').format(len(report['missed']) - 10))
             lines.append(_tr('{0} named nothing on this disc:\n    {1}{2}').format(len(report['missed']), shown, more))
         lines.append(_tr("Nothing is on the disc yet - use Save to write it."))
         QMessageBox.information(self, _tr('Imported {0}').format(name), "\n\n".join(lines))

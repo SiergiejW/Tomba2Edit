@@ -10,6 +10,7 @@ inspector uses, callees in the overlay included) for:
   script - item ids in the pages' own commands (Tomba uses / is given an item,
            item messages)
 It reports what the code does, not when: a read can be a test or a display."""
+from gui.i18n import tr as _tr
 import re
 import struct
 
@@ -205,7 +206,7 @@ def report(scan):
                     bits.append(f'{label}: ' + ', '.join(item(n) for n in sorted(r[key])))
             for low, high in sorted(r['used_ranges']):
                 span = ', '.join(item(n) for n in range(low, min(high, low + 7) + 1)) + (' …' if high > low + 7 else '')
-                bits.append(f'reacts to Tomba using items {low}-{high}: {span}')
+                bits.append(_tr('reacts to Tomba using items {0}-{1}: {2}').format(low, high, span))
             if r['spawns_used']:
                 bits.append('spawns whatever item Tomba used as a pickup (any item)')
             if r['reads_used'] and not r['used'] and not r['used_ranges'] and not r['spawns_used']:

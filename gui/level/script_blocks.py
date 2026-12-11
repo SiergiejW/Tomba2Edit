@@ -66,7 +66,7 @@ def log_text(result):
     if not lines:
         lines = [_tr('(nothing the preview can name happened') + (_tr(', but the actor moves)') if moved else ')')]
     return (_tr('Simulation: the game’s own routine, run on this actor\n\n') + '\n'.join(lines)
-            + f'\n\n{result["ticks"]} ticks ({result["ticks"] / 30:.1f} s): {result["ended"]}.')
+            + _tr('\n\n{0} ticks ({1:.1f} s): {2}.').format(result["ticks"], result["ticks"] / 30, result["ended"]))
 
 
 class BlockPlayer:

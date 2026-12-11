@@ -6,6 +6,7 @@ sharp at any scaling, and in the theme's colours - a button remembers its
 glyph in a property (theme.GLYPH_PROPERTY) and theme.apply_theme repaints it
 on a switch. The word it replaces becomes the tooltip.
 """
+from gui.i18n import tr as _tr
 from PyQt6.QtCore import QPointF, QRectF, QSize, Qt
 from PyQt6.QtGui import (QColor, QIcon, QPainter, QPainterPath,
                          QPainterPathStroker, QPixmap)
@@ -121,8 +122,8 @@ def set_glyph(button, name, tooltip=None):
     button.setIcon(icon(name))
     button.setIconSize(QSize(GLYPH_SIZE, GLYPH_SIZE))
     button.setFixedSize(BUTTON_SIZE, BUTTON_SIZE)
-    button.setToolTip(tooltip or NAMES.get(name, name))
-    button.setAccessibleName(NAMES.get(name, name))
+    button.setToolTip(_tr(tooltip or NAMES.get(name, name)))
+    button.setAccessibleName(_tr(NAMES.get(name, name)))
     # A property selector in the stylesheet only notices a change on repolish.
     style = button.style()
     style.unpolish(button)

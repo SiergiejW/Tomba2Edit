@@ -213,7 +213,7 @@ class Plan:
             lines.append(
                 _tr('[{0}] {1} ({2}x{3} texels) -> page {4} at ({5}, {6}), UVs shift by ({7:+}, {8:+})').format(n, move.label(), w * TEXELS_PER_HALFWORD, h, move.dest_page, move.dest_x, move.dest_y, move.du, move.dv))
         for old, new in sorted(self.cluts.items()):
-            lines.append(f"palette 0x{old:X} -> 0x{new:X}")
+            lines.append(_tr('palette 0x{0:X} -> 0x{1:X}').format(old, new))
         return "\n".join(lines + self.notes)
 
 

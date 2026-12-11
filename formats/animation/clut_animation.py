@@ -26,7 +26,7 @@ from PyQt6.QtWidgets import QStyle
 from formats.animation import clut_anim
 from game import texture_window
 from formats.animation import uv_anim
-from gui.i18n import tr as _tr
+from gui.i18n import tr as _tr, N_
 
 # How many of the game's animation ticks to play per second. The routine
 # that walks the tables counts calls, and how often it is called is in
@@ -42,14 +42,14 @@ TICK_HZ = 30
 # nothing on the disc to read. Set by eye, same as TICK_HZ.
 UV_TICKS_PER_FRAME = 3
 
-ANIMATE_TOOLTIP = (
+ANIMATE_TOOLTIP = N_(
     "Play this room's animated textures - the flowing water, the "
     "waterfalls, the lava, the fires.\n\n"
     "Two things move. A palette animation swaps a new 16-colour palette "
     "into VRAM and every face using it changes together. A UV animation "
     "steps the UVs across a strip of frames drawn side by side on the "
     "texture page.\n\n"
-    f"Played at {TICK_HZ} ticks a second. A palette animation's step "
+    "Played at {0} ticks a second. A palette animation's step "
     "lengths come from the area's overlay; the rate they are counted at, "
     "and the whole of a UV animation's timing, are not on the disc and "
     "are set here by eye against the game.")
@@ -144,7 +144,7 @@ class ClutAnimationMixin:
             _tr("Animate"), self)
         action.setCheckable(True)
         action.setEnabled(False)
-        action.setToolTip(ANIMATE_TOOLTIP)
+        action.setToolTip(_tr(ANIMATE_TOOLTIP).format(TICK_HZ))
         action.toggled.connect(self.toggle_animation)
         self.animate_action = action
         return action

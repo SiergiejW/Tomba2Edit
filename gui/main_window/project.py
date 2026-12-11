@@ -570,7 +570,7 @@ class ProjectMixin:
             start = self._theme_settings.value(self.PROJECT_SETTING, "", str)
             path, _ = QFileDialog.getOpenFileName(
                 self, _tr("Open a project"), start,
-                _tr('{0};;All files (*)').format(project_file.FILTER))
+                _tr('{0};;All files (*)').format(_tr(project_file.FILTER)))
         if not path:
             return False
         work = self._project_work_dir()
@@ -603,7 +603,7 @@ class ProjectMixin:
                 self.PROJECT_SETTING, "", str)
             path, _ = QFileDialog.getSaveFileName(
                 self, _tr("Save project"), start,
-                _tr('{0};;All files (*)').format(project_file.FILTER))
+                _tr('{0};;All files (*)').format(_tr(project_file.FILTER)))
             if not path:
                 return False
             if not path.lower().endswith(project_file.EXTENSION):

@@ -148,7 +148,7 @@ class DiscMixin:
         start = next(iter(self._disc_hints()), "")
         path, _ = QFileDialog.getOpenFileName(
             self, _tr("Open the disc image this project was made from"),
-            start, source_disc.FILTER)
+            start, _tr(source_disc.FILTER))
         if not path:
             return None
 
@@ -188,7 +188,7 @@ class DiscMixin:
         start = next(iter(self._disc_hints()), "")
         path, _ = QFileDialog.getOpenFileName(
             self, _tr("Attach the disc image this project was made from"),
-            start, source_disc.FILTER)
+            start, _tr(source_disc.FILTER))
         if not path:
             return
         track = self.attach_source_disc(path)
@@ -214,15 +214,15 @@ class DiscMixin:
         actually unsaved - and say what it is."""
         unsaved = []
         if self.pending_txtd_edits:
-            unsaved.append(f"{len(self.pending_txtd_edits)} TXTD/TXT2 edit(s)")
+            unsaved.append(_tr('{0} TXTD/TXT2 edit(s)').format(len(self.pending_txtd_edits)))
         if self.pending_file_edits:
-            unsaved.append(f"{len(self.pending_file_edits)} file edit(s)")
+            unsaved.append(_tr('{0} file edit(s)').format(len(self.pending_file_edits)))
         if self.mainexe_viewer.has_pending_edits():
-            unsaved.append(f"{len(self.mainexe_viewer.pending_edits())} MAIN.EXE text edit(s)")
+            unsaved.append(_tr('{0} MAIN.EXE text edit(s)').format(len(self.mainexe_viewer.pending_edits())))
         if self.bins_viewer.has_pending_edits():
-            unsaved.append(f"{len(self.bins_viewer.pending_edits())} SOP.BIN edit(s)")
+            unsaved.append(_tr('{0} SOP.BIN edit(s)').format(len(self.bins_viewer.pending_edits())))
         if self.snd_edits.count():
-            unsaved.append(f"{self.snd_edits.count()} audio edit(s)")
+            unsaved.append(_tr('{0} audio edit(s)').format(self.snd_edits.count()))
         level = self.level_panel.unsaved_summary()
         if level:
             unsaved.append(level)
@@ -636,7 +636,7 @@ class DiscMixin:
             filters = _tr("Disc image (*.iso *.img);;All files (*)")
         else:
             title = _tr("Open a Tomba! 2 disc image or cue sheet")
-            filters = source_disc.FILTER
+            filters = _tr(source_disc.FILTER)
         iso_path, _ = QFileDialog.getOpenFileName(self, title, "", filters)
         if not iso_path:
             return

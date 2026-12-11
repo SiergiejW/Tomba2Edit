@@ -142,7 +142,7 @@ def smst_groups(data):
     _need(len(data) >= 8, _tr("too short for an SMST header"))
     zero, count = struct.unpack_from("<HH", data, 0)
     _need(zero == 0, _tr("first word is {0:#x}, an SMST's is 0").format(zero))
-    _need(1 <= count <= MAX_SMST_GROUPS, f"{count} groups")
+    _need(1 <= count <= MAX_SMST_GROUPS, _tr('{0} groups').format(count))
 
     table_end = 4 + count * 4
     _need(table_end <= len(data), _tr("{0} offsets don't fit in {1:#x} bytes").format(count, len(data)))
@@ -258,7 +258,7 @@ def _detect_mdat(data):
 
 def _detect_scld(data):
     count = _u16(data, 0)
-    _need(1 <= count <= MAX_SCLD_ENTRIES, f"{count} entries")
+    _need(1 <= count <= MAX_SCLD_ENTRIES, _tr('{0} entries').format(count))
     _need(2 + count * 2 <= len(data),
           _tr("{0} pointers don't fit in {1:#x} bytes").format(count, len(data)))
     pointers = list(struct.unpack_from(f"<{count}H", data, 2))
@@ -582,7 +582,7 @@ def _detect_anmp(data):
     first = struct.unpack_from("<I", data, 0)[0] & 0xFFFFFF
     _need(first and first % 4 == 0, _tr('first pointer is {0:#x}, not a whole table').format(first))
     count = first // 4
-    _need(2 <= count <= MAX_ANMP_POINTERS, f"{count} pointers")
+    _need(2 <= count <= MAX_ANMP_POINTERS, _tr('{0} pointers').format(count))
     _need(first <= len(data), _tr("a {0}-pointer table doesn't fit in {1:#x} bytes").format(count, len(data)))
 
     raw = struct.unpack_from(f"<{count}I", data, 0)
@@ -666,7 +666,7 @@ def entry_type(dat_file, address, size):
     if not matches:
         return UNKNOWN, _tr('0x{0:X}, {1} bytes\nreads as no known format').format(address, size)
     detail = "\n".join(str(m) for m in matches)
-    return matches[0].kind, f"0x{address:X}, {size} bytes\n{detail}"
+    return matches[0].kind, _tr('0x{0:X}, {1} bytes\n{2}').format(address, size, detail)
 
 
 def reasons(data):

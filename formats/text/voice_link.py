@@ -685,8 +685,8 @@ class VoiceLink:
                 played.append(index)
         if not played:
             return None, 0, (_tr("Clip {0} is past the end of this master's table ({1} entries).").format(first, len(entries)))
-        which = (f"clip {played[0]}" if len(played) == 1
-                 else f"clips {played[0]}-{played[-1]}")
+        which = (_tr('clip {0}').format(played[0]) if len(played) == 1
+                 else _tr('clips {0}-{1}').format(played[0], played[-1]))
         return samples, rate, (
             _tr('master {0}, channel {1}, {2} ({3} box{4}) - {5:.2f}s').format(master_index, channel, which, count, 'es' if count > 1 else '', len(samples) / rate))
 

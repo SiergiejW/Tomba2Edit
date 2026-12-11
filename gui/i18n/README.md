@@ -37,14 +37,23 @@ Add the missing entries to every locale and delete the unused ones. Keep `&`
 Add `locales/<code>.py` and a line in `LANGUAGES` in `__init__.py`
 (and `RIGHT_TO_LEFT` if needed).
 
+## Live switching
+
+Widgets keep only the finished string, so `live.py` matches what is on screen
+back to the catalogue: whole entries, `{0}` templates, then pieces of joined
+text. A widget or panel holding translated text of its own can define
+`retranslate(tr)`. Code that reads names off widgets uses `in_english(text)`.
+A new language needs nothing for this; anything it lacks shows in English.
+
+Drop-downs whose text the code compares must keep the English key as item data
+(`addItem(_tr(text), text)`, then `currentData()`).
+
+Never use em dashes in English or translated text.
+
 ## Scope
 
-The goal is every string the user can see. Literals passed straight to a
-widget or popup in `gui/`, `formats/` and `psx/` are wrapped. Not wrapped yet:
-many strings built in variables (event editor menus and conditions, level
-object notes, collision click details, viewer info rows), and error messages raised in `game/` and
-`formats/`. Polish
-covers every wrapped string; the other locales cover only the first menu and
-label set, so the rest shows in English there. Tooltips and combo box items
-change language after a restart. The translations were machine-written and not
-reviewed by native speakers.
+The goal is every string the user can see. Polish covers everything the checker
+finds; the other locales cover only the first menu and label set, so the rest
+shows in English there. Not covered: sentences generated from the game's code
+(native blocks and decompiled actions in the event editor) and game data. The
+translations were machine-written and not reviewed by native speakers.

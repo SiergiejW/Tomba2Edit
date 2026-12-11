@@ -336,7 +336,7 @@ class MigrateDialog(QDialog):
         self._occupied = occupied
         self.states_label.setText(
             _tr("Savestates: ") + "; ".join(
-                f"{name} (areas {', '.join(f'{a:02X}' for a in areas)})"
+                _tr('{0} (areas {1})').format(name, ', '.join(f'{a:02X}' for a in areas))
                 for name, areas in self._states))
         self.replan()
 
@@ -606,7 +606,7 @@ class MigrateDialog(QDialog):
             for n, move in enumerate(self.plan.moves):
                 x, y, w, h = move.dest_rect
                 rect = QRectF(x * span, y, w * span, h)
-                rings.append((rect, PLACED, f"[{n}] page {move.page}"))
+                rings.append((rect, PLACED, _tr('[{0}] page {1}').format(n, move.page)))
                 focus = focus or rect
             for old, new in sorted(self.plan.cluts.items()):
                 x, y = psx_vram.clut_address_xy(new)

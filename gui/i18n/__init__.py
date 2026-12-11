@@ -119,6 +119,25 @@ def english():
     finally:
         _catalog = kept
 
+_to_english = None
+
+def in_english(text):
+    """On-screen text back in English, for code that reads names off widgets."""
+    global _to_english
+    if language == "en":
+        return text
+    if _to_english is None or _to_english[0] != language:
+        from gui.i18n import live
+        _to_english = language, live.Translator(_catalog, {})
+    return _to_english[1](text)
+
+def catch_up(written_in):
+    """Re-render text that arrived in another language than the current one,
+    e.g. from a loader started before the switch."""
+    if written_in != language:
+        from gui.i18n import live
+        live.relabel(QApplication.instance(), load_catalog(written_in), _catalog)
+
 def install(app):
     """Start the app in the saved language."""
     global language, _catalog
@@ -149,70 +168,9 @@ def set_language(code):
     save_language(code)
     if code == language:
         return
-    # translation on screen -> catalog key; a plain entry wins over a context one
-    back = {}
-    for key, value in sorted(_catalog.items(), key=lambda kv: isinstance(kv[0], str)):
-        back[value] = key
     old = _catalog
     language, _catalog = code, load_catalog(code)
     app = QApplication.instance()
     _apply(app)
-    _relabel(app, back, old)
-
-# What the app appends to a tab name (unsaved, playing).
-_MARKS = (" *", " \u266b", "*", "\u266b")
-
-def _swap(obj, slot, shown, back, old):
-    """One label in the new language; text that isn't ours comes back as it
-    was. The English is remembered on the object, so later switches are exact."""
-    mark = ""
-    for m in _MARKS:
-        if shown.endswith(m):
-            shown, mark = shown[:-len(m)], m + mark
-    key = None
-    saved = obj.property("i18n_" + slot)
-    if saved:
-        context, text = saved
-        key = (context, text) if context else text
-        # The code may have put something else there since.
-        if old.get(key, old.get(text, text)) != shown:
-            key = None
-    if key is None:
-        key = back.get(shown, shown)
-    context, text = key if isinstance(key, tuple) else ("", key)
-    obj.setProperty("i18n_" + slot, [context, text])
-    return tr(text, context) + mark
-
-def _relabel(app, back, old):
-    objects = {}
-    for top in app.topLevelWidgets():
-        for obj in [top] + top.findChildren(QWidget) + top.findChildren(QAction):
-            objects[id(obj)] = obj
-    for obj in objects.values():
-        def apply(slot, get, put):
-            new = _swap(obj, slot, get(), back, old) if get() else ""
-            if new != get():
-                put(new)
-        if isinstance(obj, (QAction, QAbstractButton, QLabel)):
-            apply("text", obj.text, obj.setText)
-        if isinstance(obj, QAction):
-            apply("icon", obj.iconText, obj.setIconText)
-        if isinstance(obj, (QMenu, QGroupBox)):
-            apply("title", obj.title, obj.setTitle)
-        if isinstance(obj, QLineEdit):
-            apply("hint", obj.placeholderText, obj.setPlaceholderText)
-        if isinstance(obj, QWidget) and obj.isWindow():
-            apply("window", obj.windowTitle, obj.setWindowTitle)
-        if isinstance(obj, QTabWidget):
-            for i in range(obj.count()):
-                apply("tab%d" % i, lambda: obj.tabText(i), lambda t: obj.setTabText(i, t))
-        if isinstance(obj, (QTreeWidget, QTableWidget)):
-            for i in range(obj.columnCount()):
-                item = (obj.headerItem() if isinstance(obj, QTreeWidget)
-                        else obj.horizontalHeaderItem(i))
-                if item is None:
-                    continue
-                if isinstance(obj, QTreeWidget):
-                    apply("head%d" % i, lambda: item.text(i), lambda t: item.setText(i, t))
-                else:
-                    apply("head%d" % i, item.text, item.setText)
+    from gui.i18n import live
+    live.relabel(app, old, _catalog)

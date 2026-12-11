@@ -956,7 +956,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         where = f"SMST @ 0x{model['address']:X}"
         group = model["groups"][polygon["group"]]
         name = self._part_name(group.index)
-        label = f'group {group.index} ("{name}")' if name else f"group {group.index}"
+        label = _tr('group {0} ("{1}")').format(group.index, name) if name else _tr('group {0}').format(group.index)
         owner = f"{label} (@ 0x{model['address'] + group.offset:X})"
         return f"{where}  {polygon_pick.describe_polygon(polygon, owner=owner)}"
 
@@ -1401,7 +1401,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                                in self.draw_ranges if clut in moving})
             what = []
             if self.clut_animations:
-                what.append(f"{len(self.clut_animations)} palette(s)")
+                what.append(_tr('{0} palette(s)').format(len(self.clut_animations)))
             if self.uv_animations:
                 what.append(f"{len(self.uv_animations)} UV")
             line += (_tr('  Animated: {0} on part(s) {1}').format(', '.join(what), _runs_text(animated)))
@@ -1774,14 +1774,14 @@ class SMSTPanel(QWidget):
         one phrase every print and menu below builds its text from, so
         a name shows up everywhere a part number used to stand alone."""
         name = self._name_of(index)
-        return f'part {index} ("{name}")' if name else f"part {index}"
+        return _tr('part {0} ("{1}")').format(index, name) if name else _tr('part {0}').format(index)
 
     def _describe_group(self, index):
         """One addressable line for a part: where it starts in the DAT,
         and what it holds."""
         model = self.viewer.model_data
         if not model:
-            return f"SMST group {index}"
+            return _tr('SMST group {0}').format(index)
         group = model["groups"][index]
         return (_tr('SMST @ 0x{0:X}  {1} @ 0x{2:X} (+0x{3:X})  {4} tris  {5} quads  size 0x{6:X}').format(model['address'], self._part_label(index), model['address'] + group.offset, group.offset, group.tris, group.quads, group.size))
 
@@ -1886,7 +1886,7 @@ class SMSTPanel(QWidget):
             QMessageBox.critical(self, _tr("Clear failed"), str(e))
             return
         label = self._part_label(index)
-        self._apply_edit(blob, note, _tr('Cleared {0}').format(label), f"cleared {label}")
+        self._apply_edit(blob, note, _tr('Cleared {0}').format(label), _tr('cleared {0}').format(label))
 
     def _refresh_view(self, blob):
         """Show `blob` and bring the part list up to date with it.

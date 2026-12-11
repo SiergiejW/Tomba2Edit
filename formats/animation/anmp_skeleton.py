@@ -30,6 +30,7 @@ not read from anywhere, so a posed limb can sit some units out from
 where the game would put it. The real pivots are not on the disc in any
 form found so far.
 """
+from gui.i18n import tr as _tr
 import numpy as np
 
 # (name, index of the limb it hangs off, or None for a root). The order
@@ -67,7 +68,7 @@ def hierarchy_for(limb_count):
     known = HIERARCHIES.get(limb_count)
     if known:
         return known, True
-    return tuple((f"limb {i}", None) for i in range(limb_count)), False
+    return tuple((_tr('limb {0}').format(i), None) for i in range(limb_count)), False
 
 
 def _joint_towards(bounds, centre, parent_centre):

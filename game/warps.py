@@ -429,7 +429,7 @@ def destination_label(destination):
         return _tr('warp: room {0}').format(number) + (f' ({name})' if name else '')
     section = SECTIONS.get((number, arrival))
     return (_tr('warp: area {0}, {1}').format(number, name) + (f' - {section}' if section and section not in name else '')
-            + (f' (arrival {arrival})' if arrival > 0 and section else '')
+            + (_tr(' (arrival {0})').format(arrival) if arrival > 0 and section else '')
             + (_tr(' (main area)') if arrival == -1 else ''))
 
 

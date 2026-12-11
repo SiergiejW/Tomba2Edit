@@ -28,6 +28,7 @@ the sequence it looked up. Nothing here is guessed at: the sequence
 walker is pickup_art's, and the two sequences above are what the fire
 object in AREA_09 really shows.
 """
+from gui.i18n import tr as _tr
 from game import game_build
 from psx import mips
 from formats.sprites import pickup_art
@@ -66,7 +67,7 @@ class Sequence:
 
     def describe(self):
         shown = "/".join(str(f.frame) for f in self.frames) or "none"
-        return (f"sequence {self.index}: {shown}"
+        return (_tr('sequence {0}: {1}').format(self.index, shown)
                 + (" looping" if self.loops else ""))
 
     def __repr__(self):

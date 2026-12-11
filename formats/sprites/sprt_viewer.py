@@ -401,8 +401,8 @@ class SPRTViewer(QWidget):
         _, dat_start, offset, chunk = self._source
         parts = [
             _tr('{0} sprites, {1} pieces').format(len(self.sprt_data.sprites), self.sprt_data.piece_count),
-            f"table 0x{self.sprt_data.table_size:X}",
-            f"blob 0x{self.sprt_data.size:X} @ 0x{dat_start + offset:08X}",
+            _tr('table 0x{0:X}').format(self.sprt_data.table_size),
+            _tr('blob 0x{0:X} @ 0x{1:08X}').format(self.sprt_data.size, dat_start + offset),
         ]
         if chunk is not None:
             parts.append(f"AREA_{chunk:02X}")
@@ -471,7 +471,7 @@ class SPRTViewer(QWidget):
         """"sprite 3" or, once it's named, "sprite 3 (\"Jump Arrow\")" -
         the phrase every print below builds its text from."""
         name = self._name_of(index)
-        return f'sprite {index} ("{name}")' if name else f"sprite {index}"
+        return _tr('sprite {0} ("{1}")').format(index, name) if name else _tr('sprite {0}').format(index)
 
     def _on_sprite_item_changed(self, item):
         if item.column() != NAME_COLUMN:
