@@ -32,7 +32,7 @@ class TranslationGizmo(QWidget):
                        or instance.native_scene_offset is not None)
                   and v.edit_mode)
         # Something the game's code places is shown, not draggable: the same
-        # axes, greyed and dashed, with a padlock; clicks go through to the view.
+        # axes, greyed, with a padlock; clicks go through to the view.
         self.locked=not editable
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,self.locked)
         self.setGeometry(v.rect())
@@ -64,9 +64,7 @@ class TranslationGizmo(QWidget):
         p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing)
         for name,axis,color,start,end,scale in self.lines:
             p.setPen(QPen(QColor('#161616'),6));p.drawLine(QPointF(*start),QPointF(*end))
-            pen=QPen(QColor(color),3)
-            if self.locked:pen.setStyle(Qt.PenStyle.DashLine)
-            p.setPen(pen);p.drawLine(QPointF(*start),QPointF(*end))
+            p.setPen(QPen(QColor(color),3));p.drawLine(QPointF(*start),QPointF(*end))
             p.setPen(QPen(QColor(color),3))
             direction=(end-start)/np.linalg.norm(end-start);side=np.array((-direction[1],direction[0]))
             for sign in (-1,1):

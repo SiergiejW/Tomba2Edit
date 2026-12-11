@@ -24,7 +24,7 @@ import numpy as np
 from OpenGL import GL
 from PyQt6.QtCore import QPoint, QPropertyAnimation, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import (
-    QAction, QActionGroup, QColor, QIcon, QPainter, QPixmap, QRegion, QMatrix4x4, QVector2D, QVector3D, QVector4D)
+    QAction, QActionGroup, QColor, QPainter, QMatrix4x4, QVector2D, QVector3D, QVector4D)
 from PyQt6.QtOpenGL import (
     QOpenGLBuffer, QOpenGLShader, QOpenGLShaderProgram,
     QOpenGLVertexArrayObject,
@@ -44,6 +44,7 @@ from gui.widgets import collision_overlay, export_dialog, polygon_pick
 from gui.level.view_tags import TagOverlay
 from dataclasses import replace
 from gui.widgets.collision_options import CollisionOptions, add_menu_button
+from gui.level.map_symbols import Symbol, symbol_size
 from gui.i18n import tr as _tr
 from gui.i18n import N_
 
@@ -2525,9 +2526,11 @@ class LevelViewer(SMSTViewer):
     def paintGL(self):
         self._paint_level()
         depth = None
-        if self.show_markers and any(getattr(i, 'warp_labels', ()) and i.index not in self.hidden_groups for i in self.instances):
+        if ((self.show_markers and any(getattr(i, 'warp_labels', ()) and i.index not in self.hidden_groups
+                                       for i in self.instances))
+                or (self.show_badges and self.scene is not None and self._badges())):
             depth = self._read_warp_depth()
-        self._sync_badges()
+        self._sync_badges(depth)
         self._sync_collider_ids()
         self._sync_warp_labels(depth)
         self.translation_gizmo.sync()
@@ -2539,13 +2542,8 @@ class LevelViewer(SMSTViewer):
         for label in reversed(getattr(self, '_warp_text_widgets', ())):
             if label.warp_instance in self.hidden_groups:
                 continue
-            door = label.warp_door
-            if not label.isHidden() and label.geometry().contains(int(x), int(y)):
-                return label.warp_instance
-            if not door.isHidden() and door.geometry().contains(int(x), int(y)):
-                return label.warp_instance
-            ghost = label.warp_ghost
-            if not ghost.isHidden() and ghost.geometry().contains(int(x), int(y)):
+            if ((not label.isHidden() and label.geometry().contains(int(x), int(y)))
+                    or label.warp_symbol.contains(x, y)):
                 return label.warp_instance
         return None
 
@@ -2588,45 +2586,6 @@ class LevelViewer(SMSTViewer):
         return depth
 
     @staticmethod
-    def _warp_is_obstructed(depth, x, y, width, height, z, screen_width, screen_height):
-        """Classify the symbol as a whole, avoiding torn pixel-mask silhouettes."""
-        if depth is None:
-            return False
-        dh, dw = depth.shape
-        px = np.floor((x + width * np.array([0.25, 0.5, 0.75])) * dw / screen_width).astype(int)
-        py = dh - 1 - np.floor((y + height * np.array([0.25, 0.5, 0.75])) * dh / screen_height).astype(int)
-        valid = ((px[None, :] >= 0) & (px[None, :] < dw)
-                 & (py[:, None] >= 0) & (py[:, None] < dh))
-        samples = depth[np.clip(py, 0, dh - 1)[:, None], np.clip(px, 0, dw - 1)[None, :]]
-        return bool(np.count_nonzero(valid & (z > samples + 0.000002)) > np.count_nonzero(valid) / 2)
-
-    @staticmethod
-    def _warp_obstruction_fraction(depth, x, y, width, height, z, screen_width, screen_height):
-        """How much of the symbol stands behind geometry, 0..1 - the same nine samples
-        as _warp_is_obstructed, but a continuous amount, so text does not jump between
-        two opacities as the camera moves."""
-        if depth is None:
-            return 0.0
-        dh, dw = depth.shape
-        px = np.floor((x + width * np.array([0.25, 0.5, 0.75])) * dw / screen_width).astype(int)
-        py = dh - 1 - np.floor((y + height * np.array([0.25, 0.5, 0.75])) * dh / screen_height).astype(int)
-        valid = ((px[None, :] >= 0) & (px[None, :] < dw) & (py[:, None] >= 0) & (py[:, None] < dh))
-        samples = depth[np.clip(py, 0, dh - 1)[:, None], np.clip(px, 0, dw - 1)[None, :]]
-        count = np.count_nonzero(valid)
-        return float(np.count_nonzero(valid & (z > samples + 0.000002)) / count) if count else 0.0
-
-    @staticmethod
-    def _obstructed_opacity(distance):
-        return 0.5 / (1.0 + (distance / 12.0) ** 2)
-
-    @staticmethod
-    def _warp_obstructed_opacity(distance):
-        """Gradually ignore obstruction as the camera approaches the door."""
-        mix = min(1.0, max(0.0, (distance - 0.75) / 5.25))
-        mix = mix * mix * (3.0 - 2.0 * mix)
-        return 1.0 - mix * (1.0 - LevelViewer._obstructed_opacity(distance))
-
-    @staticmethod
     def _warp_text_opacity(distance):
         """Fade the destination label in between 8000 and 4000 game units."""
         amount = min(1.0, max(0.0, (8.0 - distance) / 4.0))
@@ -2653,7 +2612,7 @@ class LevelViewer(SMSTViewer):
                 if np.any(np.abs(ndc) > 1):
                     continue
                 # Compact symbols, capped at 32 pixels even at close range.
-                height = min(32, round(0.14 * focal * self.height() / (2 * point[3])))
+                height = symbol_size(focal, self.height(), point[3], 0.14, 32)
                 if height < 3:
                     continue
                 width = max(2, round(height * 30 / 36))
@@ -2663,10 +2622,6 @@ class LevelViewer(SMSTViewer):
                 # The selected warp fades with distance and obstruction like the rest, but is drawn
                 # last (on top of the other warps) and a little brighter and bolder.
                 chosen = instance.index == self.selected
-                obstructed = self._warp_is_obstructed(
-                    depth, x - width // 2, y - height, width, height,
-                    ndc[2] * 0.5 + 0.5, self.width(), self.height())
-                region = QRegion() if obstructed else QRegion(0, 0, width, height)
                 if used == len(widgets):
                     label = QLabel(self)
                     label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -2677,69 +2632,16 @@ class LevelViewer(SMSTViewer):
                     effect.setOpacity(0.0)
                     label.setGraphicsEffect(effect)
                     label.warp_effect = effect
-                    from icons import icons
-                    door = QLabel(self)
-                    door.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-                    door.setStyleSheet('background: transparent;')
-                    ghost = QLabel(self)
-                    ghost.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-                    ghost.setStyleSheet('background: transparent;')
-                    label.warp_ghost = ghost
-                    label.warp_icon = QIcon(icons.icon_palette_warp)
-                    label.warp_door = door
-                    label.warp_size = None
+                    label.warp_symbol = Symbol(self)
                     widgets.append(label)
                 label = widgets[used]
                 label.warp_instance = instance.index
-                door = label.warp_door
-                ghost = label.warp_ghost
-                # A broad, continuous proximity fade, with 8-bit alpha rather
-                # than the former coarse 32 steps and close-range cutoff.
-                opacity = round(self._warp_obstructed_opacity(distance) * 255) / 255
-                if label.warp_size != (width, height, chosen):
-                    from gui.level import pixel_icons
-                    pixmap = pixel_icons.pixmap('warp', width, height)
-                    if chosen:
-                        pixmap = QPixmap(pixmap)
-                        brighten = QPainter(pixmap)
-                        brighten.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceAtop)
-                        brighten.fillRect(pixmap.rect(), QColor(255, 255, 255, 90))
-                        brighten.end()
-                    door.setPixmap(pixmap)
-                    door.setFixedSize(width, height)
-                    label.warp_size = width, height, chosen
-                ghost_key = (width, height, opacity)
-                if getattr(label, 'warp_ghost_key', None) != ghost_key:
-                    faded = QPixmap(width, height)
-                    faded.fill(Qt.GlobalColor.transparent)
-                    painter = QPainter(faded)
-                    painter.setOpacity(opacity)
-                    painter.drawPixmap(0, 0, door.pixmap())
-                    painter.end()
-                    ghost.setPixmap(faded)
-                    ghost.setFixedSize(width, height)
-                    label.warp_ghost_key = ghost_key
-                door.move(x - width // 2, y - height)
-                ghost.move(door.pos())
-                hidden = QRegion(0, 0, width, height).subtracted(region)
-                if region.isEmpty():
-                    door.hide()
-                else:
-                    if door.mask() != region:
-                        door.setMask(region)
-                    door.show()
-                if hidden.isEmpty() or opacity <= 0:
-                    ghost.hide()
-                else:
-                    if ghost.mask() != hidden:
-                        ghost.setMask(hidden)
-                    ghost.show()
+                symbol = label.warp_symbol
+                fraction, opacity = symbol.place('warp', x - width // 2, y - height, width, height,
+                                                 ndc[2] * 0.5 + 0.5, distance, depth, bright=chosen)
                 # Text follows the whole door's obstruction, rather than a
                 # single centre pixel that can peek around an obstacle.
                 if distance <= 8.0:
-                    fraction = self._warp_obstruction_fraction(
-                        depth, x - width // 2, y - height, width, height, ndc[2] * 0.5 + 0.5,
-                        self.width(), self.height())
                     text_opacity = self._warp_text_opacity(distance) * (1.0 - fraction * (1.0 - opacity))
                     # Eased toward its target, so a change in what the depth read-back sees is a fade, not a jump.
                     target = 255.0 * text_opacity
@@ -2791,13 +2693,12 @@ class LevelViewer(SMSTViewer):
                     label.hide()
                     label.warp_shown = None
                 if chosen:
-                    ghost.raise_(); door.raise_(); label.raise_()
+                    symbol.raise_(); label.raise_()
                 used += 1
         for label in widgets[used:]:
             label.hide()
             label.warp_shown = None
-            label.warp_door.hide()
-            label.warp_ghost.hide()
+            label.warp_symbol.hide()
         self._warp_text_widgets = widgets
         if self._warp_easing:
             QTimer.singleShot(16, self.update)
@@ -2840,18 +2741,13 @@ class LevelViewer(SMSTViewer):
             self._badge_cache = out
         return self._badge_cache
 
-    # Distances in GL units (1000 game units): a badge is invisible beyond FAR, full strength inside NEAR -
-    # warps' text fades in over 8..4, these show from further off.
-    BADGE_FAR, BADGE_NEAR = 14.0, 8.0
-
-    def _sync_badges(self):
-        """The pixel hourglass (timed) and "!" (signpost) at the top right of each such instance on
-        screen, as small hard-edged labels: sized by distance like the warp doors and faded in from afar."""
-        pool = self.__dict__.setdefault('_badge_labels', [])
+    def _sync_badges(self, depth=None):
+        """The pixel hourglass (timed), "!" (signpost) and floppy (save point) at the top right of
+        each such instance, sized by distance and hidden behind geometry like the warp doors."""
+        pool = self.__dict__.setdefault('_badge_symbols', [])
         used = 0
         badges = self._badges() if self.show_badges and self.scene is not None else ()
         if badges:
-            from gui.level import pixel_icons
             mvp = np.array(self._model_view_projection().data(), dtype=np.float64).reshape(4, 4).T
             eye = np.asarray(self.camera_controls._eye())
             focal = np.linalg.norm(mvp[1, :3])
@@ -2867,40 +2763,22 @@ class LevelViewer(SMSTViewer):
                 if (ndc[:, 0].max() < -1 or ndc[:, 0].min() > 1 or ndc[:, 1].max() < -1
                         or ndc[:, 1].min() > 1 or ndc[:, 2].min() > 1):
                     continue
+                size = symbol_size(focal, height, float(np.mean(clip[front, 3])), 0.11, 26)
+                if size < 3:
+                    continue
                 middle = ndc.mean(axis=0)
-                centre = corners[:, :3].mean(axis=0)
-                distance = float(np.linalg.norm(centre - eye))
-                amount = min(1.0, max(0.0, (self.BADGE_FAR - distance) / (self.BADGE_FAR - self.BADGE_NEAR)))
-                opacity = amount * amount * (3.0 - 2.0 * amount)
-                if opacity <= 0.01:
-                    continue
-                depth_w = float(np.mean(clip[front, 3]))
-                size = min(26, round(0.11 * focal * height / (2 * max(depth_w, 1e-6))))
-                if size < 4:
-                    continue
                 x = round(((middle[0] + (min(ndc[:, 0].max(), 1.0) - middle[0]) * BADGE_REACH) + 1) * 0.5 * width)
                 y = round((1 - ((middle[1] + (min(ndc[:, 1].max(), 1.0) - middle[1]) * BADGE_REACH) + 1) * 0.5) * height)
                 if used == len(pool):
-                    label = QLabel(self)
-                    label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-                    label.setStyleSheet('background: transparent;')
-                    effect = QGraphicsOpacityEffect(label)
-                    effect.setOpacity(0.0)
-                    label.setGraphicsEffect(effect)
-                    label.badge_effect = effect
-                    pool.append(label)
-                label = pool[used]
+                    pool.append(Symbol(self))
+                # Tested at the box's nearest corner, so the object does not hide its own badge.
+                pool[used].place(kind, min(max(x - size // 2, 0), width - size),
+                                 min(max(y - size // 2, 0), height - size), size, size,
+                                 ndc[:, 2].min() * 0.5 + 0.5,
+                                 float(np.linalg.norm(corners[:, :3].mean(axis=0) - eye)), depth)
                 used += 1
-                key = (kind, size)
-                if getattr(label, 'badge_key', None) != key:
-                    label.setPixmap(pixel_icons.pixmap(kind, size))
-                    label.setFixedSize(size, size)
-                    label.badge_key = key
-                label.badge_effect.setOpacity(opacity)
-                label.move(min(max(x - size // 2, 0), width - size), min(max(y - size // 2, 0), height - size))
-                label.show()
-        for label in pool[used:]:
-            label.hide()
+        for symbol in pool[used:]:
+            symbol.hide()
 
     def _paint_level(self):
         self._sync_lines()
