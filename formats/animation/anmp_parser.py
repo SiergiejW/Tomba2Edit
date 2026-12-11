@@ -75,6 +75,7 @@ here.
 """
 import struct
 from dataclasses import dataclass, field
+from gui.i18n import tr as _tr
 
 # Three 12-bit values per limb.
 VALUES_PER_LIMB = 3
@@ -227,7 +228,7 @@ def _unpack_12bit(data, at, count):
         bit = i * BITS_PER_VALUE
         byte = at + bit // 8
         if byte + 1 >= len(data):
-            raise ANMPError(f"frame runs past the end of the blob at {byte:#x}")
+            raise ANMPError(_tr('frame runs past the end of the blob at {0:#x}').format(byte))
         pair = (data[byte] << 8) | data[byte + 1]
         out.append((pair >> 4) & VALUE_MASK if bit % 8 == 0 else pair & VALUE_MASK)
     return out
@@ -236,10 +237,10 @@ def _unpack_12bit(data, at, count):
 def parse_anmp(data, address=0):
     """Every frame in one ANMP blob. Raises ANMPError if it isn't one."""
     if len(data) < 8:
-        raise ANMPError("too short for a pointer table")
+        raise ANMPError(_tr("too short for a pointer table"))
     first = struct.unpack_from("<I", data, 0)[0] & 0xFFFFFF
     if not first or first % 4 or first > len(data):
-        raise ANMPError(f"first pointer is {first:#x}, not a whole table")
+        raise ANMPError(_tr('first pointer is {0:#x}, not a whole table').format(first))
     count = first // 4
     raw = struct.unpack_from(f"<{count}I", data, 0)
 
@@ -274,14 +275,14 @@ def parse_anmp(data, address=0):
                             limbs=limbs, root=root, scales=scales))
 
     if not frames:
-        raise ANMPError("no frame in the table could be read")
+        raise ANMPError(_tr("no frame in the table could be read"))
     return ANMPFile(address=address, frames=frames, size=len(data))
 
 
 def load_anmp(dat_file_path, address, size):
     """Read and parse the ANMP blob at `address` in the DAT."""
     if not size:
-        raise ANMPError("no size for this entry, so there is no blob to read")
+        raise ANMPError(_tr("no size for this entry, so there is no blob to read"))
     with open(dat_file_path, "rb") as f:
         f.seek(address)
         data = f.read(size)
