@@ -4530,4 +4530,6 @@ STRINGS = {
     '{0} ticks have run out': 'upłynęło {0} taktów',
     '{0} {1}': '{0} {1}',
     '… {0} more rows (see the Native code tab)': '… jeszcze {0} wierszy (zobacz kartę Kod natywny)',
+    'Duplicate': 'Duplikuj',
+    "rows 0-31 carry {0} texels, more than the Japanese disc's {1}: this is the Chinese translation, whose page has hanzi up there": 'wiersze 0-31 zawierają {0} tekseli, więcej niż {1} na japońskim dysku: to chińskie tłumaczenie, którego strona ma tam hanzi',
 }

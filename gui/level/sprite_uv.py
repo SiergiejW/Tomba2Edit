@@ -53,27 +53,42 @@ def _polygon(label, entries):
             "address": 0, "first_face": None, "label": label}
 
 
-def polygon_for(scene, instance, tick):
-    """The polygon record of what `instance` is drawn from as a sprite, or None."""
+def _animated(steps, loops):
+    """One polygon record for a run of (polygon, ticks) steps: the first
+    step's own fields, plus `steps` for the panel to play (see
+    TexturePanel._resolve). None when no step has any art."""
+    steps = [(sub, ticks) for sub, ticks in steps if sub is not None]
+    if not steps:
+        return None
+    return dict(steps[0][0], steps=steps, loops=loops)
+
+
+def polygon_for(scene, instance, tick=0):
+    """The polygon record of what `instance` is drawn from as a sprite, or None.
+
+    It carries every step of the animation, so the panel can follow it."""
     art = getattr(instance, "art", None)
     if art is not None and art.frames and instance.drawn_as_sprite:
-        step = p.frame_at(art, tick)
         sprites = _sprites(scene, art.bank)
-        if step is None or not 0 <= step.frame < len(sprites):
-            return None
-        entries = []
-        for piece in sprites[step.frame].pieces:
-            u, v = piece.u0, piece.v0
-            clut = (psx_vram.clut_address(art.clut) if getattr(art, "recolored", False)
-                    else piece.clut_address)
-            entries.append((piece.pg, clut,
-                            [(u, v), (u + piece.ww, v), (u + piece.ww, v + piece.hh),
-                             (u, v + piece.hh)]))
-        return _polygon(f"sprite {step.frame}", entries)
+        steps = []
+        for step in art.frames:
+            if not 0 <= step.frame < len(sprites):
+                continue
+            entries = []
+            for piece in sprites[step.frame].pieces:
+                u, v = piece.u0, piece.v0
+                clut = (psx_vram.clut_address(art.clut) if getattr(art, "recolored", False)
+                        else piece.clut_address)
+                entries.append((piece.pg, clut,
+                                [(u, v), (u + piece.ww, v), (u + piece.ww, v + piece.hh),
+                                 (u, v + piece.hh)]))
+            steps.append((_polygon(f"sprite {step.frame}", entries), step.ticks))
+        return _animated(steps, art.loops)
     frames = getattr(scene, "captured_billboards", {}).get(instance.index)
     if frames:
-        polys = frames[tick % len(frames)]
-        entries = [(page, psx_vram.clut_address(clut), [tuple(uv) for uv in uvs])
-                   for _corners, uvs, _colours, clut, _blended, page in polys]
-        return _polygon("captured effect", entries)
+        steps = [(_polygon("captured effect",
+                           [(page, psx_vram.clut_address(clut), [tuple(uv) for uv in uvs])
+                            for _corners, uvs, _colours, clut, _blended, page in polys]), 1)
+                 for polys in frames]
+        return _animated(steps, True)
     return None

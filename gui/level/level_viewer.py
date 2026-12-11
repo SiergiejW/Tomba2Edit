@@ -2899,7 +2899,9 @@ class LevelViewer(SMSTViewer):
         label = getattr(self, "status_label", None)
         if label is not None:
             label.adjustSize()
-            label.move(6, self.toolbar.geometry().bottom() + 6)
+            # Under both bars: the toolbar and the mode bar below it.
+            bottom = max(self.toolbar.geometry().bottom(), self.mode_bar.geometry().bottom())
+            label.move(6, bottom + 10)
 
     def _update_stats_label(self):
         """The SMST viewer counts parts; a level counts what stands in

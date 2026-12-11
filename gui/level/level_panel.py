@@ -420,11 +420,14 @@ class LevelEditorPanel(QWidget):
         splitter.addWidget(left)
         self.palette = PlacementPalette(self)
         self.palette.setEnabled(False)
-        palette_panel = QWidget(self)
-        palette_row = QHBoxLayout(palette_panel)
-        palette_row.setContentsMargins(6, 3, 6, 0)
-        palette_layout = QVBoxLayout()
-        palette_row.addLayout(palette_layout, 1)
+        # Presets left, the face/sprite texture right; the handle between
+        # them drags, so the UV page can be as wide as it needs to be.
+        palette_panel = self._bottom_split = QSplitter(Qt.Orientation.Horizontal, self)
+        palette_box = QWidget(self)
+        palette_layout = QVBoxLayout(palette_box)
+        palette_layout.setContentsMargins(6, 3, 6, 0)
+        palette_panel.addWidget(palette_box)
+        palette_panel.setChildrenCollapsible(False)
         self.palette_label = QLabel((_tr("Add objects - drag into the level")), self)
         palette_layout.addWidget(self.palette_label)
         palette_layout.addWidget(self.palette)
@@ -437,12 +440,16 @@ class LevelEditorPanel(QWidget):
         splitter.addWidget(viewport_splitter)
         # The selected face's palette and page with its UVs, as in the MDAT and
         # SMST views - beside the presets, there only while a face is selected.
-        self.texture = TexturePanel(self.viewer, stem=lambda f: f"area{self.chunk:02X}_packet{f['address']:X}",
+        self.texture = TexturePanel(self.viewer, stem=lambda f: f"area{self.chunk:02X}_" + (f["label"].replace(" ", "_") if f.get("label")
+                                                                    else f"packet{f['address']:X}"),
                                     parent=self, compact=True)
-        self.texture.setFixedWidth(420)
+        self.texture.setMinimumWidth(240)
         self.texture.hide()
         self.viewer.face_changed.connect(self._show_face_texture)
-        palette_row.addWidget(self.texture)
+        palette_panel.addWidget(self.texture)
+        palette_panel.setStretchFactor(0, 1)
+        palette_panel.setStretchFactor(1, 0)
+        palette_panel.splitterMoved.connect(self._remember_texture_width)
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
         splitter.setSizes([420, 1200])
@@ -1475,7 +1482,17 @@ class LevelEditorPanel(QWidget):
             self.viewer.select(index)
         self.viewer.frame_selection()
 
+    def _remember_texture_width(self, *_):
+        if self.texture.isVisible():
+            self._texture_width = self._bottom_split.sizes()[1]
+
     def _show_face_texture(self, face):
+        if face is not None and not self.texture.isVisible():
+            # First showing (or after hiding): start 420 wide, then keep whatever
+            # the user drags it to while it stays up.
+            width = getattr(self, "_texture_width", 420)
+            total = max(self._bottom_split.width(), width + 200)
+            self._bottom_split.setSizes([total - width, width])
         self.texture.setVisible(face is not None)
         self.texture.show_polygon(face)
 

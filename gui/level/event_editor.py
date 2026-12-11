@@ -2399,7 +2399,7 @@ class EventEditor(QDialog):
             box.setEnabled(editable)
             self.fields.append(box)
             box.valueChanged.connect(lambda _:self._field_timer.start())
-            name=labels[n] if n<len(labels) else (_tr('Parameter {0}').format(n+1) if n<3 else _tr('Extended parameter {0}').format(n-2))
+            name=_tr(labels[n]) if n<len(labels) else (_tr('Parameter {0}').format(n+1) if n<3 else _tr('Extended parameter {0}').format(n-2))
             self.form.addRow(name,box)
         self._friendly_fields(c)
         index={x.address:n for n,x in enumerate(nodes)}

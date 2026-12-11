@@ -160,7 +160,8 @@ class TexturePanel(QGroupBox):
         self.png_button.setEnabled(bool(usable))
         self.gif_button.setEnabled(bool(usable)
                                    and (any(self._animations(polygon))
-                                        or self._window_rule(polygon) is not None))
+                                        or self._window_rule(polygon) is not None
+                                        or self._stepped(polygon)))
         if not usable:
             self._preview_timer.stop()
             self.clut_strip.clear()
@@ -172,6 +173,26 @@ class TexturePanel(QGroupBox):
             self._preview_timer.start(PREVIEW_POLL_MS)
         else:
             self._preview_timer.stop()
+
+    @staticmethod
+    def _stepped(polygon):
+        """Whether a record plays through several pictures - a sprite's frames
+        (gui/level/sprite_uv.py) - rather than being one polygon."""
+        return bool(polygon) and len(polygon.get("steps") or ()) > 1
+
+    def _resolve(self, polygon, tick=None):
+        """The polygon showing now: a stepped record's current step, else itself."""
+        steps = polygon.get("steps") if polygon else None
+        if not steps:
+            return polygon
+        tick = getattr(self.viewer, "_sprite_tick", 0) if tick is None else tick
+        total = sum(max(t, 1) for _p, t in steps)
+        tick = tick % total if polygon.get("loops") else min(tick, total - 1)
+        for sub, ticks in steps:
+            tick -= max(ticks, 1)
+            if tick < 0:
+                return sub
+        return steps[-1][0]
 
     def _animations(self, polygon):
         """(palette animation, UV animation) for a polygon, either None."""
@@ -229,14 +250,15 @@ class TexturePanel(QGroupBox):
         self._draw_preview()
 
     def _draw_preview(self, fit=False):
-        polygon = self._preview
+        polygon = self._resolve(self._preview)
         if polygon is None:
             return
         state = self._frame_state(polygon,
                                   getattr(self.viewer, "anim_tick", 0))
-        if not fit and state == self._preview_frames:
+        key = (state, id(polygon))
+        if not fit and key == self._preview_frames:
             return
-        self._preview_frames = state
+        self._preview_frames = key
         palette_frame, uv_frame = state
 
         self.clut_strip.setPixmap(
@@ -257,7 +279,7 @@ class TexturePanel(QGroupBox):
     # --- export ---------------------------------------------------------
 
     def _save_png(self):
-        polygon = self._preview
+        polygon = self._resolve(self._preview)
         if polygon is None:
             return
         path, _ = QFileDialog.getSaveFileName(
@@ -303,6 +325,8 @@ class TexturePanel(QGroupBox):
         The crop is the polygon's own UV box rather than the whole page:
         what animates is the patch this face takes, and a page around it
         that never changes is just margin."""
+        if self._stepped(polygon):
+            return self._step_frames(polygon)
         palette_animation, uv_animation = self._animations(polygon)
         rule = self._window_rule(polygon)
         if rule is not None:
@@ -349,6 +373,36 @@ class TexturePanel(QGroupBox):
             patches[0][1] += patches.pop()[1]
 
         return self._to_frames(patches)
+
+    def _step_frames(self, polygon):
+        """[(image, milliseconds), ...] for a stepped record: the patch of
+        page each step takes, one frame per step, cropped to the box all the
+        steps share (or the whole page if they sit on different pages)."""
+        steps = polygon["steps"]
+        pages = {psx_vram.page_origin(sub["page"]) for sub, _t in steps}
+        box = None
+        if len(pages) == 1:
+            us = [u for sub, _t in steps for ring in (sub.get("rings") or [sub["texels"]])
+                  for u, _v in ring]
+            vs = [v for sub, _t in steps for ring in (sub.get("rings") or [sub["texels"]])
+                  for _u, v in ring]
+            box = (min(us), max(max(us), min(us) + 1), min(vs), max(max(vs), min(vs) + 1))
+        from PIL import ImageDraw
+        u0, u1, v0, v1 = box if box is not None else (0, PAGE, 0, PAGE)
+        frames = []
+        for sub, ticks in steps:
+            rgb = self._page_rgb(sub, None)
+            rgb = np.take(np.take(rgb, np.arange(v0, v1) % PAGE, axis=0),
+                          np.arange(u0, u1) % PAGE, axis=1)
+            image = Image.fromarray(rgb, "RGB").resize(
+                ((u1 - u0) * GIF_SCALE, (v1 - v0) * GIF_SCALE), Image.NEAREST)
+            draw = ImageDraw.Draw(image)
+            # The steps move their outline, not the pixels under it: draw it, as the panel does.
+            for ring in sub.get("rings") or [sub["texels"]]:
+                points = [((u - u0) * GIF_SCALE, (v - v0) * GIF_SCALE) for u, v in ring]
+                draw.line(points + points[:1], fill=(255, 235, 40), width=2)
+            frames.append((image, max(20, round(max(ticks, 1) * 1000 / TICK_HZ))))
+        return frames
 
     def _cell_frames(self, polygon, rule, palette_animation):
         """[(image, milliseconds), ...] of the whole 64x64 cell a cell
