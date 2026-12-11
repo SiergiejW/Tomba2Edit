@@ -22,7 +22,7 @@ _WRAP = re.compile(r"^(\s*(?:⧖ |• )?"
                    r"((?: \(\d+\))?(?: \*| ♫|\*|♫)?(?:\.[A-Z]{3,5})?\*?\s*)$", re.S)
 _SPLIT = re.compile(r"(<br>|\n| {2,})")
 # tried in turn, so "chest: contents" stays whole inside a comma list
-_LISTS = (re.compile(r"(, | \| )"), re.compile(r"( \(|\))"), re.compile(r"(: (?=\D))"))
+_LISTS = (re.compile(r"( - )"), re.compile(r"(, | \| )"), re.compile(r"( \(|\))"), re.compile(r"(: (?=\D))"))
 _ROLES = (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole,
           Qt.ItemDataRole.StatusTipRole)
 
@@ -129,7 +129,9 @@ class Translator:
             # a field spanning lines, or a long one in a thin template, is
             # prose that merely contains the words
             if match and not any("\n" in g or (size < 6 and len(g) > 60)
-                                 for g in match.groups()):
+                                 for g in match.groups()) \
+                    and not (regex.pattern.endswith(".*?)") and match.groups()
+                             and " - " in match.groups()[-1]):
                 return self._fill(match, names, target)
         # before splitting: some entries begin with a newline or ". "
         glued = self._pieces(text)
