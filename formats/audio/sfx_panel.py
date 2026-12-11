@@ -12,12 +12,13 @@ disc is opened and kept.
 import os
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QMessageBox,
+from PyQt6.QtCore import Qt, QThread, pyqtSignal
+from PyQt6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QHBoxLayout, QLabel, QMessageBox,
                              QMenu, QPushButton, QStyledItemDelegate, QVBoxLayout, QWidget)
 
 from formats.audio import audio_export
 from formats.audio import sfx
+from formats.audio import seq
 from formats.audio import sfx_uses
 from formats.audio import voice
 from formats.audio import xa
@@ -46,6 +47,24 @@ class SoundNameDelegate(QStyledItemDelegate):
             option.text += " *"
 
 
+class UsesJob(QThread):
+    """sfx_uses.collect reads every overlay and script: seconds, so off the UI."""
+    found = pyqtSignal(object, object)
+
+    def __init__(self, exe, data, overlays, parent=None):
+        super().__init__(parent)
+        self.args = (exe, data, overlays)
+
+    def run(self):
+        setups = {}
+        try:
+            uses = sfx_uses.collect(*self.args, setups)
+        except Exception as exc:    # a modded disc the tables don't fit
+            print(f"sound uses: {exc}")
+            return
+        self.found.emit(uses, setups)
+
+
 class SfxPanel(QWidget):
     # Raised when a sound is swapped, so the window can put the
     # pending-edit count and the tab's "*" back in step.
@@ -61,6 +80,9 @@ class SfxPanel(QWidget):
         self._source_rates = {}
         self._rates = {}            # "bank:index" -> Hz, from MAIN.EXE's sound table
         self._uses = None           # "bank:index" -> {Hz: [where]}, US retail only
+        self._setups = {}           # "bank:index" -> {Hz: how the game plays it}
+        self._exe, self._overlays, self._job = b"", {}, None
+        QApplication.instance().aboutToQuit.connect(self._join_jobs)
         self._cache = {}
         self.names = NameStore("sfx")
 
@@ -107,6 +129,14 @@ class SfxPanel(QWidget):
         self.export_all.clicked.connect(self._save_all)
         self.export_all.setEnabled(False)
 
+        self.in_game = QCheckBox(_tr("As in game"))
+        self.in_game.setChecked(True)
+        self.in_game.setToolTip(
+            _tr("Play and save sounds with the game's volume, envelope and reverb. "
+            "Untick for the raw waveform, which is what to save if you mean to "
+            "edit it and put it back"))
+        self.in_game.toggled.connect(lambda _: self._cache.clear())
+
         self.status = QLabel(_tr("No disc open - the sound effects live in "
                              "TOMBA2.SND on the disc."))
         self.status.setWordWrap(True)
@@ -118,6 +148,7 @@ class SfxPanel(QWidget):
         top = QHBoxLayout()
         top.addWidget(self.pick)
         top.addStretch(1)
+        top.addWidget(self.in_game)
         top.addWidget(self.replace_btn)
         top.addWidget(self.transport.save_wav)
         top.addWidget(self.transport.save_mp3)
@@ -185,7 +216,8 @@ class SfxPanel(QWidget):
         self._edited_keys.clear()
         self._snd = self.image = None
         self._rates = {}
-        self._uses = None
+        self._uses = self._job = None
+        self._setups, self._exe, self._overlays = {}, b"", {}
         self._source_rates.clear()
         self.export_all.setEnabled(False)
         self.replace_btn.setEnabled(False)
@@ -210,20 +242,36 @@ class SfxPanel(QWidget):
         self._show_bank(data, original, track, "Project TOMBA2.SND")
 
     def _find_uses(self, exe, data, overlays):
-        """Every pitch each waveform is keyed on at, over the plain rates."""
+        """Start looking for every pitch each waveform is keyed on at."""
         from game import game_build
-        self._uses = None
+        self._uses = self._job = None
+        self._setups, self._exe, self._overlays = {}, exe, overlays
         if not exe or game_build.current().name != "us-retail":
             return
-        try:
-            self._uses = sfx_uses.collect(exe, data, overlays)
-        except Exception as exc:    # a modded disc the tables don't fit
-            print(f"sound uses: {exc}")
-            return
-        for key, found in self._uses.items():
+        self._job = UsesJob(exe, data, overlays, self)
+        self._job.found.connect(self._uses_found)
+        self._job.start()
+
+    def _join_jobs(self):
+        # A QThread destroyed while running takes the program with it.
+        for job in self.findChildren(UsesJob):
+            job.wait()
+
+    def _uses_found(self, uses, setups):
+        if self.sender() is not self._job:
+            return                  # another bank was opened meanwhile
+        self._uses, self._setups = uses, setups
+        table = self.transport.list
+        column = table.name_col + 1 + table.columns.index("Rate")
+        for key, found in uses.items():
             rate = sfx_uses.main_rate(found)
-            if rate:
+            if rate and key not in self._edited_keys:
                 self._rates[key] = rate
+        for row in range(table.rowCount()):
+            table.item(row, column).setText(
+                self._rate_text(table.item(row, table.name_col).data(KEY)))
+        self._cache.clear()
+        self._rate_tooltips()
 
     def _rate_text(self, key):
         rate = self._rates.get(key)
@@ -292,14 +340,40 @@ class SfxPanel(QWidget):
     # --- playing ------------------------------------------------------
 
     def _wav(self, key):
-        """One waveform as WAV bytes, decoded once and kept."""
+        """(WAV bytes, endless) of one sound, made once and kept."""
         if key not in self._cache:
-            offset, length, _loops = self._by_key[key]
-            samples = sfx.decode(self._snd, offset, length)
-            # At the rate the game's own sound table plays it, where one
-            # names it; the reference rate otherwise.
-            self._cache[key] = xa.wav_bytes(samples, self._rates.get(key, sfx.RATE), 1)
+            made = None
+            if self.in_game.isChecked():
+                try:
+                    made = self._as_in_game(key)
+                except Exception as exc:
+                    print(f"sound {key}: {exc}")
+            if made is None:
+                offset, length, _loops = self._by_key[key]
+                samples = sfx.decode(self._snd, offset, length)
+                # At the rate the game's own sound table plays it, where one
+                # names it; the reference rate otherwise.
+                made = xa.wav_bytes(samples, self._rates.get(key, sfx.RATE), 1), False
+            self._cache[key] = made
         return self._cache[key]
+
+    def _as_in_game(self, key):
+        """The sound through the game's own volume, envelope and reverb, or
+        None where nothing is known to play it."""
+        found = self._setups.get(key)
+        if not found:
+            return None
+        how = found.get(self._rates.get(key)) or next(iter(found.values()))
+        if how[0] == "sound":
+            from game.event_preview import sound_samples
+            _kind, sound, area, pitch = how
+            clip, rate, _note = sound_samples(
+                self._exe, self._overlays.get(area, b""), self._snd,
+                area or 0, sound, pitch)
+            return xa.wav_bytes_raw(clip.tobytes(), rate, 2), clip.forever
+        _kind, bank, note = how
+        stereo, _used = seq.render(None, None, self._snd, bank, [note], int(key.split(":")[1]))
+        return xa.wav_bytes_raw(seq.pcm(stereo), seq.RATE, 2), False
 
     def _preview(self, key):
         """This waveform's envelope, for the thumbnail column."""
@@ -315,9 +389,9 @@ class SfxPanel(QWidget):
     def _wanted(self, key):
         if key not in self._by_key or self._snd is None:
             return
-        wav = self._wav(key)
+        wav, forever = self._wav(key)
         self.transport.show_wave(wav, self._caption(key))
-        self.transport.play_bytes(wav)
+        self.transport.play_bytes(wav, forever)
 
     def _caption(self, key):
         name = self.names.get(key) if self.names else ""
@@ -336,7 +410,7 @@ class SfxPanel(QWidget):
         if key not in self._by_key:
             return
         try:
-            audio_export.save(path, self._wav(key))
+            audio_export.save(path, self._wav(key)[0])
         except Exception as exc:
             self.status.setText(_tr('Could not save: {0}').format(exc))
             return
@@ -462,7 +536,7 @@ class SfxPanel(QWidget):
             table.item(table.currentRow(), table.name_col + 6).setText(_tr('{0} Hz').format(target))
         table.item(table.currentRow(), table.name_col + 4).setText(
             seconds(sfx.length(len(blob)), target))
-        wav = self._wav(key)
+        wav = self._wav(key)[0]
         self.transport.show_wave(wav, self._caption(key))
         self.transport.set_preview(key, peaks(wav))
         self.status.setText(
@@ -493,8 +567,10 @@ class SfxPanel(QWidget):
             stem = audio_export.safe_name(
                 f"{row:03d}_{bank}-{index}" + (f"_{name}" if name else ""))
             try:
+                self.status.setText(stem)
+                QApplication.processEvents()
                 audio_export.save(os.path.join(folder, f"{stem}.wav"),
-                                  self._wav(key))
+                                  self._wav(key)[0])
                 written += 1
             except Exception as exc:
                 self.status.setText(_tr('Stopped at {0}: {1}').format(stem, exc))
@@ -502,5 +578,6 @@ class SfxPanel(QWidget):
         self.status.setText(_tr('Wrote {0} waveforms into {1}.').format(written, folder))
 
     def closeEvent(self, event):
+        self._join_jobs()
         self.transport.stop()
         super().closeEvent(event)

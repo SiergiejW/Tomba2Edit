@@ -35,6 +35,10 @@ class SoundDialog(QDialog):
         buttons.addButton(play, QDialogButtonBox.ButtonRole.ActionRole)
         play.setDefault(True)           # Enter plays; OK is a click
         play.clicked.connect(self.play)
+        stop = QPushButton(_tr("Stop"))
+        buttons.addButton(stop, QDialogButtonBox.ButtonRole.ActionRole)
+        stop.setAutoDefault(False)
+        stop.clicked.connect(lambda: editor.player.stop())
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)

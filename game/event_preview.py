@@ -532,10 +532,11 @@ def sound_samples(exe,overlay,snd,area,sound_id,pitch_offset=0,volume_offset=0):
     volumes=spu.effect_volumes(spu.definition_volume(found['volume'],volume_offset),
                                found['vab_volume'],found['program'],found['tone'])
     timed=found['partition']==spu.TIMED_PARTITION
-    audio=spu.render(exe,snd,offset,size,found['pitch'],volumes,*found['adsr'],found['reverb'],
+    audio=spu.render(snd,offset,size,found['pitch'],volumes,*found['adsr'],found['reverb'],
                      spu.TIMED_SAMPLES if timed else None)
     length=(_tr('keyed off by the game after 8.5 s') if timed else
-            _tr('loops until the game stops it; held {0:g} s here').format(spu.HELD_SECONDS) if sfx.loops(snd,offset,size) else _tr('plays once'))
+            _tr('loops until the game stops it, so it repeats here until stopped') if audio.forever else
+            _tr('loops and fades out by itself') if spu.loops(snd,offset,size) else _tr('plays once'))
     return audio,spu.RATE,(_tr('Sound {0}: bank {1}, waveform {2}, {3} Hz{4}; {5}.').format(sound_id&255, found['bank'], found['vag'], sfx.pitch_rate(found['pitch']), ', reverb' if found['reverb'] else '', length))
 
 def resident_voice_samples(exe,image,voice_id):

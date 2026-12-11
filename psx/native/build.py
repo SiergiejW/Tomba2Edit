@@ -1,4 +1,4 @@
-"""Compiles r3000.c for this machine: python -m psx.native.build
+"""Compiles r3000.c and spu.c for this machine: python -m psx.native.build
 Windows uses Visual Studio's compiler, elsewhere `cc`."""
 import os
 import platform
@@ -22,21 +22,26 @@ def _vcvars():
 
 
 def build():
-    from psx.native import PATH
-    source = os.path.join(HERE, "r3000.c")
+    from psx.native import PATH, SPU_PATH
+    compile_library("r3000.c", PATH)
+    compile_library("spu.c", SPU_PATH)
+
+
+def compile_library(name, target):
+    source = os.path.join(HERE, name)
     if sys.platform == "win32":
         arch = "x64" if platform.architecture()[0] == "64bit" else "x86"
         with tempfile.TemporaryDirectory() as work:
             script = os.path.join(work, "build.bat")
             with open(script, "w") as f:
                 f.write(f'@call "{_vcvars()}" {arch} >nul || exit /b 1\n'
-                        f'@cl /nologo /O2 /MT /LD /W3 "{source}" /Fe:"{PATH}" '
-                        f'/Fo:"{work}\\\\" /link /IMPLIB:"{work}\\r3000.lib"\n')
+                        f'@cl /nologo /O2 /MT /LD /W3 "{source}" /Fe:"{target}" '
+                        f'/Fo:"{work}\\\\" /link /IMPLIB:"{work}\\out.lib"\n')
             subprocess.run(["cmd", "/c", script], cwd=work, check=True)
     else:
         subprocess.run(["cc", "-O2", "-shared", "-fPIC", "-fvisibility=hidden",
-                        "-o", PATH, source], check=True)
-    print("built", PATH)
+                        "-o", target, source], check=True)
+    print("built", target)
 
 
 if __name__ == "__main__":

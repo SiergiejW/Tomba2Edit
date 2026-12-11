@@ -2671,7 +2671,7 @@ class EventEditor(QDialog):
         dialog.close()
 
     def _play_wav(self,wav):
-        self.audio.setVolume(1.)
+        self.audio.setVolume(1.);self.player.setLoops(1)
         self.voice_buffer=QBuffer(self);self.voice_buffer.setData(QByteArray(wav))
         self.voice_buffer.open(QIODevice.OpenModeFlag.ReadOnly)
         self.player.setSourceDevice(self.voice_buffer);self.player.play()
@@ -3669,7 +3669,7 @@ class EventEditor(QDialog):
         wav,note=result
         self.music_button.setEnabled(True);self.status.setText(note)
         if wav is None or getattr(self.music_job,'key',None)!=(self.active,self.selected):return
-        self.audio.setVolume(1.)
+        self.audio.setVolume(1.);self.player.setLoops(1)
         self.voice_buffer=QBuffer(self);self.voice_buffer.setData(QByteArray(wav))
         self.voice_buffer.open(QIODevice.OpenModeFlag.ReadOnly)
         self.player.setSourceDevice(self.voice_buffer);self.player.play()
@@ -3757,6 +3757,8 @@ class EventEditor(QDialog):
         from formats.audio.xa import wav_bytes,wav_bytes_raw
         # Sound effects arrive as a stereo (n, 2) array, voices as a list.
         data=wav_bytes_raw(samples.tobytes(),rate,2) if getattr(samples,'ndim',1)==2 else wav_bytes(samples,rate,1)
+        # An endless sound is a seamless loop: repeat it until something else.
+        self.player.setLoops(QMediaPlayer.Loops.Infinite if getattr(samples,'forever',False) else 1)
         self.voice_buffer=QBuffer(self);self.voice_buffer.setData(QByteArray(data))
         self.voice_buffer.open(QIODevice.OpenModeFlag.ReadOnly)
         self.player.setSourceDevice(self.voice_buffer);self.player.play()

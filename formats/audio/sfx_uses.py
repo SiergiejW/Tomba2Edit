@@ -70,15 +70,21 @@ def script_calls(exe, overlay):
     return out
 
 
-def collect(exe, snd, overlays):
+def collect(exe, snd, overlays, setups=None):
     """({"bank:vag": {rate or None: [where]}}) for a US retail disc. A None
-    rate is a call whose pitch is only known while the game runs."""
+    rate is a call whose pitch is only known while the game runs.
+
+    `setups` is filled with {"bank:vag": {rate: how the game plays it there}}:
+    ("sound", id, area, pitch) or ("note", bank, note)."""
     load = struct.unpack_from("<I", exe, 0x18)[0]
     banks = sfx.find_banks(snd)
     tones = {n: seq.instruments(snd, n) for n in range(len(banks))}
     uses = {}
+    setups = {} if setups is None else setups
 
-    def add(bank, vag, rate, where):
+    def add(bank, vag, rate, where, how):
+        if rate is not None:
+            setups.setdefault(f"{bank}:{vag}", {}).setdefault(rate, how)
         found = uses.setdefault(f"{bank}:{vag}", {}).setdefault(rate, [])
         if where not in found:
             found.append(where)
@@ -113,7 +119,8 @@ def collect(exe, snd, overlays):
         if found:
             bank, tone, note, fine = found
             rate = None if pitch is None else sfx.effect_rate(note, fine, tone.center, tone.shift, pitch)
-            add(bank, tone.vag, rate, _tr('sound 0x{0:02X}{1}').format(sound, where))
+            add(bank, tone.vag, rate, _tr('sound 0x{0:02X}{1}').format(sound, where),
+                ("sound", sound, area, pitch))
 
     resident_calls = code_calls(exe[sfx.EXE_HEADER:], load)
     areas = [(None, None)] + [(area, blob) for area, blob in sorted(overlays.items())]
@@ -144,11 +151,13 @@ def collect(exe, snd, overlays):
                   for _slot, at in seq.overlay(name, overlay)]
     for bank, data, at, label in music:
         notes, _length = seq.perform(data, at)
-        for _start, _end, key, _velocity, state, _bends in notes:
+        for start, end, key, velocity, state, _bends in notes:
             for tone in tones.get(bank, {}).get(state["program"], (0, 0, ()))[2]:
                 if tone.low <= key <= tone.high:
                     rate = sfx.pitch_rate(seq.note_pitch(key, tone))
-                    add(bank, tone.vag, rate, _tr('{0}, note {1}').format(label, key))
+                    note = [0.0, end - start, key, velocity, dict(state, changes=[]), []]
+                    add(bank, tone.vag, rate, _tr('{0}, note {1}').format(label, key),
+                        ("note", bank, note))
     return uses
 
 

@@ -142,8 +142,8 @@ APP_ICON = os.path.join(BUILD_DIR, "icons", "tomba",
 def _native_core():
     """psx/native's compiled CPU, when it was built (python -m psx.native.build)."""
     from glob import glob
-    found = [p for ext in ("dll", "so", "dylib")
-             for p in glob(os.path.join(BUILD_DIR, "psx", "native", "_r3000." + ext))]
+    found = [p for name in ("_r3000.", "_spu.") for ext in ("dll", "so", "dylib")
+             for p in glob(os.path.join(BUILD_DIR, "psx", "native", name + ext))]
     if not found:
         print("spec: psx/native not built - level loads will be slower")
     return [(p, os.path.join("psx", "native")) for p in found]

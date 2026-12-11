@@ -38,3 +38,23 @@ def library():
             except (OSError, AttributeError):
                 pass
     return _library
+
+
+_spu = False
+SPU_PATH = os.path.join(os.path.dirname(PATH), "_spu" + os.path.splitext(PATH)[1])
+
+
+def spu_library():
+    """The compiled reverb loop (spu.c), or None."""
+    global _spu
+    if _spu is False:
+        _spu = None
+        try:
+            lib = ctypes.CDLL(SPU_PATH)
+            if lib.spu_version() == 1:
+                lib.spu_reverb.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p,
+                                           ctypes.c_int, ctypes.c_void_p]
+                _spu = lib
+        except (OSError, AttributeError):
+            pass
+    return _spu

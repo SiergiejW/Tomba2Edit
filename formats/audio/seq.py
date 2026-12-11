@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from formats.audio import sfx
+from formats.audio import sfx, spu
 from gui.i18n import N_
 
 MAGIC = b"pQES"
@@ -40,7 +40,6 @@ FOREVER = (0, 127)
 LOOP_PASSES = 2             # how often an endless loop is played through
 RELEASE_LIMIT = 3.0         # seconds a released note may ring on
 MAX_SECONDS = 600.0
-ENVELOPE_BLOCK = 32
 
 RESIDENT_USES = {
     0: N_("Pause menu opens"), 1: N_("Pause menu closes"),
@@ -212,68 +211,6 @@ def instruments(snd, bank):
     return out
 
 
-def waveform(snd, offset, size):
-    """(float32 samples, loop start sample or None)."""
-    samples = np.asarray(sfx.decode(snd, offset, size), dtype=np.float32) / 32768.0
-    loop = start = None
-    for n, at in enumerate(range(offset, offset + size, sfx.BLOCK)):
-        flags = snd[at + 1]
-        if flags & sfx.LOOP:
-            start = n * sfx.BLOCK_SAMPLES
-        if flags & sfx.END:
-            if flags & sfx.REPEAT:
-                loop = start if start is not None else 0
-            break
-    return samples, loop
-
-
-def _advance(level, counter, shift, step, exponential, samples):
-    """(level, counter) after `samples` of one ADSR phase, the SPU's rules."""
-    add = step << max(0, 11 - shift)
-    rate = 0x8000 >> max(0, shift - 11)
-    if exponential and step > 0 and level > 0x6000:
-        if shift < 10:
-            add >>= 2
-        elif shift >= 11:
-            rate >>= 2
-        else:
-            add >>= 1
-            rate >>= 1
-    if exponential and step < 0:
-        add = add * level >> 15
-    total = counter + rate * samples
-    level = max(0, min(0x7FFF, level + add * (total >> 15)))
-    return level, total & 0x7FFF
-
-
-def envelope(adsr1, adsr2, held):
-    """Envelope 0..1 per sample for a note held `held` samples, then released
-    until silent."""
-    attack = ((adsr1 >> 10) & 0x1F, 7 - ((adsr1 >> 8) & 3), bool(adsr1 & 0x8000))
-    decay = ((adsr1 >> 4) & 0xF, -8, True)
-    sustain_level = min(0x7FFF, ((adsr1 & 0xF) + 1) * 0x800)
-    down = bool(adsr2 & 0x4000)
-    step = (adsr2 >> 6) & 3
-    sustain = ((adsr2 >> 8) & 0x1F, -8 + step if down else 7 - step, bool(adsr2 & 0x8000))
-    release = (adsr2 & 0x1F, -8, bool(adsr2 & 0x20))
-    levels, level, counter, phase, n = [], 0, 0, 0, 0
-    limit = held + int(RELEASE_LIMIT * RATE)
-    while n < limit:
-        if n >= held and phase < 3:
-            phase, counter = 3, 0
-        rule = (attack, decay, sustain, release)[phase]
-        level, counter = _advance(level, counter, *rule, ENVELOPE_BLOCK)
-        if phase == 0 and level >= 0x7FFF:
-            phase, counter = 1, 0
-        elif phase == 1 and level <= sustain_level:
-            phase, counter = 2, 0
-        levels.append(level)
-        n += ENVELOPE_BLOCK
-        if phase == 3 and level <= 0:
-            break
-    return np.repeat(np.asarray(levels, dtype=np.float32) / 0x7FFF, ENVELOPE_BLOCK)
-
-
 def note_pitch(key, tone):
     """The pitch register at key-on (libsnd's note2pitch, 0x800943C0): no bend
     yet, and a tone shift above 127 counts as 127."""
@@ -293,37 +230,14 @@ def bent_pitch(key, bend, tone):
     return sfx.pitch_register(key, fine, tone.center, tone.shift)
 
 
-def _voice(samples, loop, step, frames):
-    """`frames` output samples of a waveform stepped `step` samples at a time;
-    `step` is a number, or one value per output sample."""
-    n = len(samples)
-    if n < 2:
-        return np.zeros(0, dtype=np.float32)
-    if np.ndim(step):
-        position = np.concatenate(([0.0], np.cumsum(step[:frames - 1])))
-    else:
-        position = np.arange(frames, dtype=np.float64) * step
-    if loop is not None and loop < n - 1:
-        span = n - loop
-        over = position >= n
-        position[over] = loop + np.mod(position[over] - loop, span)
-    else:
-        position = position[position < n - 1]
-    index = position.astype(np.int64)
-    fraction = (position - index).astype(np.float32)
-    following = index + 1
-    if loop is not None:
-        following[following >= n] = loop
-    return samples[index] * (1.0 - fraction) + samples[np.minimum(following, n - 1)] * fraction
-
-
 def perform(data, at):
     """([start s, end s, key, velocity, channel state, bends], length s) for
     every note the SEQ plays - an endless loop LOOP_PASSES times. `bends` is
-    [(s, value)] of the pitch bends that reach the note while it sounds."""
+    [(s, value)] of the pitch bends that reach the note while it sounds. The
+    state's "changes" are [(s, volume, pan, expression)] set while it does."""
     resolution, tempo = header(data, at)
     track = events(data, at)
-    channels = [{"program": 0, "volume": 127, "expression": 127, "pan": 64}
+    channels = [{"program": 0, "volume": 127, "expression": None, "pan": 64}
                 for _ in range(16)]
     per_tick = tempo / 1e6 / resolution
     notes, sounding = [], {}
@@ -338,14 +252,13 @@ def perform(data, at):
         if status == 0xFF:
             per_tick = a / 1e6 / resolution
         elif kind == 0x90 and b:
-            if (channel, a) in sounding:
-                sounding.pop((channel, a))[1] = time
-            note = [time, None, a, b, dict(state), []]
+            # A repeated note adds a voice; one note-off releases them all.
+            note = [time, None, a, b, dict(state, changes=[]), []]
             notes.append(note)
-            sounding[(channel, a)] = note
+            sounding.setdefault((state["program"], a), []).append(note)
         elif kind == 0x80 or kind == 0x90:
-            if (channel, a) in sounding:
-                sounding.pop((channel, a))[1] = time
+            for note in sounding.pop((state["program"], a), ()):
+                note[1] = time
         elif kind == 0xB0:
             if a == 99:
                 nrpn = b
@@ -361,22 +274,26 @@ def perform(data, at):
                         i = loop_at
             elif a == 6 and nrpn == LOOP_START:
                 loop_at, loop_left, nrpn = i, b, None
-            elif a == 7:
-                state["volume"] = b
-            elif a == 10:
-                state["pan"] = b
-            elif a == 11:
-                state["expression"] = b
+            elif a in (7, 10, 11):
+                state[{7: "volume", 10: "pan", 11: "expression"}[a]] = b
+                # libsnd rewrites the sounding voices of the program too.
+                for group in sounding.values():
+                    for note in group:
+                        if note[4]["program"] == state["program"]:
+                            note[4]["changes"].append(
+                                (time, state["volume"], state["pan"], state["expression"]))
         elif kind == 0xC0:
             state["program"] = a
         elif kind == 0xE0:
             # libsnd reads only the high byte, and moves every sounding
             # voice of the channel's program.
-            for note in sounding.values():
-                if note[4]["program"] == state["program"]:
-                    note[5].append((time, b))
-    for note in sounding.values():
-        note[1] = time
+            for group in sounding.values():
+                for note in group:
+                    if note[4]["program"] == state["program"]:
+                        note[5].append((time, b))
+    for group in sounding.values():
+        for note in group:
+            note[1] = time
     return notes, time
 
 
@@ -389,46 +306,101 @@ def played(data, at, snd, bank):
             if tone.low <= key <= tone.high}
 
 
-def render(data, at, snd, bank):
-    """(stereo float32 (n, 2), {(bank, vag) played}) for the SEQ at `at`."""
-    notes, _length = perform(data, at)
+def note_volumes(velocity, channel_volume, pan, expression, vab_volume, program, tone):
+    """The voice volume registers of a music note (_SsVmKeyOn, then
+    _SsVmKeyOnNow): as for an effect, then the channel's pan, then squared.
+    CC11 replaces the program's volume."""
+    level = velocity * channel_volume // 127
+    volume = program[0] if expression is None else expression
+    left, right = spu.effect_volumes(level, vab_volume, (volume, program[1]), tone)
+    if pan < 64:
+        right = right * pan // 63
+    else:
+        left = left * (127 - pan) // 63
+    return left * left // 0x3FFF, right * right // 0x3FFF
+
+
+def render(data, at, snd, bank, notes=None, only=None):
+    """(stereo float32 (n, 2), {(bank, vag) played}) for the SEQ at `at`, as
+    the console plays it with the music option at its maximum. Given `notes`
+    they are played instead, and `only` limits them to one waveform."""
+    if notes is None:
+        notes, _length = perform(data, at)
     programs = instruments(snd, bank)
+    start_of_bank = sfx.find_banks(snd)[bank]["offset"]
+    vab_volume = snd[start_of_bank + 24]
     where = {(b, v): (o, s) for b, v, o, s in sfx.samples(snd)}
-    cache, used, pieces, length = {}, set(), [], 0
+    reverbed = _reverb_tones(snd, bank)
+    cache, voices, used, pieces, length = {}, {}, set(), [], 0
     for start, end, key, velocity, state, bends in notes:
         volume, pan, tones = programs.get(state["program"], (127, 64, ()))
         for tone in tones:
-            if not tone.low <= key <= tone.high or (bank, tone.vag) not in where:
+            if (not tone.low <= key <= tone.high or (bank, tone.vag) not in where
+                    or only not in (None, tone.vag)):
                 continue
-            if tone.vag not in cache:
-                cache[tone.vag] = waveform(snd, *where[(bank, tone.vag)])
-            samples, loop = cache[tone.vag]
-            level = envelope(tone.adsr1, tone.adsr2, int((end - start) * RATE))
-            step = note_pitch(key, tone) / sfx.PITCH_ONE
+            offset, size = where[(bank, tone.vag)]
+            held = int((end - start) * RATE)
+            looped = sfx.loops(snd, offset, size)
+            pitch = note_pitch(key, tone)
             if bends:
-                step = np.full(len(level), step)
+                pitch = np.full(held + int(RELEASE_LIMIT * RATE), pitch, dtype=np.int64)
                 for when, bend in bends:
-                    step[int((when - start) * RATE):] = bent_pitch(key, bend, tone) / sfx.PITCH_ONE
-            sound = _voice(samples, loop, step, len(level))
-            if not len(sound):
+                    pitch[int((when - start) * RATE):] = bent_pitch(key, bend, tone)
+            count = held + int(RELEASE_LIMIT * RATE)
+            if not looped:
+                count = min(count, sfx.length(size) * 0x1000 // max(1, int(np.min(pitch))) + 1)
+            need = (int(np.sum(pitch[:count])) if bends else count * pitch) // 0x1000 + 1
+            if len(cache.get(tone.vag, ())) < need and (looped or tone.vag not in cache):
+                cache[tone.vag] = spu.waveform(snd, offset, size, need)
+            # Music repeats itself: the same note is only worked out once.
+            same = None if bends else (tone.vag, pitch, tone.adsr1, tone.adsr2, held)
+            mono = voices.get(same)
+            if mono is None:
+                mono = spu.voice(cache[tone.vag][:need], pitch, tone.adsr1, tone.adsr2, held, count)
+                if same:
+                    voices[same] = mono
+            if not len(mono):
                 continue
-            sound = sound * level[:len(sound)] * (
-                velocity * tone.volume * volume * state["volume"] * state["expression"]
-                / 127.0 ** 5)
-            side = max(-64, min(63, (tone.pan - 64) + (pan - 64) + (state["pan"] - 64)))
-            left, right = min(1.0, (63 - side) / 63.0), min(1.0, (64 + side) / 64.0)
+            sound = np.empty((len(mono), 2), dtype=np.int32)
+            states = [(start, state["volume"], state["pan"], state["expression"])]
+            for when, channel_volume, channel_pan, expression in states + state["changes"]:
+                registers = note_volumes(
+                    velocity, channel_volume, channel_pan,
+                    expression,
+                    vab_volume, (volume, pan), (tone.volume, tone.pan))
+                since = int((when - start) * RATE)
+                for side in (0, 1):
+                    sound[since:, side] = mono[since:] * (2 * registers[side]) >> 15
             first = int(start * RATE)
-            pieces.append((first, sound, left, right))
+            pieces.append((first, sound, tone.vag in reverbed))
             length = max(length, first + len(sound))
             used.add((bank, tone.vag))
-    out = np.zeros((length, 2), dtype=np.float32)
-    for first, sound, left, right in pieces:
-        out[first:first + len(sound), 0] += sound * left
-        out[first:first + len(sound), 1] += sound * right
-    peak = float(np.abs(out).max()) if length else 0.0
-    if peak > 0.98:
-        out *= 0.98 / peak
-    return out, used
+    if not pieces:
+        return np.zeros((0, 2), dtype=np.float32), used
+    length += int(spu.TAIL_SECONDS * RATE)
+    dry = np.zeros((length, 2), dtype=np.int64)
+    wet = np.zeros((length, 2), dtype=np.int64) if any(p[2] for p in pieces) else None
+    for first, sound, wetted in pieces:
+        dry[first:first + len(sound)] += sound
+        if wetted:
+            wet[first:first + len(sound)] += sound
+    out = spu.mix(dry, wet)
+    audible = np.flatnonzero(np.abs(out).max(axis=1) > 1)
+    out = out[:audible[-1] + 1 if len(audible) else 0]
+    return out.astype(np.float32) / 32768.0, used
+
+
+def _reverb_tones(snd, bank):
+    """The waveforms of a bank whose tone sends them through reverb."""
+    base = sfx.find_banks(snd)[bank]["offset"]
+    count = struct.unpack_from("<H", snd, base + 18)[0]
+    tones = base + sfx.HEADER + sfx.PROGRAM_TABLE
+    out = set()
+    for n in range(count * 16):
+        at = tones + n * 32
+        if snd[at + 1] & spu.TONE_REVERB:
+            out.add(struct.unpack_from("<h", snd, at + 22)[0])
+    return out
 
 
 def pcm(stereo):

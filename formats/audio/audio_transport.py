@@ -982,7 +982,7 @@ class AudioTransport(QWidget):
         self.player.setSource(QUrl(url) if isinstance(url, str) else url)
         self.player.play()
 
-    def play_bytes(self, data):
+    def play_bytes(self, data, forever=False):
         """Play a file held in memory - a WAV built from decoded audio.
 
         The buffer is kept on the instance: the player reads from it for
@@ -1005,6 +1005,7 @@ class AudioTransport(QWidget):
         self._looping = self._row_loops(current) and self.loop.isChecked()
         if not self._loop_beats_autoplay:
             self._looping = self._looping and not self.autoplay.isChecked()
+        self._looping = self._looping or forever    # a seamless endless sound
         self.player.setLoops(QMediaPlayer.Loops.Infinite if self._looping else 1)
         self._buffer = QBuffer(self)
         self._buffer.setData(QByteArray(data))
