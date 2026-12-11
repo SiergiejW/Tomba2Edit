@@ -1270,7 +1270,7 @@ class LevelEditorPanel(QWidget):
             else:
                 shown = [n for n in dict.fromkeys(names) if n][:ROOM_NAMES]
                 more = len(set(names)) - len(shown)
-                what = (_tr('{0} row(s): ').format(len(rows)) + ", ".join(shown)
+                what = (_tr('{0} row(s): {1}').format(len(rows), ", ".join(shown))
                         + (_tr(' +{0} more').format(more) if more > 0 else ""))
             title = getattr(self.scene, "room_names", {}).get(scene - 1)
             self.view_box.addItem(_tr('Room {0}').format(scene - 1) + (f" ({title})" if title else "") + f" - {what}", scene)

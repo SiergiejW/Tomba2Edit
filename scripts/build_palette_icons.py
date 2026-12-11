@@ -28,7 +28,7 @@ import sys
 from dataclasses import replace
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageEnhance
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -97,8 +97,12 @@ def _signpost(scene, built, vram):
     number = next(n for n, i in enumerate(scene.instances) if i.face_count
                   and getattr(i.placement, "handler", None) == SIGN_HANDLER)
     # from the front: the post is behind the board
-    return retail_icon_render.render_model(
+    icon = retail_icon_render.render_model(
         built, vram, groups=[number], size=SIZE, yaw=-135.0, elevation=15.0, margin=6)
+    # that side is unlit in the game's vertex colours
+    bright = ImageEnhance.Brightness(icon).enhance(1.7)
+    bright.putalpha(icon.getchannel("A"))
+    return bright
 
 
 def _door(built, vram):

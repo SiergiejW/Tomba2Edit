@@ -4405,7 +4405,7 @@ STRINGS = {
     "{0} new picture(s)": "nowe obrazy: {0}",
     "{0} parts": "części: {0}",
     "{0} pointers": "wskaźniki: {0}",
-    "{0} row(s): ": "wiersze: {0}: ",
+    "{0} row(s): {1}": "wiersze: {0}: {1}",
     "{0} signpost: {1}": "{0} tabliczka: {1}",
     "{0} slot {1}": "{0} slot {1}",
     "{0} x {1} cells": "komórki {0} x {1}",

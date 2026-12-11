@@ -289,15 +289,17 @@ def _switcher(old, new):
     from_old, from_english = Translator(old, new), Translator({}, new)
 
     def tr(text):
-        english = text if not old else _origin.get(text)
+        english = _origin.get(text)
         if english is None:
-            result = from_old(text)
-            if not new and result != text:
-                _origin[result] = result
-        else:
-            result = from_english(english) if new else english
-            if result != text:
-                _origin[result] = english
+            if not old:
+                english = text
+            else:
+                return from_old(text)
+        elif not old and new.get(english) != text and from_english(english) == text:
+            return text                 # already rendered, leave it
+        result = from_english(english) if new else english
+        if result != text:
+            _origin[result] = english
         return result
     return tr
 
