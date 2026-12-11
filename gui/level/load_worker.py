@@ -187,7 +187,7 @@ def main(argv):
 
     def publish(scene, title, complete=False):
         nonlocal sequence, phases
-        status(protocol, _tr('Preparing the view: {0}').format(title))
+        status(protocol, _tr('Preparing the view: {0}').format(_tr(title)))
         prepared = buffers(scene, vram)
         from formats.animation.clut_animation import prepare_animation_data
         # UV animations are looked for in the rooms themselves: the level's
