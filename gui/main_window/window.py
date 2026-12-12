@@ -770,6 +770,23 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         self.bins_viewer.load_overlays(
             overlays, sop_path,
             self.labels.bins if self.labels else None)
+        self.bins_viewer.set_asset_labeler(self._code_asset_label)
+
+    def _code_asset_label(self, kind, number):
+        """A name for an asset a routine of an overlay uses, when one is known."""
+        if kind != "Tomba animation":
+            return None
+        try:
+            if getattr(self, "_tomba_clips", None) is None:
+                paths = self._swap_paths()
+                from game import character_swap
+                _anmp, bank = character_swap.tomba_animations(
+                    paths["exe"].read_bytes(), paths["dat"].read_bytes(), paths["idx"].read_bytes())
+                self._tomba_clips = {c.id: c.name for c in bank.clips if c.name}
+            return self._tomba_clips.get(number)
+        except Exception:
+            self._tomba_clips = {}
+            return None
 
     def _area_names(self):
         """{chunk index: the name its folder carries in the tree}. The

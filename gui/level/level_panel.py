@@ -1862,15 +1862,18 @@ class LevelEditorPanel(QWidget):
             dialog.setWindowTitle(_tr('Background music'))
             form = QFormLayout(dialog)
             boxes = []
+            from gui.level.track_listener import TrackListener
+            listen = TrackListener(self, dialog)
             for state, current, default in zip(versions(), tracks, defaults):
                 box = QComboBox()
                 box.addItem(_tr('Default • {0}').format(labels.get(default, str(default))), -1)
                 for number, label in labels.items():
                     box.addItem(label, number)
                 box.setCurrentIndex(box.findData(current))
-                form.addRow(state, box)
                 boxes.append(box)
+                form.addRow(state, listen.row(box, default))
             boxes[2].setEnabled(area in range(9))
+            form.addRow(listen.status)
             buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
             buttons.accepted.connect(dialog.accept)
             buttons.rejected.connect(dialog.reject)

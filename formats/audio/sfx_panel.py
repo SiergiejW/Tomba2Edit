@@ -276,6 +276,14 @@ class SfxPanel(QWidget):
         self._rate_tooltips()
         self._show_traits()
 
+    def _widen(self, table):
+        """Every data column wide enough for its header (with the sort arrow)
+        and its text; the pane scrolls sideways rather than cutting any."""
+        table.auto_columns = False
+        for column in range(table.name_col + 1, table.columnCount()):
+            table.resizeColumnToContents(column)
+            table.setColumnWidth(column, table.columnWidth(column) + 10)
+
     def _traits(self, key):
         """(reverb, volume, how it ends) for how the game plays a waveform, or None."""
         from game.event_preview import sound_definition
@@ -321,6 +329,7 @@ class SfxPanel(QWidget):
                       (_tr("yes") if traits[0] else _tr("no"), traits[1], traits[2], str(uses)))
             for column, value in enumerate(values, first):
                 table.item(row, column).setText(value)
+        self._widen(table)
         self.transport.column_tip("Volume", _tr("How loud the game plays it, of the chip's full level. "
                                                 "Not set for music instruments, which follow the notes."))
         self.transport.column_tip("Ends", _tr("How it stops: once, until the game stops it, fading out by "

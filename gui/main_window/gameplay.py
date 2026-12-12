@@ -134,6 +134,7 @@ class MainCharacter(QWidget):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.details = QTableWidget(0, 6)
         self.details.setHorizontalHeaderLabels([_tr(n) for n in ('Model group', 'Bone', 'Parent', 'X', 'Y', 'Z')])
         self.details.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
@@ -238,8 +239,23 @@ class MainCharacter(QWidget):
             viewer.frame_model()
         self._frames, self._pivots, self._loop = result['frames'], result['pivots'], result['loop']
         self._tick = 0
-        self.preview_note.setText(_tr(swap.COSTUMES[slot].name))
+        self.preview_note.setText(_tr(swap.COSTUMES[slot].name) + '\n' + self._clip_evidence(clip))
         self._sync_timer()
+
+    @staticmethod
+    def _clip_evidence(clip):
+        """Which routines of the game start this animation by a constant: what
+        the code says, with no name guessed from it."""
+        from game import code_index
+        who = code_index.tomba_animation_users().get(clip.id if clip else -1)
+        if not who:
+            return _tr('No routine names this animation by a constant (the game picks it by a variable or table).')
+        named = sorted(n for n in who if not n.startswith('FUN_'))
+        unnamed = len(who) - len(named)
+        text = _tr('Started by: ') + ', '.join(named[:6]) + (', ...' if len(named) > 6 else '')
+        if unnamed:
+            text += _tr(' (+{0} unnamed routines)').format(unnamed) if named else _tr('{0} unnamed routines').format(unnamed)
+        return text
 
     def _sync_timer(self, *_):
         if self.play.isChecked() and self._frames and len(self._frames) > 1 and self.isVisible():

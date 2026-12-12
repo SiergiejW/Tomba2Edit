@@ -10,6 +10,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QStandardItem, QStandardItemModel, QBrush, QColor
 from PyQt6.QtWidgets import QTreeView, QWidget, QVBoxLayout, QSplitter, QLabel, QStackedWidget
 
+from formats.executable.bins_code_view import BinsCodeView
 from formats.executable.sop_viewer import SopViewer
 from formats.text.txtd_viewer import EDITED_ENTRY_COLOR, EXPORTED_ENTRY_COLOR
 from gui.widgets import panel_title
@@ -48,8 +49,8 @@ class BinsViewer(QWidget):
         self.stack = QStackedWidget()
         self.placeholder = QLabel(
             _tr("Select SOP.BIN (the intro story text) to view or edit it.\n\n"
-            "The other overlay files here aren't currently understood well "
-            "enough to edit safely - listed for visibility only.")
+            "Select an overlay to read its decompiled C and see which assets it uses "
+            "and what calls what. Overlays aren't editable.")
         )
         self.placeholder.setWordWrap(True)
         self.placeholder.setStyleSheet("color: gray; padding: 16px;")
@@ -59,8 +60,10 @@ class BinsViewer(QWidget):
         self.sop_viewer.content_changed.connect(self.content_changed.emit)
         self.sop_viewer.content_changed.connect(self._refresh_sop_item_color)
 
+        self.code_view = BinsCodeView()
         self.stack.addWidget(self.placeholder)
         self.stack.addWidget(self.sop_viewer)
+        self.stack.addWidget(self.code_view)
 
         splitter.addWidget(tree_panel)
         splitter.addWidget(self.stack)
@@ -144,8 +147,21 @@ class BinsViewer(QWidget):
         name = item.data(BIN_LOCATION_ROLE)
         if name and name.upper() == "SOP.BIN" and self.sop_path:
             self.stack.setCurrentWidget(self.sop_viewer)
+        elif name and self._show_code(name):
+            self.stack.setCurrentWidget(self.code_view)
         else:
             self.stack.setCurrentWidget(self.placeholder)
+
+    def _show_code(self, name):
+        """The overlay's routines, when the decompile export has any."""
+        tag = name.rsplit('.', 1)[0].upper()
+        if self.code_view.tag == tag and self.code_view.list.topLevelItemCount():
+            return True
+        return self.code_view.load(tag)
+
+    def set_asset_labeler(self, function):
+        """function(kind, number) -> a name or None, for the assets a routine uses."""
+        self.code_view.labeler = function
 
     def _refresh_sop_item_color(self):
         """Colors SOP.BIN's own row in this tree - orange while it has
