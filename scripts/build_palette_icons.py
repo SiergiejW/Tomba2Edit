@@ -34,6 +34,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
+from formats.animation import game_rest, skeleton_tree      # noqa: E402
 from formats.images.img_viewer import chunk_bounds          # noqa: E402
 from formats.models.smst_parser import parse_smst            # noqa: E402
 from formats.sprites import pickup_art, sprt_render          # noqa: E402
@@ -49,6 +50,10 @@ SPRITES = {"crystal": (6, 4), "apple": (0, 0), "item": (9, None)}
 AREA_SPRITES = {"item": FISHERMEN}
 WEAPON_REWARD = 18
 SPIKER_AREA, SPIKER_FILE = 12, 21
+# Its five bones: the table in A08.BIN that fits the model 0.026 (the next
+# is 0.5). Groups 1-3 are the tail and spike, drawn near the origin until
+# the bones move them below the body.
+SPIKER_BONES = ("A08.BIN", 0x38850, 5)
 SIGN_HANDLER = 0x80073CD8
 DOOR = 7     # the Fishermen scene's house door with the fish on it
 
@@ -75,11 +80,16 @@ def _vram(cd, area=FISHERMEN):
     return bytearray(own.tobytes())
 
 
-def _spiker(cd, idx):
+def _spiker(cd, idx, retail):
     at, size = _files(idx, SPIKER_AREA)[SPIKER_FILE]
     with open(os.path.join(cd, "TOMBA2.DAT"), "rb") as f:
         f.seek(at)
         model = parse_smst(f.read(size), at)
+    name, offset, count = SPIKER_BONES
+    with open(os.path.join(retail, "BIN", name), "rb") as f:
+        bones = skeleton_tree.read_table(f.read(), offset, count)
+    vertices, _pivots = game_rest.rest_pose(model, bones)
+    model = dict(model, vertices=vertices.tolist())
     return retail_icon_render.render_model(
         model, _vram(cd, SPIKER_AREA), size=SIZE, yaw=-35.0, elevation=15.0, margin=4)
 
@@ -195,7 +205,7 @@ def build(retail, out_dir):
         image, _x, _y = sprt_render.render_sprite(sprite, textures)
         made[kind] = _fit(image)
 
-    made["enemy"] = _spiker(cd, idx)
+    made["enemy"] = _spiker(cd, idx, retail)
     scene, built, area_vram = _fishermen(retail)
     made["sign"] = _signpost(scene, built, area_vram)
     made["copy"] = _copy(made["chest"])

@@ -1,0 +1,178 @@
+"""Tomba's state for a Test run: items, finished events and his status.
+
+The run starts a New Game and then runs this once, from the unused gap in
+MAIN.EXE (RAM 0x800AAE00): the game's own add/remove-item routines (so the
+pause menu's slot lists stay right), event bytes set to 0xFF with the
+counters and AP the game itself would give, and the status byte."""
+import struct
+
+from formats.sprites import pickup_art
+from gui.i18n import tr as _tr, N_
+from psx import mips
+
+BASE = 0x800BF870               # src_CurrentArea, the save block
+INVENTORY = 0x800BFAB4          # one quantity byte per item id
+EVENTS = BASE + 0x44            # one state byte per event (0 none, 1 started, 255 done)
+STATUS = BASE + 0x11            # src_Travelling byte 1: Tomba's status flags
+EVENT_COUNT = 138
+DONE = 0xFF
+MAX_QUANTITY = 99
+# New Game gives these (f_NewGameSetDefaultValues); the rest start at zero.
+FRESH_ITEMS = {0: 1, 10: 1}
+FRESH_EVENTS = {1: 1}           # Find Tabby! is started, not done
+
+# Retail has a 4 KB zero gap in MAIN's data (nothing reads 0x800AAD60..0x800ABD30).
+HELPER = 0x800AAE00
+DATA = HELPER + 0x200
+GAP_END = 0x800ABD00
+ADD_ITEM = 0x8004D338           # f_AddInventoryQuantity (a0 id, a1 amount)
+REMOVE_ITEM = 0x8004D650        # f_RemoveItemWithoutMessage
+EVENT_AP = 0x80040A58           # f_GetEventAPReward (a0 event, a1 0 start / 1 done)
+
+# Status flag bits of src_Travelling byte 1 (f_ApplyTombaStatusCommand).
+STATUSES = ((0, N_('Normal')), (0x01, N_('Laughing')), (0x02, N_('Crying')),
+            (0x10, N_('Taboo state')), (0x08, N_('Invisible')))
+
+
+def catalogue(exe_path):
+    """[(item id, name, stackable)] from MAIN.EXE's item table. Stackable:
+    a consumable or story item with the table's quantity flag clear."""
+    names = pickup_art.item_names(exe_path)
+    data, base = pickup_art._image(exe_path)
+    out = []
+    for item in range(pickup_art.ITEM_COUNT):
+        name = names.get(item, '')
+        if not name or name.startswith('('):
+            continue
+        at = pickup_art._at(data, base, pickup_art.ITEM_TABLE + item * pickup_art.ITEM.size,
+                            pickup_art.ITEM.size)
+        category, _slot, _icon, single = pickup_art.ITEM.unpack_from(data, at)[:4]
+        out.append((item, name, category in (1, 2) and not single))
+    return out
+
+
+def event_titles(exe):
+    """{event id: title} read the way the event editor does."""
+    from game import event_script
+    event_script.load_names(exe)
+    return dict(event_script._names['events'])
+
+
+class State:
+    """What the user chose: item quantities, finished events, status."""
+
+    def __init__(self, items=None, events=None, status=0):
+        self.items = dict(FRESH_ITEMS if items is None else items)
+        self.events = set(events or ())
+        self.status = status
+
+    def fresh(self, items=True, events=True):
+        if items:
+            self.items = dict(FRESH_ITEMS)
+        if events:
+            self.events = set()
+
+    def complete(self, catalogue_rows, items=True, events=True):
+        if items:
+            self.items = {item: 1 for item, _name, _stack in catalogue_rows}
+        if events:
+            self.events = set(range(1, EVENT_COUNT + 1))
+
+    def changes(self):
+        """(item pairs differing from New Game, events to finish, status)."""
+        pairs = tuple(sorted((i, q) for i, q in self.items.items() if q != FRESH_ITEMS.get(i, 0)))
+        pairs += tuple((i, 0) for i in sorted(FRESH_ITEMS) if i not in self.items)
+        return pairs, tuple(sorted(self.events)), self.status
+
+    def is_fresh(self):
+        return self.changes() == ((), (), 0)
+
+
+def _asm(rows, at):
+    """Rows with `name:` labels; branch and jump operands may name them."""
+    labels, code = {}, []
+    for row in rows:
+        if row.endswith(':'):
+            labels[row[:-1]] = at + len(code) * 4
+        else:
+            code.append(row)
+    out = []
+    for i, row in enumerate(code):
+        for name in sorted(labels, key=len, reverse=True):
+            if row.split(' ')[-1].split(',')[-1] == name:
+                row = row[:-len(name)] + f'0x{labels[name]:X}'
+                break
+        out.append(struct.pack('<I', mips.assemble(row, at + i * 4)))
+    return b''.join(out)
+
+
+def _routine():
+    hi, lo = DATA >> 16, DATA & 0xFFFF
+    rows = [
+        'addiu sp,sp,-40', 'sw ra,36(sp)', 'sw s0,32(sp)', 'sw s1,28(sp)', 'sw s2,24(sp)',
+        'sw s3,20(sp)', 'sw s4,16(sp)', 'sw v1,12(sp)',
+        'lui s0,0x800c', 'addiu s0,s0,-1936', f'lui s1,0x{hi:X}', f'ori s1,s1,0x{lo:X}',
+        'lbu t0,0(s1)', 'nop', 'sb t0,17(s0)',
+        'addiu s2,zero,1',
+        'ev_loop:',
+        'srl t0,s2,3', 'addu t0,t0,s1', 'lbu t0,4(t0)', 'nop', 'andi t1,s2,7',
+        'srlv t0,t1,t0', 'andi t0,t0,1', 'beq t0,zero,ev_next', 'nop',
+        'addu t1,s0,s2', 'lbu t2,68(t1)', 'nop', 'addiu t3,zero,255', 'beq t2,t3,ev_next', 'nop',
+        'bne t2,zero,ev_started', 'nop',
+        'lhu t0,56(s0)', 'nop', 'addiu t0,t0,1', 'sh t0,56(s0)',
+        'addu a0,s2,zero', f'jal 0x{EVENT_AP:X}', 'addu a1,zero,zero',
+        'lw t0,4(s0)', 'nop', 'addu t0,t0,v0', 'sw t0,4(s0)',
+        'ev_started:',
+        'lhu t0,58(s0)', 'nop', 'addiu t0,t0,1', 'sh t0,58(s0)',
+        'addu a0,s2,zero', f'jal 0x{EVENT_AP:X}', 'addiu a1,zero,1',
+        'lw t0,4(s0)', 'nop', 'addu t0,t0,v0', 'sw t0,4(s0)',
+        'addu t1,s0,s2', 'addiu t3,zero,255', 'sb t3,68(t1)',
+        'ev_next:',
+        'addiu s2,s2,1', f'slti t0,s2,{EVENT_COUNT + 1}', 'bne t0,zero,ev_loop', 'nop',
+        'addiu s4,s1,32',
+        'it_loop:',
+        'lbu a0,0(s4)', 'addiu t0,zero,255', 'beq a0,t0,finish', 'nop',
+        'lbu s3,1(s4)', 'lui t1,0x800c', 'addu t1,t1,a0', 'lbu t2,-1356(t1)', 'nop',
+        'sltu t0,t2,s3', 'bne t0,zero,it_add', 'nop',
+        'beq t2,s3,it_next', 'nop',
+        'subu a1,t2,s3', f'jal 0x{REMOVE_ITEM:X}', 'nop', 'j it_next', 'nop',
+        'it_add:',
+        'subu a1,s3,t2', f'jal 0x{ADD_ITEM:X}', 'nop',
+        'it_next:',
+        'addiu s4,s4,2', 'j it_loop', 'nop',
+        'finish:',
+        'lw v1,12(sp)', 'lw s4,16(sp)', 'lw s3,20(sp)', 'lw s2,24(sp)', 'lw s1,28(sp)',
+        'lw s0,32(sp)', 'lw ra,36(sp)', 'nop', 'jr ra', 'addiu sp,sp,40']
+    code = _asm(rows, HELPER)
+    if len(code) > DATA - HELPER:
+        raise ValueError(_tr('Game state routine is too long.'))
+    return code
+
+
+def _data(pairs, events, status):
+    mask = bytearray(28)
+    for event in events:
+        mask[event >> 3] |= 1 << (event & 7)
+    table = b''.join(bytes((item, min(quantity, MAX_QUANTITY))) for item, quantity in pairs)
+    return bytes((status, 0, 0, 0)) + bytes(mask) + table + b'\xff\xff'
+
+
+def patch(main, state):
+    """MAIN.EXE with the routine and its data, or unchanged for a fresh game."""
+    pairs, events, status = state.changes()
+    if not pairs and not events and not status:
+        return main
+    if any(not 0 <= item < 0x100 for item, _q in pairs) or any(not 1 <= e <= EVENT_COUNT for e in events):
+        raise ValueError(_tr('Choose valid items and events.'))
+    code = _routine()
+    blob = _data(pairs, events, status)
+    if DATA + len(blob) > GAP_END:
+        raise ValueError(_tr('Game state does not fit.'))
+    out = bytearray(main)
+    at = HELPER - 0x80010000 + 0x800
+    end = DATA + len(blob) - 0x80010000 + 0x800
+    if any(out[at:end]):
+        raise ValueError(_tr('The space for the game state routine is already in use.'))
+    out[at:at + len(code)] = code
+    out[DATA - 0x80010000 + 0x800:end] = blob
+    return bytes(out)

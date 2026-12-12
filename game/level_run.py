@@ -3,7 +3,7 @@ import hashlib
 import struct
 from dataclasses import dataclass
 
-from game import area_settings, skip_intro, town_clone, warps
+from game import area_settings, skip_intro, test_state, town_clone, warps
 from gui.i18n import tr as _tr
 
 
@@ -14,6 +14,7 @@ class LevelRun:
     version: int
     clone: bool
     position: tuple = None
+    state: object = None
 
     def patch(self, files, source):
         main = files['MAIN.EXE']
@@ -31,6 +32,8 @@ class LevelRun:
             main = bytearray(main)
             struct.pack_into('<hhh', main, offset, *self.position)
             files['MAIN.EXE'] = bytes(main)
+        if self.state is not None:
+            files['MAIN.EXE'] = test_state.patch(files['MAIN.EXE'], self.state)
         for patch in skip_intro.LOGOS + skip_intro.STORY:
             data = files.get(patch.file) or source(patch)
             files[patch.file] = patch.apply(data)
@@ -43,7 +46,8 @@ class LevelRun:
             raise ValueError(_tr('Test run requires the US retail title and game loaders.'))
         branch = town_clone._code(0x8010641C, ['j 0x80106518', 'lw a1,312(s0)'])
         demo[skip_intro.DEMO.offset:skip_intro.DEMO.offset+8] = branch
-        rows = ['lui t0,0x800c', f'ori t1,zero,{self.area | self.arrival << 8}',
+        rows = [] if self.state is None or self.state.is_fresh() else [f'jal 0x{test_state.HELPER:X}', 'nop']
+        rows += ['lui t0,0x800c', f'ori t1,zero,{self.area | self.arrival << 8}',
                 'sh t1,-1936(t0)', 'addiu t1,zero,4', 'sb t1,-1892(t0)',
                 f'ori t1,zero,{1 << self.area if self.version == 1 else 0}', 'sh t1,-426(t0)',
                 f'addiu t1,zero,{int(self.version == 2)}', 'sb t1,-1933(t0)']

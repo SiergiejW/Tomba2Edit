@@ -8,10 +8,13 @@ from pathlib import Path
 from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                              QFileDialog, QFormLayout, QHBoxLayout, QLabel,
                              QLineEdit, QMessageBox, QPushButton, QSpinBox)
-from game import area_settings, town_clone, warps
+from game import area_settings, test_state, town_clone, warps
 from game.level_run import LevelRun
 from gui.i18n import tr as _tr
+from gui.level import playtest_state
 from gui.level.level_scene import PURIFIED_CHUNKS, TIME_STOPPED
+
+_LAST = [test_state.State()]     # the last choice, kept for the session
 
 
 def version(panel):
@@ -99,6 +102,22 @@ def options(panel):
         use.clicked.connect(copy_position)
         form.addRow(use)
     form.addRow(QLabel(_tr('Choose an arrival in the same section as your starting position.')))
+    tomba = _LAST[0]
+    chosen = QLabel(playtest_state.summary(tomba))
+    change = QPushButton(_tr('Items, events and status…'))
+
+    def choose_state():
+        nonlocal tomba
+        result = playtest_state.edit(dialog, panel.exe_path, tomba)
+        if result is not None:
+            tomba = result
+            chosen.setText(playtest_state.summary(tomba))
+
+    change.clicked.connect(choose_state)
+    line = QHBoxLayout()
+    line.addWidget(change)
+    line.addWidget(chosen, 1)
+    form.addRow(_tr('Tomba state'), line)
     buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
     buttons.addButton(_tr('Test run'), QDialogButtonBox.ButtonRole.AcceptRole)
     buttons.accepted.connect(dialog.accept)
@@ -111,8 +130,9 @@ def options(panel):
             continue
         settings.setValue('playtest/duckstation', str(executable.resolve()))
         settings.setValue(key, arrival.currentIndex())
+        _LAST[0] = tomba
         position = tuple(box.value() for box in boxes) if custom.isChecked() else None
-        return executable.resolve(), LevelRun(area, arrival.currentIndex(), state.currentIndex(), clone, position)
+        return executable.resolve(), LevelRun(area, arrival.currentIndex(), state.currentIndex(), clone, position, tomba)
 
 
 def _cleanup(process, work):
