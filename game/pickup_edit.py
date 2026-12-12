@@ -46,7 +46,10 @@ TABLES_LIMIT = EVENT_START - NPC_REGION_SIZE - game_build.US_OVERLAY_BASE
 
 
 def tables_limit(exe):
-    from game import town_clone
+    from game import town_clone, clone_environment
+    music = clone_environment.MUSIC_CALL - clone_environment.EXE_BASE
+    if exe[music:music+4] == town_clone._code(clone_environment.MUSIC_CALL, [f'jal {clone_environment.UNUSED_DRAW_OTAG2}']):
+        return clone_environment.START - game_build.US_OVERLAY_BASE
     hook = 0x800453F0 - 0x80010000 + 0x800
     if exe[hook:hook+4] == struct.pack("<I", 0x0C000000 | ((town_clone.DISPATCH >> 2) & 0x03FFFFFF)):
         from game import clone_environment

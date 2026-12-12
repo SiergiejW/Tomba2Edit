@@ -64,7 +64,7 @@ def read(overlay):
     return track, weather
 
 
-def _effect(weather, intensity, wind, donor):
+def _effect(weather, intensity, wind, donor, mask=3):
     """Relocate the selected retail draw function and give it private actor state."""
     block = bytearray(town_clone.START - START)
     if not weather:
@@ -92,7 +92,12 @@ def _effect(weather, intensity, wind, donor):
             routine[address-source:address-source+4] = town_clone._code(address, [instruction])
         block[HISTORY-START:HISTORY-START+4*count] = bytes.fromhex('ff7fff7f') * count
     block[DRAW-START:DRAW-START+length] = routine
+    # psx.mips takes variable shifts in encoding order (rd, shift register, value).
     rows = ['addiu sp,sp,-24', 'sw ra,20(sp)', 'sw a0,16(sp)',
+            'lui t1,0x800c', 'lbu t2,-1933(t1)', 'lbu t3,-1936(t1)',
+            'lhu t4,-426(t1)', f'bne t2,zero,{START+0xc0}', 'nop',
+            'srlv t4,t3,t4', 'andi t4,t4,1', f'addiu t5,zero,{mask}',
+            'srlv t5,t4,t5', 'andi t5,t5,1', f'beq t5,zero,{START+0xc0}', 'nop',
             'lui a0,0x8015', f'addiu a0,a0,{ACTOR & 0xffff}']
     for field, delta in zip((44,46,48), drift(weather, wind)):
         rows.extend([f'lh t0,{field}(a0)', 'nop', f'addiu t0,t0,{delta}', f'sh t0,{field}(a0)'])
@@ -100,6 +105,7 @@ def _effect(weather, intensity, wind, donor):
                  'j 0x80081560', 'addiu sp,sp,24'])
     code = town_clone._code(START, rows)
     block[:len(code)] = code
+    block[0xc0:0xc8] = town_clone._code(START+0xc0, ['j 0x80081560', 'addiu sp,sp,24'])
     return block
 
 
@@ -110,9 +116,13 @@ def _runtime():
         'lui t0,0x8015', 'lui t1,0x800c', 'lbu t2,-1936(t1)',
         f'lui t3,{MAGIC >> 16}', 'or t3,t3,t2', f'lw t4,{base}(t0)']
     music = UNUSED_DRAW_OTAG2
-    play = music + (len(guard) + 6) * 4
+    play = music + (len(guard) + 17) * 4
     select_track = guard + [
-        f'lb t5,{base+4}(t0)', f'bne t3,t4,{play}', 'nop', f'bltz t5,{play}',
+        f'lbu t6,{base+24}(t0)', f'bne t3,t4,{play}', f'lb t5,{base+4}(t0)',
+        f'beq t6,zero,{play-12}', 'lbu t6,-1933(t1)', 'lhu t7,-426(t1)',
+        f'bne t6,zero,{play-24}', 'addiu t6,zero,2', 'srlv t7,t2,t7',
+        'andi t6,t7,1', 'nop', 'addu t0,t0,t6', f'lb t5,{base+25}(t0)',
+        'nop', f'bltz t5,{play}',
         'nop', 'addu s0,t5,zero', 'j 0x800750d8', 'addu a0,s0,zero']
     frame = music + len(select_track) * 4
     assert play == frame - 8
@@ -131,21 +141,50 @@ def _runtime():
     return code, music, frame
 
 
-def edit(exe, overlay, track, weather, donor=None, intensity=1, wind=0):
-    _, previous = read(overlay)
+def settings(overlay, area):
+    block = overlay[OFFSET:OFFSET+32]
+    if not any(block):
+        return (-1, -1, -1), 0, 3
+    if town_clone.side(overlay) == 1:
+        track, weather = read(overlay)
+    elif len(block) == 32 and struct.unpack_from('<I', block)[0] == MAGIC + area:
+        track, weather = struct.unpack_from('<bB', block, 4)
+    else:
+        raise ValueError(_tr('The weather space is already used by another edit.'))
+    if not block[24]:
+        return (track,)*3, weather, 3
+    tracks = struct.unpack_from('<bbb', block, 25)
+    if (block[24] != 1 or weather >= len(WEATHER) or block[28] not in (1, 2, 3)
+            or any(value not in (-1, *area_settings.TRACKS) for value in tracks)):
+        raise ValueError(_tr('Invalid weather controls.'))
+    return tracks, weather, block[28]
+
+
+def edit(exe, overlay, track, weather, donor=None, intensity=1, wind=0, *, area=None, tracks=None, mask=3):
+    is_clone = area is None
+    if is_clone:
+        read(overlay)
+        area = town_clone.template_area(overlay)
+    elif area not in range(9) or town_clone.side(overlay) == 1:
+        raise ValueError(_tr('Select a main area.'))
+    _, previous, previous_mask = settings(overlay, area)
+    if tracks is None:
+        tracks = (track,)*3
+    if len(tracks) != 3 or any(value not in (-1, *area_settings.TRACKS) for value in tracks) or mask not in (1,2,3):
+        raise ValueError(_tr('Invalid level version settings.'))
     if intensity not in range(3) or wind not in range(-40, 41):
         raise ValueError(_tr('Invalid weather controls.'))
     if track not in (-1, *area_settings.TRACKS) or weather not in range(len(WEATHER)):
         raise ValueError(_tr('Choose a valid music track and weather effect.'))
-    area = town_clone.template_area(overlay)
     area_settings.music_offset(exe, area, False)
     loader = 0x800453F0
-    if exe[loader-EXE_BASE:loader-EXE_BASE+8] != town_clone._code(loader, [f'jal {town_clone.DISPATCH}', 'nop']):
+    if is_clone and exe[loader-EXE_BASE:loader-EXE_BASE+8] != town_clone._code(loader, [f'jal {town_clone.DISPATCH}', 'nop']):
         raise ValueError(_tr('Select a linked level clone.'))
     code, music, frame = _runtime()
     start = UNUSED_DRAW_OTAG2 - EXE_BASE
     current = exe[start:DRAW_END - EXE_BASE]
-    installed = current == code or hashlib.sha256(current).hexdigest() == LEGACY
+    older = hashlib.sha256(current).hexdigest() in (LEGACY, 'de263d3d06fba4b743003e4f1c24411c14ebf44d2e8b7f502d4282bcdaa00218')
+    installed = current == code or older
     if not installed and hashlib.sha256(current).hexdigest() != RETAIL_DIGEST:
         raise ValueError(_tr('The clone runtime space has been modified.'))
     main = bytearray(exe)
@@ -154,19 +193,22 @@ def edit(exe, overlay, track, weather, donor=None, intensity=1, wind=0):
     for site, original, target, delay in calls:
         offset = site - EXE_BASE
         expected = target if installed else original
+        if older and site == FRAME_CALL:
+            expected = music + 56
         if exe[offset:offset+8] != town_clone._code(site, [f'jal {expected}', delay]):
             raise ValueError(_tr('The music or rendering call has been modified.'))
         main[offset:offset+4] = town_clone._code(site, [f'jal {target}'])
     main[start:start+len(code)] = code
-    clone = bytearray(overlay)
+    clone = bytearray(overlay.ljust(OFFSET+32, b'\0'))
     region = slice(START-town_clone.BASE, town_clone.START-town_clone.BASE)
     if any(clone[region]) and overlay[OFFSET+2:OFFSET+4] != b'FW':
         raise ValueError(_tr('The weather space is already used by another edit.'))
     if donor is None and weather:
-        if weather != previous or overlay[OFFSET+2:OFFSET+4] != b'FW' or controls(overlay) != (intensity, wind):
+        if weather != previous or mask != previous_mask or overlay[OFFSET+2:OFFSET+4] != b'FW' or controls(overlay) != (intensity, wind):
             raise ValueError(_tr('Missing weather source.'))
     else:
-        clone[region] = _effect(weather, intensity, wind, donor)
+        clone[region] = _effect(weather, intensity, wind, donor, mask)
     SETTINGS.pack_into(clone, OFFSET, MAGIC + area, track, weather, 0, *TILES[weather])
     struct.pack_into('<Bb', clone, OFFSET+6, intensity, wind)
+    struct.pack_into('<BbbbB', clone, OFFSET+24, 1, *tracks, mask)
     return bytes(main), bytes(clone)

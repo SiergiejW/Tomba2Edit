@@ -71,7 +71,11 @@ def template_area(overlay):
 
 def _overlay(original, clone, trail_slot, template, patch_exit):
     at = START - BASE
-    if (patch_exit and area_settings.town_exit(original) is None) or any(original[at:END-BASE]):
+    from game import clone_environment
+    settings = clone_environment.OFFSET
+    if any(original[settings:settings+32]):
+        clone_environment.settings(original, 2 if not clone and patch_exit else template)
+    if (patch_exit and area_settings.town_exit(original) is None) or any(original[at:settings]) or any(original[settings+32:END-BASE]):
         raise ValueError("The town exit or its reserved patch space has been modified.")
     if len(original) > pickup_edit.WINDOW_LIMIT:
         raise ValueError("The town overlay exceeds the US runtime allocation.")
@@ -109,6 +113,50 @@ def _overlay(original, clone, trail_slot, template, patch_exit):
         out[entry-BASE:entry-BASE+len(stub)] = stub
         out[site-BASE:site-BASE+4] = _code(site, [f"j {entry}"])
     return bytes(out)
+
+
+def _arrival_offsets(overlay):
+    returning = side(overlay)
+    if returning is None:
+        raise ValueError(_tr("This exit is not linked to a clone."))
+    if returning and template_area(overlay) == 1:
+        return [(0x8010C46C - BASE, "v1")]
+    offsets = []
+    for index, (site, _, _) in enumerate(area_settings.EXIT_SITES):
+        entry = PORTALS + index * 48
+        if overlay[site-BASE:site-BASE+4] != _code(site, [f"j {entry}"]):
+            raise ValueError(_tr("The walking exit has changed since it was loaded."))
+        offsets.append((entry - BASE + 36, "v1" if index == 2 else "v0"))
+    return offsets
+
+
+def linked_arrival(overlay):
+    target = 2 if side(overlay) else template_area(overlay)
+    arrivals = set()
+    for offset, register in _arrival_offsets(overlay):
+        word = overlay[offset:offset+4]
+        if len(word) != 4 or word != _code(BASE + offset, [f"addiu {register},zero,{target*256+word[0]}"]):
+            raise ValueError(_tr("This overlay has an unfamiliar walking exit."))
+        arrivals.add(word[0])
+    if len(arrivals) != 1:
+        raise ValueError(_tr("The walking exits disagree on the arrival point."))
+    return arrivals.pop()
+
+
+def link_arrivals(exe, town, clone, outbound, inbound):
+    template = template_area(clone)
+    if side(town) != 0 or side(clone) != 1 or template_area(town) != template:
+        raise ValueError(_tr("The two exits belong to different links."))
+    result = []
+    for overlay, area, arrival in ((town, template, outbound), (clone, 2, inbound)):
+        linked_arrival(overlay)
+        if not 0 <= arrival < len(area_settings.arrivals(exe, area)):
+            raise ValueError(_tr("Select an arrival point in the destination area."))
+        edited = bytearray(overlay)
+        for offset, _register in _arrival_offsets(overlay):
+            edited[offset] = arrival
+        result.append(bytes(edited))
+    return tuple(result)
 
 
 def build(dat, idx, img, exe, overlay, mine_overlay=None):

@@ -254,6 +254,8 @@ class LevelViewer(SMSTViewer):
             modes.addAction(action)
             self.mode_bar.addAction(action)
         self.edit_action.setChecked(True)
+        self.test_action = self.mode_bar.addAction(_tr("Test run"))
+        self.test_action.setEnabled(False)
         self.edit_mode = True
         self.edit_action.toggled.connect(self._set_edit_mode)
         # Below the main toolbar row (index 0 in the base viewer's layout).

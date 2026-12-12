@@ -223,6 +223,15 @@ class ProjectMixin:
             self.overlay_for_area(chunk) for chunk in range(4, 26)))))
         # files a boot mod patched (gui/main_window/skip_intro.py)
         overlay_sources += [p for p in self.mod_overlay_files() if p not in overlay_sources]
+        # Include non-area overlays too (intro, ending, demos). Prefer the
+        # project's edited copy over recovered source data.
+        from game.game_build import OVERLAYS
+        for name in OVERLAYS:
+            if name == 'SOP' and sop_path:
+                continue  # Repacked separately, including pending story edits.
+            path = self.bin_file_path(name + '.BIN')
+            if path and path not in overlay_sources:
+                overlay_sources.append(path)
         boot_exe = self.mod_boot_exe()
         in_place = (os.path.normcase(os.path.abspath(source_cd))
                     == os.path.normcase(os.path.abspath(cd_dir)))
@@ -422,7 +431,10 @@ class ProjectMixin:
             self._load_mainexe(output_exe)
             self._load_bins(
                 ([{"name": "SOP.BIN", "size": os.path.getsize(output_sop)}]
-                 if output_sop else []), output_sop)
+                 if output_sop else []) + [
+                    {"name": os.path.basename(relative),
+                     "size": os.path.getsize(os.path.join(project_dir, relative))}
+                    for _, relative in stage_overlays], output_sop)
             self._restore_translation_project_state(project_state)
             self.load_translation_tab(cd_dir)
             self.mainexe_viewer.reload_preview_font(

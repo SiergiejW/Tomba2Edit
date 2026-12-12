@@ -424,6 +424,8 @@ def destinations(exe, overlay, handler, interior=None, area=None, scene=None, sl
 def destination_label(destination):
     kind, number, arrival, name = destination
     name = label_text(name) if name else name
+    if kind == 'post':
+        return _tr('warp: post {0}').format(arrival)
     if kind == 'door':
         return _tr('warp: through to door {0}').format(arrival) + (f' ({name})' if name else '')
     if kind == 'interior':

@@ -582,7 +582,7 @@ def load_placements(overlay_path):
     same = lambda a, b: (a.object_flags, a.alloc, a.kind, a.slot, a.handler) == (
         b.object_flags, b.alloc, b.kind, b.slot, b.handler)
     tables = [t for t in tables if t in moved or not any(
-        len(m) > len(t) and all(map(same, t, m)) for m in moved)]
+        len(m) >= len(t) and all(map(same, t, m)) for m in moved)]
     return [record for table in tables for record in table]
 
 

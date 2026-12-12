@@ -429,8 +429,10 @@ def _case_near(word, top, at, base, overlay_path):
 
 
 def _overlay_data(overlay):
-    return overlay if isinstance(overlay, (bytes, bytearray, memoryview)) else \
-        open(overlay, "rb").read()
+    if isinstance(overlay, (bytes, bytearray, memoryview)):
+        return overlay
+    with open(overlay, 'rb') as stream:
+        return stream.read()
 
 
 def find_overlay_base(overlay_path):
@@ -463,6 +465,19 @@ def find_overlay_base(overlay_path):
 
     data = _overlay_data(overlay_path)
     top = len(data) - 4
+
+    # Clip-count voting can shift the base by one short table: localized
+    # discs have six-entry tables that find_tables intentionally skips.
+    # Independently corroborate the load address with native call targets.
+    from game.game_build import overlay_base as code_overlay_base
+    native_base = code_overlay_base(data)
+    if native_base is not None:
+        words = struct.unpack_from(f'<{len(data)//4}I', data)
+        prologues = {i*4 for i, w in enumerate(words)
+                     if w >> 16 == 0x27BD and w & 0x8000}
+        calls = {0x80000000 | ((w & 0x3FFFFFF) << 2) for w in words if w >> 26 == 3}
+        if sum(target-native_base in prologues for target in calls) >= 3:
+            return native_base
 
     def word(at):
         return struct.unpack_from("<I", data, at)[0] if 0 <= at < top else 0

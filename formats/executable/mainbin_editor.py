@@ -12,6 +12,7 @@ table/pool offsets.
 
 import hashlib
 import struct
+import bisect
 
 from formats.executable.mainbin_parser import (
     scan_entries, encode_bytes, heuristic_pool_bounds, MainBinParseError)
@@ -49,7 +50,9 @@ BUILDS = {
             {"range": (0x946f0, 0x94e14), "label": N_("Quest / Event Log")},
         ],
         "flow_region_start": 0xE92,
-        "flow_region_end": 0x56D4,
+        # The format string and inverted exclamation are used directly by
+        # instructions, so keep both at their original addresses.
+        "flow_region_end": 0x56C8,
         "scan_end": 0x56DC,
     },
     "de": {
@@ -66,6 +69,9 @@ BUILDS = {
         "scan_end": 0x53F4,
     },
 }
+
+from formats.executable.additional_layouts import MAIN as _ADDITIONAL_BUILDS
+BUILDS.update(_ADDITIONAL_BUILDS)
 
 
 class MainBinEditError(Exception):
@@ -134,8 +140,11 @@ def detect_build(exe_path):
     with open(exe_path, "rb") as f:
         data = f.read()
     digest = _prefix_digest(data)
-    for build in BUILDS.values():
-        if (digest == build["prefix_sha256"]
+    from game import game_build
+    layout = game_build.layout_name(data)
+    for name, build in BUILDS.items():
+        name = {'en': 'us-retail', 'de': 'de-retail', 'es': 'es-retail'}.get(name, name)
+        if ((digest == build["prefix_sha256"] or layout == name)
                 and (len(data) == build["file_size"] or _verified_reward_extension(data, build))):
             return build
     known = ", ".join(b["label"] for b in BUILDS.values())
@@ -161,7 +170,8 @@ def pool_bounds(exe_path):
     mapped or worked out. A mapped build's own extent is exact; anything
     else gets _heuristic_pool_bounds."""
     try:
-        return TEXT_REGION_START, detect_build(exe_path)["scan_end"], True
+        build = detect_build(exe_path)
+        return build.get("text_region_start", TEXT_REGION_START), build["scan_end"], True
     except UnsupportedExeError:
         start, end = _heuristic_pool_bounds(exe_path)
         return start, end, False
@@ -172,8 +182,17 @@ def _mainbin_entries(exe_path):
     detected build's own pool extent - or, for an unmapped build, a
     heuristic estimate (see _heuristic_pool_bounds) good enough to browse
     but not to trust for editing."""
-    start, end, _mapped = pool_bounds(exe_path)
-    return scan_entries(exe_path, region_start=start, region_end=end)
+    start, end, mapped = pool_bounds(exe_path)
+    entries = scan_entries(exe_path, region_start=start, region_end=end)
+    if mapped:
+        build = detect_build(exe_path)
+        with open(exe_path, 'rb') as source:
+            data = source.read()
+        by_offset = {e['offset']: e for e in entries}
+        for offset, delta, suffix in _interior_references(data, entries, build).values():
+            shared = by_offset[offset].setdefault('shared_suffixes', {})
+            shared[delta] = suffix
+    return entries
 
 
 def build_reference_index(exe_path, entries):
@@ -185,8 +204,9 @@ def build_reference_index(exe_path, entries):
     with open(exe_path, "rb") as f:
         exe = f.read()
 
-    entry_by_ram = {RAM_BASE + e["offset"] - EXE_HEADER_SIZE: e for e in entries}
+    entry_by_ram = {build.get("ram_base", RAM_BASE) + e["offset"] - EXE_HEADER_SIZE: e for e in entries}
     refs = {e["offset"]: [] for e in entries}
+    refs[None] = []
 
     for table in build["tables"]:
         start, end = table["range"]
@@ -195,8 +215,33 @@ def build_reference_index(exe_path, entries):
             e = entry_by_ram.get(v)
             if e is not None:
                 refs[e["offset"]].append(off)
+            else:
+                target = v - build.get("ram_base", RAM_BASE) + EXE_HEADER_SIZE
+                if (build['flow_region_start'] <= target < build['flow_region_end']
+                        and exe[target] == 0):
+                    refs[None].append(off)
 
     return refs
+
+
+def _interior_references(exe, entries, build):
+    """Pointer slots sharing a suffix of another string (Russian releases)."""
+    ordered = sorted(entries, key=lambda e: e['offset'])
+    starts = [e['offset'] for e in ordered]
+    base = build.get('ram_base', RAM_BASE)-EXE_HEADER_SIZE
+    found = {}
+    for table in build['tables']:
+        for slot in range(table['range'][0], table['range'][1]+4, 4):
+            target = struct.unpack_from('<I', exe, slot)[0]-base
+            n = bisect.bisect_right(starts, target)-1
+            if n < 0:
+                continue
+            entry = ordered[n]
+            delta = target-entry['offset']
+            if 0 < delta < entry['length'] and _is_flowable(entry['offset'], build):
+                found[slot] = (entry['offset'], delta,
+                               bytes(exe[target:target+entry['length']-delta]))
+    return found
 
 
 PINNED_CATEGORY = N_("Pinned")
@@ -213,7 +258,7 @@ def categorize_entries(exe_path, entries):
     with open(exe_path, "rb") as f:
         exe = f.read()
 
-    entry_by_ram = {RAM_BASE + e["offset"] - EXE_HEADER_SIZE: e for e in entries}
+    entry_by_ram = {build.get("ram_base", RAM_BASE) + e["offset"] - EXE_HEADER_SIZE: e for e in entries}
     categories = {e["offset"]: PINNED_CATEGORY for e in entries}
 
     for table in build["tables"]:
@@ -244,15 +289,22 @@ def compute_pool_state(entries, build, edits=None):
     edits = edits or {}
     used = 0
     errors = {}
+    suffix_copies = set()
     for e in entries:
         if not _is_flowable(e["offset"], build):
             continue
         text = edits.get(e["offset"], e["text"])
         try:
-            used += len(encode_bytes(text)) + 1
+            encoded = encode_bytes(text)
+            used += len(encoded) + 1
+            for delta, suffix in e.get('shared_suffixes', {}).items():
+                if encoded[delta:] != suffix:
+                    suffix_copies.add(suffix)
         except MainBinParseError as ex:
             errors[e["offset"]] = str(ex)
-    capacity = build["flow_region_end"] - build["flow_region_start"]
+    used += sum(len(suffix)+1 for suffix in suffix_copies)
+    capacity = (build["flow_region_end"] - build["flow_region_start"]
+                - build.get("blank_reserve", 0))
     return {"used": used, "capacity": capacity, "free": capacity - used, "errors": errors}
 
 
@@ -268,7 +320,7 @@ def repack_pool(exe_path, entries, edits, output_path):
     "old_text", "new_text", "old_pool_offset", "new_pool_offset"}]}."""
     build = detect_build(exe_path)
     flow_start, flow_end = build["flow_region_start"], build["flow_region_end"]
-    capacity = flow_end - flow_start
+    capacity = flow_end - flow_start - build.get("blank_reserve", 0)
 
     with open(exe_path, "rb") as f:
         exe = bytearray(f.read())
@@ -285,10 +337,12 @@ def repack_pool(exe_path, entries, edits, output_path):
         )
 
     refs = build_reference_index(exe_path, entries)
+    interior = _interior_references(exe, entries, build)
     flowable = [e for e in entries if _is_flowable(e["offset"], build)]
 
     new_pool = bytearray()
     new_offset_of = {}
+    encoded_entries = {}
     for e in flowable:
         text = edits.get(e["offset"], e["text"])
         try:
@@ -296,22 +350,43 @@ def repack_pool(exe_path, entries, edits, output_path):
         except MainBinParseError as ex:
             raise MainBinEditError(_tr('Entry at offset {0:#06x}: {1}').format(e['offset'], ex)) from ex
         new_offset_of[e["offset"]] = flow_start + len(new_pool)
+        encoded_entries[e['offset']] = encoded
         new_pool += encoded + b"\x00"
+
+    suffix_targets, copies = {}, {}
+    for slot, (entry, delta, suffix) in interior.items():
+        if encoded_entries[entry][delta:] == suffix:
+            suffix_targets[slot] = new_offset_of[entry]+delta
+        else:
+            # Editing a parent must not change a different row which shared
+            # its old suffix. Give that row its own bytes when sharing ends.
+            if suffix not in copies:
+                copies[suffix] = flow_start+len(new_pool)
+                new_pool += suffix+b'\x00'
+            suffix_targets[slot] = copies[suffix]
 
     used = len(new_pool)
     if used > capacity:
         raise MainBinEditError(
             _tr('Text pool overflow: {0} byte(s) needed, only {1} available ({2} byte(s) over budget). Shorten some entries before saving.').format(used, capacity, used - capacity)
         )
-    new_pool += b"\x00" * (capacity - used)
+    new_pool += b"\x00" * (flow_end - flow_start - used)
     exe[flow_start:flow_end] = new_pool
+    # PAL English/French tables contain shared empty item names. Their old
+    # zero bytes are inside the movable pool and must move with it.
+    blank_ram = build.get('ram_base', RAM_BASE) + flow_start + used - EXE_HEADER_SIZE
+    for slot in refs.get(None, ()):
+        exe[slot:slot + 4] = struct.pack('<I', blank_ram)
+    for slot, target in suffix_targets.items():
+        exe[slot:slot+4] = struct.pack('<I', build.get('ram_base', RAM_BASE)
+                                    + target-EXE_HEADER_SIZE)
 
     report = {"used": used, "capacity": capacity, "free": capacity - used, "entries": []}
     for e in flowable:
         old_offset = e["offset"]
         new_offset = new_offset_of[old_offset]
         new_text = edits.get(old_offset, e["text"])
-        new_ram = RAM_BASE + (new_offset - EXE_HEADER_SIZE)
+        new_ram = build.get("ram_base", RAM_BASE) + (new_offset - EXE_HEADER_SIZE)
         packed_ptr = struct.pack("<I", new_ram)
         for slot in refs.get(old_offset, []):
             exe[slot:slot + 4] = packed_ptr

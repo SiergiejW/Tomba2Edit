@@ -488,17 +488,23 @@ def native_code_at(exe,overlay,callback,count=64,tag=None,with_c=True):
 def sound_definition(exe,overlay,snd,area,sound_id,pitch_offset=0):
     """What a sound-command ID keys on; ValueError if nothing."""
     from game import game_build
-    if game_build.current().name!='us-retail':raise ValueError(_tr('Sound-command previews require the verified US layout.'))
+    build = game_build.identify_bytes(exe)
     from formats.audio import sfx
     base=struct.unpack_from('<I',exe,24)[0]
+    definitions, tables = build.main(sfx.DEFINITIONS), build.main(sfx.AREA_TABLES)
+    if not definitions or not tables:
+        raise ValueError(_tr('This build has no mapped sound-definition table.'))
     number=sound_id&255
     if (number&0x80 and number&0x7f>=sfx.AREA_SOUNDS) or (not number&0x80 and number>=sfx.RESIDENT_SOUNDS):
         raise ValueError(_tr('Sound ID is outside the native sound-definition range.'))
     if number&0x80:
-        pointer=struct.unpack_from('<I',exe,sfx.AREA_TABLES-base+0x800+area*4)[0]
-        at=pointer-event_script.BASE+(number&0x7f)*sfx.DEFINITION_SIZE;blob=overlay;bank=sfx.AREA_BANK_BASE+area
+        table_at = tables-base+0x800+area*4
+        if not 0 <= table_at <= len(exe)-4:
+            raise ValueError(_tr('Sound definition is outside its native table.'))
+        pointer=struct.unpack_from('<I',exe,table_at)[0]
+        at=pointer-build.overlay_base+(number&0x7f)*sfx.DEFINITION_SIZE;blob=overlay;bank=sfx.AREA_BANK_BASE+area
     else:
-        at=sfx.DEFINITIONS-base+0x800+number*sfx.DEFINITION_SIZE;blob=exe;bank=sfx.EFFECTS_BANK
+        at=definitions-base+0x800+number*sfx.DEFINITION_SIZE;blob=exe;bank=sfx.EFFECTS_BANK
     entry=blob[at:at+sfx.DEFINITION_SIZE] if at>=0 else b''
     if len(entry)!=8:raise ValueError(_tr('Sound definition is outside its native table.'))
     partition,_,program,tone,note,fine,volume,spare=entry
@@ -542,14 +548,17 @@ def sound_samples(exe,overlay,snd,area,sound_id,pitch_offset=0,volume_offset=0):
 def resident_voice_samples(exe,image,voice_id):
     from formats.audio import voice,xa
     from game import game_build
-    if game_build.current().name!='us-retail':raise ValueError(_tr('Resident voice previews require the verified US layout.'))
+    build = game_build.identify_bytes(exe)
     if voice_id<0:return None,0,_tr('This command stops voice playback.')
     base=struct.unpack_from('<I',exe,24)[0]
-    at=0x8009d110-base+0x800+voice_id*6
+    table = build.main(0x8009d110)
+    if not table:
+        raise ValueError(_tr('This build has no mapped resident voice table.'))
+    at=table-base+0x800+voice_id*6
     if at<0 or at+6>len(exe):raise ValueError(_tr('Resident voice descriptor is outside the executable.'))
     channel,flags,start,length=struct.unpack_from('<BBHH',exe,at)
     lba,sectors=voice.find_track(image)
-    if channel>=32 or flags>1 or not length or (start+length)*8>sectors:
+    if channel>=32 or flags>1 or not length or (start+length)*voice.BLOCK>sectors:
         raise ValueError(_tr('This voice ID does not resolve to a verified resident XA range.'))
     selected=voice.clip_sectors((start,length),channel,sectors)
     with open(image,'rb') as source:

@@ -1,0 +1,83 @@
+# Version support validation
+
+The December 2026 compatibility changes cover the seven retail executable
+layouts (US, English PAL, French, German, Italian, Spanish and Japanese),
+US and Japanese standalone demos, September/November prototypes, and three
+local Russian images based on US retail. The Polish project supplied for
+this investigation uses the US executable layout.
+
+## Changes
+
+- MAIN.EXE and SOP text layouts now include English PAL, French, Italian,
+  Japanese, demos and prototypes. Each layout records its own pool bounds,
+  pointer tables, executable load address and header identity. The US demo
+  loads at 0x80018000 rather than 0x80010000.
+- PAL English/French empty item names retain a shared zero byte when text
+  moves. The Spanish format string and inverted exclamation stay pinned;
+  native code refers to their original addresses.
+- Code layout detection survives changes to reserved EXE header bytes and
+  declared image size. Entry point, GP and text load address identify known
+  layouts. This does not discover arbitrary newly compiled engines.
+- Older translation projects can recover omitted overlays from their source
+  disc. Project overlays always take priority over recovered originals. The
+  next save includes all native overlays, including non-gameplay overlays.
+  Recovery checks the source/project executable layout and writes to scratch.
+- Saving in place keeps the complete BIN list visible, including after
+  recovering older projects.
+- TXTD voice availability tests the low byte of `extra`: 0xFF disables voice
+  regardless of the speaker in the high byte. This fixes localized master
+  clip counts and playback markers.
+- Voice overlay load addresses are corroborated against native call targets.
+  Short localized clip tables no longer shift the inferred base address.
+- Area music and sound-command previews use mapped tables from the actual
+  executable. Sound bank/program/tone and music-loader checks remain active.
+
+## Reproducible checks
+
+Local extracted fixtures are deliberately excluded from version control.
+`scripts/audit_version_support.py` accepts a folder containing one directory
+per image, each with MAIN.EXE, BIN/, TOMBA2.DAT and TOMBA2.IDX. Optional
+`image.json` holds the corresponding raw disc path for actual XA decoding.
+
+```powershell
+venv/Scripts/python -m scripts.audit_version_support work/version_support --scenes
+venv/Scripts/python -m unittest tests.test_version_support tests.test_project_placements tests.test_area_settings tests.test_event_script tests.test_snd_rebuild tests.test_event_editor
+```
+
+For all 14 local images, the audit changes a referenced MAIN and SOP string,
+reopens and saves again, verifies the complete displayed string sequence and
+reference counts, changes an existing native object's position, reads it back,
+and builds the opening level scene with native actors. Retail/prototype scenes
+contained a room and 64 placements; demos contained a room and 47 placements.
+The voice audit decodes a real clip from each image that contains VOICE.XA.
+Both standalone demos lack that file.
+
+The supplied Polish v2 project omitted all area overlays. It was opened in the
+offscreen application, saved to a separate project with all 28 overlays, and
+opened in a fresh application window. Its opening level retained 64 placements
+and no error dialogs occurred. The original project was not overwritten.
+
+`scripts/generate_text_layouts.py` reproduces the added layouts from the local
+fixtures and existing code maps. It verifies movable MAIN pools have no direct
+instruction references and measures SOP's scroll pointer table. It emits only
+layout metadata, never game assets.
+
+## Remaining parity work
+
+This is not yet complete US feature parity. Native event-script allocation,
+custom NPC registration/import, play-as-character patches, custom pickup
+allocation, town cloning and boot modifications still contain US-specific
+implementations. Tomba's animation preview table also remains US-specific.
+Those need translated code references and allocation/runtime validation rather
+than simply removing their build guards.
+
+The voice report's `unresolved` list means TXTD still contains a non-FF clip
+number but no matching dispatch was found. Such a number is not proof of audio:
+for example, English PAL A08 master 16 retains one clip number, but its native
+dispatch goes directly to the return instruction. Some prototype areas also
+lack clip tables. Full line-by-line voice verification and emulator gameplay
+after localized native edits remain outstanding. The opening-scene checks do
+not establish that every area and every feature works in gameplay.
+
+Run the source application to use these changes; the pre-existing packaged
+executable is not updated by editing Python sources.

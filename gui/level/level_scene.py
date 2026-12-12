@@ -379,6 +379,7 @@ class Instance:
     warp_destinations: tuple = ()
     warp_return_position: tuple = None
     editable_town_exit: bool = False
+    linked_clone_exit: bool = False
     area_part: int = None
     marker: bool = False
     # A code-drawn effect played as a flipbook: the head row carries every
@@ -2860,7 +2861,7 @@ class LevelScene:
         # Departure labels come from native transition writes, independently of
         # the arrival markers above. Never infer a departure from proximity.
         if self.build_name == 'us-retail' and self.world is not None:
-            from game import warps
+            from game import warps, warp_posts, town_clone
             try:
                 from pathlib import Path
                 exe = Path(self.exe_path).read_bytes()
@@ -2870,13 +2871,12 @@ class LevelScene:
                 # depth < 2800 (FUN_A02__801122a4 and its actor equivalents).
                 if self.area_index == 2:
                     from game.area_settings import town_exit
-                    from game import town_clone
                     target = town_exit(overlay)
                     editable_exit = target is not None
                     linked = town_clone.side(overlay)
                     if linked is not None:
                         target = (2 if linked else town_clone.CHUNK - FIRST_AREA_CHUNK,
-                                  2 if not linked and town_clone.template_area(overlay) == 1 else 0)
+                                  town_clone.linked_arrival(overlay))
                     if target is None and any(d[:3] == ('area', 1, 2) for d in
                                               warps.destinations(exe, overlay, 0x801122A4)):
                         target = (1, 2)
@@ -2888,7 +2888,7 @@ class LevelScene:
                             index=len(instances), role='spawned', label=label,
                             x=2799.0, y=2000.0, z=10573.0, marker=True,
                             warp_labels=(label,), warp_destinations=(destination,), name='walking area exit',
-                            editable_town_exit=editable_exit,
+                            editable_town_exit=editable_exit, linked_clone_exit=linked is not None,
                             note=_tr('Native walking boundary: game x > 10000 and depth < 2800. Marker shows a point in that region, at arrival #0 height; the trigger is a region, not a single point. Destination arrival #{0}.').format(target[1])))
                 # Ways out that are a region of the map: no door, no actor.
                 shown = {d[:3] for i in instances for d in (i.warp_destinations or ())
@@ -2908,6 +2908,8 @@ class LevelScene:
                     instances.append(Instance(
                         index=len(instances), role='spawned', marker=True, label=label,
                         x=vx, y=vy, z=vz, name='walking area exit',
+                        linked_clone_exit=(self.chunk_index == town_clone.CHUNK and self.area_index == 1
+                                           and plane == 16 and target == 2 and town_clone.side(overlay) == 1),
                         warp_labels=(label,), warp_destinations=(destination,),
                         note=_tr('Leaving the area: game {0}').format(region)
                              + (_tr(', on plane {0}').format(plane) if plane is not None else '')
@@ -2947,12 +2949,24 @@ class LevelScene:
                 for room_number, room_actors in self.world.rooms.items():
                     actors.extend((a, room_number) for a in room_actors)
                 return_markers = []
+                posts = {item.placement.handler: item for item in instances
+                         if item.placement is not None and item.follow is None
+                         and warp_posts.partner(overlay, item.placement.handler) is not None}
+                numbers = {handler: number for number, handler in enumerate(sorted(posts), 1)}
                 for instance in list(instances):
                     if instance.pickup is not None or instance.follow is not None:
                         continue
                     handler = (instance.placement.handler if instance.placement is not None
                                else self.event_handlers.get(instance.index))
                     if not handler:
+                        continue
+                    if handler in posts:
+                        other = warp_posts.partner(overlay, handler)
+                        if other in posts and warp_posts.partner(overlay, other) == handler and other != handler:
+                            destination = ('post', posts[other].index, numbers[other], '')
+                            instance.label = _tr('Warp post {0}').format(numbers[handler])
+                            instance.warp_destinations = (destination,)
+                            instance.warp_labels = (warps.destination_label(destination),)
                         continue
                     matches = [a for a, room_number in actors
                                if room_number == instance.scene and a.handler == handler and a.position is not None

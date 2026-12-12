@@ -1,0 +1,1016 @@
+{
+"Blackjack": {
+"de": "Morgen- Stern",
+"fr": "Fléau d'armes",
+"es": "Bola",
+"it": "Sfolla gente"
+},
+"Grapple": {
+"de": "Haken",
+"fr": "Grappin",
+"es": "Garfio",
+"it": "Acchiappa"
+},
+"Doka Pin": {
+"de": "Haken- Stern",
+"fr": "Boule Doka",
+"es": "Pin Doka",
+"it": "Doka Pin"
+},
+"Boomerang": {
+"de": "Bumerang",
+"fr": "Boomerang",
+"es": "Bumerán",
+"it": "Boomerang"
+},
+"Ice Boomerang": {
+"de": "Eis- Bumerang",
+"fr": "Boomerang gelé",
+"es": "Bumerán de hielo",
+"it": "Boomerang Ghiaccio"
+},
+"Glacier Boomerang": {
+"de": "Gletscher- Bumerang",
+"fr": "Boomerang glacé",
+"es": "Bumerán glacial",
+"it": "Boomerang Iceberg"
+},
+"Hammer": {
+"de": "Hammer",
+"fr": "Marteau",
+"es": "Martillo",
+"it": "Martello"
+},
+"Fire Hammer": {
+"de": "Feuer- Hammer",
+"fr": "Marteau de feu",
+"es": "Martillo de fuego",
+"it": "Martello di Fuoco"
+},
+"Torch Hammer": {
+"de": "Flammen- Hammer",
+"fr": "Marteau- torche",
+"es": "Martillo antorcha",
+"it": "Martello Torcia"
+},
+"Pig Ball": {
+"de": "Schweine- Kugel",
+"fr": "Balle pour cochons",
+"es": "Cerdibola",
+"it": "Pallottola Maiale"
+},
+"Green Pants": {
+"de": "Grüne Hose",
+"fr": "Pantalon vert",
+"es": "Pantalón verde",
+"it": "Pantaloni Verdi"
+},
+"Fast Pants": {
+"de": "Fixe Hose",
+"fr": "Pantalon de course",
+"es": "Pantalón rápido",
+"it": "Pantaloni Velocità"
+},
+"Turbo Pants": {
+"de": "Turbo Hose",
+"fr": "Pantalon- turbo",
+"es": "Pantalón turbo",
+"it": "Pantaloni Turbo"
+},
+"(empty)": {
+"de": "(leer)",
+"fr": "(empty)",
+"es": "(empty)",
+"it": "(vuoto)"
+},
+"Bird Clothes": {
+"de": "Vogel- Kleider",
+"fr": "Vêtements d'oiseaux",
+"es": "Ropa de pájaro",
+"it": "Abiti da Uccello"
+},
+"Squirrel Clothes": {
+"de": "Eichhörn- chenkostüm",
+"fr": "Fourrure d'écureuil",
+"es": "Traje de Ardilla",
+"it": "Abito da Scoiattolo"
+},
+"Pig Suit": {
+"de": "Schweine- Kostüm",
+"fr": "Costume de cochon",
+"es": "Traje de Cerdo",
+"it": "Abito da Maiale"
+},
+"Swimming Pig Suit": {
+"de": "Schwimm- Anzug",
+"fr": "Costume de bain",
+"es": "Traje de Cerdinado",
+"it": "Costume da Maiale"
+},
+"Evil Flame Pig Robe": {
+"de": "Flammens.- Kostüm",
+"fr": "Robe enflammée",
+"es": "Túnica de Cerdillama",
+"it": "Abito M. di Fuoco"
+},
+"Evil Ice Pig Robe": {
+"de": "Eisschw.- Kostüm",
+"fr": "Robe glacée",
+"es": "Túnica de Cerdihielo",
+"it": "Abito M. Ghiaccio"
+},
+"Evil Ghost Pig Robe": {
+"de": "Geisters.- Kostüm",
+"fr": "Robe fantôme",
+"es": "Túnica de Fantasma",
+"it": "Abito M. Fantasma"
+},
+"Evil Earth Pig Robe": {
+"de": "Erdschw.- Kostüm",
+"fr": "Robe de terre",
+"es": "Túnica de Tierra",
+"it": "Abito M. di Terra"
+},
+"Evil Water Pig Robe": {
+"de": "Wassers.- Kostüm",
+"fr": "Robe d'eau",
+"es": "Túnica de Cerdiagua",
+"it": "Abito M. d'Acqua"
+},
+"Flame Pig Bag": {
+"de": "Flammens.- Tasche",
+"fr": "Sac cochon enflammé",
+"es": "Bolsa Cerdillama",
+"it": "Sacco da M. di Fuoco"
+},
+"Ice Pig Bag": {
+"de": "Eisschw.- Tasche",
+"fr": "Sac cochon glacé",
+"es": "Bolsa Cerdihielo",
+"it": "Sacco da M. di Ghiaccio"
+},
+"Ghost Pig Bag": {
+"de": "Geisters.- Tasche",
+"fr": "Sac cochon fantôme",
+"es": "Cerdibolsa Fantasma",
+"it": "Sacco da M. Fantasma"
+},
+"Earth Pig Bag": {
+"de": "Erdschw.- Tasche",
+"fr": "Sac cochon de terre",
+"es": "Cerdibolsa Tierra",
+"it": "Sacco da M. di Terra"
+},
+"Water Pig Bag": {
+"de": "Wassers.- Tasche",
+"fr": "Sac cochon d'eau",
+"es": "Bolsa Cerdiagua",
+"it": "Sacco da M. d'Acqua"
+},
+"Last Pig Bag": {
+"de": "Letzte S'tasche",
+"fr": "Sac dern. cochon",
+"es": "Bolsa Cerdifinal",
+"it": "Sacco Ult. Maiale"
+},
+"Red Key": {
+"de": "Roter Schlüssel",
+"fr": "Clef rouge",
+"es": "Llave roja",
+"it": "Chiave Rossa"
+},
+"Green Key": {
+"de": "Grüner Schlüssel",
+"fr": "Clef verte",
+"es": "Llave verde",
+"it": "Chiave Verde"
+},
+"Blue Key": {
+"de": "Blauer Schlüssel",
+"fr": "Clef bleue",
+"es": "Llave azul",
+"it": "Chiave Blu"
+},
+"White Key": {
+"de": "Weißer Schlüssel",
+"fr": "Clef blanche",
+"es": "Llave blanca",
+"it": "Chiave Bianca"
+},
+"Cold Powder": {
+"de": "Kälte Puder",
+"fr": "Poudre antifroid",
+"es": "Polvos fríos",
+"it": "Polvere del Freddo"
+},
+"Hot Powder": {
+"de": "Hitze Puder",
+"fr": "Poudre antichaud",
+"es": "Polvos calientes",
+"it": "Polvere del Caldo"
+},
+"Mermaid Scale": {
+"de": "Nixen Schuppe",
+"fr": "Ecaille de sirène",
+"es": "Escama de sirena",
+"it": "Squama Sirena"
+},
+"Star-shaped Cog": {
+"de": "Sternf. Rad",
+"fr": "Rouage en étoile",
+"es": "Piñón estrellado",
+"it": "Rotella a Stella"
+},
+"Hexagon Gear": {
+"de": "Sechseck- Rad",
+"fr": "Rouage hexagonal",
+"es": "Engranaje hexagonal",
+"it": "Ingranag. Esagonale"
+},
+"Triangle Gear": {
+"de": "Dreiecks- Rad",
+"fr": "Rouage triangle",
+"es": "Engranaje triangular",
+"it": "Ingranag. Triangol."
+},
+"Round Cog": {
+"de": "Rundes Rad",
+"fr": "Rouage arrondi",
+"es": "Piñón redondo",
+"it": "Rotella"
+},
+"Bucket": {
+"de": "Eimer",
+"fr": "Seau",
+"es": "Cubo",
+"it": "Secchio"
+},
+"Crab Basket": {
+"de": "Krebskorb",
+"fr": "Panier à  crabes",
+"es": "Cesta de cangrejos",
+"it": "Cestino da Granchi"
+},
+"Golden Crab": {
+"de": "Goldener Krebs",
+"fr": "Crabe doré",
+"es": "Cangrejo dorado",
+"it": "Granchio Dorato"
+},
+"Bombs": {
+"de": "Bomben",
+"fr": "Bombes",
+"es": "Bombas",
+"it": "Bombe"
+},
+"Trolley Rail": {
+"de": "Bahn Schiene",
+"fr": "Rails du chariot",
+"es": "Raíl de vagoneta",
+"it": "Rotaie del Carrello"
+},
+"Big Sack": {
+"de": "Großer Sack",
+"fr": "Gros sac",
+"es": "Saco grande",
+"it": "Sacco Gigante"
+},
+"Mountain Peach": {
+"de": "Berg Pfirsich",
+"fr": "Pêche des montagnes",
+"es": "Melocotón de montaña",
+"it": "Pèsca di Montagna"
+},
+"Traveler's Diary": {
+"de": "Reise Tagebuch",
+"fr": "Carnet de voyage",
+"es": "Diario de viajero",
+"it": "Diario Avventure"
+},
+"Blue Fruit": {
+"de": "Blaues Obst",
+"fr": "Fruit bleu",
+"es": "Fruta azul",
+"it": "Frutto Blu"
+},
+"Rock Crab": {
+"de": "Steinkrebs",
+"fr": "Crabe de rocher",
+"es": "Rocangrejo",
+"it": "Granchio di Scoglio"
+},
+"Paon Grass": {
+"de": "Paon-Gras",
+"fr": "Herbe pour éléphant",
+"es": "Hierba Paón",
+"it": "Erba di Paon"
+},
+"Closet Key": {
+"de": "Garderoben Schlüssel",
+"fr": "Clef du placard",
+"es": "Llave del armario",
+"it": "Chiave Armadio"
+},
+"Carpenter Book": {
+"de": "Schreiner Buch",
+"fr": "Recueil du menuisier",
+"es": "Libro del carpintero",
+"it": "Manuale Falegname"
+},
+"Pig Nose Panel": {
+"de": "S'rüssel- Platte",
+"fr": "Panneau des groins",
+"es": "Panel Cerdinariz",
+"it": "Tela Nasi di Maiale"
+},
+"Seeds of Strength": {
+"de": "Stärke- samen",
+"fr": "Graines de force",
+"es": "Semillas de fuerza",
+"it": "Semi della Forza"
+},
+"Golden Sun": {
+"de": "Goldene Sonne",
+"fr": "Soleil doré",
+"es": "Sol Dorado",
+"it": "Sole Dorato"
+},
+"Red Chick": {
+"de": "Rotes Küken",
+"fr": "Poussin rouge",
+"es": "Pollirrojo",
+"it": "Pulcino Rosso"
+},
+"Blue Chick": {
+"de": "Blaues Küken",
+"fr": "Poussin bleu",
+"es": "Polliazul",
+"it": "Pulcino Blu"
+},
+"Rare Fish": {
+"de": "Seltener Fisch",
+"fr": "Poisson précieux",
+"es": "Pez raro",
+"it": "Pesce Raro"
+},
+"Rare Squid": {
+"de": "Seltener Tint.fisch",
+"fr": "Calmar précieux",
+"es": "Calamar raro",
+"it": "Seppia Rara"
+},
+"Rare Crab": {
+"de": "Seltener Krebs",
+"fr": "Crabe précieux",
+"es": "Cangrejo raro",
+"it": "Granchio Raro"
+},
+"Rare Shrimp": {
+"de": "Seltener Shrimp",
+"fr": "Crevette précieuse",
+"es": "Camarón raro",
+"it": "Gambero Raro"
+},
+"Anemone's Hot Dregs": {
+"de": "Anemonen Asche",
+"fr": "Lie chaude d'anémone",
+"es": "Brasas de anémona",
+"it": "Avan. Caldi di Anemone"
+},
+"Anemone's Icy Dregs": {
+"de": "Anemonen Eis",
+"fr": "Lie froide d'anémone",
+"es": "Granizo de anémona",
+"it": "Avan. Fred. di Anemone"
+},
+"Tiny Flying Pig": {
+"de": "Kleines Flugschw.",
+"fr": "Cochonnet volant",
+"es": "Minicerdo volador",
+"it": "Maialino Volante"
+},
+"Tiny Flame Pig": {
+"de": "Kleines Flammens.",
+"fr": "Cochonnet enflammé",
+"es": "Minicerdo Llama",
+"it": "Maialino di Fuoco"
+},
+"Tiny Ice Pig": {
+"de": "Kleines Eisschw.",
+"fr": "Cochonnet glacé",
+"es": "Minicerdo Hielo",
+"it": "Maialino Ghiaccio"
+},
+"Tiny Ghost Pig": {
+"de": "Kleines Geisters.",
+"fr": "Cochonnet fantôme",
+"es": "Minicerdo Fantasma",
+"it": "Maialino Fantasma"
+},
+"Tiny Water Pig": {
+"de": "Kleines Wassers.",
+"fr": "Cochonnet d'eau",
+"es": "Minicerdo Agua",
+"it": "Maialino d'Acqua"
+},
+"Gold Fishhook": {
+"de": "Goldener Angelhaken",
+"fr": "Hameçon doré",
+"es": "Anzuelo dorado",
+"it": "Amo Dorato"
+},
+"Trolley Ticket": {
+"de": "Bahn Fahrkarte",
+"fr": "Ticket de chariot",
+"es": "Ticket de vagoneta",
+"it": "Biglietto"
+},
+"Power Coal": {
+"de": "Power- Kohle",
+"fr": "Charbon énergisant",
+"es": "Carbón de energía",
+"it": "Carbone Potenziato"
+},
+"Light Alloy": {
+"de": "L'metall- Legierung",
+"fr": "Alliage léger",
+"es": "Aleación ligera",
+"it": "Lega Leggera"
+},
+"Baked Banana": {
+"de": "Gebackene Banane",
+"fr": "Banane flambée",
+"es": "Plátano frito",
+"it": "Banana Arrosto"
+},
+"Clay": {
+"de": "Ton",
+"fr": "Argile",
+"es": "Barro",
+"it": "Argilla"
+},
+"Clay Spatula": {
+"de": "Ton Spachtel",
+"fr": "Spatule d'argile",
+"es": "Espátula de barro",
+"it": "Spatola Argilla"
+},
+"Master's Pot": {
+"de": "Meister Topf",
+"fr": "Pot du maître",
+"es": "Vasija del maestro",
+"it": "Anfora Maestro"
+},
+"Chick Food": {
+"de": "Küken- Futter",
+"fr": "Gave- poussin",
+"es": "Pienso",
+"it": "Becchime"
+},
+"Large Fuse": {
+"de": "Große Sicherung",
+"fr": "Gros fusible",
+"es": "Gran fusible",
+"it": "Fusibile Grande"
+},
+"Light Cutting Box": {
+"de": "Dunkel- Kiste",
+"fr": "Boîte obscure",
+"es": "Caja cortaluces",
+"it": "Scatola Bloccaluce"
+},
+"Snow Firefly Box": {
+"de": "S.Glühw.- Kiste",
+"fr": "Boîte à  lucioles",
+"es": "Caja luciérnaga",
+"it": "Scatola Lucc. Neve"
+},
+"Getwell Plant": {
+"de": "Heil- Pflanze",
+"fr": "Plante de bien-être",
+"es": "Planta Recupérate",
+"it": "Pianta Salute"
+},
+"Rucksack": {
+"de": "Rucksack",
+"fr": "Sac à dos",
+"es": "Mochila",
+"it": "Zaino"
+},
+"Spoon": {
+"de": "Löffel",
+"fr": "Cuillère",
+"es": "Cuchara",
+"it": "Cucchiaio"
+},
+"Nishiki's Wings": {
+"de": "Nishiki- Flügel",
+"fr": "Ailes Nishiki",
+"es": "Alas de Nishiki",
+"it": "Ali di Nishiki"
+},
+"(not use1)": {
+"de": "(nicht bel.)",
+"fr": "(not use1)",
+"es": "(not use1)",
+"it": "(non usare 1)"
+},
+"Invisible Mirror": {
+"de": "Unsichtbar- Spiegel",
+"fr": "Miroir invisible",
+"es": "Espejo invisible",
+"it": "Specchio Invisibile"
+},
+"Chick Food X2": {
+"de": "Küken- Futter X2",
+"fr": "Gave- poussin 2",
+"es": "Pienso X2",
+"it": "Becchime X2"
+},
+"Golden Powder": {
+"de": "Gold- Puder",
+"fr": "Poudre dorée",
+"es": "Polvo dorado",
+"it": "Polvere Dorata"
+},
+"Healthy Lunch": {
+"de": "Gesunde Mahlzeit",
+"fr": "En-cas salutaire",
+"es": "Almuerzo sano",
+"it": "Pranzetto Ricostit."
+},
+"Special Lunch": {
+"de": "Spezial- Mahlzeit",
+"fr": "En-cas spécial",
+"es": "Almuerzo especial",
+"it": "Pranzetto Speciale"
+},
+"Large Lunch Box": {
+"de": "Große Mahlzeit",
+"fr": "Grand en-cas",
+"es": "Tartera grande",
+"it": "Sacch. Pranzo"
+},
+"Lunch Box": {
+"de": "Mahlzeit",
+"fr": "En-cas",
+"es": "Tartera",
+"it": "Sac. Pranzo"
+},
+"Magic Juice": {
+"de": "Zauber- Saft",
+"fr": "Jus magique",
+"es": "Zumo mágico",
+"it": "Succo Magico"
+},
+"Magic Water": {
+"de": "Zauber- Wasser",
+"fr": "Eau magique",
+"es": "Agua mágica",
+"it": "Acqua Magica"
+},
+"Baron": {
+"de": "Baron",
+"fr": "Baron",
+"es": "Barón",
+"it": "Baron"
+},
+"Magic Wings": {
+"de": "Zauber- Flügel",
+"fr": "Ailes magiques",
+"es": "Alas mágicas",
+"it": "Ali Magiche"
+},
+"Mermaid Bucket": {
+"de": "Nixen- Eimer",
+"fr": "Seau de sirène",
+"es": "Cubo de sirena",
+"it": "Secchio Sirena"
+},
+"Water Bucket": {
+"de": "Wasser- Eimer",
+"fr": "Seau d'eau",
+"es": "Cubo de agua",
+"it": "Secchio d'Acqua"
+},
+"Hot Water Bucket": {
+"de": "Heiß- Wassereimer",
+"fr": "Seau d'eau chaude",
+"es": "Cubo agua caliente",
+"it": "Secchio Acq. Calda"
+},
+"Holy Water Bucket": {
+"de": "Weihw.- Eimer",
+"fr": "Seau d'eau sacrée",
+"es": "Cubo agua bendita",
+"it": "Secchio Acq. Santa"
+},
+"Steak Sandwich": {
+"de": "Steak- Sandwich",
+"fr": "Sandwich au steak",
+"es": "Bocadillo de filete",
+"it": "Panino con Bistecca"
+},
+"Dried Fish Sandwich": {
+"de": "Trockenf.- Brötchen",
+"fr": "Sandwich au poisson",
+"es": "Bocadillo pescaseco",
+"it": "Panino col Pesce Secco"
+},
+"Hash Potato Sandwich": {
+"de": "Kartoffel- Sandwich",
+"fr": "Sandwich de patates",
+"es": "Bocadillo de patatas",
+"it": "Panino con Patate"
+},
+"Toradako Oil Remover": {
+"de": "Tigeröl- Entferner",
+"fr": "Détachant Toradako",
+"es": "Quitaceite Toradako",
+"it": "Acetone Olio Torak"
+},
+"Mystery Mushroom": {
+"de": "Power- Pilz",
+"fr": "Champignon mystérieux",
+"es": "Seta misteriosa",
+"it": "Fungo del Mistero"
+},
+"Normal Fruit": {
+"de": "Normale Früchte",
+"fr": "Fruit de normalité",
+"es": "Fruta normal",
+"it": "Frutto Nor."
+},
+"Clear Fruit": {
+"de": "Heller Pilz",
+"fr": "Fruit de clarté",
+"es": "Fruta visible",
+"it": "Frutto Visibilità"
+},
+"Minitta Mushroom": {
+"de": "Minitta- Pilz",
+"fr": "Champignon Minitta",
+"es": "Seta Minitta",
+"it": "Fungo Minitta"
+},
+"Taboo Fruit": {
+"de": "Tabu- Obst",
+"fr": "Fruit tabou",
+"es": "Fruta tabú",
+"it": "Frutto Tabù"
+},
+"Spell of Courage": {
+"de": "Mut- Zauber",
+"fr": "Sort de courage",
+"es": "Hechizo del valor",
+"it": "Incantes. Coraggio"
+},
+"1/2-Spell of Courage": {
+"de": "1/2 Mut- Zauber",
+"fr": "1/2 sort de courage",
+"es": "Medhechizo del valor",
+"it": "1/2 Incant. Coraggio"
+},
+"Spell of Strength": {
+"de": "Stärke- Zauber",
+"fr": "Sort de force",
+"es": "Hechizo de fuerza",
+"it": "Incantes. Forza"
+},
+"1/2-Spell of Strength": {
+"de": "1/2 Stärke- Zauber",
+"fr": "1/2 sort de force",
+"es": "Medhechizo de fuerza",
+"it": "1/2 Incant. Forza"
+},
+"Spell of Wisdom": {
+"de": "Weisheits- Zauber",
+"fr": "Sort de sagesse",
+"es": "Hechizo sabiduría",
+"it": "Incantes. Saggezza"
+},
+"1/2-Spell of Wisdom": {
+"de": "1/2 Weish.- Zauber",
+"fr": "1/2 sort de sagesse",
+"es": "Medhechizo sabiduría",
+"it": "1/2 Incant. Saggezza"
+},
+"Snow Firefly": {
+"de": "Schnee- Glühw.chen",
+"fr": "Luciole des neiges",
+"es": "Luciérnaga de nieve",
+"it": "Lucciola della Neve"
+},
+"Ice Candy": {
+"de": "Eisbonbons",
+"fr": "Bonbons glacés",
+"es": "Caramelo helado",
+"it": "Caramella Ghiaccio"
+},
+"Small Fish": {
+"de": "Kleiner Fisch",
+"fr": "Petit poisson",
+"es": "Pescadito",
+"it": "Pesciolino"
+},
+"Dried Fish": {
+"de": "Trocken- Fisch",
+"fr": "Poisson fumé",
+"es": "Pescado seco",
+"it": "Pesce Essiccato"
+},
+"Big Piece of Meat": {
+"de": "Gr. Stück Fleisch",
+"fr": "Pavé de viande",
+"es": "Gran trozo de carne",
+"it": "Fetta di Carne"
+},
+"Underdone Meat": {
+"de": "Zu rohes Fleisch",
+"fr": "Viande saignante",
+"es": "Carne poco hecha",
+"it": "Carne al Sangue"
+},
+"Big Steak": {
+"de": "Großes Steak",
+"fr": "Gros Steak",
+"es": "Gran filete",
+"it": "Bisteccona"
+},
+"Potato": {
+"de": "Kartoffel",
+"fr": "Patate",
+"es": "Patata",
+"it": "Patata"
+},
+"1/2-Boiled Potato": {
+"de": "Halbgare Kartoffel",
+"fr": "Patate mi-cuite",
+"es": "Patata poco hecha",
+"it": "Patata Scottata"
+},
+"Boiled Potato": {
+"de": "Gekochte Kartoffel",
+"fr": "Patate bouillie",
+"es": "Patata cocida",
+"it": "Patata Lessa"
+},
+"Mudball": {
+"de": "Dreckkugel",
+"fr": "Boule de terre",
+"es": "Lodobola",
+"it": "Palla di Fango"
+},
+"Mudball Surprise": {
+"de": "Ü'raschgs Dreckkugel",
+"fr": "Boule surprise",
+"es": "Lodobola sorpresa",
+"it": "Palla Fan. con Sorpr."
+},
+"Low-Purity Lightomite": {
+"de": "Unreines Leichtomit",
+"fr": "Légérium impur",
+"es": "Ligerita impura",
+"it": "Leggerosio Impuro"
+},
+"Low-Purity Hardonium": {
+"de": "Unreines Harton",
+"fr": "Duralium impur",
+"es": "Duronio impuro",
+"it": "Duronio Impuro"
+},
+"Hi-Purity Lightomite": {
+"de": "Gutes Leichtomit",
+"fr": "Légérium pur",
+"es": "Ligerita semipura",
+"it": "Leggerosio Puro"
+},
+"Hi-Purity Hardonium": {
+"de": "Gutes Harton",
+"fr": "Duralium pur",
+"es": "Duronio semipuro",
+"it": "Duronio Puro"
+},
+"Banana": {
+"de": "Banane",
+"fr": "Banane",
+"es": "Plátano",
+"it": "Banana"
+},
+"Itching Salve": {
+"de": "Juckreiz- Salbe",
+"fr": "Baume apaisant",
+"es": "Quita picores",
+"it": "Unguento Antiprur."
+},
+"Badge of Liars": {
+"de": "Lügner- Abzeichen",
+"fr": "Badge menteur",
+"es": "Señal de mentirosos",
+"it": "Distintivo Bugiardi"
+},
+"Ice Statue": {
+"de": "Eis- Skulptur",
+"fr": "Statue de glace",
+"es": "Figura de hielo",
+"it": "Statua Ghiaccio"
+},
+"Magic Wings X2": {
+"de": "Zauber- Flügel X2",
+"fr": "Ailes magiques 2",
+"es": "Alas mágicas X2",
+"it": "Ali Magiche X2"
+},
+"Potato X3": {
+"de": "Kartoffel X3",
+"fr": "Patate 3",
+"es": "Patata X3",
+"it": "Patata X3"
+},
+"Laughing Fruit": {
+"de": "Lach- Obst",
+"fr": "Fruit rieur",
+"es": "Fruta risueña",
+"it": "Frutto del Pianto"
+},
+"Crying Fruit": {
+"de": "Tränen- Obst",
+"fr": "Fruit pleureur",
+"es": "Fruta llorona",
+"it": "Frutto del Riso"
+},
+"Antidote Fruits": {
+"de": "Gegengift Obst",
+"fr": "Fruits antidote",
+"es": "Fruta antídoto",
+"it": "Frutti Antidoto"
+},
+"Pot of Life": {
+"de": "Lebens- Elixier",
+"fr": "Pot de vie",
+"es": "Vasija de vida",
+"it": "Anfora della Vita"
+},
+"Pot of Life 1/2": {
+"de": "Lebens- Elixier 1/2",
+"fr": "Mi-pot de vie",
+"es": "Vasija de mediovida",
+"it": "1/2 Anfora della Vita"
+},
+"Magic Pot": {
+"de": "Zauber- Elixier",
+"fr": "Pot magique",
+"es": "Vasija mágica",
+"it": "Anfora Magica"
+},
+"Vitality Fruit": {
+"de": "Energie- Obst",
+"fr": "Fruit de vitalité",
+"es": "Fruta de vitalidad",
+"it": "Frutto Vitalità"
+},
+"Small Mud Clump": {
+"de": "Kleine Dreckkugel",
+"fr": "Miniboule de terre",
+"es": "Trocito de lodo",
+"it": "Palletta di Fango"
+},
+"Miner's Ring": {
+"de": "Kumpel- Ring",
+"fr": "Anneau du mineur",
+"es": "Anillo del minero",
+"it": "Anello Minatore"
+},
+"Large Flower Seed": {
+"de": "Gr. Blumen Same",
+"fr": "Graine florale",
+"es": "Semillona de flores",
+"it": "Seme del Fiore Gig."
+},
+"Petit-Face Flower": {
+"de": "Kl. Ges.- Blume",
+"fr": "Fleur frimousse",
+"es": "Flor con carita",
+"it": "Fiorellino con Faccia"
+},
+"Dwarf's Proof": {
+"de": "Zwergen- Zeichen",
+"fr": "Gage du nain",
+"es": "Prueba de enano",
+"it": "Pegno del Nano"
+},
+"Mizuno's Proof": {
+"de": "Mizunos Zeichen",
+"fr": "Gage de Mizuno",
+"es": "Prueba de Mizuno",
+"it": "Pegno di Mizuno"
+},
+"Minitta Bell": {
+"de": "Minitta- Glocke",
+"fr": "Cloche Minitta",
+"es": "Campana Minitta",
+"it": "Campanella di Minitta"
+},
+"Yan's Proof": {
+"de": "Yans Zeichen",
+"fr": "Gage de Yan",
+"es": "Prueba de Yan",
+"it": "Pegno di Yan"
+},
+"Old Man's Proof": {
+"de": "Greisen- Zeichen",
+"fr": "Gage du vieux",
+"es": "Prueba de anciano",
+"it": "Pegno del Vecchio"
+},
+"Golden Moon": {
+"de": "Goldener Mond",
+"fr": "Lune dorée",
+"es": "Luna Dorada",
+"it": "Luna Dorata"
+},
+"Golden Star": {
+"de": "Goldener Stern",
+"fr": "Etoile dorée",
+"es": "Estrella Dorada",
+"it": "Stella Dorata"
+},
+"Mystery Reflector": {
+"de": "Geheimnis- Reflektor",
+"fr": "Réflecteur à mystères",
+"es": "Reflector de misterios",
+"it": "Riflettore di Misteri"
+},
+"Crystal": {
+"de": "Kristall",
+"fr": "Cristal",
+"es": "Cristal",
+"it": "Cristallo"
+},
+"Crystal Panel": {
+"de": "Kristall Platte",
+"fr": "Panneau de cristal",
+"es": "Panel de cristal",
+"it": "Pannello Cristallo"
+},
+"Harp's Right Side": {
+"de": "Rechter Harfenteil",
+"fr": "Harpe : côté droit",
+"es": "Derecha del arpa",
+"it": "Telaio Des. dell'Arpa"
+},
+"Harp's Left Side": {
+"de": "Linker Harfenteil",
+"fr": "Harpe : côté gche",
+"es": "Izquierda del arpa",
+"it": "Telaio Sin. dell'Arpa"
+},
+"High-Pitch Pearl": {
+"de": "Hellklang Perle",
+"fr": "Perle aiguë",
+"es": "Perla aguda",
+"it": "Perla per Acuti"
+},
+"Low-Pitch Pearl": {
+"de": "Tiefklang Perle",
+"fr": "Perle grave",
+"es": "Perla grave",
+"it": "Perla per Bassi"
+},
+"Mermaid's Harp": {
+"de": "Nixen- Harfe",
+"fr": "Harpe de sirène",
+"es": "Arpa de sirena",
+"it": "Arpa Sirena"
+},
+"100-Year Amulet": {
+"de": "100-Jahres Amulett",
+"fr": "Amulette centenaire",
+"es": "Amuleto centenario",
+"it": "Amuleto Cento Anni"
+},
+"Coal Mine Bell": {
+"de": "Bergwerks- Glocke",
+"fr": "Cloche minière",
+"es": "Campana minera",
+"it": "Campanella Miniera"
+},
+"Donglin Bell": {
+"de": "Donglin- Glocke",
+"fr": "Cloche Donglin",
+"es": "Campana Donglin",
+"it": "Campanella di Donglin"
+},
+"trolley": {
+"de": "Bahn",
+"fr": "chariot",
+"es": "vagoneta",
+"it": "Carrello"
+},
+"pig": {
+"de": "Schwein",
+"fr": "cochon",
+"es": "cerdo (Cerdi- in names)",
+"it": "maiale"
+}
+}

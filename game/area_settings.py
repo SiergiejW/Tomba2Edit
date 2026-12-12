@@ -14,10 +14,24 @@ MUSIC_CODE = bytes.fromhex("03004010 0a80023c fbd30108 684f4224 0a80023c 504f422
 
 
 def music_offset(exe, area, purified):
-    if (game_build.header_digest(exe) != HEADER or exe[0x657D4:0x657F4] != MUSIC_CODE
-            or not 0 <= area < 21):
-        raise ValueError(_tr("This music setting requires a US retail area with the original music loader."))
-    return (0x95768 if purified else 0x95750) + area
+    build = game_build.identify_bytes(exe)
+    base = struct.unpack_from('<I', exe, 0x18)[0]
+    table = build.main(0x800A4F68 if purified else 0x800A4F50)
+    address = build.main(0x80074FD4)
+    if not table or not address or not 0 <= area < 21:
+        raise ValueError(_tr("This build has no verified area music loader."))
+    at = address-base+0x800
+    code = exe[at:at+len(MUSIC_CODE)]
+    if (len(code) != len(MUSIC_CODE) or code[:4] != MUSIC_CODE[:4]
+            or (build.identity and code != MUSIC_CODE) or any(
+            game_build._mask(a) != game_build._mask(b)
+            for a, b in zip(game_build._words(code), game_build._words(MUSIC_CODE)))):
+        raise ValueError(_tr("This build has no verified area music loader."))
+    references = game_build.references(game_build._words(code), address)
+    target = table-base+0x800+area
+    if table not in references.values() or not 0 <= target < len(exe):
+        raise ValueError(_tr("This build has no verified area music loader."))
+    return target
 
 
 # Area update and both actor paths implement the same physical exit.

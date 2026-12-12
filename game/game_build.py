@@ -448,13 +448,33 @@ def identify(exe_path):
             head = f.read(EXE_HEADER)
     except OSError:
         return US
-    digest = header_digest(head)
+    return identify_bytes(head)
+
+
+def identify_bytes(exe):
+    """The same code-layout identity for an executable already in memory."""
+    digest = header_digest(exe)
     if digest in _BUILDS:
         return _BUILDS[digest]
-    table = _load_maps().get(digest)
+    tables = _load_maps()
+    table = tables.get(digest)
+    if table is None:
+        # Translation/repacking tools sometimes rewrite the reserved header
+        # padding. The actual entry point, GP and load address still name the
+        # same compiled layout; they are distinct across the supported builds.
+        name = layout_name(exe)
+        table = next((t for t in tables.values() if t and t['build'] == name), None)
     build = _from_table(table) if table else US
     _BUILDS[digest] = build
     return build
+
+
+def layout_name(exe):
+    """A measured header layout, or None for an unrecognized executable."""
+    if len(exe) < EXE_HEADER or exe[:8] != b'PS-X EXE':
+        return None
+    from game.build_identities import HEADER_LAYOUTS
+    return HEADER_LAYOUTS.get(struct.unpack_from('<III', exe, 0x10))
 
 
 # --- the build everything is using -------------------------------------

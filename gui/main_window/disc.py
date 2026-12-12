@@ -106,6 +106,24 @@ class DiscMixin:
         if data:
             self.snd_edits.set_source(data)
 
+    def _recover_project_overlays(self, exe_path):
+        """Older projects saved only SOP; recover the omitted native files."""
+        self._recovered_overlays = {}
+        if not exe_path:
+            return
+        image = self.require_source_disc('restore level and voice data', ask=False)
+        if not image:
+            return
+        from disc.project_assets import recover_overlays
+        work = tempfile.TemporaryDirectory(prefix='tomba-project-overlays-')
+        try:
+            paths = recover_overlays(image, exe_path, work.name)
+        except (OSError, ValueError):
+            work.cleanup()
+            return
+        self._project_overlay_work = work
+        self._recovered_overlays = {os.path.basename(p).upper(): p for p in paths}
+
     def require_source_disc(self, reason, ask=True):
         """The disc's data track - remembered, found, or asked for.
 
@@ -236,7 +254,7 @@ class DiscMixin:
             QMessageBox.StandardButton.No)
         return proceed == QMessageBox.StandardButton.Yes
 
-    def export_bin(self):
+    def export_bin(self, _checked=False, *, test_run=None, target=None):
         """Write the edits into a copy of the disc's data track.
 
         Unlike Save ISO this keeps the disc playable: the track is
@@ -285,7 +303,7 @@ class DiscMixin:
                 # edit to TOMBA2.SND, which this writes further down -
                 # leaving it out of the count made Build Disc refuse a
                 # disc it was perfectly able to build.
-                and not self.snd_edits.needs_export()):
+                and not self.snd_edits.needs_export() and test_run is None):
             QMessageBox.information(self, _tr("Nothing to save"),
                                     _tr("No edits are pending."))
             return
@@ -294,8 +312,9 @@ class DiscMixin:
         default = os.path.splitext(os.path.basename(source))[0] + " (edited)" + extension
         filters = (_tr("Special Edition disc (*.car);;Disc track (*.bin)") if is_car
                    else _tr("Disc track (*.bin)"))
-        target, _ = QFileDialog.getSaveFileName(
-            self, _tr("Save patched disc image"), default, filters)
+        if test_run is None:
+            target, _ = QFileDialog.getSaveFileName(
+                self, _tr("Save patched disc image"), default, filters)
         if not target:
             return
 
@@ -387,6 +406,8 @@ class DiscMixin:
             self.statusBar().showMessage(_tr("Copying the track..."), 0)
             QApplication.processEvents()
             try:
+                if test_run is not None:
+                    test_run.patch(replacements, self._mod_source)
                 notes = bin_writer.patch_track(source, target, replacements)
                 if voice_edits:
                     bin_writer.write_sectors(target, voice_edits.sectors)
@@ -407,6 +428,11 @@ class DiscMixin:
         except Exception as exc:
             extra = (_tr('The track was written, but its audio track and cue sheet were not: {0}').format(exc))
         self.statusBar().clearMessage()
+        if test_run is not None:
+            cue = os.path.splitext(target)[0] + ".cue"
+            if not os.path.isfile(cue):
+                raise ValueError(extra)
+            return cue
         untouched = (_tr(" Every other sector is byte for byte as it was.")
                     if voice_edits else
                     _tr("\n\nEvery other sector is byte for byte as it was, so "
@@ -656,6 +682,7 @@ class DiscMixin:
 
         # Starting a fresh ISO always throws away whatever was extracted
         # for the previous one.
+        self._recovered_overlays = {}
         self.voice_panel.reset_disc()
         self.sfx_panel.reset_bank()
         self.snd_edits.set_source(None)
@@ -786,6 +813,7 @@ class DiscMixin:
             self.iso_handler.cleanup()
         self.iso_handler = None
         self.current_iso_path = None
+        self._recovered_overlays = {}
         # What the project says its disc was. Kept even when the file
         # itself has gone missing: it is what lets require_source_disc()
         # find it again, or name it when it has to ask. Opening a plain
@@ -838,9 +866,11 @@ class DiscMixin:
                 break
         self._load_mainexe(mainexe_path)
 
+        self._recover_project_overlays(mainexe_path)
+
         # BIN/ sits alongside MAIN.EXE, same two candidate locations.
         bin_dir = None
-        bin_roots = ([project_root] if project_root else []) + [folder, cd_folder]
+        bin_roots = ([project_root] if project_root else []) + [folder, cd_folder, os.path.dirname(cd_folder)]
         for candidate_dir in bin_roots:
             candidate = os.path.join(candidate_dir, "BIN")
             if os.path.isdir(candidate):
@@ -855,6 +885,12 @@ class DiscMixin:
                     overlays.append({"name": name.upper(), "size": os.path.getsize(full)})
                     if name.upper() == "SOP.BIN":
                         sop_path = full
+        present = {row['name'] for row in overlays}
+        for name, path in self._recovered_overlays.items():
+            if name not in present:
+                overlays.append({'name': name, 'size': os.path.getsize(path)})
+                if name == 'SOP.BIN':
+                    sop_path = path
         if self.snd_edits.from_project:
             track = self.current_iso_path or (self.source_disc or {}).get("path")
             self.sfx_panel.set_project_bank(mainexe_path, bin_dir,

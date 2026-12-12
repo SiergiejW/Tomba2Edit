@@ -7,6 +7,7 @@
 Resumable. A line that loses a placeholder or gains junk stays English.
 """
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor
 import os
 import runpy
@@ -43,6 +44,23 @@ short, normal software wording. A value in the form "text [context: x]" means \
 translate only the text, using x as a hint. Never use em dashes."""
 
 
+TERMS = {}
+if os.path.exists(os.path.join(os.path.dirname(__file__), "game_terms.json")):
+    with open(os.path.join(os.path.dirname(__file__), "game_terms.json"), encoding="utf-8") as f:
+        TERMS = json.load(f)
+
+
+def terms_for(batch):
+    """What the game's own German/French/Spanish/Italian releases call things
+    the batch mentions: context so the new language keeps the same ideas."""
+    text = " ".join(str(v) for v in batch.values()).lower()
+    found = []
+    for name, row in TERMS.items():
+        if len(name) >= 3 and re.search(r"\b" + re.escape(name.lower()) + r"\b", text):
+            found.append("%s = %s" % (name, "; ".join("%s: %s" % kv for kv in row.items())))
+    return "\n".join(found[:12])
+
+
 def fields(text):
     return sorted((name, spec or "") for _, name, spec, _ in
                   string.Formatter().parse(text) if name is not None and spec != ".0")
@@ -69,11 +87,14 @@ def acceptable(english, text):
 
 
 def ask(language, batch):
+    hint = terms_for(batch)
     body = {
         "model": MODEL, "stream": False, "format": "json",
         "options": {"temperature": 0.2, "num_ctx": 4096, "num_predict": 6000},
         "messages": [
-            {"role": "system", "content": SYSTEM.format(language=language)},
+            {"role": "system", "content": SYSTEM.format(language=language) + (
+                "\nThe game's own releases word these terms as follows; keep the same "
+                "idea in %s (do not copy abbreviations):\n%s" % (language, hint) if hint else "")},
             {"role": "user", "content": json.dumps(batch, ensure_ascii=False)}],
     }
     request = urllib.request.Request(URL, json.dumps(body).encode(),

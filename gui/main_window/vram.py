@@ -77,6 +77,9 @@ class VramMixin:
             path = os.path.join(folder, name)
             if os.path.exists(path):
                 return path
+        recovered = getattr(self, '_recovered_overlays', {})
+        if name.upper() in recovered:
+            return recovered[name.upper()]
         # A disc opened as an image has no BIN folder on disk - the
         # overlays stay inside it - so take this one out and keep it.
         image = getattr(self, "current_iso_path", None)

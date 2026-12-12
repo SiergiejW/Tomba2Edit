@@ -22,9 +22,9 @@ def _stub(address):
     high = (data + 0x8000) >> 16
     use, pass_on = address, None
     rows = [
-        "lbu v0, 4(a0)", _tr("addiu v1, zero, 1"), "bne v0, v1, PASS", "nop",
-        "lbu v0, 0x2b(a0)", _tr("addiu v1, zero, 3"), "bne v0, v1, PASS", "nop",
-        _tr("sb zero, 0x2b(a0)"),
+        "lbu v0, 4(a0)", "addiu v1, zero, 1", "bne v0, v1, PASS", "nop",
+        "lbu v0, 0x2b(a0)", "addiu v1, zero, 3", "bne v0, v1, PASS", "nop",
+        "sb zero, 0x2b(a0)",
         f"lui t0, {high:#x}", f"addiu t0, t0, {data - (high << 16)}",
         "lui t1, 0x800c",
         "lw v0, 0(t0)", "lw v1, 4(t0)", "lw a1, 8(t0)", "lbu a2, 12(t0)",
@@ -32,15 +32,15 @@ def _stub(address):
         "sw v1, -0x76c(t1)",        #            saved height
         "sw a1, -0x768(t1)",        #            saved depth
         "sb a2, -0x1c8(t1)",        # 0x800BFE38 saved collision plane
-        "lui t2, 0x1f80", _tr("addiu v0, zero, 1"),
+        "lui t2, 0x1f80", "addiu v0, zero, 1",
         "sb v0, 0x134(t2)",         # arrive at the saved position
         "sb v0, -0x7c7(t1)",        # 0x800BF839 area change wanted
-        _tr("addiu v0, zero, 2"),
+        "addiu v0, zero, 2",
         "sb v0, -0x7f1(t1)",        # 0x800BF80F fade
         "lbu v0, -0x790(t1)", "lbu v1, -0x78f(t1)",    # this area, arrival
         "sll v0, v0, 8", "or v0, v0, v1",
         "sh v0, -0x7c6(t1)",        # 0x800BF83A destination
-        _tr("jr ra"), "nop",
+        "jr ra", "nop",
         f"j {signs.HANDLER:#x}", "nop",
     ]
     pass_on = address + 4 * (len(rows) - 2)
@@ -62,6 +62,8 @@ def partner(overlay, handler):
 
 def _data(position, plane):
     x, y, z = (int(round(v)) for v in position)
+    if not all(-32768 <= value <= 32767 for value in (x, y, y - LANDING, z)):
+        raise ValueError(_tr("The warp landing is outside the playable coordinate range."))
     return struct.pack("<3iB3x", x << 16, (y - LANDING) << 16, z << 16, plane & 0x7F)
 
 
@@ -93,14 +95,34 @@ def add_pair(overlay, exe, source, first, second):
     return out, exe
 
 
+def mirror_table_move(sibling, previous, edited):
+    """The original and clone share MAIN's pointer but each owns its records."""
+    out = bytearray(sibling)
+    before = object_copy._references(previous)
+    after = object_copy._references(edited)
+    moves = {(old - new_npc.BASE, new - new_npc.BASE)
+             for (old, _), (new, _) in zip(before, after) if old != new}
+    for source, target in moves:
+        table = next((records for records in placement.find_tables(sibling)
+                      if records[0].offset == source), None)
+        end = target + object_copy.SLOT_BYTES
+        if not table or end > len(out) or any(out[target:end]) or len(table) > object_copy.CAPACITY:
+            raise ValueError(_tr("The linked level has no space for its object table."))
+        size = len(table) * placement.RECORD_SIZE + 1
+        out[target:target+size] = sibling[source:source+size]
+    return bytes(out)
+
+
 def refresh(overlay, placements, plane_of):
     """The overlay with every post aimed at where its partner now stands.
     `plane_of(position)` gives the collision plane there."""
     out = bytearray(overlay)
     for record in placements:
         other = partner(out, record.handler)
-        if other is None or partner(out, other) is None:
+        if other is None:
             continue
+        if other == record.handler or partner(out, other) != record.handler:
+            raise ValueError(_tr("This warp post has a broken return link."))
         at = other - new_npc.BASE + DATA_AT
         out[at:at + 16] = _data(record.position, plane_of(record.position))
     return bytes(out)

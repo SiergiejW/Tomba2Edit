@@ -79,6 +79,7 @@ from gui.main_window.labels import LabelsMixin
 from gui.main_window.models import ModelsMixin
 from gui.main_window.npcs import NpcMixin
 from gui.main_window.character_swap import CharacterSwapMixin
+from gui.main_window import gameplay
 from gui.main_window.skip_intro import SkipIntroMixin
 from gui.main_window.files import FileEditsMixin
 from gui.main_window.textures import TextureMigrationMixin
@@ -293,6 +294,8 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         self.exported_addresses = set()
         self.translation_tab = self.font_page_view
         self.main_tabs.addTab(self.translation_tab, _tr("Translation"))
+        self.main_character = gameplay.MainCharacter(self)
+        self.main_tabs.addTab(self.main_character, _tr("Main Character"))
         # Loaded when the tab is first looked at rather than when a disc
         # opens: working out which codes the disc's own text uses means
         # reading every text file, which takes about a minute, and most
@@ -672,6 +675,8 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
             "builds) on Tomba's costumes, playing all of his animations"))
         swap_action.triggered.connect(self.open_character_swap)
         mods_menu.addAction(swap_action)
+        for spec in gameplay.GAMES:
+            mods_menu.addAction(_tr(spec[0]) + "…", lambda checked=False, item=spec: gameplay.edit(self, item))
         self.skip_logos_action = QAction(_tr("Boot Straight to the Title"), self, checkable=True)
         self.skip_logos_action.setToolTip(
             _tr("No Whoopee Camp logo (LOGO.STR) and no opening movie (OP.STR): "

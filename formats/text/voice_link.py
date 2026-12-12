@@ -44,6 +44,17 @@ _TEXT_COLORS = {
 _TEXT_TAG = re.compile(r"(\{\$[^{}]*\})")
 
 
+def has_voice(entry):
+    """The low byte is the clip; 0xFF disables it independently of speaker.
+
+    PAL/JP use 0x00FF and 0x04FF for unvoiced lines as well as 0xFFFF.
+    Treating only the whole-word sentinel as silent invents clip 255 and
+    prevents the fallback from matching the master's real clip count.
+    """
+    extra = entry.get('extra')
+    return extra is not None and extra & 0xFF != 0xFF
+
+
 def _caption_box(raw, color):
     """A single TXTD box as safe, colored HTML and the following color."""
     raw = (raw or "").strip()
@@ -76,7 +87,7 @@ def clips_needed(master):
     most = 0
     for entry in master.get("entries", ()):
         extra = entry.get("extra")
-        if extra in (None, NO_VOICE):
+        if not has_voice(entry):
             continue
         most = max(most, (extra & 0xFF) + segments(entry.get("text")))
     return most
@@ -148,7 +159,7 @@ def _timed_rows(masters, tables, label):
         rows, channel = found
         for entry_index, entry in enumerate(master.get("entries", ())):
             extra = entry.get("extra")
-            if extra in (None, NO_VOICE):
+            if not has_voice(entry):
                 continue
             first = extra & 0xFF
             count = segments(entry.get("text"))
@@ -623,7 +634,7 @@ class VoiceLink:
         way clip_for's does, so a caller can show it without repeating
         the reasons here."""
         extra = entry.get("extra")
-        if extra is None or extra == 0xFFFF:
+        if not has_voice(entry):
             return [], _tr("This line has no voice.")
         if not self.ready():
             return [], self.not_ready_note()
@@ -652,7 +663,7 @@ class VoiceLink:
         Every {$END} segment gets its own clip; they are joined with a
         short gap so an entry plays the way it reads."""
         extra = entry.get("extra")
-        if extra is None or extra == NO_VOICE:
+        if not has_voice(entry):
             return None, 0, _tr("This line has no voice.")
         if not self.ready():
             return None, 0, self.not_ready_note()
@@ -700,7 +711,7 @@ class VoiceLink:
         if not rate or not self.ready():
             return None
         extra = entry.get("extra")
-        if extra is None or extra == NO_VOICE:
+        if not has_voice(entry):
             return None
         found = (self.tables.get(master_index) or self.default_table
                  or self._fallback_found(master_index))

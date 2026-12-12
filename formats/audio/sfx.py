@@ -217,6 +217,13 @@ def default_rates(exe, data, overlays=None):
     first sound id that names its tone. `overlays`, {area: overlay
     bytes}, adds the area sounds, whose definitions live there."""
     load = struct.unpack_from("<I", exe, 0x18)[0]
+    from game import game_build
+    build = game_build.identify_bytes(exe)
+    definitions = build.main(DEFINITIONS)
+    area_tables = build.main(AREA_TABLES)
+    overlay_base = build.overlay_base
+    if not definitions or not area_tables:
+        return {}
     banks = find_banks(data)
     out = {}
 
@@ -251,14 +258,17 @@ def default_rates(exe, data, overlays=None):
             out[key] = effect_rate(note, fine, center, shift)
         return True
 
-    for entry in entries(exe, DEFINITIONS - load + EXE_HEADER, RESIDENT_SOUNDS):
+    for entry in entries(exe, definitions - load + EXE_HEADER, RESIDENT_SOUNDS):
         take(entry, None)
     for area, overlay in sorted((overlays or {}).items()):
-        pointer = struct.unpack_from("<I", exe, AREA_TABLES - load + EXE_HEADER + area * 4)[0]
-        if OVERLAY_BASE <= pointer < OVERLAY_BASE + len(overlay):
+        at = area_tables - load + EXE_HEADER + area * 4
+        if not 0 <= at <= len(exe) - 4:
+            continue
+        pointer = struct.unpack_from("<I", exe, at)[0]
+        if overlay_base <= pointer < overlay_base + len(overlay):
             # An area's table has no count: it ends where its bank stops
             # making sense of it - in the retail overlays, at the SEQ after it.
-            for entry in entries(overlay, pointer - OVERLAY_BASE, AREA_SOUNDS):
+            for entry in entries(overlay, pointer - overlay_base, AREA_SOUNDS):
                 if not take(entry, area):
                     break
     return out

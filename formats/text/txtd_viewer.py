@@ -526,7 +526,7 @@ class TXTDViewer(QWidget):
         # read as a claim the app couldn't back up.
         voice = getattr(self, "_voice", None)
         has_voice = (not is_sentinel
-                    and entry.get("extra") not in (None, 0xFFFF)
+                    and voice_link.has_voice(entry)
                     and bool(voice) and voice.resolves(master_index))
         addr_str = f"{entry['adr']:04X}{'♫' if has_voice else ''}"
         if is_sentinel:
@@ -882,7 +882,7 @@ class TXTDViewer(QWidget):
         entry = self._selected_entry()
         extra = entry.get("extra") if entry else None
         ready = bool(voice and voice.ready() and voice.channels_known()
-                    and extra not in (None, 0xFFFF))
+                    and entry and voice_link.has_voice(entry))
         self.play_voice_button.setEnabled(ready)
         self.export_voice_button.setEnabled(ready)
         frame = xa.framing(getattr(self, "_voice_image", None) or "") \

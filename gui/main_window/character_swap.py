@@ -164,6 +164,7 @@ class CharacterSwapMixin:
         manifest = self._npc_write_manifest(root, state)
         self._npc_reload_project(root, manifest, state, active)
         self._mark_swapped(idx, prepared, npcs)
+        self.main_character.refresh()
         self._npc_write_manifest(root, self._translation_project_state())
         self.statusBar().showMessage(
             _tr("Character swap installed in the working project. Save the project to keep it."), 15000)

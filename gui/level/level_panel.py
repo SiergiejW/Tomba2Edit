@@ -119,6 +119,7 @@ class LevelEditorPanel(QWidget):
         self.dat_path = None
         self.idx_path = None
         self.chunk = None
+        self._warp_first = None
         self.overlay_for_area = lambda _chunk: None
         self.vram_for_area = lambda _chunk: None
         # MAIN.EXE, where the routines that decide what each object is
@@ -153,7 +154,8 @@ class LevelEditorPanel(QWidget):
         self.viewer.animate_action.toggled.connect(self._sync_motion_animation)
         self.viewer.selection_changed.connect(self._on_view_selection)
         self.viewer.warp_requested.connect(self._go_to_warp)
-        self.viewer.edit_requested.connect(lambda _index: self._open_events())
+        self.viewer.edit_requested.connect(self._edit_instance)
+        self.viewer.test_action.triggered.connect(self._test_run)
         self.viewer.edit_available = self._events_available
         self.viewer.can_duplicate = self._copyable
         self.viewer.duplicate_requested.connect(self._duplicate)
@@ -300,7 +302,7 @@ class LevelEditorPanel(QWidget):
         edit_layout.addWidget(self.warp_button)
         self.redirect_button = QPushButton(_tr("Change exit destination…"), self)
         self.redirect_button.setVisible(False)
-        self.redirect_button.clicked.connect(self._redirect_town_exit)
+        self.redirect_button.clicked.connect(lambda: self._edit_instance(self.viewer.selected))
         edit_layout.addWidget(self.redirect_button)
         # Scripts that belong to the area rather than to anything placed:
         # the conversations area code starts (f_HandleAreaScriptActor).
@@ -486,6 +488,7 @@ class LevelEditorPanel(QWidget):
         business working out where an Axx.BIN lives or how to decompress
         a VRAM chunk when the window already knows both."""
         self._cancel_load()
+        self._warp_first = None
         self.scene = None
         self.dat_path = dat_path
         self.idx_path = idx_path
@@ -539,7 +542,13 @@ class LevelEditorPanel(QWidget):
                 out.append(chunk)
         return out
 
+    def _test_run(self):
+        from gui.level.playtest import launch
+        if self.scene is not None and not self._loading:
+            launch(self)
+
     def _enable(self, on):
+        self.viewer.test_action.setEnabled(on and bool(self.exe_path))
         self.settings_button.setEnabled(on)
         self.music_action.setEnabled(on and bool(self.exe_path))
         for widget in (self.table, self.model_box,
@@ -617,6 +626,8 @@ class LevelEditorPanel(QWidget):
         # until the other one is complete, rather than starting from markers.
         self._hold_stages = keep_camera
         self.chunk = chunk
+        if self._warp_first and self._warp_first[0] != chunk:
+            self._warp_first = None
         self._loading = True
         self._stage_seen = self._hold_stages
         self._stage_keep_camera = keep_camera
@@ -851,14 +862,15 @@ class LevelEditorPanel(QWidget):
         enabled = area_settings.weather_enabled(overlay, self.chunk)
         is_clone = self.chunk == town_clone.CHUNK and bool(overlay) and town_clone.side(overlay) == 1
         self.weather_action.setText(_tr('Clone weather…') if is_clone else _tr('Outdoor weather…'))
-        if is_clone:
+        if (overlay and self.scene.build_name == 'us-retail' and self.scene.area_index in range(9)):
             try:
-                selected = clone_environment.read(overlay)[1]
-                if selected:
+                _, selected, mask = clone_environment.settings(overlay, self.scene.area_index)
+                if selected and mask & (2 if self.chunk in level_scene.PURIFIED_CHUNKS else 1):
                     clone_weather = (selected, *clone_environment.controls(overlay))
             except ValueError:
                 clone_weather = 0
-            enabled = bool(clone_weather)
+            if enabled is None or clone_weather:
+                enabled = bool(clone_weather)
         self.weather_action.setVisible(enabled is not None)
         weather = getattr(self.viewer, "native_snow", None)
         if weather is None and (clone_weather or self.chunk in native_snow.EFFECTS):
@@ -1644,6 +1656,16 @@ class LevelEditorPanel(QWidget):
             _tr("Connect Coal Mining Town's walking exit to a copy of:"), choices, 0, False)
         if not ok:
             return
+        from gui.level import warp_editor
+        template = next(area for area, name in town_clone.TEMPLATES.items() if name == chosen)
+        try:
+            arrivals = warp_editor.arrivals(self, Path(self.exe_path).read_bytes(), template,
+                                           2 if template == 1 else 0, 0)
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self, _tr("Town clone"), str(exc))
+            return
+        if arrivals is None:
+            return
         path, _ = QFileDialog.getSaveFileName(self,
             _tr("Create linked level project"), chosen + " clone.t2p", project_file.FILTER)
         if not path:
@@ -1663,6 +1685,11 @@ class LevelEditorPanel(QWidget):
                                          (root / "MAIN.EXE").read_bytes(),
                                          (root / "BIN/A02.BIN").read_bytes(),
                                          (root / "BIN/A01.BIN").read_bytes() if chosen == town_clone.TEMPLATES[1] else None)
+                start, end = town_clone.clone_record(files["TOMBA2.IDX"])
+                data = bytearray(files["TOMBA2.DAT"])
+                files["A02.BIN"], data[start:end] = town_clone.link_arrivals(
+                    files["MAIN.EXE"], files["A02.BIN"], data[start:end], *arrivals)
+                files["TOMBA2.DAT"] = bytes(data)
                 for name, blob in files.items():
                     folder = cd if name.startswith("TOMBA2.") else root / "BIN" if name.endswith(".BIN") else root
                     (folder / name).write_bytes(blob)
@@ -1733,66 +1760,56 @@ class LevelEditorPanel(QWidget):
         if not window.reveal_address(address, prefer):
             QMessageBox.information(self, _tr("Level geometry"), _tr("The mesh could not be located in the Indexed View."))
 
-    def _set_clone_environment(self, track=None, weather=None, controls=None):
-        from game import clone_environment
+    def _set_clone_environment(self, track=None, weather=None, controls=None, tracks=None, mask=None):
+        from game import area_settings, clone_environment, town_clone
         path = self.scene.overlay_path
         overlay = Path(path).read_bytes()
-        current_track, current_weather = clone_environment.read(overlay)
-        weather = current_weather if weather is None else weather
+        area = self.scene.area_index
+        clone = self.chunk == town_clone.CHUNK
+        current, previous, current_mask = clone_environment.settings(overlay, area)
+        if tracks is None:
+            tracks = current if track is None else (track,)*3
+        if weather is not None and not clone and area+4 in area_settings.WEATHER:
+            overlay = area_settings.set_weather(overlay, area+4, False)
+        weather = previous if weather is None else weather
         intensity, wind = controls or clone_environment.controls(overlay)
         donor = None
         if weather:
-            name = clone_environment.SOURCES[weather][0]
-            source = self.window().bin_file_path(name)
+            source = self.window().bin_file_path(clone_environment.SOURCES[weather][0])
             if source:
                 donor = Path(source).read_bytes()
-        main, clone = clone_environment.edit(
-            Path(self.exe_path).read_bytes(), overlay,
-            current_track if track is None else track,
-            weather, donor, intensity, wind)
-        self._write_placement_files({self.exe_path: main, path: clone})
+        main, edited = clone_environment.edit(
+            Path(self.exe_path).read_bytes(), overlay, tracks[0], weather, donor, intensity, wind,
+            area=None if clone else area, tracks=tracks, mask=mask or current_mask)
+        self._write_placement_files({self.exe_path: main, path: edited})
         self._placement_files['MAIN.EXE'] = main
-        self._placement_files[os.path.basename(path)] = clone
-        self.scene.overlay_data = clone
+        self._placement_files[os.path.basename(path)] = edited
+        self.scene.overlay_data = edited
         self._scene_memory_cache.clear()
         self._sync_motion_animation(self.viewer.animate_action.isChecked())
 
     def _choose_area_weather(self):
-        from game import area_settings, clone_environment, town_clone
         if self.scene is None or self._loading:
             return
         try:
-            path = self.scene.overlay_path
-            if self.chunk == town_clone.CHUNK:
-                self._clone_weather_dialog(Path(path).read_bytes())
-                return
-            effect = _tr(area_settings.WEATHER[self.chunk][0])
-            active = area_settings.weather_enabled(Path(path).read_bytes(), self.chunk)
-            if active is None:
-                raise ValueError(_tr("This level has an unfamiliar weather controller."))
-            label, ok = QInputDialog.getItem(self, _tr("Level weather"), _tr("Outdoor weather in game:"),
-                                            [_tr("Clear"), effect], int(active), False)
-            if not ok or not self.apply_changes():
-                return
-            overlay = area_settings.set_weather(Path(path).read_bytes(), self.chunk, label == effect)
-            self._write_placement_files({path: overlay})
-            self._placement_files[os.path.basename(path)] = overlay
-            self.scene.overlay_data = overlay
-            self._scene_memory_cache.clear()
-            self._sync_motion_animation(self.viewer.animate_action.isChecked())
-            self.viewer.show_status(_tr('Level weather set to {0}.').format(label), done=True)
+            self._clone_weather_dialog(Path(self.scene.overlay_path).read_bytes())
         except (OSError, ValueError) as exc:
             QMessageBox.information(self, _tr("Level weather"), str(exc))
 
     def _clone_weather_dialog(self, overlay):
         from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QSpinBox
-        from game import clone_environment
+        from game import clone_environment, area_settings
         dialog = QDialog(self)
-        dialog.setWindowTitle(_tr('Clone weather…'))
+        dialog.setWindowTitle(self.weather_action.text())
         form = QFormLayout(dialog)
         effect = QComboBox()
         effect.addItems([_tr(name) for name in clone_environment.WEATHER])
-        effect.setCurrentIndex(clone_environment.read(overlay)[1])
+        area = self.scene.area_index
+        _, active, mask = clone_environment.settings(overlay, area)
+        if area_settings.weather_enabled(overlay, area+4):
+            active = 1 if area == 4 else 2
+            mask = 1
+        effect.setCurrentIndex(active)
         intensity, wind = clone_environment.controls(overlay)
         density = QComboBox()
         density.addItems([_tr('Light'), _tr('Normal'), _tr('Heavy')])
@@ -1801,10 +1818,14 @@ class LevelEditorPanel(QWidget):
         drift.setRange(-40, 40)
         drift.setValue(wind)
         drift.setToolTip(_tr('Extra drift along world X per frame. Zero uses the original direction.'))
+        versions = QComboBox()
+        versions.addItems([_tr('Cursed'), _tr('Uncursed'), _tr('Cursed and uncursed')])
+        versions.setCurrentIndex(mask-1)
         form.addRow(_tr('Outdoor weather'), effect)
         form.addRow(_tr('Intensity'), density)
         form.addRow(_tr('Wind adjustment'), drift)
-        for control in (density, drift):
+        form.addRow(_tr('Version'), versions)
+        for control in (density, drift, versions):
             control.setEnabled(bool(effect.currentIndex()))
             effect.currentIndexChanged.connect(lambda index, widget=control: widget.setEnabled(bool(index)))
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -1812,50 +1833,115 @@ class LevelEditorPanel(QWidget):
         buttons.rejected.connect(dialog.reject)
         form.addRow(buttons)
         if dialog.exec() and self.apply_changes():
-            self._set_clone_environment(weather=effect.currentIndex(), controls=(density.currentIndex(), drift.value()))
+            self._set_clone_environment(weather=effect.currentIndex(), controls=(density.currentIndex(), drift.value()),
+                                        mask=versions.currentIndex()+1)
             self.viewer.show_status(_tr('Level weather set to {0}.').format(effect.currentText()), done=True)
 
     def _choose_area_music(self):
+        from PyQt6.QtWidgets import QDialog, QDialogButtonBox
         from formats.audio import audio_names
-        from game import area_settings, clone_environment, town_clone
+        from game import area_settings, clone_environment
+        from gui.level.playtest import versions
         if self.scene is None or self._loading:
             return
         try:
             area = self.scene.area_index
-            purified = self.chunk in level_scene.PURIFIED_CHUNKS
             exe = Path(self.exe_path).read_bytes()
-            at = area_settings.music_offset(exe, area, purified)
+            offsets = [area_settings.music_offset(exe, area, purified) for purified in (False, True)]
+            defaults = [exe[offset] for offset in offsets] + [42]
+            tracks = (-1,)*3
+            if area in range(9):
+                tracks = clone_environment.settings(Path(self.scene.overlay_path).read_bytes(), area)[0]
             names = audio_names.load("SCUS_944.54")["music"]
-            ids = area_settings.TRACKS
-            labels = []
-            for track in ids:
+            labels = {}
+            for track in area_settings.TRACKS:
                 channel, ordinal = divmod(track, 8)
-                name = names.get(f"BGM.XA:{channel}:{ordinal+1}", "Unnamed track")
-                labels.append(_tr('{0}  (channel {1}, track {2})').format(name, channel, ordinal+1))
-            if self.chunk == town_clone.CHUNK:
-                current = clone_environment.read(Path(self.scene.overlay_path).read_bytes())[0]
-                labels.insert(0, _tr('Use original level music'))
-                ids = (-1, *ids)
-                picked, ok = QInputDialog.getItem(self, _tr('Background music'),
-                    _tr('Music for this clone only:'), labels, ids.index(current), False)
-                if ok and self.apply_changes():
-                    self._set_clone_environment(track=ids[labels.index(picked)])
-                    self.viewer.show_status(_tr('Background music set to {0}.').format(picked), done=True)
+                name = names.get(f"BGM.XA:{channel}:{ordinal+1}", _tr("Unnamed track"))
+                labels[track] = _tr('{0}  (channel {1}, track {2})').format(name, channel, ordinal+1)
+            dialog = QDialog(self)
+            dialog.setWindowTitle(_tr('Background music'))
+            form = QFormLayout(dialog)
+            boxes = []
+            for state, current, default in zip(versions(), tracks, defaults):
+                box = QComboBox()
+                box.addItem(_tr('Default • {0}').format(labels.get(default, str(default))), -1)
+                for number, label in labels.items():
+                    box.addItem(label, number)
+                box.setCurrentIndex(box.findData(current))
+                form.addRow(state, box)
+                boxes.append(box)
+            boxes[2].setEnabled(area in range(9))
+            buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+            buttons.accepted.connect(dialog.accept)
+            buttons.rejected.connect(dialog.reject)
+            form.addRow(buttons)
+            if not dialog.exec() or not self.apply_changes():
                 return
-            state = "purified" if purified else "normal"
-            picked, ok = QInputDialog.getItem(self, _tr("Background music"),
-                _tr("Default track for this area's {0} version:").format(state), labels,
-                ids.index(exe[at]) if exe[at] in ids else 0, False)
-            if not ok or not self.apply_changes():
-                return
-            exe = bytearray(Path(self.exe_path).read_bytes())
-            at = area_settings.music_offset(exe, area, purified)
-            exe[at] = ids[labels.index(picked)]
-            self._write_placement_files({self.exe_path: exe})
-            self._placement_files["MAIN.EXE"] = bytes(exe)
-            self.viewer.show_status(_tr('Background music set to {0}.').format(picked), done=True)
+            choices = tuple(box.currentData() for box in boxes)
+            if area in range(9):
+                self._set_clone_environment(tracks=choices)
+            else:
+                main = bytearray(Path(self.exe_path).read_bytes())
+                for offset, choice in zip(offsets, choices):
+                    if choice >= 0:
+                        main[offset] = choice
+                self._write_placement_files({self.exe_path: main})
+                self._placement_files['MAIN.EXE'] = bytes(main)
+            self.viewer.show_status(_tr('Background music updated.'), done=True)
         except (OSError, ValueError) as exc:
             QMessageBox.information(self, _tr("Background music"), str(exc))
+
+    def _edit_instance(self, index):
+        instance = self._instance(index)
+        if instance is None or self._loading:
+            return
+        if instance.editable_town_exit:
+            return self._redirect_town_exit()
+        if instance.linked_clone_exit:
+            return self._edit_clone_link()
+        if instance.warp_destinations and instance.warp_destinations[0][0] == 'post':
+            from gui.level import warp_editor
+            other = self._instance(instance.warp_destinations[0][1])
+            if other is None:
+                return
+            pair = (instance, other)
+            spots = warp_editor.posts(self, self.scene, [item.game_position for item in pair])
+            if spots:
+                self.undo.remember()
+                for item, (position, _plane) in zip(pair, spots):
+                    item.game_position = position
+                    item.to_record()
+                    self.viewer.refresh_instance(item.index)
+                    self._on_instance_moved(item.index)
+                self._filling = True
+                self._fill_boxes(instance)
+                self._filling = False
+            return
+        self._open_events()
+
+    def _edit_clone_link(self):
+        from game import town_clone
+        from gui.level import warp_editor
+        if not self.apply_changes():
+            return
+        try:
+            paths = [self.overlay_for_area(chunk) for chunk in (6, town_clone.CHUNK)]
+            if not all(paths):
+                raise ValueError(_tr('The linked clone could not be loaded.'))
+            town, clone = (Path(path).read_bytes() for path in paths)
+            exe = Path(self.exe_path).read_bytes()
+            selected = warp_editor.arrivals(self, exe, town_clone.template_area(clone),
+                                            town_clone.linked_arrival(town), town_clone.linked_arrival(clone))
+            if selected is None:
+                return
+            files = dict(zip(paths, town_clone.link_arrivals(exe, town, clone, *selected)))
+            self._write_placement_files(files)
+            for path, data in files.items():
+                self._placement_files[os.path.basename(path)] = data
+            self._scene_memory_cache.clear()
+            self.load_area(self.chunk, keep_camera=True, keep_view=None)
+        except (OSError, ValueError) as exc:
+            QMessageBox.information(self, _tr('Edit two-way exit'), str(exc))
 
     def _redirect_town_exit(self):
         from game import area_settings, warps
@@ -1924,7 +2010,7 @@ class LevelEditorPanel(QWidget):
                 return
             destination = choices[0]
         kind, number, arrival, name = destination
-        if kind == 'door':
+        if kind in ('door', 'post'):
             # Another door of the same area: select it and fly to it.
             other = self._instance(number)
             if other is not None:
@@ -1970,7 +2056,10 @@ class LevelEditorPanel(QWidget):
 
     def _show_details(self, index):
         instance = self._instance(index)
-        self.redirect_button.setVisible(bool(getattr(instance, "editable_town_exit", False)))
+        paired = instance and (instance.linked_clone_exit or
+                               (instance.warp_destinations and instance.warp_destinations[0][0] == 'post'))
+        self.redirect_button.setVisible(bool(paired or getattr(instance, "editable_town_exit", False)))
+        self.redirect_button.setText(_tr('Edit two-way exit') if paired else _tr('Change exit destination…'))
         self.warp_button.setEnabled(bool(instance and instance.warp_destinations) and not getattr(self, "_loading", False))
         self.events_button.setEnabled(instance is not None and bool(self.exe_path)
                                       and bool(self.scene and self.scene.overlay_path)
@@ -2416,6 +2505,7 @@ class LevelEditorPanel(QWidget):
     def _copyable(self, instance):
         """Whether the area's own lists hold a record to copy for `instance`."""
         return (instance is not None and instance.scene is None and instance.flip is None
+                and not (instance.warp_destinations and instance.warp_destinations[0][0] == 'post')
                 and (instance.placement is not None
                      or getattr(instance, "native_scene_offset", None) is not None))
 
@@ -2556,11 +2646,23 @@ class LevelEditorPanel(QWidget):
                 self.viewer.show_status(_tr("First warp post set - now drop Warp pair where it should lead."),
                                         done=True)
                 return
-            overlay, exe = warp_posts.add_pair(
-                Path(scene.overlay_path).read_bytes(), Path(self.exe_path).read_bytes(),
-                source.offset, first[1], spot)
+            from gui.level import warp_editor
             self._warp_first = None
+            spots = warp_editor.posts(self, scene, (first[1][0], spot[0]))
+            if not spots:
+                return
+            original = Path(scene.overlay_path).read_bytes()
+            previous = Path(self.exe_path).read_bytes()
+            overlay, exe = warp_posts.add_pair(original, previous, source.offset, *spots)
             files = {scene.overlay_path: overlay, self.exe_path: exe}
+            from game import town_clone
+            if (previous != exe and town_clone.side(original) is not None
+                    and scene.area_index == town_clone.template_area(original)):
+                sibling = self.overlay_for_area(4 + scene.area_index if town_clone.side(original)
+                                                else town_clone.CHUNK)
+                if not sibling:
+                    raise ValueError(_tr('The linked clone could not be loaded.'))
+                files[sibling] = warp_posts.mirror_table_move(Path(sibling).read_bytes(), previous, exe)
             self._write_placement_files(files)
             for path, data in files.items():
                 self._placement_files[os.path.basename(path)] = data

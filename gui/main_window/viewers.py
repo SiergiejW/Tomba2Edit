@@ -39,6 +39,9 @@ class ViewerDispatchMixin:
         for."""
         if index is None:
             index = self.main_tabs.currentIndex()
+        if self.main_tabs.widget(index) is self.main_character:
+            self.main_character.refresh()
+            return
         if self.main_tabs.widget(index) is not self.translation_tab:
             return
         if self._translation_loaded or not self.dat_file:

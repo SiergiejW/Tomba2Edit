@@ -81,6 +81,9 @@ BUILDS = {
     },
 }
 
+from formats.executable.additional_layouts import SOP as _ADDITIONAL_BUILDS
+BUILDS.update(_ADDITIONAL_BUILDS)
+
 
 class SopEditError(Exception):
     pass
