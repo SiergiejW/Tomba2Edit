@@ -156,6 +156,7 @@ class LevelEditorPanel(QWidget):
         self.viewer.warp_requested.connect(self._go_to_warp)
         self.viewer.edit_requested.connect(self._edit_instance)
         self.viewer.test_action.triggered.connect(self._test_run)
+        self.viewer.test_action.setToolTip(_tr("Configure Test run. F5 repeats the last run with current edits."))
         self.viewer.edit_available = self._events_available
         self.viewer.can_duplicate = self._copyable
         self.viewer.duplicate_requested.connect(self._duplicate)
@@ -235,6 +236,9 @@ class LevelEditorPanel(QWidget):
         self._collapsed, self._view_hidden = set(), set()
         self._parents, self._children, self._depth = {}, {}, {}
         from PyQt6.QtGui import QKeySequence, QShortcut
+        self.repeat_test = QShortcut(QKeySequence('F5'), self)
+        self.repeat_test.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self.repeat_test.activated.connect(lambda: self._test_run(repeat=True))
         for key, fold in (("Left", True), ("Right", False)):
             fold_key = QShortcut(QKeySequence(key), self.table)
             fold_key.setContext(Qt.ShortcutContext.WidgetShortcut)
@@ -401,6 +405,9 @@ class LevelEditorPanel(QWidget):
 
         self.settings_button = QPushButton(_tr("Level settings"), self)
         settings = QMenu(self.settings_button)
+        from gui.level import playtest
+        self.version_menu = settings.addMenu(_tr("Level version"))
+        settings.aboutToShow.connect(lambda: playtest.version_menu(self, self.version_menu))
         self.clone_action = settings.addAction(_tr("Clone level and link exits…"), self._clone_town)
         settings.addAction(_tr("Export level template…"), self._export_level_template)
         self.geometry_action = settings.addAction(_tr("Edit level geometry…"), self._open_geometry)
@@ -495,6 +502,11 @@ class LevelEditorPanel(QWidget):
         self.overlay_for_area = overlay_for_area
         self.vram_for_area = vram_for_area
         self.exe_path = exe_path
+        from game import game_build
+        self._retail_versions = bool(exe_path and os.path.isfile(exe_path)
+                                     and game_build.use(exe_path).name == 'us-retail')
+        self.progress_box.model().item(self.progress_box.findData(TIME_STOPPED)).setEnabled(True)
+        self._clone_version = 0
         self._background_cache.clear()
         self._sprite_cache.clear()
         self._scene_memory_cache.clear()
@@ -542,10 +554,10 @@ class LevelEditorPanel(QWidget):
                 out.append(chunk)
         return out
 
-    def _test_run(self):
+    def _test_run(self, *, repeat=False):
         from gui.level.playtest import launch
-        if self.scene is not None and not self._loading:
-            launch(self)
+        if self.scene is not None and not self._loading and self.viewer.test_action.isEnabled():
+            launch(self, repeat=repeat)
 
     def _enable(self, on):
         self.viewer.test_action.setEnabled(on and bool(self.exe_path))
@@ -626,6 +638,17 @@ class LevelEditorPanel(QWidget):
         # until the other one is complete, rather than starting from markers.
         self._hold_stages = keep_camera
         self.chunk = chunk
+        self._last_test_run = None
+        if self._retail_versions:
+            from game.level_run import versions_for
+            area = chunk - (level_scene.PURIFIED_OFFSET if chunk in level_scene.PURIFIED_CHUNKS else 0) - 4
+            available = chunk == 48 or 2 in versions_for(area)
+            stopped = self.progress_box.findData(TIME_STOPPED)
+            self.progress_box.model().item(stopped).setEnabled(available)
+            if not available and self.progress_box.currentData() == TIME_STOPPED:
+                previous = self.progress_box.blockSignals(True)
+                self.progress_box.setCurrentIndex(self.progress_box.findData(BOTH))
+                self.progress_box.blockSignals(previous)
         if self._warp_first and self._warp_first[0] != chunk:
             self._warp_first = None
         self._loading = True

@@ -56,10 +56,29 @@ def _write_data(f, lba, payload):
         f.seek(lba * SECTOR)
         f.write(cdsector.make(lba, payload))
         return
-    sector[DATA_AT:DATA_AT + LOGICAL_SECTOR_SIZE] = payload.ljust(
-        LOGICAL_SECTOR_SIZE, b"\0")
+    payload = payload.ljust(LOGICAL_SECTOR_SIZE, b"\0")
+    sector[DATA_AT:DATA_AT + LOGICAL_SECTOR_SIZE] = payload
     f.seek(lba * SECTOR)
     f.write(cdsector.rebuild(sector))
+
+
+def _test_file(out, target, payload, need, append):
+    """Batch parity work and I/O for large project snapshots, including relocated DATs."""
+    for start in range(0, need, 4096):
+        count = min(4096, need - start)
+        pos = (target + start) * SECTOR
+        out.seek(pos)
+        block = bytearray() if append else bytearray(out.read(count * SECTOR))
+        for j in range(count):
+            begin = (start + j) * LOGICAL_SECTOR_SIZE
+            part = payload[begin:begin + LOGICAL_SECTOR_SIZE]
+            if append:
+                block.extend(cdsector.make(target + start + j, part, defer_parity=True))
+            else:
+                at = j * SECTOR + DATA_AT
+                block[at:at + LOGICAL_SECTOR_SIZE] = part.ljust(LOGICAL_SECTOR_SIZE, b'\0')
+        out.seek(pos)
+        out.write(cdsector.rebuild_many(block))
 
 
 def _records(reader, data):
@@ -106,7 +125,7 @@ def _records(reader, data):
     return out
 
 
-def patch_track(source, destination, replacements, progress=None):
+def patch_track(source, destination, replacements, progress=None, *, quick_test=False):
     """Copy a data track and write new file contents into the copy.
 
     `replacements` is {FILENAME: bytes}. Returns a note per file saying
@@ -159,12 +178,15 @@ def patch_track(source, destination, replacements, progress=None):
                 target = append_at
                 append_at += need
                 where = _tr('appended at sector {0:,}').format(target)
-            for i in range(need):
-                if progress:
-                    progress(f"writing {key}", i, need)
-                chunk = payload[i * LOGICAL_SECTOR_SIZE:
-                                (i + 1) * LOGICAL_SECTOR_SIZE]
-                _write_data(out, target + i, chunk)
+            if quick_test and need >= 48:
+                _test_file(out, target, payload, need, need > have)
+            else:
+                for i in range(need):
+                    if progress:
+                        progress(f"writing {key}", i, need)
+                    chunk = payload[i * LOGICAL_SECTOR_SIZE:
+                                    (i + 1) * LOGICAL_SECTOR_SIZE]
+                    _write_data(out, target + i, chunk)
             # the record's extent and size have to follow the data
             sector = _read_sector(out, rec_sector)
             base = DATA_AT + rec_at

@@ -1,7 +1,7 @@
 """Tomba's state for a Test run: items, finished events and his status.
 
-The run starts a New Game and then runs this once, from the unused gap in
-MAIN.EXE (RAM 0x800AAE00): the game's own add/remove-item routines (so the
+The run starts a New Game and then runs this once from the skipped intro
+controller in the temporary SOP.BIN: the game's own add/remove-item routines (so the
 pause menu's slot lists stay right), event bytes set to 0xFF with the
 counters and AP the game itself would give, and the status byte."""
 import struct
@@ -21,12 +21,11 @@ MAX_QUANTITY = 99
 FRESH_ITEMS = {0: 1, 10: 1}
 FRESH_EVENTS = {1: 1}           # Find Tabby! is started, not done
 
-# Retail has a zero gap in MAIN's data, but the library zeroes its first 0x41A
-# bytes from 0x800AAD18 at boot and the interrupt stack grows down from
-# 0x800ABD30. Sit between the two.
-HELPER = 0x800AB200
+# GAME loads SOP before calling the intro controller. The first area overlay
+# then replaces SOP, so no extra RAM has to stay reserved during gameplay.
+BASE_SOP = 0x80108F9C
+HELPER = 0x80109450
 DATA = HELPER + 0x200
-GAP_END = 0x800ABD00
 ADD_ITEM = 0x8004D338           # f_AddInventoryQuantity (a0 id, a1 amount)
 REMOVE_ITEM = 0x8004D650        # f_RemoveItemWithoutMessage
 EVENT_AP = 0x80040A58           # f_GetEventAPReward (a0 event, a1 0 start / 1 done)
@@ -56,8 +55,7 @@ def catalogue(exe_path):
 def event_titles(exe):
     """{event id: title} read the way the event editor does."""
     from game import event_script
-    event_script.load_names(exe)
-    return dict(event_script._names['events'])
+    return event_script.event_titles(exe)
 
 
 class State:
@@ -159,22 +157,27 @@ def _data(pairs, events, status):
     return bytes((status, 0, 0, 0)) + bytes(mask) + table + b'\xff\xff'
 
 
-def patch(main, state):
-    """MAIN.EXE with the routine and its data, or unchanged for a fresh game."""
+def patch(sop, state, main):
+    """Replace the skipped intro controller only in the temporary test image."""
     pairs, events, status = state.changes()
     if not pairs and not events and not status:
-        return main
-    if any(not 0 <= item < 0x100 for item, _q in pairs) or any(not 1 <= e <= EVENT_COUNT for e in events):
+        return sop
+    for addr, expected in ((ADD_ITEM, 'e9ff82240600422c0a0040100c80023c'),
+                           (REMOVE_ITEM, 'e8ffbd270c80033c70f8632421188300'),
+                           (EVENT_AP, '0a80033cc83363244010040021104400')):
+        offset = addr - 0x8000F800
+        if main[offset:offset+16] != bytes.fromhex(expected):
+            raise ValueError(_tr('Unrecognized US inventory or event routine.'))
+    if (any(not 0 <= item < pickup_art.ITEM_COUNT or not 0 <= q <= MAX_QUANTITY for item, q in pairs)
+            or any(not 1 <= e <= EVENT_COUNT for e in events) or status not in dict(STATUSES)):
         raise ValueError(_tr('Choose valid items and events.'))
     code = _routine()
     blob = _data(pairs, events, status)
-    if DATA + len(blob) > GAP_END:
-        raise ValueError(_tr('Game state does not fit.'))
-    out = bytearray(main)
-    at = HELPER - 0x80010000 + 0x800
-    end = DATA + len(blob) - 0x80010000 + 0x800
-    if any(out[at:end]):
-        raise ValueError(_tr('The space for the game state routine is already in use.'))
+    at = HELPER - BASE_SOP
+    end = DATA - BASE_SOP + len(blob)
+    if not sop or end > len(sop) or sop[at:at+16] != bytes.fromhex('801f023c3801428ce0ffbd271c00bfaf'):
+        raise ValueError(_tr('Unrecognized US intro controller.'))
+    out = bytearray(sop)
     out[at:at + len(code)] = code
-    out[DATA - 0x80010000 + 0x800:end] = blob
+    out[DATA - BASE_SOP:end] = blob
     return bytes(out)

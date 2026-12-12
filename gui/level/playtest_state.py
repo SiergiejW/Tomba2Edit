@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QHBoxLayout,
-                             QLabel, QPushButton, QRadioButton, QScrollArea, QSpinBox, QTabWidget,
+                             QLabel, QLineEdit, QPushButton, QRadioButton, QScrollArea, QSpinBox, QTabWidget,
                              QVBoxLayout, QWidget)
 from game import test_state
 from gui.i18n import tr as _tr
@@ -39,7 +39,10 @@ def edit(parent, exe_path, state):
     dialog.resize(520, 560)
     top = QVBoxLayout(dialog)
     tabs = QTabWidget()
-    item_widgets, item_rows = {}, []
+    search = QLineEdit()
+    search.setPlaceholderText(_tr('Find by name or number…'))
+    top.addWidget(search)
+    item_widgets, item_rows, weapon_rows, searchable = {}, [], [], []
     for item, name, stackable in items:
         if stackable:
             widget = QSpinBox()
@@ -53,11 +56,14 @@ def edit(parent, exe_path, state):
         else:
             widget = row = QCheckBox(f'{item}  {name}')
         item_widgets[item] = widget
-        item_rows.append(row)
+        (weapon_rows if item < 10 else item_rows).append(row)
+        searchable.append((row, f'{item} {name}'.casefold()))
     event_widgets = {}
     for number in range(1, test_state.EVENT_COUNT + 1):
         title = titles.get(number)
         event_widgets[number] = QCheckBox(f'{number}  {title}' if title else str(number))
+        searchable.append((event_widgets[number], event_widgets[number].text().casefold()))
+    tabs.addTab(_scroll(weapon_rows), _tr('Weapons'))
     tabs.addTab(_scroll(item_rows), _tr('Items'))
     tabs.addTab(_scroll(list(event_widgets.values())), _tr('Events done'))
     status_page = QWidget()
@@ -84,31 +90,67 @@ def edit(parent, exe_path, state):
             box.setChecked(number in work.events)
         radios.get(work.status, radios[0]).setChecked(True)
 
-    def preset(complete):
-        if complete:
-            work.complete(items)
-        else:
-            work.fresh()
-        show()
+    def filter_rows(text):
+        for row, name in searchable:
+            row.setVisible(text.strip().casefold() in name)
+
+    search.textChanged.connect(filter_rows)
+    tabs.currentChanged.connect(lambda _: search.clear())
+
+    def preset(complete, all_sections=False):
+        section = tabs.currentIndex()
+        search.clear()
+        for item, widget in item_widgets.items():
+            if not all_sections and section != int(item >= 10):
+                continue
+            quantity = 1 if complete else test_state.FRESH_ITEMS.get(item, 0)
+            if isinstance(widget, QCheckBox):
+                widget.setChecked(bool(quantity))
+            else:
+                widget.setValue(quantity)
+        if all_sections or section == 2:
+            for box in event_widgets.values():
+                box.setChecked(complete)
+        if all_sections or section == 3:
+            radios[0].setChecked(True)
 
     presets = QHBoxLayout()
     fresh = QPushButton(_tr('Fresh game'))
-    fresh.setToolTip(_tr('Items and events as a new game starts them.'))
+    fresh.setToolTip(_tr('Reset this section only.'))
     full = QPushButton(_tr('100% complete'))
-    full.setToolTip(_tr('Every item (one of each) and every event finished.'))
+    full.setToolTip(_tr('Select everything in this section.'))
     fresh.clicked.connect(lambda: preset(False))
     full.clicked.connect(lambda: preset(True))
+    presets.addWidget(QLabel(_tr('This section')))
     presets.addWidget(fresh)
     presets.addWidget(full)
     presets.addStretch()
     top.addLayout(presets)
-    top.addWidget(QLabel(_tr('Event 1 starts started in a new game; unchecked events are left as the game has them.')))
+    def tab_changed(index):
+        search.setVisible(index != 3)
+        full.setVisible(index != 3)
+    tabs.currentChanged.connect(tab_changed)
+    everything = QHBoxLayout()
+    everything.addWidget(QLabel(_tr('All sections')))
+    reset = QPushButton(_tr('Fresh game'))
+    finish = QPushButton(_tr('100% complete'))
+    reset.clicked.connect(lambda: preset(False, True))
+    finish.clicked.connect(lambda: preset(True, True))
+    everything.addWidget(reset)
+    everything.addWidget(finish)
+    everything.addStretch()
+    top.addLayout(everything)
+    hint = QLabel(_tr('100% grants one of each item and marks all events cleared. '
+                      'Quest scripts and world changes are separate. Find Tabby! starts active in a fresh game.'))
+    hint.setWordWrap(True)
+    top.addWidget(hint)
     buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
     buttons.accepted.connect(dialog.accept)
     buttons.rejected.connect(dialog.reject)
     top.addWidget(buttons)
     show()
     if not dialog.exec():
+        dialog.deleteLater()
         return None
     result = test_state.State({}, (), 0)
     for item, widget in item_widgets.items():
@@ -117,4 +159,5 @@ def edit(parent, exe_path, state):
             result.items[item] = quantity
     result.events = {number for number, box in event_widgets.items() if box.isChecked()}
     result.status = next((flag for flag, radio in radios.items() if radio.isChecked()), 0)
+    dialog.deleteLater()
     return result

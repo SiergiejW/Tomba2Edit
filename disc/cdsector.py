@@ -111,7 +111,7 @@ def msf(lba):
     return (_bcd(total // 4500), _bcd((total % 4500) // 75), _bcd(total % 75))
 
 
-def make(lba, payload):
+def make(lba, payload, *, defer_parity=False):
     """A fresh Mode 2 Form 1 sector, for extending a track.
 
     Built rather than copied because past the end of the image there is
@@ -126,7 +126,37 @@ def make(lba, payload):
     # keeps two copies of the subheader.
     sector[16:24] = bytes((1, 0, 0x08, 0, 1, 0, 0x08, 0))
     sector[DATA_AT:DATA_AT + DATA_LEN] = payload.ljust(DATA_LEN, b"\0")
-    return rebuild(sector)
+    return sector if defer_parity else rebuild(sector)
+
+
+def rebuild_many(raw):
+    """Rebuild a contiguous batch of Mode 2 Form 1 sectors in parallel."""
+    import numpy as np
+    data = np.frombuffer(raw, dtype=np.uint8).reshape(-1, SECTOR).copy()
+    crc = np.zeros(len(data), dtype=np.uint32)
+    table = np.asarray(_EDC, dtype=np.uint32)
+    for column in data[:, 16:EDC_AT].T:
+        crc = (crc >> 8) ^ table[(crc ^ column) & 255]
+    data[:, EDC_AT:P_AT] = crc.astype('<u4', copy=False).view(np.uint8).reshape(-1, 4)
+    header = data[:, 12:16].copy()
+    data[:, 12:16] = 0
+    forward = np.frombuffer(_ECC_F, dtype=np.uint8)
+    backward = np.frombuffer(_ECC_B, dtype=np.uint8)
+    for count, length, mult, stride, offset in ((86, 24, 2, 86, P_AT), (52, 43, 86, 88, Q_AT)):
+        major = np.arange(count)
+        index = (major >> 1) * mult + (major & 1)
+        a = np.zeros((count, len(data)), dtype=np.uint8)
+        b = np.zeros_like(a)
+        for _ in range(length):
+            values = data[:, 12 + index].T
+            b ^= values
+            a = forward[a ^ values]
+            index = (index + stride) % (count * length)
+        a = backward[forward[a] ^ b]
+        data[:, offset:offset+count] = a.T
+        data[:, offset+count:offset+2*count] = (a ^ b).T
+    data[:, 12:16] = header
+    return data.tobytes()
 
 
 def is_form1(sector):

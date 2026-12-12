@@ -7,6 +7,39 @@ from game import area_settings, skip_intro, test_state, town_clone, warps
 from gui.i18n import tr as _tr
 
 
+INTRO = -1
+OUTRO = 21
+PURIFIABLE = (1, 2, 4, 5, 6, 7, 8)
+
+
+class _IntroSource:
+    file = 'SOP.BIN'
+    relative = 'BIN/SOP.BIN'
+
+
+def versions_for(area):
+    if area in PURIFIABLE:
+        return (0, 1, 2)
+    if area == 0:
+        return (0, 2)
+    return (0,) if INTRO <= area <= OUTRO else ()
+
+
+def arrivals_for(main, area):
+    if area in range(warps.AREAS):
+        return area_settings.arrivals(main, area)
+    if not 9 <= area < OUTRO:
+        return []
+    # The same pointer table continues with the special rooms, arenas and towers.
+    # They do not have section names in the resident area directory.
+    base = 0x8000F800
+    start, end = struct.unpack_from('<II', main, warps.POINTERS - base + 4*area)
+    if not 0x800A53B8 <= start < end <= 0x800A5478 or (end-start) % 8:
+        raise ValueError(_tr('Unrecognized special area arrival table.'))
+    return [(i, *struct.unpack_from('<hhhH', main, address-base), _tr('Entrance'))
+            for i, address in enumerate(range(start, end, warps.RECORD))]
+
+
 @dataclass(frozen=True)
 class LevelRun:
     area: int
@@ -14,14 +47,14 @@ class LevelRun:
     version: int
     clone: bool
     position: tuple = None
-    state: object = None
+    state: test_state.State = None
 
     def patch(self, files, source):
         main = files['MAIN.EXE']
-        area_settings.music_offset(main, self.area, False)
-        if not 0 <= self.area < warps.AREAS or self.version not in range(3):
-            raise ValueError(_tr('Select a main area for Test run.'))
-        arrivals = area_settings.arrivals(main, self.area)
+        area_settings.music_offset(main, 0, False)
+        if self.version not in versions_for(self.area):
+            raise ValueError(_tr('This level does not support that version.'))
+        arrivals = arrivals_for(main, self.area)
         if self.arrival not in range(max(1, len(arrivals))):
             raise ValueError(_tr('Select an arrival point in the destination area.'))
         if self.position is not None:
@@ -32,8 +65,9 @@ class LevelRun:
             main = bytearray(main)
             struct.pack_into('<hhh', main, offset, *self.position)
             files['MAIN.EXE'] = bytes(main)
-        if self.state is not None:
-            files['MAIN.EXE'] = test_state.patch(files['MAIN.EXE'], self.state)
+        if self.area != INTRO and self.state is not None and not self.state.is_fresh():
+            sop = files.get('SOP.BIN') or source(_IntroSource())
+            files['SOP.BIN'] = test_state.patch(sop, self.state, main)
         for patch in skip_intro.LOGOS + skip_intro.STORY:
             data = files.get(patch.file) or source(patch)
             files[patch.file] = patch.apply(data)
@@ -46,6 +80,10 @@ class LevelRun:
             raise ValueError(_tr('Test run requires the US retail title and game loaders.'))
         branch = town_clone._code(0x8010641C, ['j 0x80106518', 'lw a1,312(s0)'])
         demo[skip_intro.DEMO.offset:skip_intro.DEMO.offset+8] = branch
+        if self.area == INTRO:
+            files['DEMO.BIN'] = bytes(demo)
+            files['GAME.BIN'] = skip_intro.GAME.apply(game, False)
+            return
         rows = [] if self.state is None or self.state.is_fresh() else [f'jal 0x{test_state.HELPER:X}', 'nop']
         rows += ['lui t0,0x800c', f'ori t1,zero,{self.area | self.arrival << 8}',
                 'sh t1,-1936(t0)', 'addiu t1,zero,4', 'sb t1,-1892(t0)',

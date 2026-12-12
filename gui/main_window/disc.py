@@ -408,7 +408,7 @@ class DiscMixin:
             try:
                 if test_run is not None:
                     test_run.patch(replacements, self._mod_source)
-                notes = bin_writer.patch_track(source, target, replacements)
+                notes = bin_writer.patch_track(source, target, replacements, quick_test=test_run is not None)
                 if voice_edits:
                     bin_writer.write_sectors(target, voice_edits.sectors)
                     notes.append(

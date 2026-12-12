@@ -191,10 +191,8 @@ EVENT_COUNT = 0x8A
 _names = {'events': {}, 'items': {}}
 
 
-def load_names(exe, exe_path=None):
-    """Event titles (MAIN.EXE's event table, as the pause menu's log shows
-    them) and item names, for labelling rows and conditions. US retail
-    only; elsewhere the numbers stand alone."""
+def event_titles(exe):
+    """Read the US pause menu titles without changing the editor's item labels."""
     events = {}
     if game_build.current().name == 'us-retail':
         base = struct.unpack_from('<I', exe, 24)[0]
@@ -204,6 +202,11 @@ def load_names(exe, exe_path=None):
             if 0x800 <= pointer < len(exe):
                 end = exe.find(b'\0', pointer, pointer + 96)
                 if end > pointer: events[n] = exe[pointer:end].decode('latin-1').replace('\n', ' ')
+    return events
+
+
+def load_names(exe, exe_path=None):
+    events = event_titles(exe)
     items = {}
     if exe_path:
         try:
