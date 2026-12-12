@@ -114,6 +114,22 @@ def label(text):
         core = _catalog.get(("label", core), core)
     return head + core + tail
 
+def label_compound(text):
+    """label() for joined names: "A / B 01", "Room (Area)"."""
+    if not _catalog or not text:
+        return text
+    if " / " in text:
+        return " / ".join(label_compound(p) for p in text.split(" / "))
+    m = re.match(r"^(.*?) \((.*)\)$", text, re.S)
+    if m:
+        return f"{label_compound(m.group(1))} ({label_compound(m.group(2))})"
+    out = label(text)
+    if out == text:
+        m = re.match(r"^(.*\D) (\d+)$", text)
+        if m:
+            out = f"{label(m.group(1))} {m.group(2)}"
+    return out
+
 def use(code):
     """Load a language without a window - for the level loader's process."""
     global language, _catalog

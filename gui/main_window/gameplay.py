@@ -2,9 +2,10 @@
 from pathlib import Path
 import struct
 
-from PyQt6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QFormLayout,
-    QGridLayout, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QSpinBox,
-    QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
+    QFormLayout, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton,
+    QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
 from formats.archive import repacker
 from game import character_swap as swap, gameplay_settings as settings
@@ -133,15 +134,52 @@ class MainCharacter(QWidget):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        layout.addWidget(self.table, 2)
         self.details = QTableWidget(0, 6)
         self.details.setHorizontalHeaderLabels([_tr(n) for n in ('Model group', 'Bone', 'Parent', 'X', 'Y', 'Z')])
         self.details.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.details.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.details.verticalHeader().hide()
-        layout.addWidget(self.details)
+        left = QSplitter(Qt.Orientation.Vertical)
+        left.addWidget(self.table)
+        left.addWidget(self.details)
+        left.setSizes([400, 300])
+
+        from formats.models.smst_viewer import SMSTViewer
+        self.viewer = SMSTViewer(self)
+        self.clip_box = QComboBox()
+        self.clip_box.currentIndexChanged.connect(lambda *_: self.show_preview(keep_view=True))
+        self.play = QCheckBox(_tr('Play', 'animation preview'))
+        self.play.setChecked(True)
+        self.play.toggled.connect(self._sync_timer)
+        controls = QHBoxLayout()
+        controls.addWidget(QLabel(_tr('Animation')))
+        controls.addWidget(self.clip_box, 1)
+        controls.addWidget(self.play)
+        self.preview_note = QLabel()
+        self.preview_note.setWordWrap(True)
+        right = QWidget()
+        rl = QVBoxLayout(right)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.addLayout(controls)
+        rl.addWidget(self.viewer, 1)
+        rl.addWidget(self.preview_note)
+        split = QSplitter(Qt.Orientation.Horizontal)
+        split.addWidget(left)
+        split.addWidget(right)
+        split.setSizes([620, 700])
+        layout.addWidget(split, 1)
+
+        self.timer = QTimer(self)
+        self.timer.setInterval(33)
+        self.timer.timeout.connect(self._step)
         self.bones = {}
+        self.models = {}
+        self._anim = None       # (anmp, bank) of the files last read
+        self._vram = None       # (key, bytes, index image)
+        self._frames = self._pivots = self._loop = None
+        self._tick = 0
         self.table.currentCellChanged.connect(self.show_bones)
+        self.table.currentCellChanged.connect(lambda *_: self.show_preview())
 
     def show_bones(self, slot, *_):
         self.details.setRowCount(0)
@@ -153,9 +191,81 @@ class MainCharacter(QWidget):
             for column, value in enumerate((group, index, *row)):
                 self.details.setItem(index, column, QTableWidgetItem(str(value)))
 
+    # --- 3D preview -----------------------------------------------------
+
+    def _load_art(self, paths):
+        """Animations and resident VRAM, read again only when the files change."""
+        key = tuple((p.stat().st_mtime_ns, p.stat().st_size) for p in (paths['idx'], paths['dat'], paths['img']))
+        if self._vram is None or self._vram[0] != key:
+            from psx.vram_viewer import vram_index_image
+            vram = bytes(swap.resident(paths['idx'], paths['img'], paths['dat'])[0])
+            self._vram = (key, vram, vram_index_image(vram))
+            exe = paths['exe'].read_bytes()
+            self._anim = swap.tomba_animations(exe, paths['dat'].read_bytes(), paths['idx'].read_bytes())
+            current = self.clip_box.currentData()
+            self.clip_box.blockSignals(True)
+            self.clip_box.clear()
+            for clip in self._anim[1].clips:
+                self.clip_box.addItem(f"0x{clip.id:02X}  {clip.name or ''}".rstrip(), clip.id)
+            at = self.clip_box.findData(current if current is not None else 2)
+            self.clip_box.setCurrentIndex(max(at, 0))
+            self.clip_box.blockSignals(False)
+        return self._anim
+
+    def show_preview(self, keep_view=False):
+        slot = self.table.currentRow()
+        if slot not in self.bones or slot not in self.models:
+            return
+        try:
+            anmp, bank = self._load_art(self.owner._swap_paths())
+            clip = next((c for c in bank.clips if c.id == self.clip_box.currentData()), None)
+            result = swap.posed(self.models[slot], swap.COSTUMES[slot],
+                                [tuple(r) for r in self.bones[slot]], anmp, clip)
+        except Exception as error:
+            self.timer.stop()
+            self.preview_note.setText(_tr('Cannot preview this: {0}').format(error))
+            return
+        viewer = self.viewer
+        viewer.set_vram(self._vram[1], self._vram[2])
+        first = viewer.model_data is None
+        viewer.model_data = result['model']
+        viewer.hidden_groups = set(result['hidden'])
+        viewer.pose_first_group = 0
+        viewer.pose_spares = dict(result['spares'])
+        viewer.prepare_buffers()
+        viewer.set_pose(result['frames'][0], result['pivots'])
+        if first or not keep_view:
+            viewer.frame_model()
+        self._frames, self._pivots, self._loop = result['frames'], result['pivots'], result['loop']
+        self._tick = 0
+        self.preview_note.setText(_tr(swap.COSTUMES[slot].name))
+        self._sync_timer()
+
+    def _sync_timer(self, *_):
+        if self.play.isChecked() and self._frames and len(self._frames) > 1 and self.isVisible():
+            self.timer.start()
+        else:
+            self.timer.stop()
+
+    def _step(self):
+        self._tick += 1
+        if self._tick >= len(self._frames):
+            self._tick = self._loop if self._loop is not None else 0
+        self.viewer.set_pose(self._frames[self._tick], self._pivots)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._sync_timer()
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        self.timer.stop()
+
     def refresh(self):
         selected = self.table.currentRow()
         self.bones.clear()
+        self.models.clear()
+        self.table.blockSignals(True)
         self.table.setRowCount(0)
         try:
             paths = self.owner._swap_paths()
@@ -173,6 +283,7 @@ class MainCharacter(QWidget):
                     bones = tree.read_table(exe, offset, costume.bones)
                     changes = []
                     self.bones[slot] = bones
+                    self.models[slot] = model
                     body, skeleton = settings.costume_changes(slot, model, exe[offset:offset+tree.RECORD*costume.bones])
                     if body:
                         changes.append(_tr('Model'))
@@ -183,6 +294,10 @@ class MainCharacter(QWidget):
                            ', '.join(changes) or _tr('Original'))
                     for column, value in enumerate(row):
                         self.table.setItem(slot, column, QTableWidgetItem(value))
+            self.table.blockSignals(False)
             self.table.setCurrentCell(max(0, selected), 0)
-        except (ValueError, OSError, IndexError, KeyError, struct.error) as error:
+            self.show_bones(max(0, selected))
+            self.show_preview()
+        except (ValueError, OSError, IndexError, KeyError, struct.error, swap.SwapError) as error:
+            self.table.blockSignals(False)
             self.status.setText(str(error))

@@ -55,7 +55,7 @@ from formats.audio import audio_export
 from formats.audio.transport_icons import set_glyph
 from gui.widgets.waveform import WaveDelegate, WaveView, peaks
 from gui.i18n import tr as _tr
-from gui.i18n import N_
+from gui.i18n import N_, label_compound
 
 KEY =Qt.ItemDataRole.UserRole
 DESCRIPTION = Qt.ItemDataRole.UserRole + 1
@@ -864,7 +864,7 @@ class AudioTransport(QWidget):
     def _show(item, name):
         """A named row shows its name; an unnamed one shows what it is."""
         description = item.data(DESCRIPTION) or ""
-        item.setText(name or description)
+        item.setText(label_compound(name) if name else description)
         item.setToolTip(description if name else "")
 
     def _row_for_key(self, key):

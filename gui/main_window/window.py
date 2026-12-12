@@ -295,7 +295,8 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         self.translation_tab = self.font_page_view
         self.main_tabs.addTab(self.translation_tab, _tr("Translation"))
         self.main_character = gameplay.MainCharacter(self)
-        self.main_tabs.addTab(self.main_character, _tr("Main Character"))
+        # Second, right after the level editor.
+        self.main_tabs.insertTab(1, self.main_character, _tr("Main Character"))
         # Loaded when the tab is first looked at rather than when a disc
         # opens: working out which codes the disc's own text uses means
         # reading every text file, which takes about a minute, and most

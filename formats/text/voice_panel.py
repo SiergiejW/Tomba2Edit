@@ -36,7 +36,7 @@ from formats.audio.voice_edit import VoiceEditStore
 from formats.audio.audio_transport import AudioTransport, KEY, clock
 from gui.widgets.name_store import NameStore
 from formats.audio.voice_import import confirm_length
-from gui.i18n import tr as _tr, N_
+from gui.i18n import tr as _tr, N_, label_compound
 
 
 class _Decode(QThread):
@@ -325,7 +325,7 @@ class VoicePanel(QWidget):
         if not names:
             names.update(self._areas().get(channel, ()))
         return ", ".join(
-            f"{name} ({self._area_labels[name]})"
+            f"{name} ({label_compound(self._area_labels[name])})"
             if self._area_labels.get(name) else name
             for name in sorted(names)) or "-"
 

@@ -41,7 +41,19 @@ def label_names():
 
     for path in glob.glob(os.path.join(ROOT, "labels", "us-*.json")):
         with open(path, encoding="utf-8") as f:
-            walk(json.load(f))
+            data = json.load(f)
+        walk(data)
+        found.update(v for v in data.get("bins", {}).values() if isinstance(v, str))
+    # Names of audio rows, joined as "A / B 01" or "Room (Area)".
+    for path in glob.glob(os.path.join(ROOT, "audio_names", "*.json")):
+        with open(path, encoding="utf-8") as f:
+            names = json.load(f)
+        for section in ("dialogue", "music", "sfx"):
+            for text in names.get(section, {}).values():
+                for part in text.split(" / "):
+                    m = re.match(r"^(.*?) \((.*)\)$", part)
+                    for piece in (m.groups() if m else (part,)):
+                        found.add(re.sub(r" \d+$", "", piece))
     return found
 
 def scan():
