@@ -21,8 +21,10 @@ MAX_QUANTITY = 99
 FRESH_ITEMS = {0: 1, 10: 1}
 FRESH_EVENTS = {1: 1}           # Find Tabby! is started, not done
 
-# Retail has a 4 KB zero gap in MAIN's data (nothing reads 0x800AAD60..0x800ABD30).
-HELPER = 0x800AAE00
+# Retail has a zero gap in MAIN's data, but the library zeroes its first 0x41A
+# bytes from 0x800AAD18 at boot and the interrupt stack grows down from
+# 0x800ABD30. Sit between the two.
+HELPER = 0x800AB200
 DATA = HELPER + 0x200
 GAP_END = 0x800ABD00
 ADD_ITEM = 0x8004D338           # f_AddInventoryQuantity (a0 id, a1 amount)
