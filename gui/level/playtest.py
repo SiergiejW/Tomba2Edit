@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                              QFileDialog, QFormLayout, QHBoxLayout, QLabel,
                              QLineEdit, QMessageBox, QPushButton, QSpinBox)
 from game import test_state, town_clone
-from game.level_run import LevelRun, arrivals_for, versions_for, INTRO, OUTRO
+from game.level_run import LevelRun, arrivals_for, outdoor_arrival, versions_for, INTRO, OUTRO
 from gui.i18n import tr as _tr
 from gui.level import playtest_state
 from gui.level.level_scene import PURIFIED_CHUNKS, TIME_STOPPED
@@ -80,6 +80,30 @@ def change_version(panel, value):
     panel.load_area(target, keep_camera=True, keep_view=panel.view_box.currentData())
 
 
+def collision_plane(scene, point):
+    """Only infer a lane where a decoded outdoor floor matches X/Z."""
+    matches = []
+    for entry in scene.planes or ():
+        projected = scene._scld_project(entry, point)
+        if projected is None or projected[1] is None or entry.index >= 127:
+            continue
+        (x, _, z), floor = projected
+        if abs(x - point[0]) <= 1 and abs(z - point[2]) <= 1:
+            matches.append((abs(floor - point[1]), entry.index + 1))
+    return min(matches)[1] if matches else None
+
+
+def object_start(scene, selected, entries):
+    point = tuple(round(v) for v in selected.game_position)
+    record = selected.pickup
+    plane = None
+    if scene.planes and record is not None and not scene.can_rotate_pickup(record):
+        if 1 <= record.plane <= 127:
+            plane = record.plane
+    plane = plane or collision_plane(scene, point)
+    return outdoor_arrival(entries, scene.area_index, point, plane), point, plane
+
+
 def options(panel):
     scene = panel.scene
     area = scene.area_index
@@ -113,7 +137,16 @@ def options(panel):
         quick = QCheckBox(_tr('Quick start • accelerated disc reads'))
         quick.setChecked(settings.value('playtest/quick', True, bool))
         form.addRow(quick)
-        form.addRow(QLabel(_tr('Uses a temporary DuckStation profile with memory cards off.')))
+        remember_video = QCheckBox(_tr('Remember graphics changes between test runs'))
+        remember_video.setChecked(settings.value('playtest/rememberVideo', True, bool))
+        remember_video.setEnabled(quick.isChecked())
+        quick.toggled.connect(remember_video.setEnabled)
+        remember_video.setToolTip(_tr('Uncheck and run once to reset to your DuckStation graphics settings.'))
+        form.addRow(remember_video)
+        info = QLabel(_tr('Quick start uses your DuckStation and Tomba 2 graphics settings. '
+                          'Test changes stay separate and memory cards are off.'))
+        info.setWordWrap(True)
+        form.addRow(info)
     state = QComboBox()
     for value, label in choices(area):
         state.addItem(label, value)
@@ -128,10 +161,17 @@ def options(panel):
     default = town_clone.linked_arrival(Path(panel.overlay_for_area(6)).read_bytes()) if clone else 0
     saved = settings.value(key, default, int)
     arrival.setCurrentIndex(saved if 0 <= saved < arrival.count() else default)
+    original = arrival.currentIndex()
+    selected = panel._instance(panel.viewer.selected)
+    mode = QComboBox()
+    mode.addItem(_tr('Arrival point'), 'entry')
+    if (selected and selected.scene is None and selected.role != 'room'
+            and any(not r[4] & 0x800 for r in entries)):
+        mode.addItem(_tr('Selected object • {0}').format(selected.label), 'object')
+    if entries:
+        mode.addItem(_tr('Custom coordinates'), 'manual')
+        form.addRow(_tr('Start at'), mode)
     form.addRow(_tr('Arrival point:'), arrival)
-    custom = QCheckBox(_tr('Override starting coordinates for this run'))
-    custom.setEnabled(bool(entries))
-    form.addRow(custom)
     layout = QHBoxLayout()
     boxes = []
     for axis in 'XYZ':
@@ -139,31 +179,61 @@ def options(panel):
         box.setRange(-32768, 32767)
         box.setPrefix(axis+'  ')
         box.setEnabled(False)
-        custom.toggled.connect(box.setEnabled)
         layout.addWidget(box)
         boxes.append(box)
     form.addRow(_tr('Tomba'), layout)
 
-    def reset():
-        if entries:
-            for box, value in zip(boxes, entries[arrival.currentIndex()][1:4]):
-                box.setValue(value)
+    def show_point(point):
+        for box, value in zip(boxes, point):
+            box.setValue(value)
 
-    reset()
-    arrival.currentIndexChanged.connect(reset)
-    selected = panel._instance(panel.viewer.selected)
-    if selected and selected.scene is None and selected.role != 'room' and entries:
-        use = QPushButton(_tr('Use selected object position'))
+    def entry_changed(index):
+        nonlocal original
+        if entries and mode.currentData() == 'entry':
+            original = index
+            show_point(entries[index][1:4])
 
-        def copy_position():
-            custom.setChecked(True)
-            for box, value in zip(boxes, selected.game_position):
-                box.setValue(round(value))
+    def manual_plane():
+        if mode.currentData() != 'manual' or not scene.planes:
+            return None
+        flags = entries[arrival.currentIndex()][4]
+        if flags & 0x800:
+            return None
+        point = tuple(box.value() for box in boxes)
+        plane = collision_plane(scene, point)
+        if plane and (flags & 127) != plane:
+            arrival.setCurrentIndex(outdoor_arrival(entries, area, point, plane))
+        return plane
 
-        use.clicked.connect(copy_position)
-        form.addRow(use)
+    def start_changed():
+        kind = mode.currentData()
+        arrival.setEnabled(bool(entries) and kind != 'object')
+        # Show only the section when the spawn coordinates come from the object.
+        for i, (number, x, y, z, flags, name) in enumerate(entries):
+            suffix = '' if kind == 'object' else f'  ({x}, {y}, {z})'
+            arrival.setItemText(i, f'#{number}  {name}{suffix}')
+        for box in boxes:
+            box.setEnabled(kind == 'manual')
+        if kind == 'object':
+            number, point, _ = object_start(scene, selected, entries)
+            arrival.setCurrentIndex(number)
+            show_point(point)
+        elif kind == 'entry':
+            arrival.setCurrentIndex(original)
+            entry_changed(original)
+        else:
+            manual_plane()
+
+    for box in boxes:
+        box.editingFinished.connect(manual_plane)
+    mode.currentIndexChanged.connect(start_changed)
+    arrival.currentIndexChanged.connect(entry_changed)
+    start_changed()
     if entries:
-        form.addRow(QLabel(_tr('Choose an arrival in the same section as your starting position.')))
+        hint = QLabel(_tr('For outdoor starts, the editor matches the entrance to the collision plane of the object or coordinates.'))
+        hint.setWordWrap(True)
+        hint.setVisible(bool(scene.planes))
+        form.addRow(hint)
     elif area in (INTRO, OUTRO):
         form.addRow(QLabel(_tr('This scene follows the original game script.')))
     tomba = _LAST[0]
@@ -196,18 +266,31 @@ def options(panel):
         settings.setValue('playtest/duckstation', str(executable.resolve()))
         if os.name == 'nt':
             settings.setValue('playtest/quick', quick.isChecked())
-        settings.setValue(key, arrival.currentIndex())
+            settings.setValue('playtest/rememberVideo', remember_video.isChecked())
+        plane = manual_plane()
+        settings.setValue(key, original if mode.currentData() != 'entry' else arrival.currentIndex())
         _LAST[0] = tomba
         dialog.deleteLater()
-        position = tuple(box.value() for box in boxes) if custom.isChecked() else None
+        position = tuple(box.value() for box in boxes) if mode.currentData() != 'entry' else None
+        panel._last_test_run = None
+        panel._test_object = selected if mode.currentData() == 'object' else None
+        if panel._test_object is not None:
+            plane = object_start(scene, selected, entries)[2]
         return executable.resolve(), LevelRun(area, arrival.currentIndex(), state.currentData(), clone,
-                                              position, tomba if area != INTRO else None)
+                                              position, tomba if area != INTRO else None, plane)
     dialog.deleteLater()
 
 
-def _cleanup(process, work):
+def _cleanup(process, work, video=None):
     process.wait()
-    work.cleanup()
+    try:
+        if video is not None:
+            from PyQt6.QtCore import QSettings
+            video.save(Path(work.name) / 'DuckStation', QSettings('Tomba2Edit', 'Tomba2Edit'))
+    except (OSError, configparser.Error, ValueError) as exc:
+        print(f'Could not remember test graphics: {exc}')
+    finally:
+        work.cleanup()
 
 
 def launch(panel, *, repeat=False):
@@ -215,6 +298,16 @@ def launch(panel, *, repeat=False):
     work = None
     try:
         selection = getattr(panel, '_last_test_run', None) if repeat else None
+        selected = getattr(panel, '_test_object', None)
+        if selection and selected is not None:
+            if panel._instance(selected.index) is selected:
+                from dataclasses import replace
+                executable, previous = selection
+                entries = arrivals_for(Path(panel.exe_path).read_bytes(), previous.area)
+                number, point, plane = object_start(panel.scene, selected, entries)
+                selection = executable, replace(previous, arrival=number, position=point, plane=plane)
+            else:
+                selection = None
         if not selection or not selection[0].is_file():
             selection = options(panel)
         if not selection:
@@ -228,20 +321,24 @@ def launch(panel, *, repeat=False):
             work.cleanup()
             return
         extra = []
+        video = None
         if os.name == 'nt' and window._theme_settings.value('playtest/quick', True, bool):
             from gui.level import quick_start
             try:
-                executable, extra = quick_start.prepare(executable, cue)
+                video = quick_start.VideoPreferences(
+                    executable, window._theme_settings.value('playtest/rememberVideo', True, bool))
+                executable, extra = quick_start.prepare(executable, cue, video)
             except (OSError, ValueError, configparser.Error) as exc:
+                video = None
                 message = _tr('Quick start is unavailable. Use your regular DuckStation settings and memory cards?')
                 if QMessageBox.question(panel, _tr('Test run'), f'{exc}\n\n{message}',
                                         defaultButton=QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
                     work.cleanup()
                     return
-        process = subprocess.Popen([str(executable), '-batch', '-fastboot', '-nofullscreen', *extra, cue],
+        process = subprocess.Popen([str(executable), '-batch', '-fastboot', *extra, cue],
                                    cwd=executable.parent)
         panel._last_test_run = selection
-        threading.Thread(target=_cleanup, args=(process, work), daemon=True).start()
+        threading.Thread(target=_cleanup, args=(process, work, video), daemon=True).start()
         panel.viewer.show_status(_tr('Test run started in DuckStation.'), done=True)
     except (ValueError, OSError) as exc:
         if work is not None:

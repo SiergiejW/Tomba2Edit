@@ -40,6 +40,20 @@ def arrivals_for(main, area):
             for i, address in enumerate(range(start, end, warps.RECORD))]
 
 
+def outdoor_arrival(entries, area, point, plane=None):
+    """Find an exterior entrance, preferring the object's collision lane.
+
+    Donglin's entrance script redirects slot 0 to 1, ignoring slot 0's XYZ.
+    """
+    candidates = [r for r in entries if not r[4] & 0x800 and not (area == 6 and r[0] == 0)]
+    if not candidates:
+        raise ValueError(_tr('No outdoor entrance is available here.'))
+    def rank(row):
+        distance = sum((x-y)**2 for x, y in zip(point, row[1:4]))
+        return (bool(plane and (row[4] & 0x7f) != plane), distance)
+    return min(candidates, key=rank)[0]
+
+
 @dataclass(frozen=True)
 class LevelRun:
     area: int
@@ -48,6 +62,7 @@ class LevelRun:
     clone: bool
     position: tuple = None
     state: test_state.State = None
+    plane: int = None
 
     def patch(self, files, source):
         main = files['MAIN.EXE']
@@ -57,13 +72,20 @@ class LevelRun:
         arrivals = arrivals_for(main, self.area)
         if self.arrival not in range(max(1, len(arrivals))):
             raise ValueError(_tr('Select an arrival point in the destination area.'))
+        arrival = self.arrival
         if self.position is not None:
-            if not arrivals or any(not -32768 <= value <= 32767 for value in self.position):
+            if not arrivals or len(self.position) != 3 or any(not -32768 <= value <= 32767 for value in self.position):
                 raise ValueError(_tr('Choose a valid starting position.'))
+            if self.area == 6 and arrival == 0:
+                arrival = outdoor_arrival(arrivals, self.area, self.position, self.plane)
             address = struct.unpack_from('<I', main, warps.POINTERS - 0x8000F800 + self.area * 4)[0]
-            offset = address - 0x8000F800 + self.arrival * warps.RECORD
+            offset = address - 0x8000F800 + arrival * warps.RECORD
             main = bytearray(main)
             struct.pack_into('<hhh', main, offset, *self.position)
+            if self.plane is not None:
+                if not 1 <= self.plane <= 127 or arrivals[arrival][4] & 0x800:
+                    raise ValueError(_tr('Choose a valid outdoor collision plane.'))
+                main[offset+6] = (main[offset+6] & 0x80) | self.plane
             files['MAIN.EXE'] = bytes(main)
         if self.area != INTRO and self.state is not None and not self.state.is_fresh():
             sop = files.get('SOP.BIN') or source(_IntroSource())
@@ -85,7 +107,7 @@ class LevelRun:
             files['GAME.BIN'] = skip_intro.GAME.apply(game, False)
             return
         rows = [] if self.state is None or self.state.is_fresh() else [f'jal 0x{test_state.HELPER:X}', 'nop']
-        rows += ['lui t0,0x800c', f'ori t1,zero,{self.area | self.arrival << 8}',
+        rows += ['lui t0,0x800c', f'ori t1,zero,{self.area | arrival << 8}',
                 'sh t1,-1936(t0)', 'addiu t1,zero,4', 'sb t1,-1892(t0)',
                 f'ori t1,zero,{1 << self.area if self.version == 1 else 0}', 'sh t1,-426(t0)',
                 f'addiu t1,zero,{int(self.version == 2)}', 'sb t1,-1933(t0)']

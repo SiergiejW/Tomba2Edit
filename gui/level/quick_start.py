@@ -1,31 +1,68 @@
 """Temporary DuckStation profile for fast CD access during Windows Test runs."""
 import configparser
+import hashlib
+import json
 from pathlib import Path
 import shutil
 
-from PyQt6.QtCore import QStandardPaths
+from PyQt6.QtCore import QSettings, QStandardPaths
 
 from formats.audio.voice import extract_file
 from gui.i18n import tr as _tr
 
 
-def _settings(executable):
+# Test run supports the US retail game. The edited disc or -exe boot may
+# identify differently, so resolve its graphics before launching DuckStation.
+GAME_INI = 'SCUS-94454.ini'
+GRAPHICS = ('GPU', 'Display', 'PostProcessing', 'InternalPostProcessing')
+MAIN_VIDEO = ('DisableAllEnhancements', 'SyncToHostRefreshRate', 'StartFullscreen')
+
+
+def _read(path):
+    parser = configparser.ConfigParser(interpolation=None, strict=False, delimiters=('=',))
+    parser.optionxform = str
+    with path.open(encoding='utf-8-sig') as stream:
+        parser.read_file(stream)
+    return parser
+
+
+def _video_key(section, key):
+    return section.split('/')[0] in GRAPHICS or (section == 'Main' and key in MAIN_VIDEO)
+
+
+def _graphics(config):
+    """Keep only video settings, including individual shader stages."""
+    return {(section, key): value for section in config.sections()
+            for key, value in config[section].items()
+            if _video_key(section, key)}
+
+
+def _apply(config, graphics):
+    for (section, key), value in graphics.items():
+        if not config.has_section(section):
+            config.add_section(section)
+        config.set(section, key, value)
+
+
+def _profile(executable):
     root = executable.parent
     if not (root / 'portable.txt').is_file():
         docs = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
         root = Path(docs) / 'DuckStation'
-    source = configparser.ConfigParser(interpolation=None, strict=False, delimiters=('=',))
-    source.optionxform = str
-    with (root / 'settings.ini').open(encoding='utf-8-sig') as stream:
-        source.read_file(stream)
+    return root
+
+
+def _settings(executable):
+    root = _profile(executable)
+    source = _read(root / 'settings.ini')
     if not source.has_option('CDROM', 'ReadSpeedup') or not source.has_option('Main', 'SettingsVersion'):
         raise ValueError(_tr('Unrecognized DuckStation settings.'))
 
     # Copy only the options needed to play. Keep accounts, debug settings,
-    # per-game overrides, memory cards and save states out of the test profile.
+    # cheats, memory cards and save states out of the test profile.
     config = configparser.ConfigParser(interpolation=None)
     config.optionxform = str
-    for section in ('Display', 'GPU', 'Audio', 'InputSources', 'ControllerPorts',
+    for section in ('Audio', 'InputSources', 'ControllerPorts',
                     'Hotkeys', *(f'Pad{i}' for i in range(1, 9))):
         if section in source:
             config[section] = dict(source[section])
@@ -41,15 +78,72 @@ def _settings(executable):
                       'PatchFastBoot': 'true'}
     config['CDROM'] = dict(ReadSpeedup='10', SeekSpeedup='0')
     config['MemoryCards'] = {f'Card{i}Type': 'None' for i in range(1, 9)}
+    _apply(config, _graphics(source))
+    games = root / source.get('Folders', 'GameSettings', fallback='gamesettings')
+    if source.getboolean('Main', 'ApplyGameSettings', fallback=True) and (games / GAME_INI).is_file():
+        _apply(config, _graphics(_read(games / GAME_INI)))
     return config
 
 
-def prepare(executable, cue):
+class VideoPreferences:
+    """Remember test-only adjustments until the upstream value changes."""
+
+    def __init__(self, executable, remember):
+        profile = str(_profile(executable).resolve()).casefold()
+        self.key = 'playtest/video/' + hashlib.sha256(profile.encode()).hexdigest()
+        self.remember = remember
+
+    def restore(self, config, settings):
+        self.base = _graphics(config)
+        if self.remember:
+            overrides = {}
+            try:
+                saved = json.loads(settings.value(self.key, '[]', str))
+            except (TypeError, ValueError):
+                saved = []
+            for row in saved if isinstance(saved, list) else ():
+                if not isinstance(row, list) or len(row) != 4:
+                    continue
+                section, key, previous, value = row
+                if not all(isinstance(s, str) and '\n' not in s and '\r' not in s
+                           for s in (section, key, value)) or not _video_key(section, key):
+                    continue
+                pair = section, key
+                if self.base.get(pair) == previous:
+                    overrides[pair] = value
+            _apply(config, overrides)
+        self.initial = _graphics(config)
+
+    def save(self, folder, settings):
+        if not self.remember:
+            settings.remove(self.key)
+            return
+        final = _graphics(_read(folder / 'settings.ini'))
+        # Game Properties edits are separate from Settings in DuckStation.
+        games = folder / 'gamesettings'
+        paths = list(games.glob('*.ini'))
+        game = games / GAME_INI
+        if not game.exists() and len(paths) == 1:
+            game = paths[0]  # Direct boot can generate a different game ID.
+        game_video = _graphics(_read(game)) if game.is_file() else {}
+        final.update(game_video)
+        changes = [[section, key, self.base.get((section, key)), value]
+                   for (section, key), value in final.items()
+                   if self.base.get((section, key)) != value
+                   and ((section, key) in self.initial or (section, key) in game_video
+                        or section.startswith(('PostProcessing/', 'InternalPostProcessing/')))]
+        settings.setValue(self.key, json.dumps(changes))
+        settings.sync()
+
+
+def prepare(executable, cue, video=None):
     """Build a throwaway portable instance beside the temporary test image."""
     root = executable.parent
     if not executable.name.lower().startswith('duckstation') or not (root / 'resources').is_dir():
         raise ValueError(_tr('Quick start needs a DuckStation Windows installation.'))
     config = _settings(executable)
+    if video is not None:
+        video.restore(config, QSettings('Tomba2Edit', 'Tomba2Edit'))
     destination = Path(cue).parent / 'DuckStation'
     destination.mkdir()
     (destination / 'portable.txt').touch()
@@ -61,6 +155,11 @@ def prepare(executable, cue):
     for folder in ('QtPlugins', 'resources', 'translations'):
         if (root / folder).is_dir():
             shutil.copytree(root / folder, destination / folder)
+    profile = _profile(executable)
+    shaders = profile / _read(profile / 'settings.ini').get('Folders', 'Shaders', fallback='shaders')
+    if shaders.is_dir() and any(config.getint(section, 'StageCount', fallback=0)
+                                for section in ('InternalPostProcessing', 'PostProcessing')):
+        shutil.copytree(shaders, destination / 'shaders')
     # Read the final edited program, including any changed arrival coordinates.
     main = extract_file(str(Path(cue).with_suffix('.bin')), 'MAIN.EXE')
     if not main or not main.startswith(b'PS-X EXE'):
