@@ -21,8 +21,7 @@ right-click it and choose Open, or run:
 
 WHAT IS DELIBERATELY LEFT OUT
 
-The unfiltered build came to 60 MB, and most of the difference was
-things the tool never touches:
+The build leaves out resources the editor does not use.
 
     icons/          6.9 MB and 3908 files, of which icons/icons.py
                     names 16, totalling 23 KB - and the old datas list
@@ -39,9 +38,7 @@ things the tool never touches:
                     driver to fall back FROM: for a build meant to run
                     in one of those, take "opengl32sw" back out of
                     EXCLUDED_BINARIES.
-    Qt6Pdf,         12 MB between them, for a PDF engine, a network
-    Qt6Network,     stack and its TLS library. Nothing here opens a
-    libcrypto/ssl   socket or a PDF.
+    Qt6Pdf          PDF rendering and its image plugin.
     Qml/Quick/Svg   the QML runtime. This is a QtWidgets app.
 
 numpy's BLAS (libopenblas, 38 MB) is NOT excluded and cannot be:
@@ -53,7 +50,10 @@ import os
 import re
 import sys
 
-from PyInstaller.utils.hooks import collect_submodules
+import json
+import lzma
+import runpy
+from pathlib import Path
 
 BUILD_DIR = os.path.abspath(SPECPATH)
 
@@ -105,6 +105,8 @@ EXCLUDED_BINARIES = (
 EXCLUDED_MODULES = [
     "tkinter", "unittest", "pydoc", "doctest", "pdb", "lib2to3",
     "sqlite3", "test", "distutils", "setuptools", "pip",
+    # Pillow draws geometry here. Text is rendered by Qt or the game font.
+    "PIL._imagingft",
     "matplotlib", "scipy", "pandas",
     "PyQt6.QtQml", "PyQt6.QtQuick", "PyQt6.QtPdf",
     "PyQt6.QtWebEngineCore", "PyQt6.QtWebEngineWidgets",
@@ -128,8 +130,55 @@ def _multimedia_plugins():
             for name in os.listdir(root)]
 
 
+def _packed_resources():
+    """Share English keys across languages. Only decode the selected catalog."""
+    root = Path(BUILD_DIR)
+    folder = Path(workpath) / "packed"
+    folder.mkdir(parents=True, exist_ok=True)
+    files = []
+
+    def pack(name, content, destination):
+        path = folder / (name + ".xz")
+        path.write_bytes(lzma.compress(content))
+        files.append((str(path), destination))
+
+    catalogs = {}
+    keys = {}
+    for path in sorted((root / "gui/i18n/locales").glob("*.py")):
+        if path.name.startswith("_"):
+            continue
+        strings = runpy.run_path(str(path))["STRINGS"]
+        catalogs[path.stem] = strings
+        keys.update(dict.fromkeys(strings))
+
+    def catalog(name, entries):
+        data = json.dumps(entries, ensure_ascii=False, separators=(",", ":"))
+        pack(name, data.encode("utf-8"), "gui/i18n/catalogs")
+
+    catalog("keys", list(keys))
+    for code, strings in catalogs.items():
+        catalog(code, [strings.get(key) for key in keys])
+    source = root / "decomp/MAIN.EXE_US_DECOMP.c"
+    pack(source.name, source.read_bytes(), "decomp")
+    return files, set(catalogs)
+
+
+def _keep_data(entry):
+    name = entry[0].replace("\\", "/")
+    if "/translations/" in name and name.endswith(".qm"):
+        # gui.i18n.install only loads qtbase for selectable languages.
+        match = re.fullmatch(r"qtbase_([a-z]+)(?:_\w+)?\.qm", name.split("/")[-1])
+        return bool(match and match[1] in languages)
+    return True
+
+
 def _keep(entry):
     name = entry[0].lower()
+    if sys.platform == "win32" and "/plugins/" in name.replace("\\", "/"):
+        if os.path.basename(name) in {"qpdf.dll", "qsvg.dll", "qsvgicon.dll",
+                                     "qopensslbackend.dll", "qcertonlybackend.dll",
+                                     "qschannelbackend.dll", "qnetworklistmanager.dll"}:
+            return False
     return not any(dropped in name for dropped in EXCLUDED_BINARIES)
 
 
@@ -149,6 +198,7 @@ def _native_core():
     return [(p, os.path.join("psx", "native")) for p in found]
 
 
+resources, languages = _packed_resources()
 a = Analysis(
     ['main.py'],
     pathex=['.'],
@@ -164,18 +214,17 @@ a = Analysis(
     # build keeps those addresses (game/game_build.py). The rest of
     # decomp/ is not read - except MAIN.EXE_US_DECOMP.c, which game/decomp_view.py
     # reads for the editor's Handler code C view and the C of native-code rows.
-    datas=_icon_files() + [('labels', 'labels'), ('audio_names', 'audio_names'),
+    datas=resources + _icon_files() + [('labels', 'labels'), ('audio_names', 'audio_names'),
                            ('fonts', 'fonts'),
                            ('formats/text/zh_slots.json', 'formats/text'),
                            ('decomp/symbols_us.json', 'decomp'),
                            ('decomp/symbols_jp-demo.json', 'decomp'),
-                           ('decomp/MAIN.EXE_US_DECOMP.c', 'decomp'),
                            ('decomp/builds', 'decomp/builds')] + _multimedia_plugins(),
     # QtMultimedia is imported inside the functions that play audio, so
     # the analysis does not always see it; naming it here is what gets
     # its DLLs collected.
     hiddenimports=['gui', 'PyQt6.QtMultimedia', 'lameenc', 'gui.level.done_worker']
-                  + collect_submodules('gui.i18n'),
+                  + ['gui.level.load_worker', 'gui.level.playtest', 'gui.main_window.gameplay'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -184,6 +233,7 @@ a = Analysis(
     optimize=0,
 )
 
+a.datas = [entry for entry in a.datas if _keep_data(entry)]
 a.binaries = [entry for entry in a.binaries if _keep(entry)]
 
 pyz = PYZ(a.pure)

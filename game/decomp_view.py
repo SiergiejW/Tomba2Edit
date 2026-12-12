@@ -4,6 +4,7 @@ The file is Ghidra's export for MAIN.EXE and the area overlays: functions in
 address order, overlay ones named FUN_Axx__<address> unless the project named
 them. Only what the export covers can be shown - a routine missing from it is
 simply not found."""
+import lzma
 import re
 from pathlib import Path
 
@@ -18,7 +19,12 @@ def _load():
     if _index is not None:
         return
     try:
-        _lines = _PATH.read_text(encoding='utf-8', errors='replace').split('\n')
+        if _PATH.is_file():
+            text = _PATH.read_text(encoding='utf-8', errors='replace')
+        else:
+            with lzma.open(str(_PATH) + '.xz', 'rt', encoding='utf-8', errors='replace') as stream:
+                text = stream.read()
+        _lines = text.split('\n')
     except OSError:
         _lines, _index = [], {}
         return

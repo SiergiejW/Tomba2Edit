@@ -15,6 +15,9 @@ this investigation uses the US executable layout.
 - PAL English/French empty item names retain a shared zero byte when text
   moves. The Spanish format string and inverted exclamation stay pinned;
   native code refers to their original addresses.
+- Russian MAIN strings which share a suffix keep their dependent pointers
+  when the pool moves. If editing the parent ends that sharing, the suffix
+  gets its own copy and is included in the live byte budget.
 - Code layout detection survives changes to reserved EXE header bytes and
   declared image size. Entry point, GP and text load address identify known
   layouts. This does not discover arbitrary newly compiled engines.
@@ -40,17 +43,26 @@ per image, each with MAIN.EXE, BIN/, TOMBA2.DAT and TOMBA2.IDX. Optional
 `image.json` holds the corresponding raw disc path for actual XA decoding.
 
 ```powershell
-venv/Scripts/python -m scripts.audit_version_support work/version_support --scenes
+venv/Scripts/python -m scripts.audit_version_support work/version_support --scenes --discs
 venv/Scripts/python -m unittest tests.test_version_support tests.test_project_placements tests.test_area_settings tests.test_event_script tests.test_snd_rebuild tests.test_event_editor
 ```
 
 For all 14 local images, the audit changes a referenced MAIN and SOP string,
 reopens and saves again, verifies the complete displayed string sequence and
-reference counts, changes an existing native object's position, reads it back,
+reference counts and every MAIN pointer's displayed bytes, changes an existing native object's position, reads it back,
 and builds the opening level scene with native actors. Retail/prototype scenes
 contained a room and 64 placements; demos contained a room and 47 placements.
 The voice audit decodes a real clip from each image that contains VOICE.XA.
 Both standalone demos lack that file.
+
+All 14 images also passed raw-disc export/reopen checks: edited MAIN.EXE and
+A00.BIN were written to a new BIN, reopened through the normal disc extractor,
+and compared byte for byte. Sources were not overwritten. The focused set
+above passed 65 tests. The broader checkout suite was not green: music tests
+reported an unsupported `with_audio(stereo=...)` argument and an empty stereo
+decode, and the invalid-audio import check stalled in Qt's decoder. A run
+excluding that module completed 296 tests with a missing `game.traversal`
+module and a placement-palette splitter assertion as its remaining failures.
 
 The supplied Polish v2 project omitted all area overlays. It was opened in the
 offscreen application, saved to a separate project with all 28 overlays, and

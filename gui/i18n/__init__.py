@@ -9,7 +9,10 @@ then ("animation preview", "Play"); without one the plain "Play" is used.
 """
 import contextlib
 import importlib
+import json
+import lzma
 import re
+from pathlib import Path
 
 from PyQt6.QtCore import QLibraryInfo, QSettings, Qt, QTranslator
 from PyQt6.QtGui import QAction
@@ -63,7 +66,15 @@ def load_catalog(code):
     if code == "en":
         return {}
     try:
-        data = importlib.import_module("gui.i18n.locales." + code).STRINGS
+        folder = Path(__file__).parent / "catalogs"
+        if (folder / "keys.xz").is_file() and code in LANGUAGES:
+            def read(name):
+                with lzma.open(folder / (name + ".xz"), "rt", encoding="utf-8") as stream:
+                    return json.load(stream)
+            keys = (tuple(k) if isinstance(k, list) else k for k in read("keys"))
+            data = dict(zip(keys, read(code), strict=True))
+        else:
+            data = importlib.import_module("gui.i18n.locales." + code).STRINGS
         return {k: v for k, v in data.items() if isinstance(v, str) and v}
     except Exception:
         return {}
