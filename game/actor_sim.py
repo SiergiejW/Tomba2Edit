@@ -644,6 +644,7 @@ class World:
         self.trail_slots = {}
         self.room_trails = {}
         self.room_entry = {}                    # scene -> where Tomba was put
+        self.room_entry_flags = {}              # native arrival plane and facing
 
     # --- setup ----------------------------------------------------------
 
@@ -2245,6 +2246,7 @@ class World:
             after = self._standing()
             if after != before:
                 self.room_entry[scene] = after
+                self.room_entry_flags[scene] = (read(TOMBA+0x2A,1)&127) | ((read(TOMBA+0x15C,1)&1)<<7) | ((read(TOMBA+0x147,1)&1)<<8)
         controller = self._alloc(ACTOR_SIZE + MAX_PARTS * 4)
         first = len(self.actors)
         self.running, self.running_scene = None, scene or None
@@ -2414,6 +2416,7 @@ class World:
         from the state the area opened in, into `rooms`."""
         base = self.snapshot()
         self.room_entry = {}
+        self.room_entry_flags = {}
         rooms, tables = {}, {}
         found = self._scene_tables(spawner)
         for scene in range(1, MAX_SCENES):

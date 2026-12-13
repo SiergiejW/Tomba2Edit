@@ -979,6 +979,7 @@ class LevelScene:
         # actor_sim.World.run_rooms; rooms with nothing drawn still listed.
         self.room_tables = {}
         self.room_entry = {}        # scene -> where the room's own code puts Tomba
+        self.room_entry_flags = {}
         # {room (src_Interior): the name the game prints at its door}, from the System hint table
         self.room_names = {}
         # {drawn model id: the captured polygons it was built from} - what a
@@ -1013,7 +1014,7 @@ class LevelScene:
         # The same area, built from the same disc and the same code, is the
         # same scene - game/scene_cache.py keeps it.
         name = scene_cache.key(dat_path, idx_path, chunk_index, overlay_path or "",
-                               exe_path or "", progress, *(("fast-static-v3",) if fast else ()))
+                               exe_path or "", progress, "interior-entry-v1", *(("fast-static-v3",) if fast else ()))
         kept = scene_cache.read(name)
         if kept is not None:
             self.__dict__.update(kept)
@@ -2586,6 +2587,7 @@ class LevelScene:
         # as the game runs it when Tomba walks in (game/actor_sim.py).
         self.room_tables = dict(getattr(world, "room_tables", {}) or {})
         self.room_entry = dict(getattr(world, "room_entry", {}) or {})
+        self.room_entry_flags = dict(getattr(world,"room_entry_flags",{}) or {})
         for scene, actors in sorted((world.rooms if world is not None
                                      else {}).items()):
             within = {a.address for a in actors}

@@ -1,5 +1,13 @@
 # English (the key) is shown wherever an entry is missing.
 STRINGS = {
+    "Weather effects…": "Efekty pogodowe…",
+    "Weather effects": "Efekty pogodowe",
+    "Fog": "Mgła",
+    "Snow (cursed version)": "Śnieg (wersja przeklęta)",
+    "Snowflakes": "Liczba płatków",
+    "Fall speed": "Prędkość opadania",
+    "Custom snow / rain…": "Własny śnieg / deszcz…",
+    "Current interior": "Bieżące wnętrze",
     "Clone level and link exits…": "Klonuj poziom i połącz wyjścia…",
     "Ends": "Koniec",
     "How it stops: once, until the game stops it, fading out by itself, or cut off after 8.5 s.": "Jak się kończy: raz, do zatrzymania przez grę, cichnie samo albo jest ucinany po 8,5 s.",

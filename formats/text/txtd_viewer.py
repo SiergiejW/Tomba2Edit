@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
     QFileDialog, QSlider,
 )
 import formats.text.txtd as txtd
+from formats.text import voice_link
 from formats.audio import audio_export
 from disc import disc_library
 from formats.audio import xa

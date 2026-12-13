@@ -54,6 +54,18 @@ def outdoor_arrival(entries, area, point, plane=None):
     return min(candidates, key=rank)[0]
 
 
+def view_arrival(entries, view, preferred=0, point=None):
+    """An editor room's scene is native interior ID + 1."""
+    if not isinstance(view, int):
+        return preferred if 0 <= preferred < len(entries) else 0
+    candidates = [r for r in entries if r[4] & 0x800 and (r[4] >> 12) == view - 1]
+    if not candidates:
+        raise ValueError(_tr('This interior has no verified arrival point in the game table.'))
+    if point is None:
+        return next((r[0] for r in candidates if r[0] == preferred), candidates[0][0])
+    return min(candidates,key=lambda r:sum((a-b)**2 for a,b in zip(point,r[1:4])))[0]
+
+
 @dataclass(frozen=True)
 class LevelRun:
     area: int
@@ -63,6 +75,8 @@ class LevelRun:
     position: tuple = None
     state: test_state.State = None
     plane: int = None
+    interior: int = None
+    interior_flags: int = None
 
     def patch(self, files, source):
         main = files['MAIN.EXE']
@@ -73,17 +87,25 @@ class LevelRun:
         if self.arrival not in range(max(1, len(arrivals))):
             raise ValueError(_tr('Select an arrival point in the destination area.'))
         arrival = self.arrival
-        if self.position is not None:
-            if not arrivals or len(self.position) != 3 or any(not -32768 <= value <= 32767 for value in self.position):
+        if self.interior is not None and not 0 <= self.interior <= 15:
+            raise ValueError(_tr('Choose a valid interior.'))
+        if self.position is not None or self.interior is not None:
+            if not arrivals or (self.position is not None and (len(self.position) != 3 or any(not -32768 <= value <= 32767 for value in self.position))):
                 raise ValueError(_tr('Choose a valid starting position.'))
-            if self.area == 6 and arrival == 0:
+            if self.interior is None and self.area == 6 and arrival == 0 and not arrivals[arrival][4] & 0x800:
                 arrival = outdoor_arrival(arrivals, self.area, self.position, self.plane)
             address = struct.unpack_from('<I', main, warps.POINTERS - 0x8000F800 + self.area * 4)[0]
             offset = address - 0x8000F800 + arrival * warps.RECORD
             main = bytearray(main)
-            struct.pack_into('<hhh', main, offset, *self.position)
+            if self.position is not None:
+                struct.pack_into('<hhh', main, offset, *self.position)
+            if self.interior is not None:
+                flags=arrivals[arrival][4] if self.interior_flags is None else self.interior_flags
+                if not 0 <= flags <= 0xffff:
+                    raise ValueError(_tr('Choose valid interior arrival flags.'))
+                struct.pack_into('<H',main,offset+6,(flags&0x7ff)|0x800|(self.interior<<12))
             if self.plane is not None:
-                if not 1 <= self.plane <= 127 or arrivals[arrival][4] & 0x800:
+                if not 1 <= self.plane <= 127 or self.interior is not None or arrivals[arrival][4] & 0x800:
                     raise ValueError(_tr('Choose a valid outdoor collision plane.'))
                 main[offset+6] = (main[offset+6] & 0x80) | self.plane
             files['MAIN.EXE'] = bytes(main)
@@ -111,6 +133,13 @@ class LevelRun:
                 'sh t1,-1936(t0)', 'addiu t1,zero,4', 'sb t1,-1892(t0)',
                 f'ori t1,zero,{1 << self.area if self.version == 1 else 0}', 'sh t1,-426(t0)',
                 f'addiu t1,zero,{int(self.version == 2)}', 'sb t1,-1933(t0)']
+        room=(self.interior if self.interior is not None else
+              arrivals[arrival][4]>>12 if arrivals and arrivals[arrival][4]&0x800 else None)
+        if room is not None:
+            # The area controller chooses its initial scene before the player
+            # entry routine reads the arrival record. Set both identities now.
+            rows+=['addiu t1,zero,1','sb t1,-2026(t0)',f'addiu t1,zero,{room}',
+                   'sb t1,-2025(t0)','sb zero,-2024(t0)']
         if self.clone:
             if self.area not in town_clone.TEMPLATES or main[0x35BF0:0x35BF4] != town_clone._code(
                     0x800453F0, [f'jal {town_clone.DISPATCH}']):

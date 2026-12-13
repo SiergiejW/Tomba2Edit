@@ -1649,14 +1649,13 @@ class EventEditor(QDialog):
                 parts=[decomp_view.function_text('MAIN',0,n) for n in ('f_HandlePersistentPickupPlacementManagerActor','f_SpawnPersistentPickupPlacementTable')]
                 body=chr(10).join(t for t in parts if t).split(chr(10)) if any(parts) else []
             if body:
-                limit=400
-                lines+=body[:limit]+([_tr('… {0} more lines (Handler code… has all of it)').format(len(body)-limit)] if len(body)>limit else [])
+                lines+=body
             else:lines.append(_tr('The handler could not be put into C; see Handler code…'))
             if sign is not None:
                 lines=[_tr('Signpost: Tomba walks up and presses the action button; sign text {0} is shown:').format(sign[0])]+['    '+part for part in sign[1].split(chr(10))]
             note=self._item_summary()
             if note:lines+=['',note]
-            coded=min(len(body),400) if sign is None else 0
+            coded=len(body) if sign is None else 0
             in_comment=False
             for n,line in enumerate(lines):
                 item=QListWidgetItem(line);item.setFlags(Qt.ItemFlag.ItemIsEnabled)

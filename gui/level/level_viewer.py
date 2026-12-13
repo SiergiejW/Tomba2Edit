@@ -2576,6 +2576,8 @@ class LevelViewer(SMSTViewer):
 
     def paintGL(self):
         self._paint_level()
+        fog=getattr(self,'native_fog',None)
+        if fog is not None:fog.draw_gl()
         depth = None
         if ((self.show_markers and any(getattr(i, 'warp_labels', ()) and i.index not in self.hidden_groups
                                        for i in self.instances))

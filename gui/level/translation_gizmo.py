@@ -57,6 +57,7 @@ class TranslationGizmo(QWidget):
         self._mesh_key = None
         self._sync_key = None
         self._program = None
+        self.hover_axis = None
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
         self.setMouseTracking(True)
         self.hide()
@@ -84,7 +85,7 @@ class TranslationGizmo(QWidget):
         self.setToolTip(_tr('Drag X, Y or Z to move the authored position. Esc cancels. Native actions may move the entity after it spawns.'))
         matrix=v._model_view_projection();anchor=np.array((instance.x,instance.y,instance.z))
         key=(tuple(matrix.data()) if matrix is not None else None, tuple(anchor),
-             instance.index,editable,v.width(),v.height())
+             instance.index,editable,v.width(),v.height(),self.hover_axis)
         if key == self._sync_key and self.mesh is not None:
             return
         self._sync_key=key
@@ -103,6 +104,7 @@ class TranslationGizmo(QWidget):
         world_length=72/scale
         for name,axis,color,unit in projected:
             if self.locked:color=LOCKED
+            elif name==self.hover_axis:color=QColor(color).lighter(155).name()
             if unit is None:continue
             delta=unit-start;length=np.linalg.norm(delta)
             if length<1:continue
@@ -197,7 +199,9 @@ class TranslationGizmo(QWidget):
             self.cancel();event.accept();return
         if event.button()!=Qt.MouseButton.LeftButton:event.ignore();return
         point=np.array((event.position().x(),event.position().y()))
+        picked=self._hit_axis(point)
         for line in self.lines:
+            if line[0]!=picked:continue
             _,axis,_,start,end,scale=line
             d=end-start;t=np.clip(np.dot(point-start,d)/np.dot(d,d),.15,1)
             if np.linalg.norm(point-(start+t*d))<=9:
@@ -205,12 +209,16 @@ class TranslationGizmo(QWidget):
                 getattr(self.viewer,'edit_starting',None) and self.viewer.edit_starting.emit()
                 self.drag=(i,line,point,np.array((i.x,i.y,i.z)),
                            None if i.pickup is None else i.pickup.plane,i.angle)
+                self._set_hover(line[0])
                 self._axis_start=self._axis_parameter(point,self.drag[3],axis)
                 self.grabMouse();self.viewer.setFocus();event.accept();return
         event.ignore()
 
     def mouseMoveEvent(self,event):
-        if self.drag is None:event.ignore();return
+        if self.drag is None:
+            point=np.array((event.position().x(),event.position().y()))
+            self._set_hover(self._hit_axis(point) if not self.locked else None)
+            event.ignore();return
         i,line,initial,anchor,plane,angle=self.drag
         name,axis,color,start,end,scale=line
         point=np.array((event.position().x(),event.position().y()))
@@ -228,6 +236,25 @@ class TranslationGizmo(QWidget):
             self.viewer.refresh_instance(i.index)
         except ValueError:pass
         event.accept()
+
+    def _hit_axis(self,point):
+        hits=[]
+        for name,axis,color,start,end,scale in self.lines:
+            delta=end-start
+            t=np.clip(np.dot(point-start,delta)/np.dot(delta,delta),.15,1)
+            distance=np.linalg.norm(point-(start+t*delta))
+            if distance<=9:hits.append((distance,name))
+        return min(hits)[1] if hits else None
+
+    def _set_hover(self,name):
+        if name==self.hover_axis:return
+        self.hover_axis=name
+        self.setCursor(Qt.CursorShape.PointingHandCursor if name else Qt.CursorShape.ArrowCursor)
+        self.viewer.update()
+
+    def leaveEvent(self,event):
+        if self.drag is None:self._set_hover(None)
+        super().leaveEvent(event)
 
     def _axis_parameter(self,point,anchor,axis):
         """Closest point on the world axis to the perspective cursor ray."""
@@ -248,6 +275,7 @@ class TranslationGizmo(QWidget):
         if i.pickup is not None:self.viewer.scene._move_pickup_contents(i)
         i.to_record();self.viewer.refresh_instance(i.index)
         self.drag=None;self.releaseMouse()
+        self._set_hover(None)
 
     def mouseReleaseEvent(self,event):
         if self.drag is None:event.ignore();return

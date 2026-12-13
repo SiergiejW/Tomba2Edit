@@ -81,6 +81,7 @@ def redirect_town_exit(overlay, exe, area, arrival):
 WEATHER = {
     8: (N_("Snow"), 0xDB14, bytes.fromhex("00050424"), bytes.fromhex("21280000 add4010c")),
     12: (N_("Rain"), 0xC570, bytes.fromhex("01090424"), bytes.fromhex("21280000 bc54040c")),
+    15: (N_("Snow"), 0x3554, bytes.fromhex("050c0424"), bytes.fromhex("21280000 add4010c")),
 }
 SPAWN_EFFECT = bytes.fromhex("3dc4000c")
 

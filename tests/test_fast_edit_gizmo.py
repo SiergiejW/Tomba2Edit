@@ -78,4 +78,19 @@ class GizmoTests(unittest.TestCase):
             self.gizmo._sync_key=None;self.gizmo.sync()
             self.assertLess(float(np.max(np.ptp(self.gizmo.mesh[0],axis=0))),1.)
 
+    def test_hover_highlights_only_the_axis_under_cursor(self):
+        original={line[0]:line[2] for line in self.gizmo.lines}
+        point=self.gizmo.lines[1][4]
+        self.gizmo.mouseMoveEvent(event(QMouseEvent.Type.MouseMove,point))
+        self.gizmo.sync()
+        self.assertEqual(self.gizmo.hover_axis,'Y')
+        colors={line[0]:line[2] for line in self.gizmo.lines}
+        self.assertNotEqual(colors['Y'],original['Y'])
+        self.assertEqual(colors['X'],original['X'])
+        self.assertEqual(colors['Z'],original['Z'])
+        from PyQt6.QtCore import QEvent
+        self.gizmo.leaveEvent(QEvent(QEvent.Type.Leave));self.gizmo.sync()
+        self.assertIsNone(self.gizmo.hover_axis)
+        self.assertEqual({line[0]:line[2] for line in self.gizmo.lines},original)
+
 if __name__=='__main__':unittest.main()

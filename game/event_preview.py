@@ -481,7 +481,6 @@ def native_code_at(exe,overlay,callback,count=64,tag=None,with_c=True):
             source='2Tombi2Decomp (US retail)'
     if not c:
         c=native_c(exe,overlay,callback);source=_tr('decoded from the machine code (this routine is not in the Ghidra export)')
-        if c.count(chr(10))>500:c=chr(10).join(c.split(chr(10))[:500])+chr(10)+_tr('/* ... cut: the routine branches too much to print in full ... */')
     from game import fun_names
     c=fun_names.rename(c,exe,overlay)
     head=(_tr('As C, {0}; a routine like this runs every tick until it returns 1:').format(source)+chr(10)+c+chr(10)+chr(10)) if c else ''

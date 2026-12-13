@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                              QFileDialog, QFormLayout, QHBoxLayout, QLabel,
                              QLineEdit, QMessageBox, QPushButton, QSpinBox)
 from game import test_state, town_clone
-from game.level_run import LevelRun, arrivals_for, outdoor_arrival, versions_for, INTRO, OUTRO
+from game.level_run import LevelRun, arrivals_for, outdoor_arrival, view_arrival, versions_for, INTRO, OUTRO
 from gui.i18n import tr as _tr
 from gui.level import playtest_state
 from gui.level.level_scene import PURIFIED_CHUNKS, TIME_STOPPED
@@ -93,8 +93,52 @@ def collision_plane(scene, point):
     return min(matches)[1] if matches else None
 
 
+def interior_start(scene,room,entries,selected=None):
+    """Find a standing point in this room on its decoded native collision."""
+    from gui.level.level_scene import view_point
+    native=getattr(scene,'room_entry',{}).get(room)
+    seeds=[]
+    if selected is not None and getattr(selected,'scene',None)==room:
+        seeds.append(tuple(selected.game_position))
+    for row in entries:
+        if row[4]&0x800 and row[4]>>12==room-1:
+            seeds.append(row[1:4])
+    seeds.extend(tuple(i.game_position) for i in getattr(scene,'instances',())
+                 if i.scene==room and i.role!='room' and not i.marker)
+    if native is not None:seeds.append(native)
+    flags=getattr(scene,'room_entry_flags',{}).get(room,0)
+    for seed in seeds:
+        try:
+            if scene.planes:
+                floors=[]
+                for entry in scene.planes:
+                    result=scene._scld_project(entry,seed)
+                    if result is None or result[1] is None:continue
+                    pos,height=result
+                    dx,dz=pos[0]-seed[0],pos[2]-seed[2]
+                    if max(abs(dx),abs(dz))<=512 and abs(height-seed[1])<=700:
+                        floors.append((dx*dx+dz*dz+(height-seed[1])**2,entry.index+1,(pos[0],height,pos[2])))
+                if floors:
+                    _,plane,point=min(floors)
+                    if plane<=127:return tuple(round(v) for v in point),(flags&0x180)|plane
+                continue
+            pos,plane=scene.pickup_position(view_point(seed),snap_ground=True,view=room)
+            point=tuple(round(v) for v in view_point(pos))
+            if max(abs(point[k]-seed[k]) for k in (0,2))<=64 and abs(point[1]-seed[1])<=700:
+                return point,(flags&0x180)|(plane&127)
+        except (ValueError,AttributeError):continue
+    # A retail arrival remains authoritative when this room has no decoded floor.
+    for row in entries:
+        if row[4]&0x800 and row[4]>>12==room-1:return row[1:4],row[4]&0x7ff
+    raise ValueError(_tr('No verified collision floor was found for this interior. Select a standing object in the room.'))
+
+
 def object_start(scene, selected, entries):
     point = tuple(round(v) for v in selected.game_position)
+    if isinstance(getattr(selected,'scene',None),int) and selected.scene > 0:
+        try: arrival=view_arrival(entries,selected.scene,point=point)
+        except ValueError: arrival=entries[0][0]
+        return arrival,point,None
     record = selected.pickup
     plane = None
     if scene.planes and record is not None and not scene.can_rotate_pickup(record):
@@ -160,13 +204,25 @@ def options(panel):
         arrival.addItem(_tr('Scripted entrance'))
     default = town_clone.linked_arrival(Path(panel.overlay_for_area(6)).read_bytes()) if clone else 0
     saved = settings.value(key, default, int)
+    current_view = panel.view_box.currentData()
+    if isinstance(current_view,int):
+        try:saved = view_arrival(entries,current_view,saved)
+        except ValueError:pass
     arrival.setCurrentIndex(saved if 0 <= saved < arrival.count() else default)
     original = arrival.currentIndex()
     selected = panel._instance(panel.viewer.selected)
     mode = QComboBox()
     mode.addItem(_tr('Arrival point'), 'entry')
-    if (selected and selected.scene is None and selected.role != 'room'
-            and any(not r[4] & 0x800 for r in entries)):
+    room_point,room_flags=(interior_start(scene,current_view,entries,selected)
+                           if isinstance(current_view,int) else (None,None))
+    if isinstance(current_view,int):
+        if room_point is None:
+            raise ValueError(_tr('This interior has no verified native starting position. Reload the level.'))
+        mode.addItem(_tr('Current interior'), 'interior')
+        mode.setCurrentIndex(mode.findData('interior'))
+    if (selected and selected.role != 'room' and entries and
+            ((selected.scene is None and any(not r[4] & 0x800 for r in entries)) or
+             (isinstance(current_view,int) and selected.scene==current_view))):
         mode.addItem(_tr('Selected object • {0}').format(selected.label), 'object')
     if entries:
         mode.addItem(_tr('Custom coordinates'), 'manual')
@@ -194,7 +250,7 @@ def options(panel):
             show_point(entries[index][1:4])
 
     def manual_plane():
-        if mode.currentData() != 'manual' or not scene.planes:
+        if isinstance(current_view,int) or mode.currentData() != 'manual' or not scene.planes:
             return None
         flags = entries[arrival.currentIndex()][4]
         if flags & 0x800:
@@ -207,7 +263,7 @@ def options(panel):
 
     def start_changed():
         kind = mode.currentData()
-        arrival.setEnabled(bool(entries) and kind != 'object')
+        arrival.setEnabled(bool(entries) and kind not in ('object','interior'))
         # Show only the section when the spawn coordinates come from the object.
         for i, (number, x, y, z, flags, name) in enumerate(entries):
             suffix = '' if kind == 'object' else f'  ({x}, {y}, {z})'
@@ -218,6 +274,8 @@ def options(panel):
             number, point, _ = object_start(scene, selected, entries)
             arrival.setCurrentIndex(number)
             show_point(point)
+        elif kind == 'interior':
+            show_point(room_point)
         elif kind == 'entry':
             arrival.setCurrentIndex(original)
             entry_changed(original)
@@ -272,12 +330,15 @@ def options(panel):
         _LAST[0] = tomba
         dialog.deleteLater()
         position = tuple(box.value() for box in boxes) if mode.currentData() != 'entry' else None
+        interior=(current_view-1 if isinstance(current_view,int) and mode.currentData()!='entry' else None)
+        interior_flags=room_flags if interior is not None else None
         panel._last_test_run = None
+        panel._test_view = current_view
         panel._test_object = selected if mode.currentData() == 'object' else None
         if panel._test_object is not None:
             plane = object_start(scene, selected, entries)[2]
         return executable.resolve(), LevelRun(area, arrival.currentIndex(), state.currentData(), clone,
-                                              position, tomba if area != INTRO else None, plane)
+                                              position, tomba if area != INTRO else None, plane,interior,interior_flags)
     dialog.deleteLater()
 
 
@@ -298,6 +359,8 @@ def launch(panel, *, repeat=False):
     work = None
     try:
         selection = getattr(panel, '_last_test_run', None) if repeat else None
+        if selection and getattr(panel,'_test_view',None) != panel.view_box.currentData():
+            selection = None
         selected = getattr(panel, '_test_object', None)
         if selection and selected is not None:
             if panel._instance(selected.index) is selected:

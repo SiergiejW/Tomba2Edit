@@ -811,7 +811,7 @@ class LevelEditorPanel(QWidget):
         print(f"stage '{title}' applied in {marks[-1][1] - marks[0][1]:.2f}s: "
               + ", ".join(f"{name} {t - marks[n][1]:.2f}s"
                           for n, (name, t) in enumerate(marks[1:])))
-        has_motion = self.viewer.animating or len(phases) > 1 or self.chunk == 8
+        has_motion = self.viewer.animating or len(phases) > 1 or self.chunk in (8,12,15,30)
         self.viewer.animate_action.setEnabled(
             self.viewer.animate_action.isEnabled() or has_motion)
         if has_motion and self.viewer.animate_wanted:
@@ -879,12 +879,18 @@ class LevelEditorPanel(QWidget):
         but the weather, which View > Show has of its own."""
         # The cursed areas' own snow and rain - see gui/level/native_snow.py.
         from gui.level import native_snow
-        from game import area_settings, clone_environment, town_clone
+        from game import area_settings, clone_environment, town_clone,weather_effects
         overlay = getattr(self.scene, "overlay_data", b"")
         clone_weather = 0
         enabled = area_settings.weather_enabled(overlay, self.chunk)
+        native=None
+        if overlay and self.scene.build_name=='us-retail' and self.scene.area_index in (4,11):
+            try:native=weather_effects.settings(overlay,self.scene.area_index)
+            except ValueError:pass
+        if native is not None:
+            enabled=bool(native['snow'] or native['fog'])
         is_clone = self.chunk == town_clone.CHUNK and bool(overlay) and town_clone.side(overlay) == 1
-        self.weather_action.setText(_tr('Clone weather…') if is_clone else _tr('Outdoor weather…'))
+        self.weather_action.setText(_tr('Weather effects…'))
         if (overlay and self.scene.build_name == 'us-retail' and self.scene.area_index in range(9)):
             try:
                 _, selected, mask = clone_environment.settings(overlay, self.scene.area_index)
@@ -895,6 +901,13 @@ class LevelEditorPanel(QWidget):
             if enabled is None or clone_weather:
                 enabled = bool(clone_weather)
         self.weather_action.setVisible(enabled is not None)
+        fog=getattr(self.viewer,'native_fog',None)
+        if native is not None and native['fog'] and fog is None:
+            from gui.level.native_fog import FogSurface
+            fog=self.viewer.native_fog=FogSurface(self.viewer,self.view_box.currentData)
+        stopped = getattr(self.scene,'progress',None)==TIME_STOPPED
+        if fog is not None:
+            fog.configure(self.scene,bool(native and native['fog'] and self.viewer.show_weather and not stopped and not clone_weather))
         weather = getattr(self.viewer, "native_snow", None)
         if weather is None and (clone_weather or self.chunk in native_snow.EFFECTS):
             weather = self.viewer.native_snow = native_snow.WeatherOverlay(
@@ -903,7 +916,7 @@ class LevelEditorPanel(QWidget):
             # Time stopped: nothing falls, whatever the area's weather is set to.
             stopped = getattr(self.scene, "progress", None) == TIME_STOPPED
             weather.run(self.chunk, self.viewer.show_weather and enabled is not False and not stopped,
-                        clone_weather)
+                        clone_weather,(dict(native,snow=False) if self.chunk in level_scene.PURIFIED_CHUNKS and native else native) if not clone_weather else None)
         if checked:
             if self.viewer.animating:
                 self._sprite_timer.start(max(20, round(1000 / TICK_HZ)))
@@ -1815,9 +1828,49 @@ class LevelEditorPanel(QWidget):
         if self.scene is None or self._loading:
             return
         try:
-            self._clone_weather_dialog(Path(self.scene.overlay_path).read_bytes())
+            overlay=Path(self.scene.overlay_path).read_bytes()
+            if self.scene.area_index in (4,11) and self.scene.build_name=='us-retail':
+                self._native_weather_dialog(overlay)
+            else:self._clone_weather_dialog(overlay)
         except (OSError, ValueError) as exc:
             QMessageBox.information(self, _tr("Level weather"), str(exc))
+
+    def _native_weather_dialog(self,overlay):
+        from PyQt6.QtWidgets import QDialog,QDialogButtonBox,QSpinBox,QCheckBox
+        from game import weather_effects,clone_environment
+        area=self.scene.area_index
+        current=weather_effects.settings(overlay,area)
+        dialog=QDialog(self);dialog.setWindowTitle(_tr('Weather effects'))
+        form=QFormLayout(dialog)
+        snow=QCheckBox(_tr('Snow (cursed version)') if area==4 else _tr('Snow'));snow.setChecked(current['snow'])
+        form.addRow(snow)
+        fog=QCheckBox(_tr('Fog'));fog.setChecked(current['fog'])
+        if area==4:
+            form.addRow(fog)
+            custom=QPushButton(_tr('Custom snow / rain…'))
+            custom.clicked.connect(lambda:(dialog.reject(),self._clone_weather_dialog(overlay)))
+            form.addRow(custom)
+        else:
+            count=QSpinBox();count.setRange(1,1024);count.setValue(current['count'])
+            speed=QSpinBox();speed.setRange(0,127);speed.setValue(current['speed'])
+            form.addRow(_tr('Snowflakes'),count);form.addRow(_tr('Fall speed'),speed)
+        buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dialog.accept);buttons.rejected.connect(dialog.reject);form.addRow(buttons)
+        if not dialog.exec() or not self.apply_changes():return
+        changed=weather_effects.edit(overlay,area,snow=snow.isChecked(),fog=fog.isChecked(),
+            count=count.value() if area==11 else None,speed=speed.value() if area==11 else None)
+        # Native weather replaces a previously installed custom precipitation hook.
+        if area==4:
+            _,custom,mask=clone_environment.settings(overlay,area)
+            if custom:
+                self._set_clone_environment(weather=0)
+                latest=Path(self.scene.overlay_path).read_bytes()
+                changed=weather_effects.edit(latest,area,snow=snow.isChecked(),fog=fog.isChecked())
+        self._write_placement_files({self.scene.overlay_path:changed})
+        self._placement_files[os.path.basename(self.scene.overlay_path)]=changed
+        self.scene.overlay_data=changed
+        self._scene_memory_cache.clear()
+        self._sync_motion_animation(self.viewer.animate_action.isChecked())
 
     def _clone_weather_dialog(self, overlay):
         from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QSpinBox

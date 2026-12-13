@@ -20,6 +20,7 @@ def _entry(name, types):
 draw_elements = _entry('glDrawElements', (ctypes.c_uint, ctypes.c_int,
                                          ctypes.c_uint, ctypes.c_void_p))
 bind_texture = _entry('glBindTexture', (ctypes.c_uint, ctypes.c_uint))
+draw_arrays = _entry('glDrawArrays', (ctypes.c_uint,ctypes.c_int,ctypes.c_int))
 
 
 def check_errors():

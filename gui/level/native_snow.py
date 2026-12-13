@@ -44,6 +44,7 @@ class KujaraSnow:
         self.rand = random.Random(seed)
         self.x = self.y = self.z = 0
         self.timer, self.count, self.wind, self.phase = 0, 0x155, 0, 0
+        self.fog_depth=4096
 
     def _rand(self):
         return self.rand.randrange(0x8000)          # the PSX rand(): 0..0x7FFF
@@ -68,6 +69,10 @@ class KujaraSnow:
             self.phase = 1 if self._rand() < 0x6001 else 0      # the gust plays sound 0x81 here
             roll = (self._rand() >> 10) & 0xF
             self.timer = 0x96 if roll <= 3 else 300 if roll <= 9 else 0x1C2
+        # A04's drawer advances +0x58 after its update: calm thins the
+        # fog by 0xCC; a gust thickens it by 0x80 (0x8013B3D8 onward).
+        if self.phase==0 and self.fog_depth<4096:self.fog_depth+=0xCC
+        elif self.phase and self.fog_depth>0:self.fog_depth-=0x80
 
     def flakes(self, camera, forward):
         """[(world x, height, depth)] of the points drawn this tick, for a camera at `camera` (game units)
@@ -120,12 +125,36 @@ class TempleRain:
         return out
 
 
+class IcePigSnow:
+    """A0B 0x80112880 / 0x801110BC: 513 points, vertical drift, its own seed."""
+    def __init__(self,count=513,speed=8):
+        self.x=self.y=self.z=0
+        self.count,self.speed=count,speed
+        seed=0x0FEDCBA7
+        first=_s32(seed*M+1);second=_s32(first*M+1)
+        held=(seed>>16,first>>16,second>>16)
+        state=_s32(second*M+1)
+        points=[]
+        for _ in range(count):
+            points.append(held)
+            first=_s32(state*M+1);second=_s32(first*M+1);state=_s32(second*M+1)
+            held=(first>>16,second>>16,state>>16)
+        self.points=np.asarray(points,dtype=np.int32)
+
+    def tick(self):self.y=_s16(self.y+self.speed)
+
+    def flakes(self,camera,forward):
+        origin=np.asarray([_s16(int(camera[k])-0x400+int(forward[k]*0x800)) for k in range(3)])
+        delta=np.asarray([_s16(v-int(o)) for v,o in zip((self.x,self.y,self.z),origin)])
+        return ((self.points+delta)&CUBE)+origin
+
+
 from PyQt6.QtCore import QPointF, Qt, QTimer
 from PyQt6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPen
 from PyQt6.QtWidgets import QWidget
 
 # By chunk: the cursed areas only.
-EFFECTS = {8: KujaraSnow, 12: TempleRain}
+EFFECTS = {8: KujaraSnow, 12: TempleRain,15:IcePigSnow,30:KujaraSnow}
 
 
 class CloneSnow(KujaraSnow):
@@ -150,7 +179,7 @@ class WeatherOverlay(QWidget):
         self.timer.timeout.connect(self._tick)
         self.hide()
 
-    def run(self, chunk, on, clone_weather=0):
+    def run(self, chunk, on, clone_weather=0, native=None):
         kind = EFFECTS.get(chunk)
         if clone_weather:
             from game import clone_environment
@@ -171,6 +200,10 @@ class WeatherOverlay(QWidget):
             on = False
         elif type(self.effect) is not kind or hasattr(self.effect, 'settings'):
             self.effect = kind()
+        if isinstance(self.effect,IcePigSnow) and native:
+            values=(native.get('count',513),native.get('speed',8))
+            if (self.effect.count,self.effect.speed)!=values:self.effect=IcePigSnow(*values)
+        self.snow_enabled=True if native is None else native['snow']
         self._rooms = None
         if on:
             self.setGeometry(0, 0, self.viewer.width(), self.viewer.height())
@@ -179,7 +212,10 @@ class WeatherOverlay(QWidget):
             self.timer.stop(); self.hide()
 
     def _tick(self):
-        self.effect.tick()
+        if self.viewer.animate_action.isChecked():
+            self.effect.tick()
+            fog=getattr(self.viewer,'native_fog',None)
+            if fog is not None:fog.advance()
         self.setGeometry(0, 0, self.viewer.width(), self.viewer.height())
         self.update()
 
@@ -198,7 +234,7 @@ class WeatherOverlay(QWidget):
     def paintEvent(self, _event):
         from gui.level.level_viewer import UNIT_SCALE
         view = self.view()
-        if self.effect is None or self.viewer.scene is None or isinstance(view, int):
+        if self.effect is None or self.viewer.scene is None or isinstance(view, int) or not self.snow_enabled:
             return                                      # one room: indoors
         cam = self.viewer.camera_controls
         e, f = cam._eye(), cam._forward()
@@ -207,7 +243,7 @@ class WeatherOverlay(QWidget):
         rain = isinstance(self.effect, TempleRain)
         shapes = (self.effect.drops(camera, forward) if rain
                   else [(p,) for p in self.effect.flakes(camera, forward)])
-        if not shapes:
+        if not len(shapes):
             return
         world = np.array([[(p[2], -p[1], p[0]) for p in s] for s in shapes], dtype=np.float64) / UNIT_SCALE
         if view == "all":
@@ -235,7 +271,7 @@ class WeatherOverlay(QWidget):
                 painter.setPen(QPen(QBrush(shade), scale))
                 painter.drawLine(head, on_screen[1])
             else:
-                near = np.linalg.norm(point - eye) * UNIT_SCALE < 0x600
+                near = np.dot(point-eye,np.asarray(f))*UNIT_SCALE < 0x600
                 size = (2 if near else 1) * scale
                 painter.drawRect(int(head.x()), int(head.y()), size, size)
         painter.end()
