@@ -1069,14 +1069,14 @@ def respecialise(exe, overlay, handler, binding, commands, tests):
     return specialise(exe, base_overlay, base, commands, tests)
 
 
-def discover(exe, overlay, handler):
+def discover(exe, overlay, handler, *, flow=None):
     """Every literal script a handler's reachable code passes to the loader.
 
     Dynamic script tables are left unresolved; no branch choice is invented.
     A call site whose pointer is built on several paths yields one binding
     per path; a `lui` shared by several of them is flagged.
     """
-    flow = Flow(exe, overlay, handler)
+    flow = flow or Flow(exe, overlay, handler)
     read = reader(exe, overlay)
     found = {}
     for call, register in flow.calls:
@@ -1120,6 +1120,24 @@ def discover(exe, overlay, handler):
             if b.animations is None: b.animations = animations
             pages.append(b)
     return pages
+
+
+def pages_for_variant(exe, overlay, handler, variant):
+    """Possible bindings for one actor identity, across all quest states.
+
+    None means analysis is inconclusive; an empty list is a proven no-page
+    variant. Bindings retain the original addresses used for editing.
+    """
+    from game.event_page_flow import specialise
+    flow = specialise(Flow(exe, overlay, handler), handler, variant & 0xff)
+    if flow is None:
+        return None
+    return [b for b in discover(exe, overlay, handler, flow=flow)
+            if not (b.selector and b.selector[0] == 3 and b.selector[1] != variant)
+            and all(t['op'] not in ('eq', 'ne', 'ge', 'le') or
+                    {'eq': variant == t['value'], 'ne': variant != t['value'],
+                     'ge': variant >= t['value'], 'le': variant <= t['value']}[t['op']]
+                    for t in b.tests if t['kind'] == 'variant')]
 
 _LOADS = {'lw': 4, 'lh': 2, 'lhu': 2, 'lb': 1, 'lbu': 1}
 
@@ -1222,6 +1240,14 @@ def handler_for(scene, instance):
     actors = getattr(world,'actors',())
     matching = [a.handler for a in actors if scene.handler_name(a.handler) in instance.label]
     return matching[0] if len(set(matching))==1 else None
+
+
+def variant_for(scene, instance):
+    """The selected NPC's authored identity, without guessing from its model."""
+    variant = getattr(scene, 'event_variants', {}).get(getattr(instance, 'index', None))
+    if variant is None:
+        variant = getattr(getattr(instance, 'placement', None), 'slot', None)
+    return variant
 
 def _referenced(data, address, own_lo):
     """Whether anything but `own_lo` could still point at `address`.

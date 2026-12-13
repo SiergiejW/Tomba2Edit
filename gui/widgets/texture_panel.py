@@ -15,7 +15,7 @@ from math import gcd
 
 import numpy as np
 from PIL import Image
-from PyQt6.QtCore import QRect, Qt, QTimer
+from PyQt6.QtCore import QEvent, QRect, Qt, QTimer
 from PyQt6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import (
     QFileDialog, QGroupBox, QHBoxLayout, QLabel, QMessageBox, QPushButton,
@@ -26,7 +26,8 @@ from psx import vram as psx_vram
 from game import texture_window
 from formats.animation import uv_anim
 from formats.animation.clut_animation import TICK_HZ, UV_TICKS_PER_FRAME
-from gui.widgets.pixel_canvas import PixelCanvas, fit_zoom
+from gui.widgets.pixel_canvas import PixelCanvas
+from gui.widgets.zoom_buttons import ZoomButtons
 from gui.i18n import tr as _tr
 
 UV_OUTLINE = QColor(255, 235, 40)
@@ -106,6 +107,8 @@ class TexturePanel(QGroupBox):
         self._preview = None
         self._preview_frames = None
         self._picture_key = None
+        self._fit_mode = True
+        self._fitting = False
         self._preview_timer = QTimer(self)
         self._preview_timer.timeout.connect(self._poll_animation)
 
@@ -116,7 +119,12 @@ class TexturePanel(QGroupBox):
         self._page_scroll = QScrollArea(self)
         self._page_scroll.setWidgetResizable(False)
         self._page_scroll.setWidget(self.uv_canvas)
+        self._page_scroll.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._page_scroll.setMinimumHeight(60 if compact else 180)
+        self._page_scroll.viewport().installEventFilter(self)
+        self.uv_canvas.user_zoomed.connect(self._manual_zoom)
+        self.zoom_buttons = ZoomButtons(self._page_scroll.viewport(),
+            lambda: self.step_zoom(1), lambda: self.step_zoom(-1), self.fit_view)
 
         self.png_button = QPushButton(_tr("Save PNG..."), self)
         self.png_button.setToolTip(
@@ -150,6 +158,41 @@ class TexturePanel(QGroupBox):
             layout.addLayout(buttons)
 
     # --- what is being shown -------------------------------------------
+
+    def _manual_zoom(self, *_):
+        self._fit_mode = False
+        self._scrollbars(True)
+
+    def _scrollbars(self, enabled):
+        policy = Qt.ScrollBarPolicy.ScrollBarAsNeeded if enabled else Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        self._page_scroll.setHorizontalScrollBarPolicy(policy)
+        self._page_scroll.setVerticalScrollBarPolicy(policy)
+
+    def step_zoom(self, direction):
+        self._manual_zoom()
+        self.uv_canvas.zoom_by(direction)
+
+    def fit_view(self):
+        self._fit_mode = True
+        if self._fitting or self.uv_canvas.image is None:
+            return
+        self._fitting = True
+        try:
+            self._scrollbars(False)
+            room = self._page_scroll.viewport().size()
+            image = self.uv_canvas.image
+            self.uv_canvas.set_zoom(min(max(1, room.width() - 4) / image.width(),
+                                        max(1, room.height() - 4) / image.height()), exact=True)
+            self._page_scroll.horizontalScrollBar().setValue(0)
+            self._page_scroll.verticalScrollBar().setValue(0)
+        finally:
+            self._fitting = False
+
+    def eventFilter(self, watched, event):
+        if (hasattr(self, '_page_scroll') and watched is self._page_scroll.viewport()
+                and event.type() in (QEvent.Type.Resize, QEvent.Type.Show) and self._fit_mode):
+            self.fit_view()
+        return super().eventFilter(watched, event)
 
     def show_polygon(self, polygon):
         """Show one polygon's texture, or nothing when given None."""
@@ -275,9 +318,8 @@ class TexturePanel(QGroupBox):
             # QImage doesn't own the buffer it is handed, so copy it.
             self.uv_canvas.set_image(QImage(rgb.tobytes(), PAGE, PAGE, PAGE * 3,
                                             QImage.Format.Format_RGB888).copy())
-        if fit:
-            self.uv_canvas.set_zoom(
-                fit_zoom((PAGE, PAGE), self._page_scroll.viewport().size()))
+        if self._fit_mode:
+            self.fit_view()
         du, dv = self._uv_offset(polygon, uv_frame)
         self.uv_canvas.set_rings(
             [((u + du) % PAGE, (v + dv) % PAGE) for u, v in ring]

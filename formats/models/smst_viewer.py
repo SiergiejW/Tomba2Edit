@@ -14,6 +14,7 @@ import math
 
 import numpy as np
 from OpenGL import GL
+from gui import gl_draw
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import (QAction, QImage, QMatrix4x4,
                           QVector2D, QVector4D)
@@ -1219,6 +1220,8 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 // A shift in NDC units, for a selection outline drawn as
                 // the silhouette moved a few pixels each way.
                 uniform vec2 clipOffset;
+                uniform bool outlineInstances;
+                uniform vec2 outlineOffsets[32];
                 // Vertex runs (first, count) left out, or the only ones kept
                 // (when keepCount > 0): a hidden part, or one part's silhouette.
                 uniform vec2 hiddenSpans[16];
@@ -1231,7 +1234,9 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 const float DEPTH_TIE = 4.76837158e-7;
                 void main() {
                     gl_Position = modelViewProjection * vec4(position, 1.0);
-                    gl_Position.xy += clipOffset * gl_Position.w;
+                    vec2 shift = clipOffset;
+                    if (outlineInstances) shift += outlineOffsets[gl_InstanceID];
+                    gl_Position.xy += shift * gl_Position.w;
                     gl_Position.z -= level * DEPTH_TIE * gl_Position.w;
                     fragColor = color;
                     fragTexCoord = texCoord;
@@ -1551,6 +1556,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         alpha = None
         shifted = None
         mode = None
+        GL.glActiveTexture(GL.GL_TEXTURE1)
         for (group_index, clut, offset, count, is_transparent,
              face_blend) in self.draw_ranges:
             if is_transparent != transparent or group_index in self.hidden_groups:
@@ -1573,11 +1579,11 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 shifted = uv
             tex_id = self.clut_map.get(clut)
             if tex_id and tex_id != bound:
-                GL.glActiveTexture(GL.GL_TEXTURE1)
-                GL.glBindTexture(GL.GL_TEXTURE_1D, tex_id)
+                gl_draw.bind_texture(GL.GL_TEXTURE_1D, tex_id)
                 bound = tex_id
-            GL.glDrawElements(GL.GL_TRIANGLES, count, GL.GL_UNSIGNED_INT,
-                              ctypes.c_void_p(offset))
+            gl_draw.draw_elements(GL.GL_TRIANGLES, count, GL.GL_UNSIGNED_INT,
+                                  ctypes.c_void_p(offset))
+        gl_draw.check_errors()
 
 
 

@@ -38,7 +38,7 @@ from gui.widgets.camera_controls import (
     CONTROLS_HINT, LEVEL_HEADING, LEVEL_PITCH, navigating, scene_of,
 )
 from formats.models.smst_viewer import SMSTViewer, WEIGHTS
-from gui import gl_profile
+from gui import gl_profile, gl_draw
 from gui import theme
 from gui.widgets import collision_overlay, export_dialog, polygon_pick
 from gui.level.view_tags import TagOverlay
@@ -1042,7 +1042,11 @@ class LevelViewer(SMSTViewer):
         part_spans = self._selected_part_spans(instance) if ranges else []
         state = {"colour": QVector3D(*instance_color(instance)), "keep": []}
 
-        def draw_mesh(offset):
+        offsets=[QVector2D(math.cos(step*2*math.pi/OUTLINE_STEPS)*distance*2/width,
+                          math.sin(step*2*math.pi/OUTLINE_STEPS)*distance*2/height)
+                 for distance in (OUTLINE_WIDTH*.5,OUTLINE_WIDTH) for step in range(OUTLINE_STEPS)]
+
+        def draw_mesh(offset, instanced=False):
             if not ranges or not mesh.bind():
                 return
             mesh.setUniformValue("useFlat", True)
@@ -1050,6 +1054,9 @@ class LevelViewer(SMSTViewer):
             mesh.setUniformValue("useTextures", textured)
             mesh.setUniformValue("texelClass", 0)
             mesh.setUniformValue("clipOffset", offset)
+            mesh.setUniformValue("outlineInstances", instanced)
+            if instanced:
+                mesh.setUniformValueArray("outlineOffsets", offsets)
             self._set_spans("keep", state["keep"])
             GL.glActiveTexture(GL.GL_TEXTURE0)
             GL.glBindTexture(GL.GL_TEXTURE_2D, self.index_texture or 0)
@@ -1065,15 +1072,19 @@ class LevelViewer(SMSTViewer):
                     GL.glActiveTexture(GL.GL_TEXTURE1)
                     GL.glBindTexture(GL.GL_TEXTURE_1D, tex_id)
                     bound = tex_id
-                GL.glDrawElements(GL.GL_TRIANGLES, count, GL.GL_UNSIGNED_INT,
-                                  ctypes.c_void_p(first))
+                if instanced:
+                    GL.glDrawElementsInstanced(GL.GL_TRIANGLES,count,GL.GL_UNSIGNED_INT,
+                                               ctypes.c_void_p(first),len(offsets))
+                else:
+                    gl_draw.draw_elements(GL.GL_TRIANGLES,count,GL.GL_UNSIGNED_INT,ctypes.c_void_p(first))
             self.vao.release()
             self._set_spans("keep", [])
             mesh.setUniformValue("useFlat", False)
             mesh.setUniformValue("clipOffset", QVector2D(0.0, 0.0))
+            mesh.setUniformValue("outlineInstances", False)
             mesh.release()
 
-        def draw_billboards(offset):
+        def draw_billboards(offset, instanced=False):
             if (not sprites or part_spans or self.sprite_texture is None
                     or not billboard.bind()):
                 return
@@ -1086,19 +1097,26 @@ class LevelViewer(SMSTViewer):
             billboard.setUniformValue("useFlat", True)
             billboard.setUniformValue("flatColor", state["colour"])
             billboard.setUniformValue("clipOffset", offset)
+            billboard.setUniformValue("outlineInstances", instanced)
+            if instanced:
+                billboard.setUniformValueArray("outlineOffsets", offsets)
             GL.glActiveTexture(GL.GL_TEXTURE0)
             GL.glBindTexture(GL.GL_TEXTURE_2D, self.sprite_texture)
             self.sprite_vao.bind()
             for first, count in sprites:
-                GL.glDrawArrays(GL.GL_TRIANGLES, first, count)
+                if instanced:
+                    GL.glDrawArraysInstanced(GL.GL_TRIANGLES,first,count,len(offsets))
+                else:
+                    GL.glDrawArrays(GL.GL_TRIANGLES, first, count)
             self.sprite_vao.release()
             billboard.setUniformValue("useFlat", False)
             billboard.setUniformValue("clipOffset", QVector2D(0.0, 0.0))
+            billboard.setUniformValue("outlineInstances", False)
             billboard.release()
 
-        def draw(offset):
-            draw_mesh(offset)
-            draw_billboards(offset)
+        def draw(offset, instanced=False):
+            draw_mesh(offset,instanced)
+            draw_billboards(offset,instanced)
 
         def ring(colour, keep):
             """One silhouette, masked then ringed."""
@@ -1112,11 +1130,7 @@ class LevelViewer(SMSTViewer):
             # The same shapes shifted every way, where the silhouette is not.
             GL.glStencilFunc(GL.GL_NOTEQUAL, 1, 0xFF)
             GL.glStencilOp(GL.GL_KEEP, GL.GL_KEEP, GL.GL_KEEP)
-            for distance in (OUTLINE_WIDTH * 0.5, OUTLINE_WIDTH):
-                for step in range(OUTLINE_STEPS):
-                    angle = step * 2 * math.pi / OUTLINE_STEPS
-                    draw(QVector2D(math.cos(angle) * distance * 2 / width,
-                                   math.sin(angle) * distance * 2 / height))
+            draw(QVector2D(0.0,0.0),instanced=True)
 
         depth = GL.glIsEnabled(GL.GL_DEPTH_TEST)
         cull = GL.glIsEnabled(GL.GL_CULL_FACE)
@@ -1141,6 +1155,7 @@ class LevelViewer(SMSTViewer):
             GL.glEnable(GL.GL_BLEND)
         # The caller finishes with the mesh shader bound.
         mesh.bind()
+        gl_draw.check_errors()
 
     @staticmethod
     def _box_lines(box, color, positions, colors):
@@ -2156,11 +2171,15 @@ class LevelViewer(SMSTViewer):
             uniform vec3 up;
             // A shift in NDC units: the selection outline's rings.
             uniform vec2 clipOffset;
+            uniform bool outlineInstances;
+            uniform vec2 outlineOffsets[32];
             void main() {
                 uv = corner;
                 vec3 at = centre + right * offset.x + up * offset.y;
                 gl_Position = modelViewProjection * vec4(at, 1.0);
-                gl_Position.xy += clipOffset * gl_Position.w;
+                vec2 shift = clipOffset;
+                if (outlineInstances) shift += outlineOffsets[gl_InstanceID];
+                gl_Position.xy += shift * gl_Position.w;
             }
             """)
         self.sprite_program.addShaderFromSourceCode(
@@ -2566,6 +2585,7 @@ class LevelViewer(SMSTViewer):
         self._sync_collider_ids()
         self._sync_warp_labels(depth)
         self.translation_gizmo.sync()
+        self.translation_gizmo.draw_gl()
 
     def _pick_warp_label(self, x, y):
         """Pick only the text/door pixels actually visible in the last frame."""

@@ -2816,7 +2816,7 @@ class LevelScene:
                 names = instance.label+' '+(instance.note or '')
                 found = {a.handler for a in actors if self.handler_name(a.handler) in names}
                 if len(found)==1: self.event_handlers[instance.index]=found.pop()
-            # The scene-record variant byte (actor +0x2B) each NPC was born with: the
+            # The scene-record variant byte (actor +0x03) each NPC was born with: the
             # shared handler's tests on it are what tell one NPC's pages from another's.
             self.event_variants = {}
             for instance in instances:

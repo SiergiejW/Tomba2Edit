@@ -1180,7 +1180,7 @@ class ViewportPreview(QObject):
 
 
 class EventEditor(QDialog):
-    _SLOT_KEPT={}            # (handler, slot, area file) -> loader calls of the routines that slot runs
+    _SLOT_KEPT={}            # (handler, slot, main, overlay) -> reachable binding identities
     _CONDITIONS_KEPT={}      # (handler, area file) -> the tests on the way to each page, kept between openings
     def __init__(self, panel, instance, handler=None):
         super().__init__(panel)
@@ -1703,7 +1703,7 @@ class EventEditor(QDialog):
         return found
 
     def _hide_key(self):
-        variant=getattr(self.panel.scene,'event_variants',{}).get(getattr(self.instance,'index',None))
+        variant=script.variant_for(self.panel.scene,self.instance)
         return f'eventPages/hidden/{self.native_handler or 0:08X}/{"any" if variant is None else variant}'
 
     def _user_hidden(self):
@@ -1768,7 +1768,7 @@ class EventEditor(QDialog):
         """Add a copy of a page that runs only when conditions hold; the page it
         copies stays as the Else."""
         binding=self.bindings[n]
-        variant=getattr(self.panel.scene,'event_variants',{}).get(getattr(self.instance,'index',None))
+        variant=script.variant_for(self.panel.scene,self.instance)
         if not self.shared.isChecked():
             QMessageBox.information(self,_tr('Conditional page'),_tr('Tick “Apply shared script binding and dialogue-entry changes” first: '
                                     'this changes the NPC’s native code.'));return
@@ -1884,27 +1884,28 @@ class EventEditor(QDialog):
         variant=getattr(self.panel.scene,'event_variants',{}).get(getattr(self.instance,'index',None))
         hidden=set();self._by_hand=set()
         if variant is not None and self.native_handler and self.bindings:
-            # Run the handler's own dispatch for this NPC's slot: the routines it hands the NPC to
-            # are the ones whose pages are its.
-            key=(self.native_handler,variant,hash(self.overlay))
+            # A shared loader call can select different scripts for different NPCs.
+            # Match full bindings after constraining native flow to this identity;
+            # mutable quest flags and phase counters remain unknown.
+            key=(self.native_handler,variant,hash(self.exe),hash(self.overlay))
+            identity=lambda b:(b.caller,b.script,b.hi_at,b.lo_at,b.selector)
             if key not in EventEditor._SLOT_KEPT:
-                try:EventEditor._SLOT_KEPT[key]=script.pages_for_slot(self.exe,self.overlay,self.native_handler,variant)
+                try:
+                    own=script.pages_for_variant(self.exe,self.overlay,self.native_handler,variant)
+                    EventEditor._SLOT_KEPT[key]=None if own is None else {identity(b) for b in own}
                 except Exception:EventEditor._SLOT_KEPT[key]=None
             own=EventEditor._SLOT_KEPT[key]
-            if own:
-                hidden|={n for n,b in enumerate(self.bindings) if not b.table and getattr(b,'selector',None) is None and b.caller not in own}
+            if own is not None:
+                hidden|={n for n,b in enumerate(self.bindings) if not b.table and identity(b) not in own}
             cache=self.__dict__.setdefault('_conditions',{})
             kept=EventEditor._CONDITIONS_KEPT.get((self.native_handler,hash(self.overlay)))
             if kept:cache.update(kept)
-            missing=[b.caller for b in self.bindings if not b.table and b.caller not in cache]
+            missing=[b.caller for n,b in enumerate(self.bindings) if not b.table and b.caller not in cache
+                     and (n not in hidden or self.show_others.isChecked())]
             if missing and not self.__dict__.get('_conditions_job'):
                 job=self._conditions_job=ConditionsDecode(self.exe,self.overlay,self.native_handler,sorted(set(missing)),self)
                 job.decoded.connect(self._conditions_ready);job.start()
                 self.status.setText(_tr('Working out which pages belong to this NPC…'))
-            if not missing:
-                for n,binding in enumerate(self.bindings):
-                    if binding.table:continue
-                    if not script.variant_allows(self._page_conditions(binding),variant):hidden.add(n)
         mine=self._user_hidden()
         for n,binding in enumerate(self.bindings):
             if f'{binding.caller:08X}:{binding.script:08X}' in mine and n not in hidden:hidden.add(n);self._by_hand.add(n)
@@ -2238,6 +2239,7 @@ class EventEditor(QDialog):
             name=next((k for k,v in names.items() if isinstance(v,list) and v[0]==tag and v[1]==handler),None)
         except (OSError,ValueError):name=None
         c=decomp_view.function_text(tag,handler,name)
+        name=name or decomp_view.function_name(tag,handler)
         from game import fun_names
         c=fun_names.rename(c,self.exe,self.overlay) if c else c
         try:asm=native_code_at(self.exe,self.overlay,handler,400,with_c=False)

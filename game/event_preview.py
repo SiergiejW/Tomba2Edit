@@ -477,6 +477,8 @@ def native_code_at(exe,overlay,callback,count=64,tag=None,with_c=True):
         from game import decomp_view
         c=decomp_view.function_with_callees(tag,callback) or ''
         source=_tr('the project')+chr(8217)+_tr('s Ghidra export')
+        if c.startswith('// 2Tombi2Decomp'):
+            source='2Tombi2Decomp (US retail)'
     if not c:
         c=native_c(exe,overlay,callback);source=_tr('decoded from the machine code (this routine is not in the Ghidra export)')
         if c.count(chr(10))>500:c=chr(10).join(c.split(chr(10))[:500])+chr(10)+_tr('/* ... cut: the routine branches too much to print in full ... */')

@@ -58,6 +58,7 @@ class PixelCanvas(QWidget):
 
     # (x, y) in image pixels, on a click that wasn't a drag.
     clicked = pyqtSignal(int, int)
+    user_zoomed = pyqtSignal(float)
 
     def __init__(self, zoom=1, parent=None):
         super().__init__(parent)
@@ -76,8 +77,10 @@ class PixelCanvas(QWidget):
     # --- content ---
 
     def set_image(self, image):
+        resized = self.image is None or self.image.size() != image.size()
         self.image = image
-        self._resize_to_image()
+        if resized:
+            self._resize_to_image()
         self.update()
 
     def clear(self):
@@ -86,18 +89,32 @@ class PixelCanvas(QWidget):
         self.resize(1, 1)
         self.update()
 
-    def set_zoom(self, zoom):
-        zoom = snap_zoom(zoom)
+    def set_zoom(self, zoom, exact=False, anchor=None):
+        zoom = max(0.000001, zoom) if exact else snap_zoom(zoom)
         if zoom == self.zoom:
             return
+        area = self._scroll_area()
+        if area is not None:
+            anchor = area.viewport().rect().center() if anchor is None else anchor
+            point = self.mapFrom(area.viewport(), anchor)
+            texel = (point.x() / self.zoom, point.y() / self.zoom)
         self.zoom = zoom
         self._resize_to_image()
+        if area is not None:
+            origin = self.mapTo(area.viewport(), QPoint(0, 0))
+            for bar, value, offset, fixed in (
+                    (area.horizontalScrollBar(), texel[0], origin.x(), anchor.x()),
+                    (area.verticalScrollBar(), texel[1], origin.y(), anchor.y())):
+                bar.setValue(round(bar.value() + value * zoom + offset - fixed))
         self.update()
 
-    def zoom_by(self, direction):
+    def zoom_by(self, direction, anchor=None):
         """One step along ZOOM_STEPS, in or out."""
-        index = ZOOM_STEPS.index(snap_zoom(self.zoom))
-        self.set_zoom(ZOOM_STEPS[max(0, min(len(ZOOM_STEPS) - 1, index + direction))])
+        options = [z for z in ZOOM_STEPS if z > self.zoom + 1e-8] if direction > 0 else [
+            z for z in ZOOM_STEPS if z < self.zoom - 1e-8]
+        target = (min(options) if direction > 0 else max(options)) if options else self.zoom
+        self.user_zoomed.emit(target)
+        self.set_zoom(target, anchor=anchor)
 
     def scaled(self, value):
         """A length in image pixels, in widget pixels."""
@@ -121,7 +138,7 @@ class PixelCanvas(QWidget):
             return
 
         z = self.zoom
-        if z < 1:
+        if z < 1 or z != int(z):
             # Shrunk to fit, the whole thing is small and cheap to draw
             # at once - and drawing it in pieces would leave rounding
             # seams between them.
@@ -173,7 +190,7 @@ class PixelCanvas(QWidget):
         if event.button() == Qt.MouseButton.LeftButton:
             area = self._scroll_area()
             if area is not None:
-                self._drag_from = event.position().toPoint()
+                self._drag_from = event.globalPosition().toPoint()
                 self._scroll_from = QPoint(area.horizontalScrollBar().value(),
                                            area.verticalScrollBar().value())
                 self._dragged = False
@@ -181,7 +198,7 @@ class PixelCanvas(QWidget):
     def mouseMoveEvent(self, event):
         if self._drag_from is None:
             return
-        delta = event.position().toPoint() - self._drag_from
+        delta = event.globalPosition().toPoint() - self._drag_from
         if delta.manhattanLength() > 3:
             self._dragged = True
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
@@ -204,7 +221,9 @@ class PixelCanvas(QWidget):
     def wheelEvent(self, event):
         """Ctrl+wheel zooms; a plain wheel is left to the scroll area."""
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            self.zoom_by(1 if event.angleDelta().y() > 0 else -1)
+            area = self._scroll_area()
+            anchor = self.mapTo(area.viewport(), event.position().toPoint()) if area else None
+            self.zoom_by(1 if event.angleDelta().y() > 0 else -1, anchor=anchor)
             event.accept()
         else:
             event.ignore()

@@ -1,9 +1,9 @@
-"""The decompiled C of a handler, from decomp/MAIN.EXE_US_DECOMP.c (US retail).
+"""US retail handler C, from Ghidra and the pinned 2Tombi2Decomp sources.
 
 The file is Ghidra's export for MAIN.EXE and the area overlays: functions in
 address order, overlay ones named FUN_Axx__<address> unless the project named
-them. Only what the export covers can be shown - a routine missing from it is
-simply not found."""
+them. Missing routines are resolved by image and address in 2Tombi2Decomp.
+Neither source is compiled or executed by this viewer."""
 import lzma
 import re
 from pathlib import Path
@@ -41,7 +41,12 @@ def function_text(tag, address, symbol_name=None):
     """The C of the routine at `address` in overlay `tag` ('A02'), or None. Tries the project's own
     name for it, then Ghidra's FUN_<tag>__<address>."""
     _load()
-    for name in (symbol_name, f'FUN_{tag}__{address:08x}', f'FUN_{address:08x}'):
+    own = _overlay_names(tag)
+    # Upstream reuses descriptive names across overlays; the monolithic Ghidra
+    # export cannot disambiguate these by name. Accept only this image's map.
+    named = symbol_name if address == 0 or own.get(symbol_name) == address else None
+    mapped = next((name for name, at in own.items() if at == address), None)
+    for name in (named, mapped, f'FUN_{tag}__{address:08x}', f'FUN_{address:08x}'):
         if name and name in _index:
             start = _index[name]
             end = start
@@ -54,7 +59,8 @@ def function_text(tag, address, symbol_name=None):
             while rows and not rows[0].strip():          # the export's blank lines before its comment
                 rows.pop(0)
             return _defined('\n'.join(rows))
-    return None
+    from game import matching_sources
+    return matching_sources.function_text(tag, address)
 
 
 _SIZES = {None: 'u8', '1': 'u8', '2': 'u16', '4': 'u32', '8': 'u64'}
@@ -96,14 +102,18 @@ def function_name(tag, address):
             if at == address:
                 return name
     ghidra = f'FUN_{tag}__{address:08x}'
-    return ghidra if ghidra in _index else None
+    if ghidra in _index:
+        return ghidra
+    from game import matching_sources
+    return matching_sources.function_name(tag, address)
 
 
 def function_with_callees(tag, address, symbol_name=None, depth=2):
     """The C of the routine and, below it, of the overlay routines it calls (to `depth` levels,
     each once): what the handler actually does, as Ghidra read it. None when the export has no entry."""
     _load()
-    names = _overlay_names(tag)
+    from game import matching_sources
+    names = {**matching_sources.symbols(tag), **_overlay_names(tag)}
     reverse = {v: k for k, v in names.items()}
     seen, out = set(), []
 
