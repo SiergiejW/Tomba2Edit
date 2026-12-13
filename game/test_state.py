@@ -16,6 +16,8 @@ EVENTS = BASE + 0x44            # one state byte per event (0 none, 1 started, 2
 STATUS = BASE + 0x11            # src_Travelling byte 1: Tomba's status flags
 EVENT_COUNT = 138
 DONE = 0xFF
+DEFAULT_LIFE = 4              # MaxHpSlots byte 1; New Game gives 4
+MAX_LIFE = 16
 MAX_QUANTITY = 99
 # New Game gives these (f_NewGameSetDefaultValues); the rest start at zero.
 FRESH_ITEMS = {0: 1, 10: 1}
@@ -61,7 +63,8 @@ def event_titles(exe):
 class State:
     """What the user chose: item quantities, finished events, status."""
 
-    def __init__(self, items=None, events=None, status=0):
+    def __init__(self, items=None, events=None, status=0, life=DEFAULT_LIFE):
+        self.life = life
         self.items = dict(FRESH_ITEMS if items is None else items)
         self.events = set(events or ())
         self.status = status
@@ -85,7 +88,7 @@ class State:
         return pairs, tuple(sorted(self.events)), self.status
 
     def is_fresh(self):
-        return self.changes() == ((), (), 0)
+        return self.changes() == ((), (), 0) and self.life == DEFAULT_LIFE
 
 
 def _asm(rows, at):
@@ -113,6 +116,7 @@ def _routine():
         'sw s3,20(sp)', 'sw s4,16(sp)', 'sw v1,12(sp)',
         'lui s0,0x800c', 'addiu s0,s0,-1936', f'lui s1,0x{hi:X}', f'ori s1,s1,0x{lo:X}',
         'lbu t0,0(s1)', 'nop', 'sb t0,17(s0)',
+        'lbu t0,1(s1)', 'nop', 'sb t0,13(s0)', 'lbu t0,2(s1)', 'nop', 'sb t0,12(s0)',
         'addiu s2,zero,1',
         'ev_loop:',
         'srl t0,s2,3', 'addu t0,t0,s1', 'lbu t0,4(t0)', 'nop', 'andi t1,s2,7',
@@ -149,18 +153,18 @@ def _routine():
     return code
 
 
-def _data(pairs, events, status):
+def _data(pairs, events, status, life=DEFAULT_LIFE):
     mask = bytearray(28)
     for event in events:
         mask[event >> 3] |= 1 << (event & 7)
     table = b''.join(bytes((item, min(quantity, MAX_QUANTITY))) for item, quantity in pairs)
-    return bytes((status, 0, 0, 0)) + bytes(mask) + table + b'\xff\xff'
+    return bytes((status, life, max(8, life), 0)) + bytes(mask) + table + b'\xff\xff'
 
 
 def patch(sop, state, main):
     """Replace the skipped intro controller only in the temporary test image."""
     pairs, events, status = state.changes()
-    if not pairs and not events and not status:
+    if state.is_fresh():
         return sop
     for addr, expected in ((ADD_ITEM, 'e9ff82240600422c0a0040100c80023c'),
                            (REMOVE_ITEM, 'e8ffbd270c80033c70f8632421188300'),
@@ -169,10 +173,11 @@ def patch(sop, state, main):
         if main[offset:offset+16] != bytes.fromhex(expected):
             raise ValueError(_tr('Unrecognized US inventory or event routine.'))
     if (any(not 0 <= item < pickup_art.ITEM_COUNT or not 0 <= q <= MAX_QUANTITY for item, q in pairs)
-            or any(not 1 <= e <= EVENT_COUNT for e in events) or status not in dict(STATUSES)):
+            or any(not 1 <= e <= EVENT_COUNT for e in events) or status not in dict(STATUSES)
+            or not 1 <= state.life <= MAX_LIFE):
         raise ValueError(_tr('Choose valid items and events.'))
     code = _routine()
-    blob = _data(pairs, events, status)
+    blob = _data(pairs, events, status, state.life)
     at = HELPER - BASE_SOP
     end = DATA - BASE_SOP + len(blob)
     if not sop or end > len(sop) or sop[at:at+16] != bytes.fromhex('801f023c3801428ce0ffbd271c00bfaf'):

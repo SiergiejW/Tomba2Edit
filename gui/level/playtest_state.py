@@ -22,10 +22,13 @@ def _scroll(rows):
 
 def summary(state):
     pairs, events, status = state.changes()
-    if not (pairs or events or status):
+    if state.is_fresh():
         return _tr('Fresh game')
-    return _tr('{0} item change(s), {1} finished event(s), {2}').format(
+    text = _tr('{0} item change(s), {1} finished event(s), {2}').format(
         len(pairs), len(events), _tr(dict(test_state.STATUSES)[status]))
+    if state.life != test_state.DEFAULT_LIFE:
+        text += ', ' + _tr('{0} life').format(state.life)
+    return text
 
 
 def edit(parent, exe_path, state):
@@ -33,7 +36,7 @@ def edit(parent, exe_path, state):
     exe_path = str(exe_path)
     items = test_state.catalogue(exe_path)
     titles = test_state.event_titles(Path(exe_path).read_bytes())
-    work = test_state.State(state.items, state.events, state.status)
+    work = test_state.State(state.items, state.events, state.status, state.life)
     dialog = QDialog(parent)
     dialog.setWindowTitle(_tr('Tomba state'))
     dialog.resize(520, 560)
@@ -68,6 +71,13 @@ def edit(parent, exe_path, state):
     tabs.addTab(_scroll(list(event_widgets.values())), _tr('Events done'))
     status_page = QWidget()
     status_layout = QVBoxLayout(status_page)
+    life = QSpinBox()
+    life.setRange(1, test_state.MAX_LIFE)
+    life_row = QHBoxLayout()
+    life_row.addWidget(QLabel(_tr('Life')))
+    life_row.addWidget(life)
+    life_row.addStretch()
+    status_layout.addLayout(life_row)
     group = QButtonGroup(dialog)
     radios = {}
     for flag, label in test_state.STATUSES:
@@ -89,6 +99,7 @@ def edit(parent, exe_path, state):
         for number, box in event_widgets.items():
             box.setChecked(number in work.events)
         radios.get(work.status, radios[0]).setChecked(True)
+        life.setValue(work.life)
 
     def filter_rows(text):
         for row, name in searchable:
@@ -113,6 +124,7 @@ def edit(parent, exe_path, state):
                 box.setChecked(complete)
         if all_sections or section == 3:
             radios[0].setChecked(True)
+            life.setValue(test_state.DEFAULT_LIFE)
 
     presets = QHBoxLayout()
     fresh = QPushButton(_tr('Fresh game'))
@@ -152,7 +164,7 @@ def edit(parent, exe_path, state):
     if not dialog.exec():
         dialog.deleteLater()
         return None
-    result = test_state.State({}, (), 0)
+    result = test_state.State({}, (), 0, life.value())
     for item, widget in item_widgets.items():
         quantity = int(widget.isChecked()) if isinstance(widget, QCheckBox) else widget.value()
         if quantity:
