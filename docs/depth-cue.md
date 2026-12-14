@@ -63,8 +63,20 @@ zone-dependent actor switches are not simulated for the freely viewed whole map.
 Harvest uses camera heading in place of Tomba's facing. The preview omits
 random mine flicker and trolley subdivision effects. Stopped A00, A02 and
 A04 have no verified independent black distance drawer in these overlays.
-These are editor-camera approximations; the BIN edits affect the original game
+These are editor-camera approximations. The BIN edits affect the original game
 drawers and retain their original reference points and zone conditions.
+
+The preview uses a 5× visibility range by default. Level settings → Haze range
+in preview controls it for the current editor session. Set it to 1 for the
+game's distances. The multiplier also scales CLUT transitions and billboard
+darkening. The trolley's separate close-up fade stays within its authored
+3500-unit limit so increasing visibility never darkens nearby track.
+
+The US clear colour is read from MAIN.EXE at 0x800A5500, indexed by area and
+purification. On cursed Ranch, the main outdoor section clears to (144,136,184).
+The gradient belongs to location 44 and above. The free camera approximates
+the current section with the nearest outdoor spawn. Stopped time suppresses
+the tilemap as in f_DrawCurrentAreaTilemapLayer.
 
 Haze does not affect editor annotations, gizmos or the standalone model viewer.
 Interior geometry retains its colours, including when shown together with the

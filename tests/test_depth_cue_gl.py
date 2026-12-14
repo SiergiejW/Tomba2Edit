@@ -55,8 +55,9 @@ class DepthCueGLTests(unittest.TestCase):
             GL.glDeleteVertexArrays(1, [cls.vao])
             cls.viewer.close()
 
-    def render(self, depth, area=4, stopped=False, on=True, flags=0, view=None, texel=None):
+    def render(self, depth, area=4, stopped=False, on=True, flags=0, view=None, texel=None, scale=1.):
         v = self.viewer
+        v.haze_scale = scale
         name = 'A0K' if area == 20 else f'A{area:02X}'
         v.scene = SimpleNamespace(build_name='us-retail', area_index=area,
             chunk_index=area+4, progress='stopped' if stopped else 'fresh',
@@ -139,8 +140,38 @@ class DepthCueGLTests(unittest.TestCase):
         np.testing.assert_allclose(self.render(17.,1),[142,0,0],atol=1)
         self.assertGreater(self.render(12.,3).mean(),50)
         self.assertLess(self.render(12.,3,flags=0x200).max(),2)
+        self.assertLess(self.render(1.,3,flags=0x200).mean(),self.render(1.,3,flags=0x201).mean())
         self.assertGreater(self.render(.2,20).mean(),50)
         self.assertLess(self.render(4.,20).max(),2)
+
+    def test_preview_range_scales_geometry_and_palette_together(self):
+        self.assertEqual(depth_cue.PREVIEW_SCALE, 5.)
+        for area,z,kwargs in [(1,5.,{}),(3,9.,dict(flags=512)),(20,1.,{}),
+                              (6,1.,dict(stopped=True)),(4,2.,{}),
+                              (4,2.,dict(flags=depth_cue.PALETTE,texel=(8,80,240,255))),
+                              (5,2.,dict(flags=depth_cue.PALETTE,texel=(8,80,240,255)))]:
+            with self.subTest(area=area):
+                np.testing.assert_allclose(self.render(z,area,**kwargs),
+                    self.render(5*z,area,scale=depth_cue.PREVIEW_SCALE,**kwargs),atol=1)
+
+    def test_ranch_backdrop_and_stopped_sky(self):
+        from game import sky_gradient
+        self.render(1.)
+        v = self.viewer
+        v.scene.exe_path = ROOT/'MAIN.EXE'
+        v._area_clear, v._sky_anchors = sky_gradient.backdrop_data(v.scene)
+        self.assertEqual(v._area_clear,(144,136,184))
+        self.assertTrue(sky_gradient.ranch_gradient((4.142,8.7,19.968),v._sky_anchors))
+        v.set_background(sky_gradient.image('A04.BIN'))
+        try:
+            for progress,expected in [('fresh',(144,136,184)),('stopped',(0,0,0))]:
+                v.scene.progress = progress
+                v.draw_backdrop()
+                pixel = GL.glReadPixels(32,32,1,1,GL.GL_RGBA,GL.GL_UNSIGNED_BYTE)
+                self.assertEqual(tuple(pixel[:3]),expected)
+        finally:
+            v.set_background(None)
+            v._area_clear, v._sky_anchors = None, ()
 
     def test_white_haze_matches_gte_and_gets_brighter_with_camera_distance(self):
         samples = []

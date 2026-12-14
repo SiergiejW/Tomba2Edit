@@ -200,6 +200,7 @@ class LevelViewer(SMSTViewer):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.scene = None
+        self._area_clear, self._sky_anchors = None, ()
         from gui.level.translation_gizmo import TranslationGizmo
         self.translation_gizmo = TranslationGizmo(self)
         self.selected = None
@@ -328,6 +329,7 @@ class LevelViewer(SMSTViewer):
 
         # View > Show and the face selection - see gui/main_window/edit_menu.py.
         self.show_weather = True
+        self.haze_scale = depth_cue.PREVIEW_SCALE
         self.show_collider_ids = False
         self.face_mode = True
         self.selected_face = None
@@ -467,6 +469,8 @@ class LevelViewer(SMSTViewer):
         self._context_press = None
         self.unsetCursor()
         self.scene = scene
+        from game import sky_gradient
+        self._area_clear, self._sky_anchors = sky_gradient.backdrop_data(scene)
         # Each recorded effect's frame instances, in order - one shows a tick.
         self._flips = [i.flip_frames for i in scene.instances
                        if getattr(i, "flip_frames", ())]
@@ -2527,8 +2531,28 @@ class LevelViewer(SMSTViewer):
     def draw_backdrop(self):
         """The SMST viewer's hook: the area's background, drawn flat
         across the view after the clear and before anything else."""
-        self._sync_background()
+        # f_DrawCurrentAreaTilemapLayer skips the outdoor tilemap while
+        # time is stopped. Leave the far geometry against black even in
+        # the editor's light theme. The preview switch restores the BGMP.
+        if (self.show_weather and getattr(self.scene, 'progress', None) == 'stopped'
+                and getattr(self.scene, 'build_name', None) == 'us-retail'
+                and self.scene.area_index in (0, 1, 2, 4, 5, 6, 7, 8)
+                and self.view in (None, 'all')):
+            GL.glClearColor(0., 0., 0., 1.)
+            GL.glClear(GL.GL_COLOR_BUFFER_BIT)
+            return
         room = self.view is not None and self.view != "all"
+        if self.show_background and not room and self._area_clear is not None:
+            from game import sky_gradient
+            # A04's tilemap is purified-only. The blue gradient is drawn
+            # exclusively in the distant section past location 0x2B.
+            if (self._background_image is None or
+                    (self.scene.chunk_index == 8 and
+                     not sky_gradient.ranch_gradient(self.camera_controls._eye(), self._sky_anchors))):
+                GL.glClearColor(*(c / 255. for c in self._area_clear), 1.)
+                GL.glClear(GL.GL_COLOR_BUFFER_BIT)
+                return
+        self._sync_background()
         if room or not self.show_background or self.background_texture is None:
             # Nothing behind the level: black rather than the model viewer's
             # grey, which looks like a background that failed to load - and
@@ -2855,8 +2879,16 @@ class LevelViewer(SMSTViewer):
         if isinstance(self.view, int):
             profile = None
         program.setUniformValue('hazeMode', profile.mode if profile else 0)
+        program.setUniformValue('hazeScale', float(self.haze_scale))
         if program is self.shader_program:
-            program.setUniformValue('hazePalette', profile.palette if profile else 0)
+            palette = profile.palette if profile else 0
+            if palette == 4:
+                # The same zone branch that draws the gradient skips
+                # the depth-sorted palette moves but retains vertex cueing.
+                from game import sky_gradient
+                if sky_gradient.ranch_gradient(self.camera_controls._eye(), self._sky_anchors):
+                    palette = 0
+            program.setUniformValue('hazePalette', palette)
         if profile:
             program.setUniformValue('hazeRange', QVector2D(profile.start, profile.span))
             # Billboards sample palette RGB directly; model colours use

@@ -414,6 +414,7 @@ class LevelEditorPanel(QWidget):
         self.music_action = settings.addAction(_tr("Background music…"), self._choose_area_music)
         self.weather_action = settings.addAction(_tr("Outdoor weather…"), self._choose_area_weather)
         self.weather_action.setVisible(False)
+        settings.addAction(_tr("Haze range in preview…"), self._choose_haze_range)
         self.settings_button.setMenu(settings)
         top.addWidget(self.settings_button)
 
@@ -1825,6 +1826,15 @@ class LevelEditorPanel(QWidget):
         self.scene.overlay_data = edited
         self._scene_memory_cache.clear()
         self._sync_motion_animation(self.viewer.animate_action.isChecked())
+
+    def _choose_haze_range(self):
+        scale, ok = QInputDialog.getDouble(
+            self, _tr("Haze range in preview…"),
+            _tr("Distance multiplier (1 = game range)"),
+            self.viewer.haze_scale, 0.1, 50.0, 1)
+        if ok:
+            self.viewer.haze_scale = scale
+            self.viewer.update()
 
     def _choose_area_weather(self):
         if self.scene is None or self._loading:

@@ -10,6 +10,7 @@ import struct
 from dataclasses import dataclass
 
 BASE = 0x80108F9C
+PREVIEW_SCALE = 5.0
 DISABLED = 0x48804000  # mtc2 zero,IR0: keep RGB FIFO/packet construction intact
 INTERIOR = 0x10000    # editor-only face flag; native flag 4 bypasses white cueing
 PALETTE = 0x20000
@@ -58,7 +59,8 @@ SPECIAL = {
             0x801305EC, 0x80130640, 0x80130674, 0x801306A0, 0x801306CC, 0x801306F8,
             0x801328EC, 0x80132918, 0x80132944, 0x80132CB4, 0x80132CE0, 0x80132D0C,
             0x80132D38, 0x80132F34)},
-    3: {2: (0x80110748, 0x80110778, 0x801107A8, 0x801107D8,
+    3: {2: (0x8010F9E8, 0x8010FA18, 0x8010FA48, 0x8010FA78,
+            0x80110748, 0x80110778, 0x801107A8, 0x801107D8,
             0x801108AC, 0x801108DC, 0x8011090C, 0x8011093C)},
     20: {4: (0x801152C4, 0x80115428, 0x80115594, 0x80115A48, 0x80115BAC,
              0x80115D18, 0x80115E84, 0x8011622C, 0x801163B8, 0x80116AEC),
@@ -151,11 +153,12 @@ def profile(scene):
 
 PALETTE_GLSL = """
 uniform int hazePalette;
+uniform float hazeScale;
 vec3 tintedPalette(vec4 texel, int flags) {
     if (hazePalette == 0 || (flags & 196608) != 131072) return texel.rgb;
     // Ordering tables run back to front. The next higher move supplies
     // this polygon's CLUT. The farthest slot is preloaded with bank 15.
-    float z = 1000.0 / gl_FragCoord.w;
+    float z = 1000.0 / (gl_FragCoord.w * hazeScale);
     float ot = floor(z * 0.25);
     float page = floor(ot / 1024.0);
     ot = floor(ot / exp2(page)) + page * 512.0;
@@ -183,6 +186,7 @@ vec3 tintedPalette(vec4 texel, int flags) {
 # texture, as the PSX DPCS/DPCT instructions do, preserving cutout alpha/STP.
 GLSL = """
 uniform int hazeMode;
+uniform float hazeScale;
 uniform vec2 hazeRange;
 uniform vec3 hazeColor;
 uniform vec3 hazeEye;
@@ -198,19 +202,26 @@ float hazeAmount(vec3 point, float cameraDepth, int faceFlags) {
             float rear = min(dot(delta.xz, hazeForward), 0.0);
             vec2 d = abs(2.0 * (delta.xz + rear * hazeForward));
             distance = 0.75 * (max(d.x,d.y)*0.9609375 + min(d.x,d.y)*0.3984375)
-                     + abs(delta.y + 256.0);
+                     + abs(delta.y + 256.0 * hazeScale);
         }
     } else if (hazeMode != 2) {
         if (hazeMode == 1 && (faceFlags & 4) != 0) return 0.0;
         if (hazeMode == 3 && (faceFlags & 1024) == 0 && (faceFlags & 72) != 0) return 0.0;
-        if (hazeMode == 4 && (faceFlags & 1536) != 512) return 0.0;
         distance = cameraDepth * 1000.0;
+        if (hazeMode == 4) {
+            if ((faceFlags & 1536) != 512) return 0.0;
+            // f_SubdivideProjectedTrolleyQuad uses the opposite gradient
+            // on near, single-sided track quads. The native threshold
+            // uses the furthest corner, approximated here per vertex.
+            if ((faceFlags & 1) == 0 && distance < 3500.0)
+                return (3500.0 - distance) / 4096.0;
+        }
     } else {
         vec3 delta = abs(point - hazeEye) * 1000.0;
         float largest = max(delta.x, max(delta.y, delta.z));
         distance = largest * (15.0/16.0)
                  + (delta.x + delta.y + delta.z - largest) * (3.0/8.0);
     }
-    return clamp((distance - hazeRange.x) / hazeRange.y, 0.0, 1.0);
+    return clamp((distance / hazeScale - hazeRange.x) / hazeRange.y, 0.0, 1.0);
 }
 """

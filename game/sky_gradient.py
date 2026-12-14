@@ -10,6 +10,8 @@ camera's turn about X (0x1F8000F0) in 4096ths of a circle. So a band sits
 a fixed angle from level: 0x8E8 / 360 rows per degree about row 120.
 """
 import os
+from pathlib import Path
+import struct
 
 import numpy as np
 from gui.i18n import N_
@@ -20,6 +22,44 @@ ROWS_PER_DEGREE = 0x8E8 / 360.0
 # Rows per degree the image is laid out in, over the backdrop's 180.
 IMAGE_ROWS_PER_DEGREE = 8
 IMAGE_WIDTH = 4
+
+
+def backdrop_data(scene):
+    """Read f_ApplyCurrentAreaClearColor's DRAWENV entry once per scene.
+
+    The free camera has no src_TombaApproxLocation. Use outdoor spawn
+    records as anchors for the separate Ranch section at location 44.
+    """
+    if getattr(scene, 'build_name', None) != 'us-retail' or not getattr(scene, 'exe_path', None):
+        return None, ()
+    area = scene.area_index
+    if area is None or not 0 <= area <= 21:
+        return None, ()
+    try:
+        main = Path(scene.exe_path).read_bytes()
+    except OSError:
+        return None, ()
+    if len(main) < 2048 or main[:8] != b'PS-X EXE':
+        return None, ()
+    offset = 2048 + 0x800A5500 - struct.unpack_from('<I', main, 24)[0] + area * 8
+    if scene.chunk_index == area + 26:
+        offset += 4
+    if not 2048 <= offset <= len(main)-4 or main[offset] != 1:
+        return None, ()
+    anchors = ()
+    if area == 4:
+        from game.warps import spawns
+        anchors = tuple((z/1000., -y/1000., x/1000., flags & 127)
+                        for _,x,y,z,flags,_ in spawns(main, area) if not flags & 0x800)
+    return tuple(main[offset+1:offset+4]), anchors
+
+
+def ranch_gradient(eye, anchors):
+    if not anchors:
+        return False
+    x,y,z = eye
+    closest = min(anchors, key=lambda a: (a[0]-x)**2 + (a[1]-y)**2 + (a[2]-z)**2)
+    return closest[3] >= 44
 
 
 def _bgr(value):

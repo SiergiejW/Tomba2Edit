@@ -4,6 +4,8 @@ STRINGS = {
     "Weather effects": "Efekty pogodowe",
     "Fog": "Mgła",
     "Distance haze": "Mgła odległościowa",
+    "Haze range in preview…": "Zasięg mgły w podglądzie…",
+    "Distance multiplier (1 = game range)": "Mnożnik odległości (1 = zasięg z gry)",
     "Black distance haze": "Czarna mgła odległościowa",
     "Blowing snow clouds": "Płaty śnieżnej zawiei",
     "Snow (cursed version)": "Śnieg (wersja przeklęta)",
