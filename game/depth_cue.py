@@ -186,6 +186,7 @@ vec3 tintedPalette(vec4 texel, int flags) {
 # texture, as the PSX DPCS/DPCT instructions do, preserving cutout alpha/STP.
 GLSL = """
 uniform int hazeMode;
+uniform float weatherOpacity;
 uniform float hazeScale;
 uniform vec2 hazeRange;
 uniform vec3 hazeColor;

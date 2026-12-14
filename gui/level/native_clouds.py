@@ -133,8 +133,10 @@ class CloudSurface(QObject):
         if not p.bind():return
         p.setUniformValue('modelViewProjection',v._model_view_projection())
         p.setUniformValue('hazeMode',0)
+        p.setUniformValue('hazePalette',0)
+        p.setUniformValue('stpOpaque',False)
         for name,value in [('useTextures',True),('useFlat',False),('outlineInstances',False),
-                           ('windowed',False),('hiddenCount',0),('keepCount',0),('indexTexture',0),('clutTexture',1),('alpha',1.)]:
+                           ('windowed',False),('hiddenCount',0),('keepCount',0),('indexTexture',0),('clutTexture',1),('alpha',v.weather_opacity)]:
             p.setUniformValue(name,value)
         p.setUniformValue('uvOffset',QVector2D(0.,0.));p.setUniformValue('clipOffset',QVector2D(0.,0.))
         GL.glActiveTexture(GL.GL_TEXTURE0);GL.glBindTexture(GL.GL_TEXTURE_2D,v.index_texture)
@@ -145,17 +147,23 @@ class CloudSurface(QObject):
         bound=None
         for texel_class in (1,2):
             p.setUniformValue('texelClass',texel_class)
-            GL.glDisable(GL.GL_BLEND) if texel_class==1 else GL.glEnable(GL.GL_BLEND)
+            GL.glEnable(GL.GL_BLEND)
+            GL.glBlendEquation(GL.GL_FUNC_ADD)
+            GL.glBlendFunc(GL.GL_SRC_ALPHA,GL.GL_ONE_MINUS_SRC_ALPHA)
             mode=None
             if texel_class==1:p.setUniformValue('blendWeight',1.)
             for clut,semi,blend,first,count in self.ranges:
                 if texel_class==2 and not semi:continue
                 if texel_class==2 and mode!=blend:
                     v._set_blend(blend);p.setUniformValue('blendWeight',{0:.5,1:1.,2:1.,3:.25}[blend]);mode=blend
+                    # Add/subtract normally ignore alpha. Keep their equation
+                    # but scale the source contribution by preview opacity.
+                    if blend in (1,2):GL.glBlendFunc(GL.GL_SRC_ALPHA,GL.GL_ONE)
                 if bound!=clut:
                     gl_draw.bind_texture(GL.GL_TEXTURE_1D,self._palettes[clut]);bound=clut
                 gl_draw.draw_arrays(GL.GL_TRIANGLES,first,count)
         self.vao.release()
+        p.setUniformValue('alpha',1.)
         p.setUniformValue('texelClass',0);p.setUniformValue('blendWeight',1.)
         p.release();GL.glDepthMask(True);GL.glEnable(GL.GL_BLEND)
         GL.glBlendEquation(GL.GL_FUNC_ADD);GL.glBlendFunc(GL.GL_SRC_ALPHA,GL.GL_ONE_MINUS_SRC_ALPHA)

@@ -332,6 +332,8 @@ class LevelViewer(SMSTViewer):
         # View > Show and the face selection - see gui/main_window/edit_menu.py.
         self.show_weather = True
         self.haze_scale = depth_cue.PREVIEW_SCALE
+        self.weather_opacity = 0.70
+        self.particle_scale = 0.50
         self.show_collider_ids = False
         self.face_mode = True
         self.selected_face = None
@@ -2186,7 +2188,7 @@ class LevelViewer(SMSTViewer):
                 vec3 at = centre + right * offset.x + up * offset.y;
                 gl_Position = modelViewProjection * vec4(at, 1.0);
                 hazeModulation = mix(vec3(1.0), hazeColor,
-                    hazeAmount(at, gl_Position.w, 0));
+                    weatherOpacity * hazeAmount(at, gl_Position.w, 0));
                 vec2 shift = clipOffset;
                 if (outlineInstances) shift += outlineOffsets[gl_InstanceID];
                 gl_Position.xy += shift * gl_Position.w;
@@ -2885,6 +2887,7 @@ class LevelViewer(SMSTViewer):
             profile = None
         program.setUniformValue('hazeMode', profile.mode if profile else 0)
         program.setUniformValue('hazeScale', float(self.haze_scale))
+        program.setUniformValue('weatherOpacity', float(self.weather_opacity))
         if program is self.shader_program:
             palette = profile.palette if profile else 0
             if palette == 4:

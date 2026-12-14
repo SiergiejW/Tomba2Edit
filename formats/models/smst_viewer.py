@@ -1238,6 +1238,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 uniform vec2 keepSpans[16];
                 uniform int keepCount;
                 out vec3 fragColor;
+                out vec3 originalColor;
                 out vec2 fragTexCoord;
                 flat out int fragFlags;
                 const float DEPTH_TIE = 4.76837158e-7;
@@ -1247,6 +1248,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                     if (outlineInstances) shift += outlineOffsets[gl_InstanceID];
                     gl_Position.xy += shift * gl_Position.w;
                     gl_Position.z -= level * DEPTH_TIE * gl_Position.w;
+                    originalColor = color;
                     fragColor = mix(color, hazeColor,
                         hazeAmount(position, gl_Position.w, int(flags + 0.5)));
                     fragTexCoord = texCoord;
@@ -1275,6 +1277,8 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 #version 330 core
                 in vec2 fragTexCoord;
                 in vec3 fragColor;
+                in vec3 originalColor;
+                uniform float weatherOpacity;
                 out vec4 outColor;
 
                 uniform sampler2D indexTexture;
@@ -1379,12 +1383,13 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                         bool blended = clutColor.a < 0.9;
                         if (texelClass == 1 && blended) discard;
                         if (texelClass == 2 && !blended) discard;
-                        outColor = vec4(tintedPalette(clutColor, fragFlags) * fragColor, 1.0);
+                        vec3 fogged = tintedPalette(clutColor, fragFlags) * fragColor;
+                        outColor = vec4(mix(clutColor.rgb * originalColor, fogged, weatherOpacity), 1.0);
                         outColor.a = (blended ? blendWeight : 1.0) * alpha;
                     } else {
                         float fade = hiddenFadeRange > 0.0
                             ? 1.0 / (1.0 + pow((1.0 / gl_FragCoord.w) / hiddenFadeRange, 2.0)) : 1.0;
-                        outColor = vec4(fragColor, alpha * fade);
+                        outColor = vec4(mix(originalColor, fragColor, weatherOpacity), alpha * fade);
                     }
                 }
                 """):

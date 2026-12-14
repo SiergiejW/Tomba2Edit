@@ -149,7 +149,7 @@ class IcePigSnow:
         return ((self.points+delta)&CUBE)+origin
 
 
-from PyQt6.QtCore import QPointF, Qt, QTimer
+from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer
 from PyQt6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPen
 from PyQt6.QtWidgets import QWidget
 
@@ -255,6 +255,9 @@ class WeatherOverlay(QWidget):
         scale = max(1, round(w / 320))                   # the game's pixels on a 320-wide screen
         eye = np.array(e)
         painter = QPainter(self)
+        painter.setOpacity(self.viewer.weather_opacity)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        scale *= self.viewer.particle_scale
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(255, 255, 255))
         for ends, point in zip(clip, world[:, 0] if len(world) else ()):
@@ -265,13 +268,14 @@ class WeatherOverlay(QWidget):
             if not (0 <= head.x() < w and 0 <= head.y() < h):
                 continue
             if rain:
-                shade = QLinearGradient(head, on_screen[1])
+                tail = head + (on_screen[1] - head) * self.viewer.particle_scale
+                shade = QLinearGradient(head, tail)
                 shade.setColorAt(0, QColor(255, 255, 255, 128))
                 shade.setColorAt(1, QColor(128, 128, 128, 128))
                 painter.setPen(QPen(QBrush(shade), scale))
-                painter.drawLine(head, on_screen[1])
+                painter.drawLine(head, tail)
             else:
                 near = np.dot(point-eye,np.asarray(f))*UNIT_SCALE < 0x600
                 size = (2 if near else 1) * scale
-                painter.drawRect(int(head.x()), int(head.y()), size, size)
+                painter.drawRect(QRectF(head.x(), head.y(), size, size))
         painter.end()
