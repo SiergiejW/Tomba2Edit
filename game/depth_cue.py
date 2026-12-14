@@ -10,7 +10,7 @@ import struct
 from dataclasses import dataclass
 
 BASE = 0x80108F9C
-PREVIEW_SCALE = 5.0
+PREVIEW_SCALE = 9.0
 DISABLED = 0x48804000  # mtc2 zero,IR0: keep RGB FIFO/packet construction intact
 INTERIOR = 0x10000    # editor-only face flag; native flag 4 bypasses white cueing
 PALETTE = 0x20000

@@ -66,7 +66,7 @@ A04 have no verified independent black distance drawer in these overlays.
 These are editor-camera approximations. The BIN edits affect the original game
 drawers and retain their original reference points and zone conditions.
 
-The preview uses a 5× visibility range by default. Level settings → Haze range
+The preview uses a 9× visibility range by default. Level settings → Haze range
 in preview controls it for the current editor session. Set it to 1 for the
 game's distances. The multiplier also scales CLUT transitions and billboard
 darkening. The trolley's separate close-up fade stays within its authored

@@ -145,14 +145,14 @@ class DepthCueGLTests(unittest.TestCase):
         self.assertLess(self.render(4.,20).max(),2)
 
     def test_preview_range_scales_geometry_and_palette_together(self):
-        self.assertEqual(depth_cue.PREVIEW_SCALE, 5.)
+        self.assertEqual(depth_cue.PREVIEW_SCALE, 9.)
         for area,z,kwargs in [(1,5.,{}),(3,9.,dict(flags=512)),(20,1.,{}),
                               (6,1.,dict(stopped=True)),(4,2.,{}),
                               (4,2.,dict(flags=depth_cue.PALETTE,texel=(8,80,240,255))),
                               (5,2.,dict(flags=depth_cue.PALETTE,texel=(8,80,240,255)))]:
             with self.subTest(area=area):
                 np.testing.assert_allclose(self.render(z,area,**kwargs),
-                    self.render(5*z,area,scale=depth_cue.PREVIEW_SCALE,**kwargs),atol=1)
+                    self.render(9*z,area,scale=depth_cue.PREVIEW_SCALE,**kwargs),atol=1)
 
     def test_ranch_backdrop_and_stopped_sky(self):
         from game import sky_gradient
