@@ -657,8 +657,9 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                                len(face_indices), transparent, blend))
                 indices.extend(face_indices)
                 if clut not in self._clut_arrays:
-                    self._clut_transparency[clut] = transparent
-                    self._clut_arrays[clut] = self._clut_from_vram(clut, transparent)
+                    shared = transparent or self.shared_palettes
+                    self._clut_transparency[clut] = shared
+                    self._clut_arrays[clut] = self._clut_from_vram(clut, shared)
 
         self.draw_ranges = ranges
         self._arrays = (
@@ -787,6 +788,9 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         return self._filtered(self._clut_from_bytes(
             bytes(self.vram_raw_bytes[address:address + 32]), transparent))
 
+    # True where one palette serves semi and opaque faces alike (the level
+    # view): it keeps STP always and each draw says whether to read it.
+    shared_palettes = False
     palette_filter = None               # e.g. grey_palette: the time-stopped look
 
     def _filtered(self, array):
@@ -1287,6 +1291,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 // What weight a blended texel gets, which is the part of
                 // the PSX's blend mode that a blend function cannot say.
                 uniform float blendWeight;
+                uniform bool stpOpaque;
                 // Whole frames along the texture page, for the surfaces
                 // that animate by UV - see formats/animation/uv_anim.py.
                 uniform vec2 uvOffset;
@@ -1367,6 +1372,10 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                         // set its STP bit and the hardware blends it;
                         // 1.0 means it does not, whatever the primitive
                         // asked for.
+                        // A palette shared with semi-transparent faces still
+                        // carries STP; an opaque face ignores it.
+                        if (stpOpaque && clutColor.a < 0.9)
+                            clutColor.a = clutColor.a < 0.499 ? 254.0 / 255.0 : 1.0;
                         bool blended = clutColor.a < 0.9;
                         if (texelClass == 1 && blended) discard;
                         if (texelClass == 2 && !blended) discard;
@@ -1576,6 +1585,8 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                     mode = face_blend
             elif blend is not None and face_blend != blend:
                 continue
+            if self.shared_palettes:
+                self.shader_program.setUniformValue("stpOpaque", not is_transparent)
             want = (DIMMED_ALPHA if self.highlighted_group not in (None, group_index)
                     else 1.0)
             if want != alpha:

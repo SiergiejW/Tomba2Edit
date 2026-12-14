@@ -81,10 +81,13 @@ def buffers(scene, vram):
             ranges.append((group.index, clut, len(indices) * 4, len(faces), semi, blend))
             indices.extend(faces)
             if clut not in palettes:
-                transparency[clut] = semi
+                # A palette is shared by every face that names it, semi or not,
+                # so it always carries the STP bit (alpha 128); the shader
+                # reads it only on the draws that are semi-transparent.
+                transparency[clut] = semi if clut < 0 else True
                 palettes[clut] = (np.full((16, 4), (255, 255, 255, 128 if semi else 255), np.uint8)
                     if clut < 0 else SMSTViewer._clut_from_bytes(
-                        bytes((vram or b"")[clut:clut + 32]), semi))
+                        bytes((vram or b"")[clut:clut + 32]), True))
     arrays = ((scene.positions(model) / UNIT_SCALE).astype(np.float32).flatten(),
               np.asarray(model["vertex_colors"], np.float32).flatten(),
               np.asarray(model["texture_coords"], np.float32).flatten(),

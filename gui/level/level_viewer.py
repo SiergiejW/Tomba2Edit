@@ -177,6 +177,8 @@ def controls_text():
 class LevelViewer(SMSTViewer):
     """One area on screen, and what is picked out of it."""
 
+    shared_palettes = True
+
     # The index of the selected instance, or None.
     selection_changed = pyqtSignal(object)
     warp_requested = pyqtSignal(object)
@@ -2868,10 +2870,13 @@ class LevelViewer(SMSTViewer):
         palette = super()._clut_from_vram(address, transparent)
         # Preserve STP even on opaque packets. Alpha 254 still sorts as
         # opaque, and the shader sets the output alpha independently.
-        if (not transparent and depth_cue.uses_palette(getattr(self.scene, 'area_index', None), address)
+        # A palette here is shared by semi and opaque faces, so it keeps STP
+        # as alpha 128 (127 where the opaque draw must read 254, see the
+        # shader's stpOpaque).
+        if (depth_cue.uses_palette(getattr(self.scene, 'area_index', None), address)
                 and len(self.vram_raw_bytes) >= address + 32):
             words = np.frombuffer(self.vram_raw_bytes, '<u2', 16, address)
-            palette[words >= 0x8000, 3] = 254
+            palette[words >= 0x8000, 3] = 127 if transparent else 254
         return palette
 
     def _set_depth_cue(self, program):
