@@ -128,6 +128,12 @@ def interior_start(scene, room, entries, selected=None):
     # The Windmill's door walk otherwise ends in the warp to the mine.
     if scene.area_index == 0 and room == 3:
         return (20224, -3772, 5600), 0x132
+    # These two doorways feed directly into a scripted movement. Start
+    # at its landing instead of placing the player in the trigger.
+    if scene.area_index == 5 and room == 3:
+        return (13495, -12236, 16336), 0x30a
+    if scene.area_index == 8 and room == 10:
+        return (12604, -8972, 6391), 0x15
     if scene.area_index == 6 and room == 10:
         return (16256, -1432, 7680), 0x183
     if native and scene.area_index in (2, 7):
@@ -155,7 +161,7 @@ def custom_start(scene, entries, point, room, flags=0, plane=None):
     floor = _floor(scene, point, room, preferred=plane)
     if floor:
         (x, height, z), lane = floor
-        point = (x, min(point[1], height-140), z)
+        point = (x, point[1] if point[1] < height else height-140, z)
         plane = lane or None
     elif scene.planes or scene.area_index in (2, 7):
         raise ValueError(_tr('No walkable floor near this point. Choose a point on the collision surface.'))
@@ -321,7 +327,11 @@ def options(panel):
     mode.currentIndexChanged.connect(start_changed)
     arrival.currentIndexChanged.connect(entry_changed)
     start_changed()
-    if entries:
+    if room is not None and not room_point:
+        hint = QLabel(_tr('No automatic starting point for this interior. Select an object or enter coordinates on the floor.'))
+        hint.setWordWrap(True)
+        form.addRow(hint)
+    elif entries and room is None:
         hint = QLabel(_tr('For outdoor starts, the editor matches the entrance to the collision plane of the object or coordinates.'))
         hint.setWordWrap(True)
         hint.setVisible(bool(scene.planes))

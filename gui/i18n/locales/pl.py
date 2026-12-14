@@ -11,6 +11,7 @@ STRINGS = {
     "Fall speed": "Prędkość opadania",
     "Custom snow / rain…": "Własny śnieg / deszcz…",
     "Current interior": "Bieżące wnętrze",
+    "No automatic starting point for this interior. Select an object or enter coordinates on the floor.": "Brak automatycznego punktu startu w tym wnętrzu. Wybierz obiekt lub wpisz współrzędne punktu na podłożu.",
     "Clone level and link exits…": "Klonuj poziom i połącz wyjścia…",
     "Ends": "Koniec",
     "How it stops: once, until the game stops it, fading out by itself, or cut off after 8.5 s.": "Jak się kończy: raz, do zatrzymania przez grę, cichnie samo albo jest ucinany po 8,5 s.",

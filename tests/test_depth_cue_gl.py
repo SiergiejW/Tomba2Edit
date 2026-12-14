@@ -1,0 +1,190 @@
+"""Pixel checks against native GTE colour cueing, using an offscreen GL context."""
+import ctypes
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+
+import numpy as np
+from OpenGL import GL
+from PyQt6.QtCore import QSize
+from PyQt6.QtGui import QMatrix4x4, QOpenGLContext, QOffscreenSurface, QSurfaceFormat
+from PyQt6.QtOpenGL import QOpenGLFramebufferObject, QOpenGLFramebufferObjectFormat
+from PyQt6.QtWidgets import QApplication
+
+from game import depth_cue
+from gui.level.level_viewer import LevelViewer
+from psx.cpu import GTE
+
+ROOT = Path(__file__).resolve().parents[1] / 'tomba2'
+
+
+@unittest.skipUnless((ROOT/'BIN/A04.BIN').exists(), 'Local retail required')
+class DepthCueGLTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        fmt = QSurfaceFormat()
+        fmt.setVersion(3, 3)
+        fmt.setProfile(QSurfaceFormat.OpenGLContextProfile.CoreProfile)
+        fmt.setDepthBufferSize(24)
+        cls.app = QApplication.instance() or QApplication([])
+        cls.surface = QOffscreenSurface()
+        cls.surface.setFormat(fmt)
+        cls.surface.create()
+        cls.context = QOpenGLContext()
+        cls.context.setFormat(fmt)
+        if not cls.context.create() or not cls.context.makeCurrent(cls.surface):
+            raise unittest.SkipTest('OpenGL 3.3 context unavailable')
+        fb = QOpenGLFramebufferObjectFormat()
+        fb.setAttachment(QOpenGLFramebufferObject.Attachment.CombinedDepthStencil)
+        cls.fbo = QOpenGLFramebufferObject(QSize(64, 64), fb)
+        cls.viewer = LevelViewer()
+        cls.viewer.resize(64, 64)
+        cls.viewer.initializeGL()
+        if not cls.viewer.shader_program.isLinked():
+            raise AssertionError(cls.viewer.shader_program.log())
+        if not cls.viewer.sprite_program.isLinked():
+            raise AssertionError(cls.viewer.sprite_program.log())
+        cls.vao = GL.glGenVertexArrays(1)
+        cls.vbo = GL.glGenBuffers(1)
+
+    @classmethod
+    def tearDownClass(cls):
+        if hasattr(cls, 'viewer'):
+            cls.context.makeCurrent(cls.surface)
+            GL.glDeleteBuffers(1, [cls.vbo])
+            GL.glDeleteVertexArrays(1, [cls.vao])
+            cls.viewer.close()
+
+    def render(self, depth, area=4, stopped=False, on=True, flags=0, view=None):
+        v = self.viewer
+        v.scene = SimpleNamespace(build_name='us-retail', area_index=area,
+            chunk_index=area+4, progress='stopped' if stopped else 'fresh',
+            overlay_data=(ROOT/f'BIN/A{area:02X}.BIN').read_bytes())
+        v.view = view
+        v.show_weather = on
+        v.camera_controls.camera_x = v.camera_controls.camera_y = 0.
+        v.camera_controls.camera_z = -depth
+        self.fbo.bind()
+        GL.glViewport(0, 0, 64, 64)
+        GL.glClearColor(0, 0, 0, 0)
+        GL.glClear(GL.GL_COLOR_BUFFER_BIT | GL.GL_DEPTH_BUFFER_BIT)
+        GL.glDisable(GL.GL_CULL_FACE)
+        GL.glDisable(GL.GL_BLEND)
+        GL.glEnable(GL.GL_DEPTH_TEST)
+        program = v.shader_program
+        self.assertTrue(program.bind())
+        matrix = QMatrix4x4()
+        matrix.perspective(45., 1., .01, 100.)
+        matrix.translate(0., 0., -depth)
+        program.setUniformValue('modelViewProjection', matrix)
+        program.setUniformValue('useTextures', False)
+        program.setUniformValue('useFlat', False)
+        program.setUniformValue('alpha', 1.)
+        program.setUniformValue('hiddenCount', 0)
+        program.setUniformValue('keepCount', 0)
+        v._set_depth_cue(program)
+        # All three vertices have the same camera depth. Native triangle
+        # average-depth cueing and the editor's vertex cueing must agree.
+        extent = depth * .1  # fixed screen coverage at every tested distance
+        points = np.array([[-extent,-extent,0.], [extent,-extent,0.], [0.,extent,0.]], np.float32)
+        GL.glBindVertexArray(self.vao)
+        GL.glBindBuffer(GL.GL_ARRAY_BUFFER, self.vbo)
+        GL.glBufferData(GL.GL_ARRAY_BUFFER, points.nbytes, points, GL.GL_STATIC_DRAW)
+        GL.glEnableVertexAttribArray(0)
+        GL.glVertexAttribPointer(0, 3, GL.GL_FLOAT, False, 0, ctypes.c_void_p(0))
+        GL.glDisableVertexAttribArray(1)
+        GL.glVertexAttrib3f(1, 32/144., 64/144., 96/144.)
+        GL.glDisableVertexAttribArray(3)
+        GL.glVertexAttrib1f(3, flags)
+        GL.glDrawArrays(GL.GL_TRIANGLES, 0, 3)
+        pixel = np.frombuffer(GL.glReadPixels(32, 32, 1, 1, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE), np.uint8)
+        GL.glBindVertexArray(0)
+        program.release()
+        self.assertEqual(GL.glGetError(), GL.GL_NO_ERROR)
+        return pixel[:3].astype(int)
+
+    def test_white_haze_matches_gte_and_gets_brighter_with_camera_distance(self):
+        samples = []
+        for depth in (.2, .512, 2.56, 4.608):
+            actual = self.render(depth)
+            gte = GTE()
+            gte.c[21:24] = [0x800]*3
+            gte.d[6] = 32 | 64 << 8 | 96 << 16
+            gte.d[8] = int(max(0, min(4096, depth*1000-512)))
+            gte.command(0x780010)  # DPCS, sf=12
+            rgb = gte.d[22]
+            expected = np.minimum(255, np.array([(rgb>>s)&255 for s in (0,8,16)])*255/144.)
+            np.testing.assert_allclose(actual, expected, atol=2.)
+            samples.append(actual.mean())
+        self.assertLess(samples[1], samples[2])
+        self.assertLess(samples[2], samples[3])
+
+    def test_white_toggle_bypass_faces_and_interiors_keep_original_colour(self):
+        original = self.render(3., on=False)
+        self.assertGreater(self.render(3.).mean(), original.mean()+30)
+        for flags, view in ((4,None), (depth_cue.INTERIOR,None), (0,1)):
+            np.testing.assert_array_equal(self.render(3.,flags=flags,view=view), original)
+
+    def test_stopped_time_fades_to_black_and_respects_native_toggle(self):
+        near = self.render(.2, area=6, stopped=True)
+        middle = self.render(1., area=6, stopped=True)
+        far = self.render(3., area=6, stopped=True)
+        self.assertGreater(near.mean(), middle.mean())
+        self.assertGreater(middle.mean(), far.mean())
+        self.assertLess(far.max(), 2)
+        self.assertGreater(self.render(3.,area=6,stopped=True,on=False).mean(), 100)
+
+    def test_billboard_shader_fades_rgb_and_preserves_cutout(self):
+        # Configure a real stopped-time scene and the same camera as the mesh
+        # test, then draw a one-texel billboard through its separate shader.
+        self.render(3., area=6, stopped=True)
+        program = self.viewer.sprite_program
+        self.assertTrue(program.bind())
+        matrix = QMatrix4x4()
+        matrix.perspective(45., 1., .01, 100.)
+        matrix.translate(0., 0., -3.)
+        from PyQt6.QtGui import QVector3D
+        program.setUniformValue('modelViewProjection', matrix)
+        program.setUniformValue('right', QVector3D(1.,0.,0.))
+        program.setUniformValue('up', QVector3D(0.,1.,0.))
+        program.setUniformValue('atlas', 0)
+        program.setUniformValue('blendWeight', 1.)
+        program.setUniformValue('stpPass', 0)
+        self.viewer._set_depth_cue(program)
+        texture = GL.glGenTextures(1)
+        GL.glActiveTexture(GL.GL_TEXTURE0)
+        GL.glBindTexture(GL.GL_TEXTURE_2D, texture)
+        GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_NEAREST)
+        GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_NEAREST)
+        GL.glBindVertexArray(self.vao)
+        GL.glBindBuffer(GL.GL_ARRAY_BUFFER, self.vbo)
+        offsets = np.array([[-.3,-.3], [.3,-.3], [0.,.3]], np.float32)
+        GL.glBufferData(GL.GL_ARRAY_BUFFER, offsets.nbytes, offsets, GL.GL_STATIC_DRAW)
+        GL.glDisableVertexAttribArray(0)
+        GL.glVertexAttrib3f(0,0.,0.,0.)
+        GL.glEnableVertexAttribArray(1)
+        GL.glVertexAttribPointer(1,2,GL.GL_FLOAT,False,0,ctypes.c_void_p(0))
+        GL.glDisableVertexAttribArray(2)
+        GL.glVertexAttrib2f(2,.5,.5)
+        def draw(alpha, on):
+            self.viewer.show_weather = on
+            self.viewer._set_depth_cue(program)
+            GL.glClear(GL.GL_COLOR_BUFFER_BIT | GL.GL_DEPTH_BUFFER_BIT)
+            GL.glTexImage2D(GL.GL_TEXTURE_2D,0,GL.GL_RGBA8,1,1,0,GL.GL_RGBA,
+                            GL.GL_UNSIGNED_BYTE,bytes((200,100,60,alpha)))
+            GL.glDrawArrays(GL.GL_TRIANGLES,0,3)
+            return np.frombuffer(GL.glReadPixels(32,32,1,1,GL.GL_RGBA,GL.GL_UNSIGNED_BYTE),np.uint8)
+        try:
+            np.testing.assert_array_equal(draw(255,False),(200,100,60,255))
+            np.testing.assert_array_equal(draw(255,True),(0,0,0,255))
+            np.testing.assert_array_equal(draw(0,True),(0,0,0,0))
+            self.assertEqual(GL.glGetError(),GL.GL_NO_ERROR)
+        finally:
+            GL.glDisableVertexAttribArray(1)
+            GL.glDeleteTextures([texture])
+            GL.glBindVertexArray(0)
+            program.release()
+
+
+if __name__ == '__main__':
+    unittest.main()

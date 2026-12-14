@@ -202,7 +202,11 @@ def _room_boot(files, source, name, game, setup, point, flags, area, room):
     game[offset:offset+len(code)] = code
     # The demo Windmill remains in the outdoor update loop even inside.
     # Never leave a pending reposition for the next door the player uses.
-    delay = 0 if name.endswith('-demo') and room == 2 else 18 if area in (2, 7) else 32
+    delay = 18 if area in (2, 7) else 32
+    if name.endswith('-demo') and room == 2:
+        delay = 0
+    elif (area, room) in ((4, 1), (5, 2)):
+        delay = 64
     game[offset+116:offset+120] = bytes((1, delay, 0, 0))
 
 
@@ -232,6 +236,13 @@ class LevelRun:
         arrival = self.arrival
         if self.interior is not None and not 0 <= self.interior <= (7 if name.endswith('-demo') else 15):
             raise ValueError(_tr('Choose a valid interior.'))
+        if self.interior is None and self.position is None and arrivals and arrivals[arrival][4] & 0x800:
+            # An indoor arrival chosen from the exterior list needs the same
+            # room handoff as a test launched while viewing that interior.
+            from dataclasses import replace
+            row = arrivals[arrival]
+            return replace(self, position=row[1:4], interior=row[4] >> 12,
+                           interior_flags=row[4] & 0x7ff).patch(files, source)
         if self.position is not None or self.interior is not None:
             if not arrivals or (self.position is not None and (len(self.position) != 3 or any(not -32768 <= value <= 32767 for value in self.position))):
                 raise ValueError(_tr('Choose a valid starting position.'))
@@ -305,7 +316,8 @@ class LevelRun:
         offset = 0x80108840 - skip_intro.GAME.base
         if self.interior is not None and self.position is not None:
             _room_boot(files, source, name, game, code, self.position,
-                       self.interior_flags or 0, self.area, self.interior)
+                       arrivals[arrival][4] if self.interior_flags is None else self.interior_flags,
+                       self.area, self.interior)
         else:
             game[offset:offset+len(code)] = code
         files['DEMO.BIN'] = bytes(demo)
@@ -353,7 +365,8 @@ class LevelRun:
         code = town_clone._code(start, rows)
         if self.interior is not None and self.position is not None:
             _room_boot(files, source, name, game, code, self.position,
-                       self.interior_flags or 0, self.area, self.interior)
+                       arrivals[arrival][4] if self.interior_flags is None else self.interior_flags,
+                       self.area, self.interior)
         else:
             game[layout.story:layout.story+len(code)] = code
         files['GAME.BIN'] = bytes(game)
