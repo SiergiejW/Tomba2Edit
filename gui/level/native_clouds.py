@@ -1,4 +1,4 @@
-"""Kujara's authored fog sheets, captured from its native weather drawer.
+"""Kujara's authored blowing snow/cloud sheets, captured from its weather drawer.
 
 Capture runs off the UI thread. The viewport draws the native geometry,
 palettes, UV scroll and PSX blend modes; it is not a full-screen haze filter.
@@ -13,7 +13,7 @@ from game import actor_sim, environment_meshes
 from gui import gl_draw
 
 
-class FogFrames(list):
+class CloudFrames(list):
     def __init__(self,levels):
         super().__init__(levels[2048])
         self.levels=levels
@@ -54,10 +54,10 @@ def capture(scene):
                 polygons.extend(actor.polys)
             result.append(tuple(polygons))
         levels[depth]=result
-    return FogFrames(levels)
+    return CloudFrames(levels)
 
 
-class FogSurface(QObject):
+class CloudSurface(QObject):
     loaded=pyqtSignal(object,object)
 
     def __init__(self,viewer,view):
@@ -78,7 +78,7 @@ class FogSurface(QObject):
         def build():
             try:frames=capture(scene)
             except Exception as exc:
-                print(f'Native fog capture: {exc}');frames=[]
+                print(f'Native cloud capture: {exc}');frames=[]
             try:self.loaded.emit(key,frames)
             except RuntimeError:pass
         Thread(target=build,daemon=True).start()
@@ -96,7 +96,7 @@ class FogSurface(QObject):
         if not self.enabled or not self.frames or isinstance(self.view(),int) or not v.index_texture:return
         frame=self.tick%len(self.frames)
         effect=getattr(getattr(v,'native_snow',None),'effect',None)
-        depth=getattr(effect,'fog_depth',2048)
+        depth=getattr(effect,'cloud_fade',2048)
         clear=depth>=4096 and not getattr(effect,'phase',1)
         state=(frame,depth,clear)
         polygons=(self.frames.sample(frame,depth,clear) if hasattr(self.frames,'sample')
@@ -132,6 +132,7 @@ class FogSurface(QObject):
         p=v.shader_program
         if not p.bind():return
         p.setUniformValue('modelViewProjection',v._model_view_projection())
+        p.setUniformValue('hazeMode',0)
         for name,value in [('useTextures',True),('useFlat',False),('outlineInstances',False),
                            ('windowed',False),('hiddenCount',0),('keepCount',0),('indexTexture',0),('clutTexture',1),('alpha',1.)]:
             p.setUniformValue(name,value)

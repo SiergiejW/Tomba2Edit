@@ -32,7 +32,7 @@ from PyQt6.QtOpenGL import (
 from PyQt6.QtWidgets import (QFileDialog, QGraphicsOpacityEffect, QLabel,
                              QMenu, QMessageBox, QStyle, QToolBar)
 
-from game import game_build
+from game import game_build, depth_cue
 from formats.models import gltf_export
 from gui.widgets.camera_controls import (
     CONTROLS_HINT, LEVEL_HEADING, LEVEL_PITCH, navigating, scene_of,
@@ -2160,10 +2160,12 @@ class LevelViewer(SMSTViewer):
             QOpenGLShader.ShaderTypeBit.Vertex,
             """
             #version 330 core
+            """ + depth_cue.GLSL + """
             layout(location = 0) in vec3 centre;
             layout(location = 1) in vec2 offset;
             layout(location = 2) in vec2 corner;
             out vec2 uv;
+            out vec3 hazeModulation;
             uniform mat4 modelViewProjection;
             // The camera's own axes in world space, so a quad can be
             // turned to face it without a matrix per sprite.
@@ -2177,6 +2179,8 @@ class LevelViewer(SMSTViewer):
                 uv = corner;
                 vec3 at = centre + right * offset.x + up * offset.y;
                 gl_Position = modelViewProjection * vec4(at, 1.0);
+                hazeModulation = mix(vec3(1.0), hazeColor,
+                    hazeAmount(at, gl_Position.w, 0));
                 vec2 shift = clipOffset;
                 if (outlineInstances) shift += outlineOffsets[gl_InstanceID];
                 gl_Position.xy += shift * gl_Position.w;
@@ -2187,6 +2191,7 @@ class LevelViewer(SMSTViewer):
             """
             #version 330 core
             in vec2 uv;
+            in vec3 hazeModulation;
             out vec4 outColor;
             uniform sampler2D atlas;
             uniform float blendWeight;
@@ -2211,7 +2216,7 @@ class LevelViewer(SMSTViewer):
                 // colour has its STP bit; the rest land opaque.
                 bool stp = texel.a < 254.5 / 255.0;
                 if ((stpPass == 1 && stp) || (stpPass == 2 && !stp)) discard;
-                outColor = vec4(texel.rgb, stpPass == 1 ? 1.0 : blendWeight);
+                outColor = vec4(texel.rgb * hazeModulation, stpPass == 1 ? 1.0 : blendWeight);
             }
             """)
         if not self.sprite_program.link():
@@ -2420,6 +2425,7 @@ class LevelViewer(SMSTViewer):
         self.sprite_program.setUniformValue("right", QVector3D(*right))
         self.sprite_program.setUniformValue("up", QVector3D(*up))
         self.sprite_program.setUniformValue("atlas", 0)
+        self._set_depth_cue(self.sprite_program)
         GL.glActiveTexture(GL.GL_TEXTURE0)
         GL.glBindTexture(GL.GL_TEXTURE_2D, self.sprite_texture)
         self.sprite_vao.bind()
@@ -2576,8 +2582,8 @@ class LevelViewer(SMSTViewer):
 
     def paintGL(self):
         self._paint_level()
-        fog=getattr(self,'native_fog',None)
-        if fog is not None:fog.draw_gl()
+        clouds=getattr(self,'native_clouds',None)
+        if clouds is not None:clouds.draw_gl()
         depth = None
         if ((self.show_markers and any(getattr(i, 'warp_labels', ()) and i.index not in self.hidden_groups
                                        for i in self.instances))
@@ -2834,6 +2840,21 @@ class LevelViewer(SMSTViewer):
         for symbol in pool[used:]:
             symbol.hide()
 
+    def _set_depth_cue(self, program):
+        profile = depth_cue.profile(self.scene) if self.show_weather else None
+        if isinstance(self.view, int):
+            profile = None
+        program.setUniformValue('hazeMode', profile.mode if profile else 0)
+        if profile:
+            program.setUniformValue('hazeRange', QVector2D(profile.start, profile.span))
+            # Billboards sample palette RGB directly; model colours use
+            # the existing packed-nibble / 9 scale in MDAT and SMST.
+            color = profile.color
+            if program is self.sprite_program:
+                color = tuple(c * 9/8 for c in color)
+            program.setUniformValue('hazeColor', QVector3D(*color))
+            program.setUniformValue('hazeEye', QVector3D(*self.camera_controls._eye()))
+
     def _paint_level(self):
         self._sync_lines()
         self._upload_part_masks()
@@ -2852,6 +2873,8 @@ class LevelViewer(SMSTViewer):
         self.shader_program.setUniformValue("modelViewProjection",
                                             self._model_view_projection())
         self.shader_program.setUniformValue("useTextures", False)
+        # Editor annotations, collision and selection handles stay readable.
+        self.shader_program.setUniformValue('hazeMode', 0)
         self.shader_program.setUniformValue("alpha", 1.0)
         if collision:
             self.collision.draw(self.shader_program)

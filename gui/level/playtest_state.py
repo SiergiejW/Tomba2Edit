@@ -73,6 +73,7 @@ def edit(parent, exe_path, state):
     status_layout = QVBoxLayout(status_page)
     life = QSpinBox()
     life.setRange(1, test_state.MAX_LIFE)
+    life.setToolTip(_tr('Above 8 the game only draws its 16-slot health wheel once Wormy Charles is done, so that event is finished for you.'))
     life_row = QHBoxLayout()
     life_row.addWidget(QLabel(_tr('Life')))
     life_row.addWidget(life)

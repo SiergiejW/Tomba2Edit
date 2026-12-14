@@ -2219,7 +2219,7 @@ class World:
 
     def _standing(self):
         """(x, height, depth) of Tomba."""
-        values = (self.mem.read(TOMBA + at, 2) for at in (0x2E, 0x32, 0x36))
+        values = (self.mem.read(PLAYER + at, 2) for at in (0x2E, 0x32, 0x36))
         return tuple(v - 0x10000 if v & 0x8000 else v for v in values)
 
     def enter_scene(self, spawner, area_number, scene, budget=BUDGET):
@@ -2246,7 +2246,10 @@ class World:
             after = self._standing()
             if after != before:
                 self.room_entry[scene] = after
-                self.room_entry_flags[scene] = (read(TOMBA+0x2A,1)&127) | ((read(TOMBA+0x15C,1)&1)<<7) | ((read(TOMBA+0x147,1)&1)<<8)
+                shift = 0x20 if game_build.current().name == 'jp-demo' else 0
+                self.room_entry_flags[scene] = ((read(PLAYER+0x2A, 1) & 127)
+                    | ((read(PLAYER+0x15C-shift, 1) & 1) << 7)
+                    | ((read(PLAYER+0x147-shift, 1) & 1) << 8))
         controller = self._alloc(ACTOR_SIZE + MAX_PARTS * 4)
         first = len(self.actors)
         self.running, self.running_scene = None, scene or None

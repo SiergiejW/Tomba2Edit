@@ -44,7 +44,7 @@ class KujaraSnow:
         self.rand = random.Random(seed)
         self.x = self.y = self.z = 0
         self.timer, self.count, self.wind, self.phase = 0, 0x155, 0, 0
-        self.fog_depth=4096
+        self.cloud_fade=4096
 
     def _rand(self):
         return self.rand.randrange(0x8000)          # the PSX rand(): 0..0x7FFF
@@ -70,9 +70,9 @@ class KujaraSnow:
             roll = (self._rand() >> 10) & 0xF
             self.timer = 0x96 if roll <= 3 else 300 if roll <= 9 else 0x1C2
         # A04's drawer advances +0x58 after its update: calm thins the
-        # fog by 0xCC; a gust thickens it by 0x80 (0x8013B3D8 onward).
-        if self.phase==0 and self.fog_depth<4096:self.fog_depth+=0xCC
-        elif self.phase and self.fog_depth>0:self.fog_depth-=0x80
+        # clouds by 0xCC; a gust thickens them by 0x80 (0x8013B3D8 onward).
+        if self.phase==0 and self.cloud_fade<4096:self.cloud_fade+=0xCC
+        elif self.phase and self.cloud_fade>0:self.cloud_fade-=0x80
 
     def flakes(self, camera, forward):
         """[(world x, height, depth)] of the points drawn this tick, for a camera at `camera` (game units)
@@ -214,8 +214,8 @@ class WeatherOverlay(QWidget):
     def _tick(self):
         if self.viewer.animate_action.isChecked():
             self.effect.tick()
-            fog=getattr(self.viewer,'native_fog',None)
-            if fog is not None:fog.advance()
+            clouds=getattr(self.viewer,'native_clouds',None)
+            if clouds is not None:clouds.advance()
         self.setGeometry(0, 0, self.viewer.width(), self.viewer.height())
         self.update()
 

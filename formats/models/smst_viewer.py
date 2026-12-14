@@ -38,7 +38,7 @@ from gui.widgets.camera_controls import (
 )
 from psx import draw_order
 from psx import vram as psx_vram
-from game import texture_window
+from game import texture_window, depth_cue
 from formats.archive.format_detect import FormatError
 from formats.animation.clut_animation import ClutAnimationMixin
 from gui.widgets.origin_axes import OriginAxes
@@ -1198,6 +1198,10 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
     # --- GL ----------------------------------------------------------
 
+    def _set_depth_cue(self, program):
+        """LevelViewer supplies area haze; standalone model views leave it off."""
+        program.setUniformValue('hazeMode', 0)
+
     def initializeGL(self):
         GL.glClearColor(0.1, 0.1, 0.1, 1.0)
         GL.glEnable(GL.GL_DEPTH_TEST)
@@ -1209,6 +1213,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 QOpenGLShader.ShaderTypeBit.Vertex,
                 """
                 #version 330 core
+                """ + depth_cue.GLSL + """
                 layout(location = 0) in vec3 position;
                 layout(location = 1) in vec3 color;
                 layout(location = 2) in vec2 texCoord;
@@ -1238,7 +1243,8 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                     if (outlineInstances) shift += outlineOffsets[gl_InstanceID];
                     gl_Position.xy += shift * gl_Position.w;
                     gl_Position.z -= level * DEPTH_TIE * gl_Position.w;
-                    fragColor = color;
+                    fragColor = mix(color, hazeColor,
+                        hazeAmount(position, gl_Position.w, int(flags + 0.5)));
                     fragTexCoord = texCoord;
                     fragFlags = int(flags + 0.5);
                     float vid = float(gl_VertexID);
@@ -1459,6 +1465,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         if not self.shader_program.bind():
             return
         self.shader_program.setUniformValue("modelViewProjection", projection * view)
+        self._set_depth_cue(self.shader_program)
 
         # No VRAM means no palettes, and an untextured model is far more
         # use than a model that discards every fragment it draws.

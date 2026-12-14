@@ -2,17 +2,20 @@
 import configparser
 import hashlib
 import json
+import mmap
 from pathlib import Path
 import shutil
 
 from PyQt6.QtCore import QSettings, QStandardPaths
 
-from formats.audio.voice import extract_file
+from disc.iso_handler import _game_folder
+from disc.iso9660 import ISO9660Reader
+from game import game_build
+from game.run_layouts import LAYOUTS
 from gui.i18n import tr as _tr
 
 
-# Test run supports the US retail game. The edited disc or -exe boot may
-# identify differently, so resolve its graphics before launching DuckStation.
+# Direct boot can change the detected serial. Resolve graphics before launch.
 GAME_INI = 'SCUS-94454.ini'
 GRAPHICS = ('GPU', 'Display', 'PostProcessing', 'InternalPostProcessing')
 MAIN_VIDEO = ('DisableAllEnhancements', 'SyncToHostRefreshRate', 'StartFullscreen')
@@ -52,7 +55,7 @@ def _profile(executable):
     return root
 
 
-def _settings(executable):
+def _settings(executable, game_ini=GAME_INI):
     root = _profile(executable)
     source = _read(root / 'settings.ini')
     if not source.has_option('CDROM', 'ReadSpeedup') or not source.has_option('Main', 'SettingsVersion'):
@@ -80,16 +83,21 @@ def _settings(executable):
     config['MemoryCards'] = {f'Card{i}Type': 'None' for i in range(1, 9)}
     _apply(config, _graphics(source))
     games = root / source.get('Folders', 'GameSettings', fallback='gamesettings')
-    if source.getboolean('Main', 'ApplyGameSettings', fallback=True) and (games / GAME_INI).is_file():
-        _apply(config, _graphics(_read(games / GAME_INI)))
+    if source.getboolean('Main', 'ApplyGameSettings', fallback=True) and (games / game_ini).is_file():
+        _apply(config, _graphics(_read(games / game_ini)))
     return config
 
 
 class VideoPreferences:
     """Remember test-only adjustments until the upstream value changes."""
 
-    def __init__(self, executable, remember):
+    def __init__(self, executable, remember, build='us-retail'):
         profile = str(_profile(executable).resolve()).casefold()
+        self.build = build
+        self.game_ini = GAME_INI
+        if build in LAYOUTS:
+            self.game_ini = LAYOUTS[build].serial + '.ini'
+            profile += '/' + self.game_ini
         self.key = 'playtest/video/' + hashlib.sha256(profile.encode()).hexdigest()
         self.remember = remember
 
@@ -122,7 +130,7 @@ class VideoPreferences:
         # Game Properties edits are separate from Settings in DuckStation.
         games = folder / 'gamesettings'
         paths = list(games.glob('*.ini'))
-        game = games / GAME_INI
+        game = games / self.game_ini
         if not game.exists() and len(paths) == 1:
             game = paths[0]  # Direct boot can generate a different game ID.
         game_video = _graphics(_read(game)) if game.is_file() else {}
@@ -136,12 +144,27 @@ class VideoPreferences:
         settings.sync()
 
 
+def boot_program(cue, build):
+    """Use the game directory, since US demo's root MAIN.EXE is a menu."""
+    program = Path(cue).parent / 'MAIN.EXE'
+    with Path(cue).with_suffix('.bin').open('rb') as stream, mmap.mmap(
+            stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        reader = ISO9660Reader(data)
+        home = _game_folder(reader)
+        location = home and reader.find_files(*home, {'MAIN.EXE'}).get('MAIN.EXE')
+        main = reader.read_file(*location) if location else b''
+    if game_build.layout_name(main) != build:
+        raise ValueError(_tr('The test program does not match the selected disc.'))
+    program.write_bytes(main)
+    return ['-exe', str(program)]
+
+
 def prepare(executable, cue, video=None):
     """Build a throwaway portable instance beside the temporary test image."""
     root = executable.parent
     if not executable.name.lower().startswith('duckstation') or not (root / 'resources').is_dir():
         raise ValueError(_tr('Quick start needs a DuckStation Windows installation.'))
-    config = _settings(executable)
+    config = _settings(executable, video.game_ini if video else GAME_INI)
     if video is not None:
         video.restore(config, QSettings('Tomba2Edit', 'Tomba2Edit'))
     destination = Path(cue).parent / 'DuckStation'
@@ -160,10 +183,4 @@ def prepare(executable, cue, video=None):
     if shaders.is_dir() and any(config.getint(section, 'StageCount', fallback=0)
                                 for section in ('InternalPostProcessing', 'PostProcessing')):
         shutil.copytree(shaders, destination / 'shaders')
-    # Read the final edited program, including any changed arrival coordinates.
-    main = extract_file(str(Path(cue).with_suffix('.bin')), 'MAIN.EXE')
-    if not main or not main.startswith(b'PS-X EXE'):
-        raise ValueError(_tr('The test disc has no PlayStation program.'))
-    program = destination.parent / 'MAIN.EXE'
-    program.write_bytes(main)
-    return destination / executable.name, ['-exe', str(program)]
+    return destination / executable.name, boot_program(cue, video.build if video else 'us-retail')

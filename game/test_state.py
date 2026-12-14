@@ -18,6 +18,7 @@ EVENT_COUNT = 138
 DONE = 0xFF
 DEFAULT_LIFE = 4              # MaxHpSlots byte 1; New Game gives 4
 MAX_LIFE = 16
+WORMY_CHARLES = 106            # done = the HUD's 16-slot health wheel (else 8)
 MAX_QUANTITY = 99
 # New Game gives these (f_NewGameSetDefaultValues); the rest start at zero.
 FRESH_ITEMS = {0: 1, 10: 1}
@@ -85,7 +86,8 @@ class State:
         """(item pairs differing from New Game, events to finish, status)."""
         pairs = tuple(sorted((i, q) for i, q in self.items.items() if q != FRESH_ITEMS.get(i, 0)))
         pairs += tuple((i, 0) for i in sorted(FRESH_ITEMS) if i not in self.items)
-        return pairs, tuple(sorted(self.events)), self.status
+        events = self.events | {WORMY_CHARLES} if self.life > 8 else self.events
+        return pairs, tuple(sorted(events)), self.status
 
     def is_fresh(self):
         return self.changes() == ((), (), 0) and self.life == DEFAULT_LIFE
