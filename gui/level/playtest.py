@@ -144,12 +144,30 @@ def interior_start(scene, room, entries, selected=None):
                  for i in scene.instances if i.scene == room and i.role != 'room' and not i.marker)
     if native:
         seeds.append((native, flags))
+    solids = [tuple(i.game_position) for i in scene.instances
+              if i.scene == room and i.role != 'room' and not i.marker]
+
+    def clear(p):
+        return min((max(abs(p[0]-s[0]), abs(p[2]-s[2])) for s in solids), default=9999)
+
     for seed, facing in seeds:
-        floor = _floor(scene, seed, room, 512, facing & 127)
-        if floor:
+        # An object seed sits inside that object (a chest pins the player).
+        # Take the nearest floor cell that is clear of every object.
+        best = None
+        for dx, dz in [(0, 0)] + [(a*r, b*r) for r in (256, 384, 512)
+                                  for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1),
+                                               (1, 1), (-1, 1), (1, -1), (-1, -1))]:
+            floor = _floor(scene, (seed[0]+dx, seed[1], seed[2]+dz), room, 128, facing & 127)
+            if not floor:
+                continue
             (x, height, z), plane = floor
-            if abs(height-seed[1]) <= 700:
-                return (x, height-140, z), (facing & 0x780) | plane
+            if abs(height-seed[1]) > 700:
+                continue
+            score = (clear((x, height, z)) < 220, abs(dx)+abs(dz))
+            if best is None or score < best[0]:
+                best = score, (x, height-140, z), plane
+        if best:
+            return best[1], (facing & 0x780) | best[2]
     for row in entries:
         if row[4] & 0x800 and row[4] >> 12 == room-1:
             return row[1:4], row[4] & 0x7ff

@@ -884,7 +884,9 @@ class LevelEditorPanel(QWidget):
         enabled = area_settings.weather_enabled(overlay, self.chunk)
         native=None
         stopped = getattr(self.scene,'progress',None)==TIME_STOPPED
-        native_area = self.scene.area_index in (4,5,11) or (stopped and self.scene.area_index in depth_cue.BLACK)
+        native_area = self.scene.area_index == 11 or (
+            (stopped or self.chunk not in level_scene.PURIFIED_CHUNKS)
+            and bool(depth_cue.sites(self.scene.area_index, stopped)))
         if overlay and self.scene.build_name=='us-retail' and native_area:
             try:native=weather_effects.settings(overlay,self.scene.area_index,stopped)
             except ValueError:pass
@@ -1831,7 +1833,9 @@ class LevelEditorPanel(QWidget):
             from game import depth_cue
             overlay=Path(self.scene.overlay_path).read_bytes()
             stopped = getattr(self.scene,'progress',None)==TIME_STOPPED
-            native_area = self.scene.area_index in (4,5,11) or (stopped and self.scene.area_index in depth_cue.BLACK)
+            native_area = self.scene.area_index == 11 or (
+                (stopped or self.chunk not in level_scene.PURIFIED_CHUNKS)
+                and bool(depth_cue.sites(self.scene.area_index, stopped)))
             if native_area and self.scene.build_name=='us-retail':
                 self._native_weather_dialog(overlay)
             else:self._clone_weather_dialog(overlay)
@@ -1854,7 +1858,7 @@ class LevelEditorPanel(QWidget):
         if area!=11:form.addRow(fog)
         if area==4 and not stopped:
             form.addRow(clouds)
-        if area in (4,5) and not stopped:
+        if area in (1,3,4,5) and not stopped:
             custom=QPushButton(_tr('Custom snow / rain…'))
             custom.clicked.connect(lambda:(dialog.reject(),self._clone_weather_dialog(overlay)))
             form.addRow(custom)

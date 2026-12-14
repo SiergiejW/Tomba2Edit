@@ -22,9 +22,10 @@ class WeatherHazeDialogTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def check_dialog(self, area, stopped):
-        source = (ROOT/f'BIN/A{area:02X}.BIN').read_bytes()
+        filename = 'A0K.BIN' if area == 20 else f'A{area:02X}.BIN'
+        source = (ROOT/'BIN'/filename).read_bytes()
         with TemporaryDirectory() as directory:
-            path = Path(directory)/f'A{area:02X}.BIN'
+            path = Path(directory)/filename
             path.write_bytes(source)
             panel = QWidget()
             self.addCleanup(panel.close)
@@ -63,7 +64,14 @@ class WeatherHazeDialogTests(unittest.TestCase):
         self.check_dialog(4, False)
 
     def test_stopped_time_checkbox_edits_black_haze(self):
-        self.check_dialog(6, True)
+        for area in depth_cue.BLACK:
+            with self.subTest(area=area):
+                self.check_dialog(area, True)
+
+    def test_other_native_drawers(self):
+        for area in (1, 3, 5, 20):
+            with self.subTest(area=area):
+                self.check_dialog(area, False)
 
 
 if __name__ == '__main__':

@@ -55,11 +55,12 @@ class DepthCueGLTests(unittest.TestCase):
             GL.glDeleteVertexArrays(1, [cls.vao])
             cls.viewer.close()
 
-    def render(self, depth, area=4, stopped=False, on=True, flags=0, view=None):
+    def render(self, depth, area=4, stopped=False, on=True, flags=0, view=None, texel=None):
         v = self.viewer
+        name = 'A0K' if area == 20 else f'A{area:02X}'
         v.scene = SimpleNamespace(build_name='us-retail', area_index=area,
             chunk_index=area+4, progress='stopped' if stopped else 'fresh',
-            overlay_data=(ROOT/f'BIN/A{area:02X}.BIN').read_bytes())
+            overlay_data=(ROOT/f'BIN/{name}.BIN').read_bytes())
         v.view = view
         v.show_weather = on
         v.camera_controls.camera_x = v.camera_controls.camera_y = 0.
@@ -77,7 +78,20 @@ class DepthCueGLTests(unittest.TestCase):
         matrix.perspective(45., 1., .01, 100.)
         matrix.translate(0., 0., -depth)
         program.setUniformValue('modelViewProjection', matrix)
-        program.setUniformValue('useTextures', False)
+        program.setUniformValue('useTextures', texel is not None)
+        program.setUniformValue('indexTexture', 0)
+        program.setUniformValue('clutTexture', 1)
+        if texel is not None:
+            textures = GL.glGenTextures(2)
+            GL.glActiveTexture(GL.GL_TEXTURE0)
+            GL.glBindTexture(GL.GL_TEXTURE_2D, textures[0])
+            GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_NEAREST)
+            GL.glTexImage2D(GL.GL_TEXTURE_2D,0,GL.GL_RGBA8,1,1,0,GL.GL_RGBA,GL.GL_UNSIGNED_BYTE,bytes(4))
+            GL.glActiveTexture(GL.GL_TEXTURE1)
+            GL.glBindTexture(GL.GL_TEXTURE_1D, textures[1])
+            GL.glTexParameteri(GL.GL_TEXTURE_1D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_NEAREST)
+            GL.glTexImage1D(GL.GL_TEXTURE_1D,0,GL.GL_RGBA8,16,0,GL.GL_RGBA,GL.GL_UNSIGNED_BYTE,bytes(texel)*16)
+            GL.glActiveTexture(GL.GL_TEXTURE0)
         program.setUniformValue('useFlat', False)
         program.setUniformValue('alpha', 1.)
         program.setUniformValue('hiddenCount', 0)
@@ -94,14 +108,39 @@ class DepthCueGLTests(unittest.TestCase):
         GL.glVertexAttribPointer(0, 3, GL.GL_FLOAT, False, 0, ctypes.c_void_p(0))
         GL.glDisableVertexAttribArray(1)
         GL.glVertexAttrib3f(1, 32/144., 64/144., 96/144.)
+        if texel is not None:
+            GL.glVertexAttrib3f(1, 8/9., 8/9., 8/9.)
         GL.glDisableVertexAttribArray(3)
         GL.glVertexAttrib1f(3, flags)
         GL.glDrawArrays(GL.GL_TRIANGLES, 0, 3)
         pixel = np.frombuffer(GL.glReadPixels(32, 32, 1, 1, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE), np.uint8)
         GL.glBindVertexArray(0)
+        if texel is not None:
+            GL.glDeleteTextures(textures)
         program.release()
         self.assertEqual(GL.glGetError(), GL.GL_NO_ERROR)
         return pixel[:3].astype(int)
+
+    def test_texture_haze_with_constant_neutral_vertex_colour(self):
+        def sample(depth, area=4, alpha=255, flags=depth_cue.PALETTE, on=True):
+            return self.render(depth, area, flags=flags, texel=(8,80,240,alpha), on=on)
+        raw = np.array([1,10,30])
+        for area, target, mid in ((4,[18,17,23],14),(5,[25,25,25],12)):
+            for z,t in ((.5,0),(2.56,mid),(4.608,31)):
+                expected = (raw*(32-t) + np.array(target)*t)//32
+                np.testing.assert_allclose(sample(z,area),expected*8*8/9,atol=1)
+        for actual in (sample(5,on=False),sample(5,flags=0),sample(5,5,254),
+                       sample(5,flags=depth_cue.PALETTE | depth_cue.INTERIOR)):
+            np.testing.assert_allclose(actual,raw*8*8/9,atol=1)
+        np.testing.assert_array_equal(sample(5,4,254),[0,0,0])
+        np.testing.assert_array_equal(sample(5,4,0),[0,0,0])
+
+    def test_special_drawers(self):
+        np.testing.assert_allclose(self.render(17.,1),[142,0,0],atol=1)
+        self.assertGreater(self.render(12.,3).mean(),50)
+        self.assertLess(self.render(12.,3,flags=0x200).max(),2)
+        self.assertGreater(self.render(.2,20).mean(),50)
+        self.assertLess(self.render(4.,20).max(),2)
 
     def test_white_haze_matches_gte_and_gets_brighter_with_camera_distance(self):
         samples = []

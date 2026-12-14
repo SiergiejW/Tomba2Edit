@@ -1294,6 +1294,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 // (cell u, cell v, scroll u, scroll v) in texels - see
                 // game/texture_window.py.
                 flat in int fragFlags;
+                """ + depth_cue.PALETTE_GLSL + """
                 uniform bool windowed;
                 uniform int windowFastFlag;
                 uniform int windowSlowFlag;
@@ -1369,7 +1370,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                         bool blended = clutColor.a < 0.9;
                         if (texelClass == 1 && blended) discard;
                         if (texelClass == 2 && !blended) discard;
-                        outColor = clutColor * vec4(fragColor, 1.0);
+                        outColor = vec4(tintedPalette(clutColor, fragFlags) * fragColor, 1.0);
                         outColor.a = (blended ? blendWeight : 1.0) * alpha;
                     } else {
                         float fade = hiddenFadeRange > 0.0

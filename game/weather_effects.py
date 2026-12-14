@@ -1,4 +1,4 @@
-"""Guarded native weather controls, US retail A04 and A0B."""
+"""Guarded native weather controls, US retail."""
 import struct
 from game import area_settings, depth_cue
 
@@ -27,7 +27,7 @@ def settings(data,area,stopped=False):
         snow=_call(data,SNOW_CALL,0x8013AD90)
         clouds=any([_call(data,at,target) for at,target in CLOUD_CALLS.items()])
         return dict(snow=active and snow,fog=depth_cue.enabled(data,area),clouds=active and clouds)
-    if area==5:
+    if depth_cue.sites(area):
         return dict(snow=False,fog=depth_cue.enabled(data,area),clouds=False)
     if area==11:
         active=area_settings.weather_enabled(data,15)
@@ -50,7 +50,7 @@ def edit(data,area,*,snow,fog=False,clouds=None,count=None,speed=None,stopped=Fa
         _call(result,SNOW_CALL,0x8013AD90,snow)
         for at,target in CLOUD_CALLS.items():_call(result,at,target,clouds)
         result=depth_cue.edit(result,area,fog)
-    elif area==5:
+    elif depth_cue.sites(area):
         result=depth_cue.edit(result,area,fog)
     elif area==11:
         result=bytearray(area_settings.set_weather(result,15,snow))

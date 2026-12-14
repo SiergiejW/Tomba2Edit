@@ -39,7 +39,7 @@ class NativeWeatherTests(unittest.TestCase):
                 self.assertEqual(weather_effects.edit(changed,4,snow=True,fog=True),source)
                 allowed=set()
                 for at in [0x80108F9C+area_settings.WEATHER[8][1],weather_effects.SNOW_CALL,
-                           *(at for at,_ in depth_cue.sites(4))]:
+                           depth_cue.MOVES[4][0], *(at for at,_ in depth_cue.sites(4))]:
                     allowed.update(range(at-weather_effects.BASE,at-weather_effects.BASE+4))
                 self.assertTrue(all(i in allowed for i,(a,b) in enumerate(zip(source,changed)) if a!=b))
 
@@ -68,13 +68,24 @@ class NativeWeatherTests(unittest.TestCase):
         self.assertEqual(weather_effects.edit(changed,4,snow=True,fog=True,clouds=True),source)
 
     def test_native_distance_haze_controls_roundtrip_and_reject_bad_drawer(self):
-        for area,stopped in ((4,False),(5,False),(5,True),(6,True),(7,True),(8,True)):
+        for area,stopped in ((1,False),(3,False),(4,False),(5,False),(20,False),
+                             (1,True),(5,True),(6,True),(7,True),(8,True)):
             with self.subTest(area=area,stopped=stopped):
-                source=(ROOT/f'BIN/A{area:02X}.BIN').read_bytes()
+                name='A0K' if area==20 else f'A{area:02X}'
+                source=(ROOT/f'BIN/{name}.BIN').read_bytes()
                 disabled=depth_cue.edit(source,area,False,stopped)
                 self.assertFalse(depth_cue.enabled(disabled,area,stopped))
                 self.assertEqual(depth_cue.edit(disabled,area,True,stopped),source)
                 allowed={at-depth_cue.BASE+n for at,_ in depth_cue.sites(area,stopped) for n in range(4)}
+                if not stopped and area in depth_cue.MOVES:
+                    address,_,table,*_=depth_cue.MOVES[area]
+                    offset=address-depth_cue.BASE
+                    allowed.update(range(offset,offset+4))
+                    self.assertEqual(disabled[offset:offset+4],bytes(4))
+                    for at in (offset,table-depth_cue.BASE):
+                        damaged=bytearray(source)
+                        damaged[at]^=1
+                        with self.assertRaises(ValueError):depth_cue.edit(damaged,area,False)
                 self.assertTrue(all(i in allowed for i,(a,b) in enumerate(zip(source,disabled)) if a!=b))
                 broken=bytearray(source)
                 broken[depth_cue.sites(area,stopped)[0][0]-depth_cue.BASE]=0xFF

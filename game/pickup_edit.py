@@ -30,30 +30,54 @@ ITEM_TYPES = {0: N_("Equipment"), 1: N_("One-time / contextual"), 2: N_("Story /
 # models). Extension data rides in the area overlays, padded out to here.
 WINDOW_START = 0x8014E960
 WINDOW_END = 0x80157000
+# JP retail's largest overlay (A00) ends at 0x8014FF6C, so its window starts
+# later. Measured in JP savestates: 0x80150000..0x80157000 is zero in an area.
+WINDOW_STARTS = {"us-retail": 0x8014E960, "jp-retail": 0x8014FF80}
 # The window's top 8 KB holds edited event scripts (game/event_script.py);
 # grown pickup tables stop below it.
 EVENT_START = WINDOW_END - 0x2000
-CUSTOM_OFFSET = WINDOW_START - game_build.US_OVERLAY_BASE
+OVERLAY_BASE = game_build.US_OVERLAY_BASE
 CUSTOM_COUNT = 128
 CUSTOM_TAG = b"T2EDIT_REWARDS_V2"
-CUSTOM_TAG_AT = CUSTOM_OFFSET + CUSTOM_COUNT * pickup_art.REWARD.size
-CUSTOM_END = CUSTOM_TAG_AT + len(CUSTOM_TAG)
-TABLES_OFFSET = (CUSTOM_END + 0xF) & ~0xF
-WINDOW_LIMIT = WINDOW_END - game_build.US_OVERLAY_BASE
 # New NPCs (game/new_npc.py) hold the 4 KB just below the event region.
 NPC_REGION_SIZE = 0x1000
-TABLES_LIMIT = EVENT_START - NPC_REGION_SIZE - game_build.US_OVERLAY_BASE
+
+
+def _rebind(build):
+    """Overlay offsets of the window, for the open build's overlay base."""
+    global WINDOW_START, OVERLAY_BASE, CUSTOM_OFFSET, CUSTOM_TAG_AT, CUSTOM_END
+    global TABLES_OFFSET, WINDOW_LIMIT, TABLES_LIMIT, US_OVERLAY_SIZES, REWARD_REFS
+    WINDOW_START = WINDOW_STARTS.get(build.name, WINDOW_STARTS["us-retail"])
+    OVERLAY_BASE = build.overlay_base
+    CUSTOM_OFFSET = WINDOW_START - OVERLAY_BASE
+    CUSTOM_TAG_AT = CUSTOM_OFFSET + CUSTOM_COUNT * pickup_art.REWARD.size
+    CUSTOM_END = CUSTOM_TAG_AT + len(CUSTOM_TAG)
+    TABLES_OFFSET = (CUSTOM_END + 0xF) & ~0xF
+    WINDOW_LIMIT = WINDOW_END - OVERLAY_BASE
+    TABLES_LIMIT = EVENT_START - NPC_REGION_SIZE - OVERLAY_BASE
+    US_OVERLAY_SIZES = JP_OVERLAY_SIZES if build.name == "jp-retail" else _US_OVERLAY_SIZES
+    refs = []
+    table = build.main(0x800A29CC)
+    for hi_at, hi, lo_at, lo in _US_REWARD_REFS:
+        there = (build.main(hi_at), build.main(lo_at))
+        if None in there or not table:
+            refs = []
+            break
+        refs.append((there[0], *_ref_words(hi, lo, table)[:1], there[1], _ref_words(hi, lo, table)[1]))
+    REWARD_REFS = tuple(refs)
 
 
 def tables_limit(exe):
+    if game_build.current().name != "us-retail":
+        return TABLES_LIMIT
     from game import town_clone, clone_environment
     music = clone_environment.MUSIC_CALL - clone_environment.EXE_BASE
     if exe[music:music+4] == town_clone._code(clone_environment.MUSIC_CALL, [f'jal {clone_environment.UNUSED_DRAW_OTAG2}']):
-        return clone_environment.START - game_build.US_OVERLAY_BASE
+        return clone_environment.START - OVERLAY_BASE
     hook = 0x800453F0 - 0x80010000 + 0x800
     if exe[hook:hook+4] == struct.pack("<I", 0x0C000000 | ((town_clone.DISPATCH >> 2) & 0x03FFFFFF)):
         from game import clone_environment
-        return clone_environment.START - game_build.US_OVERLAY_BASE
+        return clone_environment.START - OVERLAY_BASE
     return TABLES_LIMIT
 
 # The first layout put the reward table at overlay +0x70000 and a copy in
@@ -64,18 +88,19 @@ LEGACY_OFFSET = 0x70000
 LEGACY_TAG = b"T2EDIT_REWARDS_V1"
 LEGACY_TAG_AT = LEGACY_OFFSET + CUSTOM_COUNT * pickup_art.REWARD.size
 US_EXE_SIZE = 716800
-US_OVERLAY_SIZES = {
+_US_OVERLAY_SIZES = {
     "A00": 285096, "A01": 202460, "A02": 201004, "A03": 78444, "A04": 250788,
     "A05": 234164, "A06": 284348, "A07": 229720, "A08": 266124, "A09": 22125,
     "A0A": 126520, "A0B": 115560, "A0C": 123328, "A0D": 119592, "A0E": 124656,
     "A0F": 135500, "A0G": 17980, "A0H": 14016, "A0I": 15152, "A0J": 19068,
     "A0K": 93380, "A0L": 74832}
+JP_OVERLAY_SIZES = {"A00": 284700, "A01": 202000, "A02": 199552, "A03": 78524, "A04": 250252, "A05": 232864, "A06": 283300, "A07": 228292, "A08": 264888, "A09": 22117, "A0A": 126968, "A0B": 116012, "A0C": 123776, "A0D": 119996, "A0E": 125108, "A0F": 136016, "A0G": 17980, "A0H": 14016, "A0I": 15152, "A0J": 18928, "A0K": 93172, "A0L": 74912}
 # These quest components deliberately skip the generic inventory-add path
 # in f_GrantNonGemPickupReward and need their own area's scripted actor.
 SCRIPTED_ITEM_GRANTS = frozenset((0xA0, 0xA1, 0xA2, 0xA3))
 # Audited US retail materializations of g_GroundPickupRewardDefinitions.
 # Each pair is checked byte-for-byte before changing either instruction.
-REWARD_REFS = (
+_US_REWARD_REFS = (
     (0x800221D8, 0x3C02800A, 0x800221DC, 0x245E29CC),
     (0x8002237C, 0x3C02800A, 0x80022384, 0x244229CC),
     (0x8004A8A4, 0x3C03800A, 0x8004A8A8, 0x246329CC),
@@ -113,12 +138,12 @@ def _legacy_ref_words(hi, lo):
 
 def window_supported():
     """Whether the free-RAM window was measured for the open build."""
-    return game_build.current().name == "us-retail"
+    return game_build.current().name in WINDOW_STARTS
 
 
 def custom_rewards_supported(exe):
     """Whether all audited references are pristine US or our exact patch."""
-    if (game_build.current().name != "us-retail" or len(exe) < placement.EXE_TEXT
+    if (not window_supported() or not REWARD_REFS or len(exe) < placement.EXE_TEXT
             or exe[:8] != placement.EXE_MAGIC):
         return False
     try:
@@ -551,7 +576,7 @@ def repair_legacy_layout(exe_path, overlay_paths):
     right past an overlay's end (inside its heap). Everything it added is
     recognised exactly - anything else past a retail length is refused,
     not discarded."""
-    if not window_supported() or not exe_path:
+    if game_build.current().name != "us-retail" or not exe_path:
         return {}
     exe = bytearray(Path(exe_path).read_bytes())
     paths = {Path(p).stem.upper(): str(p) for p in overlay_paths or () if p}
@@ -559,7 +584,7 @@ def repair_legacy_layout(exe_path, overlay_paths):
              if n in US_OVERLAY_SIZES and Path(p).is_file()}
     pointer_at, addresses = _exe_table(exe)
     t_addr = struct.unpack_from("<I", exe, placement.EXE_BASE_AT)[0]
-    base = game_build.US_OVERLAY_BASE
+    base = OVERLAY_BASE
 
     # Tables the first layout moved, and who owns each.
     moved = {}
@@ -735,3 +760,6 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
         updated.extend(replace(r, offset=target + i * placement.PICKUP_SIZE)
                        for i, r in enumerate(records))
     return bytes(overlay), bytes(exe), updated
+
+
+game_build.on_change(_rebind)

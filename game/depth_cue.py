@@ -3,7 +3,7 @@
 A04 8013F418/F6E4: IR0 = clamp(average camera Z - 512, 0, 4096),
 far RGB = 128 (the neutral, bright PSX texture modulation colour).
 A05 8013AC90/AF0C uses the same range starting at 64.
-Stopped A05-A08: black, IR0 = 2 * ApproximateVectorLength3D(vertex-Tomba).
+Stopped A01 and A05-A08: black, IR0 = 2 * ApproximateVectorLength3D(vertex-Tomba).
 The free camera substitutes its eye for Tomba as the proximity reference.
 """
 import struct
@@ -12,25 +12,69 @@ from dataclasses import dataclass
 BASE = 0x80108F9C
 DISABLED = 0x48804000  # mtc2 zero,IR0: keep RGB FIFO/packet construction intact
 INTERIOR = 0x10000    # editor-only face flag; native flag 4 bypasses white cueing
+PALETTE = 0x20000
+# JAL enqueueing the depth-sorted VRAM copies, tint lookup, first rows.
+MOVES = {
+    4: (0x801187FC, 0x0C045FDA, 0x80140BC4, 0xB5, 0x1B1),
+    5: (0x801362A4, 0x0C04D477, 0x8013F510, 0xB2, 0x1B4),
+}
+
+
+def uses_palette(area, address):
+    if area not in MOVES or address < 0:
+        return False
+    y, x = divmod(address, 2048)
+    _, _, _, first, second = MOVES[area]
+    return (x == 2*0x2F0 and first <= y < 256 or
+            x == 2*0x230 and second <= y < 512)
+
+
+def palette_enabled(data, area):
+    at, jal, table, _, _ = MOVES[area]
+    code = data[at-BASE:at-BASE+8]
+    if (code not in (struct.pack('<II', jal, 0), bytes(8)) or
+            data[table-BASE:table-BASE+16] != bytes(range(0,30,2))+bytes([31])):
+        raise ValueError('Unrecognized Kujara palette haze code.')
+    return code != bytes(8)
+
+
 WHITE = {
     4: (512, (0x8013F568, 0x8013F8A8)),
     5: (64, (0x8013ADE0, 0x8013B0D0)),
 }
-# (triangle IR0 loads, quad IR0 loads); register assignments are identical
-# in these four verified retail drawers.
+# First triangle and quad IR0 loads in the stopped-time drawers.
 BLACK = {
+    1: (0x80131ACC, 0x801320BC),
     5: (0x80135828, 0x80135DD0),
     6: (0x8013C4D0, 0x8013CA98),
     7: (0x8012D1D0, 0x8012D778),
     8: (0x80129F88, 0x8012A530),
 }
 
+# Additional retail drawers, grouped by the source register of mtc2.
+SPECIAL = {
+    1: {2: (0x8012FD9C, 0x8012FDF8, 0x8012FE54, 0x8012FE8C, 0x8012FEBC, 0x8012FEEC,
+            0x801303A8, 0x80130404, 0x80130460, 0x801304BC, 0x80130544, 0x80130598,
+            0x801305EC, 0x80130640, 0x80130674, 0x801306A0, 0x801306CC, 0x801306F8,
+            0x801328EC, 0x80132918, 0x80132944, 0x80132CB4, 0x80132CE0, 0x80132D0C,
+            0x80132D38, 0x80132F34)},
+    3: {2: (0x80110748, 0x80110778, 0x801107A8, 0x801107D8,
+            0x801108AC, 0x801108DC, 0x8011090C, 0x8011093C)},
+    20: {4: (0x801152C4, 0x80115428, 0x80115594, 0x80115A48, 0x80115BAC,
+             0x80115D18, 0x80115E84, 0x8011622C, 0x801163B8, 0x80116AEC),
+         2: (0x8011663C, 0x80116668, 0x80116694, 0x80116A04, 0x80116A30,
+             0x80116A5C, 0x80116A88)},
+}
+
 
 def sites(area, stopped=False):
+    if not stopped and area in SPECIAL:
+        return tuple((at, DISABLED | reg << 16)
+                     for reg, addresses in SPECIAL[area].items() for at in addresses)
     if stopped and area in BLACK:
         tri, quad = BLACK[area]
         return tuple((at + i * 0x24, 0x48804000 | reg << 16)
-                     for at, regs in ((tri, (18, 16, 3)), (quad, (20, 19, 17, 3)))
+                     for at, regs in ((tri, (17 if area == 1 else 18, 16, 3)), (quad, (20, 19, 17, 3)))
                      for i, reg in enumerate(regs))
     if not stopped and area in WHITE:
         return tuple((at, 0x48824000) for at in WHITE[area][1])
@@ -53,6 +97,8 @@ def enabled(data, area, stopped=False):
                 for w in words[1:]):
             raise ValueError('Unrecognized native distance haze code.')
         states.append(words[0] == original)
+    if not stopped and area in MOVES:
+        states.append(palette_enabled(data, area))
     return any(states)
 
 
@@ -62,6 +108,9 @@ def edit(data, area, on, stopped=False):
     if not instructions:
         raise ValueError('This area has no verified distance haze controls.')
     result = bytearray(data)
+    if not stopped and area in MOVES:
+        at, jal, *_ = MOVES[area]
+        struct.pack_into('<I', result, at-BASE, jal if on else 0)
     for address, original in instructions:
         struct.pack_into('<I', result, address - BASE, original if on else DISABLED)
     return bytes(result)
@@ -69,10 +118,11 @@ def edit(data, area, on, stopped=False):
 
 @dataclass(frozen=True)
 class Profile:
-    mode: int              # 1 camera depth; 2 native proximity approximation
+    mode: int              # 1 Kujara, 2 stopped, 3 mine, 4 trolley, 5 harvest
     start: float           # game units, not editor GL units
     span: float
     color: tuple           # match MDAT/SMST's existing nibble / 9 colour scale
+    palette: int = 0
 
 
 def profile(scene):
@@ -80,8 +130,8 @@ def profile(scene):
         return None
     area = scene.area_index
     stopped = getattr(scene, 'progress', None) == 'stopped'
-    if not stopped and getattr(scene, 'chunk_index', None) in (30, 31):
-        return None  # purified Kujara uses the ordinary, uncued drawer
+    if not stopped and getattr(scene, 'chunk_index', None) in (27, 30, 31):
+        return None
     try:
         if not enabled(scene.overlay_data, area, stopped):
             return None
@@ -89,7 +139,44 @@ def profile(scene):
         return None
     if stopped:
         return Profile(2, 0., 2048., (0., 0., 0.))
-    return Profile(1, float(WHITE[area][0]), 4096., (8/9., 8/9., 8/9.))
+    if area == 1:
+        return Profile(3, 0., 16384., (5/9., 0., 0.))
+    if area == 3:
+        return Profile(4, 7500., 4096., (0., 0., 0.))
+    if area == 20:
+        return Profile(5, 0., 4096., (0., 0., 0.))
+    return Profile(1, float(WHITE[area][0]), 4096., (8/9., 8/9., 8/9.),
+                   area if palette_enabled(scene.overlay_data, area) else 0)
+
+
+PALETTE_GLSL = """
+uniform int hazePalette;
+vec3 tintedPalette(vec4 texel, int flags) {
+    if (hazePalette == 0 || (flags & 196608) != 131072) return texel.rgb;
+    // Ordering tables run back to front. The next higher move supplies
+    // this polygon's CLUT. The farthest slot is preloaded with bank 15.
+    float z = 1000.0 / gl_FragCoord.w;
+    float ot = floor(z * 0.25);
+    float page = floor(ot / 1024.0);
+    ot = floor(ot / exp2(page)) + page * 512.0;
+    float bank;
+    if (hazePalette == 4)
+        bank = ceil((ot - 256.0) * 4.0 / 221.0);
+    else {
+        float slot = ceil((ot - 256.0) / 48.0);
+        bank = slot > 15.0 ? 15.0 : floor(slot * 0.75);
+    }
+    if (bank <= 0.0) return texel.rgb;
+    float tint = bank >= 15.0 ? 31.0 : bank * 2.0;
+    vec3 target = hazePalette == 4 ? vec3(18,17,23) : vec3(25);
+    if (texel.a < 0.999) {
+        if (hazePalette == 5) return texel.rgb;
+        target = vec3(0);
+    }
+    vec3 rgb5 = round(texel.rgb * (255.0/8.0));
+    return floor(mix(rgb5, target, tint/32.0)) * (8.0/255.0);
+}
+"""
 
 
 # Shared by the model and billboard vertex shaders. Apply before sampling the
@@ -99,11 +186,24 @@ uniform int hazeMode;
 uniform vec2 hazeRange;
 uniform vec3 hazeColor;
 uniform vec3 hazeEye;
+uniform vec2 hazeForward;
 float hazeAmount(vec3 point, float cameraDepth, int faceFlags) {
     if (hazeMode == 0 || (faceFlags & 65536) != 0) return 0.0;
     float distance;
-    if (hazeMode == 1) {
-        if ((faceFlags & 4) != 0) return 0.0;
+    if (hazeMode == 5) {
+        vec3 delta = (point - hazeEye) * 1000.0;
+        if ((faceFlags & 1024) != 0) {
+            distance = cameraDepth * 500.0;
+        } else {
+            float rear = min(dot(delta.xz, hazeForward), 0.0);
+            vec2 d = abs(2.0 * (delta.xz + rear * hazeForward));
+            distance = 0.75 * (max(d.x,d.y)*0.9609375 + min(d.x,d.y)*0.3984375)
+                     + abs(delta.y + 256.0);
+        }
+    } else if (hazeMode != 2) {
+        if (hazeMode == 1 && (faceFlags & 4) != 0) return 0.0;
+        if (hazeMode == 3 && (faceFlags & 1024) == 0 && (faceFlags & 72) != 0) return 0.0;
+        if (hazeMode == 4 && (faceFlags & 1536) != 512) return 0.0;
         distance = cameraDepth * 1000.0;
     } else {
         vec3 delta = abs(point - hazeEye) * 1000.0;

@@ -2840,11 +2840,23 @@ class LevelViewer(SMSTViewer):
         for symbol in pool[used:]:
             symbol.hide()
 
+    def _clut_from_vram(self, address, transparent=False):
+        palette = super()._clut_from_vram(address, transparent)
+        # Preserve STP even on opaque packets. Alpha 254 still sorts as
+        # opaque, and the shader sets the output alpha independently.
+        if (not transparent and depth_cue.uses_palette(getattr(self.scene, 'area_index', None), address)
+                and len(self.vram_raw_bytes) >= address + 32):
+            words = np.frombuffer(self.vram_raw_bytes, '<u2', 16, address)
+            palette[words >= 0x8000, 3] = 254
+        return palette
+
     def _set_depth_cue(self, program):
         profile = depth_cue.profile(self.scene) if self.show_weather else None
         if isinstance(self.view, int):
             profile = None
         program.setUniformValue('hazeMode', profile.mode if profile else 0)
+        if program is self.shader_program:
+            program.setUniformValue('hazePalette', profile.palette if profile else 0)
         if profile:
             program.setUniformValue('hazeRange', QVector2D(profile.start, profile.span))
             # Billboards sample palette RGB directly; model colours use
@@ -2853,6 +2865,9 @@ class LevelViewer(SMSTViewer):
             if program is self.sprite_program:
                 color = tuple(c * 9/8 for c in color)
             program.setUniformValue('hazeColor', QVector3D(*color))
+            if profile.mode == 5:
+                x, _, z = self.camera_controls._forward()
+                program.setUniformValue('hazeForward', QVector2D(x, z).normalized())
             program.setUniformValue('hazeEye', QVector3D(*self.camera_controls._eye()))
 
     def _paint_level(self):

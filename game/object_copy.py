@@ -15,7 +15,7 @@ moves, so it behaves as the original does, shared save flags included.
 """
 import struct
 
-from game import new_npc, pickup_edit, placement
+from game import game_build, new_npc, pickup_edit, placement
 from gui.i18n import tr as _tr
 
 CAPACITY = 128                      # records a moved placement table holds
@@ -89,7 +89,8 @@ def copy_placement(overlay, exe, source, position, slot=None, handler=None):
     """(overlay, MAIN.EXE) with a copy of the placement record at overlay
     offset `source` standing at `position`, in the same table. `slot` and
     `handler` replace the original's."""
-    if not pickup_edit.window_supported():
+    if (not pickup_edit.window_supported()
+            or game_build.current().name != "us-retail"):
         raise placement.PlacementError(_tr("Adding objects needs free RAM measured for this build; "
                                        "only US retail has been."))
     out, exe = bytearray(overlay), bytearray(exe)

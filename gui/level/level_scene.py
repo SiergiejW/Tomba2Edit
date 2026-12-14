@@ -1014,7 +1014,7 @@ class LevelScene:
         # The same area, built from the same disc and the same code, is the
         # same scene - game/scene_cache.py keeps it.
         name = scene_cache.key(dat_path, idx_path, chunk_index, overlay_path or "",
-                               exe_path or "", progress, "interior-entry-v1", "haze-interior-v1", *(("fast-static-v3",) if fast else ()))
+                               exe_path or "", progress, "interior-entry-v1", "haze-palette-v2", *(("fast-static-v3",) if fast else ()))
         kept = scene_cache.read(name)
         if kept is not None:
             self.__dict__.update(kept)
@@ -3142,6 +3142,10 @@ class LevelScene:
             if isinstance(instance.scene, int):
                 for face in range(instance.first_face, len(scene['face_flags'])):
                     scene['face_flags'][face] |= depth_cue.INTERIOR
+            elif self.area_index in depth_cue.MOVES:
+                for face in range(instance.first_face, len(scene['face_flags'])):
+                    if depth_cue.uses_palette(self.area_index, scene['texture_info'][face][1]):
+                        scene['face_flags'][face] |= depth_cue.PALETTE
             instance.bounds = _bounds(
                 scene["vertices"][instance.first_vertex:])
         scene["tri_count"] = sum(i.tris for i in self.instances)
