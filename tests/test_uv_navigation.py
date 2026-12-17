@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from types import SimpleNamespace
 import unittest
@@ -10,6 +11,29 @@ from PyQt6.QtGui import QMouseEvent, QWheelEvent
 from PyQt6.QtWidgets import QApplication, QToolButton
 from gui.widgets.texture_panel import TexturePanel
 from gui.level.translation_gizmo import arrow_mesh
+
+
+class RanchPaletteTests(unittest.TestCase):
+    def test_variant_selects_ambient_table(self):
+        from formats.animation.clut_animation import prepare_animation_data
+        overlay = Path(__file__).resolve().parents[1] / 'tomba2/BIN/A04.BIN'
+        if not overlay.exists():
+            self.skipTest('Local US retail overlay required')
+        # File 12, group 22, quad 1055 uses 0x785E0 on the cursed ranch.
+        model = {'texture_info': [(10, addr, False, 0) for addr in
+                                  (0x785E0, 0x7A5C0, 0x7D7E0, 0x353C0)]}
+
+        def palettes(chunk):
+            return prepare_animation_data(None, model, overlay, uv_models=[],
+                                          chunk_index=chunk)[0]
+
+        cursed, purified = palettes(0x08), palettes(0x1E)
+        self.assertEqual(set(cursed), {0x7D7E0, 0x353C0})
+        self.assertEqual(set(purified), {0x785E0, 0x7A5C0, 0x353C0})
+        self.assertEqual(set(palettes(None)), set(cursed) | set(purified))
+        for animation in (cursed[0x7D7E0], purified[0x785E0]):
+            self.assertGreater(len({animation.frames[animation.frame_at(t)]
+                                    for t in range(animation.loop_ticks)}), 1)
 
 
 class UVNavigationTests(unittest.TestCase):

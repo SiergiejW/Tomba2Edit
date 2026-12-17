@@ -24,7 +24,7 @@ import numpy as np
 from OpenGL import GL
 from PyQt6.QtCore import QPoint, QPropertyAnimation, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import (
-    QAction, QActionGroup, QColor, QPainter, QMatrix4x4, QVector2D, QVector3D, QVector4D)
+    QAction, QActionGroup, QColor, QIcon, QPainter, QMatrix4x4, QVector2D, QVector3D, QVector4D)
 from PyQt6.QtOpenGL import (
     QOpenGLBuffer, QOpenGLShader, QOpenGLShaderProgram,
     QOpenGLVertexArrayObject,
@@ -302,6 +302,19 @@ class LevelViewer(SMSTViewer):
         self.background_action.toggled.connect(self._toggle_background)
         self.toolbar.insertAction(self.marker_action, self.background_action)
 
+        from icons.icons import icon_DRWB
+        self.drawmap_action = QAction(QIcon(icon_DRWB), "DRWA / DRWB", self)
+        self.drawmap_action.setCheckable(True)
+        self.drawmap_action.setEnabled(False)
+        self.drawmap_action.setToolTip(_tr(
+            "Simulate game visibility using the camera and drawmap cells. "
+            "The camera pivot stands in for Tomba. Applies to level geometry only."))
+        self.drawmap_action.toggled.connect(self._configure_drawmap)
+        self.toolbar.insertAction(self.background_action, self.drawmap_action)
+        self._drawmap = None
+        self._drawmap_buffer = QOpenGLBuffer()
+        self._drawmap_bound = False
+
         self.sprite_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogContentsView),
             _tr("Pickups"), self)
@@ -488,6 +501,12 @@ class LevelViewer(SMSTViewer):
         self.pose = None
         self.pose_pivots = None
         self.model_data = scene.build() if scene is not None else None
+        from gui.level.drawmap_preview import REACH
+        area = getattr(scene, 'area_index', None)
+        self.drawmap_action.setEnabled(
+            area is not None and 0 <= area < len(REACH) and bool(REACH[area])
+            and any(room.get('entries') for _,room in getattr(scene, 'rooms', ())))
+        self._configure_drawmap()
         self._badge_cache = None
         self._warp_depth_key = None
         self._face_instance = None
@@ -514,6 +533,42 @@ class LevelViewer(SMSTViewer):
         if frame:
             self.frame_level()
         self.update()
+
+    def _configure_drawmap(self):
+        self._drawmap = None
+        if self.drawmap_action.isEnabled() and self.drawmap_action.isChecked():
+            from gui.level.drawmap_preview import DrawmapPreview
+            self._drawmap = DrawmapPreview(self.scene, self.model_data)
+        self._warp_depth_key = None
+        self.update()
+
+    def _sync_gl(self):
+        super()._sync_gl()
+        if not self.vao.isCreated():
+            return
+        preview = self._drawmap
+        if preview is None or isinstance(self.view, int) or not preview.grids:
+            if self._drawmap_bound:
+                self.vao.bind()
+                GL.glDisableVertexAttribArray(5)
+                GL.glVertexAttrib1f(5, 0.)
+                self.vao.release()
+                self._drawmap_bound = False
+            return
+        if not preview.update(self.camera_controls) and self._drawmap_bound:
+            return
+        self.vao.bind()
+        buffer = self._drawmap_buffer
+        if not buffer.isCreated():
+            buffer.create()
+            buffer.setUsagePattern(QOpenGLBuffer.UsagePattern.DynamicDraw)
+        buffer.bind()
+        buffer.allocate(preview.vertices.tobytes(), preview.vertices.nbytes)
+        GL.glEnableVertexAttribArray(5)
+        GL.glVertexAttribPointer(5, 1, GL.GL_UNSIGNED_BYTE, False, 0, None)
+        buffer.release()
+        self.vao.release()
+        self._drawmap_bound = True
 
     def set_background(self, image):
         """The picture to draw behind the room, as an (h, w, 3) uint8
@@ -1356,6 +1411,8 @@ class LevelViewer(SMSTViewer):
                                               vertices, faces, det)
             hit = (live & front & (u >= -1e-6) & (v >= -1e-6)
                    & (u + v <= 1 + 1e-6) & (t > 1e-6))
+            if self._drawmap is not None and not isinstance(self.view, int):
+                hit &= ~self._drawmap.faces
             hidden = self.hidden_groups | self._flip_hidden()
             if hidden:
                 hit &= ~np.isin(self._face_instance,
@@ -1530,6 +1587,8 @@ class LevelViewer(SMSTViewer):
             v = np.einsum("j,ij->i", direction, q) * inv
             t = np.einsum("ij,ij->i", e2, q) * inv
             hit = live & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-6)
+            if self._drawmap is not None and not isinstance(self.view, int):
+                hit &= ~self._drawmap.faces
             hidden = self.hidden_groups | self._flip_hidden()
             if hidden:
                 hit &= ~np.isin(self._face_instance, list(hidden))

@@ -276,19 +276,36 @@ def find_animations(data, base=None):
     return base, found
 
 
-def load_animations(overlay_path, base=None):
+# US A04, f_UpdateKujaraRanchAmbientAnimation at 0x801168A4.
+# The PurifiedAreas & 0x10 branch selects two records at 0x80140BAC
+# or one at 0x8014097C. Check the actual selector before using its
+# addresses, since other builds can move the tables.
+_RANCH_SELECTOR = bytes.fromhex(
+    "10004230 05004010 1800b0af 02001324 1480023c 335a0408 "
+    "ac0b5124 01001324 1480023c 7c095124")
+
+
+def load_animations(overlay_path, base=None, *, chunk_index=None):
     """find_animations() for a path.
 
     The base comes from the whole BIN folder rather than from this file
     alone - see folder_base(). That covers the overlays holding only one
     or two animations, which have no run long enough to work it out
     themselves, and it outvotes a single file that works out the wrong
-    one."""
+    one. Without a chunk, return every record for inspection."""
     with open(overlay_path, "rb") as f:
         data = f.read()
     if base is None:
         base = folder_base(os.path.dirname(overlay_path)) or overlay_base(data)
-    return find_animations(data, base)
+    base, found = find_animations(data, base)
+    if (chunk_index in (0x08, 0x1E) and base == 0x80108F9C
+            and data.startswith(_RANCH_SELECTOR, 0x801168A4 - base)):
+        # Exclude only the inactive ambient table. Independent actors
+        # have their own streams in this overlay.
+        inactive = ((0x80140BAC, 0x80140BAC + RECORD_SIZE)
+                    if chunk_index == 0x08 else (0x8014097C,))
+        found = [a for a in found if base + a.record_offset not in inactive]
+    return base, found
 
 
 _folder_bases = {}

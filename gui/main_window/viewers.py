@@ -357,7 +357,8 @@ class ViewerDispatchMixin:
                                 # animations this room actually uses.
                                 self.mdat_viewer.load_animations(
                                     self.overlay_for_area(chunk_index)
-                                    if chunk_index is not None else None)
+                                    if chunk_index is not None else None,
+                                    chunk_index=chunk_index)
 
                                 # The drawmap at the head of this same
                                 # entry - never fatal, since the 3D view
@@ -442,7 +443,8 @@ class ViewerDispatchMixin:
                                 # texture pages.
                                 self.smst_viewer.load_animations(
                                     self.overlay_for_area(chunk_index)
-                                    if chunk_index is not None else None)
+                                    if chunk_index is not None else None,
+                                    chunk_index=chunk_index)
                                 if not success:
                                     QMessageBox.critical(
                                         self, _tr("Error"),

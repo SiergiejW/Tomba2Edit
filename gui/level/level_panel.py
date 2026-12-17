@@ -780,7 +780,8 @@ class LevelEditorPanel(QWidget):
             frame=not self._stage_seen and not self._stage_keep_camera,
             prepared=prepared[:4])
         marks.append(("scene", time.perf_counter()))
-        self.viewer.load_animations(self._stage_overlay, prepared=prepared[4])
+        self.viewer.load_animations(self._stage_overlay, prepared=prepared[4],
+                                    chunk_index=scene.chunk_index)
         self._phases, self._phase = phases, 0
         stopped = getattr(scene, "progress", None) == TIME_STOPPED
         from formats.models.smst_viewer import grey_palette
@@ -978,7 +979,7 @@ class LevelEditorPanel(QWidget):
             textures = bgmp_render.BackgroundTextures(vram) if vram else None
             offset = bgmp_render.detect_page_y_offset(background, textures)
             self._phases = self._background_frames(
-                background, vram, offset, overlay)
+                background, vram, offset, overlay, scene.chunk_index)
         except Exception as e:
             scene.notes.append(_tr("the background wouldn't draw: {0}").format(e))
             self.viewer.set_background(None)
@@ -1004,7 +1005,7 @@ class LevelEditorPanel(QWidget):
         while len(cache) > keep:
             cache.pop(next(iter(cache)))
 
-    def _background_frames(self, background, vram, offset, overlay):
+    def _background_frames(self, background, vram, offset, overlay, chunk_index=None):
         """[(picture, milliseconds), ...] over one loop of the
         background, which for most areas is one still frame.
 
@@ -1021,7 +1022,7 @@ class LevelEditorPanel(QWidget):
         if not vram or not overlay:
             return still
         try:
-            _base, found = clut_anim.load_animations(overlay)
+            _base, found = clut_anim.load_animations(overlay, chunk_index=chunk_index)
         except Exception:
             return still
         # Only the palettes this background actually draws through.

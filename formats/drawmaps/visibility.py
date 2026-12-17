@@ -67,7 +67,7 @@ def _div(a, b):
     return q if (a < 0) == (b < 0) else -q
 
 
-def triangle(eye_x, eye_z, yaw, pitch, reach, half_angle):
+def triangle(eye_x, eye_z, yaw, pitch, reach, half_angle, cell_size=CELL):
     """The view triangle's three corners, in cells."""
     angle = (-half_angle - yaw) & 0xFFF
     left = (eye_x + (_rsin(angle) * reach >> 12), eye_z + (_rcos(angle) * reach >> 12))
@@ -76,7 +76,7 @@ def triangle(eye_x, eye_z, yaw, pitch, reach, half_angle):
     tilt = abs(_rsin(pitch))
     back_x = ((_rsin(-yaw) * tilt >> 12) * reach * 5) >> 16
     back_z = ((_rcos(-yaw) * tilt >> 12) * reach * 5) >> 16
-    return [(_div(x - back_x, CELL), _div(z - back_z, CELL))
+    return [(_div(x - back_x, cell_size), _div(z - back_z, cell_size))
             for x, z in ((eye_x, eye_z), left, right)]
 
 

@@ -55,7 +55,7 @@ ANIMATE_TOOLTIP = N_(
     "are set here by eye against the game.")
 
 
-def prepare_animation_data(vram, model, overlay_path, uv_models=None):
+def prepare_animation_data(vram, model, overlay_path, uv_models=None, *, chunk_index=None):
     """Read animation tables and texture patterns without touching a widget.
 
     `uv_models` are the models to look for UV animations in, when they are
@@ -68,7 +68,7 @@ def prepare_animation_data(vram, model, overlay_path, uv_models=None):
     found = []
     if overlay_path:
         try:
-            _base, found = clut_anim.load_animations(overlay_path)
+            _base, found = clut_anim.load_animations(overlay_path, chunk_index=chunk_index)
         except OSError:
             found = []
         except Exception as e:
@@ -149,7 +149,7 @@ class ClutAnimationMixin:
         self.animate_action = action
         return action
 
-    def load_animations(self, overlay_path, prepared=None):
+    def load_animations(self, overlay_path, prepared=None, *, chunk_index=None):
         """Bind everything this model animates. Returns how many.
 
         Call this AFTER the model is loaded and its palette groups are
@@ -165,7 +165,8 @@ class ClutAnimationMixin:
         just gets no palette animation."""
         self.clear_clut_animations()
         if prepared is None:
-            prepared = prepare_animation_data(*self.animation_source(), overlay_path)
+            prepared = prepare_animation_data(*self.animation_source(), overlay_path,
+                                              chunk_index=chunk_index)
         self.clut_animations, self.uv_animations, self.window_rules = prepared
         self._apply_windows(0)
 

@@ -4,6 +4,7 @@ STRINGS = {
     "Weather effects": "Efekty pogodowe",
     "Fog": "Mgła",
     "Distance haze": "Mgła odległościowa",
+    "Simulate game visibility using the camera and drawmap cells. The camera pivot stands in for Tomba. Applies to level geometry only.": "Symuluj widoczność fragmentów poziomu jak w grze. Punkt obrotu kamery zastępuje pozycję Tomby. Dotyczy tylko geometrii poziomu.",
     "Haze range in preview…": "Zasięg mgły w podglądzie…",
     "Distance multiplier (1 = game range)": "Mnożnik odległości (1 = zasięg z gry)",
     "Black distance haze": "Czarna mgła odległościowa",

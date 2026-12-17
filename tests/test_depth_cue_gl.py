@@ -55,8 +55,9 @@ class DepthCueGLTests(unittest.TestCase):
             GL.glDeleteVertexArrays(1, [cls.vao])
             cls.viewer.close()
 
-    def render(self, depth, area=4, stopped=False, on=True, flags=0, view=None, texel=None, scale=1.):
+    def render(self, depth, area=4, stopped=False, on=True, flags=0, view=None, texel=None, scale=1., opacity=1.):
         v = self.viewer
+        v.weather_opacity = opacity
         v.haze_scale = scale
         name = 'A0K' if area == 20 else f'A{area:02X}'
         v.scene = SimpleNamespace(build_name='us-retail', area_index=area,
@@ -143,6 +144,14 @@ class DepthCueGLTests(unittest.TestCase):
         self.assertLess(self.render(1.,3,flags=0x200).mean(),self.render(1.,3,flags=0x201).mean())
         self.assertGreater(self.render(.2,20).mean(),50)
         self.assertLess(self.render(4.,20).max(),2)
+
+    def test_preview_opacity_blends_complete_weather_result(self):
+        for area,kwargs in [(4,dict(flags=depth_cue.PALETTE,texel=(8,80,240,255))),
+                            (6,dict(stopped=True)),(1,{})]:
+            clear = self.render(5.,area,on=False,**kwargs)
+            full = self.render(5.,area,**kwargs)
+            preview = self.render(5.,area,opacity=.70,**kwargs)
+            np.testing.assert_allclose(preview,.30*clear+.70*full,atol=1)
 
     def test_preview_range_scales_geometry_and_palette_together(self):
         self.assertEqual(depth_cue.PREVIEW_SCALE, 9.)

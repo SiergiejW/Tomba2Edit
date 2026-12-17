@@ -254,7 +254,11 @@ class WeatherOverlay(QWidget):
         w, h = self.width(), self.height()
         scale = max(1, round(w / 320))                   # the game's pixels on a 320-wide screen
         eye = np.array(e)
-        painter = QPainter(self)
+        with QPainter(self) as painter:
+            self._draw_particles(painter, rain, clip, world, eye, f, w, h, scale)
+
+    def _draw_particles(self, painter, rain, clip, world, eye, f, w, h, scale):
+        from gui.level.level_viewer import UNIT_SCALE
         painter.setOpacity(self.viewer.weather_opacity)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         scale *= self.viewer.particle_scale
@@ -278,4 +282,3 @@ class WeatherOverlay(QWidget):
                 near = np.dot(point-eye,np.asarray(f))*UNIT_SCALE < 0x600
                 size = (2 if near else 1) * scale
                 painter.drawRect(QRectF(head.x(), head.y(), size, size))
-        painter.end()

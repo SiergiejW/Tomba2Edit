@@ -1225,6 +1225,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 // How many coplanar faces this one is drawn over - see
                 // psx/draw_order.py; DEPTH_TIE is its step.
                 layout(location = 4) in float level;
+                layout(location = 5) in float hiddenCell;
                 uniform mat4 modelViewProjection;
                 // A shift in NDC units, for a selection outline drawn as
                 // the silhouette moved a few pixels each way.
@@ -1254,7 +1255,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                     fragTexCoord = texCoord;
                     fragFlags = int(flags + 0.5);
                     float vid = float(gl_VertexID);
-                    bool drop = false;
+                    bool drop = hiddenCell > 0.5;
                     for (int i = 0; i < hiddenCount; i++)
                         if (vid >= hiddenSpans[i].x && vid < hiddenSpans[i].x + hiddenSpans[i].y)
                             drop = true;
