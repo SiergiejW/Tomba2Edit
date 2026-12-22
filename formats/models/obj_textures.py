@@ -489,6 +489,21 @@ def _texels(face, width, height):
 # painted at 0.2 to 0.7, and one unit is about half a pixel on screen.
 DETAIL = 0.8
 UNSEEN = 0.4        # of that for a picture only faces turned to the ground show (soles)
+SHARP = 1.8         # and for a picture its author wants kept sharp
+
+
+def _scaled(picture, size):
+    """`picture` at (width, height), colours weighted by opacity, so a
+    cut-out's edge takes no colour from outside it."""
+    import numpy as np
+    from PIL import Image
+    a = picture[..., 3:].astype(np.float32) / 255
+    layers = np.concatenate([picture[..., :3] * a, a * 255], axis=2)
+    small = np.stack([np.asarray(Image.fromarray(layers[..., c]).resize(size, Image.Resampling.LANCZOS))
+                      for c in range(4)], axis=2)
+    alpha = np.clip(small[..., 3:], 0, 255)
+    rgb = np.where(alpha > 0, small[..., :3] * 255 / np.maximum(alpha, 1), 0)
+    return np.concatenate([np.clip(rgb, 0, 255), alpha], axis=2).round().astype(np.uint8)
 
 
 def plain(source, names):
@@ -547,10 +562,11 @@ def _filled(picture, uvs):
     return out
 
 
-def at_detail(faces, source, detail=DETAIL):
+def at_detail(faces, source, detail=DETAIL, sharp=()):
     """(source, pictures scaled) with each picture painted finer than
-    `detail` texels per game unit scaled down to it. UVs are fractions of
-    the picture, so the faces need no change. Page pictures are left alone."""
+    `detail` texels per game unit scaled down to it; materials in `sharp`
+    keep SHARP times that. UVs are fractions of the picture, so the faces need
+    no change. Page pictures are left alone."""
     import math
     import numpy as np
     from PIL import Image
@@ -566,8 +582,9 @@ def at_detail(faces, source, detail=DETAIL):
             picture = _picture(f.material, entry)
             if picture is None or picture.shape[:2] == (256, 256):
                 continue
-            spent[id(entry)] = [entry, picture, 0.0, 0.0, [], 0.0]
+            spent[id(entry)] = [entry, picture, 0.0, 0.0, [], 0.0, False]
         row = spent[id(entry)]
+        row[6] |= f.material in sharp
         h, w = row[1].shape[:2]
         p, t = np.array(f.vertices, float), np.array(f.fine, float) * [w, h]
         row[4].append(t)
@@ -578,23 +595,16 @@ def at_detail(faces, source, detail=DETAIL):
             a, b = t[i] - t[0], t[i + 1] - t[0]
             row[3] += abs(float(a[0] * b[1] - a[1] * b[0])) / 2
     images, scaled = dict(source.images or {}), 0
-    for entry, picture, body, texels, uvs, down in spent.values():
+    for entry, picture, body, texels, uvs, down, wanted in spent.values():
         if body <= 0 or texels <= 0:
             continue
-        k = detail * (UNSEEN if down > 0.95 * body else 1.0) / math.sqrt(texels / body)
+        k = (detail * (SHARP if wanted else UNSEEN if down > 0.95 * body else 1.0)
+             / math.sqrt(texels / body))
         if k >= 0.9:
             continue
         picture = _filled(picture, uvs)
         h, w = picture.shape[:2]
-        size = (max(4, round(w * k)), max(4, round(h * k)))
-        # colours weighted by opacity, so a cut-out's edge takes no colour from outside it
-        a = picture[..., 3:].astype(np.float32) / 255
-        layers = np.concatenate([picture[..., :3] * a, a * 255], axis=2)
-        small = np.stack([np.asarray(Image.fromarray(layers[..., c]).resize(size, Image.Resampling.LANCZOS))
-                          for c in range(4)], axis=2)
-        alpha = np.clip(small[..., 3:], 0, 255)
-        rgb = np.where(alpha > 0, small[..., :3] * 255 / np.maximum(alpha, 1), 0)
-        out = np.concatenate([np.clip(rgb, 0, 255), alpha], axis=2).round().astype(np.uint8)
+        out = _scaled(picture, (max(4, round(w * k)), max(4, round(h * k))))
         for key, value in list(images.items()):
             if value is entry:
                 images[key] = dict(entry, image=Image.fromarray(out, "RGBA"))

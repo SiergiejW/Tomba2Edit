@@ -35,6 +35,7 @@ class FileBody:
     texture: object = None  # obj_textures.Source of its pictures
     flat: tuple = ()        # names of its parts that have no vertex colours
     shade: bool = False     # shade those like the skeleton's own body
+    sharp: frozenset = frozenset()  # materials whose pictures keep more detail
 
 
 class CharacterSwapDialog(QDialog):
@@ -103,6 +104,14 @@ class CharacterSwapDialog(QDialog):
         self.detail_box.setToolTip(_tr(
             "Texels per game unit that pictures from a file keep. The game's own characters have 0.2 "
             "to 0.7; finer pictures are scaled down, coarser ones are left as they are."))
+        self.sharp_button = QPushButton(_tr("Keep sharp…"))
+        self.sharp_button.setToolTip(_tr(
+            "Pick the pictures of this file that should keep nearly twice the detail of the rest: "
+            "laces, buckles, prints. The others then get a little less."))
+        self.sharp_button.clicked.connect(self._pick_sharp)
+        detail_row = QHBoxLayout()
+        detail_row.addWidget(self.detail_box, 1)
+        detail_row.addWidget(self.sharp_button)
         files = QHBoxLayout()
         files.addWidget(import_file)
         files.addWidget(export_file)
@@ -245,7 +254,7 @@ class CharacterSwapDialog(QDialog):
         form.addRow(_tr("Skeleton"), self.skeleton_box)
         form.addRow(_tr("From a file"), files)
         form.addRow("", self.shade_box)
-        form.addRow(_tr("Texture detail"), self.detail_box)
+        form.addRow(_tr("Texture detail"), detail_row)
         form.addRow(_tr("From an area"), more)
         lay.addLayout(form)
         lay.addWidget(self.source_note)
@@ -354,12 +363,12 @@ class CharacterSwapDialog(QDialog):
     def _resolve(self, body, skeleton, detail=None):
         if isinstance(body, FileBody):
             skeleton = skeleton or body.best
-            key = (id(body), id(skeleton), body.shade, detail)
+            key = (id(body), id(skeleton), body.shade, body.sharp, detail)
             if key not in self._cuts:
                 self._cuts[key] = cs.body_from_file(body.path, skeleton, faces=body.faces,
                                                     texture_source=body.texture,
                                                     resident_art=self.resident_art(),
-                                                    shade=body.shade, detail=detail)
+                                                    shade=body.shade, detail=detail, sharp=body.sharp)
             return self._cuts[key]
         if body is None or skeleton is None:
             return body
@@ -456,6 +465,7 @@ class CharacterSwapDialog(QDialog):
         self.shade_box.setEnabled(flat)
         self.shade_box.setChecked(flat and body.shade)
         self.shade_box.blockSignals(False)
+        self._show_sharp()
         self._show_pants_colours()
         self._source_changed(keys)
 
@@ -464,6 +474,63 @@ class CharacterSwapDialog(QDialog):
         if isinstance(body, FileBody):
             body.shade = bool(on)
             self._source_changed(self._setups.get(id(body), (0, None, True))[1])
+
+    def _pictures(self, body):
+        """{material: (picture as an array, the objects using it)} of a file's body."""
+        from formats.models import obj_textures
+        if not isinstance(body, FileBody) or getattr(body.texture, "kind", None) != "images":
+            return {}
+        index, out = obj_textures._index(body.texture.images or {}), {}
+        for f in body.faces:
+            if f.material not in out:
+                entry = obj_textures._lookup(index, f.material)
+                if not entry or entry.get("image") is None:
+                    continue
+                out[f.material] = (obj_textures._picture(f.material, entry), set())
+            out[f.material][1].add(cs.PART_NAME.sub("", f.object or "").strip())
+        return out
+
+    def _show_sharp(self):
+        body = self.source_box.currentData()
+        self.sharp_button.setEnabled(isinstance(body, FileBody))
+        n = len(body.sharp) if isinstance(body, FileBody) else 0
+        self.sharp_button.setText(_tr("Keep sharp…") if not n else _tr("Keep sharp ({0})…").format(n))
+
+    def _pick_sharp(self):
+        from PyQt6.QtCore import QSize
+        from PyQt6.QtGui import QIcon, QImage, QPixmap
+        from PyQt6.QtWidgets import QDialogButtonBox
+        body = self.source_box.currentData()
+        pictures = self._pictures(body)
+        if not pictures:
+            return
+        box = QDialog(self)
+        box.setWindowTitle(_tr("Keep sharp"))
+        box.resize(460, 560)
+        rows = QListWidget()
+        rows.setIconSize(QSize(64, 64))
+        for material, (picture, objects) in sorted(pictures.items()):
+            h, w = picture.shape[:2]
+            image = QImage(picture.tobytes(), w, h, w * 4, QImage.Format.Format_RGBA8888)
+            icon = QPixmap.fromImage(image.copy()).scaled(64, 64, Qt.AspectRatioMode.KeepAspectRatio)
+            item = QListWidgetItem(QIcon(icon), f"{material}  {w}x{h}\n{', '.join(sorted(objects))}")
+            item.setData(Qt.ItemDataRole.UserRole, material)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if material in body.sharp else Qt.CheckState.Unchecked)
+            rows.addItem(item)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(box.accept)
+        buttons.rejected.connect(box.reject)
+        lay = QVBoxLayout(box)
+        lay.addWidget(rows)
+        lay.addWidget(buttons)
+        if box.exec() != QDialog.DialogCode.Accepted:
+            return
+        items = [rows.item(i) for i in range(rows.count())]
+        body.sharp = frozenset(i.data(Qt.ItemDataRole.UserRole) for i in items
+                               if i.checkState() == Qt.CheckState.Checked)
+        self._show_sharp()
+        self._source_changed(self._setups.get(id(body), (0, None, True))[1])
 
     def _dress_toggled(self, on):
         body = self.source_box.currentData()
@@ -896,7 +963,7 @@ class CharacterSwapDialog(QDialog):
             if not from_file:
                 return attempt(None)
             done, detail = cs.finest_fit(attempt, details, progress)
-            done.report += "\n" + _tr('Texture detail: {0} texels per game unit.').format(detail)
+            done.report += "\n" + _tr('Texture detail: {0}.').format(detail)
             return done
         prepared = None
         if not npc_only:

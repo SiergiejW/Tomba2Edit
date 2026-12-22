@@ -141,6 +141,8 @@ class Source:
     keep: frozenset = frozenset()   # packets already reading resident art
     native: tuple = ()              # ((chunk, packets), ...) reading that area's art
     whole: bool = False             # a costume as it was: every group, its own table
+    tile: int = 0                   # a file body's pictures are staged in cells this big (0: not a file's)
+    paged: frozenset = frozenset()  # its packets reading whole pages instead (another area's art)
 
 
 @dataclass
@@ -1037,7 +1039,7 @@ def _shade_features(faces, bones):
 
 
 # Texture details to try, finest first, in texels per game unit.
-DETAILS = (0.8, 0.65, 0.55, 0.45, 0.35)
+DETAILS = (0.8, 0.7, 0.6, 0.55, 0.5, 0.46, 0.43, 0.4, 0.37, 0.34, 0.3)
 
 
 def finest_fit(attempt, details=DETAILS, progress=print):
@@ -1107,14 +1109,15 @@ def shaded(faces, bones, skeleton):
 
 
 def body_from_file(path, skeleton, texture_source=None, faces=None, resident_art=None, fit=True, detail=None,
-                   shade=False):
+                   shade=False, sharp=()):
     """A Source cut from an OBJ/GLB/.blend onto `skeleton`.
 
     Faces whose art is resident and unchanged keep reading it. Faces whose
     picture is an exported crop of any other model on the disc keep their
     page, UVs and palette, and their texels come from that model's area.
     Only the rest brings new pictures, scaled to `detail` texels per game
-    unit when painted finer (None: obj_textures.DETAIL, 0: as drawn). With
+    unit when painted finer (None: obj_textures.DETAIL, 0: as drawn; the
+    materials in `sharp` keep more, see obj_textures.at_detail). With
     `fit` and a reference body on the skeleton, the joints are measured from
     the body (fit_rig). The file's own vertex colours are kept as they are;
     `shade` bakes the reference body's shading onto parts that have none
@@ -1216,7 +1219,7 @@ def body_from_file(path, skeleton, texture_source=None, faces=None, resident_art
         missing = {n for n in wanted if not obj_textures.untextured(n)} - source.textured(wanted) - obj_textures.plain(source, wanted)
         if missing and source.kind != "flat":
             raise SwapError(_tr('No picture for material(s) {0}. Export a .glb (it carries its images) or keep the PNGs beside the OBJ.').format(', '.join(sorted(missing))))
-        source, scaled = obj_textures.at_detail(own, source, obj_textures.DETAIL if detail is None else detail)
+        source, scaled = obj_textures.at_detail(own, source, obj_textures.DETAIL if detail is None else detail, sharp)
         staged, vram, summary, order = obj_textures.build(own, source)
         staged = _fold_palettes(staged, vram)
         for k, record in enumerate(records(staged, "SMST", 0)):
@@ -1265,23 +1268,32 @@ def body_from_file(path, skeleton, texture_source=None, faces=None, resident_art
     staged = {body_[at:at + size] for body_ in smst_edit.bodies_of(model)
               for _k, at, size in smst_edit.packet_slots(body_)} - set(keep)
     staged -= {p for _c, v in native_packets.items() for p in v}
-    body, slim = slimmed(body, staged)
+    body.tile = summary.get("tile", 256)
+    body.paged = frozenset(p for _c, v in native_packets.items() for p in v)
+    body, slim = slimmed(body, staged, body.tile)
     if slim:
         body.note += _tr('; {0} see-through card(s) cut to their opaque strips').format(slim)
-    # and everything it carries cut into short bands, which fit where tall
-    # art cannot (another area's art is in its staging too, so a cut face
-    # simply travels with the staged pictures)
+    return body
+
+
+def in_bands(body):
+    """A file's body with everything it carries cut into short bands, which
+    fit where tall art cannot (another area's art is in its staging too, so a
+    cut face simply travels with the staged pictures). It has two or three
+    times the faces then, too many for a costume, so only characters placed in
+    an area's leftover VRAM are cut."""
+    if not body.tile or body.vram is None:
+        return body
     staged = {body_[at:at + size] for body_ in smst_edit.bodies_of(body.model)
-              for _k, at, size in smst_edit.packet_slots(body_)} - set(keep)
+              for _k, at, size in smst_edit.packet_slots(body_)} - set(body.keep)
     # cut from each picture's own top edge, so a picture two bodies share is cut alike
-    body, cut = banded(body, staged, tile=summary.get("tile", 256),
-                       whole={p for _c, v in native_packets.items() for p in v})
+    body, cut = banded(body, staged, tile=body.tile, whole=body.paged)
     if cut:
         from dataclasses import replace
         now = {body_[at:at + size] for body_ in smst_edit.bodies_of(body.model)
                for _k, at, size in smst_edit.packet_slots(body_)}
-        body = replace(body, native=tuple((c, frozenset(v & now)) for c, v in body.native if v & now))
-        body.note += _tr('; {0} face(s) cut into {1}-row bands').format(cut, BAND_ROWS)
+        body = replace(body, tile=0, native=tuple((c, frozenset(v & now)) for c, v in body.native if v & now),
+                       note=body.note + _tr('; {0} face(s) cut into {1}-row bands').format(cut, BAND_ROWS))
     return body
 
 
@@ -2354,7 +2366,7 @@ SLIM_FROM = 256     # halfwords a quad must sample before it is worth slimming
 SLIM_SHARE = 0.65   # of its texels the strips may still need
 
 
-def slimmed(source, packets=None):
+def slimmed(source, packets=None, tile=256):
     """`source` with each big textured quad that is mostly see-through (a
     hair card) cut into strips on the BAND_ROWS grid: strips with no
     opaque texel are dropped, the rest trimmed to their opaque columns. It
@@ -2376,7 +2388,7 @@ def slimmed(source, packets=None):
             raw = body[at:at + size]
             strips = None
             if kind == "quad" and (packets is None or raw in packets):
-                strips = _strips(raw, source.vram, pages, uv_anim, gp)
+                strips = _strips(raw, source.vram, pages, uv_anim, gp, tile)
             if strips is None:
                 kept.append(raw)
             else:
@@ -2388,7 +2400,7 @@ def slimmed(source, packets=None):
     return replace(source, model=smst_edit.rebuild(None, out)), slim
 
 
-def _strips(raw, vram, pages, uv_anim, gp):
+def _strips(raw, vram, pages, uv_anim, gp, tile=256):
     """The strips a quad is cut into (see slimmed), or None to keep it. The
     quad's top and bottom edges must each be level in the picture (one v);
     its sides may slant (a trapezoid). A point (u, v) of a strip is placed
@@ -2431,7 +2443,8 @@ def _strips(raw, vram, pages, uv_anim, gp):
 
     roles = [(i in (top[1], bot[1]), i in bot) for i in range(4)]
     out, need = [], 0
-    edges = [v0] + list(range((v0 // BAND_ROWS + 1) * BAND_ROWS, v1, BAND_ROWS)) + [v1]
+    origin = v0 // tile * tile          # the grid banded() cuts on
+    edges = [v0] + list(range(origin + ((v0 - origin) // BAND_ROWS + 1) * BAND_ROWS, v1, BAND_ROWS)) + [v1]
     for start, edge in zip(edges, edges[1:]):
         ends = [(side(v, 0), side(v, 1)) for v in (start, edge)]
         lo, hi = int(np.floor(min(e[0] for e in ends))), int(np.ceil(max(e[1] for e in ends)))
@@ -2852,6 +2865,8 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
     from formats.models.obj_exchange import _body
     from psx import state_vram, vram_map
     bodies_for = dict(source) if isinstance(source, dict) else {t: source for t in targets}
+    cut = {id(src): in_bands(src) for src in bodies_for.values()}
+    bodies_for = {t: cut[id(src)] for t, src in bodies_for.items()}
     targets = list(bodies_for)
     paths = [Path(x) for x in (dat_path, idx_path, img_path)] + [Path(overlays[t.overlay]) for t in targets]
     paths = list(dict.fromkeys(paths))
@@ -2941,6 +2956,8 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
             for t in KNOWN_TARGETS:
                 if t.chunk == chunk:
                     sampled(originals.model(chunk, t.file_id), replaced)
+            # and whatever earlier installs painted, margins included
+            replaced |= area_hw != np.frombuffer(originals.area_vram(chunk), "<u2").reshape(512, 1024)
         kept = vram_map.empty_map()
         stays = vram_map.empty_map()        # art nothing animates: characters and costumes
         keepers = []
@@ -3042,7 +3059,14 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
                 taken[y, x:x + 16] = True
                 stone_cluts[address] = x * 2 + y * psx_vram.VRAM_STRIDE
                 additions.append((x, y, 16, 1, _stone_palette(after, address, curve)))
-        area_after = texture_migrate.patch(area_before, additions)
+        blanks = []
+        if originals is not None:
+            # art an earlier install left that nothing draws now: blank packs
+            # to almost nothing, and the chunk is read only up to MAX_CHUNK
+            retail_hw = np.frombuffer(originals.area_vram(chunk), "<u2").reshape(512, 1024)
+            left = own & ~taken & (area_hw != 0) & (area_hw != retail_hw)
+            blanks = _runs(left, bytes(1 << 20))
+        area_after = texture_migrate.patch(area_before, blanks + additions)
         for w in work:
             bad = texture_migrate.same_picture(w["packed"], w["moved"], w["vram"], bytes(area_after))
             if bad:
@@ -3054,7 +3078,13 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
                 continue
             if bad:
                 raise SwapError(_tr('{0} would lose {1} texels in chunk 0x{2:X}.').format(name, len(bad), chunk))
-        chunk_paint[chunk] = additions
+        # pixels over art the chunk already uploads cost nothing extra; the rest
+        # are new uploads, a sector each at least, so near ones go together
+        claimed = vram_map.claims_of(shards, [chunk])
+        inside = [a for a in additions if claimed[a[1]:a[1] + a[3], a[0]:a[0] + a[2]].all()]
+        fresh = _gathered([a for a in additions if not any(a is b for b in inside)], bytes(area_after),
+                          claims_other | vram_map.display_map())
+        chunk_paint[chunk] = blanks + inside, fresh
         for t in group:
             src = bodies_for[t]
             w = next(w for w in work if w["src"] is src)
@@ -3091,20 +3121,57 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
     return Prepared(out, read, "\n".join(lines), files, {})
 
 
+GATHER_WASTE = 600      # halfwords already right that one upload may carry to save another
+
+
+def _gathered(rects, vram, barred):
+    """`rects` as fewer uploads: ones that lie close become the box round
+    both, filled from `vram` (what must be there in the end), as long as the
+    box keeps off the `barred` cells other chunks own."""
+    hw = np.frombuffer(bytes(vram), "<u2").reshape(512, 1024)
+    boxes = [(x, y, x + w, y + h) for x, y, w, h, _p in rects]
+
+    def joined(a, b):
+        x0, y0, x1, y1 = min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])
+        if (x1 - x0) * (y1 - y0) % 2:           # an upload is an even number of halfwords
+            x0, x1 = (x0, x1 + 1) if x1 < 1024 else (x0 - 1, x1)
+        return None if barred[y0:y1, x0:x1].any() else (x0, y0, x1, y1)
+
+    def size(b):
+        return (b[2] - b[0]) * (b[3] - b[1])
+    while True:
+        best = None
+        for i, a in enumerate(boxes):
+            for j in range(i):
+                box = joined(a, boxes[j])
+                if box is None:
+                    continue
+                waste = size(box) - size(a) - size(boxes[j])
+                if waste <= GATHER_WASTE and (best is None or waste < best[0]):
+                    best = waste, i, j, box
+        if best is None:
+            break
+        _waste, i, j, box = best
+        boxes = [b for k, b in enumerate(boxes) if k not in (i, j)] + [box]
+    return [(x0, y0, x1 - x0, y1 - y0, hw[y0:y1, x0:x1].tobytes()) for x0, y0, x1, y1 in boxes]
+
+
 def _paint_chunks(idx, img, chunk_paint, lines):
-    """(IDX, IMG) with each chunk's additions painted in."""
+    """(IDX, IMG) with each chunk's (pixels over art it already has, new
+    rectangles) painted in. Only the new ones are joined up: they may need
+    shards of their own, which must be an even number of halfwords."""
     from formats.images import img_writer
     painted = {}
-    for chunk, additions in chunk_paint.items():
-        if not additions:
+    for chunk, (over, additions) in chunk_paint.items():
+        if not over and not additions:
             continue
+        pixels = over + img_writer.merged(additions)
         start, end = struct.unpack_from("<II", idx, chunk * 0x800)
         try:
-            painted[chunk] = img_writer.paint(img[start:end], img_writer.merged(additions))
+            painted[chunk] = img_writer.paint(img[start:end], pixels)
         except img_writer.IMGWriteError:
             # a chunk near the limit: the tighter compressor makes the room
-            painted[chunk] = img_writer.paint(img_writer.recompressed(img[start:end]),
-                                              img_writer.merged(additions))
+            painted[chunk] = img_writer.paint(img_writer.recompressed(img[start:end]), pixels)
             lines.append(_tr('chunk 0x{0:X}: recompressed to stay within what the game reads.').format(chunk))
     if not painted:
         return idx, img
@@ -3169,7 +3236,7 @@ def restore_npcs(dat_path, idx_path, img_path, overlays, originals, targets=TABB
                 continue
             if bad:
                 raise SwapError(_tr('chunk 0x{0:X} file {1} would lose {2} texels it draws.').format(chunk, fid, len(bad)))
-        chunk_paint[chunk] = additions
+        chunk_paint[chunk] = additions, []
         for t in group:
             entry = _chunk_file(originals.dat, retail_chunks, chunk, t.file_id)
             k = _chunk_index(edit_chunks, chunk, t.file_id)

@@ -235,7 +235,7 @@ class CharacterSwapMixin:
             if not any(callable(b) for b in bodies.values()):
                 return attempt(None)
             done, detail = character_swap.finest_fit(attempt, details, progress)
-            done.report += "\n" + _tr('Texture detail: {0} texels per game unit.').format(detail)
+            done.report += "\n" + _tr('Texture detail: {0}.').format(detail)
             return done
         return task
 

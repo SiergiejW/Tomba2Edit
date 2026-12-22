@@ -521,6 +521,43 @@ class _Known:
         return (int(at[0][1]) * 16, int(at[0][0])) if len(at) else None
 
 
+def _snug_spot(free, w, h, pages=None, align=1):
+    """[(x, y, page)] of the place a `w` x `h` block fits tightest - the most
+    of its rim against what is taken or a page's edge - or []. Leftover VRAM is
+    strips and corners, and taking the first place that fits shreds it."""
+    import numpy as np
+    from psx import vram_map
+    best = None
+    for page in (pages if pages is not None else range(32)):
+        x0, y0 = page % 16 * psx_vram.PAGE_HALFWORDS, page // 16 * psx_vram.PAGE_ROWS
+        busy = np.ones((psx_vram.PAGE_ROWS + 2, psx_vram.PAGE_HALFWORDS + 2), np.int32)
+        busy[1:-1, 1:-1] = ~free[y0:y0 + psx_vram.PAGE_ROWS, x0:x0 + psx_vram.PAGE_HALFWORDS]
+        total = np.zeros((busy.shape[0] + 1, busy.shape[1] + 1), np.int32)
+        total[1:, 1:] = busy.cumsum(0).cumsum(1)
+
+        def inside(top, left, tall, wide, n, m):
+            """Taken cells in the tall x wide block at each of n x m corners from (top, left)."""
+            a = total[top:top + n, left:left + m]
+            b = total[top + tall:top + tall + n, left:left + m]
+            c = total[top:top + n, left + wide:left + wide + m]
+            d = total[top + tall:top + tall + n, left + wide:left + wide + m]
+            return d - b - c + a
+        n, m = psx_vram.PAGE_ROWS - h + 1, psx_vram.PAGE_HALFWORDS - w + 1
+        if n <= 0 or m <= 0:
+            continue
+        fits = inside(1, 1, h, w, n, m) == 0
+        if align > 1:
+            fits[:, [x for x in range(m) if (x0 + x) % align]] = False
+        if not fits.any():
+            continue
+        rim = inside(0, 0, h + 2, w + 2, n, m)
+        rim = np.where(fits, rim, -1)
+        k = int(rim.argmax())
+        if best is None or rim.flat[k] > best[0]:
+            best = int(rim.flat[k]), (x0 + k % m, y0 + k // m, page)
+    return [best[1]] if best else []
+
+
 def _cells(blob, page, packets, boxes):
     """(xs, ys): the VRAM cells these packets of one page read."""
     import numpy as np
@@ -559,12 +596,17 @@ def plan_many(blobs, free, pages=None, clut_pages=None, split=True, prefer=None,
         known = _Known(area, kept | replaced if replaced is not None else kept)
         sources = [np.frombuffer(bytes(v), "<u2").reshape(512, 1024) for v in vrams]
 
+    def spot_in(where, w, h, page_set, align):
+        if known is not None:
+            return _snug_spot(where, w, h, page_set, align)
+        return vram_map.free_rects(where, w, h, pages=page_set, limit=1, align=align)
+
     def find(w, h, page_set, align=1):
         if prefer is not None:
-            spots = vram_map.free_rects(taken & prefer, w, h, pages=page_set, limit=1, align=align)
+            spots = spot_in(taken & prefer, w, h, page_set, align)
             if spots:
                 return spots
-        return vram_map.free_rects(taken, w, h, pages=page_set, limit=1, align=align)
+        return spot_in(taken, w, h, page_set, align)
 
     def reused(n, page, box, packets):
         """A Move onto the same pixels, or None."""

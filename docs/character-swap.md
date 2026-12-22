@@ -148,6 +148,25 @@ Two app fixes came out of scripting the installs:
 
 Verified on the built disc: both tuxedos read their dress's texels (4,881 each, 0 differ), spares alias Tabby's head and hands, everything else matches the previous disc, and the outro's Tomba reads the same texels as before. The ending itself was not reached in an emulator.
 
+## A second outro dress, modelled separately (2026-12-22)
+
+The red tuxedo can now be its own .blend instead of a recolour of the white dress. What that needed, all in the importer, so any file benefits:
+
+- **Unpacked pictures.** A .blend saved without Pack Resources only names its pictures. The importer looks for them by file name beside the file, then asks for a folder, a .zip, pictures, or another .blend that has them packed (`blend_export.PicturesMissing`, `_picture_files`).
+- **Vertex colours are the author's.** Colours painted in Blender are never changed. When some parts have none, the app says which and offers to shade only those (`shaded`): how light falls with facing, height and depth is fitted on the skeleton's own model, with each part's own brightness and range. The checkbox under **From a file** switches it later.
+- **Texture detail.** Pictures painted finer than `DETAILS` texels per game unit are scaled down (the game's characters have 0.2 to 0.7). **Automatic** takes the finest detail that fits (`finest_fit`). Texels no face uses are filled in first, so a border does not bleed in, and soles seen only from below keep less. **Keep sharp...** picks the pictures that keep `SHARP` (1.8) times the detail of the rest: laces, buckles, prints. The rest then settles a step lower.
+- **Using all of the leftover VRAM.** Art goes where it fits tightest (`_snug_spot`), cells earlier installs painted count as free and are blanked when nothing uses them, and new uploads that lie close are joined (`_gathered`), since each costs at least a sector. The outro's image chunk must stay within 0x53000 bytes; both dresses with sharp boots take exactly that at 0.43.
+- **Pieces hold together** (`assign`). A connected piece with 75% of its faces on one bone rides it whole, judged a side at a time for a pair of boots. In any other piece a face goes with the bone it shares the most edge with (`_short_seams`), so no slit opens at the waist.
+- **Slanted cards** are cut along their slanted sides and only when that saves at least a third, so a skirt no longer shows bits of its picture outside its UVs.
+- **Identical art is stored once** (`plan_many(vrams=, area=)`): two bodies, and the costumes already loaded, share any equal patch or palette wherever it is. Art of characters replaced earlier counts as free.
+- **Bands are cut at install** (`in_bands`), only for characters placed in an area's leftover VRAM. They need two to three times the faces, too many for a costume's 0x5800 bytes.
+
+**A skeleton per tuxedo.** Retail A0L builds both tuxedos on one bone table, so a body in platform boots would sink into the ground or have its limbs turn about the wrong points. `split_tuxedo_tables` changes the two builders (0x801093C4 and 0x801094F0) to read `0x80112660 + (file - 38) * 256`, inside a function nothing on the disc calls or points at. Putting both tuxedos back restores the overlay. Checked by running both builders in the interpreter: each outfit asks for its own file and gets its own offsets.
+
+The Play-as-Tabby mod uses corrected copies of the two files, in `mods/Play-as-Tabby/sources`: `tabbers dress (fixed).blend` and `tabbers dressblack (fixed).blend`. Both have closed hips under the skirt (the thighs are open at the top, which showed as a hole from behind). The black one also has its pictures packed and nine red vertex-colour corners on the thighs back to grey.
+
+The ending has still not been reached in an emulator.
+
 ## Verified in an emulator (2026-11-24)
 
 A disc with Tabby on all 11 costumes was booted from scratch in the headless Beetle core (`work/blender_geometry/emulator/run_core.py`). It played 9,600 frames: the opening, walking around Town and the scripted dialogues, with no crash. Read back from the emulator's memory:
