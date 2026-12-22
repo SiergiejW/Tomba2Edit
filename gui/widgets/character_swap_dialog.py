@@ -8,7 +8,7 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QGroupBox,
     QHBoxLayout, QHeaderView, QLabel, QListWidget, QListWidgetItem,
-    QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QTableWidget, QTableWidgetItem,
+    QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSplitter, QTableWidget, QTableWidgetItem,
     QVBoxLayout, QWidget)
 
 from formats.animation import game_rest, skeleton_tree
@@ -149,7 +149,7 @@ class CharacterSwapDialog(QDialog):
             combo.setItemData(1, _tr("The costume exactly as the retail disc has it - model, skeleton and "
                                  "art - read from the original disc image."), Qt.ItemDataRole.ToolTipRole)
             self.costumes.setCellWidget(row, 1, combo)
-        self.costumes.setMaximumHeight(240)
+        self.costumes.setFixedHeight(200)
         # other characters a body can replace (the outro's tuxedo Tomba)
         self.others = QTableWidget(len(cs.TUXEDO_TARGETS), 2)
         self.others.setHorizontalHeaderLabels([_tr("Character"), _tr("Body")])
@@ -165,7 +165,7 @@ class CharacterSwapDialog(QDialog):
             combo.addItem(_tr("Leave as is"), None)
             combo.addItem(_tr("Original (retail)"), ORIGINAL)
             self.others.setCellWidget(row, 1, combo)
-        self.others.setMaximumHeight(90)
+        self.others.setFixedHeight(92)
         everyone = QPushButton(_tr("Give every costume this body"))
         everyone.clicked.connect(self._assign_all)
         self.tomba_too = QCheckBox(_tr("Tomba replaces Tabby wherever she appears "
@@ -196,6 +196,7 @@ class CharacterSwapDialog(QDialog):
         self.bones = QTableWidget(17, 2)
         self.bones.setHorizontalHeaderLabels([_tr("Tomba's bone"), _tr("Becomes")])
         self.bones.verticalHeader().setVisible(False)
+        self.bones.setMinimumHeight(220)
         self.bones.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.bones.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         for bone in range(17):
@@ -307,9 +308,15 @@ class CharacterSwapDialog(QDialog):
         rl.addWidget(self.preview_note)
 
         split = QSplitter(Qt.Orientation.Horizontal)
-        split.addWidget(left)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        left.setMinimumWidth(460)
+        scroll.setWidget(left)
+        split.addWidget(scroll)
         split.addWidget(right)
-        split.setSizes([480, 770])
+        split.setSizes([500, 750])
 
         self.report = QPlainTextEdit()
         self.report.setReadOnly(True)
@@ -620,7 +627,7 @@ class CharacterSwapDialog(QDialog):
                 progress(_tr("Finding the rig it was built on…"))
                 fits = {s.name: cs.fit(faces, s) for s in self.skeletons}
                 best = min(self.skeletons, key=lambda s: fits[s.name])
-                flat = sorted({cs.PART_NAME.sub("", obj or "").strip() or material
+                flat = sorted({f"{cs.PART_NAME.sub('', obj or '').strip()} ({material})".strip()
                                for obj, material in cs.flat_parts(faces)[0]})
                 body = FileBody(Path(path), faces, best, fits, texture, tuple(flat))
                 progress(_tr("Cutting it onto the rig…"))

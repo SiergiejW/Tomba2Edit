@@ -81,6 +81,8 @@ dg = bpy.context.evaluated_depsgraph_get()
 made = []
 for obj in [o for o in scene.objects if o.type == "MESH" and o.visible_get()]:
     names = {g.index: g.name for g in obj.vertex_groups}
+    called = obj.name
+    obj.name = "source of " + called        # so its pieces can keep the name the user knows
     mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
     mesh.transform(obj.matrix_world)
     bone_of = {}
@@ -102,7 +104,7 @@ for obj in [o for o in scene.objects if o.type == "MESH" and o.visible_get()]:
         bm.free()
         if not piece.polygons:
             continue
-        label = obj.name if bone is None else f"part_{bone:02d} {obj.name}"
+        label = called if bone is None else f"part_{bone:02d} {called}"
         new = bpy.data.objects.new(label, piece)
         scene.collection.objects.link(new)
         made.append(new)
