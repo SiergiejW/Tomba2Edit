@@ -57,6 +57,8 @@ def main():
     i18n.install(app)
     window = MainWindow()
     window.show()
+    from gui import updater
+    updater.schedule_startup_check(window, version)
     # A freeze leaves no traceback: the window just stops answering. This timer re-arms a faulthandler
     # alarm every second while the main thread is alive; if it stops for 8 s, every thread's Python
     # stack is written to crash.log - where the program was stuck.

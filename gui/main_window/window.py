@@ -51,7 +51,7 @@ from formats.text.txt2_viewer import TXT2Viewer
 from formats.text.txtd_viewer import TXTDViewer
 from formats.text.voice_panel import VoicePanel
 from game import game_build
-from gui import theme
+from gui import theme, updater
 from gui.level.level_panel import LevelEditorPanel
 from gui.widgets import panel_title
 from icons.icons import (
@@ -716,6 +716,18 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
             action.triggered.connect(lambda checked, c=code: self._choose_language(c))
             language_group.addAction(action)
             language_menu.addAction(action)
+
+        settings_menu.addSeparator()
+        check_updates = QAction(_tr("Check for Updates..."), self)
+        check_updates.triggered.connect(
+            lambda: updater.check(self, version, manual=True))
+        settings_menu.addAction(check_updates)
+        updates_at_start = QAction(_tr("Check for updates at startup"), self, checkable=True)
+        updates_at_start.setChecked(updater.check_on_startup_enabled())
+        updates_at_start.toggled.connect(updater.set_check_on_startup)
+        settings_menu.aboutToShow.connect(
+            lambda: updates_at_start.setChecked(updater.check_on_startup_enabled()))
+        settings_menu.addAction(updates_at_start)
 
         self.folder_info_label = QLabel(_tr("Select a Tomba! 2 ISO file to begin"))
         self.statusBar().addPermanentWidget(self.folder_info_label)
