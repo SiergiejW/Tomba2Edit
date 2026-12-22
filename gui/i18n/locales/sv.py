@@ -4944,4 +4944,10 @@ STRINGS = {
     "The source is sampled at the target's key times. Repeated poses use their first occurrence.": 'Källan samplas vid målets nyckeltider. Upprepade poser använder sin första förekomst.',
     'Experimental': 'Experimentell',
     'Forced time stop. Some effects and characters may remain active.': 'Tvingad tidstopp. Vissa effekter och karaktärer kan vara aktiva.',
+    'not placed while time is stopped (scene record condition 2)': 'placeras inte när tiden står still (scenpostvillkor 2)',
+    'not placed once the area is purified (scene record condition 1)': 'placeras inte när området är renat (scenpostvillkor 1)',
+    "Replace Tomba's Animation...": 'Ersätt Tombas animation...',
+    "Open Tomba's animations (AREA_01 TANP) in the animation viewer with his model and skeleton, and the Replace animation dialog": 'Öppnar Tombas animationer (AREA_01 TANP) i animationsvisaren med hans modell och skelett, och dialogen Ersätt animation',
+    "Tomba's animation file (AREA_01, file 4) is not in the Indexed View.": 'Tombas animationsfil (AREA_01, fil 4) finns inte i den indexerade vyn.',
+    '{0} ({1} parts, {2} animations; AREA_{3:02X}, placed, variant {4}; {5})': '{0} ({1} delar, {2} animationer; AREA_{3:02X}, placerad, variant {4}; {5})',
 }

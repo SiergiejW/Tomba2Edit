@@ -190,6 +190,8 @@ class NpcRecipe:
     def describe(self):
         source = (f"TRAIL {self.trail_index}" if self.trail_index is not None
                   else _tr('file {0}').format(self.file_id))
+        if self.scene == PLACED:
+            return (_tr('{0} ({1} parts, {2} animations; AREA_{3:02X}, placed, variant {4}; {5})').format(self.name, self.parts, self.sequences.clip_count, self.chunk_index, self.variant, source))
         return (_tr('{0} ({1} parts, {2} animations; AREA_{3:02X}, scene {4}, variant {5}; {6})').format(self.name, self.parts, self.sequences.clip_count, self.chunk_index, self.scene, self.variant, source))
 
 
@@ -376,6 +378,9 @@ def recipe_from_actor(world, actor, build, *, chunk_index, area_index,
         bytes(build.model_data))
 
 
+PLACED = -1                         # `scene` of a character from the placement table
+
+
 def catalogue(exe_path, overlay_path, dat_path, idx_path, chunk_index,
               area_index=None, names=None, labels=None, rejected=None):
     """Complete, distinct characters initialized in every scene of one area.
@@ -401,19 +406,32 @@ def catalogue(exe_path, overlay_path, dat_path, idx_path, chunk_index,
     captures = capture_builds(world)
     world.start_workers()
     spawner = actor_sim.find_scene_spawner(Path(overlay_path).read_bytes())
-    if not spawner:
+    # The area's own placement table stands up what no scene does: the bosses.
+    from game import actor_assembly, placement
+    try:
+        records = placement.load_placements(str(overlay_path))
+    except (OSError, ValueError):
+        records = []
+    if not spawner and not records:
         raise RecipeError(_tr("The area's native scene spawner was not found."))
     base = world.snapshot()
     found = {}
-    for scene in range(actor_sim.MAX_SCENES):
+    scenes = [s for s in range(actor_sim.MAX_SCENES) if spawner] + ([PLACED] if records else [])
+    for scene in scenes:
         world.restore(base)
         captures.clear()
         world._npc_catalogue_transforms.clear()
-        if not world._scene_listed(spawner, scene):
-            continue
-        world.pool_used.clear()
-        if world.enter_scene(spawner, int(area_index), scene) is None:
-            continue
+        if scene == PLACED:
+            world.pool_used.clear()
+            for record in records:
+                if world.spawns(record):
+                    world.place(record, actor_assembly.degrees_to_units)
+        else:
+            if not world._scene_listed(spawner, scene):
+                continue
+            world.pool_used.clear()
+            if world.enter_scene(spawner, int(area_index), scene) is None:
+                continue
         world.run(12, workers=False)
         for actor in world.actors:
             build = captures.get(actor.address)

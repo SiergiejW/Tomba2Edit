@@ -4944,4 +4944,10 @@ STRINGS = {
     "The source is sampled at the target's key times. Repeated poses use their first occurrence.": 'Vir je vzorčen ob časih ključev cilja. Ponovljene poze uporabijo svojo prvo pojavitev.',
     'Experimental': 'Eksperimentalno',
     'Forced time stop. Some effects and characters may remain active.': 'Siljena ustavitve časa. Nekateri učinki in znaki so lahko aktivni.',
+    'not placed while time is stopped (scene record condition 2)': 'ni postavljen, ko je čas ustavljen (pogoj zapisa scene 2)',
+    'not placed once the area is purified (scene record condition 1)': 'ni postavljen, ko je območje očiščeno (pogoj zapisa scene 1)',
+    "Replace Tomba's Animation...": 'Zamenjaj Tombovo animacijo...',
+    "Open Tomba's animations (AREA_01 TANP) in the animation viewer with his model and skeleton, and the Replace animation dialog": 'Odpre Tombove animacije (AREA_01 TANP) v pregledovalniku animacij z njegovim modelom in okostjem ter okno Zamenjaj animacijo',
+    "Tomba's animation file (AREA_01, file 4) is not in the Indexed View.": 'Tombove datoteke animacij (AREA_01, datoteka 4) ni v indeksiranem pogledu.',
+    '{0} ({1} parts, {2} animations; AREA_{3:02X}, placed, variant {4}; {5})': '{0} ({1} delov, {2} animacij; AREA_{3:02X}, postavljen, varianta {4}; {5})',
 }

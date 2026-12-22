@@ -154,6 +154,7 @@ PURIFIED_AREAS = 0x800BFE56         # src_PurifiedAreas
 # lifecycle tests this separate bitfield and otherwise leaves the cursed
 # Capper plus its attached flame standing on every pipe.
 CAPPERS_REMOVED = 0x800BF9F4
+STOPPED_PURIFIED = 0x1F6            # areas 1, 2, 4-8 (game.level_run.STOPPED_PURIFIED)
 
 # A game with every event done: each byte of New Game's block an area's
 # code reads set to 0xFF, the way the game marks a finished event
@@ -601,6 +602,10 @@ class World:
                       mem.read(PURIFIED_AREAS, 2) | 1 << area_number)
             if area_number == 1:
                 mem.write(CAPPERS_REMOVED, 1, 0xFF)
+        if time_stopped:
+            # A real stopped-time save: every purifiable area already purified.
+            mem.write(PURIFIED_AREAS, 2, mem.read(PURIFIED_AREAS, 2) | STOPPED_PURIFIED)
+            mem.write(CAPPERS_REMOVED, 1, 0xFF)
         self.heap = HEAP
         self.actors = []
         self.by_address = {}
@@ -817,6 +822,13 @@ class World:
         return 0
 
     # --- running --------------------------------------------------------
+
+    def spawns(self, record):
+        """FUN_80072a78's test: condition 1 is skipped once this area is
+        purified, 2 while time is stopped."""
+        if record.condition == ARG_CURSED_ONLY:
+            return not self.mem.read(PURIFIED_AREAS, 2) >> self.area_number & 1
+        return not (record.condition == ARG_TIME_RUNNING and self.time_stopped)
 
     def place(self, record, units):
         """An actor for one placement record - FUN_80072a78's writes."""
@@ -3065,7 +3077,8 @@ def simulate(exe_path, overlay_path, dat_path, idx_path, chunk, area_number,
         world.static_edit = True
         world.start_workers()
         for record in records:
-            world.place(record, units)
+            if world.spawns(record):
+                world.place(record, units)
         if spawner:
             world.enter_scene(spawner, area_number, 0)
         world.spawn_area_effects()
@@ -3084,7 +3097,8 @@ def simulate(exe_path, overlay_path, dat_path, idx_path, chunk, area_number,
     world.start_workers()
     say(f"placing {len(records)} record(s)")
     for record in records:
-        world.place(record, units)
+        if world.spawns(record):
+            world.place(record, units)
     if not records and spawner:
         say(_tr("no records: entering scene 0"))
         world.enter_scene(spawner, area_number, 0)

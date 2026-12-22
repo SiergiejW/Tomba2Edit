@@ -4944,4 +4944,10 @@ STRINGS = {
     "The source is sampled at the target's key times. Repeated poses use their first occurrence.": 'Kaynak, hedefteki anahtar zamanlarında örneklenir. Tekrarlayan pozlar ilk oluşumlarını kullanır.',
     'Experimental': 'Deneme',
     'Forced time stop. Some effects and characters may remain active.': 'Zorlanmış zaman durdurma. Bazı efektler ve karakterler aktif kalabilir.',
+    'not placed while time is stopped (scene record condition 2)': 'zaman durduğunda yerleştirilmez (sahne kaydı koşulu 2)',
+    'not placed once the area is purified (scene record condition 1)': 'alan arındırıldıktan sonra yerleştirilmez (sahne kaydı koşulu 1)',
+    "Replace Tomba's Animation...": "Tomba'nın animasyonunu değiştir...",
+    "Open Tomba's animations (AREA_01 TANP) in the animation viewer with his model and skeleton, and the Replace animation dialog": "Tomba'nın animasyonlarını (AREA_01 TANP) modeli ve iskeletiyle animasyon görüntüleyicide ve Animasyonu değiştir penceresinde açar",
+    "Tomba's animation file (AREA_01, file 4) is not in the Indexed View.": "Tomba'nın animasyon dosyası (AREA_01, dosya 4) Dizinli Görünüm'de yok.",
+    '{0} ({1} parts, {2} animations; AREA_{3:02X}, placed, variant {4}; {5})': '{0} ({1} parça, {2} animasyon; AREA_{3:02X}, yerleştirilmiş, varyant {4}; {5})',
 }

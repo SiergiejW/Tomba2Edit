@@ -141,6 +141,13 @@ ROOM_REACH = 400.0
 # with that area's bit set in src_PurifiedAreas.
 PURIFIED_CHUNKS = range(0x1B, 0x23)
 PURIFIED_OFFSET = 22                # a purified chunk less this is its cursed one
+STOPPED_AREAS = (1, 2, 4, 5, 6, 7, 8)  # purified by the time time stops
+
+
+def stopped_chunk(chunk):
+    """The DAT chunk the game loads for this area while time is stopped:
+    a real stopped-time save runs a purifiable area's purified chunk."""
+    return chunk + PURIFIED_OFFSET if chunk - 4 in STOPPED_AREAS else chunk
 # The floor material Tomba's footsteps raise a firefly from, by area number,
 # and how far above it (FUN_A04__80115978 spawns 0x28 over the surface).
 FIREFLY_MATERIALS = {4: 5, 6: 8}
@@ -1042,7 +1049,7 @@ class LevelScene:
         # The same area, built from the same disc and the same code, is the
         # same scene - game/scene_cache.py keeps it.
         name = scene_cache.key(dat_path, idx_path, chunk_index, overlay_path or "",
-                               exe_path or "", progress, "interior-entry-v1", "haze-palette-v2", "room-split-v3", "uncued-v1", "mouse-parts-v1", *(("fast-static-v3",) if fast else ()))
+                               exe_path or "", progress, "interior-entry-v1", "haze-palette-v2", "room-split-v3", "uncued-v1", "mouse-parts-v1", "record-conditions-v1", *(("fast-static-v3",) if fast else ()))
         kept = scene_cache.read(name)
         if kept is not None:
             self.__dict__.update(kept)
@@ -1312,9 +1319,10 @@ class LevelScene:
                 actor_assembly.degrees_to_units, frames=SIM_FRAMES,
                 spawner=spawner, purified=self.chunk_index in PURIFIED_CHUNKS,
                 time_stopped=self.progress == TIME_STOPPED,
-                chests=[p for p in self.pickups if p.chest],
+                chests=[p for p in self.pickups if p.chest and self.progress != TIME_STOPPED],
+                # Time stops late in the story: its areas run with their events done.
                 finished=(actor_sim.progress_bytes(self.overlay_data)
-                          if self.progress == EVENTS_DONE and self.overlay_data else ()),
+                          if self.progress in (EVENTS_DONE, TIME_STOPPED) and self.overlay_data else ()),
                 log=self._log_actors, publish=stage if publish else None,
                 ground_fireflies=self._firefly_spots, fast=getattr(self,'fast',False))
         except Exception as e:
@@ -2345,6 +2353,11 @@ class LevelScene:
                          in actor_sim.NONVISUAL_PLACEMENTS)
             hidden = actor is not None and (actor.hidden or actor.discarded
                                              or nonvisual)
+            # FUN_80072a78 never placed it: purified (condition 1) or time stopped (2).
+            skipped = world is not None and not world.spawns(record)
+            hidden = hidden or skipped
+            if skipped:
+                art = None
             # The sprite tables go by handler, and one handler can give a
             # slot a model instead (f_UpdateDonglinInteriorQuestObjectActor,
             # slot 10) - what the code attached decides.
@@ -2414,7 +2427,11 @@ class LevelScene:
             _model, group = self.group(sources[0] if sources else None)
             note = assembly.note if assembly is not None else ""
             if hidden:
-                if nonvisual:
+                if skipped:
+                    note = (_tr("not placed while time is stopped (scene record condition 2)")
+                            if record.condition == actor_sim.ARG_TIME_RUNNING else
+                            _tr("not placed once the area is purified (scene record condition 1)"))
+                elif nonvisual:
                     note = (_tr("interior-transition/warp trigger: its temporary "
                             "initializer model is not level geometry"))
                 else:
@@ -2451,7 +2468,8 @@ class LevelScene:
 
         chests = {id(a.pickup): a for a in (world.actors if world is not None else ())
                   if a.pickup is not None}
-        for record in self.pickups:
+        # f_SpawnPersistentPickupPlacementTable places nothing while time is stopped.
+        for record in (() if self.progress == TIME_STOPPED else self.pickups):
             sources = self.bindings.get(pickup_key(record)) or ()
             x, y, z = view_position(record)
             art = self.reward_art.get(
@@ -3291,6 +3309,12 @@ class LevelScene:
                         scene['face_flags'][face] |= depth_cue.PALETTE
             instance.bounds = _bounds(
                 scene["vertices"][instance.first_vertex:])
+        if self.progress == TIME_STOPPED and scene["vertex_colors"]:
+            # Stopped-time frames (DuckStation, A01) draw every terrain vertex r = g = b.
+            colours = np.asarray(scene["vertex_colors"], dtype=np.float64)
+            luma = colours[:, :3] @ np.array([77, 150, 29]) / 256
+            colours[:, :3] = luma[:, None]
+            scene["vertex_colors"] = colours.tolist()
         scene["tri_count"] = sum(i.tris for i in self.instances)
         scene["quad_count"] = sum(i.quads for i in self.instances)
         self._built_model = scene

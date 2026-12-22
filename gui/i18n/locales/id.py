@@ -4946,4 +4946,10 @@ STRINGS = {
     "The source is sampled at the target's key times. Repeated poses use their first occurrence.": 'Sumber diambil pada waktu key target. Pose yang berulang menggunakan kemunculan pertamanya.',
     'Experimental': 'Eksperimental',
     'Forced time stop. Some effects and characters may remain active.': 'Hentikan waktu secara paksa. Beberapa efek dan karakter mungkin tetap aktif.',
+    'not placed while time is stopped (scene record condition 2)': 'tidak ditempatkan saat waktu berhenti (kondisi catatan adegan 2)',
+    'not placed once the area is purified (scene record condition 1)': 'tidak ditempatkan setelah area dimurnikan (kondisi catatan adegan 1)',
+    "Replace Tomba's Animation...": 'Ganti animasi Tomba...',
+    "Open Tomba's animations (AREA_01 TANP) in the animation viewer with his model and skeleton, and the Replace animation dialog": 'Buka animasi Tomba (AREA_01 TANP) di penampil animasi dengan model dan kerangkanya, serta dialog Ganti animasi',
+    "Tomba's animation file (AREA_01, file 4) is not in the Indexed View.": 'Berkas animasi Tomba (AREA_01, berkas 4) tidak ada di Tampilan Terindeks.',
+    '{0} ({1} parts, {2} animations; AREA_{3:02X}, placed, variant {4}; {5})': '{0} ({1} bagian, {2} animasi; AREA_{3:02X}, ditempatkan, varian {4}; {5})',
 }

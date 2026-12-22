@@ -4944,4 +4944,10 @@ STRINGS = {
     "The source is sampled at the target's key times. Repeated poses use their first occurrence.": 'Avots tiek ņemts paraugs atbilstoši mērķa atslēgām. Atkārtotas pozas izmanto savu pirmo reizi.',
     'Experimental': 'Eksperimentāls',
     'Forced time stop. Some effects and characters may remain active.': 'Iespēta laika apstāšanās. Daži efekti un personāži var palikt aktīvi.',
+    'not placed while time is stopped (scene record condition 2)': 'netiek novietots, kad laiks ir apturēts (ainas ieraksta nosacījums 2)',
+    'not placed once the area is purified (scene record condition 1)': 'netiek novietots pēc apgabala attīrīšanas (ainas ieraksta nosacījums 1)',
+    "Replace Tomba's Animation...": 'Nomainīt Tomba animāciju...',
+    "Open Tomba's animations (AREA_01 TANP) in the animation viewer with his model and skeleton, and the Replace animation dialog": 'Atver Tomba animācijas (AREA_01 TANP) animāciju skatītājā ar viņa modeli un skeletu un animācijas nomaiņas dialogu',
+    "Tomba's animation file (AREA_01, file 4) is not in the Indexed View.": 'Tomba animāciju fails (AREA_01, fails 4) nav indeksētajā skatā.',
+    '{0} ({1} parts, {2} animations; AREA_{3:02X}, placed, variant {4}; {5})': '{0} ({1} daļas, {2} animācijas; AREA_{3:02X}, novietots, variants {4}; {5})',
 }

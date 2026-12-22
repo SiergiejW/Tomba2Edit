@@ -167,6 +167,7 @@ class Move:
         self.dest_page = dest_page
         self.dest_x = dest_x            # halfwords, absolute in VRAM
         self.dest_y = dest_y
+        self.reuse = False              # the same pixels are already there
         column = (dest_page % psx_vram.ATLAS_COLUMNS) * psx_vram.PAGE_HALFWORDS
         row = (dest_page // psx_vram.ATLAS_COLUMNS) * psx_vram.PAGE_ROWS
         # From where the copied rectangle really starts: source_rect() can
@@ -204,6 +205,7 @@ class Plan:
     def __init__(self):
         self.moves = []      # Move, one per patch
         self.cluts = {}      # source address -> dest address
+        self.reused = set()  # source palettes whose colours are already there
         self.notes = []
 
     def describe(self):
@@ -481,7 +483,60 @@ def plan(blob, free, pages=None, clut_pages=None,
     return out
 
 
-def plan_many(blobs, free, pages=None, clut_pages=None, split=True, prefer=None):
+class _Known:
+    """Where in a VRAM a patch's pixels or a palette already are. `stays`
+    marks the cells whose content can be relied on."""
+
+    def __init__(self, vram, stays):
+        import numpy as np
+        self.hw = np.frombuffer(bytes(vram), "<u2").reshape(512, 1024).copy()
+        self.stays = stays.copy()
+
+    def find(self, xs, ys, values):
+        """(dx, dy) that takes these cells to equal ones inside one page, or None."""
+        import numpy as np
+        inside = self.hw[self.stays]
+        if not len(inside):
+            return None
+        counts = np.bincount(inside, minlength=65536)[values]
+        k = int(np.argmin(counts))              # the rarest cell gives the fewest places to try
+        if not counts[k]:
+            return None
+        cy, cx = np.nonzero((self.hw == values[k]) & self.stays)
+        left, top, wide, tall = xs.min() - xs[k], ys.min() - ys[k], np.ptp(xs), np.ptp(ys)
+        x0, y0 = cx + left, cy + top
+        fits = ((x0 >= 0) & (y0 >= 0) & (x0 + wide < 1024) & (y0 + tall < 512)
+                & (x0 // 64 == (x0 + wide) // 64) & (y0 // 256 == (y0 + tall) // 256))
+        for x, y in zip(cx[fits], cy[fits]):
+            px, py = xs - xs[k] + x, ys - ys[k] + y
+            if (self.hw[py, px] == values).all() and self.stays[py, px].all():
+                return int(x - xs[k]), int(y - ys[k])
+        return None
+
+    def palette(self, words):
+        import numpy as np
+        rows = self.hw.reshape(512, 64, 16)
+        same = (rows == words).all(axis=2) & self.stays.reshape(512, 64, 16).all(axis=2)
+        at = np.argwhere(same)
+        return (int(at[0][1]) * 16, int(at[0][0])) if len(at) else None
+
+
+def _cells(blob, page, packets, boxes):
+    """(xs, ys): the VRAM cells these packets of one page read."""
+    import numpy as np
+    from psx import vram_map
+    column = (page % psx_vram.ATLAS_COLUMNS) * psx_vram.PAGE_HALFWORDS
+    row = (page // psx_vram.ATLAS_COLUMNS) * psx_vram.PAGE_ROWS
+    cells = vram_map.empty_map()
+    for ind in packets:
+        u0, v0, u1, v1 = boxes[ind]
+        cells[row + v0:row + v1 + 1, column + u0 // 4:column + u1 // 4 + 1] = True
+    ys, xs = np.nonzero(cells)
+    return xs, ys
+
+
+def plan_many(blobs, free, pages=None, clut_pages=None, split=True, prefer=None,
+              vrams=None, area=None, stays=None, replaced=None):
     """plan() for several blobs at once - [Plan] in the same order.
 
     Every patch of every blob goes in one queue, biggest first, so a large
@@ -489,9 +544,20 @@ def plan_many(blobs, free, pages=None, clut_pages=None, split=True, prefer=None)
     awkward patch of another gets its turn. With `prefer` (a part of `free`,
     e.g. art being replaced, inside shards that already exist) each patch
     and palette goes there when it fits and into the rest of `free` only
-    when it does not."""
+    when it does not.
+
+    With `vrams` (what each blob was drawn against) and `area` (what the
+    destination has loaded) identical art is stored once: a patch or palette
+    already in the `stays` cells of `area`, in art being `replaced`, or
+    placed for another blob a moment ago, is pointed at instead of copied."""
+    import numpy as np
     from psx import vram_map
     taken = free.copy()
+    known = None
+    if vrams is not None:
+        kept = stays if stays is not None else vram_map.empty_map()
+        known = _Known(area, kept | replaced if replaced is not None else kept)
+        sources = [np.frombuffer(bytes(v), "<u2").reshape(512, 1024) for v in vrams]
 
     def find(w, h, page_set, align=1):
         if prefer is not None:
@@ -499,6 +565,19 @@ def plan_many(blobs, free, pages=None, clut_pages=None, split=True, prefer=None)
             if spots:
                 return spots
         return vram_map.free_rects(taken, w, h, pages=page_set, limit=1, align=align)
+
+    def reused(n, page, box, packets):
+        """A Move onto the same pixels, or None."""
+        xs, ys = _cells(blobs[n], page, packets, packet_boxes(blobs[n], page))
+        shift = known.find(xs, ys, sources[n][ys, xs])
+        if shift is None:
+            return None
+        dx, dy = shift
+        sx, sy, _w, _h = source_rect(page, box)
+        move = Move(page, box, packets, int((xs[0] + dx) // 64 + (ys[0] + dy) // 256 * 16), sx + dx, sy + dy)
+        move.check()
+        move.reuse = True
+        return move, xs + dx, ys + dy
     out = [Plan() for _ in blobs]
     queue = []
     for n, blob in enumerate(blobs):
@@ -512,15 +591,45 @@ def plan_many(blobs, free, pages=None, clut_pages=None, split=True, prefer=None)
                 packets = [ind for ind, _uvs in _packets(blob)
                            if (blob[ind + PAGE_BYTE] & 0x1F) == page]
                 queue.append((n, page, boxes[page], packets, None))
+    cluts = [(n, address) for n, blob in enumerate(blobs) for address in survey(blob)[1]]
+    if known is not None:
+        # what is there already is claimed before anything new is written
+        left, claimed = [], vram_map.empty_map()
+        for item in queue:
+            hit = reused(*item[:4])
+            if hit is None:
+                left.append(item)
+                continue
+            out[item[0]].moves.append(hit[0])
+            claimed[hit[2], hit[1]] = True
+        queue = left
+        left = []
+        for n, address in cluts:
+            x, y = psx_vram.clut_address_xy(address)
+            spot = known.palette(sources[n][y, x:x + 16])
+            if spot is None:
+                left.append((n, address))
+                continue
+            out[n].cluts[address] = spot[0] * 2 + spot[1] * psx_vram.VRAM_STRIDE
+            out[n].reused.add(address)
+            claimed[spot[1], spot[0]:spot[0] + 16] = True
+        cluts = left
+        taken &= ~claimed
+        known.stays = kept | claimed        # the rest of the replaced art may be written over
 
-    def area(item):
+    def area_of(item):
         rect = source_rect(item[1], item[2])
         return rect[2] * rect[3]
 
     while queue:
-        queue.sort(key=lambda item: -area(item))
+        queue.sort(key=lambda item: -area_of(item))
         n, page, box, packets, own = queue.pop(0)
-        _sx, _sy, w, h = source_rect(page, box)
+        if known is not None:
+            hit = reused(n, page, box, packets)
+            if hit is not None:
+                out[n].moves.append(hit[0])
+                continue
+        sx, sy, w, h = source_rect(page, box)
         spots = find(w, h, pages)
         if not spots:
             if own is not None and len(packets) > 1:
@@ -534,14 +643,24 @@ def plan_many(blobs, free, pages=None, clut_pages=None, split=True, prefer=None)
         move = Move(page, box, packets, dest_page, dx, dy)
         move.check()
         out[n].moves.append(move)
-    for n, blob in enumerate(blobs):
-        for address in survey(blob)[1]:
+        if known is not None:
+            known.hw[dy:dy + h, dx:dx + w] = sources[n][sy:sy + h, sx:sx + w]
+            known.stays[dy:dy + h, dx:dx + w] = True
+    for n, address in cluts:
+        x, y = psx_vram.clut_address_xy(address)
+        spot = known.palette(sources[n][y, x:x + 16]) if known is not None else None
+        if spot is not None:
+            out[n].reused.add(address)
+        else:
             spots = find(16, 1, clut_pages if clut_pages is not None else pages, align=16)
             if not spots:
                 raise MigrationError(_tr('palette 0x{0:X} needs 16 free halfwords on a 16-halfword boundary and there is nowhere it fits').format(address))
-            dx, dy, _p = spots[0]
-            taken[dy, dx:dx + 16] = False
-            out[n].cluts[address] = dx * 2 + dy * psx_vram.VRAM_STRIDE
+            spot = spots[0][:2]
+            taken[spot[1], spot[0]:spot[0] + 16] = False
+            if known is not None:
+                known.hw[spot[1], spot[0]:spot[0] + 16] = sources[n][y, x:x + 16]
+                known.stays[spot[1], spot[0]:spot[0] + 16] = True
+        out[n].cluts[address] = spot[0] * 2 + spot[1] * psx_vram.VRAM_STRIDE
     return out
 
 
@@ -606,10 +725,14 @@ def shards_for(plan_, vram):
     lands is exactly what it was sampling before."""
     out = []
     for move in plan_.moves:
+        if move.reuse:
+            continue
         dest = move.dest_rect
         out.append((dest[0], dest[1], dest[2], dest[3],
                     cut(vram, move.src_rect)))
     for old, new in sorted(plan_.cluts.items()):
+        if old in plan_.reused:
+            continue
         x, y = psx_vram.clut_address_xy(new)
         out.append((x, y, 16, 1, bytes(vram[old:old + 32])))
     return out
@@ -660,3 +783,27 @@ def verify(before, after, old_vram, new_vram):
             if pages_before[page_b][v0, u0] != pages_after[page_a][v1, u1]:
                 bad.append((page_b, u0, v0, page_a, u1, v1))
     return checked, bad
+
+
+def same_picture(before, after, old_vram, new_vram):
+    """Packets that would not draw the same picture: every texel of each
+    face's UV box and all sixteen colours, where verify() samples corners."""
+    import numpy as np
+    from formats.animation import uv_anim
+    pages = {}
+
+    def picture(blob, ind, uvs, vram, side):
+        page = blob[ind + PAGE_BYTE] & 0x1F
+        if (side, page) not in pages:
+            pages[side, page] = uv_anim.page_texels(vram, page)
+        us, vs = [blob[ind + ou] for ou, _ov in uvs], [blob[ind + ov] for _ou, ov in uvs]
+        clut = _clut_address(struct.unpack_from("<H", blob, ind + CLUT_WORD)[0])
+        words = np.frombuffer(bytes(vram[clut:clut + 32]), "<u2")
+        return (words[pages[side, page][min(vs):max(vs) + 1, min(us):max(us) + 1] & 15],
+                [(u - min(us), v - min(vs)) for u, v in zip(us, vs)])
+    bad = []
+    for (a, ua), (b, ub) in zip(_packets(before), _packets(after)):
+        p, q = picture(before, a, ua, old_vram, 0), picture(after, b, ub, new_vram, 1)
+        if p[1] != q[1] or not np.array_equal(p[0], q[0]):
+            bad.append((a, b))
+    return bad

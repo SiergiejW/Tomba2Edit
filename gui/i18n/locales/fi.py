@@ -4944,4 +4944,10 @@ STRINGS = {
     "The source is sampled at the target's key times. Repeated poses use their first occurrence.": 'Lähde näytetään kohdeajan avainten aikoina. Toistuvat asennot käyttävät ensimmäistä esiintymää.',
     'Experimental': 'Kokeellinen',
     'Forced time stop. Some effects and characters may remain active.': 'Pakotettu pysähdys. Jotkin efektit ja hahmot voivat pysyä aktiivisina.',
+    'not placed while time is stopped (scene record condition 2)': 'ei sijoiteta, kun aika on pysähtynyt (kohtaustietueen ehto 2)',
+    'not placed once the area is purified (scene record condition 1)': 'ei sijoiteta, kun alue on puhdistettu (kohtaustietueen ehto 1)',
+    "Replace Tomba's Animation...": 'Korvaa Tomban animaatio...',
+    "Open Tomba's animations (AREA_01 TANP) in the animation viewer with his model and skeleton, and the Replace animation dialog": 'Avaa Tomban animaatiot (AREA_01 TANP) animaatiokatselimessa hänen mallinsa ja luurankonsa kanssa sekä Korvaa animaatio -ikkunan',
+    "Tomba's animation file (AREA_01, file 4) is not in the Indexed View.": 'Tomban animaatiotiedostoa (AREA_01, tiedosto 4) ei ole indeksoidussa näkymässä.',
+    '{0} ({1} parts, {2} animations; AREA_{3:02X}, placed, variant {4}; {5})': '{0} ({1} osaa, {2} animaatiota; AREA_{3:02X}, sijoitettu, muunnelma {4}; {5})',
 }

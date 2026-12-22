@@ -4944,4 +4944,10 @@ STRINGS = {
     "The source is sampled at the target's key times. Repeated poses use their first occurrence.": 'Zdroj je vzorkován v časech klíčů cíle. Opakované pózy používají svou první výskyt.',
     'Experimental': 'Experimentální',
     'Forced time stop. Some effects and characters may remain active.': 'Vynucené zastavení času. Některé efekty a postavy mohou zůstat aktivní.',
+    'not placed while time is stopped (scene record condition 2)': 'neumísťuje se, když je čas zastaven (podmínka záznamu scény 2)',
+    'not placed once the area is purified (scene record condition 1)': 'neumísťuje se po očištění oblasti (podmínka záznamu scény 1)',
+    "Replace Tomba's Animation...": 'Nahradit animaci Tomby...',
+    "Open Tomba's animations (AREA_01 TANP) in the animation viewer with his model and skeleton, and the Replace animation dialog": 'Otevře animace Tomby (AREA_01 TANP) v prohlížeči animací s jeho modelem a kostrou a dialog Nahradit animaci',
+    "Tomba's animation file (AREA_01, file 4) is not in the Indexed View.": 'Soubor animací Tomby (AREA_01, soubor 4) není v indexovaném zobrazení.',
+    '{0} ({1} parts, {2} animations; AREA_{3:02X}, placed, variant {4}; {5})': '{0} ({1} částí, {2} animací; AREA_{3:02X}, umístěno, varianta {4}; {5})',
 }

@@ -676,6 +676,12 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
             "builds) on Tomba's costumes, playing all of his animations"))
         swap_action.triggered.connect(self.open_character_swap)
         mods_menu.addAction(swap_action)
+        tomba_anim_action = QAction(_tr("Replace Tomba's Animation..."), self)
+        tomba_anim_action.setToolTip(
+            _tr("Open Tomba's animations (AREA_01 TANP) in the animation viewer "
+                "with his model and skeleton, and the Replace animation dialog"))
+        tomba_anim_action.triggered.connect(self.open_tomba_animations)
+        mods_menu.addAction(tomba_anim_action)
         for spec in gameplay.GAMES:
             mods_menu.addAction(_tr(spec[0]) + "…", lambda checked=False, item=spec: gameplay.edit(self, item))
         self.skip_logos_action = QAction(_tr("Boot Straight to the Title"), self, checkable=True)

@@ -4943,4 +4943,10 @@ STRINGS = {
     "The source is sampled at the target's key times. Repeated poses use their first occurrence.": 'Աղբյուրը նմուշվում է թիրայի բանալիքների ժամանակներում։ Կրկնվող դիրքերը օգտագործում են իրենց առաջին դեպքը։',
     'Experimental': 'Փորձարարական',
     'Forced time stop. Some effects and characters may remain active.': 'Կախեցրել ժամանակը։ Որոշ էֆեկտներ և կերպարներ կարող են ակտիվ մնալ։',
+    'not placed while time is stopped (scene record condition 2)': 'չի տեղադրվում, երբ ժամանակը կանգնած է (տեսարանի գրառման պայման 2)',
+    'not placed once the area is purified (scene record condition 1)': 'չի տեղադրվում տարածքը մաքրվելուց հետո (տեսարանի գրառման պայման 1)',
+    "Replace Tomba's Animation...": 'Փոխարինել Tomba-ի անիմացիան...',
+    "Open Tomba's animations (AREA_01 TANP) in the animation viewer with his model and skeleton, and the Replace animation dialog": 'Բացել Tomba-ի անիմացիաները (AREA_01 TANP) անիմացիայի դիտիչում՝ նրա մոդելով և կմախքով, և Անիմացիայի փոխարինման պատուհանը',
+    "Tomba's animation file (AREA_01, file 4) is not in the Indexed View.": 'Tomba-ի անիմացիայի ֆայլը (AREA_01, ֆայլ 4) ինդեքսավորված տեսքում չէ։',
+    '{0} ({1} parts, {2} animations; AREA_{3:02X}, placed, variant {4}; {5})': '{0} ({1} մաս, {2} անիմացիա; AREA_{3:02X}, տեղադրված, տարբերակ {4}; {5})',
 }

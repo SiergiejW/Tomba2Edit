@@ -4944,4 +4944,10 @@ STRINGS = {
     "The source is sampled at the target's key times. Repeated poses use their first occurrence.": 'स्रोत को लक्ष्य के कुंजी समय पर नमूना लिया जाता है। दोहराए गए मुद्राएँ उनके पहले घटना का उपयोग करती हैं।',
     'Experimental': 'प्रायोगिक',
     'Forced time stop. Some effects and characters may remain active.': 'समय स्थिर। कुछ प्रभाव और पात्र सक्रिय रह सकते हैं।',
+    'not placed while time is stopped (scene record condition 2)': 'समय रुका होने पर नहीं रखा जाता (दृश्य रिकॉर्ड शर्त 2)',
+    'not placed once the area is purified (scene record condition 1)': 'क्षेत्र शुद्ध होने के बाद नहीं रखा जाता (दृश्य रिकॉर्ड शर्त 1)',
+    "Replace Tomba's Animation...": 'टोम्बा का एनिमेशन बदलें...',
+    "Open Tomba's animations (AREA_01 TANP) in the animation viewer with his model and skeleton, and the Replace animation dialog": 'टोम्बा के एनिमेशन (AREA_01 TANP) को उसके मॉडल और कंकाल के साथ एनिमेशन व्यूअर में और एनिमेशन बदलें संवाद खोलें',
+    "Tomba's animation file (AREA_01, file 4) is not in the Indexed View.": 'टोम्बा की एनिमेशन फ़ाइल (AREA_01, फ़ाइल 4) इंडेक्स्ड व्यू में नहीं है।',
+    '{0} ({1} parts, {2} animations; AREA_{3:02X}, placed, variant {4}; {5})': '{0} ({1} भाग, {2} एनिमेशन; AREA_{3:02X}, रखा गया, भिन्न {4}; {5})',
 }

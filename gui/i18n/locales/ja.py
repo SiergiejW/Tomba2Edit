@@ -4944,4 +4944,10 @@ STRINGS = {
     "The source is sampled at the target's key times. Repeated poses use their first occurrence.": 'ソースはターゲットのキータイムでサンプリングされます。繰り返しのポーズは最初の出現を使用します。',
     'Experimental': '実験的',
     'Forced time stop. Some effects and characters may remain active.': '時間停止の強制。一部の効果とキャラクターは有効なままです。',
+    'not placed while time is stopped (scene record condition 2)': '時間停止中は配置されない（シーンレコード条件 2）',
+    'not placed once the area is purified (scene record condition 1)': 'エリア浄化後は配置されない（シーンレコード条件 1）',
+    "Replace Tomba's Animation...": 'トンバのアニメーションを置き換える...',
+    "Open Tomba's animations (AREA_01 TANP) in the animation viewer with his model and skeleton, and the Replace animation dialog": 'トンバのアニメーション（AREA_01 TANP）をモデルと骨格付きでアニメーションビューアに開き、アニメーション置き換えダイアログを表示',
+    "Tomba's animation file (AREA_01, file 4) is not in the Indexed View.": 'トンバのアニメーションファイル（AREA_01、ファイル 4）がインデックスビューにありません。',
+    '{0} ({1} parts, {2} animations; AREA_{3:02X}, placed, variant {4}; {5})': '{0} ({1} パーツ, {2} アニメーション; AREA_{3:02X}, 配置, バリアント {4}; {5})',
 }

@@ -4944,4 +4944,10 @@ STRINGS = {
     "The source is sampled at the target's key times. Repeated poses use their first occurrence.": 'Allikas on võetud sihtaja võtme aegadel. Korduvad positsioonid kasutavad oma esimest esinemist.',
     'Experimental': 'Katseline',
     'Forced time stop. Some effects and characters may remain active.': 'Sunnitud aja peatamine. Mõned efektid ja tegelased võivad jääda aktiivseks.',
+    'not placed while time is stopped (scene record condition 2)': 'ei paigutata, kui aeg on peatatud (stseenikirje tingimus 2)',
+    'not placed once the area is purified (scene record condition 1)': 'ei paigutata pärast ala puhastamist (stseenikirje tingimus 1)',
+    "Replace Tomba's Animation...": 'Asenda Tomba animatsioon...',
+    "Open Tomba's animations (AREA_01 TANP) in the animation viewer with his model and skeleton, and the Replace animation dialog": 'Avab Tomba animatsioonid (AREA_01 TANP) animatsioonivaaturis koos tema mudeli ja luustikuga ning animatsiooni asendamise dialoogi',
+    "Tomba's animation file (AREA_01, file 4) is not in the Indexed View.": 'Tomba animatsioonifaili (AREA_01, fail 4) pole indekseeritud vaates.',
+    '{0} ({1} parts, {2} animations; AREA_{3:02X}, placed, variant {4}; {5})': '{0} ({1} osa, {2} animatsiooni; AREA_{3:02X}, paigutatud, variant {4}; {5})',
 }

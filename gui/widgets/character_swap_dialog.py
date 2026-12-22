@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
 
 from formats.animation import game_rest, skeleton_tree
 from formats.archive import repacker
+from formats.models.blend_export import PicturesMissing
 from game import character_swap as cs
 from gui.widgets.import_worker import run_import
 from gui.i18n import tr as _tr
@@ -32,6 +33,8 @@ class FileBody:
     best: object            # the best-fitting Skeleton
     fits: dict              # skeleton name -> fit
     texture: object = None  # obj_textures.Source of its pictures
+    flat: tuple = ()        # names of its parts that have no vertex colours
+    shade: bool = False     # shade those like the skeleton's own body
 
 
 class CharacterSwapDialog(QDialog):
@@ -87,6 +90,19 @@ class CharacterSwapDialog(QDialog):
                            "Pig Suit into Water Pig Suit: faces reusing the first costume's art take "
                            "the matching spot of the second's."))
         variant.clicked.connect(self._make_variant)
+        self.shade_box = QCheckBox(_tr("Shade the parts that have no vertex colours"))
+        self.shade_box.setToolTip(_tr(
+            "The game bakes light into vertex colours. Colours painted in Blender are always kept as "
+            "they are; this fills in only the parts without any, lit the way the skeleton's own "
+            "body is."))
+        self.shade_box.toggled.connect(self._shade_toggled)
+        self.detail_box = QComboBox()
+        self.detail_box.addItem(_tr("Automatic (the finest that fits)"), None)
+        for detail in cs.DETAILS:
+            self.detail_box.addItem(str(detail), detail)
+        self.detail_box.setToolTip(_tr(
+            "Texels per game unit that pictures from a file keep. The game's own characters have 0.2 "
+            "to 0.7; finer pictures are scaled down, coarser ones are left as they are."))
         files = QHBoxLayout()
         files.addWidget(import_file)
         files.addWidget(export_file)
@@ -227,6 +243,8 @@ class CharacterSwapDialog(QDialog):
         form.addRow(_tr("Body"), self.source_box)
         form.addRow(_tr("Skeleton"), self.skeleton_box)
         form.addRow(_tr("From a file"), files)
+        form.addRow("", self.shade_box)
+        form.addRow(_tr("Texture detail"), self.detail_box)
         form.addRow(_tr("From an area"), more)
         lay.addLayout(form)
         lay.addWidget(self.source_note)
@@ -326,14 +344,15 @@ class CharacterSwapDialog(QDialog):
         """The chosen body on the chosen skeleton, as one Source."""
         return self._resolve(self.source_box.currentData(), self.skeleton_box.currentData())
 
-    def _resolve(self, body, skeleton):
+    def _resolve(self, body, skeleton, detail=None):
         if isinstance(body, FileBody):
             skeleton = skeleton or body.best
-            key = (str(body.path), skeleton.name, id(skeleton))
+            key = (id(body), id(skeleton), body.shade, detail)
             if key not in self._cuts:
                 self._cuts[key] = cs.body_from_file(body.path, skeleton, faces=body.faces,
                                                     texture_source=body.texture,
-                                                    resident_art=self.resident_art())
+                                                    resident_art=self.resident_art(),
+                                                    shade=body.shade, detail=detail)
             return self._cuts[key]
         if body is None or skeleton is None:
             return body
@@ -361,7 +380,8 @@ class CharacterSwapDialog(QDialog):
                 table.cellWidget(row, 1).addItem(label, body)
 
     def npc_choices(self):
-        """({NpcTarget: Source}, [NpcTarget put back]) from Other characters."""
+        """({NpcTarget: function of texture detail making its body},
+        [NpcTarget put back]) from Other characters."""
         bodies, back = {}, []
         for row, t in enumerate(cs.TUXEDO_TARGETS):
             body = self.others.cellWidget(row, 1).currentData()
@@ -369,8 +389,18 @@ class CharacterSwapDialog(QDialog):
                 self._need_originals(_tr("Putting a character back"))
                 back.append(t)
             elif body is not None:
-                bodies[t] = self._setup_for(body)[0]
+                bodies[t] = self._maker(body)
         return bodies, back
+
+    def _maker(self, body):
+        """The body on the skeleton chosen for it, as a function of texture
+        detail - safe to call from the worker, it touches no widget."""
+        skeleton = self.skeleton_box.itemData(self._setups.get(id(body), (0,))[0])
+        return lambda detail=None: self._resolve(body, skeleton, detail)
+
+    def details(self):
+        chosen = self.detail_box.currentData()
+        return cs.DETAILS if chosen is None else (chosen,)
 
     def _assign_all(self):
         body = self.source_box.currentData()
@@ -396,11 +426,6 @@ class CharacterSwapDialog(QDialog):
         keys = [self.bones.cellWidget(b, 1).currentData() for b in range(17)]
         self._setups[id(body)] = (self.skeleton_box.currentIndex(), keys, self.merge.isChecked())
 
-    def _setup_for(self, body):
-        """(Source, keys or None, merge) for a body as last set up."""
-        index, keys, merge = self._setups.get(id(body), (0, None, True))
-        return self._resolve(body, self.skeleton_box.itemData(index)), keys, merge
-
     def _plan(self, source, keys, merge, costume):
         if keys is None:
             plan = cs.default_plan(source, costume)
@@ -419,8 +444,19 @@ class CharacterSwapDialog(QDialog):
         self.dress.blockSignals(True)
         self.dress.setChecked(id(body) in self._dress)
         self.dress.blockSignals(False)
+        flat = isinstance(body, FileBody) and bool(body.flat)
+        self.shade_box.blockSignals(True)
+        self.shade_box.setEnabled(flat)
+        self.shade_box.setChecked(flat and body.shade)
+        self.shade_box.blockSignals(False)
         self._show_pants_colours()
         self._source_changed(keys)
+
+    def _shade_toggled(self, on):
+        body = self.source_box.currentData()
+        if isinstance(body, FileBody):
+            body.shade = bool(on)
+            self._source_changed(self._setups.get(id(body), (0, None, True))[1])
 
     def _dress_toggled(self, on):
         body = self.source_box.currentData()
@@ -574,28 +610,72 @@ class CharacterSwapDialog(QDialog):
             "glTF 2.0 (*.glb *.gltf);;Wavefront OBJ (*.obj)"))
         if not path:
             return
+        pictures = []
         try:
             def task(progress, cancelled):
                 progress(_tr("Reading the file") + (_tr(" through Blender…") if path.lower().endswith(".blend") else "…"))
-                faces, texture = cs.read_body(path)
+                faces, texture = cs.read_body(path, pictures=pictures)
                 if not self.skeletons:
                     raise cs.SwapError(_tr("No skeleton to fit it to."))
                 progress(_tr("Finding the rig it was built on…"))
                 fits = {s.name: cs.fit(faces, s) for s in self.skeletons}
                 best = min(self.skeletons, key=lambda s: fits[s.name])
-                body = FileBody(Path(path), faces, best, fits, texture)
+                flat = sorted({cs.PART_NAME.sub("", obj or "").strip() or material
+                               for obj, material in cs.flat_parts(faces)[0]})
+                body = FileBody(Path(path), faces, best, fits, texture, tuple(flat))
                 progress(_tr("Cutting it onto the rig…"))
                 cs.body_from_file(body.path, best, faces=faces, texture_source=texture,
                                   resident_art=self.resident_art())    # errors now, not later
                 return body
-            body = run_import(task, self, reporting=True)
+            while True:
+                try:
+                    body = run_import(task, self, reporting=True)
+                    break
+                except PicturesMissing as error:
+                    more = self._ask_pictures(error)
+                    if not more:
+                        return
+                    pictures += more
         except Exception as error:
             QMessageBox.warning(self, _tr("Import from Blender"), str(error))
             return
+        if body.flat:
+            body.shade = self._ask_shading(body)
         self.sources.append(body)
         self._add_body(body, f"{Path(path).name} (file)")
         self.skeleton_box.setCurrentIndex(0)
         self.source_box.setCurrentIndex(self.source_box.count() - 1)
+
+    def _ask_pictures(self, error):
+        """Where the pictures a .blend only names are: [paths], or [] to give up."""
+        box = QMessageBox(QMessageBox.Icon.Question, _tr("Import from Blender"), str(error), parent=self)
+        folder = box.addButton(_tr("Choose folder…"), QMessageBox.ButtonRole.AcceptRole)
+        files = box.addButton(_tr("Choose .zip, .blend or pictures…"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        if box.clickedButton() is folder:
+            path = QFileDialog.getExistingDirectory(self, _tr("Folder with the pictures"))
+            return [path] if path else []
+        if box.clickedButton() is files:
+            paths, _ = QFileDialog.getOpenFileNames(
+                self, _tr("Where the pictures are"), "",
+                _tr("Archives, Blender scenes and pictures (*.zip *.blend *.png *.tga *.bmp *.jpg *.jpeg *.tif *.tiff *.webp)"))
+            return paths
+        return []
+
+    def _ask_shading(self, body):
+        """Whether to shade the parts of a file that have no vertex colours."""
+        names = "\n".join(f"  {n}" for n in body.flat[:12]) + ("\n  …" if len(body.flat) > 12 else "")
+        box = QMessageBox(QMessageBox.Icon.Question, _tr("No vertex colours"), _tr(
+            "These parts have no vertex colours, so the game would draw them flat, without any light "
+            "or shadow:\n\n{0}\n\nThe best result comes from painting them in Blender (Vertex Paint: "
+            "white leaves the texture as it is, darker shades it) and importing again. Or they can be "
+            "shaded automatically, the way the skeleton's own body is lit. Parts that do have colours "
+            "are never touched.").format(names), parent=self)
+        auto = box.addButton(_tr("Shade automatically"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(_tr("Leave them flat"), QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        return box.clickedButton() is auto
 
     def _capture_tomba(self):
         """Tomba as he is now - model and resident art - or None once replaced."""
@@ -762,39 +842,55 @@ class CharacterSwapDialog(QDialog):
             self.report.setPlainText(_tr("No costume has a body yet - pick one in the Body column, "
                                      "or use Give every costume this body."))
             return
-        sources, plans, slots, dress, colours = {}, {}, [], [], None
-        try:
+        dress_bodies = set(self._dress)
+        makers = {id(body): self._maker(body) for _group, body in assigned if body != ORIGINAL}
+
+        def made(detail):
+            """({slot: Source}, {slot: Plan}, bodies whose dress follows the pants, its colours)."""
+            sources, plans, dress, colours = {}, {}, [], None
             for group, body in assigned:
                 if body == ORIGINAL:
-                    o = self._need_originals(_tr("Putting a costume back"))
                     for slot in group:
-                        sources[slot] = o.costume(slot)
+                        sources[slot] = self.originals.costume(slot)
                         plans[slot] = cs.default_plan(sources[slot], cs.COSTUMES[slot])
-                        slots.append(slot)
                     continue
-                source, keys, merge = self._setup_for(body)
-                if id(body) in self._dress and not any(source is d for d in dress):
+                source = makers[id(body)](detail)
+                _index, keys, merge = self._setups.get(id(body), (0, None, True))
+                if id(body) in dress_bodies and not any(source is d for d in dress):
                     dress.append(source)
                     colours = self._dress_colours.get(id(body)) or None
                 for slot in group:
-                    c = cs.COSTUMES[slot]
                     sources[slot] = source
-                    plans[slot] = self._plan(source, keys, merge, c)
-                    slots.append(slot)
+                    plans[slot] = self._plan(source, keys, merge, cs.COSTUMES[slot])
+            return sources, plans, dress, colours
+        try:
+            if any(body == ORIGINAL for _group, body in assigned):
+                self._need_originals(_tr("Putting a costume back"))
+            sources = made(None)[0]
         except Exception as error:
             self.report.setPlainText(_tr('Not possible as set up: {0}\n\nNothing was written.').format(error))
             return
         paths, states = self.paths, list(self.states)
+        slots = list(sources)
         names = sorted({s.name for s in sources.values()})
+        details = self.details()
+        from_file = any(isinstance(body, FileBody) for _group, body in assigned)
         retail_exe = self.originals.exe if self.originals is not None else None
         costume_art = ([self.originals.costume_model(s) for s in range(len(cs.COSTUMES))]
                        if self.originals is not None else ())
 
         def task(progress, cancelled):
-            return cs.prepare(paths["exe"], paths["dat"], paths["idx"], paths["img"],
-                              sources, slots, plans, state_paths=states, progress=progress,
-                              dress=dress, dress_colours=colours, retail_exe=retail_exe,
-                              costume_art=costume_art)
+            def attempt(detail):
+                sources, plans, dress, colours = made(detail)
+                return cs.prepare(paths["exe"], paths["dat"], paths["idx"], paths["img"],
+                                  sources, slots, plans, state_paths=states, progress=progress,
+                                  dress=dress, dress_colours=colours, retail_exe=retail_exe,
+                                  costume_art=costume_art)
+            if not from_file:
+                return attempt(None)
+            done, detail = cs.finest_fit(attempt, details, progress)
+            done.report += "\n" + _tr('Texture detail: {0} texels per game unit.').format(detail)
+            return done
         prepared = None
         if not npc_only:
             try:
@@ -806,13 +902,18 @@ class CharacterSwapDialog(QDialog):
         else:
             self.report.setPlainText(_tr("No costume changes; only the characters chosen elsewhere."))
         if not install:
+            if npc_bodies and prepared is None:
+                try:
+                    self.report.setPlainText(self.host.check_npc_bodies(npc_bodies, details))
+                except Exception as error:
+                    self.report.setPlainText(_tr('Not possible as set up: {0}\n\nNothing was written.').format(error))
             return
         npc = (_tr("Tomba then replaces Tabby in the intro, the last pig boss area and the outro "
                "(SOP.BIN, A0F.BIN, A0L.BIN are rewritten too).\n\n") if self.tomba_too.isChecked() else
                _tr("Tabby is then put back in the intro, the last pig boss area and the outro, as the "
                "retail disc has her.\n\n") if self.tabby_back.isChecked() else "")
         if npc_bodies or npc_back:
-            npc += ("".join(f"{_tr(t.name)} <- {_tr(src.name)}\n" for t, src in npc_bodies.items())
+            npc += ("".join(f"{_tr(t.name)} <- {_tr(make().name)}\n" for t, make in npc_bodies.items())
                     + "".join(_tr('{0}: back as the retail disc has it\n').format(_tr(t.name)) for t in npc_back) + "\n")
         head = (_tr('{0} replace {1} costume(s) in the working project:\n\n{2}\n\nTOMBA2.DAT, .IDX, .IMG and MAIN.EXE are rewritten.\n\n').format(', '.join(names), len(slots), prepared.report)
                 if prepared is not None else "")
@@ -822,7 +923,8 @@ class CharacterSwapDialog(QDialog):
         try:
             self.host.install_character_swap(
                 prepared, npc_source=self._tomba if self.tomba_too.isChecked() else None,
-                npc_restore=self.tabby_back.isChecked(), npc_bodies=npc_bodies, npc_back=npc_back)
+                npc_restore=self.tabby_back.isChecked(), npc_bodies=npc_bodies, npc_back=npc_back,
+                details=details)
         except Exception as error:
             QMessageBox.critical(self, _tr("Install failed"), _tr('Nothing was kept:\n\n{0}').format(error))
             return

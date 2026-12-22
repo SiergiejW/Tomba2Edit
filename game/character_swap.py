@@ -123,6 +123,10 @@ class SwapError(ValueError):
     pass
 
 
+class NoRoom(SwapError):
+    """The art does not fit in VRAM - it may with less texture detail."""
+
+
 # --- the new body -----------------------------------------------------
 
 @dataclass
@@ -572,15 +576,16 @@ def export_body(path, source, vram):
     return write_obj(path, faces, vram)
 
 
-def read_body(path):
+def read_body(path, pictures=()):
     """(faces in game units, obj_textures.Source) of an OBJ, glTF or
-    .blend (exported through Blender, see formats/models/blend_export)."""
+    .blend (exported through Blender, see formats/models/blend_export, which
+    looks in `pictures` for textures the .blend does not have packed)."""
     from dataclasses import replace
     from formats.models import obj_exchange, obj_textures
     path = Path(path)
     if path.suffix.lower() == ".blend":
         from formats.models.blend_export import blend_to_glb
-        path = blend_to_glb(path)
+        path = blend_to_glb(path, pictures=pictures)
     raw = lambda rgb: rgb       # noqa: E731 - shaded per face below
     linear = path.suffix.lower() in (".glb", ".gltf")
     spans = {}
@@ -679,6 +684,66 @@ def _closest(centres, skeleton):
 HANGING = 12        # units off the reference surface: the face hangs from its top corner
 HANGING_CARD = 60   # so does a face this big whose corners touch different bones
 HANGING_TIE = 6     # bones this close to its top corner all count as where it hangs from
+WHOLE_PIECE = 0.75  # a connected piece with this share of its faces on one bone is that bone's
+STRAY = 0.05        # and a bone with no more than this share of a piece does not get to split it
+
+
+def _short_seams(faces, shell, which):
+    """Bones of a connected piece's faces, `which`, changed so the seam where
+    two bones meet is short: a face goes with the bone it shares the most edge
+    with. A side panel left on the pelvis while the panels beside it are on
+    the chest would open a slit at every twist of the waist."""
+    from collections import defaultdict
+    edges = defaultdict(list)
+    for n in shell:
+        ring = [tuple(np.round(np.array(v, float))) for v in faces[n].vertices]
+        for a, b in zip(ring, ring[1:] + ring[:1]):
+            if a != b:
+                edges[frozenset((a, b))].append(n)
+    beside = defaultdict(list)
+    for edge, users in edges.items():
+        a, b = edge
+        length = float(np.linalg.norm(np.subtract(a, b)))
+        for n in users:
+            beside[n] += [(m, length) for m in users if m != n]
+    for _ in range(4):
+        moved = False
+        for n in shell:
+            shared = defaultdict(float)
+            for m, length in beside[n]:
+                shared[int(which[m])] += length
+            if not shared:
+                continue
+            best = max(shared, key=shared.get)
+            if best != int(which[n]) and shared[best] > 1.25 * shared.get(int(which[n]), 0.0):
+                which[n] = best
+                moved = True
+        if not moved:
+            break
+
+
+def _shells(faces, which):
+    """[[face numbers]]: the faces of `which` that hang together, sharing
+    corner points within one object."""
+    parent = {n: n for n in which}
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    first = {}
+    for n in which:
+        for v in faces[n].vertices:
+            k = (faces[n].object, tuple(np.round(np.array(v, float))))
+            if k in first:
+                parent[root(n)] = root(first[k])
+            else:
+                first[k] = n
+    out = {}
+    for n in which:
+        out.setdefault(root(n), []).append(n)
+    return list(out.values())
 
 
 def _bone_distances(point, skeleton):
@@ -719,23 +784,29 @@ def assign(faces, skeleton):
             low = _bone_distances(centres[n], skeleton)
             which[n] = min((b for b, d in near.items() if d <= best + HANGING_TIE), key=lambda b: low[b])
         at += len(c)
-    # a loose accessory (an object mostly on one bone): a face of it as near
-    # that bone as another goes with the rest - a skirt's flat top ring at the
-    # waist, between chest and pelvis. A joined body has no such bone.
+    # connected pieces hold together: a boot, a choker or a skirt mostly on one
+    # bone rides it whole instead of tearing at the joint; in any other piece a
+    # stray face or two goes with the bones the rest of it is on
     from collections import Counter
-    votes = {}
-    for n, f in enumerate(faces):
-        if not PART_NAME.search(f.object or ""):
-            votes.setdefault(f.object, Counter())[int(which[n])] += 1
-    for n, f in enumerate(faces):
-        if PART_NAME.search(f.object or ""):
-            continue
-        main, count = votes[f.object].most_common(1)[0]
-        if main == which[n] or count < 0.75 * sum(votes[f.object].values()):
-            continue
-        near = _bone_distances(centres[n], skeleton)
-        if near.get(main, np.inf) <= min(near.values()) + HANGING_TIE:
-            which[n] = main
+    partners = _mirror_partners(skeleton.bones)
+    loose = [n for n, f in enumerate(faces) if not PART_NAME.search(f.object or "")]
+    for shell in _shells(faces, loose):
+        main = Counter(int(which[n]) for n in shell).most_common(1)[0][0]
+        # a pair (boots modelled as one object) is judged a side at a time
+        sides = ([[n for n in shell if centres[n][0] < 0], [n for n in shell if centres[n][0] >= 0]]
+                 if main in partners else [shell])
+        for piece in sides:
+            votes = Counter(int(which[n]) for n in piece)
+            if len(votes) < 2:
+                continue
+            main, count = votes.most_common(1)[0]
+            settled = ({main} if count >= WHOLE_PIECE * len(piece) else
+                       {b for b, c in votes.items() if c > STRAY * len(piece)})
+            for n in piece:
+                if settled and int(which[n]) not in settled:
+                    near = _bone_distances(centres[n], skeleton)
+                    which[n] = min(settled, key=lambda b: near.get(b, np.inf))
+        _short_seams(faces, shell, which)
     joints = _joints(skeleton.bones)
     partner = _mirror_partners(skeleton.bones)
     out = []
@@ -756,6 +827,7 @@ def assign(faces, skeleton):
 def _mirror_partners(bones):
     """{bone: its mirror image} for bones off the middle (mesh x is sideways)."""
     joints = _joints(bones)
+    size = float(np.ptp(np.array(joints, float)[:, 1])) if len(joints) else 0.0
     out = {}
     for b, j in enumerate(joints):
         if abs(j[0]) < 5:
@@ -763,7 +835,8 @@ def _mirror_partners(bones):
         image = np.array([-j[0], j[1], j[2]])
         d = [float(np.linalg.norm(joints[k] - image)) if k != b else np.inf for k in range(len(bones))]
         k = int(np.argmin(d))
-        if d[k] < max(4.0, abs(j[0]) * 0.2):
+        # measured joints (fit_rig) of a pair can differ a little
+        if d[k] < max(4.0, abs(j[0]) * 0.2, size * 0.07):
             out[b] = k
     return out
 
@@ -915,14 +988,137 @@ def _resident_materials(faces, source, resident_art):
     return out
 
 
-def body_from_file(path, skeleton, texture_source=None, faces=None, resident_art=None, fit=True):
+# --- shading: the game bakes light into vertex colours ------------------
+
+NEUTRAL = 9         # of 15: the texture as it is
+
+
+def _corner_normals(faces):
+    """Per face, per corner: the smooth outward normal, faces of one object
+    that meet at a point averaged by area."""
+    from collections import defaultdict
+    total = defaultdict(lambda: np.zeros(3))
+    flat = []
+    for f in faces:
+        p = np.array(f.vertices, float)
+        n = sum((np.cross(p[i] - p[0], p[i + 1] - p[0]) for i in range(1, len(p) - 1)), np.zeros(3))
+        flat.append(n)
+        for q in p:
+            total[f.object, tuple(np.round(q))] += n
+    out = []
+    for f, n in zip(faces, flat):
+        row = []
+        for q in f.vertices:
+            v = total[f.object, tuple(np.round(np.array(q, float)))]
+            size = float(np.linalg.norm(v))
+            v = v if size > 1e-6 else n
+            row.append(v / max(float(np.linalg.norm(v)), 1e-9))
+        out.append(row)
+    return out
+
+
+def _shade_features(faces, bones):
+    """(one row per corner, its bone): how it faces, and how high and how
+    far forward it is on its own part. Mesh y is up, z is forward."""
+    normals = _corner_normals(faces)
+    box = {}
+    for f, b in zip(faces, bones):
+        p = np.array(f.vertices, float)
+        lo, hi = box.get(b, (np.full(3, np.inf), np.full(3, -np.inf)))
+        box[b] = (np.minimum(lo, p.min(axis=0)), np.maximum(hi, p.max(axis=0)))
+    rows, owner = [], []
+    for f, b, ns in zip(faces, bones, normals):
+        lo, hi = box[b]
+        for q, n in zip(f.vertices, ns):
+            t = (np.array(q, float) - lo) / np.maximum(hi - lo, 1.0)
+            rows.append([n[1], n[2], abs(n[0]), t[1] - 0.5, t[2] - 0.5])
+            owner.append(b)
+    return np.array(rows, float), np.array(owner)
+
+
+# Texture details to try, finest first, in texels per game unit.
+DETAILS = (0.8, 0.65, 0.55, 0.45, 0.35)
+
+
+def finest_fit(attempt, details=DETAILS, progress=print):
+    """(attempt(detail), detail) for the finest of `details` whose art fits,
+    found by halving; the last NoRoom when even the coarsest does not."""
+    lo, hi, best, error = 0, len(details) - 1, None, None
+    while lo <= hi:
+        mid = (lo + hi) // 2 if len(details) > 1 else 0
+        progress(_tr('Trying texture detail {0}…').format(details[mid]))
+        try:
+            best = attempt(details[mid]), details[mid]
+            hi = mid - 1
+        except NoRoom as failed:
+            error = failed
+            lo = mid + 1
+    if best is None:
+        raise error
+    return best
+
+
+def flat_parts(faces):
+    """({(object, material)} with no shading of their own, whether other parts have some)."""
+    from collections import defaultdict
+    shades = defaultdict(set)
+    for f in faces:
+        shades[f.object, f.material] |= {None if c is None else tuple(round(float(x), 1) for x in c) for c in f.colors}
+    flat = {k for k, v in shades.items() if len(v) == 1 and next(iter(v)) in (None, (float(NEUTRAL),) * 3)}
+    return flat, len(flat) < len(shades)
+
+
+def shaded(faces, bones, skeleton):
+    """`faces` with the flat ones (flat_parts) shaded the way the skeleton's
+    own body is: how light falls with facing, height and depth is fitted on
+    that body's corners, with each part's own brightness and range.
+    Returns (faces, faces shaded)."""
+    from dataclasses import replace
+    from formats.models.obj_exchange import records
+    flat, _mixed = flat_parts(faces)
+    if skeleton.reference is None or not flat:
+        return faces, 0
+    ref, ref_bones = [], []
+    groups = len(smst_edit.smst_groups(skeleton.reference))
+    for bone in range(min(groups, len(skeleton.bones))):
+        for record in records(skeleton.reference, "SMST", bone):
+            ref.append(replace(record.face, object=str(bone)))
+            ref_bones.append(bone)
+    x, owner = _shade_features(ref, ref_bones)
+    light = np.array([float(np.mean(c)) for f in ref for c in f.colors])
+    mean = {b: (x[owner == b].mean(axis=0), light[owner == b].mean()) for b in np.unique(owner)}
+    dx = x - np.array([mean[b][0] for b in owner])
+    dy = light - np.array([mean[b][1] for b in owner])
+    weights = np.linalg.solve(dx.T @ dx + np.eye(5) * 0.5, dx.T @ dy)
+    span = {b: np.percentile(light[owner == b], [5, 95]) for b in mean}
+    everywhere = (x.mean(axis=0), light.mean()), np.percentile(light, [5, 95])
+    x, owner = _shade_features(faces, bones)
+    out, done, at = list(faces), 0, 0
+    for n, f in enumerate(faces):
+        k = len(f.vertices)
+        if (f.object, f.material) in flat:
+            b = bones[n]
+            (centre, level), (lo, hi) = (mean[b], span[b]) if b in mean else everywhere
+            values = np.clip(level + (x[at:at + k] - centre) @ weights, lo, hi).round().astype(int)
+            out[n] = replace(f, colors=tuple((int(v),) * 3 for v in values))
+            done += 1
+        at += k
+    return out, done
+
+
+def body_from_file(path, skeleton, texture_source=None, faces=None, resident_art=None, fit=True, detail=None,
+                   shade=False):
     """A Source cut from an OBJ/GLB/.blend onto `skeleton`.
 
     Faces whose art is resident and unchanged keep reading it. Faces whose
     picture is an exported crop of any other model on the disc keep their
     page, UVs and palette, and their texels come from that model's area.
-    Only the rest brings new pictures. With `fit` and a reference body on
-    the skeleton, the joints are measured from the body (fit_rig)."""
+    Only the rest brings new pictures, scaled to `detail` texels per game
+    unit when painted finer (None: obj_textures.DETAIL, 0: as drawn). With
+    `fit` and a reference body on the skeleton, the joints are measured from
+    the body (fit_rig). The file's own vertex colours are kept as they are;
+    `shade` bakes the reference body's shading onto parts that have none
+    (flat_parts)."""
     from formats.models import obj_textures
     from formats.models.obj_exchange import _body, _encode, records
     from psx import gpu_packet as packet
@@ -978,6 +1174,9 @@ def body_from_file(path, skeleton, texture_source=None, faces=None, resident_art
         rig = Skeleton(skeleton.name, rows, skeleton.note, skeleton.reference)
         fitted = _tr('; rig fitted to the body (joints moved up to {0:.0f} units)').format(far)
     bones = assign(faces, rig)
+    baked = 0
+    if shade:
+        faces, baked = shaded(faces, bones, rig)
     # an object sitting well away from the body is usually a slip in Blender
     # (moved aside while working) - say so rather than ship it floating
     far = []
@@ -1009,13 +1208,15 @@ def body_from_file(path, skeleton, texture_source=None, faces=None, resident_art
         keep.add(raw)
     vram = None
     summary = {"copied": 0, "reduced": 0, "flat": 0}
+    scaled = 0
     rest = [n for n, f in enumerate(faces) if f.material not in live and n not in native]
     if rest:
         own = [faces[n] for n in rest]
         wanted = {f.material for f in own}
-        missing = {n for n in wanted if not obj_textures.untextured(n)} - source.textured(wanted)
+        missing = {n for n in wanted if not obj_textures.untextured(n)} - source.textured(wanted) - obj_textures.plain(source, wanted)
         if missing and source.kind != "flat":
             raise SwapError(_tr('No picture for material(s) {0}. Export a .glb (it carries its images) or keep the PNGs beside the OBJ.').format(', '.join(sorted(missing))))
+        source, scaled = obj_textures.at_detail(own, source, obj_textures.DETAIL if detail is None else detail)
         staged, vram, summary, order = obj_textures.build(own, source)
         staged = _fold_palettes(staged, vram)
         for k, record in enumerate(records(staged, "SMST", 0)):
@@ -1055,6 +1256,8 @@ def body_from_file(path, skeleton, texture_source=None, faces=None, resident_art
                if retail is not None else "")
             + _tr('{0} new picture(s)').format(summary['copied'] + summary['reduced'])
             + (_tr(' ({0} reduced to 16 colours)').format(summary['reduced']) if summary['reduced'] else "")
+            + (_tr(' ({0} painted finer than the game can show, scaled down)').format(scaled) if scaled else "")
+            + (_tr('; {0} unshaded face(s) shaded like the skeleton\'s own body').format(baked) if baked else "")
             + (_tr('. CHECK IN BLENDER - far from the body: {0}').format(', '.join(far)) if far else ""))
     body = Source(Path(path).stem, model, list(rig.bones), None, note, vram, str(path),
                   frozenset(keep), tuple((c, frozenset(v)) for c, v in sorted(native_packets.items())))
@@ -1070,7 +1273,9 @@ def body_from_file(path, skeleton, texture_source=None, faces=None, resident_art
     # simply travels with the staged pictures)
     staged = {body_[at:at + size] for body_ in smst_edit.bodies_of(body.model)
               for _k, at, size in smst_edit.packet_slots(body_)} - set(keep)
-    body, cut = banded(body, staged)
+    # cut from each picture's own top edge, so a picture two bodies share is cut alike
+    body, cut = banded(body, staged, tile=summary.get("tile", 256),
+                       whole={p for _c, v in native_packets.items() for p in v})
     if cut:
         from dataclasses import replace
         now = {body_[at:at + size] for body_ in smst_edit.bodies_of(body.model)
@@ -1847,7 +2052,7 @@ def prepare(exe_path, dat_path, idx_path, img_path, source, slots, plans,
             if any(sources[c.slot].whole for c in chosen):
                 raise SwapError(
                     _tr('The original art does not fit back ({0}): costumes left as they are still draw other art where it was. Give those costumes their bodies again in the same install (or put them back too), so everything is placed together.').format(error)) from error
-            raise SwapError(_tr('The new art does not fit in the VRAM every area leaves free: {0}. Reuse more of the existing textures, or paint smaller.').format(error)) from error
+            raise NoRoom(_tr('The new art does not fit in the VRAM every area leaves free: {0}. Reuse more of the existing textures, or paint smaller.').format(error)) from error
         where = _tr("into the replaced costumes' art and free VRAM")
     additions = list(painted_back)
     for key, g in groups.items():
@@ -2146,6 +2351,7 @@ TUXEDO_TARGETS = (
 
 
 SLIM_FROM = 256     # halfwords a quad must sample before it is worth slimming
+SLIM_SHARE = 0.65   # of its texels the strips may still need
 
 
 def slimmed(source, packets=None):
@@ -2153,8 +2359,8 @@ def slimmed(source, packets=None):
     hair card) cut into strips on the BAND_ROWS grid: strips with no
     opaque texel are dropped, the rest trimmed to their opaque columns. It
     draws the same, but needs far less VRAM, in pieces that fit between
-    other art. Only quads in `packets` (all when None) whose UVs are an
-    upright rectangle and whose corners map affinely are touched.
+    other art. Only quads in `packets` (all when None) are touched, and only
+    where the strips need at most SLIM_SHARE of the quad's texels.
     Returns (Source, quads slimmed)."""
     from dataclasses import replace
     from formats.animation import uv_anim
@@ -2218,41 +2424,49 @@ def _strips(raw, vram, pages, uv_anim, gp):
     def place(u, v, values):
         t = (v - v0) / (v1 - v0)
         lo, hi = side(v, 0), side(v, 1)
-        s_ = (u - lo) / (hi - lo)
+        s_ = min(1.0, max(0.0, (u - lo) / (hi - lo)))
         left = values[top[0]] + (values[bot[0]] - values[top[0]]) * t
         right = values[top[1]] + (values[bot[1]] - values[top[1]]) * t
         return left + (right - left) * s_
 
     roles = [(i in (top[1], bot[1]), i in bot) for i in range(4)]
-    out = []
+    out, need = [], 0
     edges = [v0] + list(range((v0 // BAND_ROWS + 1) * BAND_ROWS, v1, BAND_ROWS)) + [v1]
     for start, edge in zip(edges, edges[1:]):
-        last = edge     # banded() gives each strip its own copy of its rows
-        lo = int(np.floor(min(side(start, 0), side(edge, 0))))
-        hi = int(np.ceil(max(side(start, 1), side(edge, 1))))
-        band = opaque[start - v0:last - v0 + 1, max(lo, u_lo) - u_lo:min(hi, u_hi) - u_lo + 1]
-        cols = np.flatnonzero(band.any(axis=0))
+        ends = [(side(v, 0), side(v, 1)) for v in (start, edge)]
+        lo, hi = int(np.floor(min(e[0] for e in ends))), int(np.ceil(max(e[1] for e in ends)))
+        us = np.arange(max(lo, u_lo), min(hi, u_hi) + 1)
+        rows = np.arange(start, edge + 1)
+        # texels the slanted sides leave out are not the card's
+        drawn = np.array([[side(v, 0) - 0.5 <= u <= side(v, 1) + 0.5 for u in us] for v in rows])
+        cols = np.flatnonzero((opaque[start - v0:edge - v0 + 1, us - u_lo] & drawn).any(axis=0))
         if not len(cols):
             continue
-        left, right = max(lo, u_lo) + int(cols[0]), max(lo, u_lo) + int(cols[-1])
-        if right == left:
-            right = min(left + 1, 255)
-        stored = [((right if r else left), (last if b else start)) for r, b in roles]
-        spots = [((right if r else left), (edge if b else start)) for r, b in roles]
+        first, final = int(us[cols[0]]), int(us[cols[-1]])
+        spots = []
+        for right, below in roles:
+            v = edge if below else start
+            e = ends[1 if below else 0]
+            u = min(e[1], max(final, e[0] + 1)) if right else max(e[0], min(first, e[1] - 1))
+            spots.append((int(round(u)), v))
+        need += (max(u for u, _v in spots) - min(u for u, _v in spots) + 4) // 4 * (edge - start + 1)
         piece = bytearray(raw)
-        gp.write_uvs(piece, 0, "quad", stored)
+        gp.write_uvs(piece, 0, "quad", spots)
         gp.write_vertices(piece, 0, "quad", [tuple(place(u, v, pos)) for u, v in spots])
         gp.write_colors(piece, 0, "quad", [tuple(place(u, v, col)) for u, v in spots])
         out.append(bytes(piece))
+    if need > SLIM_SHARE * ((u_hi - u_lo + 4) // 4 * (v1 - v0 + 1)):
+        return None
     return out
 
 
 BAND_ROWS = 10      # texel rows per band: with its closing row, 11 - what areas' short holes allow
 
 
-def banded(source, packets=None):
+def banded(source, packets=None, tile=256, whole=()):
     """`source` with each textured face in `packets` (all when None) cut
-    along the picture's BAND_ROWS-row grid, and each band's texels given a
+    along the picture's BAND_ROWS-row grid (pictures are staged in cells of
+    `tile` texels; faces in `whole` read a whole page), and each band's texels given a
     copy of their own in the body's staging VRAM, so no patch of its art is
     taller than BAND_ROWS + 1 and every band can go into a different short
     hole. A triangle maps its texture affinely and a quad is cut as two
@@ -2278,17 +2492,23 @@ def banded(source, packets=None):
             if packets is not None and raw not in packets:
                 rows.append((raw, None))
                 continue
-            pieces = _bands(raw, kind)
+            cell = 256 if raw in whole else tile
+            corners = gp.read_uvs(raw, 0, kind)
+            left = min(u for u, _v in corners) // cell * cell
+            origin = min(v for _u, v in corners) // cell * cell
+            pieces = _bands(raw, kind, origin)
             cut += pieces is not None
             for piece in (pieces or [raw]):
                 k = gp.read_uvs(piece, 0, "tri" if len(piece) == 36 else "quad")
                 lo, hi = min(v for _u, v in k), max(v for _u, v in k)
+                lo, hi = lo - origin, hi - origin
                 band = lo // BAND_ROWS if hi > lo or lo % BAND_ROWS else max(lo - 1, 0) // BAND_ROWS
-                rows.append((piece, (gp.read_page(piece, 0, "tri" if len(piece) == 36 else "quad")[0], band)))
+                rows.append((piece, (gp.read_page(piece, 0, "tri" if len(piece) == 36 else "quad")[0],
+                                     left, origin + band * BAND_ROWS)))
         plan.append(rows)
     if not cut:
         return source, 0
-    # 2. a copy of each (page, band)'s texels, rows e..e+BAND_ROWS, in staging
+    # 2. a copy of each (page, cell, band)'s texels, its closing row included, in staging
     boxes = {}
     for rows in plan:
         for piece, key in rows:
@@ -2302,9 +2522,8 @@ def banded(source, packets=None):
                   and not vram[pg // 16 * 256:pg // 16 * 256 + 256, pg % 16 * 64:pg % 16 * 64 + 64].any()]
     shelf = BAND_ROWS + 1
     cursor, moved = [0, 0, 0], {}            # free page index, halfword x, row
-    for (page, band), (u0, u1) in sorted(boxes.items()):
+    for (page, left, top), (u0, u1) in sorted(boxes.items()):
         px, py = page % 16 * 64, page // 16 * 256
-        top = band * BAND_ROWS
         h0, h1 = u0 // 4, u1 // 4
         width, height = h1 - h0 + 1, min(shelf, 256 - top)
         if cursor[1] + width > 64:
@@ -2316,7 +2535,7 @@ def banded(source, packets=None):
         dest = free_pages[cursor[0]]
         dx, dy = dest % 16 * 64 + cursor[1], dest // 16 * 256 + cursor[2]
         vram[dy:dy + height, dx:dx + width] = vram[py + top:py + top + height, px + h0:px + h0 + width]
-        moved[(page, band)] = (dest, cursor[1] * 4 - h0 * 4, cursor[2] - top)
+        moved[(page, left, top)] = (dest, cursor[1] * 4 - h0 * 4, cursor[2] - top)
         cursor[1] += width
     out = []
     for body, rows in zip(bodies, plan):
@@ -2334,14 +2553,14 @@ def banded(source, packets=None):
     return (replace(source, model=smst_edit.rebuild(None, out), vram=vram.astype("<u2").tobytes()), cut)
 
 
-def _bands(raw, kind):
-    """The pieces of one face cut on the band grid (each keeps its exact
-    rows), or None if it lies within one band."""
+def _bands(raw, kind, origin=0):
+    """The pieces of one face cut on the band grid from row `origin` (each
+    keeps its exact rows), or None if it lies within one band."""
     from formats.models.obj_exchange import ExchangeError, Face, _encode, _face
     face = _face(raw, kind, 0, "band")
     vs = [v for _u, v in face.uvs]
     lo, hi = min(vs), max(vs)
-    cuts = list(range((lo // BAND_ROWS + 1) * BAND_ROWS, hi, BAND_ROWS))
+    cuts = list(range(origin + ((lo - origin) // BAND_ROWS + 1) * BAND_ROWS, hi, BAND_ROWS))
     if not cuts:
         return None
     ring = [(np.array(p, float), np.array(uv, float), np.array(c if c is not None else (0, 0, 0), float))
@@ -2391,6 +2610,23 @@ def _lerp(a, b, edge):
     return tuple(x + (y - x) * t for x, y in zip(a, b))
 
 
+def _on_shared_rig(target, source, plan, bodies, rows, target_model, shared):
+    """`bodies` {source bone: body} moved so the body stands as modelled on
+    the bone records `shared`, which another character uses too. Returns
+    (bodies, the furthest a joint is from where the body wants it)."""
+    own, _lift = bone_table(target.costume, rows, target_model, source, plan, bodies)
+    here, there = absolute(own), absolute(shared)
+    out, far = dict(bodies), 0.0
+    for bone, choice in enumerate(plan.choices):
+        if choice[0] != SOURCE:
+            continue
+        delta = tuple(int(a - b) for a, b in zip(here[bone], there[bone]))
+        far = max(far, float(np.linalg.norm(delta)))
+        if any(delta):
+            out[choice[1]] = _shifted(bodies[choice[1]], delta)
+    return out, far
+
+
 def flattened(source, resident_vram):
     """`source` with every texel it reads in its own VRAM - reused resident
     art laid under its staged pictures - so it travels anywhere as one."""
@@ -2399,6 +2635,75 @@ def flattened(source, resident_vram):
         return source
     return replace(source, vram=bytes(preview_vram(source, resident_vram)) if source.keep else source.vram,
                    keep=frozenset(), native=())
+
+
+KNOWN_TARGETS = TABBY_TARGETS + TUXEDO_TARGETS
+
+# Retail A0L builds both tuxedos on one bone table, so two bodies of different
+# height (platform boots) cannot both stand on the ground. Its two builders
+# hold the file number (38/39) in a register, and three instruction slots can
+# be spared: the table becomes TABLES + (file - 38) * 256, in the room of a
+# function at 0x80112660 that nothing on the disc calls or points at.
+#   lbu v0,9(actor) / nop -> lui s1,hi / beq v0,zero / addu s2,zero,zero
+#   lui v0 -> sll v0,file,8 / addiu s1,v0 -> addu s1,s1,v0 / the loads take lo
+_TUX_TABLES, _TUX_STRIDE, _TUX_ROOM = 0x80112660, 256, 884
+_TUX_BUILDERS = ((0x801093C4, 0x801093D0, 20, (0x801093F0, 0x80109400, 0x80109410)),
+                 (0x801094F0, 0x801094FC, 19, (0x8010951C, 0x8010952C, 0x8010953C)))
+
+
+def _tuxedo_code():
+    """{address: (retail word, word with a table per tuxedo)}."""
+    base = _TUX_TABLES - 38 * _TUX_STRIDE
+    hi = (base + 0x8000) >> 16
+    lo = base - (hi << 16)
+    out = {}
+    for spare, load, register, reads in _TUX_BUILDERS:
+        out[spare] = (0, 0x3C110000 | hi)
+        out[load] = (0x3C028011, register << 16 | 2 << 11 | 8 << 6)
+        out[load + 4] = (0x245178E0, 17 << 21 | 2 << 16 | 17 << 11 | 0x21)
+        for n, at in enumerate(reads):
+            out[at] = (0x96220000 | 2 + n * 2, 0x96220000 | (lo + 2 + n * 2) & 0xFFFF)
+    return out
+
+
+def _tuxedo_state(a0l):
+    """'retail', 'split' or None (code this does not know)."""
+    words = {at: struct.unpack_from("<I", a0l, at - OVERLAY_BASE)[0] for at in _tuxedo_code()}
+    for n, state in enumerate(("retail", "split")):
+        if all(words[at] == pair[n] for at, pair in _tuxedo_code().items()):
+            return state
+    return None
+
+
+def table_at(target, overlay):
+    """Offset of a target's bone records in its overlay as it is now."""
+    if target in TUXEDO_TARGETS and _tuxedo_state(overlay) == "split":
+        return _TUX_TABLES - OVERLAY_BASE + (target.file_id - 38) * _TUX_STRIDE
+    return target.table_at
+
+
+def split_tuxedo_tables(a0l):
+    """Give each tuxedo its own bone table, both starting as the shared one."""
+    state = _tuxedo_state(a0l)
+    if state == "split":
+        return
+    if state is None:
+        raise SwapError(_tr("The outro's tuxedo code is not the retail one, so its two outfits cannot get a skeleton each."))
+    for at, (_old, new) in _tuxedo_code().items():
+        struct.pack_into("<I", a0l, at - OVERLAY_BASE, new)
+    target = TUXEDO_TARGETS[0]
+    rows = bytes(a0l[target.table_at:target.table_at + target.bones * 8])
+    for t in TUXEDO_TARGETS:
+        at = table_at(t, a0l)
+        a0l[at:at + len(rows)] = rows
+
+
+def join_tuxedo_tables(a0l, retail):
+    """The outro's code, table and spare function back as the retail disc has them."""
+    for at in _tuxedo_code():
+        a0l[at - OVERLAY_BASE:at - OVERLAY_BASE + 4] = retail[at - OVERLAY_BASE:at - OVERLAY_BASE + 4]
+    room = _TUX_TABLES - OVERLAY_BASE
+    a0l[room:room + _TUX_ROOM] = retail[room:room + _TUX_ROOM]
 
 
 def recoloured(source, change, bones=None, name=None):
@@ -2543,6 +2848,7 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
     art of every replaced model there is free at once. `overlays` is {file
     name: path}. Nothing is written; see commit()."""
     from formats.archive import repacker
+    from formats.images import img_writer
     from formats.models.obj_exchange import _body
     from psx import state_vram, vram_map
     bodies_for = dict(source) if isinstance(source, dict) else {t: source for t in targets}
@@ -2574,6 +2880,7 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
     files = {}
     chunk_paint = {}
     overlay_bytes = {t.overlay: bytearray(read[Path(overlays[t.overlay])]) for t in targets}
+    before_tables = {name: bytes(data) for name, data in overlay_bytes.items()}
 
     def model_of(chunk, fid):
         return _trim(_chunk_file(dat, chunks, chunk, fid))
@@ -2591,83 +2898,73 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
             src = bodies_for[t]
             body = head_swap(src, t.head_group) if t.head_group is not None else src
             per_target[t] = source_bodies(body, plans[t])[0]
-        # a face installed here before (the same body put on again, its shading
-        # changed) takes over the installed face's texture: nothing to copy
-        installed = {}
+        # each character's own bone records; ones that share a table keep one
+        # set of lengths: the first body's, or - when one of them is left
+        # alone - the table as it is
+        shared_rows, off = {}, {}
+        if any(t in TUXEDO_TARGETS for t in group):
+            split_tuxedo_tables(overlay_bytes[TUXEDO_TARGETS[0].overlay])
         for t in group:
-            for b in smst_edit.bodies_of(model_of(chunk, t.file_id)):
-                for _k, at, size in smst_edit.packet_slots(b):
-                    raw = b[at:at + size]
-                    installed.setdefault(_shape_key(raw), []).append(raw)
-        taken_over = set()
-        for t in group:
-            art = art_of[id(bodies_for[t])]
-            per_target[t] = {b: _take_over(body, installed, art, area_before, taken_over)
-                             for b, body in per_target[t].items()}
-        # bodies whose art agrees wherever both read it (a body and its
-        # recolour) share one copy of it
-        shared = []
+            now = overlay_bytes[t.overlay]
+            key = (t.overlay, table_at(t, now))
+            rows = [tuple(r) for r in skeleton_tree.read_table(before_tables[t.overlay], table_at(t, before_tables[t.overlay]), t.bones)]
+            family = [x for x in KNOWN_TARGETS if (x.overlay, table_at(x, now)) == key]
+            model = model_of(chunk, t.file_id)
+            if key not in shared_rows:
+                shared_rows[key] = (rows if any(x not in targets for x in family) else
+                                    bone_table(t.costume, rows, model, bodies_for[t], plans[t], per_target[t])[0])
+            per_target[t], off[t] = _on_shared_rig(t, bodies_for[t], plans[t], per_target[t], rows, model,
+                                                   shared_rows[key])
+        work = []           # per body: dict(src, name, vram, order, live, halves, packed, reused)
         for src in sources:
-            cells = vram_map.empty_map()
-            for t in group:
-                if bodies_for[t] is src:
-                    for body in per_target[t].values():
-                        _kept, rest = _split(body, taken_over)
-                        sampled(smst_edit.rebuild(None, [rest]), cells)
-            hw = np.frombuffer(art_of[id(src)], "<u2").reshape(512, 1024)
-            for g in shared:
-                if not (cells & g["cells"] & (hw != g["hw"])).any():
-                    g["hw"] = g["hw"].copy()
-                    g["hw"][cells] = hw[cells]
-                    g["cells"] |= cells
-                    g["srcs"].append(src)
-                    break
-            else:
-                shared.append(dict(srcs=[src], hw=hw.copy(), cells=cells))
-        work = []           # per art group: dict(srcs, name, vram, order, live, halves, packed, reused)
-        for g in shared:
-            srcs = g["srcs"]
-            order = list(dict.fromkeys(b for t in group if any(bodies_for[t] is x for x in srcs)
-                                       for b in per_target[t].values()))
+            order = list(dict.fromkeys(b for t in group if bodies_for[t] is src for b in per_target[t].values()))
             # a face whose texels and palette are still exactly where it reads
             # them, in this area's VRAM, keeps reading them: nothing to copy
-            src_hw = g["hw"]
+            src_hw = np.frombuffer(art_of[id(src)], "<u2").reshape(512, 1024)
             live = set()
             for body in order:
                 for _k, at, size in smst_edit.packet_slots(body):
                     pkt = body[at:at + size]
-                    if pkt in taken_over:
-                        live.add(pkt)
-                        continue
                     cells = sampled(smst_edit.rebuild(None, [_body([pkt], bytes(16))]))
                     if (src_hw[cells] == area_hw[cells]).all():
                         live.add(pkt)
             halves = {body: _split(body, live) for body in order}
-            work.append(dict(srcs=srcs, name=", ".join(x.name for x in srcs), vram=src_hw.astype("<u2").tobytes(),
-                             order=order, live=live, halves=halves,
+            work.append(dict(src=src, name=src.name, vram=art_of[id(src)], order=order, live=live, halves=halves,
                              packed=smst_edit.rebuild(None, [halves[b][1] for b in order]),
                              reused=smst_edit.rebuild(None, [halves[b][0] for b in order])))
         # where it may go: the replaced models' own art, then what this area leaves free
         replaced = vram_map.empty_map()
         for t in group:
             sampled(model_of(chunk, t.file_id), replaced)
+        if originals is not None:
+            # art of characters replaced earlier: still loaded, no longer drawn
+            for t in KNOWN_TARGETS:
+                if t.chunk == chunk:
+                    sampled(originals.model(chunk, t.file_id), replaced)
         kept = vram_map.empty_map()
+        stays = vram_map.empty_map()        # art nothing animates: characters and costumes
         keepers = []
         c = chunks[chunk]
         ptrs = c["sdat_pointers"]
-        for k, (fid, off) in enumerate(ptrs):
+        for k, (fid, start) in enumerate(ptrs):
             if any(t.file_id == fid for t in group):
                 continue
             stop = ptrs[k + 1][1] if k + 1 < len(ptrs) else c["dat_end"] - c["dat_start"]
-            data = bytes(dat[c["dat_start"] + off:c["dat_start"] + stop])
+            data = bytes(dat[c["dat_start"] + start:c["dat_start"] + stop])
             if _is_smst(data):
                 try:
                     keepers.append((_tr('chunk 0x{0:X} file {1}').format(chunk, fid), _trim(data)))
+                    if any((t.chunk, t.file_id) == (chunk, fid) for t in KNOWN_TARGETS):
+                        sampled(keepers[-1][1], stays)
                 except Exception:
                     pass
         trail = chunks[SYSTEM_CHUNK]["trail_ranges"]
         for s_, e_ in trail[:len(COSTUMES)]:
             keepers.append(("costume", bytes(dat[s_:e_])))
+            sampled(keepers[-1][1], stays)
+        for address in PANTS_CLUTS:         # the game uploads these itself
+            x, y = psx_vram.clut_address_xy(address)
+            stays[y, x:x + 16] = False
         for w in work:
             if w["live"]:
                 keepers.append((_tr('{0} (art still in place)').format(w['name']), w["reused"]))
@@ -2692,18 +2989,20 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
         if occupied is not None:
             own &= ~occupied
             space &= ~occupied
-        # every source's patches in one biggest-first queue, split where a
-        # patch is too tall or wide for the holes left
+        # every body's patches in one biggest-first queue, split where a patch
+        # is too tall or wide for the holes left; identical art stored once
         blobs = [w["packed"] for w in work]
+        same = dict(pages=vram_map.USABLE_PAGES, vrams=[w["vram"] for w in work], area=area_before,
+                    stays=stays, replaced=own)
         try:
-            found_all = texture_migrate.plan_many(blobs, own, pages=vram_map.USABLE_PAGES)
+            found_all = texture_migrate.plan_many(blobs, own, **same)
         except texture_migrate.MigrationError:
             try:
                 # whatever fits in the replaced art still goes there: free space
                 # means new shards, and the chunk is read only up to MAX_CHUNK
-                found_all = texture_migrate.plan_many(blobs, space, pages=vram_map.USABLE_PAGES, prefer=own)
+                found_all = texture_migrate.plan_many(blobs, space, prefer=own, **same)
             except texture_migrate.MigrationError as error:
-                raise SwapError(_tr('{0}: the art does not fit in chunk 0x{1:X} ({2} halfwords of the replaced art, {3} in all): {4}').format(', '.join(w['name'] for w in work), chunk, int(own.sum()), int(space.sum()), error)) from error
+                raise NoRoom(_tr('{0}: the art does not fit in chunk 0x{1:X} ({2} halfwords of the replaced art, {3} in all): {4}').format(', '.join(w['name'] for w in work), chunk, int(own.sum()), int(space.sum()), error)) from error
         additions, taken = [], vram_map.empty_map()
         for w, found in zip(work, found_all):
             w["found"] = found
@@ -2728,7 +3027,7 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
             else:
                 curve = _stone_curve(model_of(chunk, t.stone_of), model_of(chunk, t.file_id), area_before)
             after = texture_migrate.patch(area_before, additions)
-            w = next(w for w in work if any(x is bodies_for[t] for x in w["srcs"]))
+            w = next(w for w in work if w["src"] is bodies_for[t])
             used = sorted({texture_migrate._clut_address(struct.unpack_from("<H", blob, i + 7)[0])
                            for blob in (w["moved"], w["reused"]) for i, _u in texture_migrate._packets(blob)}
                           - set(stone_cluts))
@@ -2745,7 +3044,7 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
                 additions.append((x, y, 16, 1, _stone_palette(after, address, curve)))
         area_after = texture_migrate.patch(area_before, additions)
         for w in work:
-            _n, bad = texture_migrate.verify(w["packed"], w["moved"], w["vram"], bytes(area_after))
+            bad = texture_migrate.same_picture(w["packed"], w["moved"], w["vram"], bytes(area_after))
             if bad:
                 raise SwapError(_tr('{0} texel reads of {1} would change in chunk 0x{2:X}.').format(len(bad), w['name'], chunk))
         for name, blob in keepers:
@@ -2758,20 +3057,14 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
         chunk_paint[chunk] = additions
         for t in group:
             src = bodies_for[t]
-            w = next(w for w in work if any(x is src for x in w["srcs"]))
+            w = next(w for w in work if w["src"] is src)
             target_model = model_of(chunk, t.file_id)
-            # the table as it was: targets sharing one must agree on it
-            rows = [tuple(r) for r in skeleton_tree.read_table(read[Path(overlays[t.overlay])], t.table_at, t.bones)]
             mine = {b: w["renamed"][body] for b, body in per_target[t].items()}
             if t.stone_of is not None:
                 mine = {b: _restone(body, stone_cluts) for b, body in mine.items()}
             model = compose(t.costume, target_model, plans[t], mine)
-            new_rows, lift = bone_table(t.costume, rows, target_model, src, plans[t], mine)
-            at = t.table_at
-            written = overlay_bytes[t.overlay][at:at + len(new_rows) * 8]
-            if any(o is not t and o.overlay == t.overlay and o.table_at == at for o in group[:group.index(t)]) \
-                    and bytes(written) != pack_table(new_rows):
-                raise SwapError(_tr('{0} shares its bone table with another target and needs other lengths: give them bodies on the same rig (a recolour of one body is).').format(t.name))
+            at = table_at(t, overlay_bytes[t.overlay])
+            new_rows = shared_rows[(t.overlay, at)]
             overlay_bytes[t.overlay][at:at + len(new_rows) * 8] = pack_table(new_rows)
             k = _chunk_index(edit_chunks, chunk, t.file_id)
             new_dat = repacker._apply_single_replacement(new_dat, edit_chunks, chunk, k, model)
@@ -2779,55 +3072,23 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
             grown = edit_chunks[chunk]["dat_end"] - edit_chunks[chunk]["dat_start"]
             if grown > 0x73000:
                 raise SwapError(_tr('Chunk 0x{0:X} would outgrow the area buffer.').format(chunk))
-            lines.append(_tr('{0} <- {1}: {2} bytes, feet lifted {3:+d}').format(t.name, src.name, len(model), lift)
+            lines.append(_tr('{0} <- {1}: {2} bytes').format(t.name, src.name, len(model))
+                         + (_tr(', moved onto the skeleton it shares (joints up to {0:.0f} units off its own)').format(off[t])
+                            if off[t] else "")
                          + (_tr(", stone palettes learned from the petrified original") if t.stone_of is not None else "") + ".")
         for w in work:
-            lines.append(_tr('chunk 0x{0:X}, {1}: {2} face(s) read art still in place, {3} texture patch(es), {4} palette(s).').format(chunk, w['name'], len(w['live']), len(w['found'].moves), len(w['found'].cluts)))
+            lines.append(_tr('chunk 0x{0:X}, {1}: {2} face(s) read art still in place, {3} texture patch(es), {4} palette(s).').format(chunk, w['name'], len(w['live']) + sum(len(m.packets) for m in w['found'].moves if m.reuse), sum(1 for m in w['found'].moves if not m.reuse), len(w['found'].cluts) - len(w['found'].reused)))
         if stone_cluts:
             lines.append(_tr('chunk 0x{0:X}: {1} stone palette(s).').format(chunk, len(stone_cluts)))
     new_idx = repacker._idx_bytes_from_chunks(edit_chunks, idx)
-    new_idx, new_img = _paint_chunks(new_idx, img, chunk_paint, lines)
+    try:
+        new_idx, new_img = _paint_chunks(new_idx, img, chunk_paint, lines)
+    except img_writer.IMGWriteError as error:
+        raise NoRoom(str(error)) from error
     out = {Path(dat_path): bytes(new_dat), Path(idx_path): new_idx, Path(img_path): new_img}
     for t in targets:
         out[Path(overlays[t.overlay])] = bytes(overlay_bytes[t.overlay])
     return Prepared(out, read, "\n".join(lines), files, {})
-
-
-def _shape_key(raw):
-    from psx import gpu_packet as gp
-    kind = "tri" if len(raw) == 36 else "quad"
-    return kind, tuple(gp.read_vertices(raw, 0, kind))
-
-
-def _take_over(body, installed, art, area, taken_over):
-    """`body` with each face that matches an installed one - same corners,
-    the same texels read (its art in `art`, the installed one's in `area`) -
-    pointed at the installed face's page, palette and UVs; those are added
-    to `taken_over`."""
-    from formats.models.obj_exchange import _body
-    from psx import gpu_packet as gp
-    out = []
-    changed = False
-    for kind, at, size in smst_edit.packet_slots(body):
-        raw = body[at:at + size]
-        for old in installed.get(_shape_key(raw), ()):
-            mine = smst_edit.rebuild(None, [_body([raw], bytes(16))])
-            theirs = smst_edit.rebuild(None, [_body([old], bytes(16))])
-            try:
-                same = not texture_migrate.verify(mine, theirs, art, area)[1]
-            except Exception:
-                same = False
-            if same:
-                new = bytearray(raw)
-                gp.write_uvs(new, 0, kind, gp.read_uvs(old, 0, kind))
-                gp.write_page(new, 0, kind, gp.read_page(old, 0, kind)[0])
-                gp.write_clut(new, 0, kind, gp.read_clut(old, 0, kind))
-                raw = bytes(new)
-                taken_over.add(raw)
-                changed = True
-                break
-        out.append(raw)
-    return _body(out, body[:smst_edit.GROUP_HEADER]) if changed else body
 
 
 def _paint_chunks(idx, img, chunk_paint, lines):
@@ -2913,9 +3174,15 @@ def restore_npcs(dat_path, idx_path, img_path, overlays, originals, targets=TABB
             entry = _chunk_file(originals.dat, retail_chunks, chunk, t.file_id)
             k = _chunk_index(edit_chunks, chunk, t.file_id)
             new_dat = repacker._apply_single_replacement(new_dat, edit_chunks, chunk, k, entry)
-            at, size = t.table_at, t.bones * 8
-            overlay_bytes[t.overlay][at:at + size] = originals.overlay(t.overlay)[at:at + size]
+            at, size = table_at(t, overlay_bytes[t.overlay]), t.bones * 8
+            overlay_bytes[t.overlay][at:at + size] = originals.overlay(t.overlay)[t.table_at:t.table_at + size]
             lines.append(_tr('{0}: back as the retail disc has her.').format(t.name))
+        if all(t in group for t in TUXEDO_TARGETS):
+            name = TUXEDO_TARGETS[0].overlay
+            if _tuxedo_state(overlay_bytes[name]) == "split":
+                join_tuxedo_tables(overlay_bytes[name], originals.overlay(name))
+                at, size = TUXEDO_TARGETS[0].table_at, TUXEDO_TARGETS[0].bones * 8
+                overlay_bytes[name][at:at + size] = originals.overlay(name)[at:at + size]
         lines.append(_tr('chunk 0x{0:X}: {1} halfwords repainted.').format(chunk, int(differ.sum())))
     new_idx = repacker._idx_bytes_from_chunks(edit_chunks, idx)
     new_idx, new_img = _paint_chunks(new_idx, img, chunk_paint, lines)

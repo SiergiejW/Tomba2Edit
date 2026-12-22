@@ -18,6 +18,14 @@ NATIVE_STOPPED = (1, 5, 6, 7, 8)
 # Verified forced boots with player input on a disposable US retail disc.
 # The scene stays in colour. Only shared effects such as music apply.
 EXPERIMENTAL_STOPPED = {0: 0, 2: 3, 4: 1}  # overlay -> tested entrance
+# Time stops late: a real stopped-time save (DuckStation, A01) has every
+# purifiable area's bit set, so each area loads its purified chunk.
+STOPPED_PURIFIED = sum(1 << a for a in PURIFIABLE)  # 0x1F6
+
+
+def purified_mask(area, version):
+    """src_PurifiedAreas for a test boot of this version."""
+    return 1 << area if version == 1 else STOPPED_PURIFIED if version == 2 else 0
 
 
 class _IntroSource:
@@ -305,8 +313,10 @@ class LevelRun:
         rows = [] if self.state is None or self.state.is_fresh() else [f'jal 0x{test_state.HELPER:X}', 'nop']
         rows += ['lui t0,0x800c', f'ori t1,zero,{self.area | arrival << 8}',
                 'sh t1,-1936(t0)', 'addiu t1,zero,4', 'sb t1,-1892(t0)',
-                f'ori t1,zero,{1 << self.area if self.version == 1 else 0}', 'sh t1,-426(t0)',
+                f'ori t1,zero,{purified_mask(self.area, self.version)}', 'sh t1,-426(t0)',
                 f'addiu t1,zero,{int(self.version == 2)}', 'sb t1,-1933(t0)']
+        if self.version == 2:
+            rows += ['addiu t1,zero,255', 'sb t1,-1548(t0)']  # Cappers removed (0x800BF9F4)
         room=(self.interior if self.interior is not None else
               arrivals[arrival][4]>>12 if arrivals and arrivals[arrival][4]&0x800 else None)
         if room is not None:
@@ -360,8 +370,10 @@ class LevelRun:
                 f'ori t1,zero,{self.area | arrival << 8}', 'sh t1,0(t0)',
                 'addiu t1,zero,4', 'sb t1,44(t0)']
         if not name.endswith('-demo'):
-            rows += [f'ori t1,zero,{1 << self.area if self.version == 1 else 0}', 'sh t1,1510(t0)',
+            rows += [f'ori t1,zero,{purified_mask(self.area, self.version)}', 'sh t1,1510(t0)',
                      f'addiu t1,zero,{int(self.version == 2)}', 'sb t1,3(t0)']
+            if self.version == 2:
+                rows += ['addiu t1,zero,255', 'sb t1,388(t0)']  # Cappers removed
         room = self.interior
         if room is None and arrivals and arrivals[arrival][4] & 0x800:
             room = arrivals[arrival][4] >> 12

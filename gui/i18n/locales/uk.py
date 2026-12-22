@@ -4944,4 +4944,10 @@ STRINGS = {
     "The source is sampled at the target's key times. Repeated poses use their first occurrence.": 'Джерело семплюється у часи ключів цілі. Повторювані пози використовують їхнє перше входження.',
     'Experimental': 'Експериментальний',
     'Forced time stop. Some effects and characters may remain active.': 'Примусове зупинення часу. Деякі ефекти та персонажі можуть залишатися активними.',
+    'not placed while time is stopped (scene record condition 2)': 'не розміщується, коли час зупинено (умова запису сцени 2)',
+    'not placed once the area is purified (scene record condition 1)': 'не розміщується після очищення області (умова запису сцени 1)',
+    "Replace Tomba's Animation...": 'Замінити анімацію Томби...',
+    "Open Tomba's animations (AREA_01 TANP) in the animation viewer with his model and skeleton, and the Replace animation dialog": 'Відкриває анімації Томби (AREA_01 TANP) у переглядачі анімацій з його моделлю та скелетом, а також вікно заміни анімації',
+    "Tomba's animation file (AREA_01, file 4) is not in the Indexed View.": 'Файлу анімацій Томби (AREA_01, файл 4) немає в індексованому поданні.',
+    '{0} ({1} parts, {2} animations; AREA_{3:02X}, placed, variant {4}; {5})': '{0} ({1} частин, {2} анімацій; AREA_{3:02X}, розміщений, варіант {4}; {5})',
 }

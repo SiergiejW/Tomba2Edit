@@ -668,7 +668,9 @@ class LevelEditorPanel(QWidget):
         self._keep_view = keep_view
         # The scene on screen, not self.chunk: a switch made before this
         # area's first stage still shows the last area, with its VRAM.
-        same = self.scene is not None and self.scene.chunk_index == chunk
+        # Time stopped runs the purified chunk's data under the cursed key.
+        data_chunk = self._stage_chunk = level_scene.stopped_chunk(chunk) if version == 2 else chunk
+        same = self.scene is not None and self.scene.chunk_index == data_chunk
         keep_camera = keep_camera and same
         # A Progress switch keeps the scene in hand - and the room it shows -
         # until the other one is complete, rather than starting from markers.
@@ -705,11 +707,11 @@ class LevelEditorPanel(QWidget):
             box.setEnabled(False)
         self.model_box.setEnabled(False)
         cached = self._scene_memory_cache.get(
-            (chunk, self._stage_progress, self._stage_fast, i18n.language))
+            (data_chunk, self._stage_progress, self._stage_fast, i18n.language))
         if cached is not None:
             QTimer.singleShot(0, lambda: self._accept_stage(generation, cached))
             return
-        loader = LevelLoad((self.dat_path, self.idx_path, chunk,
+        loader = LevelLoad((self.dat_path, self.idx_path, data_chunk,
                             self._stage_overlay, self.exe_path,
                             self._stage_progress, self._stage_fast), self)
         if not hasattr(self, "_loaders"):
@@ -809,10 +811,19 @@ class LevelEditorPanel(QWidget):
             frame=not self._stage_seen and not self._stage_keep_camera,
             prepared=prepared[:4])
         marks.append(("scene", time.perf_counter()))
-        self.viewer.load_animations(self._stage_overlay, prepared=prepared[4],
+        stopped = getattr(scene, "progress", None) == TIME_STOPPED and scene.area_index in NATIVE_STOPPED
+        animations = prepared[4]
+        if stopped and animations:
+            # The overlay's palette and UV steppers test the time-stopped flag
+            # (A01 801112c0, A06 80115bc8, A07/A08 Stream*AnimatedVramTiles):
+            # only what actor code stepped with the flag set still moves.
+            cluts, uvs, rules = animations
+            stepped = set((scene.build().get("uv_frames") or {}))
+            animations = ({}, {c: a for c, a in uvs.items() if c in stepped}, rules)
+            phases = phases[:1]
+        self.viewer.load_animations(self._stage_overlay, prepared=animations,
                                     chunk_index=scene.chunk_index)
         self._phases, self._phase = phases, 0
-        stopped = getattr(scene, "progress", None) == TIME_STOPPED and scene.area_index in NATIVE_STOPPED
         from formats.models.smst_viewer import grey_palette
         self.viewer.set_palette_filter(grey_palette if stopped else None)
         self.viewer.set_background(phases[0][0] if phases else None)       # greyed by the viewer while time is stopped
@@ -862,7 +873,7 @@ class LevelEditorPanel(QWidget):
             self.viewer.show_status(
                 _tr('AREA_{0:02X} loaded in {1:.1f}s').format(self.chunk, time.perf_counter() - self._stage_started), done=True)
             self._remember(self._scene_memory_cache,
-                           (self.chunk, self._stage_progress, self._stage_fast, i18n.language),
+                           (self._stage_chunk, self._stage_progress, self._stage_fast, i18n.language),
                            payload, keep=6)
             for button in (self.keep_button, self.name_button, self.save_button,
                            self.gif_button):
@@ -1008,6 +1019,8 @@ class LevelEditorPanel(QWidget):
             offset = bgmp_render.detect_page_y_offset(background, textures)
             self._phases = self._background_frames(
                 background, vram, offset, overlay, scene.chunk_index)
+            if scene.progress == TIME_STOPPED and scene.area_index in NATIVE_STOPPED:
+                self._phases = self._phases[:1]     # the palette stepper is gated too
         except Exception as e:
             scene.notes.append(_tr("the background wouldn't draw: {0}").format(e))
             self.viewer.set_background(None)
@@ -1818,7 +1831,7 @@ class LevelEditorPanel(QWidget):
         if self.scene is None or self._loading:
             return
         window = self.window()
-        entries = room_entries(self.idx_path, self.dat_path, self.chunk)
+        entries = room_entries(self.idx_path, self.dat_path, self.scene.chunk_index)
         if not entries:
             QMessageBox.information(self, _tr("Level geometry"), _tr("This area has no indexed level mesh."))
             return
@@ -1833,7 +1846,7 @@ class LevelEditorPanel(QWidget):
                 return
             index = labels.index(picked)
         address = entries[index][0]
-        prefer = next((loc for loc in window.address_locations.get(address, ()) if loc[0] == self.chunk), None)
+        prefer = next((loc for loc in window.address_locations.get(address, ()) if loc[0] == self.scene.chunk_index), None)
         if not window.reveal_address(address, prefer):
             QMessageBox.information(self, _tr("Level geometry"), _tr("The mesh could not be located in the Indexed View."))
 

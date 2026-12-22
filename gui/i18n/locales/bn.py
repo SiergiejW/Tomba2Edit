@@ -4939,4 +4939,10 @@ STRINGS = {
     "The source is sampled at the target's key times. Repeated poses use their first occurrence.": 'উৎসটি টার্গেটের কী সময়ে স্যাম্পেল করা হয়েছে। পুনরাবৃত্ত позаগুলি তাদের প্রথম ঘটনার মতো ব্যবহার করা হয়।',
     'Experimental': 'পরীক্ষামূলক',
     'Forced time stop. Some effects and characters may remain active.': 'জबरদস্তি সময় থামানো। কিছু প্রভাব এবং চরিত্র সক্রিয় থাকতে পারে।',
+    'not placed while time is stopped (scene record condition 2)': 'সময় থেমে থাকলে স্থাপন হয় না (দৃশ্য রেকর্ডের শর্ত 2)',
+    'not placed once the area is purified (scene record condition 1)': 'এলাকা শুদ্ধ হলে আর স্থাপন হয় না (দৃশ্য রেকর্ডের শর্ত 1)',
+    "Replace Tomba's Animation...": 'টোম্বার অ্যানিমেশন প্রতিস্থাপন করো...',
+    "Open Tomba's animations (AREA_01 TANP) in the animation viewer with his model and skeleton, and the Replace animation dialog": 'টোম্বার অ্যানিমেশন (AREA_01 TANP) তার মডেল ও কঙ্কালসহ অ্যানিমেশন ভিউয়ারে খোলো, সাথে অ্যানিমেশন প্রতিস্থাপন ডায়ালগ',
+    "Tomba's animation file (AREA_01, file 4) is not in the Indexed View.": 'টোম্বার অ্যানিমেশন ফাইল (AREA_01, ফাইল 4) ইনডেক্সড ভিউতে নেই।',
+    '{0} ({1} parts, {2} animations; AREA_{3:02X}, placed, variant {4}; {5})': '{0} ({1} অংশ, {2} অ্যানিমেশন; AREA_{3:02X}, স্থাপিত, প্রকারভেদ {4}; {5})',
 }

@@ -4944,4 +4944,10 @@ STRINGS = {
     "The source is sampled at the target's key times. Repeated poses use their first occurrence.": '源在目标的关键时间点进行采样。重复的姿势使用其首次出现。',
     'Experimental': '实验性',
     'Forced time stop. Some effects and characters may remain active.': '强制时间停止。部分效果和角色可能仍然活跃。',
+    'not placed while time is stopped (scene record condition 2)': '时间停止时不放置（场景记录条件 2）',
+    'not placed once the area is purified (scene record condition 1)': '区域净化后不放置（场景记录条件 1）',
+    "Replace Tomba's Animation...": '替换 Tomba 的动画...',
+    "Open Tomba's animations (AREA_01 TANP) in the animation viewer with his model and skeleton, and the Replace animation dialog": '在动画查看器中打开 Tomba 的动画（AREA_01 TANP），带上他的模型和骨骼，并打开替换动画对话框',
+    "Tomba's animation file (AREA_01, file 4) is not in the Indexed View.": 'Tomba 的动画文件（AREA_01，文件 4）不在索引视图中。',
+    '{0} ({1} parts, {2} animations; AREA_{3:02X}, placed, variant {4}; {5})': '{0} ({1} 部分, {2} 动画; AREA_{3:02X}, 放置, 变体 {4}; {5})',
 }

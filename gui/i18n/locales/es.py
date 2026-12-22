@@ -4947,4 +4947,10 @@ STRINGS = {
     "The source is sampled at the target's key times. Repeated poses use their first occurrence.": 'La fuente se muestrea en los tiempos de clave del objetivo. Las poses repetidas usan su primera ocurrencia.',
     'Experimental': 'Experimental',
     'Forced time stop. Some effects and characters may remain active.': 'Parada de tiempo forzada. Algunos efectos y personajes podrían permanecer activos.',
+    'not placed while time is stopped (scene record condition 2)': 'no se coloca con el tiempo detenido (condición 2 del registro de escena)',
+    'not placed once the area is purified (scene record condition 1)': 'no se coloca una vez purificada la zona (condición 1 del registro de escena)',
+    "Replace Tomba's Animation...": 'Reemplazar animación de Tomba...',
+    "Open Tomba's animations (AREA_01 TANP) in the animation viewer with his model and skeleton, and the Replace animation dialog": 'Abre las animaciones de Tomba (AREA_01 TANP) en el visor de animaciones con su modelo y esqueleto, y el diálogo Reemplazar animación',
+    "Tomba's animation file (AREA_01, file 4) is not in the Indexed View.": 'El archivo de animaciones de Tomba (AREA_01, archivo 4) no está en la vista indexada.',
+    '{0} ({1} parts, {2} animations; AREA_{3:02X}, placed, variant {4}; {5})': '{0} ({1} partes, {2} animaciones; AREA_{3:02X}, colocado, variante {4}; {5})',
 }

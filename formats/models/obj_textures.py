@@ -485,6 +485,123 @@ def _texels(face, width, height):
                   min(height - 1, max(0, int(fv * height + 1e-4)))) for fu, fv in face.fine)
 
 
+# Texels per game unit a new picture keeps. The game's own characters are
+# painted at 0.2 to 0.7, and one unit is about half a pixel on screen.
+DETAIL = 0.8
+UNSEEN = 0.4        # of that for a picture only faces turned to the ground show (soles)
+
+
+def plain(source, names):
+    """Those of `names` that are a colour somebody chose, with no picture. A
+    material left at a default grey or white more likely lost its picture."""
+    if source.kind != "images":
+        return set()
+    index, out = _index(source.images or {}), set()
+    for name in names:
+        entry = _lookup(index, name)
+        if not entry or entry.get("image") is not None or entry.get("color") is None:
+            continue
+        colour = [float(c) for c in entry["color"][:3]]
+        if max(colour) - min(colour) > 0.004 or min(abs(colour[0] - d) for d in (1.0, 0.8, 0.604)) > 0.01:
+            out.add(name)
+    return out
+
+
+def _filled(picture, uvs):
+    """`picture` with the texels no face of `uvs` (texel polygons) covers
+    painted like the nearest covered ones, so scaling it down does not blend
+    in a border or a neighbour that was never meant to show."""
+    import numpy as np
+    h, w = picture.shape[:2]
+    used = np.zeros((h, w), bool)
+    for poly in uvs:
+        p = np.asarray(poly, float)
+        for i in range(1, len(p) - 1):
+            a, b, c = p[0], p[i], p[i + 1]
+            x0, y0 = np.maximum(np.floor(np.minimum(np.minimum(a, b), c)), 0).astype(int)
+            x1, y1 = np.minimum(np.ceil(np.maximum(np.maximum(a, b), c)), (w, h)).astype(int)
+            if x1 <= x0 or y1 <= y0:
+                continue
+            xs, ys = np.meshgrid(np.arange(x0, x1) + 0.5, np.arange(y0, y1) + 0.5)
+            turn = np.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) or 1
+            inside = np.ones(xs.shape, bool)
+            for q, r in ((a, b), (b, c), (c, a)):
+                size = max(float(np.hypot(*(r - q))), 1e-6)
+                inside &= turn * ((r[0] - q[0]) * (ys - q[1]) - (r[1] - q[1]) * (xs - q[0])) / size >= -0.25
+            used[y0:y1, x0:x1] |= inside
+    if used.all() or not used.any():
+        return picture
+    out, known = picture.copy(), used.copy()
+    while not known.all():
+        fresh = np.zeros_like(known)
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            near = np.roll(known, (dy, dx), (0, 1))
+            if dy:
+                near[0 if dy > 0 else -1] = False
+            if dx:
+                near[:, 0 if dx > 0 else -1] = False
+            take = near & ~known & ~fresh
+            out[take] = np.roll(out, (dy, dx), (0, 1))[take]
+            fresh |= take
+        known |= fresh
+    return out
+
+
+def at_detail(faces, source, detail=DETAIL):
+    """(source, pictures scaled) with each picture painted finer than
+    `detail` texels per game unit scaled down to it. UVs are fractions of
+    the picture, so the faces need no change. Page pictures are left alone."""
+    import math
+    import numpy as np
+    from PIL import Image
+    if source.kind != "images" or not detail:
+        return source, 0
+    index = _index(source.images or {})
+    spent = {}          # id(entry) -> [entry, picture, area on the body, texel area]
+    for f in faces:
+        entry = _lookup(index, f.material)
+        if not entry or entry.get("image") is None or f.fine is None or PS1_MATERIAL.fullmatch(spelt(f.material)):
+            continue
+        if id(entry) not in spent:
+            picture = _picture(f.material, entry)
+            if picture is None or picture.shape[:2] == (256, 256):
+                continue
+            spent[id(entry)] = [entry, picture, 0.0, 0.0, [], 0.0]
+        row = spent[id(entry)]
+        h, w = row[1].shape[:2]
+        p, t = np.array(f.vertices, float), np.array(f.fine, float) * [w, h]
+        row[4].append(t)
+        for i in range(1, len(p) - 1):
+            n = np.cross(p[i] - p[0], p[i + 1] - p[0]) / 2
+            row[2] += float(np.linalg.norm(n))
+            row[5] += float(np.linalg.norm(n)) if n[1] < -0.9 * np.linalg.norm(n) else 0.0
+            a, b = t[i] - t[0], t[i + 1] - t[0]
+            row[3] += abs(float(a[0] * b[1] - a[1] * b[0])) / 2
+    images, scaled = dict(source.images or {}), 0
+    for entry, picture, body, texels, uvs, down in spent.values():
+        if body <= 0 or texels <= 0:
+            continue
+        k = detail * (UNSEEN if down > 0.95 * body else 1.0) / math.sqrt(texels / body)
+        if k >= 0.9:
+            continue
+        picture = _filled(picture, uvs)
+        h, w = picture.shape[:2]
+        size = (max(4, round(w * k)), max(4, round(h * k)))
+        # colours weighted by opacity, so a cut-out's edge takes no colour from outside it
+        a = picture[..., 3:].astype(np.float32) / 255
+        layers = np.concatenate([picture[..., :3] * a, a * 255], axis=2)
+        small = np.stack([np.asarray(Image.fromarray(layers[..., c]).resize(size, Image.Resampling.LANCZOS))
+                          for c in range(4)], axis=2)
+        alpha = np.clip(small[..., 3:], 0, 255)
+        rgb = np.where(alpha > 0, small[..., :3] * 255 / np.maximum(alpha, 1), 0)
+        out = np.concatenate([np.clip(rgb, 0, 255), alpha], axis=2).round().astype(np.uint8)
+        for key, value in list(images.items()):
+            if value is entry:
+                images[key] = dict(entry, image=Image.fromarray(out, "RGBA"))
+        scaled += 1
+    return (replace(source, images=images) if scaled else source), scaled
+
+
 def _split_rich(faces, images):
     """A picture with more colours than one palette: a material per island of
     its faces (overlapping UV boxes), cropped to the island, so a small
