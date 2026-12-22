@@ -401,6 +401,8 @@ class Instance:
     editable_town_exit: bool = False
     linked_clone_exit: bool = False
     area_part: int = None
+    # A passage between sections: the arrivals (first, last) of the one it leaves.
+    came: tuple = None
     marker: bool = False
     # A code-drawn effect played as a flipbook: the head row carries every
     # frame's instance, in order (itself first); each other frame carries
@@ -1959,6 +1961,52 @@ class LevelScene:
                  min(floors, key=lambda height: abs(height - y)) if floors else None)
         return (x, y, z), floor
 
+    def collision_direction(self, instance, reach=1024.0):
+        """(dx, dz), a unit vector in the game's axes along the collision an
+        instance stands on - its path, or in a town its floor's long side - or None."""
+        x, y, z = instance.game_position
+        if self.planes:
+            from formats.collision.scld_geometry import geometry
+            own = instance.pickup.plane - PLANE_BASE if instance.pickup is not None else None
+            best = None
+            for at, entry in enumerate(self.planes):
+                line = geometry(entry)
+                if not line.length:
+                    continue
+                for segment in line.segments:
+                    if segment.info.role == "ceiling":
+                        continue
+                    a, b = np.array(segment.a, dtype=float), np.array(segment.b, dtype=float)
+                    run = b[[0, 2]] - a[[0, 2]]
+                    t = np.clip(np.dot((x - a[0], z - a[2]), run) / max(np.dot(run, run), 1e-9), 0, 1)
+                    near = a + (b - a) * t
+                    side = math.hypot(near[0] - x, near[2] - z)
+                    if side > reach:
+                        continue
+                    distance = side + abs(near[1] - y) * 0.5 - (64.0 if at == own else 0.0)
+                    if best is None or distance < best[0]:
+                        best = distance, line.dir
+            if best is None:
+                return None
+            dx, dz = best[1]
+        else:
+            datasets = town_collision.find(self.overlay_data) if self.overlay_data else []
+            room = self._pickup_view(instance.scene)
+            wanted = town_collision.room_dataset(self.area_index, room - 1) if isinstance(room, int) else 0
+            floors = [p for n, d in enumerate(datasets) if n == wanted for p in d.planes
+                      if p.kind in ("floor", "foothold") and self._inside_polygon(x, z, p.corners)]
+            if not floors:
+                return None
+            corners = min(floors, key=lambda p: abs(p.height(x, z) - y)).corners
+            dx, dz = max(((b[0] - a[0], b[1] - a[1]) for a, b in zip(corners, corners[1:] + corners[:1])),
+                         key=lambda side: math.hypot(*side))
+            length = math.hypot(dx, dz)
+            if not length:
+                return None
+            dx, dz = dx / length, dz / length
+        # The way round that is nearest the world's own X (its Z, if square to that).
+        return (-dx, -dz) if (dx, dz) < (0.0, 0.0) or dx < -1e-6 else (dx, dz)
+
     def pickup_position(self, point, plane=0, *, snap_ground=False,
                         view=None, locked_plane=False):
         """(view point, native plane) suitable for a persistent pickup.
@@ -3005,12 +3053,17 @@ class LevelScene:
                 merged_away = self.fast and self.progress in (TYPICAL, COMPLETE, EVENTS_DONE)
                 shown = {d[:3] for i in instances for d in (i.warp_destinations or ())
                          if i.name == 'walking area exit'}
-                for target, arrival, bounds, plane, tests in warps.boundary_exits(
+                for way in warps.boundary_exits(
                         exe, overlay, self.area_index) if self.area_index < warps.AREAS and not merged_away else ():
-                    point = warps.exit_point(exe, self.area_index, bounds, plane)
+                    target, arrival, bounds, plane, tests = way[:5]
+                    point = warps.exit_point(exe, self.area_index, way)
                     if point is None or ('area', target, arrival) in shown:
                         continue
-                    destination = ('area', target, arrival, warps.area_name(target))
+                    inside = target == self.area_index
+                    rooms = {warps.room_of(r[4]) for r in warps.came_rows(exe, self.area_index, way.came)}
+                    room = rooms.pop() if len(rooms) == 1 else None
+                    destination = (self._section_destination(exe, arrival, way.came, room) if inside
+                                   else ('area', target, arrival, warps.area_name(target)))
                     label = warps.destination_label(destination)
                     region = ', '.join(
                         f'{axis} {low}..{high}' if None not in (low, high)
@@ -3019,35 +3072,16 @@ class LevelScene:
                     vx, vy, vz = view_point(point)
                     instances.append(Instance(
                         index=len(instances), role='spawned', marker=True, label=label,
-                        x=vx, y=vy, z=vz, name='walking area exit',
+                        x=vx, y=vy, z=vz, name='section passage' if inside else 'walking area exit',
+                        scene=None if room is None else room + 1, came=way.came,
                         linked_clone_exit=(self.chunk_index == town_clone.CHUNK and self.area_index == 1
                                            and plane == 16 and target == 2 and town_clone.side(overlay) == 1),
                         warp_labels=(label,), warp_destinations=(destination,),
-                        note=_tr('Leaving the area: game {0}').format(region)
+                        note=(_tr('To another section of this area: game {0}') if inside else
+                              _tr('Leaving the area: game {0}')).format(region)
                              + (_tr(', on plane {0}').format(plane) if plane is not None else '')
                              + _tr('. The marker is one point of that region. All its tests: ')
                              + '; '.join(tests) + '.'))
-                # Room-side entrance anchor from the native entry flags: bit
-                # 11 enters a room, bits 12..15 are its ID. This is a room
-                # location marker, not a claim about the departure boundary.
-                if self.area_index == 6:
-                    entry = warps.spawns(exe, 6)[6]
-                    if entry[4] & 0x800 and entry[4] >> 12 == 9:
-                        destination = ('interior', 9, 0, '')
-                        label = warps.destination_label(destination)
-                        vx, vy, vz = view_point(warps.spawns(exe, 6)[4][1:4])
-                        instances.append(Instance(index=len(instances), role='spawned', marker=True,
-                            label=label, name=_tr('Forest Entrance room'), x=vx, y=vy, z=vz,
-                            warp_labels=(label,), warp_destinations=(destination,),
-                            note=_tr('Room 9 entrance location from native entry #6 flags 0x9983. '
-                                 'Entry-side anchor; departure trigger bounds remain unresolved.')))
-                        vx, vy, vz = view_point(entry[1:4])
-                        back = ('area', 6, 4, _tr('Donglin Forest'))
-                        instances.append(Instance(index=len(instances), role='spawned', marker=True,
-                            scene=10, label=_tr('warp: room 9 exit'), name=_tr('Forest Entrance room exit'),
-                            x=vx, y=vy, z=vz, warp_destinations=(back,),
-                            warp_labels=(warps.destination_label(back),),
-                            note=_tr('Room-side entrance anchor from entry #6; opens the Forest Entrance outside.')))
                 resolved = {}
                 door_links = {}
                 hints = None
@@ -3086,11 +3120,14 @@ class LevelScene:
                     interior = (matches[0].reward if len(matches) == 1 else
                                 instance.placement.slot if instance.placement is not None else None)
                     slot = instance.placement.slot if instance.placement is not None else None
+                    # What the door's own fields hold, for one that keeps its destination there.
+                    live = None if len(matches) != 1 else (
+                        lambda offset, at=matches[0].address: self.world.mem.read(at + offset, 2))
                     key = handler, interior, instance.scene, slot
                     if key not in resolved:
                         resolved[key] = warps.destinations(exe, overlay, handler, interior,
                                                            area=self.area_index, scene=instance.scene, slot=slot,
-                                                           hints=hints)
+                                                           hints=hints, read=live)
                     destinations = list(resolved[key])
                     destinations += self._linked_door_destinations(exe, overlay, handler, instance, matches, interior, door_links)
                     for d in destinations:
@@ -3167,6 +3204,7 @@ class LevelScene:
         the same place. Rows go to the part whose mesh is nearest; interiors
         keep their own views."""
         self.area_parts = []
+        tables = {}
         if self._mouse_field(instances):
             return
         meshes = [np.asarray(room.get("vertices") or (), dtype=float) for _w, room in self.rooms]
@@ -3174,6 +3212,10 @@ class LevelScene:
             # Three consecutive TRAIL parts, then the side wing as a fourth.
             parts = list(range(min(len(self.rooms), 4)))
             self.area_parts = [None] * len(parts)
+            from game import warps
+            if len(parts) == 4:
+                # Each map has its own placement table.
+                tables = dict(enumerate(warps.TEMPLE_MAPS))
         else:
             if len(meshes) < 2 or not len(meshes[0]):
                 return
@@ -3189,9 +3231,40 @@ class LevelScene:
             if instance.role == "room":
                 instance.area_part = parts.index(instance.room) if instance.room in parts else 0
                 continue
+            if tables and instance.placement is not None and instance.placement.table in tables:
+                instance.area_part = tables[instance.placement.table]
+                continue
             point = np.array([instance.x, instance.y, instance.z])
-            instance.area_part = min(range(len(parts)), key=lambda n: float(
+            near = range(len(parts))
+            if tables and instance.came is not None:
+                near = sorted({warps.temple_part(n) for n in range(instance.came[0], min(instance.came[1], 40) + 1)})
+            instance.area_part = min(near, key=lambda n: float(
                 np.min(np.sum((meshes[parts[n]] - point) ** 2, axis=1))))
+
+    def arrival_part(self, arrival, point):
+        """Which part of the Area view arrival `arrival`, at view `point`, is in; None if it is not split."""
+        if not self.area_parts:
+            return None
+        from game import warps
+        if self.area_index == warps.TEMPLE and len(self.area_parts) == 4:
+            return warps.temple_part(arrival)
+        nearest = min((i for i in self.instances if i.scene is None and i.area_part is not None),
+                      key=lambda i: np.linalg.norm(np.array([i.x, i.y, i.z]) - point), default=None)
+        return None if nearest is None else nearest.area_part
+
+    def _section_destination(self, exe, arrival, came, came_room=None):
+        """Where a passage to another section of this same area leads."""
+        from game import warps
+        rows = warps.spawns(exe, self.area_index)
+        room = warps.room_of(rows[arrival][4])
+        if room is not None:
+            return ('interior', room, 0, '')
+        name = rows[arrival][5]
+        if self.area_index == warps.TEMPLE:
+            name = _tr('Part {0}').format(warps.temple_part(arrival) + 1)
+        elif came_room is None and name in {r[5] for r in warps.came_rows(exe, self.area_index, came)}:
+            name = _tr('arrival {0}').format(arrival)
+        return ('part', self.area_index, arrival, name)
 
     def _mouse_field(self, instances):
         """A0K: the Berry Nuts field - its one MDAT and the berries interior 0

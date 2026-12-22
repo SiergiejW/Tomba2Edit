@@ -11,6 +11,8 @@ The tables are laid end to end, so a table's length is the distance to the
 next one's start. US retail addresses.
 """
 import struct
+from typing import NamedTuple
+
 from gui.i18n import tr as _tr, label as label_text
 
 POINTERS = 0x800A54A8            # src_PtrWarpSpawnCoordinates: one pointer per area
@@ -130,6 +132,24 @@ SECTIONS = {}  # (area, arrival) -> the section name of that spawn record, noted
 DESTINATION = 0x800BF83A  # u16: high byte area, low byte arrival index
 
 
+def _live_destination(image, at, store, read):
+    """What `field + n | constant` stores for the actor whose fields `read(offset)`
+    gives, or None if the value is not made that way."""
+    constant = change = 0
+    register = store.rt
+    for back in range(1, 9):
+        before = image.at(at - back * 4) if at - back * 4 in image else None
+        if before is None:
+            return None
+        if before.name == 'ori' and before.rt == register:
+            constant, register = constant | before.unsigned, before.rs
+        elif before.name == 'addiu' and before.rt == register and before.rs == register:
+            change += before.imm
+        elif before.name in ('lhu', 'lh') and before.rt == register and 0 < before.imm < 0x100:
+            return ((read(before.imm) + change) | constant) & 0xffff
+    return None
+
+
 def _field_destinations(flow, image, at, store):
     """The values a destination store can write when it is `field | constant`, with the
     field one the (slot-filtered) flow fills with constants; [] if it is not that."""
@@ -173,7 +193,24 @@ def area_name(number):
 # Actor fields a boundary test reads: Tomba's position, and the collision plane he is on.
 _AXES = {0x2E: 'x', 0x32: 'height', 0x36: 'depth'}
 _PLANE = 0x2A
+ARRIVED = 0x800BF871          # u8: the arrival Tomba came in by, which tells the sections of an area apart
+LEAVING = 0x800BF839          # u8: a transition is under way; a passage only opens while it is 0
+EDGE = 64
+ROOM_ENTRY = 0x800            # arrival flag: inside the room in bits 12..15
 _EXITS = {}
+
+
+class Exit(NamedTuple):
+    """A way out that is a region of the map: `bounds` {axis: [lowest, highest]}
+    (None: open), `tests` the conditions in words, `pin` {axis: value} where the
+    routine stands Tomba as he leaves, `came` the arrivals it is watched after."""
+    area: int
+    arrival: int
+    bounds: dict
+    plane: int
+    tests: list
+    pin: dict
+    came: tuple
 
 
 def _functions(exe, overlay):
@@ -182,12 +219,19 @@ def _functions(exe, overlay):
     from game.event_script import BASE
     end = BASE + len(overlay)
     starts = set()
+
+    def after_return(target):
+        """Data reads as calls too, and one of those must not cut a routine in two."""
+        at = target - BASE - 4
+        while at >= 4 and not any(overlay[at:at + 4]) and overlay[at - 4:at] != b'\x08\x00\xe0\x03':
+            at -= 4
+        return at >= 4 and overlay[at - 4:at] == b'\x08\x00\xe0\x03'       # jr ra, then its delay slot
     for data in (overlay, exe[0x800:]):
         for at in range(0, len(data) - 3, 4):
             word = struct.unpack_from('<I', data, at)[0]
             if word >> 26 == 3:
                 target = 0x80000000 | (word & 0x3FFFFFF) << 2
-                if BASE <= target < end:
+                if BASE <= target < end and target not in starts and after_return(target):
                     starts.add(target)
     for at in range(0, len(overlay) - 3, 4):
         word = struct.unpack_from('<I', overlay, at)[0]
@@ -208,11 +252,56 @@ def _may_leave(overlay, start, end):
     return position and state
 
 
+def _reads(value, address):
+    """Whether a decoded value reads the global at `address`."""
+    if not isinstance(value, tuple):
+        return False
+    return value[:2] == ('g', address) or any(_reads(part, address) for part in value)
+
+
+def _came(conds, low=0, high=255):
+    """The arrivals `conds` let through, as (first, last)."""
+    for left, op, right in conds:
+        if left[:2] != ('g', ARRIVED) or right[0] != 'c':
+            continue
+        if op in ('<', '<='):
+            high = min(high, right[1] - (op == '<'))
+        elif op in ('>', '>='):
+            low = max(low, right[1] + (op == '>'))
+        elif op == '==':
+            low = high = right[1]
+    return low, high
+
+
+def _callers(overlay, functions, decode, start):
+    """The conditions of every path that calls the routine at `start`."""
+    from game.event_script import BASE
+    call = struct.pack('<I', 0x0C000000 | (start & 0xFFFFFFF) >> 2)
+    out = []
+    at = overlay.find(call)
+    while at >= 0:
+        for first, end in functions if not at % 4 else ():
+            if first <= BASE + at < end:
+                out += [path['conds'] for path in decode(first)
+                        if any(e[0] == 'call' and e[2] == start for e in path['effects'])]
+        at = overlay.find(call, at + 1)
+    return out
+
+
+def _tomba_field(value):
+    """(offset, n) for `field + n` of the actor a routine is handed, else (None, 0)."""
+    if value[0] == 'f' and value[1] == ('arg',):
+        return value[2], 0
+    if value[0] == 'op' and value[1] in ('+', '-') and value[3][0] == 'c' and value[2][:2] == ('f', ('arg',)):
+        n = value[3][1] - 0x100000000 if value[3][1] >= 0x80000000 else value[3][1]
+        return value[2][2], n if value[1] == '+' else -n
+    return None, 0
+
+
 def boundary_exits(exe, overlay, area):
-    """[(area, arrival, bounds, plane, tests)] - the ways out of resident area
-    `area` that are a region of the map rather than a door: a routine writes
-    the destination after comparing Tomba's position. `bounds` is
-    {axis: [lowest, highest]} (None: open), `tests` the conditions in words."""
+    """[Exit] - the ways out of resident area `area` that are a region of the
+    map rather than a door: a routine writes the destination after comparing
+    Tomba's position. One that stays in the area leads to another section of it."""
     key = (area, overlay)
     if key in _EXITS:
         return _EXITS[key]
@@ -220,37 +309,51 @@ def boundary_exits(exe, overlay, area):
     from game.event_preview import _plain_call
     from game.event_script import _global, _symbol
     found = {}
-    for start, end in _functions(exe, overlay):
+    functions = _functions(exe, overlay)
+
+    def decode(start):
+        try:
+            return native_decode.structured(exe, overlay, start, _plain_call, _symbol, _global)
+        except (ValueError, IndexError, KeyError, TypeError, RecursionError):
+            return []
+
+    for start, end in functions:
         if not _may_leave(overlay, start, end):
             continue
-        try:
-            paths = native_decode.structured(exe, overlay, start, _plain_call, _symbol, _global)
-        except (ValueError, IndexError, KeyError, TypeError, RecursionError):
-            continue
-        for path in paths:
+        outer = None
+        for path in decode(start):
             values = [e[3] for e in path['effects'] if e[0] == 'global' and e[1] == DESTINATION]
             if not values or values[-1][0] != 'c':
                 continue
             packed = values[-1][1] & 0xFFFF
             target, arrival = packed >> 8, packed & 0xFF
-            if target == area or target >= 22 or not area_name(target):
+            if target >= 22 or not area_name(target):
                 continue
+            if outer is None:
+                outer = _callers(overlay, functions, decode, start)
+            # Without the test, here or before every call, this is no passage.
+            if target == area and not all(any(_reads(left, LEAVING) for left, _op, _right in conds + path['conds'])
+                                          for conds in outer or [[]]):
+                continue
+            # A position the caller tests right before the call.
+            around = [conds[-1] for conds in outer if conds and _tomba_field(conds[-1][0])[0] in _AXES][:1]
             if target < AREAS and arrival >= len(spawns(exe, target)):
                 continue
             bounds = {axis: [None, None] for axis in _AXES.values()}
             plane = None
-            limited = False
+            limited = moved = False
             tests = []
-            for left, op, right in path['conds']:
+            for left, op, right in around + path['conds']:
                 tests.append(f'{native_decode.text(left, _global)} {op} {native_decode.text(right, _global)}')
-                if left[0] != 'f' or left[1] != ('arg',) or right[0] != 'c':
+                offset, change = _tomba_field(left)
+                if offset is None or right[0] != 'c':
                     continue
-                value = right[1] - 0x100000000 if right[1] >= 0x80000000 else right[1]
-                if left[2] == _PLANE and op == '==':
+                value = (right[1] - 0x100000000 if right[1] >= 0x80000000 else right[1]) - change
+                if offset == _PLANE and op == '==':
                     plane = value
-                if left[2] not in _AXES:
+                if offset not in _AXES:
                     continue
-                low_high = bounds[_AXES[left[2]]]
+                low_high = bounds[_AXES[offset]]
                 if op in ('>', '>='):
                     low, high = value + (op == '>'), None
                 elif op in ('<', '<='):
@@ -260,18 +363,58 @@ def boundary_exits(exe, overlay, area):
                 low = max((v for v in (low, low_high[0]) if v is not None), default=None)
                 high = min((v for v in (high, low_high[1]) if v is not None), default=None)
                 if low is not None and high is not None and low > high:
-                    continue        # a later test of a position the routine has since moved
+                    moved = True    # a later test of a position the routine has since moved
+                    continue
                 low_high[0], low_high[1] = low, high
                 limited = True
-            if limited:
-                found.setdefault((target, arrival), (target, arrival, bounds, plane, tests))
-    _EXITS[key] = list(found.values())
+            if not limited:
+                continue
+            pin = {_AXES[e[2]]: e[3][1] - 0x100000000 if e[3][1] >= 0x80000000 else e[3][1]
+                   for e in path['effects']
+                   if e[0] == 'field' and e[1] == ('arg',) and e[2] in _AXES and e[3][0] == 'c'}
+            # He is stood at the region's edge; anywhere else is a different test's doing.
+            pin = {axis: value for axis, value in pin.items()
+                   if (bounds[axis][0] is None or value >= bounds[axis][0] - EDGE)
+                   and (bounds[axis][1] is None or value <= bounds[axis][1] + EDGE)}
+            spans = [_came(conds) for conds in outer] or [(0, 255)]
+            way = Exit(target, arrival, bounds, plane, tests, pin,
+                       _came(path['conds'], min(s[0] for s in spans), max(s[1] for s in spans)))
+            same = (target, arrival, plane, way.came)
+            if same not in found or (found[same][0], -len(found[same][1].pin)) > (moved, -len(pin)):
+                found[same] = moved, way
+    _EXITS[key] = [way for _moved, way in found.values()]
     return _EXITS[key]
 
 
-def exit_point(exe, area, bounds, plane):
+# The Water Temple is four maps, and the game shows the one of the arrival Tomba
+# came in by (FUN_A08__80114c20: below 9, 16, 21, or any later one); each has its
+# own placement table, in this order. The maps' files are 34, 38, 36 and 40.
+TEMPLE = 8
+TEMPLE_ARRIVALS = (9, 16, 21)
+TEMPLE_MAPS = (0, 2, 1, 3)      # section -> which TRAIL part, in file order
+
+
+def temple_part(arrival):
+    """The Water Temple map (TRAIL part) of an arrival."""
+    return TEMPLE_MAPS[sum(arrival >= first for first in TEMPLE_ARRIVALS)]
+
+
+def came_rows(exe, area, came):
+    """The arrival records of `area` that a passage watched after `came` belongs to."""
+    return [r for r in spawns(exe, area) if came[0] <= r[0] <= came[1]]
+
+
+def room_of(flags):
+    """The room an arrival record stands in, or None outside."""
+    return flags >> 12 if flags & ROOM_ENTRY else None
+
+
+def exit_point(exe, area, way):
     """A point just inside an exit's region, as (x, height, depth): the nearest
-    arrival record of the area (on the exit's plane, if it names one), moved in."""
+    arrival record of its section (on the exit's plane, if it names one), moved
+    in, and at the spot the routine itself names when it does."""
+    bounds, plane, pin = way.bounds, way.plane, way.pin
+
     def inside(point):
         out = []
         for value, axis in zip(point, ('x', 'height', 'depth')):
@@ -280,12 +423,16 @@ def exit_point(exe, area, bounds, plane):
                 value = max(value, low)
             if high is not None:
                 value = min(value, high)
-            out.append(value)
+            out.append(pin.get(axis, value) if axis != 'height' else value)
         return tuple(out)
 
-    rows = spawns(exe, area)
-    if plane is not None:
-        rows = [r for r in rows if r[4] & 0xFF == plane] or rows
+    rows = came_rows(exe, area, way.came) or spawns(exe, area)
+    on_plane = [r for r in rows if r[4] & 0x7F == plane]     # bits 7-8: which way he walks in
+    if way.area == area and not on_plane and not pin and bounds['x'] == bounds['depth'] == [None, None]:
+        # Only a height says where: a drop, so it is over where he lands.
+        landing = spawns(exe, area)[way.arrival]
+        rows = [min(rows, key=lambda r: (r[1] - landing[1]) ** 2 + (r[3] - landing[3]) ** 2)]
+    rows = on_plane or rows
     if not rows:
         return None
     best = min((r[1:4] for r in rows), key=lambda p: sum((a - b) ** 2 for a, b in zip(p, inside(p))))
@@ -295,17 +442,26 @@ def exit_point(exe, area, bounds, plane):
 _DESTINATIONS = {}
 
 
-def destinations(exe, overlay, handler, interior=None, area=None, scene=None, slot=None, hints=None):
-    """_destinations, kept: a level's scene is built more than once from the same files."""
-    key = (overlay, handler, interior, area, scene, slot, bool(hints), len(exe))
-    if key not in _DESTINATIONS:
+def destinations(exe, overlay, handler, interior=None, area=None, scene=None, slot=None, hints=None, read=None):
+    """_destinations, kept: a level's scene is built more than once from the same files.
+    `read(offset)` is a halfword of the live actor, for one that keeps its destination in a field."""
+    key = (overlay, handler, interior, area, scene, slot, bool(hints), len(exe), read is not None)
+    # The fields the answer hung on last time are part of what it is kept under.
+    fields = _DESTINATIONS.get(key, ())
+    kept = (key, tuple(read(offset) for offset in fields)) if read else (key, ())
+    if key not in _DESTINATIONS or kept not in _DESTINATIONS:
         if len(_DESTINATIONS) > 4096:
             _DESTINATIONS.clear()
-        _DESTINATIONS[key] = _destinations(exe, overlay, handler, interior, area, scene, slot, hints)
-    return list(_DESTINATIONS[key])
+        used = {}
+        found = _destinations(exe, overlay, handler, interior, area, scene, slot, hints,
+                              read and (lambda offset: used.setdefault(offset, read(offset))))
+        _DESTINATIONS[key] = tuple(used)
+        kept = key, tuple(used.values())
+        _DESTINATIONS[kept] = found
+    return list(_DESTINATIONS[kept])
 
 
-def _destinations(exe, overlay, handler, interior, area, scene, slot, hints):
+def _destinations(exe, overlay, handler, interior, area, scene, slot, hints, read=None):
     """Native destinations on reachable paths; conditions remain alternatives.
 
     Follow the same bounded control flow as the event inspector. Only literal
@@ -394,6 +550,11 @@ def _destinations(exe, overlay, handler, interior, area, scene, slot, hints):
                 # `lhu rX, F(actor); ori rt, rX, C; sh rt, destination`: the arrival is a
                 # field the slot's own init routine stored (constants), or'd with C.
                 values = [(v,) for v in _field_destinations(flow, image, at, ins)]
+                if not values and read is not None:
+                    live = _live_destination(image, at, ins, read)
+                    if live is not None:
+                        pending.append((at, None))       # a constant just before it is only its default
+                        values = [(live,)]
                 if not values:
                     continue
             for value in values:
@@ -425,7 +586,7 @@ def _destinations(exe, overlay, handler, interior, area, scene, slot, hints):
             if ins.target in (0x800732C0, 0x80073328):
                 out.add(room_destination(interior))
     # A store the very next lines overwrite (a default, then the real value) is not a destination.
-    out.update(d for at, d in pending if not any(0 < later - at <= 0x20 for later, _ in pending))
+    out.update(d for at, d in pending if d is not None and not any(0 < later - at <= 0x20 for later, _ in pending))
     if enters_room and not (area == 2 and handler == 0x8011718C):
         out.add(room_destination(interior))
         if scene is None:
@@ -441,6 +602,8 @@ def destination_label(destination):
         return _tr('warp: post {0}').format(arrival)
     if kind == 'door':
         return _tr('warp: through to door {0}').format(arrival) + (f' ({name})' if name else '')
+    if kind == 'part':
+        return _tr('warp: {0}').format(name)
     if kind == 'interior':
         return _tr('warp: room {0}').format(number) + (f' ({name})' if name else '')
     section = SECTIONS.get((number, arrival))

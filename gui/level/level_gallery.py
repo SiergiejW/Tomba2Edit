@@ -59,7 +59,7 @@ class GalleryTab(QAbstractButton):
         super().__init__(parent)
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.toggled.connect(self._label)
         self.toggled.connect(action.setChecked)
         action.toggled.connect(self.setChecked)
@@ -68,10 +68,11 @@ class GalleryTab(QAbstractButton):
 
     def _label(self, shown):
         self.setText(_tr("Hide level thumbnails") if shown else _tr("Show level thumbnails"))
+        self.updateGeometry()
 
     def sizeHint(self):
         text = self.fontMetrics()
-        return QSize(text.height() + 8, text.horizontalAdvance(self.text()) + 40)
+        return QSize(text.height() + 8, text.horizontalAdvance(self.text()) + 34)
 
     def minimumSizeHint(self):
         return QSize(self.sizeHint().width(), 0)
@@ -79,9 +80,9 @@ class GalleryTab(QAbstractButton):
     def paintEvent(self, _event):
         painter = QPainter(self)
         palette = self.palette()
-        painter.fillRect(self.rect(), palette.button() if self.underMouse() else palette.window())
+        painter.fillRect(self.rect(), palette.light() if self.underMouse() else palette.button())
         painter.setPen(palette.mid().color())
-        painter.drawLine(0, 0, 0, self.height())
+        painter.drawRect(self.rect().adjusted(0, 0, -1, -1))
         painter.setPen(palette.windowText().color())
         painter.rotate(90)
         across = QRect(8, -self.width(), self.height() - 8, self.width())
@@ -125,6 +126,11 @@ class LevelGallery(QWidget):
         layout.addWidget(grid, 1)
         self._blank = QPixmap(PICTURE, PICTURE)
         self._blank.fill(grid.palette().alternateBase().color())
+
+    def column_width(self):
+        """What one column of tiles takes, scroll bar included."""
+        bar = self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent)
+        return self.grid.gridSize().width() + bar + 4
 
     def fill(self, levels):
         """One tile per (chunk, version) in `levels` ({key: name})."""

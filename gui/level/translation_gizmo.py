@@ -1,13 +1,30 @@
 """Native-axis 3D translation arrows; Qt handles only labels and mouse input."""
 import numpy as np
 from functools import lru_cache
-from PyQt6.QtCore import QPointF, QRectF, Qt
-from PyQt6.QtGui import QColor,QPainter,QPen,QVector4D,QRegion
+from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt
+from PyQt6.QtGui import QColor,QPainter,QPen,QPolygon,QVector4D,QRegion
 from PyQt6.QtWidgets import QWidget
 from gui.i18n import tr as _tr
 
 LOCKED = '#9aa0a6'
 AXES = (('X',(0.,0.,1.),'#ef6262'),('Y',(0.,-1.,0.),'#6fcf78'),('Z',(1.,0.,0.),'#64a7ff'))
+# The square between two arrows moves along both; it has the third one's colour.
+PLANES = (('XY','X','Y','#64a7ff'),('XZ','X','Z','#6fcf78'),('ZY','Z','Y','#ef6262'))
+SQUARE = (.2, .42)               # where it starts and ends, of an arrow's length
+
+
+def square_mesh(corners, color):
+    a,b,c,d=(np.asarray(p,dtype=np.float32)/1000. for p in corners)
+    tint=np.array(QColor(color).getRgbF()[:3],dtype=np.float32)
+    return np.array((a,b,c,a,c,d),dtype=np.float32),np.tile(tint,(6,1))
+
+
+def inside(point, polygon):
+    """Is a widget point in a convex polygon of widget points?"""
+    turns=[]
+    for a,b in zip(polygon,np.roll(polygon,-1,axis=0)):
+        turns.append((b[0]-a[0])*(point[1]-a[1])-(b[1]-a[1])*(point[0]-a[0]))
+    return all(t>=0 for t in turns) or all(t<=0 for t in turns)
 
 
 def arrow_mesh(anchor, axis, length, color, segments=16):
@@ -58,6 +75,9 @@ class TranslationGizmo(QWidget):
         self._sync_key = None
         self._program = None
         self.hover_axis = None
+        self.squares = []                # [(name, two axes, corners on screen)]
+        self.axes = AXES
+        self._axes_key = None
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
         self.setMouseTracking(True)
         self.hide()
@@ -67,6 +87,20 @@ class TranslationGizmo(QWidget):
         if p.w()<=0:return None
         return np.array(((p.x()/p.w()+1)*self.viewer.width()/2,
                          (1-p.y()/p.w())*self.viewer.height()/2))
+
+    def _aligned(self, instance):
+        """AXES turned to the collision the instance stands on; held while it is dragged."""
+        key=(instance.index,instance.x,instance.y,instance.z)
+        if self.drag is None and key!=self._axes_key:
+            self._axes_key=key
+            find=getattr(getattr(self.viewer,'scene',None),'collision_direction',None)
+            along=find(instance) if find is not None else None
+            if along is None:
+                self.axes=AXES
+            else:
+                dx,dz=along
+                self.axes=(('X',(dz,0.,dx),AXES[0][2]),AXES[1],('Z',(dx,0.,-dz),AXES[2][2]))
+        return self.axes
 
     def sync(self):
         v=self.viewer
@@ -83,7 +117,7 @@ class TranslationGizmo(QWidget):
         self.locked=not editable
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,self.locked)
         self.setGeometry(v.rect())
-        self.setToolTip(_tr('Drag X, Y or Z to move the authored position. Esc cancels. Native actions may move the entity after it spawns.'))
+        self.setToolTip(_tr('Drag X, Y or Z, or the square between two of them, to move the authored position. X follows the path Tomba walks there, Z crosses it. Esc cancels. Native actions may move the entity after it spawns.'))
         matrix=v._model_view_projection();anchor=np.array((instance.x,instance.y,instance.z))
         key=(tuple(matrix.data()) if matrix is not None else None, tuple(anchor),
              instance.index,editable,v.width(),v.height(),self.hover_axis)
@@ -94,8 +128,9 @@ class TranslationGizmo(QWidget):
         if start is None:self.mesh=None;self.hide();return
         lines=[];mask=QRegion()
         meshes=[]
+        axes=self._aligned(instance)
         projected=[(name,axis,color,self.project(anchor+np.array(axis)*100,matrix))
-                   for name,axis,color in AXES]
+                   for name,axis,color in axes]
         # All three arrows share one world-space scale. Dividing by each
         # axis's projected length made an almost head-on arrow enormous.
         scale=max((np.linalg.norm(unit-start)/100 for _,_,_,unit in projected
@@ -122,6 +157,22 @@ class TranslationGizmo(QWidget):
             for step in np.linspace(.15,1,20):
                 pos=start+(end-start)*step
                 mask=mask.united(QRegion(round(pos[0])-7,round(pos[1])-7,14,14))
+        self.squares=[]
+        by_name={name:np.array(axis) for name,axis,_c in axes}
+        for name,first,second,color in (() if self.locked else PLANES):
+            a,b=by_name[first]*world_length,by_name[second]*world_length
+            low,high=SQUARE
+            corners=[anchor+a*low+b*low,anchor+a*high+b*low,anchor+a*high+b*high,anchor+a*low+b*high]
+            screen=[self.project(c,matrix) for c in corners]
+            if any(p is None for p in screen):continue
+            screen=np.array(screen)
+            x,y=screen[:,0],screen[:,1]
+            # Seen edge-on there is nothing to grab, and a pixel would be miles.
+            if abs(np.dot(x,np.roll(y,-1))-np.dot(y,np.roll(x,-1)))/2<30:continue
+            if name==self.hover_axis:color=QColor(color).lighter(155).name()
+            meshes.append(square_mesh(corners,color))
+            self.squares.append((name,(by_name[first],by_name[second]),screen))
+            mask=mask.united(QRegion(QPolygon([QPoint(round(p[0]),round(p[1])) for p in screen])))
         self.lines=lines
         self.mesh=(np.concatenate([m[0] for m in meshes]), np.concatenate([m[1] for m in meshes])) if meshes else None
         if self.locked:
@@ -206,6 +257,16 @@ class TranslationGizmo(QWidget):
         if event.button()!=Qt.MouseButton.LeftButton:event.ignore();return
         point=np.array((event.position().x(),event.position().y()))
         picked=self._hit_axis(point)
+        for name,pair,_screen in self.squares:
+            if name!=picked:continue
+            i=self.viewer.instances[self.viewer.selected]
+            getattr(self.viewer,'edit_starting',None) and self.viewer.edit_starting.emit()
+            anchor=np.array((i.x,i.y,i.z))
+            self.drag=(i,(name,pair,None,None,None,None),point,anchor,
+                       None if i.pickup is None else i.pickup.plane,i.angle)
+            self._set_hover(name)
+            self._plane_start=self.viewer._plane_point(point[0],point[1],anchor,np.cross(*pair))
+            self.grabMouse();self.viewer.setFocus();event.accept();return
         for line in self.lines:
             if line[0]!=picked:continue
             _,axis,_,start,end,scale=line
@@ -228,14 +289,23 @@ class TranslationGizmo(QWidget):
         i,line,initial,anchor,plane,angle=self.drag
         name,axis,color,start,end,scale=line
         point=np.array((event.position().x(),event.position().y()))
-        direction=(end-start)/np.linalg.norm(end-start)
-        distance=self._axis_parameter(point,anchor,axis)
-        amount=(distance-self._axis_start if distance is not None and self._axis_start is not None
-                else np.dot(point-initial,direction)/scale)
-        target=anchor+axis*amount
+        if len(name)==2:
+            now=self.viewer._plane_point(point[0],point[1],anchor,np.cross(*axis))
+            if now is None or self._plane_start is None:event.accept();return
+            step=now-self._plane_start
+            target=anchor+sum(np.dot(step,a)*a for a in axis)
+        else:
+            direction=(end-start)/np.linalg.norm(end-start)
+            distance=self._axis_parameter(point,anchor,axis)
+            amount=(distance-self._axis_start if distance is not None and self._axis_start is not None
+                    else np.dot(point-initial,direction)/scale)
+            target=anchor+axis*amount
         try:
             if i.pickup is not None:
-                self.viewer.scene.move_pickup(i,target,axis='vertical' if name=='Y' else 'horizontal')
+                move=self.viewer.scene.move_pickup
+                # Across the path a pickup can only hop to another one; along it, it keeps its own.
+                if name!='Y':move(i,(target[0],i.y,target[2]),axis='free' if 'Z' in name else 'horizontal')
+                if 'Y' in name:move(i,target,axis='vertical')
             else:
                 if np.max(np.abs(target))>32767:raise ValueError(_tr('Coordinate outside native range'))
                 i.x,i.y,i.z=target;i.to_record()
@@ -244,6 +314,8 @@ class TranslationGizmo(QWidget):
         event.accept()
 
     def _hit_axis(self,point):
+        for name,_pair,screen in self.squares:
+            if inside(point,screen):return name
         hits=[]
         for name,axis,color,start,end,scale in self.lines:
             delta=end-start

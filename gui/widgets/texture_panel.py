@@ -120,7 +120,7 @@ class TexturePanel(QGroupBox):
         self._page_scroll.setWidgetResizable(False)
         self._page_scroll.setWidget(self.uv_canvas)
         self._page_scroll.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._page_scroll.setMinimumHeight(60 if compact else 180)
+        self._page_scroll.setMinimumHeight(60 if compact else 120)
         self._page_scroll.viewport().installEventFilter(self)
         self.uv_canvas.user_zoomed.connect(self._manual_zoom)
         self.zoom_buttons = ZoomButtons(self._page_scroll.viewport(),
@@ -154,7 +154,7 @@ class TexturePanel(QGroupBox):
             row.addLayout(buttons)
             layout.addLayout(row)
         else:
-            layout.addWidget(self._page_scroll)
+            layout.addWidget(self._page_scroll, 1)
             layout.addLayout(buttons)
 
     # --- what is being shown -------------------------------------------

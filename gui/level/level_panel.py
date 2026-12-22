@@ -449,8 +449,9 @@ class LevelEditorPanel(QWidget):
         gallery_row.setContentsMargins(0, 0, 0, 0)
         gallery_row.setSpacing(2)
         self.gallery_tab = GalleryTab(self.gallery_action, self)
-        gallery_row.addWidget(self.gallery_tab)
+        self._gallery_width = self.gallery.column_width() + 2 + self.gallery_tab.sizeHint().width()
         gallery_row.addWidget(self.gallery, 1)
+        gallery_row.addWidget(self.gallery_tab, 0, Qt.AlignmentFlag.AlignTop)
 
         left = QWidget(self)
         left_layout = QVBoxLayout(left)
@@ -476,13 +477,20 @@ class LevelEditorPanel(QWidget):
         palette_layout.addWidget(self.palette_label)
         palette_layout.addWidget(self.palette)
         viewport_splitter = QSplitter(Qt.Orientation.Vertical, self)
-        viewport_splitter.addWidget(self.viewer)
+        # The presets and the texture run under the thumbnails to the window's edge.
+        columns = self._columns = QSplitter(Qt.Orientation.Horizontal, self)
+        columns.addWidget(self.viewer)
+        columns.addWidget(self.gallery_box)
+        columns.setStretchFactor(0, 1)
+        columns.setStretchFactor(1, 0)
+        columns.setCollapsible(1, False)
+        columns.setSizes([1200, self._gallery_width])
+        viewport_splitter.addWidget(columns)
         viewport_splitter.addWidget(palette_panel)
         viewport_splitter.setStretchFactor(0, 1)
         viewport_splitter.setStretchFactor(1, 0)
         viewport_splitter.setSizes([700, 200])
         splitter.addWidget(viewport_splitter)
-        splitter.addWidget(self.gallery_box)
         # The selected face's palette and page with its UVs, as in the MDAT and
         # SMST views - beside the presets, there only while a face is selected.
         self.texture = TexturePanel(self.viewer, stem=lambda f: f"area{self.chunk:02X}_" + (f["label"].replace(" ", "_") if f.get("label")
@@ -497,10 +505,7 @@ class LevelEditorPanel(QWidget):
         palette_panel.splitterMoved.connect(self._remember_texture_width)
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
-        splitter.setStretchFactor(2, 0)
-        splitter.setSizes([420, 1200, 290])
-        splitter.setCollapsible(2, False)
-        self._columns = splitter
+        splitter.setSizes([420, 1490])
         if not shown:
             self._fit_gallery(False)
         self.gallery_action.toggled.connect(self._show_gallery)
@@ -544,11 +549,11 @@ class LevelEditorPanel(QWidget):
         sizes = self._columns.sizes()
         tab = self.gallery_tab.sizeHint().width()
         if not on and self.gallery.isVisibleTo(self):
-            self._gallery_width = max(sizes[2], tab + 140)
+            self._gallery_width = max(sizes[1], self.gallery.column_width() + 2 + tab)
         self.gallery.setVisible(on)
         self.gallery_box.setMaximumWidth(16777215 if on else tab)
-        wide = getattr(self, "_gallery_width", 300) if on else tab
-        self._columns.setSizes([sizes[0], sizes[1] + sizes[2] - wide, wide])
+        wide = self._gallery_width if on else tab
+        self._columns.setSizes([sum(sizes) - wide, wide])
 
     def _refresh_levels(self):
         from gui.level.level_browser import level_choices
@@ -2204,8 +2209,18 @@ class LevelEditorPanel(QWidget):
             return
         from gui.level.level_scene import view_point
         position = view_point(rows[arrival][1:4])
+        part = self.scene.arrival_part(arrival, position)
+        if part is not None:
+            self.view_box.setCurrentIndex(max(self.view_box.findData(('part', part)), 0))
+            self._apply_view(frame=False)
         self.viewer.camera_controls.glide_to(tuple(v / 1000.0 for v in position), 2.0)
         self.summary.setText(_tr('Arrival {0}: {1}.').format(arrival, rows[arrival][5] or "area"))
+
+    def _show_area_view(self):
+        """From a room to the area outside."""
+        if self._outside_area_view():
+            self.view_box.setCurrentIndex(0)
+            self._apply_view(frame=False)
 
     def _go_to_warp(self, destination=None):
         from game import warps
@@ -2251,6 +2266,10 @@ class LevelEditorPanel(QWidget):
             self._apply_view(frame=False)
             if target is not None:
                 self.viewer.camera_controls.glide_to(tuple(v / 1000.0 for v in target), 2.0)
+            return
+        if kind == 'part':
+            self._show_area_view()
+            self._frame_arrival(number, arrival)
             return
         available = {key[0] for key in self.levels}
         chunk = warps.destination_chunk(number, self.chunk, available)

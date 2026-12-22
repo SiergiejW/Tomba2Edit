@@ -93,4 +93,22 @@ class GizmoTests(unittest.TestCase):
         self.assertIsNone(self.gizmo.hover_axis)
         self.assertEqual({line[0]:line[2] for line in self.gizmo.lines},original)
 
+    def test_axes_follow_the_collision_and_squares_move_two_ways(self):
+        self.viewer.scene=SimpleNamespace(collision_direction=lambda i:(.6,.8))
+        self.viewer._plane_point=lambda x,y,anchor,normal:np.array(((x-200)*10.,(200-y)*10.,0.))
+        self.gizmo._sync_key=self.gizmo._axes_key=None;self.gizmo.sync()
+        axes={line[0]:line[1] for line in self.gizmo.lines}
+        np.testing.assert_allclose(axes['X'],(.8,0,.6));np.testing.assert_allclose(axes['Z'],(.6,0,-.8))
+        name,pair,screen=next(s for s in self.gizmo.squares if s[0]=='XY')
+        p=screen.mean(axis=0)
+        self.assertEqual(self.gizmo._hit_axis(p),'XY')
+        self.gizmo.mousePressEvent(event(QMouseEvent.Type.MouseButtonPress,p))
+        self.gizmo.mouseMoveEvent(event(QMouseEvent.Type.MouseMove,p+np.array((5,-7))))
+        i=self.viewer.instances[0]
+        # 50 view-x and 70 up, kept to the X arrow and Y: nothing across the path.
+        self.assertAlmostEqual(i.y,70)
+        self.assertAlmostEqual(np.dot((i.x,0,i.z),axes['Z']),0)
+        self.assertAlmostEqual(np.dot((i.x,0,i.z),axes['X']),40)
+        self.gizmo.cancel();self.assertEqual((i.x,i.y,i.z),(0,0,0))
+
 if __name__=='__main__':unittest.main()

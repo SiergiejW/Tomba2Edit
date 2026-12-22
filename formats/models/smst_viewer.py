@@ -1696,10 +1696,16 @@ class SMSTPanel(QWidget):
         left_layout.addWidget(self.table, 1)
         left_layout.addLayout(buttons)
         left_layout.addWidget(self.details)
-        left_layout.addWidget(self.texture)
+        # The handle above the texture drags, so its page can be as tall as it needs to be.
+        column = QSplitter(Qt.Orientation.Vertical, self)
+        column.addWidget(left)
+        column.addWidget(self.texture)
+        column.setChildrenCollapsible(False)
+        column.setStretchFactor(0, 1)
+        column.setStretchFactor(1, 0)
 
         splitter = QSplitter(Qt.Orientation.Horizontal, self)
-        splitter.addWidget(left)
+        splitter.addWidget(column)
         splitter.addWidget(self.viewer)
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
