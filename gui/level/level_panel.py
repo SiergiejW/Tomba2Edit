@@ -24,12 +24,12 @@ from PyQt6.QtWidgets import (
     QApplication,
     QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
     QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QMessageBox,
-    QPushButton, QMenu,
+    QPushButton, QMenu, QSpinBox,
     QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from formats.animation import clut_anim
-from game import placement as placement_module
+from game import placement as placement_module, trolley_seeds
 from formats.background import bgmp_render
 from formats.background.bgmp_parser import PALETTE_STRIDE, load_bgmp
 from formats.animation.clut_animation import TICK_HZ
@@ -330,6 +330,26 @@ class LevelEditorPanel(QWidget):
         pickup_form.addRow(_tr("Item category"), self.pickup_category)
         edit_layout.addWidget(self.pickup_options)
         self.pickup_options.hide()
+
+        # A03's Seeds of Strength: a position relative to one track node.
+        self.seed_options = QGroupBox(_tr("Seed of Strength"), self)
+        seed_form = QFormLayout(self.seed_options)
+        self.seed_node = QSpinBox(self)
+        self.seed_node.setToolTip(_tr('The game tests this seed only while the trolley is on '
+                                      'this track node. Changing it keeps the seed where it is.'))
+        self.seed_node.valueChanged.connect(self._on_seed_node)
+        nearest = QPushButton(_tr("Nearest node"), self)
+        nearest.setToolTip(_tr('Use the track node passing closest to the seed. A seed hung '
+                               'over a jump may need a node further along.'))
+        nearest.clicked.connect(self._seed_nearest_node)
+        node_row = QHBoxLayout()
+        node_row.addWidget(self.seed_node, 1)
+        node_row.addWidget(nearest)
+        seed_form.addRow(_tr("Track node"), node_row)
+        self.seed_offset = QLabel(self)
+        seed_form.addRow(_tr("Offset"), self.seed_offset)
+        edit_layout.addWidget(self.seed_options)
+        self.seed_options.hide()
 
         self.keep_button = QPushButton(_tr("Keep models"), self)
         self.keep_button.setToolTip(
@@ -1332,9 +1352,11 @@ class LevelEditorPanel(QWidget):
         current = getattr(self, "_keep_view", None)
         self._filling_views = True
         self.view_box.clear()
-        if self.scene and self.scene.area_index == 8:
-            for part in range(3):
-                self.view_box.addItem(_tr('Area - Part {0}').format(part + 1), ('part', part))
+        parts = getattr(self.scene, "area_parts", None) or []
+        if parts:
+            for part, name in enumerate(parts):
+                self.view_box.addItem(_tr('Area - {0}').format(name) if name else
+                                      _tr('Area - Part {0}').format(part + 1), ('part', part))
         else:
             self.view_box.addItem(_tr("Area"), None)
         instances = self.scene.instances if self.scene else []
@@ -1371,6 +1393,11 @@ class LevelEditorPanel(QWidget):
             self.view_box.setCurrentIndex(0)
         self._filling_views = False
 
+    def _outside_area_view(self):
+        """Whether the view shows a room or everything, not the area or a part of it."""
+        view = self.view_box.currentData()
+        return view is not None and not (isinstance(view, tuple) and view[0] == 'part')
+
     def _apply_view(self, *_args, frame=True):
         """Hide what is not in the chosen area or room - rows and view both
         - on top of whatever rows are unticked."""
@@ -1378,6 +1405,7 @@ class LevelEditorPanel(QWidget):
             return
         view = self.view_box.currentData()
         filtered = set()
+        floors = (getattr(self.scene, "room_floors", None) or {}).get(view, ())
         for instance in self.scene.instances:
             if view == "all":
                 shown = True
@@ -1386,7 +1414,7 @@ class LevelEditorPanel(QWidget):
             elif view is None:
                 shown = instance.scene is None
             else:
-                shown = instance.scene == view
+                shown = instance.scene == view or instance.index in floors
             if not shown:
                 filtered.add(instance.index)
         unchecked = set()
@@ -1604,6 +1632,7 @@ class LevelEditorPanel(QWidget):
         self._filling = True
         self._fill_row(row, instance)
         self._fill_boxes(instance)
+        self._fill_seed_options(instance)
         self._filling = False
 
     # --- the selected instance ----------------------------------------
@@ -1629,6 +1658,7 @@ class LevelEditorPanel(QWidget):
         model it draws with is named by the DAT ids it comes from."""
         if instance is None:
             self.pickup_options.hide()
+            self.seed_options.hide()
             print("selected: nothing")
             return
         area = f"AREA_{self.chunk:02X}" if self.chunk is not None else "level"
@@ -2134,7 +2164,7 @@ class LevelEditorPanel(QWidget):
         if arrival == -1 and number == self.scene.area_index:
             target = instance.warp_return_position
             part = None
-            if target is not None and self.scene.area_index == 8:
+            if target is not None and getattr(self.scene, "area_parts", None):
                 nearest = min((i for i in self.scene.instances if i.scene is None and i.area_part is not None),
                               key=lambda i: np.linalg.norm(np.array([i.x, i.y, i.z]) - target), default=None)
                 if nearest is not None:
@@ -2222,7 +2252,11 @@ class LevelEditorPanel(QWidget):
             self.boxes['Angle'].setEnabled(False)
             self.boxes['Angle'].setToolTip(_tr('This NPC’s scene record stores position; rotation is controlled by its native actions.'))
             self.model_box.setEnabled(False)
+        if instance.seed is not None:
+            self.boxes['Angle'].setEnabled(False)
+            self.model_box.setEnabled(False)
         self._fill_pickup_options(instance)
+        self._fill_seed_options(instance)
         self._filling = False
 
     def _fill_boxes(self, instance):
@@ -2346,6 +2380,7 @@ class LevelEditorPanel(QWidget):
         self._filling = True
         try:
             self._fill_boxes(instance)
+            self._fill_seed_options(instance)
             if row is not None:
                 self._fill_row(row, instance)
         finally:
@@ -2437,6 +2472,50 @@ class LevelEditorPanel(QWidget):
         entry = next((e for e in self._catalog() if e.reward == selected), None)
         self.pickup_category.addItem(entry.item_type if entry else _tr("Native pickup"))
         self.pickup_reward.setEnabled(not getattr(self, "_loading", False))
+
+    def _fill_seed_options(self, instance):
+        track = getattr(self.scene, "trolley_track", None)
+        shown = instance.seed is not None and bool(track)
+        self.seed_options.setVisible(shown)
+        if not shown:
+            return
+        was = self.seed_node.blockSignals(True)
+        self.seed_node.setRange(0, len(track) - 1)
+        self.seed_node.setValue(instance.seed[1])
+        self.seed_node.blockSignals(was)
+        self.seed_node.setEnabled(not getattr(self, "_loading", False))
+        at = tuple(int(round(v)) for v in instance.game_position)
+        try:
+            node, offset = trolley_seeds.read(self.scene.overlay_data)[instance.seed[0]]
+        except (ValueError, IndexError):
+            node = offset = None
+        if node != instance.seed[1] or trolley_seeds.position(track, node, offset) != at:
+            _node, offset = trolley_seeds.solve(track, at, instance.seed[1])
+        self.seed_offset.setText(", ".join(map(str, offset)))
+
+    def _set_seed_node(self, node):
+        instance = self._instance(self.viewer.selected)
+        if instance is None or instance.seed is None or node == instance.seed[1]:
+            return
+        self.undo.remember(("seed node", instance.index))
+        instance.seed = (instance.seed[0], node)
+        self._scene_memory_cache.clear()
+        self._placement_dirty = True
+        self._filling = True
+        try:
+            self._fill_seed_options(instance)
+        finally:
+            self._filling = False
+
+    def _on_seed_node(self, node):
+        if not self._filling:
+            self._set_seed_node(node)
+
+    def _seed_nearest_node(self):
+        instance = self._instance(self.viewer.selected)
+        track = getattr(self.scene, "trolley_track", None)
+        if instance is not None and instance.seed is not None and track:
+            self._set_seed_node(trolley_seeds.nearest_node(track, instance.game_position))
 
     def _pickup_category(self, record):
         if record.chest:
@@ -2567,7 +2646,7 @@ class LevelEditorPanel(QWidget):
         from game import new_npc
         scene = self.scene
         try:
-            if self.view_box.currentData() is not None:
+            if self._outside_area_view():
                 raise ValueError(_tr("New NPCs go in the Area view, not inside a room."))
             if not scene.overlay_path:
                 raise ValueError(_tr("This area has no overlay."))
@@ -2652,7 +2731,7 @@ class LevelEditorPanel(QWidget):
         """Drop another of one of the area's objects - see game/object_copy.py."""
         from game import new_npc, object_copy
         try:
-            if self.view_box.currentData() is not None:
+            if self._outside_area_view():
                 raise ValueError(_tr("New objects go in the Area view, not inside a room."))
             if not self.scene.overlay_path or not self.apply_changes():
                 return
@@ -2695,7 +2774,7 @@ class LevelEditorPanel(QWidget):
         one that was made here - see game/signs.py."""
         from game import signs
         try:
-            if self.view_box.currentData() is not None:
+            if self._outside_area_view():
                 raise ValueError(_tr("New objects go in the Area view, not inside a room."))
             if not self.scene.overlay_path or not self.apply_changes():
                 return
@@ -2734,7 +2813,7 @@ class LevelEditorPanel(QWidget):
         """Two drops make a pair of linked warp posts - see game/warp_posts.py."""
         from game import signs, warp_posts
         try:
-            if self.view_box.currentData() is not None:
+            if self._outside_area_view():
                 raise ValueError(_tr("New objects go in the Area view, not inside a room."))
             if not self.scene.overlay_path or not self.apply_changes():
                 return
@@ -2980,6 +3059,7 @@ class LevelEditorPanel(QWidget):
                 if expected is not None and struct.unpack_from('<I',native,offset+12)[0]!=expected:
                     raise ValueError(_tr('The NPC scene binding changed. Reload the area before applying its position.'))
                 struct.pack_into('<hhh',native,offset+4,*(int(round(v)) for v in instance.game_position))
+            native = self._stage_seeds(native)
             from game import warp_posts
             overlay = warp_posts.refresh(
                 bytes(native), self.scene.placements,
@@ -3001,6 +3081,22 @@ class LevelEditorPanel(QWidget):
             QMessageBox.critical(self, _tr("Couldn't apply level changes"), str(exc))
             return False
         return True
+
+    def _stage_seeds(self, overlay):
+        """A03's seed table with every moved Seed of Strength solved onto its
+        node; an untouched seed keeps its record byte for byte."""
+        track = getattr(self.scene, "trolley_track", None)
+        seeds = {i.seed[0]: i for i in self.scene.instances if i.seed is not None}
+        if not seeds or not track:
+            return overlay
+        records = trolley_seeds.read(overlay)
+        for number, instance in seeds.items():
+            node, offset = records[number]
+            at = tuple(int(round(v)) for v in instance.game_position)
+            if node != instance.seed[1] or trolley_seeds.position(track, node, offset) != at:
+                records[number] = trolley_seeds.solve(track, at, instance.seed[1])
+            instance.note = level_scene.seed_note(*records[number])
+        return bytearray(trolley_seeds.write(overlay, records))
 
     def _keep_models(self):
         """Write the models the objects are set to into

@@ -48,7 +48,7 @@ import numpy as np
 
 import formats.geometry.mdat as mdat
 from formats.archive import format_detect
-from game import game_build, depth_cue
+from game import game_build, depth_cue, trolley_seeds
 from game import labels
 from game import handler_models
 from game import actor_models
@@ -251,6 +251,12 @@ def _plane_kind(kind):
             "other": _tr("other", "plane kind")}.get(kind, kind)
 
 
+def seed_note(node, offset):
+    return _tr('track node {0}, offset {1}; collected within {2} units while the '
+               'trolley is on that node').format(node, ", ".join(map(str, offset)),
+                                                 trolley_seeds.REACH)
+
+
 def interior_name(scene):
     """A room by the game's own interior number (src_Interior), which is its
     scene index less one."""
@@ -277,6 +283,8 @@ TRAILER_BYTES = 0x700
 
 # The marker an object with no known model is drawn as, in world units.
 MARKER_SIZE = 90.0
+# How far past an area MDAT's box an interior may stand on it (_room_floors).
+ROOM_SLACK = 512.0
 
 # Colours the markers are drawn in: one per object class, so a level's
 # eleven signposts read as eleven of the same thing.
@@ -393,6 +401,8 @@ class Instance:
     # A chest's contents preview follows its editable pickup, independently
     # of actor assemblies and the captured simulation.
     pickup_parent: int = None
+    # (seed number, track node) of a trolley Seed of Strength (game/trolley_seeds.py).
+    seed: tuple = None
 
     @property
     def timed(self):
@@ -434,7 +444,8 @@ class Instance:
     @property
     def movable(self):
         # Something spawned is where its spawner puts it.
-        return self.native_scene_offset is not None or self.role not in ("room", "spawned")
+        return (self.native_scene_offset is not None or self.seed is not None
+                or self.role not in ("room", "spawned"))
 
     @property
     def marked(self):
@@ -695,6 +706,14 @@ def game_state(instance):
 
 # How close a spawned actor must stand to a pickup record to be it.
 PICKUP_MATCH = 100.0
+
+
+def _mostly_outside(box, main):
+    """Whether less than half of `box`'s volume lies inside `main`."""
+    (lo, hi), (mlo, mhi) = box, main
+    size = np.maximum(hi - lo, 1.0)
+    shared = np.maximum(np.minimum(hi, mhi) - np.maximum(lo, mlo), 0.0)
+    return float(np.prod(shared) / np.prod(size)) < 0.5
 
 
 def _at_origin(position):
@@ -989,6 +1008,12 @@ class LevelScene:
         # into true camera-facing billboards once the area's VRAM is present.
         self.captured_billboards = {}
         self.captured_billboard_blends = {}
+        # {interior scene: room instances drawn under it} - see _room_floors.
+        self.room_floors = {}
+        # Names of the Area view's parts, None for "Part N" - see _area_parts.
+        self.area_parts = []
+        # A03's track nodes, for its Seeds of Strength - see game/trolley_seeds.py.
+        self.trolley_track = None
 
     # --- loading ------------------------------------------------------
 
@@ -1014,7 +1039,7 @@ class LevelScene:
         # The same area, built from the same disc and the same code, is the
         # same scene - game/scene_cache.py keeps it.
         name = scene_cache.key(dat_path, idx_path, chunk_index, overlay_path or "",
-                               exe_path or "", progress, "interior-entry-v1", "haze-palette-v2", *(("fast-static-v3",) if fast else ()))
+                               exe_path or "", progress, "interior-entry-v1", "haze-palette-v2", "room-split-v1", *(("fast-static-v3",) if fast else ()))
         kept = scene_cache.read(name)
         if kept is not None:
             self.__dict__.update(kept)
@@ -1750,6 +1775,8 @@ class LevelScene:
     def _pickup_view(view):
         if isinstance(view, tuple) and len(view) == 2 and view[0] == "room":
             return view[1]
+        if isinstance(view, tuple) and view[:1] == ("part",):
+            return None                 # a part of the area, not a room
         return None if view in (None, "all", "area") else view
 
     def pickup_table_for_view(self, view=None):
@@ -2244,6 +2271,8 @@ class LevelScene:
                 index=len(instances), role="room",
                 label=_tr('Area ({0})').format(where), room=number))
 
+        # Before Tomba's tree takes them: the trolley spawned the seeds.
+        self._add_trolley_seeds(instances, drew)
         room_box = self.room_bounds()
         used = set()
         assembled = []
@@ -2717,10 +2746,12 @@ class LevelScene:
                             continue
                         cx, cy, cz = np.asarray(points, dtype=np.float64).mean(axis=0)
                         index = len(instances)
-                        label = (_tr('the area: {0}').format(self._actor_name(actor)) if actor is not None
-                                 else _tr("the area: projected effect"))
+                        where = (interior_name(scene) if scene is not None
+                                 else _tr("the area"))
+                        label = (f"{where}: {self._actor_name(actor)}" if actor is not None
+                                 else _tr('{0}: projected effect').format(where))
                         instances.append(Instance(
-                            index=index, role="spawned", label=label,
+                            index=index, role="spawned", label=label, scene=scene,
                             x=float(cx), y=float(cy), z=float(cz), name=label,
                             note=(_tr('{0} game-code frames; rendered as a camera-facing billboard.').format(len(frames))
                                   + (_tr(" Preview origin is the game's stored "
@@ -3038,20 +3069,105 @@ class LevelScene:
                     instances.append(marker)
             except (OSError, ValueError, struct.error) as error:
                 self.notes.append(_tr('Warp destination analysis failed: {0}').format(error))
+        self._area_parts(instances)
+        self._room_floors(instances)
+
+    def _mdat_name(self, room):
+        """The label of room MDAT `room`, or "" (by its slot, as the tree names it)."""
+        address = self.rooms[room][0]
+        for index, file_id, offset, _size in self.files:
+            if address == f"id {file_id}":
+                return file_label(None, (self.chunk_index, index))
+        return ""
+
+    def _area_parts(self, instances):
+        """Split the Area view where its MDATs stand apart: the Water Temple's
+        three TRAIL parts, A05's washing minigame (id 19) beside the summit,
+        A04's flight. An extra MDAT is a part of its own when most of its box
+        lies outside the main one's; one inside it (purified A01's id 32) is
+        the same place. Rows go to the part whose mesh is nearest; interiors
+        keep their own views."""
+        self.area_parts = []
+        meshes = [np.asarray(room.get("vertices") or (), dtype=float) for _w, room in self.rooms]
         if self.area_index == 8 and len(self.rooms) >= 3:
             # The three main MDATs are consecutive TRAIL entries. The fourth
-            # is the side wing belonging to part 1. Assign outdoor entities
-            # to the closest main mesh; room actors remain in their rooms.
-            main_vertices = [np.asarray(room['vertices'], dtype=float) for _name, room in self.rooms[:3]]
-            for instance in instances:
-                if instance.scene is not None:
-                    continue
-                if instance.role == 'room':
-                    instance.area_part = instance.room if instance.room < 3 else 0
-                    continue
-                point = np.array([instance.x, instance.y, instance.z])
-                instance.area_part = min(range(3), key=lambda n: float(np.min(np.sum((main_vertices[n] - point) ** 2, axis=1))))
+            # is the side wing belonging to part 1.
+            parts = [0, 1, 2]
+            self.area_parts = [None] * 3
+        else:
+            if len(meshes) < 2 or not len(meshes[0]):
+                return
+            main = (meshes[0].min(axis=0), meshes[0].max(axis=0))
+            parts = [0] + [n for n in range(1, len(meshes)) if len(meshes[n])
+                           and _mostly_outside((meshes[n].min(axis=0), meshes[n].max(axis=0)), main)]
+            if len(parts) < 2:
+                return
+            self.area_parts = [self._mdat_name(n) or None for n in parts]
+        for instance in instances:
+            if instance.scene is not None:
+                continue
+            if instance.role == "room":
+                instance.area_part = parts.index(instance.room) if instance.room in parts else 0
+                continue
+            point = np.array([instance.x, instance.y, instance.z])
+            instance.area_part = min(range(len(parts)), key=lambda n: float(
+                np.min(np.sum((meshes[parts[n]] - point) ** 2, axis=1))))
 
+    def _room_floors(self, instances):
+        """An interior of sprites alone stands on the area's floor (A0K's berry
+        harvest, interior 0): its view keeps the MDATs whose box holds it."""
+        self.room_floors = {}
+        boxes = {}
+        for room in (i for i in instances if i.role == "room" and i.scene is None):
+            vertices = np.asarray(self.rooms[room.room][1].get("vertices") or (), dtype=float)
+            if len(vertices):
+                boxes[room.index] = (vertices.min(axis=0) - ROOM_SLACK,
+                                     vertices.max(axis=0) + ROOM_SLACK)
+        for scene in {i.scene for i in instances if i.scene is not None}:
+            own = [i for i in instances if i.scene == scene and i.flip is None]
+            if any(i.sources or i.role == "room" for i in own):
+                continue
+            if not any(i.index in self.captured_billboards for i in own):
+                continue
+            floors = tuple(index for index, (lo, hi) in boxes.items()
+                           if all(np.all(lo <= (i.x, i.y, i.z)) and np.all((i.x, i.y, i.z) <= hi)
+                                  for i in own))
+            if floors:
+                self.room_floors[scene] = floors
+
+    def _add_trolley_seeds(self, instances, drew):
+        """A03's five Seeds of Strength, a movable row each, drawn with the
+        picture their actor drew (game/trolley_seeds.py)."""
+        self.trolley_track = None
+        if self.area_index != 3 or not self.overlay_data:
+            return
+        try:
+            track = trolley_seeds.nodes(self.overlay_data)
+            seeds = trolley_seeds.read(self.overlay_data)
+        except (ValueError, struct.error) as error:
+            self.notes.append(_tr('Seeds of Strength: {0}').format(error))
+            return
+        self.trolley_track = track
+        actors = [a for a in (self.world.actors if self.world is not None else ())
+                  if a.polys and a.position is not None and not (a.dead or a.discarded)]
+        for number, (node, offset) in enumerate(seeds):
+            at = trolley_seeds.position(track, node, offset)
+            actor = next((a for a in actors if id(a) not in drew
+                          and tuple(int(round(float(v))) for v in a.position) == at), None)
+            x, y, z = view_point(at)
+            index = len(instances)
+            label = _tr('Seed of Strength {0}').format(number + 1)
+            instances.append(Instance(
+                index=index, role="spawned", label=label, name=label,
+                x=x, y=y, z=z, seed=(number, node), marker=actor is None,
+                note=seed_note(node, offset)))
+            if actor is not None:
+                drew.add(id(actor))
+                frames = (tuple(actor.polys),)
+                self.captured_billboards[index] = frames
+                blend = captured_blend(frames)
+                if blend is not None:
+                    self.captured_billboard_blends[index] = blend
 
     def _loads(self, sources):
         """Whether every file a set of sources names reads as a model."""

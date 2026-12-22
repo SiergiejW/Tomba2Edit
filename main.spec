@@ -89,10 +89,10 @@ def _icon_files():
 
 # Matched against the name each binary is bundled under, lowercased.
 #
-# Qt6Network is NOT excluded, however little this tool wants a network
-# stack: Qt6Multimedia.dll links against it, so dropping it makes the
+# Qt6Network is NOT excluded: the update check (gui/updater.py) uses it,
+# and Qt6Multimedia.dll links against it, so dropping it makes the
 # built exe die on startup with "DLL load failed while importing
-# QtMultimedia". The voice and music players need QtMultimedia.
+# QtMultimedia". libssl/libcrypto are: HTTPS goes through schannel.
 EXCLUDED_BINARIES = (
     "opengl32sw",
     "qt6pdf",
@@ -175,9 +175,11 @@ def _keep_data(entry):
 def _keep(entry):
     name = entry[0].lower()
     if sys.platform == "win32" and "/plugins/" in name.replace("\\", "/"):
+        # qschannelbackend.dll stays: gui/updater.py talks HTTPS to GitHub
+        # through Windows' own TLS, so OpenSSL (libssl/libcrypto) can stay out.
         if os.path.basename(name) in {"qpdf.dll", "qsvg.dll", "qsvgicon.dll",
                                      "qopensslbackend.dll", "qcertonlybackend.dll",
-                                     "qschannelbackend.dll", "qnetworklistmanager.dll"}:
+                                     "qnetworklistmanager.dll"}:
             return False
     return not any(dropped in name for dropped in EXCLUDED_BINARIES)
 

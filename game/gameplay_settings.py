@@ -1,9 +1,9 @@
-"""US gameplay fields. Check all linked instructions before editing any copy."""
+"""Minigame and movement fields, as US retail offsets translated to the open build."""
 import hashlib
 import struct
 from dataclasses import dataclass
 
-from game import area_settings, game_build
+from game import game_build, trolley_seeds
 
 MAIN = 'MAIN.EXE'
 MINE = 'A03.BIN'
@@ -23,11 +23,13 @@ class Field:
     scale: int = 1
     fmt: str = '<h'
 
-    def read(self, files):
+    def read(self, files, build=game_build.US):
         data = files[self.file]
         values = set()
         for offset, bias, guard in self.sites:
-            if guard and (data[offset-4:offset] + data[offset+2:offset+8] != bytes.fromhex(guard)):
+            offset = here(build, self.file, offset)
+            if guard and not _alike(data[offset-4:offset] + data[offset+2:offset+8],
+                                    bytes.fromhex(guard), build.identity):
                 raise ValueError(f'{self.file} has incompatible code for {self.name}.')
             raw = struct.unpack_from(self.fmt, data, offset)[0] - bias
             value, remainder = divmod(raw, self.scale)
@@ -37,6 +39,17 @@ class Field:
         if len(values) != 1:
             raise ValueError(f'Inconsistent values for {self.name}.')
         return values.pop()
+
+
+def _alike(found, guard, exact):
+    """Guard bytes (word, upper half, word) equal, but in another build a
+    jump target or lui half may move with relinking."""
+    if exact or found == guard:
+        return found == guard
+    if found[4:6] != guard[4:6]:
+        return False
+    return all(game_build._mask(struct.unpack_from('<I', found, at)[0])
+               == game_build._mask(struct.unpack_from('<I', guard, at)[0]) for at in (0, 6))
 
 
 def scalar(name, default, low, high, file, offset, guard, scale=1):
@@ -56,11 +69,13 @@ TROLLEY = (
     scalar('Upgraded braking', 32, 1, 200, MINE, 0x46e4, '0000000042240c0022a6', -1),
 )
 SEEDS = ((42,-300,-260), (200,300,-260), (310,0,-9360), (515,0,-8520), (703,-400,-100))
+SEED_TABLE = trolley_seeds.TABLE - game_build.US_OVERLAY_BASE
+LAST_NODE = 846
 for i, (node, x, y) in enumerate(SEEDS):
     for label, delta, value in [('Track node',4,node), ('X',16,x), ('Y',20,y), ('Z',24,0)]:
-        bounds = (0, 703) if delta == 4 else (-16000, 16000)
+        bounds = (0, LAST_NODE) if delta == 4 else (-16000, 16000)
         TROLLEY += (Field(f'Seed {i+1} · {label}', value, *bounds, MINE,
-                          ((0x12aac + i*32 + delta, 0, ''),), fmt='<i'),)
+                          ((SEED_TABLE + i*32 + delta, 0, ''),), fmt='<i'),)
 
 KUJARA = (
     scalar('Time limit (s)', 90, 5, 599, SUMMIT, 0x19184, '1f004010022421202002', 30),
@@ -85,31 +100,52 @@ for i, profile in enumerate(PROFILES):
                             -1 if name == 'Jump power' else 1),)
 
 
+def here(build, file, offset):
+    """A US retail file offset in `build`'s copy of `file`."""
+    if build.identity:
+        return offset
+    if file == MAIN:
+        there = build.main(US_EXE_BASE + offset - EXE_HEADER)
+        base = build.exe_base - EXE_HEADER
+    else:
+        there = build.overlay(file.split('.')[0], game_build.US_OVERLAY_BASE + offset)
+        base = build.overlay_base
+    if not there:
+        raise ValueError(f'{file} has no code for this setting in this build.')
+    return there - base
+
+
+US_EXE_BASE = 0x80010000
+EXE_HEADER = game_build.EXE_HEADER
+
+
 def read(fields, files):
-    if game_build.header_digest(files[MAIN]) != area_settings.HEADER:
-        raise ValueError('Gameplay settings require the US retail game.')
+    build = game_build.identify_bytes(files[MAIN])
     if fields == MOVEMENT:
         exe = files[MAIN]
-        if (exe[0x94d54:0x94d5c] != bytes.fromhex('1020301820000000')
-                or exe[0x94d84:0x94d8c] != bytes.fromhex('80bd00000011c012')
-                or any(exe[i:i+2] != b'\x00\x0c' for i in range(0x94d5c,0x94d7c,8))):
+        at = lambda offset: here(build, MAIN, offset)
+        if (exe[at(0x94d54):at(0x94d54)+8] != bytes.fromhex('1020301820000000')
+                or exe[at(0x94d84):at(0x94d84)+8] != bytes.fromhex('80bd00000011c012')
+                or any(exe[at(i):at(i)+2] != b'\x00\x0c' for i in range(0x94d5c,0x94d7c,8))):
             raise ValueError('Unrecognized movement table.')
     if fields == TROLLEY:
         for i in range(5):
-            record = struct.unpack_from('<8i', files[MINE], 0x12aac+i*32)
+            record = struct.unpack_from('<8i', files[MINE], here(build, MINE, SEED_TABLE+i*32))
             if any(record[n] for n in (0,2,3,7)):
                 raise ValueError('Unrecognized trolley seed table.')
-    return [field.read(files) for field in fields]
+    return [field.read(files, build) for field in fields]
 
 
 def patch(fields, files, values):
     read(fields, files)
+    build = game_build.identify_bytes(files[MAIN])
     out = {k: bytearray(v) for k,v in files.items()}
     for field, value in zip(fields, values, strict=True):
         if not field.low <= value <= field.high:
             raise ValueError(field.name)
         for offset, bias, _ in field.sites:
-            struct.pack_into(field.fmt, out[field.file], offset, value*field.scale+bias)
+            struct.pack_into(field.fmt, out[field.file], here(build, field.file, offset),
+                             value*field.scale+bias)
     read(fields, out)
     return {k: bytes(v) for k,v in out.items() if v != files[k]}
 

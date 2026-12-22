@@ -75,7 +75,8 @@ class TranslationGizmo(QWidget):
             self.mesh=None;self._sync_key=None;self.hide();return
         editable=(instance.movable and not instance.authored
                   and (instance.pickup is not None or instance.placement is not None
-                       or instance.native_scene_offset is not None)
+                       or instance.native_scene_offset is not None
+                       or instance.seed is not None)
                   and v.edit_mode)
         # Something the game's code places is shown, not draggable: the same
         # axes, greyed, with a padlock; clicks go through to the view.

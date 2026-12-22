@@ -94,6 +94,8 @@ def _request(url):
     request.setRawHeader(b"Accept", b"application/vnd.github+json")
     request.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute,
                          QNetworkRequest.RedirectPolicy.NoLessSafeRedirectPolicy)
+    # Abort after this long with no data, instead of hanging forever.
+    request.setTransferTimeout(30000)
     return request
 
 
@@ -141,7 +143,7 @@ def changelog_markdown(releases):
         tag = release.get("tag_name", "")
         name = (release.get("name") or "").strip()
         date = (release.get("published_at") or "")[:10]
-        heading = tag if not name or name == tag else f"{tag} - {name}"
+        heading = name if name.startswith(tag) else f"{tag} - {name}" if name else tag
         body = (release.get("body") or "").replace("\r\n", "\n").strip()
         parts.append(f"## {heading}\n\n*{date}*\n\n{body or _tr('(no notes)')}")
     return "\n\n".join(parts)
