@@ -59,9 +59,10 @@ from game import environment_meshes
 from formats.sprites import object_sprites
 from formats.sprites import pickup_art
 from psx import vram as psx_vram
-from game import scene_cache
+from game import scene_cache, test_state, typical_state
 from game import placement as placement_module
 from formats.models.smst_parser import parse_smst
+from gui import i18n
 from gui.i18n import tr as _tr, N_, label as _label_text
 
 # SDAT ids that are always the same thing in an area, whatever build.
@@ -163,15 +164,19 @@ AUTO_FLOOR = 0x10
 FLIGHT_SPOTS = 8
 FLIGHT_GAP = 45
 
-# What the actors run from: a fresh game, every event done
-# (actor_sim.progress_bytes), or the first with the second's differences.
+# What the actors run from: a fresh game, every event byte done (actor_sim.progress_bytes),
+# the save Tomba would arrive with (game/typical_state.py), a 100% save, or the first
+# with the others' differences.
 FRESH, EVENTS_DONE, BOTH = "fresh", "done", "both"
+TYPICAL, COMPLETE = "typical", "complete"
+RUN_NAMES = {TYPICAL: N_("typical for this level"), COMPLETE: N_("100% complete")}
 # The area run with the game's "time is stopped" flag (src_CurrentArea byte 3): its palettes go grey.
 TIME_STOPPED = "stopped"
 AFTER_EVENTS = (N_("⧖ only with every event done - each save byte this area's "
                 "code reads set to 0xFF (actor_sim.progress_bytes)"))
 # actor_sim World.spawn_events; its UNPLACED.
 EVENT_REACH = 256
+NOT_FRESH = N_("⧖ not there in a fresh game - appears with the save: {0}")
 EVENT_NOTE = (N_("⧖ stood up by its code in an event the simulation does not play - "
               "its handler, run alone on a bare record, placed it here"))
 # actor_sim Actor.discarded - A05's ice cubes once the ranch is purified.
@@ -408,6 +413,8 @@ class Instance:
     # A chest's contents preview follows its editable pickup, independently
     # of actor assemblies and the captured simulation.
     pickup_parent: int = None
+    # Which runs (FRESH, TYPICAL...) stand this up; None: there in all of them.
+    states: frozenset = None
     # (seed number, track node) of a trolley Seed of Strength (game/trolley_seeds.py).
     seed: tuple = None
 
@@ -923,8 +930,15 @@ def _bounds(vertices):
     return (low[0], high[0], low[1], high[1], low[2], high[2])
 
 
-def _start_done(dat_path, idx_path, chunk_index, overlay_path, exe_path):
-    """Start the events-done run beside this one - see gui/level/done_worker.py.
+def scene_name(dat_path, idx_path, chunk_index, overlay_path, exe_path, progress, fast=False):
+    """The key a scene is kept under in game/scene_cache.py."""
+    return scene_cache.key(dat_path, idx_path, chunk_index, overlay_path or "",
+                           exe_path or "", progress, i18n.language, "run-states-v1",
+                           *(("fast-static-v3",) if fast else ()))
+
+
+def _start_run(dat_path, idx_path, chunk_index, overlay_path, exe_path, progress, fast):
+    """Start another progress's run beside this one - see gui/level/done_worker.py.
     It leaves its scene in the cache; None if it could not be started."""
     import subprocess
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -933,8 +947,10 @@ def _start_done(dat_path, idx_path, chunk_index, overlay_path, exe_path):
                else [sys.executable, "-m", "gui.level.done_worker"])
     try:
         return subprocess.Popen(
-            command + [dat_path, idx_path, str(chunk_index), overlay_path, exe_path],
-            cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            command + [dat_path, idx_path, str(chunk_index), overlay_path, exe_path,
+                       progress, str(int(fast)), str(os.getpid())],
+            env=dict(os.environ, TOMBA2EDIT_LANGUAGE=i18n.language),
+            cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except OSError:
         return None
@@ -1034,7 +1050,8 @@ class LevelScene:
         opening, and the notes say what was not there.
 
         `fast` initialises native actors and interiors without recording
-        effects or animation loops. Only the fresh game is read."""
+        effects or animation loops. BOTH then holds every run, and each row
+        its `states`, so Progress is only a filter in Edit mode."""
         self.__init__()
         self.dat_path = dat_path
         self.chunk_index = chunk_index
@@ -1048,16 +1065,20 @@ class LevelScene:
 
         # The same area, built from the same disc and the same code, is the
         # same scene - game/scene_cache.py keeps it.
-        name = scene_cache.key(dat_path, idx_path, chunk_index, overlay_path or "",
-                               exe_path or "", progress, "interior-entry-v1", "haze-palette-v2", "room-split-v3", "uncued-v1", "mouse-parts-v1", "record-conditions-v1", *(("fast-static-v3",) if fast else ()))
+        made_of = dat_path, idx_path, chunk_index, overlay_path, exe_path
+        name = scene_name(*made_of, progress, fast)
         kept = scene_cache.read(name)
         if kept is not None:
             self.__dict__.update(kept)
             return self
         started = time.perf_counter()
-        done_run = None
-        if progress == BOTH and overlay_path and exe_path and publish is None and not fast:
-            done_run = _start_done(dat_path, idx_path, chunk_index, overlay_path, exe_path)
+        others, runs = (), []
+        if progress == BOTH and overlay_path and exe_path:
+            others = [p for p in ((TYPICAL, COMPLETE, EVENTS_DONE) if fast else (EVENTS_DONE,))
+                      if p != TYPICAL or self._save_state(p).changes() != test_state.State().changes()]
+            if scene_cache.enabled and (fast or publish is None):
+                runs = [run for p in others if not scene_cache.kept(scene_name(*made_of, p, fast))
+                        and (run := _start_run(*made_of, p, fast)) is not None]
 
         dat_start, files = area_files(idx_path, chunk_index)
         self.dat_start = dat_start
@@ -1141,37 +1162,63 @@ class LevelScene:
 
         self._built_model = None
         self._build_instances()
+        self._mark_states(FRESH if progress == BOTH else progress)
         if progress == BOTH:
             # The scene in hand is the complete Fresh result before the Done
             # differences are merged. Keep it under its own key too; the Done
             # worker already keeps its result. One default Both load therefore
             # makes all three Progress choices instant afterwards.
-            fresh_name = scene_cache.key(
-                dat_path, idx_path, chunk_index, overlay_path or "",
-                exe_path or "", FRESH, *(("fast-static-v3",) if fast else ()))
+            fresh_name = scene_name(*made_of, FRESH, fast)
             fresh_state = {k: v for k, v in self.__dict__.items()
                            if k != "world"}
             fresh_state["progress"] = FRESH
+            fresh_state["held_states"] = (FRESH,)
             scene_cache.write(fresh_name, fresh_state)
-        if done_run is not None:
-            try:
-                done_run.wait(timeout=DONE_WAIT)
-            except Exception:
-                done_run.kill()
         if progress == BOTH and self.world is not None:
-            if publish is not None:
+            # Edit mode's other runs are about done by now: showing this first only delays them.
+            if publish is not None and not fast:
                 publish(self, _tr("Fresh scene ready; loading completed-event variants"))
+            for run in runs:
+                try:
+                    run.wait(timeout=DONE_WAIT)
+                except Exception:
+                    run.kill()
+            if fast and TYPICAL not in others:
+                # It arrives with a fresh save: the run in hand is that one too.
+                for i in self.instances:
+                    if i.states:
+                        i.states |= {TYPICAL}
             # Built beside this one, or built here now - either way it is the
             # same scene, and the cache has it if the run finished.
-            self._merge(LevelScene().load(dat_path, idx_path, chunk_index,
-                                          overlay_path, exe_path, EVENTS_DONE, fast=fast))
+            for other in others:
+                self._merge(LevelScene().load(*made_of, other, fast=fast), other)
+            self.held_states = (FRESH, TYPICAL, COMPLETE) if fast else (FRESH,)
         if time.perf_counter() - started > CACHE_WORTH:
             scene_cache.write(name, {k: v for k, v in self.__dict__.items()
                                      if k != "world"})
         return self
 
-    def _merge(self, done):
-        """Add what `done` - this area run with every event done - stands and
+    def _save_state(self, progress):
+        """The test_state.State a TYPICAL or COMPLETE run starts from, else None."""
+        if progress == TYPICAL:
+            return typical_state.typical(self.area_index, int(self.chunk_index in PURIFIED_CHUNKS))
+        if progress == COMPLETE:
+            state = test_state.State()
+            state.complete(test_state.catalogue(self.exe_path))
+            return state
+        return None
+
+    def _mark_states(self, progress):
+        """Every row stands in `progress`'s run - bar one its own code or scene record
+        holds back there. Geometry, pickups and ways out are in all of them."""
+        self.held_states = (progress,)
+        for i in self.instances:
+            if i.role in ("room", "scenery", "pickup") or (i.marker and i.warp_labels):
+                continue
+            i.states = frozenset() if i.timed else frozenset((progress,))
+
+    def _merge(self, done, run=EVENTS_DONE):
+        """Add what `done` - this area run from another save - stands and
         this does not: whatever appeared, moved or changed, marked ⧖."""
         self._built_model = None
         def centre(instance):
@@ -1214,7 +1261,12 @@ class LevelScene:
                 low - MERGE_REACH <= v <= high + MERGE_REACH
                 for v, low, high in zip(point, *box)))
 
-        mine = {key(i): i.index for i in self.instances}
+        mine, same = {}, {}
+        for i in self.instances:
+            k = key(i)
+            mine[k] = i.index
+            same.setdefault(k, []).append(i)
+        after = _tr(NOT_FRESH).format(_tr(RUN_NAMES[run])) if run in RUN_NAMES else _tr(AFTER_EVENTS)
         records = {p.key(): p for p in self.placements}
         pickups = {pickup_key(p): p for p in self.pickups}
         index, added = {}, []
@@ -1227,6 +1279,9 @@ class LevelScene:
                 # drawn in every view with every row unticked.
                 index[instance.index] = None
                 continue
+            for i in same.get(k, ()):
+                if i.states is not None and instance.states:
+                    i.states |= instance.states
             if instance.role in ("room", "scenery") or k in mine or not plausible(instance):
                 index[instance.index] = mine.get(k)
                 continue
@@ -1259,7 +1314,7 @@ class LevelScene:
                 instance.pickup = pickups.get(pickup_key(instance.pickup), instance.pickup)
             if "⧖" not in instance.label:
                 instance.label = f"⧖ {instance.label}"
-            instance.note = f"{instance.note}<br>{_tr(AFTER_EVENTS)}" if instance.note else _tr(AFTER_EVENTS)
+            instance.note = f"{instance.note}<br>{after}" if instance.note else after
         new = {i.index for i in added}
         seen = {(line.scene, line.a, line.b, getattr(line, "frame", None))
                 for line in self.lines}
@@ -1291,7 +1346,8 @@ class LevelScene:
                 blend = getattr(done, "captured_billboard_blends", {}).get(old)
                 if blend is not None:
                     self.captured_billboard_blends[new_index] = blend
-        self.notes.append(_tr('with every event done: {0} more row(s), marked ⧖').format(len(added)))
+        self.notes.append(_tr('{0}: {1} more row(s), marked ⧖').format(
+            _tr(RUN_NAMES.get(run, N_("every event done"))), len(added)))
 
     def _simulate(self, idx_path, publish=None):
         """Run every placed actor's own code - see game/actor_sim.py.
@@ -1318,7 +1374,7 @@ class LevelScene:
                 self.chunk_index, number, self.placements,
                 actor_assembly.degrees_to_units, frames=SIM_FRAMES,
                 spawner=spawner, purified=self.chunk_index in PURIFIED_CHUNKS,
-                time_stopped=self.progress == TIME_STOPPED,
+                time_stopped=self.progress == TIME_STOPPED, save=self._save_state(self.progress),
                 chests=[p for p in self.pickups if p.chest and self.progress != TIME_STOPPED],
                 # Time stops late in the story: its areas run with their events done.
                 finished=(actor_sim.progress_bytes(self.overlay_data)
@@ -2945,10 +3001,12 @@ class LevelScene:
                             editable_town_exit=editable_exit, linked_clone_exit=linked is not None,
                             note=_tr('Native walking boundary: game x > 10000 and depth < 2800. Marker shows a point in that region, at arrival #0 height; the trigger is a region, not a single point. Destination arrival #{0}.').format(target[1])))
                 # Ways out that are a region of the map: no door, no actor.
+                # Every run finds the same ones; one that only feeds All leaves them to the first.
+                merged_away = self.fast and self.progress in (TYPICAL, COMPLETE, EVENTS_DONE)
                 shown = {d[:3] for i in instances for d in (i.warp_destinations or ())
                          if i.name == 'walking area exit'}
                 for target, arrival, bounds, plane, tests in warps.boundary_exits(
-                        exe, overlay, self.area_index) if self.area_index < warps.AREAS else ():
+                        exe, overlay, self.area_index) if self.area_index < warps.AREAS and not merged_away else ():
                     point = warps.exit_point(exe, self.area_index, bounds, plane)
                     if point is None or ('area', target, arrival) in shown:
                         continue

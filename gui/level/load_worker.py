@@ -175,6 +175,18 @@ def background(scene, vram, overlay, fast=False):
     return phases
 
 
+def _prepared_name(args, fast):
+    """The key the finished last stage is kept under: the scene's own inputs, the
+    pictures, and the modules that prepare one for the view."""
+    from game import scene_cache
+    here = os.path.dirname(os.path.abspath(__file__))
+    code = [os.path.join(here, n) for n in ("load_worker.py", "pickup_sprites.py", "level_viewer.py",
+                                            "level_panel.py")]
+    code.append(os.path.join(os.path.dirname(here), "widgets", "collision_overlay.py"))
+    return scene_cache.key("prepared", *(a or "" for a in args), fast, i18n.language,
+                           os.path.join(os.path.dirname(args[0]), "TOMBA2.IMG"), *code)
+
+
 def main(argv):
     from gui.level.level_scene import LevelScene
     manifest, directory = argv
@@ -185,6 +197,11 @@ def main(argv):
     # (dat, idx, chunk, overlay, exe, progress[, fast])
     fast = bool(args[6]) if len(args) > 6 else False
     args = args[:6]
+    from game import scene_cache
+    kept = _prepared_name(args, fast)
+    if scene_cache.copy_out(kept, os.path.join(directory, "stage-0.pickle")):
+        print("stage-0.pickle", flush=True)
+        return 0
     vram = load_vram(args[0], args[1], args[2])
     phases = None
     sequence = 0
@@ -224,6 +241,8 @@ def main(argv):
         with open(path + ".part", "wb") as f:
             pickle.dump((state, vram, phases, atlas, prepared, title, complete), f,
                         protocol=pickle.HIGHEST_PROTOCOL)
+        if complete:
+            scene_cache.copy_in(kept, path + ".part")
         os.replace(path + ".part", path)
         print(os.path.basename(path), file=protocol, flush=True)
 

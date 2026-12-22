@@ -292,7 +292,20 @@ def exit_point(exe, area, bounds, plane):
     return inside(best)
 
 
+_DESTINATIONS = {}
+
+
 def destinations(exe, overlay, handler, interior=None, area=None, scene=None, slot=None, hints=None):
+    """_destinations, kept: a level's scene is built more than once from the same files."""
+    key = (overlay, handler, interior, area, scene, slot, bool(hints), len(exe))
+    if key not in _DESTINATIONS:
+        if len(_DESTINATIONS) > 4096:
+            _DESTINATIONS.clear()
+        _DESTINATIONS[key] = _destinations(exe, overlay, handler, interior, area, scene, slot, hints)
+    return list(_DESTINATIONS[key])
+
+
+def _destinations(exe, overlay, handler, interior, area, scene, slot, hints):
     """Native destinations on reachable paths; conditions remain alternatives.
 
     Follow the same bounded control flow as the event inspector. Only literal

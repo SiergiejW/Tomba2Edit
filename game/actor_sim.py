@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from game import depth_cue, game_build
+from game import depth_cue, game_build, test_state
 from psx import cpu as psx_cpu
 from psx.cpu import CPU, PASS, EmuError, s16, s32  # noqa: F401 - s16 used by level_scene
 from gui.i18n import tr as _tr
@@ -538,7 +538,7 @@ class World:
 
     def __init__(self, exe_path, overlay_path, dat_path, idx_path, chunk,
                  area_number, resident_chunks=(0, 1, 2), purified=False,
-                 finished=(), time_stopped=False):
+                 finished=(), time_stopped=False, save=None):
         from gui.level.level_scene import area_files
         # The addresses below are this build's, not only US retail's.
         game_build.use(exe_path)
@@ -584,6 +584,8 @@ class World:
             mem.write(PIG_BAG_COUNT, 1, len(PIG_BAG_ITEMS))
             for slot, item in enumerate(PIG_BAG_ITEMS):
                 mem.write(PIG_BAG + slot, 1, item)
+        if save is not None:
+            self._write_save(save)
         mem.write(PART_BUDGET, 4, PART_BUDGET_HELD)
         mem.write(POOL_FREE, 1, POOL_FREE_HELD)
         mem.write(AREA_NUMBER, 1, area_number)
@@ -822,6 +824,23 @@ class World:
         return 0
 
     # --- running --------------------------------------------------------
+
+    def _write_save(self, state):
+        """The items, equipment and finished events of a test_state.State, as a Test run
+        leaves them - offsets into New Game's block, the same in every build."""
+        write = self.mem.write
+        for item in set(state.items) | set(test_state.FRESH_ITEMS):
+            write(SAVE_BLOCK + test_state.INVENTORY - test_state.BASE + item, 1, state.items.get(item, 0))
+        events = state.changes()[1]
+        for event in events:
+            write(SAVE_BLOCK + test_state.EVENTS - test_state.BASE + event, 1, DONE)
+        weapon, pants, suit = state.equipment
+        for offset, value in enumerate((weapon, pants - 10, 0, suit)):
+            write(SAVE_BLOCK + test_state.EQUIPPED - test_state.BASE + offset, 1, value)
+        bags = [item for item in PIG_BAG_ITEMS if state.items.get(item)]
+        write(PIG_BAG_COUNT, 1, len(bags))
+        for slot, item in enumerate(bags):
+            write(PIG_BAG + slot, 1, item)
 
     def spawns(self, record):
         """FUN_80072a78's test: condition 1 is skipped once this area is
@@ -3061,7 +3080,7 @@ def subtree(world, actor, actors=None):
 def simulate(exe_path, overlay_path, dat_path, idx_path, chunk, area_number,
              records, units, frames=FRAMES, spawner=None, purified=False,
              chests=(), finished=(), log=None, publish=None, ground_fireflies=(), fast=False,
-             time_stopped=False):
+             time_stopped=False, save=None):
     """The area as it opens - its placed actors, its chests and all they
     spawned - and, given the area's scene spawner, every room it has. An
     area with no placement records is its spawner's scene 0.
@@ -3069,7 +3088,7 @@ def simulate(exe_path, overlay_path, dat_path, idx_path, chunk, area_number,
     `log(message, actors)` hears each stage as it starts and what it stood up."""
     say = log or (lambda _message, _actors=None: None)
     world = World(exe_path, overlay_path, dat_path, idx_path, chunk, area_number,
-                  purified=purified, finished=finished, time_stopped=time_stopped)
+                  purified=purified, finished=finished, time_stopped=time_stopped, save=save)
     if fast:
         # Initialise native actors and every room without playing or recording
         # cutscenes, skeletal loops, particles, lines or speculative events.

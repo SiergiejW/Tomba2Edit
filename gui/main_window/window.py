@@ -544,7 +544,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
                                 (open_action, N_("Open BIN")),
                                 (export_action, N_("Export raw binary")),
                                 (export_bin_action, N_("Build Disc")),
-                                (save_project_as_action, N_("Export Project"))):
+                                (save_project_as_action, N_("Save Project"))):
             action.setIconText(_tr(caption))
         toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
         toolbar.setMovable(False)

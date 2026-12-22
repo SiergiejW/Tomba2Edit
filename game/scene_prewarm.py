@@ -12,7 +12,7 @@ import os
 import sys
 
 from game import scene_cache
-from gui.level.level_scene import BOTH, EVENTS_DONE, FRESH, LevelScene
+from gui.level.level_scene import BOTH, EVENTS_DONE, FRESH, LevelScene, scene_name
 from gui.i18n import tr as _tr
 
 
@@ -32,7 +32,7 @@ def _build(job):
     # create the merged cache entry.
     fresh._merge(done)
     fresh.progress = BOTH
-    name = scene_cache.key(dat, idx, chunk, overlay, exe, BOTH)
+    name = scene_name(dat, idx, chunk, overlay, exe, BOTH)
     scene_cache.write(name, {k: v for k, v in fresh.__dict__.items()
                              if k != "world"})
     return chunk

@@ -93,6 +93,31 @@ class ViewLayout:
     def wire(self):
         return self.mode in (1, 3) or (self.ortho and self.mode != 4)
 
+    @property
+    def weather(self):
+        """Where rain, snow and blowing clouds show: the clean view, or a textured
+        quad's perspective pane. None in every view meant for working in."""
+        return self.rect(5) if self.mode in (0, 4, 6) else None
+
+    def draw_pane(self, key, draw):
+        """Run `draw` with the camera and the GL viewport of one pane."""
+        v = self.viewer
+        x, y, w, h = map(int, GL.glGetIntegerv(GL.GL_VIEWPORT))
+        sx, sy = w/max(1, v.width()), h/max(1, v.height())
+        r = self.rect(key)
+        bounds = (x+round(r.x()*sx), y+h-round((r.bottom()+1)*sy),
+                  round(r.width()*sx), round(r.height()*sy))
+        before, self.drawing = self.drawing, key
+        GL.glEnable(GL.GL_SCISSOR_TEST)
+        try:
+            GL.glScissor(*bounds)
+            GL.glViewport(*bounds)
+            draw()
+        finally:
+            self.drawing = before
+            GL.glViewport(x, y, w, h)
+            GL.glDisable(GL.GL_SCISSOR_TEST)
+
     def rect(self, key):
         v = self.viewer
         if not self.quad:
@@ -195,23 +220,10 @@ class ViewLayout:
         if not self.quad:
             v._paint_level()
             return
-        x, y, w, h = map(int, GL.glGetIntegerv(GL.GL_VIEWPORT))
-        sx, sy = w/max(1, v.width()), h/max(1, v.height())
         GL.glClearColor(.75, .75, .75, 1.)
         GL.glClear(GL.GL_COLOR_BUFFER_BIT)
-        GL.glEnable(GL.GL_SCISSOR_TEST)
-        try:
-            for key, label in self.labels.items():
-                self.drawing = key
-                r = self.rect(key)
-                label.move(r.x()+5, r.y()+4)
-                bounds = (x+round(r.x()*sx), y+h-round((r.bottom()+1)*sy),
-                          round(r.width()*sx), round(r.height()*sy))
-                GL.glScissor(*bounds)
-                GL.glViewport(*bounds)
-                v._paint_level()
-        finally:
-            self.drawing = None
-            GL.glViewport(x, y, w, h)
-            GL.glDisable(GL.GL_SCISSOR_TEST)
+        for key, label in self.labels.items():
+            r = self.rect(key)
+            label.move(r.x()+5, r.y()+4)
+            self.draw_pane(key, v._paint_level)
 

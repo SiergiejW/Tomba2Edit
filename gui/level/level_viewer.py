@@ -1798,6 +1798,10 @@ class LevelViewer(SMSTViewer):
             self.select(index)
             menu = QMenu(self)
             instance = self.instances[index]
+            if self._can_edit():
+                action = menu.addAction(_tr('Edit'))
+                action.triggered.connect(lambda checked=False, i=index: self.edit_requested.emit(i))
+                menu.addSeparator()
             if self._duplicable(instance) and not getattr(self, "loading", False) and self.edit_mode:
                 action = menu.addAction(_tr("Duplicate"))
                 # The copy lands beside the original, not on top of it.
@@ -1805,10 +1809,6 @@ class LevelViewer(SMSTViewer):
                 action.triggered.connect(
                     lambda checked=False, i=index, s=spot: s is not None
                     and self.duplicate_requested.emit(i, tuple(s)))
-                menu.addSeparator()
-            if self._can_edit():
-                action = menu.addAction(_tr('Edit'))
-                action.triggered.connect(lambda checked=False, i=index: self.edit_requested.emit(i))
                 menu.addSeparator()
             destinations = getattr(instance, 'warp_destinations', ())
             if destinations:
@@ -2773,8 +2773,8 @@ class LevelViewer(SMSTViewer):
     def _paint_views(self):
         self.views.paint()
         clouds=getattr(self,'native_clouds',None)
-        if clouds is not None and not self.views.quad and not self.views.ortho:
-            clouds.draw_gl()
+        if clouds is not None and self.views.weather is not None:
+            self.views.draw_pane(5, clouds.draw_gl)
         depth = None
         annotations = not self.views.quad and self.views.mode != 6
         if annotations and ((self.show_markers and any(getattr(i, 'warp_labels', ()) and i.index not in self.hidden_groups

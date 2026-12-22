@@ -758,7 +758,10 @@ class Flow:
         return raw
 
     def image(self, at):
-        return next((im for im in self.images if at in im), None)
+        for im in self.images:
+            if im.base <= at < im.base + len(im.data) - 3:
+                return im
+        return None
 
     def _edge(self, a, b, call=False):
         self.preds.setdefault(b, []).append((a, call))

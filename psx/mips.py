@@ -13,6 +13,7 @@ them. Only the opcodes the game's handlers actually use are named;
 anything else comes back as `None` for its mnemonic, which is enough to
 know it is not one of the ones being tracked.
 """
+import functools
 import struct
 from gui.i18n import tr as _tr
 
@@ -119,6 +120,10 @@ class Instruction:
         return f"{name:6s} {r[self.rd]}, {r[self.rs]}, {r[self.rt]}"
 
 
+# Analyses walk the same code over and over; an Instruction is never changed.
+decoded = functools.lru_cache(maxsize=1 << 18)(Instruction)
+
+
 class Image:
     """A loaded binary - the bytes, and where they sit in RAM."""
 
@@ -133,7 +138,7 @@ class Image:
         return struct.unpack_from("<I", self.data, address - self.base)[0]
 
     def at(self, address):
-        return Instruction(address, self.word(address))
+        return decoded(address, self.word(address))
 
     def walk(self, address, limit):
         """Instructions from `address` on, stopping at the end of the

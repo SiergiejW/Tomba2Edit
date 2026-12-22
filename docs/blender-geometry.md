@@ -26,7 +26,7 @@ vertex colours inside it (see below).
    its wireframe in orange; tick the objects to import. Gray shows the original
    target and cyan shows the replacement. Unchanged exports keep their original
    placement and T2 materials. Click **Import selected objects**, inspect the
-   staged result, then use **Export Project** or **Build Disc** to save it.
+   staged result, then use **Save Project** or **Build Disc** to save it.
 
 ## Importing your own model through the interface
 

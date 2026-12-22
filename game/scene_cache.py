@@ -13,6 +13,7 @@ without bound and never lands in the project.
 import hashlib
 import os
 import pickle
+import shutil
 import sys
 import tempfile
 
@@ -20,10 +21,10 @@ CACHE = os.path.join(tempfile.gettempdir(), "tomba2-scene-cache")
 # A kept scene has no `world` - the simulation itself is not carried over -
 # so anything that wants to look at the actors turns this off first.
 enabled = True
-# Fresh, events-done and their merged view for every playable area fit at
-# once. The old 64-entry limit evicted early areas while a translation project
+# Edit mode's five scenes a level (each save and their merge) for every playable
+# area fit at once, with Simulation's beside them. The old 64-entry limit evicted early areas while a translation project
 # was still being explored, turning an exact result back into a cold load.
-CACHE_KEEP = 256
+CACHE_KEEP = 384
 # Bigger than this and reading it back costs more than running the area.
 CACHE_MAX_BYTES = 256 << 20
 _code = None
@@ -41,7 +42,8 @@ def _stamp(path):
 
 
 def _code_stamp():
-    """Every module that builds a scene, by size and modified time."""
+    """Every module that builds a scene, by size and modified time. Of gui, only
+    the scene itself: a change to a window must not cost every level its cache."""
     global _code
     if _code is None and getattr(sys, "frozen", False):
         # A built exe carries no sources: the exe itself is the code.
@@ -49,7 +51,9 @@ def _code_stamp():
     if _code is None:
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         parts = []
-        for folder in ("functions", "gui", "game", "formats", "psx"):
+        parts += [_stamp(os.path.join(root, "gui", *name)) for name in (
+            ("level", "level_scene.py"), ("i18n", "__init__.py"))]
+        for folder in ("functions", "game", "formats", "psx"):
             for base, _dirs, names in os.walk(os.path.join(root, folder)):
                 if "__pycache__" in base:
                     continue
@@ -84,6 +88,11 @@ def read(name):
         return None        # ImportError: kept by another numpy version
 
 
+def kept(name):
+    """Is there a scene under `name`, without reading it?"""
+    return enabled and os.path.exists(os.path.join(CACHE, name + ".pickle"))
+
+
 def write(name, state):
     """Keep this state under `name`, quietly doing nothing if it can't be."""
     if not enabled:
@@ -104,6 +113,31 @@ def write(name, state):
         return True
     except (OSError, pickle.PickleError, TypeError, AttributeError, RecursionError):
         return False
+
+
+def copy_out(name, path):
+    """Put the file kept under `name` at `path`; False if there is none."""
+    if not kept(name):
+        return False
+    try:
+        shutil.copyfile(os.path.join(CACHE, name + ".pickle"), path)
+        return True
+    except OSError:
+        return False
+
+
+def copy_in(name, path):
+    """Keep the pickle at `path` under `name`, as write() does."""
+    try:
+        if not enabled or os.path.getsize(path) > CACHE_MAX_BYTES:
+            return
+        os.makedirs(CACHE, exist_ok=True)
+        part = os.path.join(CACHE, f"{name}.{os.getpid()}.part")
+        shutil.copyfile(path, part)
+        os.replace(part, os.path.join(CACHE, name + ".pickle"))
+        _prune()
+    except OSError:
+        pass
 
 
 def _prune():

@@ -206,7 +206,7 @@ class WeatherOverlay(QWidget):
         self.snow_enabled=True if native is None else native['snow']
         self._rooms = None
         if on:
-            self.setGeometry(0, 0, self.viewer.width(), self.viewer.height())
+            self._fit()
             self.show(); self.raise_(); self.timer.start(33)
         else:
             self.timer.stop(); self.hide()
@@ -216,8 +216,13 @@ class WeatherOverlay(QWidget):
             self.effect.tick()
             clouds=getattr(self.viewer,'native_clouds',None)
             if clouds is not None:clouds.advance()
-        self.setGeometry(0, 0, self.viewer.width(), self.viewer.height())
+        self._fit()
         self.update()
+
+    def _fit(self):
+        pane = self.viewer.views.weather
+        if pane is not None:
+            self.setGeometry(pane)
 
     def _room_boxes(self):
         """[(low, high)] in GL units of every room, to keep the weather out of them."""
@@ -236,6 +241,9 @@ class WeatherOverlay(QWidget):
         view = self.view()
         if self.effect is None or self.viewer.scene is None or isinstance(view, int) or not self.snow_enabled:
             return                                      # one room: indoors
+        views = self.viewer.views
+        if views.weather is None:
+            return
         cam = self.viewer.camera_controls
         e, f = cam._eye(), cam._forward()
         camera = (e[2] * UNIT_SCALE, -e[1] * UNIT_SCALE, e[0] * UNIT_SCALE)      # GL -> game axes
@@ -249,7 +257,11 @@ class WeatherOverlay(QWidget):
         if view == "all":
             for low, high in self._room_boxes():
                 world = world[~((world[:, 0] >= low) & (world[:, 0] <= high)).all(axis=1)]
-        mvp = np.array(self.viewer._model_view_projection().data(), dtype=np.float64).reshape(4, 4).T
+        before, views.drawing = views.drawing, 5         # the perspective pane's own camera, whichever is active
+        try:
+            mvp = np.array(self.viewer._model_view_projection().data(), dtype=np.float64).reshape(4, 4).T
+        finally:
+            views.drawing = before
         clip = np.concatenate([world, np.ones(world.shape[:2] + (1,))], axis=2) @ mvp.T
         w, h = self.width(), self.height()
         scale = max(1, round(w / 320))                   # the game's pixels on a 320-wide screen

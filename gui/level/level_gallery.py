@@ -2,9 +2,9 @@
 icons/level_thumbnails (see scripts/export_level_thumbnails.py): replace any of them."""
 from pathlib import Path
 
-from PyQt6.QtCore import QSize, Qt, QTimer
-from PyQt6.QtGui import QIcon, QPixmap
-from PyQt6.QtWidgets import (QListWidget, QListWidgetItem, QStyle, QStyledItemDelegate,
+from PyQt6.QtCore import QRect, QSize, Qt, QTimer
+from PyQt6.QtGui import QIcon, QPainter, QPixmap
+from PyQt6.QtWidgets import (QAbstractButton, QSizePolicy, QListWidget, QListWidgetItem, QStyle, QStyledItemDelegate,
                              QVBoxLayout, QLineEdit, QWidget)
 
 from gui.i18n import tr as _tr
@@ -50,6 +50,51 @@ class TileDelegate(QStyledItemDelegate):
         flags = Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap
         painter.drawText(text, flags, index.data())
         painter.restore()
+
+
+class GalleryTab(QAbstractButton):
+    """The sideways tab on the gallery's edge that shows or hides it."""
+
+    def __init__(self, action, parent=None):
+        super().__init__(parent)
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
+        self.toggled.connect(self._label)
+        self.toggled.connect(action.setChecked)
+        action.toggled.connect(self.setChecked)
+        self.setChecked(action.isChecked())
+        self._label(self.isChecked())
+
+    def _label(self, shown):
+        self.setText(_tr("Hide level thumbnails") if shown else _tr("Show level thumbnails"))
+
+    def sizeHint(self):
+        text = self.fontMetrics()
+        return QSize(text.height() + 8, text.horizontalAdvance(self.text()) + 40)
+
+    def minimumSizeHint(self):
+        return QSize(self.sizeHint().width(), 0)
+
+    def paintEvent(self, _event):
+        painter = QPainter(self)
+        palette = self.palette()
+        painter.fillRect(self.rect(), palette.button() if self.underMouse() else palette.window())
+        painter.setPen(palette.mid().color())
+        painter.drawLine(0, 0, 0, self.height())
+        painter.setPen(palette.windowText().color())
+        painter.rotate(90)
+        across = QRect(8, -self.width(), self.height() - 8, self.width())
+        painter.drawText(across, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                         ("\u25b4  " if self.isChecked() else "\u25be  ") + self.text())
+
+    def enterEvent(self, event):
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self.update()
+        super().leaveEvent(event)
 
 
 class LevelGallery(QWidget):

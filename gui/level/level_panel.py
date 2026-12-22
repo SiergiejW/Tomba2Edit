@@ -25,7 +25,7 @@ from PyQt6.QtWidgets import (
     QApplication,
     QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
     QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QMessageBox,
-    QPushButton, QMenu, QSpinBox, QToolButton,
+    QPushButton, QMenu, QSpinBox,
     QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -36,7 +36,7 @@ from formats.background.bgmp_parser import PALETTE_STRIDE, load_bgmp
 from formats.animation.clut_animation import TICK_HZ
 from gui.level import level_scene
 from gui.level.level_scene import (
-    BOTH, EVENTS_DONE, FRESH, TIME_STOPPED, LevelScene,
+    BOTH, COMPLETE, FRESH, TIME_STOPPED, TYPICAL, LevelScene,
     area_files, instance_color, instance_key, room_entries)
 from gui.widgets.dot_delegate import DOT_COLOR
 from gui.level import row_delegate
@@ -189,22 +189,23 @@ class LevelEditorPanel(QWidget):
         self.view_box.currentIndexChanged.connect(self._apply_view)
         self.view_box.activated.connect(self._on_view_chosen)
 
-        # Which game the actors run in - see LevelScene.load.
+        # Which save the actors run from - see LevelScene.load.
         self.progress_box = QComboBox(self)
         self.progress_box.setMinimumWidth(170)
         self.progress_box.setMinimumContentsLength(14)
         self.progress_box.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        for label, value in ((N_("Both"), BOTH), (N_("Fresh game"), FRESH),
-                             (N_("Events done"), EVENTS_DONE)):
+        for label, value in ((N_("All"), BOTH), (N_("Fresh game"), FRESH),
+                             (N_("Typical for this level"), TYPICAL),
+                             (N_("100% complete"), COMPLETE)):
             self.progress_box.addItem(_tr(label), value)
         self.progress_box.setToolTip(
-            _tr("What the area's actors are run from.\n\n"
-            "Fresh game: New Game's save, with the intro played.\n"
-            "Events done: every save byte the area's code reads set to 0xFF, "
-            "the way the game marks a finished event.\n"
-            "Both: the fresh game, plus whatever only stands once events are "
-            "done, marked ⧖. Runs the area twice."))
+            _tr("Which save the level is shown from.\n\n"
+            "All: everything that can stand here, with ⧖ on what a fresh game does not have.\n"
+            "Fresh game: a new save, with the intro played.\n"
+            "Typical for this level: the items and finished events you would have on "
+            "first reaching it. An estimate.\n"
+            "100% complete: every item and every event."))
         self.progress_box.currentIndexChanged.connect(self._on_progress_changed)
 
         self.summary = QLabel(_tr("Open a disc to pick an area."), self)
@@ -404,12 +405,11 @@ class LevelEditorPanel(QWidget):
 
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, 0, 0)
-        from gui.level.level_gallery import LevelGallery
+        from gui.level.level_gallery import GalleryTab, LevelGallery
         self.gallery = LevelGallery(self)
         self.level_label = QLabel(self)
         self.level_label.setObjectName("prominentPickerLabel")
         self.level_label.setWordWrap(True)
-        top.addWidget(self.level_label, 3)
         self.progress_label = QLabel(_tr("Progress"), self)
         self.rooms_label = QLabel(_tr("Rooms"), self)
         for box, label in ((self.view_box, self.rooms_label),
@@ -417,14 +417,14 @@ class LevelEditorPanel(QWidget):
             label.setObjectName("prominentPickerLabel")
             box.setObjectName("prominentPicker")
             box.setCursor(Qt.CursorShape.PointingHandCursor)
-        # Area on the left, the mode switch and Test run in the middle, progress on the right.
-        top.addWidget(self.rooms_label)
-        top.addWidget(self.view_box, 3)
-        top.addStretch(1)
+        # The modes and Test run stay in the middle: both sides share what is left evenly.
+        before, after = QHBoxLayout(), QHBoxLayout()
+        before.addWidget(self.level_label, 1)
+        before.addWidget(self.progress_label)
+        before.addWidget(self.progress_box)
+        top.addLayout(before, 1)
         top.addWidget(self.viewer.mode_bar)
-        top.addStretch(1)
-        top.addWidget(self.progress_label)
-        top.addWidget(self.progress_box, 1)
+        top.addLayout(after, 1)
 
         self.settings_button = QPushButton(_tr("Level settings"), self)
         settings = QMenu(self.settings_button)
@@ -436,16 +436,21 @@ class LevelEditorPanel(QWidget):
         self.weather_action.setVisible(False)
         settings.addAction(_tr("Haze range in preview…"), self._choose_haze_range)
         self.settings_button.setMenu(settings)
-        top.addWidget(self.settings_button)
-        # Shared by this button and the View menu.
+        after.addWidget(self.settings_button)
+        after.addStretch(1)
+        after.addWidget(self.rooms_label)
+        after.addWidget(self.view_box, 2)
+        # Shared by the tab on the gallery's edge and the View menu.
         shown = QSettings("Tomba2Edit", "Tomba2Edit").value("level/thumbnails", True, type=bool)
         self.gallery_action = QAction(_tr("Level thumbnails"), self, checkable=True)
         self.gallery_action.setChecked(shown)
-        self.gallery.setVisible(shown)
-        self.gallery_action.toggled.connect(self._show_gallery)
-        gallery_button = QToolButton(self)
-        gallery_button.setDefaultAction(self.gallery_action)
-        top.addWidget(gallery_button)
+        self.gallery_box = QWidget(self)
+        gallery_row = QHBoxLayout(self.gallery_box)
+        gallery_row.setContentsMargins(0, 0, 0, 0)
+        gallery_row.setSpacing(2)
+        self.gallery_tab = GalleryTab(self.gallery_action, self)
+        gallery_row.addWidget(self.gallery_tab)
+        gallery_row.addWidget(self.gallery, 1)
 
         left = QWidget(self)
         left_layout = QVBoxLayout(left)
@@ -477,7 +482,7 @@ class LevelEditorPanel(QWidget):
         viewport_splitter.setStretchFactor(1, 0)
         viewport_splitter.setSizes([700, 200])
         splitter.addWidget(viewport_splitter)
-        splitter.addWidget(self.gallery)
+        splitter.addWidget(self.gallery_box)
         # The selected face's palette and page with its UVs, as in the MDAT and
         # SMST views - beside the presets, there only while a face is selected.
         self.texture = TexturePanel(self.viewer, stem=lambda f: f"area{self.chunk:02X}_" + (f["label"].replace(" ", "_") if f.get("label")
@@ -494,6 +499,11 @@ class LevelEditorPanel(QWidget):
         splitter.setStretchFactor(1, 1)
         splitter.setStretchFactor(2, 0)
         splitter.setSizes([420, 1200, 290])
+        splitter.setCollapsible(2, False)
+        self._columns = splitter
+        if not shown:
+            self._fit_gallery(False)
+        self.gallery_action.toggled.connect(self._show_gallery)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -526,8 +536,19 @@ class LevelEditorPanel(QWidget):
         self.scene.notes = [tr(note) for note in self.scene.notes]
 
     def _show_gallery(self, on):
-        self.gallery.setVisible(on)
         QSettings("Tomba2Edit", "Tomba2Edit").setValue("level/thumbnails", on)
+        self._fit_gallery(on)
+
+    def _fit_gallery(self, on):
+        """Hidden, the gallery leaves only its tab at the window's edge."""
+        sizes = self._columns.sizes()
+        tab = self.gallery_tab.sizeHint().width()
+        if not on and self.gallery.isVisibleTo(self):
+            self._gallery_width = max(sizes[2], tab + 140)
+        self.gallery.setVisible(on)
+        self.gallery_box.setMaximumWidth(16777215 if on else tab)
+        wide = getattr(self, "_gallery_width", 300) if on else tab
+        self._columns.setSizes([sizes[0], sizes[1] + sizes[2] - wide, wide])
 
     def _refresh_levels(self):
         from gui.level.level_browser import level_choices
@@ -622,7 +643,7 @@ class LevelEditorPanel(QWidget):
                        self.keep_button, self.save_button,
                        *self.boxes.values()):
             widget.setEnabled(on)
-        self.progress_box.setEnabled(on and not self.viewer.edit_mode)
+        self.progress_box.setEnabled(on)
         self.palette.setEnabled(on and self.viewer.edit_mode
                                 and not getattr(self, "_loading", False))
         self.apply_button.setEnabled(on)
@@ -630,7 +651,6 @@ class LevelEditorPanel(QWidget):
     def _on_mode_changed(self, edit):
         """Simulation <-> Edit: drop whatever the other mode was loading and
         reload this area its way, same camera, same room."""
-        self.progress_box.setEnabled(not edit and self.scene is not None)
         self.palette_label.setText(
             _tr("Add objects - drag into the level") if edit
             else _tr("Add objects - switch to Edit mode to place them"))
@@ -643,11 +663,22 @@ class LevelEditorPanel(QWidget):
     # --- loading an area ----------------------------------------------
 
     def _on_progress_changed(self, _index):
+        # Edit mode's scene holds every run, so there the choice only hides rows.
+        if self.scene is not None and self._stage_progress != TIME_STOPPED and (
+                self._stage_fast or not self._loading and self._progress_held()):
+            self._apply_view(frame=False)
+            return
         # The camera and the Rooms choice stay put: the same shot of the same
         # place under the other progress is what makes the two comparable.
         if not self._filling and self.chunk is not None and self.dat_path:
             self.load_area(self.chunk, keep_camera=True,
                            keep_view=self.view_box.currentData())
+
+    def _progress_held(self):
+        """Does the scene in hand hold the chosen progress?"""
+        wanted = self.progress_box.currentData()
+        return (self.scene.progress == BOTH if wanted == BOTH
+                else wanted in getattr(self.scene, "held_states", ()))
 
     def _cancel_load(self):
         self._load_generation = getattr(self, "_load_generation", 0) + 1
@@ -708,7 +739,8 @@ class LevelEditorPanel(QWidget):
         self._stage_keep_camera = keep_camera
         self._stage_overlay = self.overlay_for_area(chunk)
         self._stage_fast = self.viewer.edit_mode
-        self._stage_progress = TIME_STOPPED if version == 2 else self.progress_box.currentData()
+        self._stage_progress = (TIME_STOPPED if version == 2 else BOTH if self._stage_fast
+                                else self.progress_box.currentData())
         self._stage_started = time.perf_counter()
         generation = self._load_generation
         self._stage_language = i18n.language     # the worker's, too
@@ -1446,6 +1478,9 @@ class LevelEditorPanel(QWidget):
             return
         view = self.view_box.currentData()
         filtered = set()
+        progress = self.progress_box.currentData()
+        if progress not in getattr(self.scene, "held_states", ()):
+            progress = None                 # All, or a scene that has only one run
         floors = (getattr(self.scene, "room_floors", None) or {}).get(view, ())
         for instance in self.scene.instances:
             if view == "all":
@@ -1456,7 +1491,8 @@ class LevelEditorPanel(QWidget):
                 shown = instance.scene is None
             else:
                 shown = instance.scene == view or instance.index in floors
-            if not shown:
+            if not shown or (progress is not None and instance.states is not None
+                             and progress not in instance.states):
                 filtered.add(instance.index)
         unchecked = set()
         for row in range(self.table.rowCount()):
