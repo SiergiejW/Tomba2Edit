@@ -4976,4 +4976,13 @@ STRINGS = {
     'Where the pictures are': 'Где находятся изображения',
     '{0} <- {1}: {2} bytes': '{0} <- {1}: {2} байт',
     '{0} does not contain these pictures, and they are not beside it: {1}. In Blender use File, External Data, Pack Resources and save, or choose the folder, .zip or .blend that has them.': '{0} не содержит эти изображения, и они не находятся рядом с ним: {1}. В Blender используйте File, External Data, Pack Resources и сохраните, или выберите папку, .zip или .blend, в которых они есть.',
+    "Level thumbnails": 'Миниатюры уровней',
+    'About what you would own and have finished on first reaching this level. An estimate.': 'Примерно то, что есть у игрока и что он завершил, впервые попав на этот уровень. Оценка.',
+    'E': 'E',
+    'Equipped: one weapon, one pair of pants and one suit at a time.': 'Надето: одновременно одно оружие, одни штаны и один костюм.',
+    'Pants': 'Штаны',
+    'Press Num 0-9 on the numeric keypad to change the view': 'Вид переключается клавишами Num 0-9 на цифровой клавиатуре',
+    'Suits': 'Костюмы',
+    'Typical for this level': 'Типично для этого уровня',
+    'View &Layout': '&Компоновка вида',
 }

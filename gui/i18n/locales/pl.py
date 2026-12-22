@@ -4998,4 +4998,13 @@ STRINGS = {
     "Open Tomba's animations (AREA_01 TANP) in the animation viewer with his model and skeleton, and the Replace animation dialog": 'Otwiera animacje Tomby (AREA_01 TANP) w podglądzie animacji z jego modelem i szkieletem oraz okno Zastąp animację',
     "Tomba's animation file (AREA_01, file 4) is not in the Indexed View.": 'Pliku animacji Tomby (AREA_01, plik 4) nie ma w widoku plików.',
     '{0} ({1} parts, {2} animations; AREA_{3:02X}, placed, variant {4}; {5})': '{0} (części: {1}, animacje: {2}; AREA_{3:02X}, rozmieszczony, wariant {4}; {5})',
+    "Level thumbnails": 'Miniatury poziomów',
+    'About what you would own and have finished on first reaching this level. An estimate.': 'Mniej więcej to, co gracz ma i ukończył, gdy pierwszy raz dociera do tego poziomu. Szacunek.',
+    'E': 'E',
+    'Equipped: one weapon, one pair of pants and one suit at a time.': 'Założone: naraz jedna broń, jedne spodnie i jeden strój.',
+    'Pants': 'Spodnie',
+    'Press Num 0-9 on the numeric keypad to change the view': 'Widok zmienisz klawiszami Num 0-9 na klawiaturze numerycznej',
+    'Suits': 'Stroje',
+    'Typical for this level': 'Typowe dla tego poziomu',
+    'View &Layout': '&Układ widoku',
 }

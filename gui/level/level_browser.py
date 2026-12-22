@@ -1,13 +1,11 @@
-"""Responsive level picker. Decode the disc's stills before rendering missing shots."""
+"""Level names and the thumbnail renderer. The editor only shows pictures from
+icons/level_thumbnails; scripts/export_level_thumbnails.py writes them with this."""
 import math
 from pathlib import Path
 import struct
 
 import numpy as np
-from PyQt6.QtCore import QObject, QRunnable, QSize, Qt, QThreadPool, pyqtSignal
-from PyQt6.QtGui import QIcon, QImage, QPixmap
-from PyQt6.QtWidgets import (QDialog, QLabel, QLineEdit, QListWidget,
-                             QListWidgetItem, QStyledItemDelegate, QStyle, QVBoxLayout)
+from PyQt6.QtGui import QImage
 
 from formats.geometry.mdat import exportMDAT
 from formats.images.img_viewer import chunk_bounds
@@ -153,56 +151,6 @@ class Thumbnails:
         return shot.convertToFormat(QImage.Format.Format_Grayscale8) if stopped else shot
 
 
-class Results(QObject):
-    ready = pyqtSignal(int, QImage)
-
-
-class Loader(QRunnable):
-    def __init__(self, idx, dat, jobs):
-        super().__init__()
-        self.source = Thumbnails(idx, dat)
-        self.jobs = jobs
-        self.results = Results()
-        self.cancelled = False
-
-    def run(self):
-        for row, chunk, stopped in self.jobs:
-            if self.cancelled:
-                return
-            try:
-                shot = self.source.shot(chunk, stopped)
-            except (OSError, ValueError, IndexError, struct.error, OverflowError) as error:
-                print(f'AREA_{chunk:02X} thumbnail: {error}')
-                continue
-            if not shot.isNull():
-                self.results.ready.emit(row, shot)
-
-
-class TileDelegate(QStyledItemDelegate):
-    """Reserve the caption height even when the first row has a short name."""
-
-    def sizeHint(self, option, index):
-        return self.parent().gridSize()
-
-    def paint(self, painter, option, index):
-        painter.save()
-        rect = option.rect.adjusted(4, 3, -4, -3)
-        selected = option.state & QStyle.StateFlag.State_Selected
-        palette = option.palette
-        if selected:
-            painter.fillRect(rect, palette.highlight())
-        elif option.state & QStyle.StateFlag.State_MouseOver:
-            painter.fillRect(rect, palette.alternateBase())
-        painter.setPen((palette.highlightedText() if selected else palette.text()).color())
-        icon = index.data(Qt.ItemDataRole.DecorationRole)
-        icon.paint(painter, rect.center().x()-80, rect.top()+5, 160, 160)
-        text = rect.adjusted(4, 170, -4, 0)
-        painter.setClipRect(text)
-        flags = Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap
-        painter.drawText(text, flags, index.data())
-        painter.restore()
-
-
 def level_choices(areas, build, clone_area=None):
     """The gallery, level loader and test run use the same (DAT chunk, game version)."""
     def original(chunk):
@@ -227,78 +175,3 @@ def level_choices(areas, build, clone_area=None):
             if forced:
                 levels[chunk, 2] += " (" + _tr("Experimental") + ")"
     return levels
-
-
-class LevelBrowser(QDialog):
-    def __init__(self, panel):
-        super().__init__(panel)
-        self.setWindowTitle(_tr("Browse levels…"))
-        self.resize(1040, 740)
-        layout = QVBoxLayout(self)
-        search = QLineEdit()
-        search.setPlaceholderText(_tr("Filter levels…"))
-        layout.addWidget(search)
-        grid = self.grid = QListWidget()
-        grid.setViewMode(grid.ViewMode.IconMode)
-        grid.setResizeMode(grid.ResizeMode.Adjust)
-        grid.setMovement(grid.Movement.Static)
-        grid.setIconSize(QSize(160, 160))
-        grid.setGridSize(QSize(196, 176+grid.fontMetrics().height()*4))
-        grid.setItemDelegate(TileDelegate(grid))
-        grid.setMouseTracking(True)
-        grid.setWordWrap(True)
-        grid.setUniformItemSizes(True)
-        grid.setVerticalScrollMode(grid.ScrollMode.ScrollPerPixel)
-        layout.addWidget(grid)
-        layout.addWidget(QLabel(_tr("Double-click a level to open it.")))
-        grid.itemActivated.connect(lambda _: self.accept())
-        search.textChanged.connect(self.filter)
-        jobs = []
-        cache = panel._level_thumbnails
-        self.cache = cache
-        placeholder = QPixmap(160, 160)
-        placeholder.fill(grid.palette().alternateBase().color())
-        for key, name in panel.levels.items():
-            chunk, version = key
-            item = QListWidgetItem(QIcon(placeholder), name, grid)
-            tip = f"AREA_{chunk:02X} · {name}"
-            if version == 2 and chunk-4 in EXPERIMENTAL_STOPPED:
-                tip += "\n" + _tr("Forced time stop. Some effects and characters may remain active.")
-            item.setToolTip(tip)
-            item.setData(Qt.ItemDataRole.UserRole, key)
-            if key in cache:
-                self.display(grid.count()-1, cache[key])
-            else:
-                jobs.append((grid.count()-1, chunk, version == 2))
-            if key == (panel.chunk, panel.level_version):
-                grid.setCurrentItem(item)
-        self.loader = Loader(panel.idx_path, panel.dat_path, jobs)
-        self.loader.results.ready.connect(self.display)
-        QThreadPool.globalInstance().start(self.loader)
-
-    def done(self, result):
-        self.loader.cancelled = True
-        super().done(result)
-
-    def filter(self, text):
-        for i in range(self.grid.count()):
-            item = self.grid.item(i)
-            item.setHidden(text.casefold() not in item.toolTip().casefold())
-
-    def display(self, row, image):
-        item = self.grid.item(row)
-        self.cache[tuple(item.data(Qt.ItemDataRole.UserRole))] = image
-        item.setIcon(QIcon(QPixmap.fromImage(image)))
-
-
-def browse(panel):
-    dialog = LevelBrowser(panel)
-    accepted = dialog.exec()
-    item = dialog.grid.currentItem()
-    dialog.deleteLater()
-    if not accepted or item is None or item.isHidden():
-        return
-    chunk, version = item.data(Qt.ItemDataRole.UserRole)
-    same = chunk == panel.chunk
-    panel.load_area(chunk, version=version, keep_camera=same,
-                    keep_view=panel.view_box.currentData() if same else None)

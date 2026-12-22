@@ -8,9 +8,11 @@ from pathlib import Path
 
 from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                              QFileDialog, QFormLayout, QHBoxLayout, QLabel,
-                             QLineEdit, QMessageBox, QPushButton, QSpinBox)
+                             QLineEdit, QMessageBox, QPushButton, QSpinBox,
+                             QVBoxLayout, QWidget)
 from game import test_state, town_clone
 from game.run_layouts import LAYOUTS
+from game.typical_state import typical
 from game.level_run import (EXPERIMENTAL_STOPPED, INTRO, OUTRO, LevelRun, arrivals_for,
                             outdoor_arrival, room_arrival, view_arrival, versions_for)
 from gui.i18n import tr as _tr
@@ -153,7 +155,12 @@ def options(panel):
     key = f'{prefix}/{panel.chunk}/{area}/arrival'
     dialog = QDialog(panel)
     dialog.setWindowTitle(_tr('Test run'))
-    form = QFormLayout(dialog)
+    outer = QVBoxLayout(dialog)
+    columns = QHBoxLayout()
+    outer.addLayout(columns, 1)
+    options_side = QWidget()
+    form = QFormLayout(options_side)
+    columns.addWidget(options_side)
     if build in LAYOUTS:
         form.addRow(_tr('Disc'), QLabel(LAYOUTS[build].serial))
     version = panel.level_version
@@ -295,29 +302,21 @@ def options(panel):
     elif area in (INTRO, OUTRO):
         form.addRow(QLabel(_tr('This scene follows the original game script.')))
     tomba = _LAST[0] if build == 'us-retail' else test_state.State()
-    chosen = QLabel(playtest_state.summary(tomba))
-    change = QPushButton(_tr('Items, events and status…'))
-
-    def choose_state():
-        nonlocal tomba
-        result = playtest_state.edit(dialog, panel.exe_path, tomba)
-        if result is not None:
-            tomba = result
-            chosen.setText(playtest_state.summary(tomba))
-
-    change.clicked.connect(choose_state)
-    line = QHBoxLayout()
-    line.addWidget(change)
-    line.addWidget(chosen, 1)
+    state_panel = None
     if area != INTRO and build == 'us-retail':
-        form.addRow(_tr('Tomba state'), line)
+        # Beside the options, not in a window of its own.
+        state_panel = playtest_state.StatePanel(panel.exe_path, tomba, typical(area, version))
+        state_panel.setMinimumWidth(380)
+        columns.addWidget(state_panel, 1)
     elif area != INTRO:
         form.addRow(_tr('Tomba state'), QLabel(_tr('Default for this disc')))
     buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
     buttons.addButton(_tr('Test run'), QDialogButtonBox.ButtonRole.AcceptRole)
     buttons.accepted.connect(dialog.accept)
     buttons.rejected.connect(dialog.reject)
-    form.addRow(buttons)
+    outer.addWidget(buttons)
+    if state_panel is not None:
+        dialog.resize(940, 680)
     while dialog.exec():
         executable = Path(path.text().strip().strip('"'))
         if not executable.is_file() or (os.name == 'nt' and executable.suffix.lower() != '.exe'):
@@ -340,8 +339,8 @@ def options(panel):
                 QMessageBox.warning(dialog, _tr('Test run'), str(exc))
                 continue
         settings.setValue(key, original if mode.currentData() != 'entry' else arrival.currentIndex())
-        if build == 'us-retail':
-            _LAST[0] = tomba
+        if state_panel is not None:
+            tomba = _LAST[0] = state_panel.result()
         dialog.deleteLater()
         interior = room-1 if room is not None else None
         panel._last_test_run = None

@@ -23,6 +23,11 @@ MAX_QUANTITY = 99
 # New Game gives these (f_NewGameSetDefaultValues); the rest start at zero.
 FRESH_ITEMS = {0: 1, 10: 1}
 FRESH_EVENTS = {1: 1}           # Find Tabby! is started, not done
+# What Tomba wears: the four bytes at 0x800BF88C (weapon id, pants index, back, clothes id).
+# Item slots, from the item table's category-0 rows: 0 weapon (0-9), 1 pants (10-12), 2 suit (14-22).
+EQUIPPED = BASE + 0x1C
+SLOT_NAMES = (N_('Weapons'), N_('Pants'), N_('Suits'))
+DEFAULT_EQUIPMENT = (0, 10, 0)  # Blackjack, Green Pants, no suit
 
 # GAME loads SOP before calling the intro controller. The first area overlay
 # then replaces SOP, so no extra RAM has to stay reserved during gameplay.
@@ -61,10 +66,24 @@ def event_titles(exe):
     return event_script.event_titles(exe)
 
 
-class State:
-    """What the user chose: item quantities, finished events, status."""
+def equipment_slots(exe_path):
+    """{item id: slot} for every wearable item: 0 weapon, 1 pants, 2 suit."""
+    data, base = pickup_art._image(exe_path)
+    out = {}
+    for item in range(pickup_art.ITEM_COUNT):
+        at = pickup_art._at(data, base, pickup_art.ITEM_TABLE + item * pickup_art.ITEM.size,
+                            pickup_art.ITEM.size)
+        category, slot = pickup_art.ITEM.unpack_from(data, at)[:2]
+        if category == 0 and slot in (0, 1, 2):
+            out[item] = slot
+    return out
 
-    def __init__(self, items=None, events=None, status=0, life=DEFAULT_LIFE):
+
+class State:
+    """What the user chose: item quantities, finished events, status, what is worn."""
+
+    def __init__(self, items=None, events=None, status=0, life=DEFAULT_LIFE, equipment=None):
+        self.equipment = tuple(equipment or DEFAULT_EQUIPMENT)   # (weapon, pants, suit) item ids
         self.life = life
         self.items = dict(FRESH_ITEMS if items is None else items)
         self.events = set(events or ())
@@ -90,7 +109,8 @@ class State:
         return pairs, tuple(sorted(events)), self.status
 
     def is_fresh(self):
-        return self.changes() == ((), (), 0) and self.life == DEFAULT_LIFE
+        return (self.changes() == ((), (), 0) and self.life == DEFAULT_LIFE
+                and self.equipment == DEFAULT_EQUIPMENT)
 
 
 def _asm(rows, at):
@@ -135,7 +155,7 @@ def _routine():
         'addu t1,s0,s2', 'addiu t3,zero,255', 'sb t3,68(t1)',
         'ev_next:',
         'addiu s2,s2,1', f'slti t0,s2,{EVENT_COUNT + 1}', 'bne t0,zero,ev_loop', 'nop',
-        'addiu s4,s1,32',
+        'addiu s4,s1,36',
         'it_loop:',
         'lbu a0,0(s4)', 'addiu t0,zero,255', 'beq a0,t0,finish', 'nop',
         'lbu s3,1(s4)', 'lui t1,0x800c', 'addu t1,t1,a0', 'lbu t2,-1356(t1)', 'nop',
@@ -147,6 +167,8 @@ def _routine():
         'it_next:',
         'addiu s4,s4,2', 'j it_loop', 'nop',
         'finish:',
+        'lbu t0,32(s1)', 'nop', 'sb t0,28(s0)', 'lbu t0,33(s1)', 'nop', 'sb t0,29(s0)',
+        'lbu t0,34(s1)', 'nop', 'sb t0,30(s0)', 'lbu t0,35(s1)', 'nop', 'sb t0,31(s0)',
         'lw v1,12(sp)', 'lw s4,16(sp)', 'lw s3,20(sp)', 'lw s2,24(sp)', 'lw s1,28(sp)',
         'lw s0,32(sp)', 'lw ra,36(sp)', 'nop', 'jr ra', 'addiu sp,sp,40']
     code = _asm(rows, HELPER)
@@ -155,12 +177,19 @@ def _routine():
     return code
 
 
-def _data(pairs, events, status, life=DEFAULT_LIFE):
+def _data(pairs, events, status, life=DEFAULT_LIFE, equipment=DEFAULT_EQUIPMENT):
     mask = bytearray(28)
     for event in events:
         mask[event >> 3] |= 1 << (event & 7)
+    weapon, pants, suit = equipment
+    worn = bytes((weapon, pants - 10, 0, suit))
     table = b''.join(bytes((item, min(quantity, MAX_QUANTITY))) for item, quantity in pairs)
-    return bytes((status, life, max(8, life), 0)) + bytes(mask) + table + b'\xff\xff'
+    return bytes((status, life, max(8, life), 0)) + bytes(mask) + worn + table + b'\xff\xff'
+
+
+def _valid_equipment(equipment):
+    weapon, pants, suit = equipment
+    return 0 <= weapon <= 9 and 10 <= pants <= 12 and (suit == 0 or 14 <= suit <= 22)
 
 
 def patch(sop, state, main):
@@ -176,10 +205,10 @@ def patch(sop, state, main):
             raise ValueError(_tr('Unrecognized US inventory or event routine.'))
     if (any(not 0 <= item < pickup_art.ITEM_COUNT or not 0 <= q <= MAX_QUANTITY for item, q in pairs)
             or any(not 1 <= e <= EVENT_COUNT for e in events) or status not in dict(STATUSES)
-            or not 1 <= state.life <= MAX_LIFE):
+            or not 1 <= state.life <= MAX_LIFE or not _valid_equipment(state.equipment)):
         raise ValueError(_tr('Choose valid items and events.'))
     code = _routine()
-    blob = _data(pairs, events, status, state.life)
+    blob = _data(pairs, events, status, state.life, state.equipment)
     at = HELPER - BASE_SOP
     end = DATA - BASE_SOP + len(blob)
     if not sop or end > len(sop) or sop[at:at+16] != bytes.fromhex('801f023c3801428ce0ffbd271c00bfaf'):

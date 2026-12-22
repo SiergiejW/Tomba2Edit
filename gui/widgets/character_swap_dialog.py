@@ -498,7 +498,7 @@ class CharacterSwapDialog(QDialog):
 
     def _pick_sharp(self):
         from PyQt6.QtCore import QSize
-        from PyQt6.QtGui import QIcon, QImage, QPixmap
+        from PyQt6.QtGui import QIcon, QImage, QPainter, QPixmap
         from PyQt6.QtWidgets import QDialogButtonBox
         body = self.source_box.currentData()
         pictures = self._pictures(body)
@@ -512,7 +512,12 @@ class CharacterSwapDialog(QDialog):
         for material, (picture, objects) in sorted(pictures.items()):
             h, w = picture.shape[:2]
             image = QImage(picture.tobytes(), w, h, w * 4, QImage.Format.Format_RGBA8888)
-            icon = QPixmap.fromImage(image.copy()).scaled(64, 64, Qt.AspectRatioMode.KeepAspectRatio)
+            small = QPixmap.fromImage(image.copy()).scaled(64, 64, Qt.AspectRatioMode.KeepAspectRatio)
+            icon = QPixmap(64, 64)          # one width, so the names line up
+            icon.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(icon)
+            painter.drawPixmap((64 - small.width()) // 2, (64 - small.height()) // 2, small)
+            painter.end()
             item = QListWidgetItem(QIcon(icon), f"{material}  {w}x{h}\n{', '.join(sorted(objects))}")
             item.setData(Qt.ItemDataRole.UserRole, material)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)

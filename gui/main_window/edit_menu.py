@@ -115,9 +115,25 @@ def add_view_menu(window):
         show.addAction(item)
     view.camera_action.setIconVisibleInMenu(False)
     menu.addAction(view.camera_action)
+    menu.addAction(panel.gallery_action)
     faces = QAction(_tr("Select &Triangles and Quads"), window, checkable=True)
     menu.addAction(faces)
     faces.setToolTip(_tr("Level editor: a click selects one triangle or quad and names it"))
     faces.setChecked(view.face_mode)
     faces.toggled.connect(view.set_face_mode)
+    layouts = menu.addMenu(_tr("View &Layout"))
+    layouts.setToolTipsVisible(True)
+    info = layouts.addAction(_tr("Press Num 0-9 on the numeric keypad to change the view"))
+    info.setEnabled(False)
+    layouts.addSeparator()
+    for action in view.views.actions:
+        layouts.addAction(action)
+    # What the level view's own button row held.
+    menu.addSeparator()
+    placed = set(show.actions()) | set(menu.actions())
+    for action in view.toolbar.actions():
+        if action.isSeparator() or action in placed:
+            continue
+        action.setIconVisibleInMenu(False)
+        menu.addAction(action)
     return menu

@@ -44,6 +44,8 @@ Every other SMST on the disc is checked to still read the same texels; one that 
   Everything else (repainted pictures, new materials) is copied. The install moves only those packets, places each body's art in turn from one shared pool, and treats reused packets as readers that must not change.
 - **Tested:** a pig snout with its own 32×32 picture was added in Blender to the installed Tabby and given to the Pig Suits only. 326 of 374 faces reused loaded art, and only 272 halfwords of VRAM were used (2,428 → 2,156 free in every area). In the emulator, all 11 costumes passed, and the Pig Suits draw the snout.
 
+When a disc character's art has no room only because of its shape, `prepare` tries again with its tall patches cut into bands (`TALL_CUTS`), at full detail. This is how Ice Pig Boss (17,256 bytes) and Last Pig Boss (21,580 of the 22,528 allowed) fit Tomba's costume alone. A cut can shift the pieces beside it by up to half a texel.
+
 ## Outfits from Blender (2026-11-30)
 
 - **.blend files** go straight into **Import from Blender**. Blender runs headless (`formats/models/blend_export.py`):

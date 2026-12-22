@@ -4976,4 +4976,13 @@ STRINGS = {
     'Where the pictures are': '图片的位置',
     '{0} <- {1}: {2} bytes': '{0} <- {1}: {2} 字节',
     '{0} does not contain these pictures, and they are not beside it: {1}. In Blender use File, External Data, Pack Resources and save, or choose the folder, .zip or .blend that has them.': '{0} 不包含这些图片，它们也不在旁边：{1}。在Blender中使用 文件, 外部数据, 压缩资源 并保存，或者选择包含它们的文件夹、.zip 或 .blend 文件。',
+    "Level thumbnails": '关卡缩略图',
+    'About what you would own and have finished on first reaching this level. An estimate.': '首次到达此关卡时大致拥有的物品和已完成的事件。仅为估计。',
+    'E': 'E',
+    'Equipped: one weapon, one pair of pants and one suit at a time.': '已装备：武器、裤子和套装各只能装备一件。',
+    'Pants': '裤子',
+    'Press Num 0-9 on the numeric keypad to change the view': '按数字小键盘上的 Num 0-9 切换视图',
+    'Suits': '套装',
+    'Typical for this level': '此关卡的典型状态',
+    'View &Layout': '视图布局(&L)',
 }

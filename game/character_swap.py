@@ -1856,9 +1856,72 @@ def _vram_reader(idx, img):
     return chunk_vram
 
 
-def prepare(exe_path, dat_path, idx_path, img_path, source, slots, plans,
-            state_paths=(), progress=print, dress=(), dress_colours=None, retail_exe=None,
-            costume_art=()):
+# (band height, patches taller than this are cut), least cutting first
+TALL_CUTS = ((68, 32), (32, 32), (24, 32), (24, 24))
+
+
+def _tall_cut(source, area_vram, height, over):
+    """(`source`, faces cut) with only the faces of art patches taller than
+    `over` rows cut into `height`-row bands; the rest keeps its packets."""
+    from dataclasses import replace
+    from psx import vram_map
+    if source.whole or source.vram is not None or source.chunk in vram_map.ALWAYS_RESIDENT:
+        return source, 0
+    model, packets, at = source.model, {}, 0
+    for body in smst_edit.bodies_of(model):
+        start = model.find(body, at)
+        if start < 0:                   # an aliased group, already listed
+            continue
+        for _kind, offset, size in smst_edit.packet_slots(body):
+            packets[start + offset + 3] = body[offset:offset + size]
+        at = start + len(body)
+    tall = {packets[i] for page in range(32) for box, inds in texture_migrate.clusters(model, page)
+            if texture_migrate.source_rect(page, box)[3] > over for i in inds if i in packets}
+    if not tall:
+        return source, 0
+    art = np.frombuffer(bytes(area_vram(source.chunk)), "<u2").reshape(512, 1024).copy()
+    art[~sampled(model)] = 0            # leaves pages to stage the bands in
+    return banded(replace(source, vram=art.tobytes()), tall, height=height)
+
+
+def prepare(exe_path, dat_path, idx_path, img_path, source, slots, plans, *args, dress=(), **options):
+    """prepare_uncut(), and when a disc character's art has no room only for
+    its shape, again with its tall patches cut into bands (TALL_CUTS)."""
+    from psx import vram_map
+    try:
+        return prepare_uncut(exe_path, dat_path, idx_path, img_path, source, slots, plans, *args,
+                             dress=dress, **options)
+    except NoRoom as error:
+        failed = error
+    chunk_vram = _vram_reader(Path(idx_path).read_bytes(), Path(img_path).read_bytes())
+    shards = vram_map.chunk_shards(idx_path, img_path)
+    areas = {}
+
+    def area_vram(chunk):
+        if chunk not in areas:
+            areas[chunk] = bytes(vram_map.loaded_vram(shards, chunk_vram, chunk))
+        return areas[chunk]
+    sources = source if isinstance(source, dict) else {s: source for s in slots}
+    for height, over in TALL_CUTS:
+        try:
+            made = {id(src): _tall_cut(src, area_vram, height, over) for src in sources.values()}
+            if not any(n for _src, n in made.values()):
+                continue
+            done = prepare_uncut(exe_path, dat_path, idx_path, img_path,
+                                 {slot: made[id(src)][0] for slot, src in sources.items()}, slots, plans, *args,
+                                 dress=[made[id(d)][0] if id(d) in made else d for d in dress], **options)
+        except SwapError:
+            continue
+        for src, n in made.values():
+            if n:
+                done.report += "\n" + src.name + _tr('; {0} face(s) cut into {1}-row bands').format(n, height) + "."
+        return done
+    raise failed
+
+
+def prepare_uncut(exe_path, dat_path, idx_path, img_path, source, slots, plans,
+                  state_paths=(), progress=print, dress=(), dress_colours=None, retail_exe=None,
+                  costume_art=()):
     """Everything a swap writes, verified, without writing it.
 
     `source` is one Source for every slot, or {slot: Source} - a body per
@@ -2476,12 +2539,12 @@ def _strips(raw, vram, pages, uv_anim, gp, tile=256):
 BAND_ROWS = 10      # texel rows per band: with its closing row, 11 - what areas' short holes allow
 
 
-def banded(source, packets=None, tile=256, whole=()):
+def banded(source, packets=None, tile=256, whole=(), height=BAND_ROWS):
     """`source` with each textured face in `packets` (all when None) cut
-    along the picture's BAND_ROWS-row grid (pictures are staged in cells of
+    along the picture's `height`-row grid (pictures are staged in cells of
     `tile` texels; faces in `whole` read a whole page), and each band's texels given a
     copy of their own in the body's staging VRAM, so no patch of its art is
-    taller than BAND_ROWS + 1 and every band can go into a different short
+    taller than `height` + 1 and every band can go into a different short
     hole. A triangle maps its texture affinely and a quad is cut as two
     triangles, and each band keeps its closing row, so the picture stays put
     to within a texel: a new corner where a cut crosses a face has its UV and
@@ -2509,15 +2572,15 @@ def banded(source, packets=None, tile=256, whole=()):
             corners = gp.read_uvs(raw, 0, kind)
             left = min(u for u, _v in corners) // cell * cell
             origin = min(v for _u, v in corners) // cell * cell
-            pieces = _bands(raw, kind, origin)
+            pieces = _bands(raw, kind, origin, height)
             cut += pieces is not None
             for piece in (pieces or [raw]):
                 k = gp.read_uvs(piece, 0, "tri" if len(piece) == 36 else "quad")
                 lo, hi = min(v for _u, v in k), max(v for _u, v in k)
                 lo, hi = lo - origin, hi - origin
-                band = lo // BAND_ROWS if hi > lo or lo % BAND_ROWS else max(lo - 1, 0) // BAND_ROWS
+                band = lo // height if hi > lo or lo % height else max(lo - 1, 0) // height
                 rows.append((piece, (gp.read_page(piece, 0, "tri" if len(piece) == 36 else "quad")[0],
-                                     left, origin + band * BAND_ROWS)))
+                                     left, origin + band * height)))
         plan.append(rows)
     if not cut:
         return source, 0
@@ -2533,7 +2596,7 @@ def banded(source, packets=None, tile=256, whole=()):
     free_pages = [pg for pg in range(32) if pg not in (30, 31)
                   and not used[pg // 16 * 256:pg // 16 * 256 + 256, pg % 16 * 64:pg % 16 * 64 + 64].any()
                   and not vram[pg // 16 * 256:pg // 16 * 256 + 256, pg % 16 * 64:pg % 16 * 64 + 64].any()]
-    shelf = BAND_ROWS + 1
+    shelf = height + 1
     cursor, moved = [0, 0, 0], {}            # free page index, halfword x, row
     for (page, left, top), (u0, u1) in sorted(boxes.items()):
         px, py = page % 16 * 64, page // 16 * 256
@@ -2566,14 +2629,14 @@ def banded(source, packets=None, tile=256, whole=()):
     return (replace(source, model=smst_edit.rebuild(None, out), vram=vram.astype("<u2").tobytes()), cut)
 
 
-def _bands(raw, kind, origin=0):
+def _bands(raw, kind, origin=0, height=BAND_ROWS):
     """The pieces of one face cut on the band grid from row `origin` (each
     keeps its exact rows), or None if it lies within one band."""
     from formats.models.obj_exchange import ExchangeError, Face, _encode, _face
     face = _face(raw, kind, 0, "band")
     vs = [v for _u, v in face.uvs]
     lo, hi = min(vs), max(vs)
-    cuts = list(range(origin + ((lo - origin) // BAND_ROWS + 1) * BAND_ROWS, hi, BAND_ROWS))
+    cuts = list(range(origin + ((lo - origin) // height + 1) * height, hi, height))
     if not cuts:
         return None
     ring = [(np.array(p, float), np.array(uv, float), np.array(c if c is not None else (0, 0, 0), float))

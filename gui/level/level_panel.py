@@ -19,12 +19,13 @@ import time
 from math import gcd
 
 import numpy as np
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import QSettings, Qt, QTimer
+from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import (
     QApplication,
     QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
-    QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QMessageBox,
-    QPushButton, QMenu, QSpinBox,
+    QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QMessageBox,
+    QPushButton, QMenu, QSpinBox, QToolButton,
     QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -170,7 +171,6 @@ class LevelEditorPanel(QWidget):
         self._level_names = {}
         self._clone_area = None
         self.level_version = 0
-        self._level_thumbnails = {}
 
         # Area or one of its rooms. Inside, the game never draws the
         # area's own mesh - a room is only the actors its scene table
@@ -393,35 +393,38 @@ class LevelEditorPanel(QWidget):
             _tr("Write a copy of this area's Axx.BIN with the positions and "
             "pickup options as they are here. Apply changes first when adding records."))
         self.save_button.clicked.connect(self._save_overlay)
-        buttons = QHBoxLayout()
+        # Three per row, so the outliner column can be narrow.
+        buttons = QGridLayout()
         buttons.setContentsMargins(0, 0, 0, 0)
-        buttons.addWidget(self.undo_button)
-        buttons.addWidget(self.redo_button)
-        buttons.addWidget(self.keep_button)
-        buttons.addWidget(self.name_button)
-        buttons.addWidget(self.gif_button)
-        buttons.addWidget(self.save_button)
+        buttons.setSpacing(4)
+        for i, button in enumerate((self.undo_button, self.redo_button, self.keep_button,
+                                    self.name_button, self.gif_button, self.save_button)):
+            buttons.addWidget(button, i // 3, i % 3)
         edit_layout.addWidget(self.apply_button)
 
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, 0, 0)
-        from gui.level.level_browser import browse
-        self.browse_button = QPushButton(_tr("Browse levels…"), self)
-        self.browse_button.clicked.connect(lambda: browse(self))
-        top.addWidget(self.browse_button)
+        from gui.level.level_gallery import LevelGallery
+        self.gallery = LevelGallery(self)
         self.level_label = QLabel(self)
         self.level_label.setObjectName("prominentPickerLabel")
         self.level_label.setWordWrap(True)
         top.addWidget(self.level_label, 3)
         self.progress_label = QLabel(_tr("Progress"), self)
-        for box, label, stretch in ((self.progress_box, self.progress_label, 1),
-                                    (self.view_box, QLabel(_tr("Rooms"), self), 3)):
+        self.rooms_label = QLabel(_tr("Rooms"), self)
+        for box, label in ((self.view_box, self.rooms_label),
+                           (self.progress_box, self.progress_label)):
             label.setObjectName("prominentPickerLabel")
             box.setObjectName("prominentPicker")
             box.setCursor(Qt.CursorShape.PointingHandCursor)
-            top.addStretch(1)
-            top.addWidget(label)
-            top.addWidget(box, stretch)
+        # Area on the left, the mode switch and Test run in the middle, progress on the right.
+        top.addWidget(self.rooms_label)
+        top.addWidget(self.view_box, 3)
+        top.addStretch(1)
+        top.addWidget(self.viewer.mode_bar)
+        top.addStretch(1)
+        top.addWidget(self.progress_label)
+        top.addWidget(self.progress_box, 1)
 
         self.settings_button = QPushButton(_tr("Level settings"), self)
         settings = QMenu(self.settings_button)
@@ -434,6 +437,15 @@ class LevelEditorPanel(QWidget):
         settings.addAction(_tr("Haze range in preview…"), self._choose_haze_range)
         self.settings_button.setMenu(settings)
         top.addWidget(self.settings_button)
+        # Shared by this button and the View menu.
+        shown = QSettings("Tomba2Edit", "Tomba2Edit").value("level/thumbnails", True, type=bool)
+        self.gallery_action = QAction(_tr("Level thumbnails"), self, checkable=True)
+        self.gallery_action.setChecked(shown)
+        self.gallery.setVisible(shown)
+        self.gallery_action.toggled.connect(self._show_gallery)
+        gallery_button = QToolButton(self)
+        gallery_button.setDefaultAction(self.gallery_action)
+        top.addWidget(gallery_button)
 
         left = QWidget(self)
         left_layout = QVBoxLayout(left)
@@ -465,6 +477,7 @@ class LevelEditorPanel(QWidget):
         viewport_splitter.setStretchFactor(1, 0)
         viewport_splitter.setSizes([700, 200])
         splitter.addWidget(viewport_splitter)
+        splitter.addWidget(self.gallery)
         # The selected face's palette and page with its UVs, as in the MDAT and
         # SMST views - beside the presets, there only while a face is selected.
         self.texture = TexturePanel(self.viewer, stem=lambda f: f"area{self.chunk:02X}_" + (f["label"].replace(" ", "_") if f.get("label")
@@ -479,7 +492,8 @@ class LevelEditorPanel(QWidget):
         palette_panel.splitterMoved.connect(self._remember_texture_width)
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
-        splitter.setSizes([420, 1200])
+        splitter.setStretchFactor(2, 0)
+        splitter.setSizes([420, 1200, 290])
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -491,6 +505,7 @@ class LevelEditorPanel(QWidget):
         # Across the top of both: what is open belongs to the whole tab, not
         # to the list on the left, and the view gets the width back.
         top.setContentsMargins(6, 4, 6, 4)
+        top.setSpacing(6)
         layout.addLayout(top)
         layout.addWidget(splitter, 1)
         self._enable(False)
@@ -510,9 +525,14 @@ class LevelEditorPanel(QWidget):
             instance.note = tr(instance.note)
         self.scene.notes = [tr(note) for note in self.scene.notes]
 
+    def _show_gallery(self, on):
+        self.gallery.setVisible(on)
+        QSettings("Tomba2Edit", "Tomba2Edit").setValue("level/thumbnails", on)
+
     def _refresh_levels(self):
         from gui.level.level_browser import level_choices
         self.levels = level_choices(self._level_names, self._playtest_build, self._clone_area)
+        self.gallery.fill(self.levels)
 
     def _show_level_name(self):
         title = self.levels.get((self.chunk, self.level_version))
@@ -520,6 +540,7 @@ class LevelEditorPanel(QWidget):
             name = title.replace("\n", " · ")
             self.level_label.setText(name)
             self.level_label.setToolTip(f"AREA_{self.chunk:02X} · {name}")
+            self.gallery.select(self.chunk, self.level_version)
 
     def set_disc(self, dat_path, idx_path, overlay_for_area, vram_for_area,
                  area_names=None, exe_path=None):
@@ -548,7 +569,6 @@ class LevelEditorPanel(QWidget):
         self._saved_files = {}
         self._repair_legacy_pickups()
         from game import town_clone
-        self._level_thumbnails.clear()
         areas = {}
         clone_area = None
         for chunk in self._areas_with_rooms():
@@ -594,7 +614,7 @@ class LevelEditorPanel(QWidget):
             launch(self, repeat=repeat)
 
     def _enable(self, on):
-        self.browse_button.setEnabled(on)
+        self.gallery.setEnabled(on)
         self.viewer.test_action.setEnabled(on and bool(self.exe_path))
         self.settings_button.setEnabled(on)
         self.music_action.setEnabled(on and bool(self.exe_path))

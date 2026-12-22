@@ -76,6 +76,11 @@ def _icon_files():
     # Zippo (gui/widgets/mascot.py loads him by path, like the background):
     # without him the built exe shows blank labels where he stands.
     wanted.add("icons/tomba/zippo.png")
+    # The Level Editor's gallery pictures (gui/level/level_gallery.py), by folder.
+    folder = os.path.join(BUILD_DIR, "icons", "level_thumbnails")
+    if os.path.isdir(folder):
+        wanted.update("icons/level_thumbnails/" + name for name in os.listdir(folder)
+                      if name.lower().endswith(".png"))
     wanted = sorted(wanted)
     files = []
     for relative in wanted:

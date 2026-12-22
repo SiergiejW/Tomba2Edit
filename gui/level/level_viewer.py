@@ -272,6 +272,9 @@ class LevelViewer(SMSTViewer):
                                    self.mode_bar)
         # The Camera menu is under View - see gui/main_window/edit_menu.py.
         self.toolbar.removeAction(self.camera_action)
+        # Every toolbar button lives in the View menu now; the level tab's own top row
+        # (gui/level/level_panel.py) takes the mode bar.
+        self.toolbar.hide()
 
         self.gif_action.setToolTip(
             _tr("Record the selected row alone, framed, over one loop of whatever "
@@ -3170,9 +3173,7 @@ class LevelViewer(SMSTViewer):
         label = getattr(self, "status_label", None)
         if label is not None:
             label.adjustSize()
-            # Under both bars: the toolbar and the mode bar below it.
-            bottom = max(self.toolbar.geometry().bottom(), self.mode_bar.geometry().bottom())
-            label.move(6, bottom + 10)
+            label.move(6, 10)
 
     def _update_stats_label(self):
         """The SMST viewer counts parts; a level counts what stands in

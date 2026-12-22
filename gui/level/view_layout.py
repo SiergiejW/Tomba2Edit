@@ -4,7 +4,7 @@ import math
 import numpy as np
 from OpenGL import GL
 from PyQt6.QtCore import Qt, QRect
-from PyQt6.QtGui import QMatrix4x4
+from PyQt6.QtGui import QAction, QActionGroup, QMatrix4x4
 from PyQt6.QtWidgets import QComboBox, QLabel
 
 from gui.i18n import tr as _tr
@@ -26,20 +26,29 @@ class ViewLayout:
         self.drawing = None
         self.pan = None
         self.frame((0, 0, 0), 5)
+        # Not shown: View > View layout and the Num keys drive it.
         self.box = QComboBox(viewer)
+        self.box.hide()
         self.box.setAccessibleName(_tr("View layout"))
-        self.box.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.box.setToolTip(_tr("Wheel to zoom, middle button to pan. F frames the selection."))
         names = (_tr("Quad · textured perspective"), _tr("Perspective · wireframe"),
                  _tr("Perspective · vertex colours"), _tr("Quad · wireframe level"),
                  _tr("Quad · textured level"), _tr("Perspective · edit"),
                  _tr("Perspective · clean"), _tr("Top"), _tr("Front"), _tr("Side"))
         for key, name in enumerate(names):
             self.box.addItem(f"Num {key}   {name}")
+        self.names = names
         self.box.setCurrentIndex(5)
         self.box.currentIndexChanged.connect(self.change)
-        viewer.mode_bar.addSeparator()
-        viewer.mode_bar.addWidget(self.box)
+        self.group = QActionGroup(viewer)
+        self.actions = []
+        for key, name in enumerate(names):
+            action = QAction(f"Num {key}   {name}", viewer)
+            action.setCheckable(True)
+            action.setChecked(key == 5)
+            action.triggered.connect(lambda _=False, k=key: self.box.setCurrentIndex(k))
+            self.group.addAction(action)
+            self.actions.append(action)
+        self.box.currentIndexChanged.connect(lambda k: self.actions[k].setChecked(True))
         self.labels = {}
         for key in (7, 5, 8, 9):
             label = QLabel(_tr("Perspective") if key == 5 else names[key], viewer)
@@ -59,6 +68,7 @@ class ViewLayout:
         v.stats_label.setVisible(not self.quad and mode != 6)
         v.controls_label.setVisible(not self.quad and mode != 6)
         for label in self.labels.values():
+            label.adjustSize()
             label.setVisible(self.quad)
         v.setFocus()
         v.update()
@@ -87,7 +97,7 @@ class ViewLayout:
         v = self.viewer
         if not self.quad:
             return v.rect()
-        top = min(v.height() // 3, v.mode_bar.geometry().bottom() + 2)
+        top = 0
         x, y = v.width() // 2, (v.height() + top) // 2
         left = key in (7, 8)
         upper = key in (5, 7)
