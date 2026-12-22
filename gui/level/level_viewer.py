@@ -202,6 +202,7 @@ class LevelViewer(SMSTViewer):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.scene = None
+        self._wire_rooms = set()
         self._area_clear, self._sky_anchors = None, ()
         from gui.level.translation_gizmo import TranslationGizmo
         self.translation_gizmo = TranslationGizmo(self)
@@ -257,7 +258,12 @@ class LevelViewer(SMSTViewer):
             modes.addAction(action)
             self.mode_bar.addAction(action)
         self.edit_action.setChecked(True)
-        self.test_action = self.mode_bar.addAction(_tr("Test run"))
+        self.test_action = self.mode_bar.addAction(
+            self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay), _tr("Test run"))
+        self.mode_bar.widgetForAction(self.test_action).setToolButtonStyle(
+            Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        from gui.level.view_layout import ViewLayout
+        self.views = ViewLayout(self)
         self.test_action.setEnabled(False)
         self.edit_mode = True
         self.edit_action.toggled.connect(self._set_edit_mode)
@@ -501,6 +507,8 @@ class LevelViewer(SMSTViewer):
         self.pose = None
         self.pose_pivots = None
         self.model_data = scene.build() if scene is not None else None
+        self._wire_rooms = {i.index for i in self.instances if i.role == "room"
+                            or "EnvironmentActor" in (getattr(i, "label", "") or "")}
         from gui.level.drawmap_preview import REACH
         area = getattr(scene, 'area_index', None)
         self.drawmap_action.setEnabled(
@@ -546,7 +554,7 @@ class LevelViewer(SMSTViewer):
         super()._sync_gl()
         if not self.vao.isCreated():
             return
-        preview = self._drawmap
+        preview = None if self.views.ortho else self._drawmap
         if preview is None or isinstance(self.view, int) or not preview.grids:
             if self._drawmap_bound:
                 self.vao.bind()
@@ -625,6 +633,18 @@ class LevelViewer(SMSTViewer):
         return out
 
     def _draw_pass(self, transparent, blend=None):
+        if self.views.wire:
+            # Wire only the level. Models and sprites retain the usual PSX passes.
+            rooms = self._wire_rooms
+            hidden = self.hidden_groups
+            self.hidden_groups = hidden | rooms | self._flip_hidden()
+            try:
+                super()._draw_pass(transparent, blend)
+            finally:
+                self.hidden_groups = hidden
+            if not transparent:
+                self._wire_level(rooms - hidden)
+            return
         if not self._flips:
             return super()._draw_pass(transparent, blend)
         kept = self.hidden_groups
@@ -633,6 +653,25 @@ class LevelViewer(SMSTViewer):
             super()._draw_pass(transparent, blend)
         finally:
             self.hidden_groups = kept
+
+    def _wire_level(self, rooms):
+        program = self.shader_program
+        program.setUniformValue("useTextures", False)
+        program.setUniformValue("useFlat", True)
+        program.setUniformValue("flatColor", QVector3D(.57, .81, .94))
+        program.setUniformValue("alpha", 1.)
+        GL.glPolygonMode(GL.GL_FRONT_AND_BACK, GL.GL_LINE)
+        GL.glDepthMask(GL.GL_FALSE)
+        try:
+            for group, _, offset, count, *_ in self.draw_ranges:
+                if group in rooms:
+                    gl_draw.draw_elements(GL.GL_TRIANGLES, count, GL.GL_UNSIGNED_INT,
+                                          ctypes.c_void_p(offset))
+        finally:
+            GL.glDepthMask(GL.GL_TRUE)
+            GL.glPolygonMode(GL.GL_FRONT_AND_BACK, GL.GL_FILL)
+            program.setUniformValue("useFlat", False)
+            program.setUniformValue("useTextures", self.texture_mode_enabled and bool(self.vram_raw_bytes))
 
     def uv_offset_for(self, group_index, clut):
         """A UV animation moves the room's own faces and nothing else.
@@ -724,7 +763,7 @@ class LevelViewer(SMSTViewer):
 
     def _sync_collider_ids(self):
         tags = ()
-        if self.show_collider_ids and self.show_collision and self.scene is not None:
+        if self.views.mode != 6 and not self.views.quad and self.show_collider_ids and self.show_collision and self.scene is not None:
             tags = [(tuple(c / UNIT_SCALE for c in position), f"P{text}" if text.isdigit() else text, rgb)
                     for position, text, rgb in getattr(getattr(self, "_collision_lines", None), "labels", ())]
         overlay = self.__dict__.get("_tag_overlay")
@@ -838,7 +877,24 @@ class LevelViewer(SMSTViewer):
         self.setFocus(Qt.FocusReason.MouseFocusReason)
         super().enterEvent(event)
 
+    def focusOutEvent(self, event):
+        self.views.pan = None
+        super().focusOutEvent(event)
+
+    def wheelEvent(self, event):
+        p = event.position()
+        if self.views.focus(p.x(), p.y()):
+            self.views.zoom(p, (event.angleDelta().y() or event.pixelDelta().y()) / 120.)
+            event.accept()
+            return
+        super().wheelEvent(event)
+
     def keyPressEvent(self, event):
+        if (event.modifiers() == Qt.KeyboardModifier.KeypadModifier
+                and Qt.Key.Key_0 <= event.key() <= Qt.Key.Key_9):
+            self.views.box.setCurrentIndex(event.key() - Qt.Key.Key_0)
+            event.accept()
+            return
         if event.key()==Qt.Key.Key_Escape and self.translation_gizmo.drag is not None:
             self.translation_gizmo.cancel();event.accept();return
         if event.key() == Qt.Key.Key_Escape and self._moving is not None:
@@ -903,6 +959,7 @@ class LevelViewer(SMSTViewer):
                   (z0 + z1) / 2 / UNIT_SCALE)
         radius = max(math.dist((x0, y0, z0), (x1, y1, z1)) / 2,
                      FRAME_MIN_RADIUS) / UNIT_SCALE
+        self.views.frame(centre, radius * 1.25)
         self.camera_controls.glide_to(centre, radius)
 
     def frame_visible(self):
@@ -927,6 +984,7 @@ class LevelViewer(SMSTViewer):
             return
         centre, radius = found
         self.scene_radius = radius
+        self.views.frame(centre, radius)
         self.camera_controls.glide_frame(centre, radius, LEVEL_HEADING, LEVEL_PITCH)
         self.update()
 
@@ -988,6 +1046,7 @@ class LevelViewer(SMSTViewer):
             return
         centre, radius = scene
         self.scene_radius = radius
+        self.views.frame(centre, radius)
         self.camera_controls.glide_frame(centre, radius, LEVEL_HEADING, LEVEL_PITCH)
         self.update()
 
@@ -1302,21 +1361,12 @@ class LevelViewer(SMSTViewer):
     # --- picking ------------------------------------------------------
 
     def _model_view_projection(self):
-        radius = self.scene_radius or 5.0
-        projection = QMatrix4x4()
-        projection.perspective(45.0, self.width() / max(self.height(), 1),
-                               max(0.01, radius / 500), max(100.0, radius * 10))
-        view = QMatrix4x4()
-        view.rotate(self.camera_controls.camera_angle_v, 1.0, 0.0, 0.0)
-        view.rotate(self.camera_controls.camera_angle_h, 0.0, 1.0, 0.0)
-        view.translate(self.camera_controls.camera_x,
-                       self.camera_controls.camera_y,
-                       self.camera_controls.camera_z)
-        return projection * view
+        return self.views.matrix(super()._model_view_projection())
 
     def _ray(self, x, y):
         """(origin, unit direction) through a widget point, in GL units,
         or None. Same unprojection MDATViewer.pick does."""
+        self.views.focus(x, y)
         inverse, ok = self._model_view_projection().inverted()
         if not ok:
             return None
@@ -1411,8 +1461,10 @@ class LevelViewer(SMSTViewer):
                                               vertices, faces, det)
             hit = (live & front & (u >= -1e-6) & (v >= -1e-6)
                    & (u + v <= 1 + 1e-6) & (t > 1e-6))
-            if self._drawmap is not None and not isinstance(self.view, int):
+            if not self.views.ortho and self._drawmap is not None and not isinstance(self.view, int):
                 hit &= ~self._drawmap.faces
+            if self.views.ortho:
+                hit &= t <= 8*self.views.spans[self.views.pane]
             hidden = self.hidden_groups | self._flip_hidden()
             if hidden:
                 hit &= ~np.isin(self._face_instance,
@@ -1457,7 +1509,7 @@ class LevelViewer(SMSTViewer):
                 hit_distance = float(t[which])
                 self._last_face = which
 
-        near = self._pick_marker(x, y, origin, direction)
+        near = None if self.views.mode == 6 else self._pick_marker(x, y, origin, direction)
         if near is not None:
             index, distance = near
             # A marker in front of whatever the ray hit wins; one behind
@@ -1506,7 +1558,7 @@ class LevelViewer(SMSTViewer):
             screen = []
             for point in corners:
                 q = matrix.map(QVector4D(*point, 1.0))
-                if q.w() <= 0:
+                if q.w() <= 0 or (self.views.ortho and abs(q.z()) > q.w()):
                     screen = []
                     break
                 screen.append(((q.x() / q.w() * .5 + .5) * self.width(),
@@ -1534,7 +1586,7 @@ class LevelViewer(SMSTViewer):
             point = matrix.map(QVector4D(instance.x / UNIT_SCALE,
                                          instance.y / UNIT_SCALE,
                                          instance.z / UNIT_SCALE, 1.0))
-            if point.w() <= 0:
+            if point.w() <= 0 or (self.views.ortho and abs(point.z()) > point.w()):
                 continue
             sx = (point.x() / point.w() * 0.5 + 0.5) * self.width()
             sy = (0.5 - point.y() / point.w() * 0.5) * self.height()
@@ -1587,8 +1639,10 @@ class LevelViewer(SMSTViewer):
             v = np.einsum("j,ij->i", direction, q) * inv
             t = np.einsum("ij,ij->i", e2, q) * inv
             hit = live & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-6)
-            if self._drawmap is not None and not isinstance(self.view, int):
+            if not self.views.ortho and self._drawmap is not None and not isinstance(self.view, int):
                 hit &= ~self._drawmap.faces
+            if self.views.ortho:
+                hit &= t <= 8*self.views.spans[self.views.pane]
             hidden = self.hidden_groups | self._flip_hidden()
             if hidden:
                 hit &= ~np.isin(self._face_instance, list(hidden))
@@ -1676,6 +1730,12 @@ class LevelViewer(SMSTViewer):
         self.controls_label.setText(controls_text())
 
     def mouseMoveEvent(self, event):
+        if self.views.pan is not None:
+            delta = event.position() - self.views.pan
+            self.views.pan = event.position()
+            self.views.shift(delta.x(), delta.y())
+            event.accept()
+            return
         if self._moving is not None:
             index, mode, anchor, normal, start, plane = self._moving
             p = event.position()
@@ -1702,7 +1762,10 @@ class LevelViewer(SMSTViewer):
             point, index = self._context_press
             if (event.position().toPoint() - point).manhattanLength() > 6:
                 self._context_press = None
-                self.camera_controls.begin_look()
+                if self.views.ortho:
+                    self.views.pan = event.position()
+                else:
+                    self.camera_controls.begin_look()
             event.accept()
             return
         super().mouseMoveEvent(event)
@@ -1722,6 +1785,10 @@ class LevelViewer(SMSTViewer):
         return bool(check and instance is not None and check(instance))
 
     def mouseReleaseEvent(self, event):
+        if self.views.pan is not None:
+            self.views.pan = None
+            event.accept()
+            return
         if self._context_press is not None and event.button() == Qt.MouseButton.RightButton:
             point, index = self._context_press
             self._context_press = None
@@ -1768,6 +1835,12 @@ class LevelViewer(SMSTViewer):
 
         With the navigation key held the press is the camera's instead -
         that is how a trackpad orbits - and nothing is picked."""
+        p = event.position()
+        if (self.views.focus(p.x(), p.y()) and self._moving is None
+                and (event.button() == Qt.MouseButton.MiddleButton or navigating(event))):
+            self.views.pan = p
+            event.accept()
+            return
         if self._moving is not None and event.button() in (
                 Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton):
             self._finish_move(cancel=event.button() == Qt.MouseButton.RightButton)
@@ -1783,6 +1856,10 @@ class LevelViewer(SMSTViewer):
                 self._context_press = (p, index)
                 event.accept()
                 return
+        if self.views.ortho and event.button() == Qt.MouseButton.RightButton:
+            self.views.pan = event.position()
+            event.accept()
+            return
         if (event.button() != Qt.MouseButton.LeftButton
                 or navigating(event)):
             super().mousePressEvent(event)
@@ -2453,6 +2530,9 @@ class LevelViewer(SMSTViewer):
 
         The view turns the world by the pitch about X and then the
         heading about Y, so its rows are where those axes point."""
+        if self.views.ortho:
+            from gui.level.view_layout import AXES
+            return AXES[self.views.pane]
         h = math.radians(self.camera_controls.camera_angle_h)
         v = math.radians(self.camera_controls.camera_angle_v)
         right = (math.cos(h), 0.0, math.sin(h))
@@ -2594,12 +2674,15 @@ class LevelViewer(SMSTViewer):
     def draw_backdrop(self):
         """The SMST viewer's hook: the area's background, drawn flat
         across the view after the clear and before anything else."""
+        if self.views.ortho:
+            self.views.grid()
+            return
         # f_DrawCurrentAreaTilemapLayer skips the outdoor tilemap while
         # time is stopped. Leave the far geometry against black even in
         # the editor's light theme. The preview switch restores the BGMP.
         if (self.show_weather and getattr(self.scene, 'progress', None) == 'stopped'
                 and getattr(self.scene, 'build_name', None) == 'us-retail'
-                and self.scene.area_index in (0, 1, 2, 4, 5, 6, 7, 8)
+                and self.scene.area_index in (0, 1, 2, 5, 6, 7, 8)
                 and self.view in (None, 'all')):
             GL.glClearColor(0., 0., 0., 1.)
             GL.glClear(GL.GL_COLOR_BUFFER_BIT)
@@ -2668,19 +2751,36 @@ class LevelViewer(SMSTViewer):
         GL.glEnable(GL.GL_DEPTH_TEST)
 
     def paintGL(self):
-        self._paint_level()
+        views = self.views
+        self._paint_views()
+        self.translation_gizmo.sync()
+        if views.quad:
+            r = views.rect(views.active)
+            x, y, w, h = map(int, GL.glGetIntegerv(GL.GL_VIEWPORT))
+            sx, sy = w/max(1, self.width()), h/max(1, self.height())
+            GL.glEnable(GL.GL_SCISSOR_TEST)
+            GL.glScissor(x+round(r.x()*sx), y+h-round((r.bottom()+1)*sy),
+                         round(r.width()*sx), round(r.height()*sy))
+        try:
+            self.translation_gizmo.draw_gl()
+        finally:
+            if views.quad:
+                GL.glDisable(GL.GL_SCISSOR_TEST)
+
+    def _paint_views(self):
+        self.views.paint()
         clouds=getattr(self,'native_clouds',None)
-        if clouds is not None:clouds.draw_gl()
+        if clouds is not None and not self.views.quad and not self.views.ortho:
+            clouds.draw_gl()
         depth = None
-        if ((self.show_markers and any(getattr(i, 'warp_labels', ()) and i.index not in self.hidden_groups
+        annotations = not self.views.quad and self.views.mode != 6
+        if annotations and ((self.show_markers and any(getattr(i, 'warp_labels', ()) and i.index not in self.hidden_groups
                                        for i in self.instances))
                 or (self.show_badges and self.scene is not None and self._badges())):
             depth = self._read_warp_depth()
         self._sync_badges(depth)
         self._sync_collider_ids()
         self._sync_warp_labels(depth)
-        self.translation_gizmo.sync()
-        self.translation_gizmo.draw_gl()
 
     def _pick_warp_label(self, x, y):
         """Pick only the text/door pixels actually visible in the last frame."""
@@ -2893,7 +2993,7 @@ class LevelViewer(SMSTViewer):
         each such instance, sized by distance and hidden behind geometry like the warp doors."""
         pool = self.__dict__.setdefault('_badge_symbols', [])
         used = 0
-        badges = self._badges() if self.show_badges and self.scene is not None else ()
+        badges = self._badges() if self.views.mode != 6 and not self.views.quad and self.show_badges and self.scene is not None else ()
         if badges:
             mvp = np.array(self._model_view_projection().data(), dtype=np.float64).reshape(4, 4).T
             eye = np.asarray(self.camera_controls._eye())
@@ -2942,7 +3042,7 @@ class LevelViewer(SMSTViewer):
 
     def _set_depth_cue(self, program):
         profile = depth_cue.profile(self.scene) if self.show_weather else None
-        if isinstance(self.view, int):
+        if self.views.ortho or isinstance(self.view, int):
             profile = None
         program.setUniformValue('hazeMode', profile.mode if profile else 0)
         program.setUniformValue('hazeScale', float(self.haze_scale))
@@ -2972,14 +3072,23 @@ class LevelViewer(SMSTViewer):
     def _paint_level(self):
         self._sync_lines()
         self._upload_part_masks()
-        super().paintGL()
+        textured = self.texture_mode_enabled
+        if self.views.mode == 2:
+            self.texture_mode_enabled = False
+        try:
+            super().paintGL()
+        finally:
+            self.texture_mode_enabled = textured
         if not (self.model_data and self.draw_ranges):
             # Nothing was drawn, so the mid-pass hook never ran.
             self.draw_sprites()
-        collision = self.show_collision and self.collision.has_lines()
-        lines = self.show_lines and (self.code_line_count or self.code_blend_count)
+        # Clean view (Num 6): no annotations, but selection and its handles stay.
+        clean = self.views.mode == 6
+        collision = not clean and self.show_collision and self.collision.has_lines()
+        lines = not clean and self.show_lines and (self.code_line_count or self.code_blend_count)
+        markers = not clean and self.show_markers and self.marker_count
         outlined = self.selected is not None and self.model_data
-        if not (self.marker_count or self.selection_count or collision or lines
+        if not (markers or self.selection_count or collision or lines
                 or outlined):
             return
         if not self.shader_program.bind():
@@ -3011,7 +3120,7 @@ class LevelViewer(SMSTViewer):
                 GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
                 if not blend:
                     GL.glDisable(GL.GL_BLEND)
-        if self.show_markers and self.marker_count:
+        if markers:
             gl_profile.set_line_width(MARKER_WIDTH)
             blend = GL.glIsEnabled(GL.GL_BLEND)
             GL.glEnable(GL.GL_BLEND)
@@ -3039,7 +3148,8 @@ class LevelViewer(SMSTViewer):
             GL.glDrawArrays(GL.GL_LINES, 0, self.selection_count)
             self.selection_vao.release()
             GL.glEnable(GL.GL_DEPTH_TEST)
-        self._draw_selection_outline()
+        if not self.views.quad or self.views.pane == self.views.active:
+            self._draw_selection_outline()
         gl_profile.set_line_width(1.0)
         self.shader_program.release()
 

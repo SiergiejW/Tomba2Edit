@@ -11,74 +11,12 @@ from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                              QLineEdit, QMessageBox, QPushButton, QSpinBox)
 from game import test_state, town_clone
 from game.run_layouts import LAYOUTS
-from game.level_run import LevelRun, arrivals_for, outdoor_arrival, room_arrival, view_arrival, versions_for, INTRO, OUTRO
+from game.level_run import (EXPERIMENTAL_STOPPED, INTRO, OUTRO, LevelRun, arrivals_for,
+                            outdoor_arrival, room_arrival, view_arrival, versions_for)
 from gui.i18n import tr as _tr
 from gui.level import playtest_state
-from gui.level.level_scene import PURIFIED_CHUNKS, TIME_STOPPED
 
 _LAST = [test_state.State()]     # the last choice, kept for the session
-
-
-def version(panel):
-    allowed = versions_for(panel.scene.area_index, panel.scene.build_name)
-    if panel.progress_box.currentData() == TIME_STOPPED and 2 in allowed:
-        return 2
-    if panel.chunk == town_clone.CHUNK:
-        return int(getattr(panel, '_clone_version', 0) == 1)
-    return int(panel.chunk in PURIFIED_CHUNKS)
-
-
-def versions():
-    return [_tr('Cursed'), _tr('Uncursed'), _tr('Time stopped')]
-
-
-def choices(area, build='us-retail'):
-    allowed = versions_for(area, build)
-    names = versions()
-    if 1 not in allowed:
-        names[0] = _tr('Normal')
-    return [(v, names[v]) for v in allowed]
-
-
-def version_menu(panel, menu):
-    menu.clear()
-    menu.setEnabled(False)
-    if not panel.scene or panel._loading:
-        return
-    area = panel.scene.area_index
-    menu.setEnabled(bool(versions_for(area, panel.scene.build_name)))
-    for value, label in choices(area, panel.scene.build_name):
-        action = menu.addAction(label)
-        if panel.chunk != town_clone.CHUNK and value == 1:
-            from gui.level.level_scene import PURIFIED_OFFSET
-            action.setEnabled(panel.area_box.findData(4 + area + PURIFIED_OFFSET) >= 0)
-        action.setCheckable(True)
-        action.setChecked(value == version(panel))
-        action.triggered.connect(lambda checked=False, v=value: change_version(panel, v))
-
-
-def change_version(panel, value):
-    from gui.level.level_scene import BOTH, PURIFIED_OFFSET
-    if panel._loading or not panel.apply_changes():
-        return
-    target = panel.chunk
-    if target == town_clone.CHUNK:
-        panel._clone_version = value
-    else:
-        target = 4 + panel.scene.area_index + (PURIFIED_OFFSET if value == 1 else 0)
-    index = panel.area_box.findData(target)
-    if index < 0:
-        QMessageBox.warning(panel, _tr('Level version'), _tr('This version is missing from the project.'))
-        return
-    progress = panel.progress_box.currentData()
-    panel._filling = True
-    try:
-        if value == 2 or progress == TIME_STOPPED:
-            panel.progress_box.setCurrentIndex(panel.progress_box.findData(TIME_STOPPED if value == 2 else BOTH))
-        panel.area_box.setCurrentIndex(index)
-    finally:
-        panel._filling = False
-    panel.load_area(target, keep_camera=True, keep_view=panel.view_box.currentData())
 
 
 def collision_plane(scene, point):
@@ -218,7 +156,9 @@ def options(panel):
     form = QFormLayout(dialog)
     if build in LAYOUTS:
         form.addRow(_tr('Disc'), QLabel(LAYOUTS[build].serial))
-    form.addRow(_tr('Level'), QLabel(panel.area_box.currentText()))
+    version = panel.level_version
+    level = panel.levels[panel.chunk, version]
+    form.addRow(_tr('Level'), QLabel(level))
     form.addRow(QLabel(_tr('Press F5 in this level to run again with your latest edits.')))
     path = QLineEdit(settings.value('playtest/duckstation', '', str))
     path.setMinimumWidth(310)
@@ -249,18 +189,16 @@ def options(panel):
                           'Test changes stay separate and memory cards are off.'))
         info.setWordWrap(True)
         form.addRow(info)
-    state = QComboBox()
-    for value, label in choices(area, build):
-        state.addItem(label, value)
-    state.setCurrentIndex(state.findData(version(panel)))
-    state.setEnabled(state.count() > 1)
-    form.addRow(_tr('Version'), state)
     arrival = QComboBox()
     for number, x, y, z, flags, name in entries:
         arrival.addItem(f'#{number}  {name}  ({x}, {y}, {z})')
     if not entries:
         arrival.addItem(_tr('Scripted entrance'))
     default = town_clone.linked_arrival(Path(panel.overlay_for_area(6)).read_bytes()) if clone else 0
+    if version == 2 and area in EXPERIMENTAL_STOPPED:
+        key += '_experimental'
+        default = EXPERIMENTAL_STOPPED[area]
+        form.addRow(QLabel(_tr('Forced time stop. Some effects and characters may remain active.')))
     saved = settings.value(key, default, int)
     current_view = panel.view_box.currentData()
     room = current_view if isinstance(current_view, int) else None
@@ -409,7 +347,7 @@ def options(panel):
         panel._last_test_run = None
         panel._test_view = current_view
         panel._test_object = selected if mode.currentData() == 'object' else None
-        return executable.resolve(), LevelRun(area, number, state.currentData(), clone,
+        return executable.resolve(), LevelRun(area, number, version, clone,
                                               position, tomba if area != INTRO else None, plane,interior,interior_flags)
     dialog.deleteLater()
 

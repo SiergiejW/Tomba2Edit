@@ -93,7 +93,7 @@ class CollisionStyle:
     baselines: bool = False     # each plane's own line, with an arrow at its end
     cells: bool = False         # the 64-unit grid cells holding geometry
     samples: bool = False       # a cross at every record
-    fill: bool = False          # translucent curtains under floors and over ceilings
+    fill: bool = True           # translucent curtains under floors and over ceilings
     numbers: bool = False       # plane numbers (views that can draw text)
     color: str = "type"         # one of COLOR_MODES
     only_plane: object = None   # an entry index: draw only that plane

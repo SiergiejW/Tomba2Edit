@@ -29,13 +29,14 @@ from gui.widgets import view_gif
 from formats.audio.transport_icons import set_glyph
 from formats.animation.anmp_parser import (
     BITS_PER_VALUE, VALUES_PER_LIMB, WIDE_SLOT_BYTES, ANMPError, blend,
-    load_anmp)
+    parse_anmp)
 from formats.animation.anmp_skeleton import (
     SPARES, hierarchy_for, pose_transforms, rest_pivots, rest_pose)
 from formats.animation import game_rest
 from formats.animation import sequences
 from formats.models.smst_parser import load_smst
 from formats.models.smst_viewer import SMSTViewer
+from pathlib import Path
 import struct
 import time
 from gui.i18n import tr as _tr
@@ -164,13 +165,6 @@ class ANMPViewer(QWidget):
         self.clip_box.setEnabled(False)
         self.sequence_info = QLabel(_tr("Open an ANMP to browse its poses."))
         self.sequence_info.setWordWrap(True)
-        self.find_sequences_button = QPushButton(_tr("Find NPC sequence candidates"))
-        self.find_sequences_button.setToolTip(
-            _tr("Search this area's overlay for sequence tables compatible with "
-            "these poses. Compatibility does not prove which NPC owns a table."))
-        self.find_sequences_button.clicked.connect(self._find_sequences)
-        self.find_sequences_button.setEnabled(False)
-
         self.limbs_table = QTableWidget(0, 4)
         self.limbs_table.setHorizontalHeaderLabels([_tr("Limb"), "X", "Y", "Z"])
         self.limbs_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -313,11 +307,11 @@ class ANMPViewer(QWidget):
         left_layout.addWidget(panel_title.make_panel_title(_tr("Animations / poses")))
         left_layout.addWidget(self.bank_box)
         left_layout.addWidget(self.clip_box)
+        self.replace_button = QPushButton(_tr("Replace animation…"))
+        self.replace_button.setEnabled(False)
+        self.replace_button.clicked.connect(self._replace_animation)
+        left_layout.addWidget(self.replace_button)
         left_layout.addWidget(self.sequence_info)
-        # Sequence discovery is automatic.  Keep the diagnostic rescan
-        # action available to code, but do not make normal users click it
-        # every time merely to reveal data that was already found.
-        self.find_sequences_button.setVisible(False)
         left_layout.addWidget(self.frames_table, 3)
         left_layout.addWidget(panel_title.make_panel_title(_tr("This frame's limbs (degrees)")))
         left_layout.addWidget(self.limbs_table, 2)
@@ -355,6 +349,22 @@ class ANMPViewer(QWidget):
         layout.addWidget(splitter, 1)
 
     # --- loading -----------------------------------------------------
+
+    def _replace_animation(self):
+        if not self.model or self._pivots is None:
+            QMessageBox.warning(self, _tr("Animation"), _tr("Select a model and skeleton first."))
+            return
+        from formats.animation.clip_dialog import ClipDialog
+        self.play_button.setChecked(False)
+        dialog = ClipDialog(self)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def update_animation(self, blob):
+        self._blob = blob
+        self.anmp = parse_anmp(blob, self._source[1])
+        self._frames_by_id = {f.index: f for f in self.anmp.frames}
+        self._on_clip_changed(self.clip_box.currentIndex())
 
     def set_approvals(self, approved):
         """{(animation, model): (bones, table)} already judged by eye."""
@@ -411,7 +421,8 @@ class ANMPViewer(QWidget):
                        area_membership=None, current_area=None,
                        preferred=None, resource_id=None, overlay_base=None,
                        overlay_path=None, model_skeletons=None,
-                       tick_rate=30, model_vram_provider=None):
+                       tick_rate=30, model_vram_provider=None,
+                       read_blob=None, stage_clip=None, list_sources=None):
         """Parse the animation at `address` and show it.
 
         `candidates` is [(label, address, size), ...] of the SMSTs on the
@@ -432,7 +443,17 @@ class ANMPViewer(QWidget):
         self._sequence_overlay_path = overlay_path
         self._tick_rate = tick_rate
         try:
-            self.anmp = load_anmp(dat_file_path, address, size)
+            self.replace_button.setEnabled(False)
+            self.read_blob, self.stage_clip = read_blob, stage_clip
+            self.list_sources = list_sources
+            if read_blob is not None:
+                self._blob = read_blob()
+            else:
+                with open(dat_file_path, "rb") as stream:
+                    stream.seek(address)
+                    self._blob = stream.read(size or 0)
+            self.anmp = parse_anmp(self._blob, address)
+            self.replace_button.setEnabled(True)
         except (ANMPError, OSError) as e:
             self.anmp = None
             self._loading_anmp = False
@@ -461,10 +482,7 @@ class ANMPViewer(QWidget):
         self.viewer.set_vram(vram_bytes, vram_image)
         self._candidates = list(candidates or [])
         self._frames_by_id = {f.index: f for f in self.anmp.frames}
-        verified_bank = sequences.tomba_bank(
-            self._skeletons, self.anmp, resource_id)
-        self._banks = ([verified_bank] if verified_bank else
-                       self._sequence_candidates())
+        self._banks = self.animation_banks(self.anmp, self._skeletons, overlay_path, resource_id)
         self.bank_box.blockSignals(True)
         self.bank_box.clear()
         for candidate_bank in self._banks:
@@ -472,9 +490,6 @@ class ANMPViewer(QWidget):
         if not self._banks:
             self.bank_box.addItem(_tr("No decoded animation table"), None)
         self.bank_box.blockSignals(False)
-        self.find_sequences_button.setText(_tr("Rescan animation tables"))
-        self.find_sequences_button.setEnabled(
-            not verified_bank and self._sequence_base is not None)
         self._on_bank_changed(0)
         self._fill_frames()
         self._fill_models()
@@ -499,7 +514,6 @@ class ANMPViewer(QWidget):
         self.bank_box.blockSignals(False)
         self.clip_box.clear()
         self.clip_box.setEnabled(False)
-        self.find_sequences_button.setEnabled(False)
         self.sequence_info.setText(message)
         self.frames_table.setRowCount(0)
         self.limbs_table.setRowCount(0)
@@ -680,7 +694,23 @@ class ANMPViewer(QWidget):
         self.viewer.prepare_buffers()
         self.viewer.update()
 
-    def _sequence_candidates(self):
+    def animation_banks(self, anmp, sources, path, resource_id):
+        verified = sequences.tomba_bank(sources, anmp, resource_id)
+        if verified:
+            return [verified]
+        banks = (self._sequence_candidates() if anmp is self.anmp else
+                 self._sequence_candidates({f.index for f in anmp.frames}, sources, path))
+        # FUN_A0F__80117fa4 passes this table to f_InitializeActorScript.
+        if (path and Path(path).name.upper() == 'A0F.BIN' and resource_id == 22
+                and dict(anmp.limb_counts) == {15: 60}):
+            for bank in banks:
+                if bank.address == 0x80129EC8 and len(bank.clips) == 11:
+                    bank.label = "Tabby · A0F · 0x80129EC8"
+                    bank.verified = True
+                    return [bank] + [b for b in banks if b is not bank]
+        return banks
+
+    def _sequence_candidates(self, frames=None, sources=None, overlay_path=None):
         """Automatically rank the overlay's sequence tables for this ANMP.
 
         A real table is a contiguous run of pointers to complete eight-byte
@@ -689,27 +719,35 @@ class ANMPViewer(QWidget):
         poses leads. The remaining compatible tables stay available rather
         than being discarded.
         """
-        if self._sequence_base is None and self._sequence_overlay_path:
+        if frames is None:
+            poses = set(self._frames_by_id)
+            sources = self._skeletons
+            overlay_path = self._sequence_overlay_path
+            base = self._sequence_base
+        else:
+            poses = set(frames)
+            base = None
+        if base is None and overlay_path:
             import os
             from formats.animation import clut_anim
-            self._sequence_base = clut_anim.folder_base(
-                os.path.dirname(self._sequence_overlay_path))
-        if self._sequence_base is None:
-            return []
-        poses = set(self._frames_by_id)
+            base = clut_anim.folder_base(
+                os.path.dirname(overlay_path))
+            if frames is None:
+                self._sequence_base = base
+
         found = []
-        sources = list(self._skeletons)
-        if (self._sequence_overlay_path
+        sources = list(sources)
+        if (overlay_path
                 and not any(label == "overlay" for label, _data in sources)):
             try:
-                with open(self._sequence_overlay_path, "rb") as source:
+                with open(overlay_path, "rb") as source:
                     sources.insert(0, ("overlay", source.read()))
             except OSError:
                 pass
         for label, data in sources:
             source_base = None
             if label == "overlay":
-                source_base = self._sequence_base
+                source_base = base
             elif label == "MAIN.EXE" and data.startswith(b"PS-X EXE"):
                 import struct
                 source_base = struct.unpack_from("<I", data, 0x18)[0] - 0x800
@@ -738,32 +776,6 @@ class ANMPViewer(QWidget):
             source = getattr(candidate, "source", "Overlay")
             candidate.label = (_tr('{0} animations @ 0x{1:08X} - {2} clips, {3}/{4} poses{5}').format(source, candidate.address, clips, used, len(poses), marker))
         return found
-
-    def _find_sequences(self):
-        if not self.anmp:
-            return
-        self.play_button.setChecked(False)
-        found = self._sequence_candidates()
-        if self._sequence_base is None:
-            self.sequence_info.setText(
-                _tr("Could not identify the overlay's load address; raw poses are available."))
-            return
-        self.find_sequences_button.setEnabled(False)
-        self._banks = found
-        self.bank_box.blockSignals(True)
-        self.bank_box.clear()
-        for bank in found:
-            self.bank_box.addItem(bank.label, bank)
-        if not found:
-            self.bank_box.addItem(_tr("No decoded animation table"), None)
-        self.bank_box.blockSignals(False)
-        if found:
-            self.bank_box.setCurrentIndex(0)
-            self._on_bank_changed(0)
-        else:
-            self.sequence_info.setText(
-                _tr("No compatible sequence table found in this area's overlay. "
-                "The raw poses remain available."))
 
     def _fill_models(self):
         """Offer plausible SMSTs and select the strongest association.

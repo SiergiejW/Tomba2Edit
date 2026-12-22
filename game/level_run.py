@@ -11,6 +11,13 @@ from gui.i18n import tr as _tr
 INTRO = -1
 OUTRO = 21
 PURIFIABLE = (1, 2, 4, 5, 6, 7, 8)
+# Overlay IDs, not DAT chunks. A01 and A05-A08 have their own stopped-time
+# drawers (depth_cue.BLACK) and actor paths. A00/A02/A04 only respond to
+# global effects when forced. A09 is the transition scene, not a variant.
+NATIVE_STOPPED = (1, 5, 6, 7, 8)
+# Verified forced boots with player input on a disposable US retail disc.
+# The scene stays in colour. Only shared effects such as music apply.
+EXPERIMENTAL_STOPPED = {0: 0, 2: 3, 4: 1}  # overlay -> tested entrance
 
 
 class _IntroSource:
@@ -19,6 +26,7 @@ class _IntroSource:
 
 
 def versions_for(area, build='us-retail'):
+    """Boot patch capabilities, including forced states for low-level tests."""
     if build != 'us-retail' and build not in LAYOUTS:
         return ()
     if build.endswith('-demo'):

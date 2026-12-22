@@ -47,6 +47,7 @@ from gui.widgets.panel_title import make_panel_title
 from gui.level.placement_palette import PlacementPalette
 from gui import i18n
 from gui.i18n import tr as _tr, N_, label as label_text
+from game.level_run import NATIVE_STOPPED
 
 COLUMNS = [N_("Instance"), N_("Model"), "X", "Y", "Z", N_("Angle")]
 # How many of an interior's rows the Rooms box names.
@@ -165,12 +166,11 @@ class LevelEditorPanel(QWidget):
         self.viewer.pickup_dropped.connect(self._add_pickup)
         self.viewer.mode_changed.connect(self._on_mode_changed)
 
-        self.area_box = QComboBox(self)
-        self.area_box.setMinimumWidth(340)
-        self.area_box.setMinimumContentsLength(30)
-        self.area_box.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.area_box.currentIndexChanged.connect(self._on_area_changed)
+        self.levels = {}
+        self._level_names = {}
+        self._clone_area = None
+        self.level_version = 0
+        self._level_thumbnails = {}
 
         # Area or one of its rooms. Inside, the game never draws the
         # area's own mesh - a room is only the actors its scene table
@@ -196,7 +196,7 @@ class LevelEditorPanel(QWidget):
         self.progress_box.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         for label, value in ((N_("Both"), BOTH), (N_("Fresh game"), FRESH),
-                             (N_("Events done"), EVENTS_DONE), (N_("Time stopped"), TIME_STOPPED)):
+                             (N_("Events done"), EVENTS_DONE)):
             self.progress_box.addItem(_tr(label), value)
         self.progress_box.setToolTip(
             _tr("What the area's actors are run from.\n\n"
@@ -204,10 +204,7 @@ class LevelEditorPanel(QWidget):
             "Events done: every save byte the area's code reads set to 0xFF, "
             "the way the game marks a finished event.\n"
             "Both: the fresh game, plus whatever only stands once events are "
-            "done, marked ⧖. Runs the area twice.\n"
-            "Time stopped: the area run with the game's time-stopped flag - its "
-            "palettes grey, black behind it, chests gone, objects that only exist "
-            "while time runs left out."))
+            "done, marked ⧖. Runs the area twice."))
         self.progress_box.currentIndexChanged.connect(self._on_progress_changed)
 
         self.summary = QLabel(_tr("Open a disc to pick an area."), self)
@@ -408,26 +405,26 @@ class LevelEditorPanel(QWidget):
 
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, 0, 0)
-        # Area on the left, Progress in the middle, Rooms on the right.
-        # Styled by gui/theme.py: these choose what the whole tab shows,
-        # so they read as controls rather than as part of the status text.
-        for box, text, stretch in ((self.area_box, N_("Area"), 3),
-                                   (self.progress_box, N_("Progress"), 1),
-                                   (self.view_box, N_("Rooms"), 3)):
-            label = QLabel(_tr(text), self)
+        from gui.level.level_browser import browse
+        self.browse_button = QPushButton(_tr("Browse levels…"), self)
+        self.browse_button.clicked.connect(lambda: browse(self))
+        top.addWidget(self.browse_button)
+        self.level_label = QLabel(self)
+        self.level_label.setObjectName("prominentPickerLabel")
+        self.level_label.setWordWrap(True)
+        top.addWidget(self.level_label, 3)
+        self.progress_label = QLabel(_tr("Progress"), self)
+        for box, label, stretch in ((self.progress_box, self.progress_label, 1),
+                                    (self.view_box, QLabel(_tr("Rooms"), self), 3)):
             label.setObjectName("prominentPickerLabel")
             box.setObjectName("prominentPicker")
             box.setCursor(Qt.CursorShape.PointingHandCursor)
-            if top.count():
-                top.addStretch(1)
+            top.addStretch(1)
             top.addWidget(label)
             top.addWidget(box, stretch)
 
         self.settings_button = QPushButton(_tr("Level settings"), self)
         settings = QMenu(self.settings_button)
-        from gui.level import playtest
-        self.version_menu = settings.addMenu(_tr("Level version"))
-        settings.aboutToShow.connect(lambda: playtest.version_menu(self, self.version_menu))
         self.clone_action = settings.addAction(_tr("Clone level and link exits…"), self._clone_town)
         settings.addAction(_tr("Export level template…"), self._export_level_template)
         self.geometry_action = settings.addAction(_tr("Edit level geometry…"), self._open_geometry)
@@ -503,11 +500,26 @@ class LevelEditorPanel(QWidget):
     def retranslate(self, tr):
         """Notes live on the scene's objects, not on a widget."""
         self._scene_memory_cache.clear()
+        if self._level_names:
+            self._level_names = {k: tr(v) for k, v in self._level_names.items()}
+            self._refresh_levels()
+            self._show_level_name()
         if self.scene is None:
             return
         for instance in self.scene.instances:
             instance.note = tr(instance.note)
         self.scene.notes = [tr(note) for note in self.scene.notes]
+
+    def _refresh_levels(self):
+        from gui.level.level_browser import level_choices
+        self.levels = level_choices(self._level_names, self._playtest_build, self._clone_area)
+
+    def _show_level_name(self):
+        title = self.levels.get((self.chunk, self.level_version))
+        if title:
+            name = title.replace("\n", " · ")
+            self.level_label.setText(name)
+            self.level_label.setToolTip(f"AREA_{self.chunk:02X} · {name}")
 
     def set_disc(self, dat_path, idx_path, overlay_for_area, vram_for_area,
                  area_names=None, exe_path=None):
@@ -525,8 +537,9 @@ class LevelEditorPanel(QWidget):
         self.exe_path = exe_path
         from game import game_build
         self._playtest_build = game_build.use(exe_path).name if exe_path and os.path.isfile(exe_path) else None
-        self.progress_box.model().item(self.progress_box.findData(TIME_STOPPED)).setEnabled(True)
-        self._clone_version = 0
+        self.chunk = None
+        self.level_version = 0
+        self.level_label.clear()
         self._background_cache.clear()
         self._sprite_cache.clear()
         self._scene_memory_cache.clear()
@@ -534,21 +547,22 @@ class LevelEditorPanel(QWidget):
         self._placement_files.clear()
         self._saved_files = {}
         self._repair_legacy_pickups()
-        self._filling = True
-        self.area_box.clear()
-        rooms = self._areas_with_rooms()
-        for chunk in rooms:
+        from game import town_clone
+        self._level_thumbnails.clear()
+        areas = {}
+        clone_area = None
+        for chunk in self._areas_with_rooms():
             name = (area_names or {}).get(chunk)
-            if chunk == 48 and self.overlay_for_area(chunk):
-                from game import town_clone
-                area = town_clone.template_area(Path(self.overlay_for_area(chunk)).read_bytes())
-                name = town_clone.TEMPLATES[area] + " (clone)"
-            self.area_box.addItem(label_text(name) or 'AREA_{0:02X}'.format(chunk), chunk)
-        self._filling = False
-        self._enable(bool(rooms))
-        if rooms:
-            self.area_box.setCurrentIndex(0)
-            self._on_area_changed(0)
+            if chunk == town_clone.CHUNK and self.overlay_for_area(chunk):
+                clone_area = town_clone.template_area(Path(self.overlay_for_area(chunk)).read_bytes())
+                name = town_clone.TEMPLATES[clone_area] + " (clone)"
+            areas[chunk] = (label_text(name) or f'AREA_{chunk:02X}').removeprefix(f'AREA_{chunk:02X} ')
+        self._level_names, self._clone_area = areas, clone_area
+        self._refresh_levels()
+        self._enable(bool(self.levels))
+        if self.levels:
+            chunk, version = next(iter(self.levels))
+            self.load_area(chunk, version=version)
         else:
             self.summary.setText(_tr("This disc holds no areas with a level in them."))
 
@@ -580,6 +594,7 @@ class LevelEditorPanel(QWidget):
             launch(self, repeat=repeat)
 
     def _enable(self, on):
+        self.browse_button.setEnabled(on)
         self.viewer.test_action.setEnabled(on and bool(self.exe_path))
         self.settings_button.setEnabled(on)
         self.music_action.setEnabled(on and bool(self.exe_path))
@@ -607,14 +622,6 @@ class LevelEditorPanel(QWidget):
 
     # --- loading an area ----------------------------------------------
 
-    def _on_area_changed(self, _index):
-        if self._filling:
-            return
-        chunk = self.area_box.currentData()
-        if chunk is None or not self.dat_path:
-            return
-        self.load_area(chunk)
-
     def _on_progress_changed(self, _index):
         # The camera and the Rooms choice stay put: the same shot of the same
         # place under the other progress is what makes the two comparable.
@@ -627,12 +634,21 @@ class LevelEditorPanel(QWidget):
         for loader in getattr(self, "_loaders", ()):
             loader.cancel()
 
-    def load_area(self, chunk, keep_camera=False, keep_view=None):
+    def load_area(self, chunk, keep_camera=False, keep_view=None, *, version=None):
         """Start a cancellable background load; the GUI remains navigable."""
         if not self.idx_path or not os.path.exists(self.idx_path) or not self.dat_path or not os.path.exists(self.dat_path):
             # No disc (or its files are gone): say so, instead of a worker traceback.
             self.summary.setText(_tr("No disc is open for the Level Editor (TOMBA2.IDX / TOMBA2.DAT not found). "
                                  "Open the disc or project again, then pick the area."))
+            return
+        if version is None:
+            version = int(chunk in level_scene.PURIFIED_CHUNKS)
+            # Following a warp must never silently opt into an experimental state.
+            carry = self.level_version == 2 and chunk-4 in NATIVE_STOPPED
+            if (self.chunk == chunk or carry) and (chunk, self.level_version) in self.levels:
+                version = self.level_version
+        if (chunk, version) not in self.levels:
+            self.summary.setText(_tr('This version is missing from the project.'))
             return
         if not self.apply_changes():
             return
@@ -659,16 +675,10 @@ class LevelEditorPanel(QWidget):
         self._hold_stages = keep_camera
         self.chunk = chunk
         self._last_test_run = None
-        if self._playtest_build:
-            from game.level_run import versions_for
-            area = chunk - (level_scene.PURIFIED_OFFSET if chunk in level_scene.PURIFIED_CHUNKS else 0) - 4
-            available = chunk == 48 or 2 in versions_for(area, self._playtest_build)
-            stopped = self.progress_box.findData(TIME_STOPPED)
-            self.progress_box.model().item(stopped).setEnabled(available)
-            if not available and self.progress_box.currentData() == TIME_STOPPED:
-                previous = self.progress_box.blockSignals(True)
-                self.progress_box.setCurrentIndex(self.progress_box.findData(BOTH))
-                self.progress_box.blockSignals(previous)
+        self.level_version = version
+        self._show_level_name()
+        self.progress_box.setVisible(version != 2)
+        self.progress_label.setVisible(version != 2)
         if self._warp_first and self._warp_first[0] != chunk:
             self._warp_first = None
         self._loading = True
@@ -676,8 +686,7 @@ class LevelEditorPanel(QWidget):
         self._stage_keep_camera = keep_camera
         self._stage_overlay = self.overlay_for_area(chunk)
         self._stage_fast = self.viewer.edit_mode
-        chosen = self.progress_box.currentData()
-        self._stage_progress = chosen
+        self._stage_progress = TIME_STOPPED if version == 2 else self.progress_box.currentData()
         self._stage_started = time.perf_counter()
         generation = self._load_generation
         self._stage_language = i18n.language     # the worker's, too
@@ -803,7 +812,7 @@ class LevelEditorPanel(QWidget):
         self.viewer.load_animations(self._stage_overlay, prepared=prepared[4],
                                     chunk_index=scene.chunk_index)
         self._phases, self._phase = phases, 0
-        stopped = getattr(scene, "progress", None) == TIME_STOPPED
+        stopped = getattr(scene, "progress", None) == TIME_STOPPED and scene.area_index in NATIVE_STOPPED
         from formats.models.smst_viewer import grey_palette
         self.viewer.set_palette_filter(grey_palette if stopped else None)
         self.viewer.set_background(phases[0][0] if phases else None)       # greyed by the viewer while time is stopped
@@ -905,7 +914,8 @@ class LevelEditorPanel(QWidget):
         clone_weather = 0
         enabled = area_settings.weather_enabled(overlay, self.chunk)
         native=None
-        stopped = getattr(self.scene,'progress',None)==TIME_STOPPED
+        stopped = (getattr(self.scene, 'progress', None) == TIME_STOPPED
+                   and self.scene.area_index in NATIVE_STOPPED)
         native_area = self.scene.area_index == 11 or (
             (stopped or self.chunk not in level_scene.PURIFIED_CHUNKS)
             and bool(depth_cue.sites(self.scene.area_index, stopped)))
@@ -937,8 +947,6 @@ class LevelEditorPanel(QWidget):
             weather = self.viewer.native_snow = native_snow.WeatherOverlay(
                 self.viewer, self.view_box.currentData)
         if weather is not None:
-            # Time stopped: nothing falls, whatever the area's weather is set to.
-            stopped = getattr(self.scene, "progress", None) == TIME_STOPPED
             weather.run(self.chunk, self.viewer.show_weather and enabled is not False and not stopped,
                         clone_weather,(dict(native,snow=False) if self.chunk in level_scene.PURIFIED_CHUNKS and native else native) if not clone_weather else None)
         if checked:
@@ -1765,9 +1773,8 @@ class LevelEditorPanel(QWidget):
                     (folder / name).write_bytes(blob)
                 project_file.pack(stage, path, manifest)
             if window.open_project_file(path):
-                row = self.area_box.findData(town_clone.CHUNK)
-                if row >= 0:
-                    self.area_box.setCurrentIndex(row)
+                if (town_clone.CHUNK, 0) in self.levels:
+                    self.load_area(town_clone.CHUNK)
                     window.main_tabs.setCurrentWidget(self)
         except (ValueError, OSError, project_file.ProjectFileError) as exc:
             QMessageBox.warning(self, _tr("Town clone"), str(exc))
@@ -1873,7 +1880,8 @@ class LevelEditorPanel(QWidget):
         try:
             from game import depth_cue
             overlay=Path(self.scene.overlay_path).read_bytes()
-            stopped = getattr(self.scene,'progress',None)==TIME_STOPPED
+            stopped = (getattr(self.scene, 'progress', None) == TIME_STOPPED
+                       and self.scene.area_index in NATIVE_STOPPED)
             native_area = self.scene.area_index == 11 or (
                 (stopped or self.chunk not in level_scene.PURIFIED_CHUNKS)
                 and bool(depth_cue.sites(self.scene.area_index, stopped)))
@@ -1974,7 +1982,6 @@ class LevelEditorPanel(QWidget):
         from PyQt6.QtWidgets import QDialog, QDialogButtonBox
         from formats.audio import audio_names
         from game import area_settings, clone_environment
-        from gui.level.playtest import versions
         if self.scene is None or self._loading:
             return
         try:
@@ -1997,7 +2004,8 @@ class LevelEditorPanel(QWidget):
             boxes = []
             from gui.level.track_listener import TrackListener
             listen = TrackListener(self, dialog)
-            for state, current, default in zip(versions(), tracks, defaults):
+            names_by_state = (_tr('Cursed'), _tr('Uncursed'), _tr('Time stopped'))
+            for state, current, default in zip(names_by_state, tracks, defaults):
                 box = QComboBox()
                 box.addItem(_tr('Default • {0}').format(labels.get(default, str(default))), -1)
                 for number, label in labels.items():
@@ -2175,7 +2183,7 @@ class LevelEditorPanel(QWidget):
             if target is not None:
                 self.viewer.camera_controls.glide_to(tuple(v / 1000.0 for v in target), 2.0)
             return
-        available = {self.area_box.itemData(n) for n in range(self.area_box.count())}
+        available = {key[0] for key in self.levels}
         chunk = warps.destination_chunk(number, self.chunk, available)
         if chunk is None:
             self.summary.setText(_tr('Destination area {0} is not available on this disc.').format(number))
@@ -2184,9 +2192,6 @@ class LevelEditorPanel(QWidget):
             # Same level: no reload, just show where the warp ends.
             self._frame_arrival(number, arrival)
             return
-        self._filling = True
-        self.area_box.setCurrentIndex(self.area_box.findData(chunk))
-        self._filling = False
         self._warp_arrival = (chunk, number, arrival)
         self.load_area(chunk, keep_view=None)
 

@@ -708,6 +708,9 @@ def game_state(instance):
 PICKUP_MATCH = 100.0
 
 
+MOUSE_AREA = 20                 # A0K, the Tiny Mouses' Berry Nuts minigame
+
+
 def _mostly_outside(box, main):
     """Whether less than half of `box`'s volume lies inside `main`."""
     (lo, hi), (mlo, mhi) = box, main
@@ -1039,7 +1042,7 @@ class LevelScene:
         # The same area, built from the same disc and the same code, is the
         # same scene - game/scene_cache.py keeps it.
         name = scene_cache.key(dat_path, idx_path, chunk_index, overlay_path or "",
-                               exe_path or "", progress, "interior-entry-v1", "haze-palette-v2", "room-split-v1", *(("fast-static-v3",) if fast else ()))
+                               exe_path or "", progress, "interior-entry-v1", "haze-palette-v2", "room-split-v3", "uncued-v1", "mouse-parts-v1", *(("fast-static-v3",) if fast else ()))
         kept = scene_cache.read(name)
         if kept is not None:
             self.__dict__.update(kept)
@@ -3082,18 +3085,19 @@ class LevelScene:
 
     def _area_parts(self, instances):
         """Split the Area view where its MDATs stand apart: the Water Temple's
-        three TRAIL parts, A05's washing minigame (id 19) beside the summit,
+        three TRAIL parts and its side wing, A05's washing minigame (id 19) beside the summit,
         A04's flight. An extra MDAT is a part of its own when most of its box
         lies outside the main one's; one inside it (purified A01's id 32) is
         the same place. Rows go to the part whose mesh is nearest; interiors
         keep their own views."""
         self.area_parts = []
+        if self._mouse_field(instances):
+            return
         meshes = [np.asarray(room.get("vertices") or (), dtype=float) for _w, room in self.rooms]
         if self.area_index == 8 and len(self.rooms) >= 3:
-            # The three main MDATs are consecutive TRAIL entries. The fourth
-            # is the side wing belonging to part 1.
-            parts = [0, 1, 2]
-            self.area_parts = [None] * 3
+            # Three consecutive TRAIL parts, then the side wing as a fourth.
+            parts = list(range(min(len(self.rooms), 4)))
+            self.area_parts = [None] * len(parts)
         else:
             if len(meshes) < 2 or not len(meshes[0]):
                 return
@@ -3112,6 +3116,27 @@ class LevelScene:
             point = np.array([instance.x, instance.y, instance.z])
             instance.area_part = min(range(len(parts)), key=lambda n: float(
                 np.min(np.sum((meshes[parts[n]] - point) ** 2, axis=1))))
+
+    def _mouse_field(self, instances):
+        """A0K: the Berry Nuts field - its one MDAT and the berries interior 0
+        spawns over it - and the mouse house that the area's own table stands
+        on the field's corner. Two parts of the area, not Area and Room 0."""
+        if self.area_index != MOUSE_AREA or len(self.rooms) != 1:
+            return False
+        berries = [i for i in instances if i.scene is not None and not i.sources
+                   and i.index in self.captured_billboards]
+        if not berries:
+            return False
+        own = {i.index for i in berries}
+        field = _tr('Berry Nuts field')
+        self.area_parts = [field, _tr("Tiny Mouses' house")]
+        for instance in berries:
+            instance.scene = None
+            instance.label = instance.name = _tr('{0}: projected effect').format(field)
+        for instance in instances:
+            if instance.scene is None:
+                instance.area_part = 0 if instance.role == "room" or instance.index in own else 1
+        return True
 
     def _room_floors(self, instances):
         """An interior of sprites alone stands on the area's floor (A0K's berry
@@ -3163,7 +3188,9 @@ class LevelScene:
                 note=seed_note(node, offset)))
             if actor is not None:
                 drew.add(id(actor))
-                frames = (tuple(actor.polys),)
+                # Its own recorded loop; a still picture if none was kept.
+                clip = getattr(self.world, "member_clips", {}).get(actor.address)
+                frames = tuple(tuple(f) for f in clip) if clip else (tuple(actor.polys),)
                 self.captured_billboards[index] = frames
                 blend = captured_blend(frames)
                 if blend is not None:

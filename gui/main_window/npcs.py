@@ -108,11 +108,11 @@ class NpcMixin:
         self._load_bins(overlays, sop)
         self._restore_translation_project_state(state)
         self.load_translation_tab(str(cd))
+        panel = self.level_panel
+        version = panel.level_version
         self._load_level_editor()
-        if active_chunk is not None:
-            index = self.level_panel.area_box.findData(active_chunk)
-            if index >= 0 and index != self.level_panel.area_box.currentIndex():
-                self.level_panel.area_box.setCurrentIndex(index)
+        if (active_chunk, version) in panel.levels and (active_chunk, version) != (panel.chunk, panel.level_version):
+            panel.load_area(active_chunk, version=version)
         self._load_img_browser()
         self.widgets_area.setCurrentWidget(self.widgets['Folder'])
 

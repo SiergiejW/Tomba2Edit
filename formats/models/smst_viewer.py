@@ -1468,19 +1468,9 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             return
 
         radius = self.scene_radius or 5.0
-        projection = QMatrix4x4()
-        projection.perspective(45.0, self.width() / max(self.height(), 1),
-                               max(0.01, radius / 500), max(100.0, radius * 10))
-        view = QMatrix4x4()
-        view.rotate(self.camera_controls.camera_angle_v, 1.0, 0.0, 0.0)
-        view.rotate(self.camera_controls.camera_angle_h, 0.0, 1.0, 0.0)
-        view.translate(self.camera_controls.camera_x,
-                       self.camera_controls.camera_y,
-                       self.camera_controls.camera_z)
-
         if not self.shader_program.bind():
             return
-        self.shader_program.setUniformValue("modelViewProjection", projection * view)
+        self.shader_program.setUniformValue("modelViewProjection", self._model_view_projection())
         self._set_depth_cue(self.shader_program)
 
         # No VRAM means no palettes, and an untextured model is far more

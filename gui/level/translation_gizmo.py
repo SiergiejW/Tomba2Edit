@@ -126,6 +126,11 @@ class TranslationGizmo(QWidget):
         self.mesh=(np.concatenate([m[0] for m in meshes]), np.concatenate([m[1] for m in meshes])) if meshes else None
         if self.locked:
             mask=mask.united(QRegion(round(start[0])+4,round(start[1])-2,64,24))
+        if getattr(v, "views", None) and v.views.quad:
+            mask = mask.intersected(QRegion(v.views.rect(v.views.active)))
+            if mask.isEmpty():
+                self.hide()
+                return
         self.setMask(mask);self.setVisible(bool(lines));self.raise_();self.update()
 
     def draw_gl(self):

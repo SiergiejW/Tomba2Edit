@@ -367,6 +367,27 @@ class ModelsMixin:
                         break
         return out
 
+    def _animation_sources(self):
+        """Use the same labels, pending edits and overlay as opening each IDX row."""
+        def source(item, area):
+            data = item.data(Qt.ItemDataRole.UserRole)
+            return (self._entry_bytes(item), self._skeleton_sources(area),
+                    self.overlay_for_area(area), data[0])
+
+        def walk(parent):
+            for row in range(parent.rowCount()):
+                item = parent.child(row)
+                if item.hasChildren():
+                    yield from walk(item)
+                elif item.text().upper().endswith(".ANMP"):
+                    entry = self._entry_of(item)
+                    area = self._area_chunk_index(item)
+                    if entry and area is not None:
+                        yield (f"AREA_{area:02X} · {item.text()}", entry["address"],
+                               lambda item=item, area=area: source(item, area))
+
+        yield from walk(self.tree_view.model().invisibleRootItem())
+
     def _smst_candidates(self, current_area=None, limit=400):
         """Every SMST on the disc, as (label, address, size) - what the
         animation viewer offers as models to pose. Taken off the tree,

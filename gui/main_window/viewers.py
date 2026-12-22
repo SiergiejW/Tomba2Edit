@@ -477,6 +477,10 @@ class ViewerDispatchMixin:
                                 self.anmp_viewer.export_name = _export_name(selected_item)
                                 self.anmp_viewer.load_anmp_data(
                                     self.dat_file, dat_start + offset, entry_size,
+                                    read_blob=lambda item=selected_item: self._entry_bytes(item),
+                                    stage_clip=lambda blob, item=selected_item: self._stage_file_edit(
+                                        item, blob, _tr("Edited animation")),
+                                    list_sources=self._animation_sources,
                                     candidates=self._smst_candidates(chunk_index),
                                     vram_bytes=vram_bytes,
                                     vram_image=(vram_index_image(vram_bytes)

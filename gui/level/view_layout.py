@@ -1,0 +1,207 @@
+"""Four cameras sharing the level's buffers and selection in one GL widget."""
+import math
+
+import numpy as np
+from OpenGL import GL
+from PyQt6.QtCore import Qt, QRect
+from PyQt6.QtGui import QMatrix4x4
+from PyQt6.QtWidgets import QComboBox, QLabel
+
+from gui.i18n import tr as _tr
+
+
+# Indices are also the numeric keypad shortcuts. The perspective camera
+# stays live in the upper right, even when the other panes are zoomed.
+AXES = {
+    7: ((1, 0, 0), (0, 0, -1)),
+    8: ((1, 0, 0), (0, 1, 0)),
+    9: ((0, 0, -1), (0, 1, 0)),
+}
+
+
+class ViewLayout:
+    def __init__(self, viewer):
+        self.viewer = viewer
+        self.mode = self.active = 5
+        self.drawing = None
+        self.pan = None
+        self.frame((0, 0, 0), 5)
+        self.box = QComboBox(viewer)
+        self.box.setAccessibleName(_tr("View layout"))
+        self.box.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.box.setToolTip(_tr("Wheel to zoom, middle button to pan. F frames the selection."))
+        names = (_tr("Quad · textured perspective"), _tr("Perspective · wireframe"),
+                 _tr("Perspective · vertex colours"), _tr("Quad · wireframe level"),
+                 _tr("Quad · textured level"), _tr("Perspective · edit"),
+                 _tr("Perspective · clean"), _tr("Top"), _tr("Front"), _tr("Side"))
+        for key, name in enumerate(names):
+            self.box.addItem(f"Num {key}   {name}")
+        self.box.setCurrentIndex(5)
+        self.box.currentIndexChanged.connect(self.change)
+        viewer.mode_bar.addSeparator()
+        viewer.mode_bar.addWidget(self.box)
+        self.labels = {}
+        for key in (7, 5, 8, 9):
+            label = QLabel(_tr("Perspective") if key == 5 else names[key], viewer)
+            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            label.setObjectName("viewerOverlay")
+            label.adjustSize()
+            label.hide()
+            self.labels[key] = label
+
+    def change(self, mode):
+        self.mode = mode
+        self.active = mode if mode in AXES else 5
+        self.pan = None
+        v = self.viewer
+        v.translation_gizmo._sync_key = None
+        v._warp_depth_key = None
+        v.stats_label.setVisible(not self.quad and mode != 6)
+        v.controls_label.setVisible(not self.quad and mode != 6)
+        for label in self.labels.values():
+            label.setVisible(self.quad)
+        v.setFocus()
+        v.update()
+
+    def frame(self, centre, radius):
+        self.centres = {key: np.array(centre, dtype=float) for key in AXES}
+        self.spans = {key: max(.1, radius * 1.08) for key in AXES}
+
+    @property
+    def quad(self):
+        return self.mode in (0, 3, 4)
+
+    @property
+    def pane(self):
+        return self.active if self.drawing is None else self.drawing
+
+    @property
+    def ortho(self):
+        return self.pane in AXES
+
+    @property
+    def wire(self):
+        return self.mode in (1, 3) or (self.ortho and self.mode != 4)
+
+    def rect(self, key):
+        v = self.viewer
+        if not self.quad:
+            return v.rect()
+        top = min(v.height() // 3, v.mode_bar.geometry().bottom() + 2)
+        x, y = v.width() // 2, (v.height() + top) // 2
+        left = key in (7, 8)
+        upper = key in (5, 7)
+        return QRect(0 if left else x+1, top if upper else y+1,
+                     max(1, x if left else v.width()-x-1),
+                     max(1, y-top if upper else v.height()-y-1))
+
+    def focus(self, x, y):
+        if self.viewer.translation_gizmo.drag is not None or self.viewer._moving is not None:
+            return self.ortho
+        if self.quad:
+            for key in self.labels:
+                if self.rect(key).contains(int(x), int(y)):
+                    if self.active != key:
+                        self.active = key
+                        self.viewer.update()
+                    break
+        return self.ortho
+
+    def scale(self):
+        r = self.rect(self.pane)
+        return 2*self.spans[self.pane] / max(1, min(r.width(), r.height()))
+
+    def shift(self, dx, dy):
+        right, up = np.array(AXES[self.pane])
+        self.centres[self.pane] += (dy*up - dx*right)*self.scale()
+        self.viewer.update()
+
+    def zoom(self, point, steps):
+        r = self.rect(self.pane)
+        old = self.scale()
+        key = self.pane
+        self.spans[key] = min(500., max(.025, self.spans[key]*.8**max(-20, min(20, steps))))
+        factor = 1 - old / self.scale()
+        self.shift((point.x()-r.x()-r.width()/2)*factor,
+                   (point.y()-r.y()-r.height()/2)*factor)
+
+    def matrix(self, perspective):
+        key = self.pane
+        r = self.rect(key)
+        if self.ortho:
+            dx, dy = r.width()*self.scale()/2, r.height()*self.scale()/2
+            depth = self.spans[key]*4
+            camera = QMatrix4x4()
+            camera.ortho(-dx, dx, -dy, dy, -depth, depth)
+            if key == 7:
+                camera.rotate(90, 1, 0, 0)
+            elif key == 9:
+                camera.rotate(-90, 0, 1, 0)
+            camera.translate(*(-self.centres[key]))
+        else:
+            camera = perspective
+            if self.quad:
+                # Scale the whole first row, including rotated/translated views.
+                for col in range(4):
+                    camera[0, col] *= (self.viewer.width()/max(self.viewer.height(), 1)
+                                       * r.height()/r.width())
+        if self.drawing is not None or not self.quad:
+            return camera
+        # Input, overlays and gizmos use widget pixels, GL uses pane pixels.
+        w, h = max(1, self.viewer.width()), max(1, self.viewer.height())
+        remap = QMatrix4x4()
+        remap.translate((2*r.x()+r.width())/w-1, 1-(2*r.y()+r.height())/h, 0.)
+        remap.scale(r.width()/w, r.height()/h, 1.)
+        return remap * camera
+
+    def grid(self):
+        """Clear thin lines behind the scene. The spacing tracks world units."""
+        x, y, w, h = map(int, GL.glGetIntegerv(GL.GL_VIEWPORT))
+        ratio = h / max(1, self.rect(self.pane).height())
+        pixel = self.scale() / ratio
+        step = 2.**math.ceil(math.log2(18*ratio*pixel))
+        origin = np.array(AXES[self.pane]) @ self.centres[self.pane]
+        scoped = GL.glIsEnabled(GL.GL_SCISSOR_TEST)
+        GL.glEnable(GL.GL_SCISSOR_TEST)
+        GL.glScissor(x, y, w, h)
+        GL.glClearColor(.105, .122, .147, 1.)
+        GL.glClear(GL.GL_COLOR_BUFFER_BIT)
+        for axis, length in enumerate((w, h)):
+            centre = origin[axis]
+            first = math.ceil((centre-length*pixel/2)/step)
+            for i in range(first, first+2+int(length*pixel/step)):
+                at = round(length/2 + (i*step-centre)/pixel)
+                if 0 <= at < length:
+                    value = .93 if i == 0 else .52 if i % 4 == 0 else .29
+                    GL.glClearColor(value, value, value, 1.)
+                    GL.glScissor(*((x, y+at, w, 1) if axis else (x+at, y, 1, h)))
+                    GL.glClear(GL.GL_COLOR_BUFFER_BIT)
+        GL.glScissor(x, y, w, h)
+        if not scoped:
+            GL.glDisable(GL.GL_SCISSOR_TEST)
+
+    def paint(self):
+        v = self.viewer
+        if not self.quad:
+            v._paint_level()
+            return
+        x, y, w, h = map(int, GL.glGetIntegerv(GL.GL_VIEWPORT))
+        sx, sy = w/max(1, v.width()), h/max(1, v.height())
+        GL.glClearColor(.75, .75, .75, 1.)
+        GL.glClear(GL.GL_COLOR_BUFFER_BIT)
+        GL.glEnable(GL.GL_SCISSOR_TEST)
+        try:
+            for key, label in self.labels.items():
+                self.drawing = key
+                r = self.rect(key)
+                label.move(r.x()+5, r.y()+4)
+                bounds = (x+round(r.x()*sx), y+h-round((r.bottom()+1)*sy),
+                          round(r.width()*sx), round(r.height()*sy))
+                GL.glScissor(*bounds)
+                GL.glViewport(*bounds)
+                v._paint_level()
+        finally:
+            self.drawing = None
+            GL.glViewport(x, y, w, h)
+            GL.glDisable(GL.GL_SCISSOR_TEST)
+

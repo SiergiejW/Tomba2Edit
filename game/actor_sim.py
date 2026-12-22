@@ -29,12 +29,13 @@ The state is a fresh game: every progress flag is zero.
 """
 import collections
 import math
+import os
 import struct
 from dataclasses import dataclass, field
 
 import numpy as np
 
-from game import game_build
+from game import depth_cue, game_build
 from psx import cpu as psx_cpu
 from psx.cpu import CPU, PASS, EmuError, s16, s32  # noqa: F401 - s16 used by level_scene
 from gui.i18n import tr as _tr
@@ -546,7 +547,8 @@ class World:
             exe = f.read()
         mem.load(struct.unpack_from("<I", exe, 0x18)[0], exe[EXE_HEADER:])
         with open(overlay_path, "rb") as f:
-            mem.load(OVERLAY_BASE, f.read())
+            image = os.path.basename(overlay_path).split(".")[0].upper()
+            mem.load(OVERLAY_BASE, _uncued(f.read(), area_number, time_stopped, image))
         self.files = {}                         # id -> (address, size)
         with open(dat_path, "rb") as dat:
             at = RESIDENT_BASE
@@ -612,6 +614,8 @@ class World:
         # actor address -> [its own polygons per frame], for one that lives
         # through the recording.
         self.actor_clips = {}
+        # Same, for every such effect, even one of several in its family.
+        self.member_clips = {}
         self.incomplete_pose_loops = ()
         self.archived_effects = []
         self._firefly_progress = None
@@ -1468,6 +1472,8 @@ class World:
                 looped = _looped(clip)
                 if looped is not None:
                     candidates[actor_family.get(address)].append((address, looped))
+        self.member_clips.update(
+            (address, looped) for found in candidates.values() for address, looped in found)
         own = set()
         for family, found in candidates.items():
             if family is None or len(found) != 1:
@@ -3222,6 +3228,20 @@ def _in_place(frames, places):
         out.append([replace(p, matrix=turn @ p.matrix,
                             position=turn @ (p.position - at) + start) for p in pieces])
     return out
+
+
+def _uncued(overlay, area, stopped, image):
+    """The overlay with its native distance cueing off, so captured colours
+    are the uncued ones; the viewer cues them from its own eye
+    (game/depth_cue.py). A0K's berries were baked black far from Tomba."""
+    build = game_build.current()
+    out = bytearray(overlay)
+    for address, original in depth_cue.sites(area, stopped):
+        here = build.overlay(image, address)
+        at = None if here is None else here - build.overlay_base
+        if at is not None and 0 <= at <= len(out) - 4 and struct.unpack_from("<I", out, at)[0] == original:
+            struct.pack_into("<I", out, at, depth_cue.DISABLED)
+    return bytes(out)
 
 
 def _looped(clip):
