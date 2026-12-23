@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
+from PyQt6.QtMultimedia import QMediaPlayer
 from PyQt6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QHBoxLayout, QLabel, QMessageBox,
                              QMenu, QPushButton, QStyledItemDelegate, QVBoxLayout, QWidget)
 
@@ -24,7 +25,7 @@ from formats.audio import voice
 from formats.audio import xa
 from gui.widgets.waveform import peaks
 from gui.widgets import mascot
-from formats.audio.audio_transport import AudioTransport, KEY
+from formats.audio.audio_transport import AudioTransport, FlagDelegate, FlagItem, KEY
 from gui.widgets.name_store import NameStore
 from gui.i18n import tr as _tr, N_
 
@@ -105,6 +106,7 @@ class SfxPanel(QWidget):
         table = self.transport.list
         self._edited_keys = set()
         table.setItemDelegateForColumn(table.name_col, SoundNameDelegate(table, self._edited_keys))
+        table.setItemDelegateForColumn(table.name_col + 1 + table.columns.index("Reverb"), FlagDelegate(table))
         table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         table.customContextMenuRequested.connect(self._sound_menu)
         self.transport.enable_previews(self._preview)
@@ -137,7 +139,15 @@ class SfxPanel(QWidget):
             _tr("Play and save sounds with the game's volume, envelope and reverb. "
             "Untick for the raw waveform, which is what to save if you mean to "
             "edit it and put it back"))
-        self.in_game.toggled.connect(lambda _: self._cache.clear())
+        self.reverb = QCheckBox(_tr("Reverb"))
+        self.reverb.setChecked(True)
+        self.reverb.setToolTip(
+            _tr("Play and save with the reverb the game adds to the sounds ticked in the Reverb "
+            "column. Untick to hear and save them without it."))
+        self.transport.add_control(self.reverb)
+        self.in_game.toggled.connect(self.reverb.setEnabled)    # the raw waveform has none
+        for box in (self.in_game, self.reverb):
+            box.toggled.connect(self._heard_differently)
 
         self.status = QLabel(_tr("No disc open - the sound effects live in "
                              "TOMBA2.SND on the disc."))
@@ -318,6 +328,7 @@ class SfxPanel(QWidget):
         table = self.transport.list
         first = table.name_col + 1 + table.columns.index("Reverb")
         self._reverbed = {}
+        table.setSortingEnabled(False)          # a sort by one of these would move rows mid-way
         for row in range(table.rowCount()):
             key = table.item(row, table.name_col).data(KEY)
             try:
@@ -325,10 +336,12 @@ class SfxPanel(QWidget):
             except Exception:
                 traits = None
             uses = sum(len(w) for w in (self._uses or {}).get(key, {}).values())
-            values = (("", "", "", str(uses) if uses else "") if traits is None else
-                      (_tr("yes") if traits[0] else _tr("no"), traits[1], traits[2], str(uses)))
-            for column, value in enumerate(values, first):
+            values = (("", "", str(uses) if uses else "") if traits is None else
+                      (traits[1], traits[2], str(uses)))
+            table.setItem(row, first, FlagItem(None if traits is None else bool(traits[0])))
+            for column, value in enumerate(values, first + 1):
                 table.item(row, column).setText(value)
+        table.setSortingEnabled(True)
         self._widen(table)
         self.transport.column_tip("Volume", _tr("How loud the game plays it, of the chip's full level. "
                                                 "Not set for music instruments, which follow the notes."))
@@ -401,6 +414,15 @@ class SfxPanel(QWidget):
 
     # --- playing ------------------------------------------------------
 
+    def _heard_differently(self):
+        """Render sounds anew; one that is playing starts over that way."""
+        self._cache.clear()
+        state = self.transport.player.playbackState()
+        if state == QMediaPlayer.PlaybackState.PlayingState:
+            self.transport.play_row(self.transport.current_row())
+        elif state == QMediaPlayer.PlaybackState.PausedState:
+            self.transport.stop()
+
     def _wav(self, key):
         """(WAV bytes, endless) of one sound, made once and kept."""
         if key not in self._cache:
@@ -431,10 +453,11 @@ class SfxPanel(QWidget):
             _kind, sound, area, pitch = how
             clip, rate, _note = sound_samples(
                 self._exe, self._overlays.get(area, b""), self._snd,
-                area or 0, sound, pitch)
+                area or 0, sound, pitch, reverb=self.reverb.isChecked())
             return xa.wav_bytes_raw(clip.tobytes(), rate, 2), clip.forever
         _kind, bank, note = how
-        stereo, _used = seq.render(None, None, self._snd, bank, [note], int(key.split(":")[1]))
+        stereo, _used = seq.render(None, None, self._snd, bank, [note], int(key.split(":")[1]),
+                                   self.reverb.isChecked())
         return xa.wav_bytes_raw(seq.pcm(stereo), seq.RATE, 2), False
 
     def _preview(self, key):

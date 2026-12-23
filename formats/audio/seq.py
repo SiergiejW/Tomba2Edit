@@ -320,17 +320,18 @@ def note_volumes(velocity, channel_volume, pan, expression, vab_volume, program,
     return left * left // 0x3FFF, right * right // 0x3FFF
 
 
-def render(data, at, snd, bank, notes=None, only=None):
+def render(data, at, snd, bank, notes=None, only=None, reverb=True):
     """(stereo float32 (n, 2), {(bank, vag) played}) for the SEQ at `at`, as
     the console plays it with the music option at its maximum. Given `notes`
-    they are played instead, and `only` limits them to one waveform."""
+    they are played instead, `only` limits them to one waveform, and without
+    `reverb` they stay dry."""
     if notes is None:
         notes, _length = perform(data, at)
     programs = instruments(snd, bank)
     start_of_bank = sfx.find_banks(snd)[bank]["offset"]
     vab_volume = snd[start_of_bank + 24]
     where = {(b, v): (o, s) for b, v, o, s in sfx.samples(snd)}
-    reverbed = _reverb_tones(snd, bank)
+    reverbed = _reverb_tones(snd, bank) if reverb else ()
     cache, voices, used, pieces, length = {}, {}, set(), [], 0
     for start, end, key, velocity, state, bends in notes:
         volume, pan, tones = programs.get(state["program"], (127, 64, ()))

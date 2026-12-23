@@ -2,10 +2,12 @@
 calls whom, and which assets a routine names by a constant.
 
 Everything is read out of the export (decomp_view) by pattern - nothing here
-is a written description. US retail only, like the export."""
+is a written description. SOP and OPN are not in the export; theirs comes from
+2Tombi2Decomp. US retail only, like both."""
 import re
 
 from game import decomp_view as dv
+from game import matching_sources
 
 # call -> (argument position, kind). Only a constant in that position counts:
 # an expression (uVar5) names no asset until the game runs.
@@ -29,58 +31,98 @@ _NOT_CALLS = {'if', 'while', 'for', 'switch', 'return', 'sizeof'}
 _cache = {}
 
 
-def _body(name):
+_ANCHOR = re.compile(r'FUN_(?:([A-Z0-9]+)__)?[0-9a-f]{8}')
+_UPSTREAM = re.compile(r'func_(80[0-9A-Fa-f]{6})')
+
+
+def _images():
+    """{routine: the image it is in}. The export lists one image after another,
+    so a name of no known image is in the one around it."""
+    if 'images' not in _cache:
+        dv._load()
+        names, out, here = list(dv._index), {}, 'MAIN'
+        at = [(n, m[1] or 'MAIN') for n, m in ((n, _ANCHOR.fullmatch(name)) for n, name in enumerate(names)) if m]
+        for (n, tag), (stop, following) in zip([(0, 'MAIN')] + at, at + [(len(names), None)]):
+            here = tag
+            for name in names[n:stop]:
+                if following not in (tag, None) and not _ANCHOR.fullmatch(name) and any(
+                        name in known(following) and name not in known(tag)
+                        for known in (dv._overlay_names, matching_sources.symbols)):
+                    here = following        # past the border already
+                out[name] = here
+        _cache['images'] = out
+    return _cache['images']
+
+
+def _outside(tag):
+    """{name: lines} of the routines of an image the export lacks."""
+    key = ('outside', tag)
+    if key not in _cache:
+        _cache[key] = {} if tag is None or tag in _images().values() else {
+            name: body.split('\n') for name, body in matching_sources.functions(tag).values()}
+    return _cache[key]
+
+
+def _rows(name, tag=None):
+    """The routine's lines as shown, or None. `tag`: the image being read."""
+    own = _outside(tag).get(name)
+    if own is not None:
+        return own
     dv._load()
     start = dv._index.get(name)
     if start is None:
         return None
     end = start
-    lines = dv._lines
-    while end < len(lines) and lines[end] != '}':
+    while end < len(dv._lines) and dv._lines[end] != '}':
         end += 1
-    return start, end
+    return [l for l in dv._lines[start:end + 1] if not l.startswith('// WARNING')]
 
 
 def _address(name, tag):
-    m = re.fullmatch(r'FUN_(\w+?)__([0-9a-fA-F]{8})', name)
+    m = re.fullmatch(r'FUN_(?:\w+?__)?([0-9a-fA-F]{8})', name)
     if m:
-        return int(m[2], 16)
-    return dv._overlay_names(tag).get(name) or dv._overlay_names('MAIN').get(name)
+        return int(m[1], 16)
+    return dv._overlay_names(tag).get(name) or matching_sources.symbols(tag).get(name)
 
 
 def routines(tag):
     """[(name, address or None)] of the routines overlay `tag` defines, by address."""
     key = ('routines', tag)
     if key not in _cache:
-        dv._load()
-        own = dv._overlay_names(tag)
-        found = []
-        for name in dv._index:
-            if name.startswith(f'FUN_{tag}__') or name in own:
-                found.append((name, _address(name, tag)))
-        found.sort(key=lambda r: (r[1] is None, r[1] or 0, r[0]))
-        _cache[key] = found
+        found = [(name, _address(name, tag)) for name, image in _images().items() if image == tag] or [
+            (name, at) for at, (name, _body) in matching_sources.functions(tag).items()]
+        place, last = {}, 0         # one of no known address stays behind the one before it
+        for name, at in found:
+            place[name] = last = at or last
+        _cache[key] = sorted(found, key=lambda r: place[r[0]])
     return _cache[key]
 
 
-def text(name):
-    span = _body(name)
-    if span is None:
-        return None
-    rows = [l for l in dv._lines[span[0]:span[1] + 1] if not l.startswith('// WARNING')]
-    return dv._defined('\n'.join(rows))
+def text(name, tag=None):
+    rows = _rows(name, tag)
+    return None if rows is None else dv._defined('\n'.join(rows))
 
 
-def callees(name):
-    """Routines `name` calls that the export defines, first call first."""
-    span = _body(name)
-    if span is None:
+def _resolve(name, outside):
+    """What a called name goes by here: 2Tombi2Decomp calls MAIN.EXE's by address."""
+    if name in outside or name in dv._index:
+        return name
+    m = _UPSTREAM.fullmatch(name)
+    found = m and dv.function_name('MAIN', int(m[1], 16))
+    return found if found in dv._index else None
+
+
+def callees(name, tag=None):
+    """Routines `name` calls that have their C here, first call first."""
+    rows = _rows(name, tag)
+    if rows is None:
         return []
-    out = []
-    for line in dv._lines[span[0] + 1:span[1]]:
+    out, outside = [], _outside(tag)
+    head = next((n for n, line in enumerate(rows) if not line.startswith('//')), 0)
+    for line in rows[head + 1:]:
         for m in _CALL.finditer(line):
-            callee = m[1]
-            if callee not in _NOT_CALLS and callee != name and callee in dv._index and callee not in out:
+            callee = None if m[1] in _NOT_CALLS else _resolve(m[1], outside)
+            if callee and callee != name and callee not in out:
                 out.append(callee)
     return out
 
@@ -91,7 +133,7 @@ def callers(tag):
     if key not in _cache:
         out = {}
         for name, _ in routines(tag):
-            for callee in callees(name):
+            for callee in callees(name, tag):
                 out.setdefault(callee, []).append(name)
         _cache[key] = out
     return _cache[key]
@@ -124,14 +166,10 @@ def _constant(arg):
     return None
 
 
-def assets(name):
+def assets(name, tag=None):
     """[(kind, number, line within the routine)] named by constant, in code order."""
-    span = _body(name)
-    if span is None:
-        return []
     out = []
-    rows = [l for l in dv._lines[span[0]:span[1] + 1] if not l.startswith('// WARNING')]
-    for n, line in enumerate(rows):
+    for n, line in enumerate(_rows(name, tag) or ()):
         for m in _CALL.finditer(line):
             spec = ASSET_CALLS.get(m[1])
             if spec is None:

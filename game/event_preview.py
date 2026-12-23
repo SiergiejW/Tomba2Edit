@@ -2,8 +2,10 @@
 import struct
 from pathlib import Path
 import numpy as np
-from game import actor_sim, actor_assembly, event_script
+from game import actor_sim, actor_assembly, event_script, game_build
 from gui.i18n import tr as _tr, N_
+
+SCRIPT_LOADER, PREPARE_TOMBA, START_ANIMATION = 0x80040CDC, 0x8005308C, 0x80041718
 
 def _hold(world,actor,table,animation,step,max_ticks=120):
     """Play `animation` unblended on the emulated actor to its end, so the
@@ -13,7 +15,7 @@ def _hold(world,actor,table,animation,step,max_ticks=120):
     pointer=world.mem.read(table+(animation&0xFF)*4,4)
     if not actor_sim._in_ram(pointer):return
     clip=read_clip(bytes(world.mem.ram),actor_sim.RAM_BASE,pointer,actor_sim._ANY_POSE)
-    world.cpu.call(0x80041718,(actor.address,animation&0xFF,0),sp=actor_sim.STACK)
+    world.cpu.call(START_ANIMATION,(actor.address,animation&0xFF,0),sp=actor_sim.STACK)
     for _ in range(min(max(1,clip.duration),max_ticks)):
         step()
         world.cpu.call(actor_sim.ADVANCE_SKELETAL,(actor.address,),budget=200000,sp=actor_sim.STACK)
@@ -72,11 +74,11 @@ def probe_pages(scene,instance,animations=None,ticks=60):
         def hook(c):
             loads.append((c.r[4],c.r[reg]));return PASS
         return hook
-    cpu.hooks[event_script.LOAD_SCRIPT]=watch(5);cpu.hooks[0x80040CDC]=watch(6)
+    cpu.hooks[event_script.LOAD_SCRIPT]=watch(5);cpu.hooks[SCRIPT_LOADER]=watch(6)
     asked=[0]
     def ready(c):
         asked[0]+=1;return 1
-    cpu.hooks[0x8005308C]=ready
+    cpu.hooks[PREPARE_TOMBA]=ready
     world.run(ticks,workers=False)
     probe_pages.asked=asked[0];probe_pages.all_loads=list(loads)
     return sorted({script for who,script in loads if who==actor.address})
@@ -136,7 +138,7 @@ def animation_frames(scene,instance,command,max_ticks=120,animations=None,previo
     if previous is not None and previous!=animation and previous>=0:
         _hold(world,actor,table,previous,lambda:world.cpu.call(transform,(actor.address,),budget=200000,sp=actor_sim.STACK),max_ticks)
         ease=mode if blend is None else blend
-    world.cpu.call(0x80041718,(actor.address,animation,ease),sp=actor_sim.STACK)
+    world.cpu.call(START_ANIMATION,(actor.address,animation,ease),sp=actor_sim.STACK)
     models,_=world._maps();frames=[]
     # The ease uses up `ease` ticks of the clip's time: the clip itself then plays on, that much later.
     for tick in range(min(max(1,clip.duration),max_ticks)+ease):
@@ -222,10 +224,9 @@ def tomba_frames(scene,animation,max_ticks=240):
 
 # The camera, run by the game's own code.
 CAMERA_BLOCK = 0x800E8008
-CAMERA_MODE = CAMERA_BLOCK+0x64
 CAMERA_INIT, CAMERA_UPDATE = 0x80078610, 0x8006EC44
 CAMERA_EYE, CAMERA_FOCUS = 0x1F8000D0, 0x1F8000DC
-TOMBA_POS, TOMBA_SCRATCH = actor_sim.PLAYER+0x2C, 0x1F800160
+TOMBA_SCRATCH = 0x1F800160
 COMMAND_BLOCK = 0x80150000          # free RAM (0x8014E944..0x80157002)
 CAMERA_OPS = frozenset((21,22,23,24,25))
 
@@ -242,7 +243,7 @@ def camera_path(scene,commands,upto,tomba,ticks=90):
     mem,cpu=world.mem,world.cpu
     exe=Path(scene.exe_path).read_bytes();base=struct.unpack_from('<I',exe,24)[0]
     for k,v in enumerate(tomba):
-        mem.write(TOMBA_POS+4*k,4,(int(v)<<16)&0xffffffff)
+        mem.write(actor_sim.PLAYER+0x2C+4*k,4,(int(v)<<16)&0xffffffff)
         mem.write(TOMBA_SCRATCH+2*k,2,int(v)&0xffff)
     for i in range(0,0x98,4):mem.write(CAMERA_BLOCK+i,4,0)
     cpu.call(CAMERA_INIT,(),sp=actor_sim.STACK)
@@ -261,7 +262,7 @@ def camera_path(scene,commands,upto,tomba,ticks=90):
         callback=struct.unpack_from('<I',exe,event_script.CALLBACKS-base+0x800+c.opcode*4)[0]
         cpu.call(callback,(COMMAND_BLOCK,),sp=actor_sim.STACK)
         if c.opcode==54:      # Tomba moved: keep the scratchpad copy in step
-            for k in range(3):mem.write(TOMBA_SCRATCH+2*k,2,mem.read(TOMBA_POS+4*k+2,2))
+            for k in range(3):mem.write(TOMBA_SCRATCH+2*k,2,mem.read(actor_sim.PLAYER+0x2C+4*k+2,2))
         return cpu.r[2]
     for _ in range(3):tick()
     for c in commands[:upto]:
@@ -274,7 +275,7 @@ def camera_path(scene,commands,upto,tomba,ticks=90):
     for n in range(ticks):
         path.append(tick())
         if not done and selected.opcode==21:done=run(selected)   # transform: polled until finished
-    mode=mem.read(CAMERA_MODE,1)
+    mode=mem.read(CAMERA_BLOCK+0x64,1)
     if path and not any(path[-1][1]) and any(tomba):
         # The camera chased a target the simulation never set (an actor it
         # does not run), so it ended on the world origin: not a view to show.
@@ -531,15 +532,15 @@ def sound_wave(exe,overlay,snd,area,sound_id,pitch_offset=0):
     found=sound_definition(exe,overlay,snd,area,sound_id,pitch_offset)
     return found['bank'],found['vag'],sfx.pitch_rate(found['pitch']),found['sample']
 
-def sound_samples(exe,overlay,snd,area,sound_id,pitch_offset=0,volume_offset=0):
-    """((n, 2) samples, 44100, note): the sound as the console plays it."""
+def sound_samples(exe,overlay,snd,area,sound_id,pitch_offset=0,volume_offset=0,reverb=True):
+    """((n, 2) samples, 44100, note): the sound as the console plays it, or without its `reverb`."""
     from formats.audio import sfx,spu
     found=sound_definition(exe,overlay,snd,area,sound_id,pitch_offset)
     offset,size=found['sample']
     volumes=spu.effect_volumes(spu.definition_volume(found['volume'],volume_offset),
                                found['vab_volume'],found['program'],found['tone'])
     timed=found['partition']==spu.TIMED_PARTITION
-    audio=spu.render(snd,offset,size,found['pitch'],volumes,*found['adsr'],found['reverb'],
+    audio=spu.render(snd,offset,size,found['pitch'],volumes,*found['adsr'],found['reverb'] and reverb,
                      spu.TIMED_SAMPLES if timed else None)
     length=(_tr('keyed off by the game after 8.5 s') if timed else
             _tr('loops until the game stops it, so it repeats here until stopped') if audio.forever else
@@ -676,6 +677,11 @@ def _zippo_actor(scene):
     return world, actor
 
 
+_BUILD = game_build.Addresses(globals(), main=(
+    'SCRIPT_LOADER', 'PREPARE_TOMBA', 'START_ANIMATION', 'TOMBA_BONES', 'CAMERA_BLOCK', 'CAMERA_INIT',
+    'CAMERA_UPDATE', 'ZIPPO_HANDLER'), keyed=('GLOBAL_WORDS',))
+
+
 import threading
 _ZIPPO_LOCK = threading.Lock()      # one emulated Zippo, shared: two jobs at once corrupted each other's frames
 
@@ -712,7 +718,7 @@ def _zippo_frames(scene, animation, max_ticks=180, previous=None, blend=4):
         if previous is not None and previous >= 0 and previous != animation:
             _hold(world, actor, table, previous, one)
             ease = blend
-        world.cpu.call(0x80041718, (actor.address, animation & 0xFF, ease), sp=actor_sim.STACK)
+        world.cpu.call(START_ANIMATION, (actor.address, animation & 0xFF, ease), sp=actor_sim.STACK)
         models, _ = world._maps(); frames = []
         for _tick in range(min(max(1, clip.duration), max_ticks) + ease):
             if transform:

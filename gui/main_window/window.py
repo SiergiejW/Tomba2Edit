@@ -768,6 +768,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
                 os.path.dirname(self.dat_file) if self.dat_file else None,
                 self.preview_glyph_top())
             self.mainexe_viewer.load_exe(exe_path)
+            self.mainexe_viewer.code_view.labeler = self._code_asset_label
         except MainBinEditError as e:
             self.mainexe_viewer.clear_cache()
             QMessageBox.warning(

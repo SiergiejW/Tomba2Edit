@@ -22,7 +22,7 @@ import time
 
 import numpy as np
 from OpenGL import GL
-from PyQt6.QtCore import QPoint, QPropertyAnimation, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QEvent, QPoint, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import (
     QAction, QActionGroup, QColor, QIcon, QPainter, QMatrix4x4, QVector2D, QVector3D, QVector4D)
 from PyQt6.QtOpenGL import (
@@ -33,6 +33,7 @@ from PyQt6.QtWidgets import (QFileDialog, QGraphicsOpacityEffect, QLabel,
                              QMenu, QMessageBox, QStyle, QToolBar)
 
 from game import game_build, depth_cue
+from formats.audio import transport_icons
 from formats.models import gltf_export
 from gui.widgets.camera_controls import (
     CONTROLS_HINT, LEVEL_HEADING, LEVEL_PITCH, navigating, scene_of,
@@ -165,10 +166,6 @@ def clamped_background_pitch(camera_pitch, vertical_span,
     limit = max(vertical_span / 2.0 - field_of_view / 2.0, 0.0)
     return max(-limit, min(limit, float(camera_pitch)))
 
-# The load status line: held this long once done, then faded out over this.
-STATUS_HOLD_MS = 4000
-STATUS_FADE_MS = 1200
-
 def controls_text():
     return (_tr("Left-click: select | click it again: the part under the cursor | F: frame it")
             + "\n" + _tr(CONTROLS_HINT) + " | " + _tr("Num 0-9: change the view"))
@@ -222,20 +219,9 @@ class LevelViewer(SMSTViewer):
                 action.setText(_tr("Frame Level"))
         self.controls_label.setText(controls_text())
 
-        # What a progressive load is doing now; fades once it is done.
-        self.status_label = QLabel(self)
-        self.status_label.setObjectName("viewerOverlay")
-        self.status_label.hide()
-        self._status_fade = QGraphicsOpacityEffect(self.status_label)
-        self.status_label.setGraphicsEffect(self._status_fade)
-        self._status_animation = QPropertyAnimation(self._status_fade, b"opacity", self)
-        self._status_animation.setDuration(STATUS_FADE_MS)
-        self._status_animation.setStartValue(1.0)
-        self._status_animation.setEndValue(0.0)
-        self._status_animation.finished.connect(self.status_label.hide)
-        self._status_hold = QTimer(self)
-        self._status_hold.setSingleShot(True)
-        self._status_hold.timeout.connect(self._status_animation.start)
+        # What a load is doing, and what an edit just did.
+        from gui.level.status_stack import StatusStack
+        self.status = StatusStack(self)
 
         # Simulation: the area as the game runs it. Edit: a fast load - no actor
         # code run, nothing recorded - and the only mode that takes new pickups.
@@ -251,10 +237,11 @@ class LevelViewer(SMSTViewer):
             "and idle poses recorded. Slow to load; nothing can be added."))
         self.edit_action = QAction(_tr("Edit mode"), self)
         self.edit_action.setToolTip(
-            _tr("Initialise NPCs, objects and interiors without recording animation "
-            "or effects. Drag pickups from the palette and use the selection gizmo."))
-        self.test_action = QAction(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay), _tr("Test run"), self)
+            _tr("Edit everything in the level: move, change and duplicate objects, and add "
+            "items, NPCs, enemies, signposts and warps from the palette. Geometry, music "
+            "and weather are under Level settings."))
+        self.test_action = QAction(_tr("Test run"), self)
+        self._colour_run_icon()
         for action in (self.edit_action, self.test_action, self.preview_action):
             self.mode_bar.addAction(action)
         for action in (self.edit_action, self.preview_action):
@@ -1686,6 +1673,18 @@ class LevelViewer(SMSTViewer):
         anchor = np.mean([(i.x, i.y, i.z) for i in visible], axis=0)
         right, up = self._camera_axes()
         return self._plane_point(x, y, anchor, np.cross(right, up))
+
+    def _colour_run_icon(self):
+        """Test run's triangle in the colour of the text beside it."""
+        colour = theme.colours()["text"] if theme.is_modern() else "#000000"
+        if colour != getattr(self, "_run_colour", None):
+            self._run_colour = colour
+            self.test_action.setIcon(transport_icons.icon("step_forward", QColor(colour)))
+
+    def changeEvent(self, event):
+        if event.type() == QEvent.Type.StyleChange and hasattr(self, "test_action"):
+            self._colour_run_icon()
+        super().changeEvent(event)
 
     def _set_edit_mode(self, on):
         self.edit_mode = on
@@ -3212,23 +3211,13 @@ class LevelViewer(SMSTViewer):
         self.shader_program.release()
 
     def show_status(self, text, done=False):
-        """One line on what is loading, top left; `done` lets it fade."""
-        self._status_hold.stop()
-        self._status_animation.stop()
-        self._status_fade.setOpacity(1.0)
-        self.status_label.setText(text)
-        self.status_label.show()
-        self.status_label.raise_()
-        self._place_labels()
-        if done:
-            self._status_hold.start(STATUS_HOLD_MS)
+        """One line, top left; `done` lets it fade. See gui/level/status_stack.py."""
+        self.status.show(text, done)
 
     def _place_labels(self):
         super()._place_labels()
-        label = getattr(self, "status_label", None)
-        if label is not None:
-            label.adjustSize()
-            label.move(6, 10)
+        if getattr(self, "status", None) is not None:
+            self.status.place()
 
     def _update_stats_label(self):
         """The SMST viewer counts parts; a level counts what stands in

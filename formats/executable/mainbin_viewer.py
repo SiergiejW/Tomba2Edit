@@ -7,14 +7,17 @@ simpler: entries are a flat list (offset, length, text).
 Saves go through a fixed-budget repack (mainbin_editor.repack_pool) -
 entries in the flowable region get tightly packed on every save; pinned
 entries (no known table reference) are never editable.
+
+The decompiled C of the executable is on a second tab.
 """
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QStandardItem, QStandardItemModel, QFont, QBrush, QColor
 from PyQt6.QtWidgets import (QTreeView, QWidget, QVBoxLayout, QSplitter,
                              QTextEdit, QLabel, QToolButton, QCheckBox,
-                             QHBoxLayout)
+                             QHBoxLayout, QTabWidget)
 
+from formats.executable.bins_code_view import BinsCodeView
 from formats.text.txtd_viewer import EntryTextHighlighter, EDITED_ENTRY_COLOR, EXPORTED_ENTRY_COLOR, ENTRY_LOCATION_ROLE
 from gui.widgets import panel_title
 from gui import theme
@@ -30,6 +33,7 @@ from gui.i18n import tr as _tr
 STATUS_WARNING_COLOR = "#c0392b"
 POOL_OK_COLOR = "#1e7d32"
 POOL_OVER_COLOR = "#c0392b"
+TEXT, CODE = 0, 1           # the tabs
 
 
 class MainExeViewer(QWidget):
@@ -182,11 +186,21 @@ class MainExeViewer(QWidget):
         splitter.addWidget(tree_panel)
         splitter.addWidget(right_panel)
         splitter.setSizes([350, 700])
-        layout.addWidget(splitter)
+        self.code_view = BinsCodeView()
+        self.tabs = QTabWidget()
+        self.tabs.addTab(splitter, _tr("Translation"))
+        self.tabs.addTab(self.code_view, _tr("Code"))
+        self.tabs.setTabEnabled(CODE, False)            # until there is a MAIN.EXE
+        self.tabs.currentChanged.connect(self._tab_changed)
+        layout.addWidget(self.tabs)
         self.setLayout(layout)
 
         self.tree.selectionModel().selectionChanged.connect(self._on_tree_selection_changed)
         self.text_edit.textChanged.connect(self._on_text_changed)
+
+    def _tab_changed(self, index):
+        if index == CODE and self.code_view.tag is None:
+            self.code_view.load("MAIN")
 
     def _on_glyph_bytes(self, on):
         """Re-read the pool in the other spelling.
@@ -222,8 +236,11 @@ class MainExeViewer(QWidget):
         pointer tables for (see BUILDS), falls back to a read-only view
         (self.build stays None) instead of refusing outright - browsing
         doesn't touch any pointer table, only editing needs the mapping."""
+        shown = self.tabs.currentIndex()
         self.clear_cache()
         self.exe_path = exe_path
+        self.tabs.setTabEnabled(CODE, True)
+        self.tabs.setCurrentIndex(shown)
         try:
             self.build = detect_build(exe_path)
             self.pool_toggle.setText(_tr('Text pool ({0})').format(self.build['label']))
@@ -556,6 +573,8 @@ class MainExeViewer(QWidget):
     def clear_cache(self):
         """Full reset - called before loading a new exe, and when a new
         ISO/folder is opened with no MAIN.EXE found in it."""
+        self.tabs.setCurrentIndex(TEXT)
+        self.tabs.setTabEnabled(CODE, False)
         self.exe_path = None
         self.build = None
         self.entries = []

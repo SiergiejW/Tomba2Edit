@@ -2,13 +2,14 @@
 GUI section listing every .BIN overlay file found alongside MAIN.EXE
 (BIN/A00.BIN..A0L.BIN, CRD.BIN, DEMO.BIN, GAME.BIN, OPN.BIN, SOP.BIN,
 START.BIN). Only SOP.BIN - the intro story-crawl overlay, see
-formats/executable/sop_editor.py - is currently understood well enough to edit;
-every other file is listed for visibility only.
+formats/executable/sop_editor.py - has text to edit, on a tab of its own;
+the others show their code only.
 """
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QStandardItem, QStandardItemModel, QBrush, QColor
-from PyQt6.QtWidgets import QTreeView, QWidget, QVBoxLayout, QSplitter, QLabel, QStackedWidget
+from PyQt6.QtWidgets import (QTreeView, QWidget, QVBoxLayout, QSplitter, QLabel, QStackedWidget,
+                             QTabWidget)
 
 from formats.executable.bins_code_view import BinsCodeView
 from formats.executable.sop_viewer import SopViewer
@@ -17,6 +18,7 @@ from gui.widgets import panel_title
 from gui.i18n import tr as _tr
 
 BIN_LOCATION_ROLE = Qt.ItemDataRole.UserRole + 1
+TEXT, CODE = 0, 1           # the tabs
 
 
 class BinsViewer(QWidget):
@@ -47,11 +49,13 @@ class BinsViewer(QWidget):
         tree_panel.setLayout(tree_panel_layout)
 
         self.stack = QStackedWidget()
-        self.placeholder = QLabel(
+        self.placeholder = QLabel()
+        self._intro = (
             _tr("Select SOP.BIN (the intro story text) to view or edit it.\n\n"
             "Select an overlay to read its decompiled C and see which assets it uses "
             "and what calls what. Overlays aren't editable.")
         )
+        self.placeholder.setText(self._intro)
         self.placeholder.setWordWrap(True)
         self.placeholder.setStyleSheet("color: gray; padding: 16px;")
         self.placeholder.setAlignment(Qt.AlignmentFlag.AlignTop)
@@ -61,9 +65,11 @@ class BinsViewer(QWidget):
         self.sop_viewer.content_changed.connect(self._refresh_sop_item_color)
 
         self.code_view = BinsCodeView()
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self.sop_viewer, _tr("Text"))
+        self.tabs.addTab(self.code_view, _tr("Code"))
         self.stack.addWidget(self.placeholder)
-        self.stack.addWidget(self.sop_viewer)
-        self.stack.addWidget(self.code_view)
+        self.stack.addWidget(self.tabs)
 
         splitter.addWidget(tree_panel)
         splitter.addWidget(self.stack)
@@ -145,15 +151,22 @@ class BinsViewer(QWidget):
             return
         item = self.tree_model.itemFromIndex(selected[0])
         name = item.data(BIN_LOCATION_ROLE)
-        if name and name.upper() == "SOP.BIN" and self.sop_path:
-            self.stack.setCurrentWidget(self.sop_viewer)
-        elif name and self._show_code(name):
-            self.stack.setCurrentWidget(self.code_view)
-        else:
+        if not name:
+            return
+        text = name.upper() == "SOP.BIN" and bool(self.sop_path)
+        code = self._show_code(name)
+        if not text and not code:
+            self.placeholder.setText(_tr("There is no decompiled code for {0}.").format(name))
             self.stack.setCurrentWidget(self.placeholder)
+            return
+        self.tabs.setTabVisible(TEXT, text)
+        self.tabs.setTabVisible(CODE, code)
+        self.tabs.tabBar().setVisible(text and code)        # one page needs no tabs
+        self.tabs.setCurrentIndex(TEXT if text else CODE)
+        self.stack.setCurrentWidget(self.tabs)
 
     def _show_code(self, name):
-        """The overlay's routines, when the decompile export has any."""
+        """The overlay's routines, when there is any C of them."""
         tag = name.rsplit('.', 1)[0].upper()
         if self.code_view.tag == tag and self.code_view.list.topLevelItemCount():
             return True
@@ -200,4 +213,5 @@ class BinsViewer(QWidget):
         self._sop_item = None
         self.tree_model.clear()
         self.sop_viewer.clear_cache()
+        self.placeholder.setText(self._intro)
         self.stack.setCurrentWidget(self.placeholder)

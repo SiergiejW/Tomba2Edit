@@ -107,6 +107,10 @@ QLabel#viewerOverlay {
     font-family: Consolas, monospace;
     font-size: 11px;
 }
+QLabel#viewerOverlay[stacked="true"] {
+    padding: 1px 6px;
+    border-radius: 2px;
+}
 QLabel#panelTitle {
     color: #b8b8b8;
     font-size: 11px;
@@ -118,6 +122,9 @@ QLabel#panelTitle {
 # OS's own light/dark mode rather than QPalette; these colour-only overrides
 # make "bright" follow its palette.
 _BRIGHT_MENU_QSS = _BASE_QSS + """
+QToolBar#viewerToolbar QToolButton[mode="true"]:checked {
+    background-color: #cce4f7;
+}
 QMenu {
     background-color: #ffffff;
     color: #202020;
@@ -1147,6 +1154,11 @@ QLabel#viewerOverlay {{
     border-radius: 8px;
     font-family: Consolas, "Cascadia Mono", monospace;
     font-size: 11px;
+}}
+QLabel#viewerOverlay[stacked="true"] {{
+    border: none;
+    padding: 2px 8px;
+    border-radius: 3px;
 }}
 QLabel#panelTitle {{
     color: {c["dim"]};

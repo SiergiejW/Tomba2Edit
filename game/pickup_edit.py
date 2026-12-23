@@ -10,6 +10,7 @@ import struct
 
 from formats.sprites import pickup_art
 from game import game_build, placement
+from game.build_layouts import OVERLAY_SIZES, WINDOWS
 from gui.i18n import tr as _tr, N_
 
 # The native placement manager keeps one 32-bit visibility/allocated mask.
@@ -22,20 +23,18 @@ BANK_BITS = 1016                    # the last byte is game/new_levels.py's
 NATIVE_REWARDS = 51
 ITEM_TYPES = {0: N_("Equipment"), 1: N_("One-time / contextual"), 2: N_("Story / automatic")}
 
-# The only RAM no overlay ever uses (US retail). Measured over 70 savestates
+# The only RAM no overlay ever uses. US retail's, measured over 70 savestates
 # in every area: nothing writes 0x8014E944 (the end of A00, the largest
 # overlay) .. 0x80157002. Below is each overlay's code and heap - a small
 # overlay's heap starts at its own file end - and above is a live 4 KB block
 # and then the resident System chunk at 0x80158000 (pickup sprites, chest
 # models). Extension data rides in the area overlays, padded out to here.
-WINDOW_START = 0x8014E960
-WINDOW_END = 0x80157000
-# JP retail's largest overlay (A00) ends at 0x8014FF6C, so its window starts
-# later. Measured in JP savestates: 0x80150000..0x80157000 is zero in an area.
-WINDOW_STARTS = {"us-retail": 0x8014E960, "jp-retail": 0x8014FF80}
-# The window's top 8 KB holds edited event scripts (game/event_script.py);
+# Other builds' are in game/build_layouts.py: A00 ends elsewhere in each, and
+# the PAL discs load the resident chunk 0x2000 lower.
+WINDOW_START, WINDOW_END, EVENT_SIZE = WINDOWS["us-retail"]
+# The window's top holds edited event scripts (game/event_script.py);
 # grown pickup tables stop below it.
-EVENT_START = WINDOW_END - 0x2000
+EVENT_START = WINDOW_END - EVENT_SIZE
 OVERLAY_BASE = game_build.US_OVERLAY_BASE
 CUSTOM_COUNT = 128
 CUSTOM_TAG = b"T2EDIT_REWARDS_V2"
@@ -45,9 +44,11 @@ NPC_REGION_SIZE = 0x1000
 
 def _rebind(build):
     """Overlay offsets of the window, for the open build's overlay base."""
-    global WINDOW_START, OVERLAY_BASE, CUSTOM_OFFSET, CUSTOM_TAG_AT, CUSTOM_END
+    global WINDOW_START, WINDOW_END, EVENT_SIZE, EVENT_START
+    global OVERLAY_BASE, CUSTOM_OFFSET, CUSTOM_TAG_AT, CUSTOM_END
     global TABLES_OFFSET, WINDOW_LIMIT, TABLES_LIMIT, US_OVERLAY_SIZES, REWARD_REFS
-    WINDOW_START = WINDOW_STARTS.get(build.name, WINDOW_STARTS["us-retail"])
+    WINDOW_START, WINDOW_END, EVENT_SIZE = WINDOWS.get(build.name, WINDOWS["us-retail"])
+    EVENT_START = WINDOW_END - EVENT_SIZE
     OVERLAY_BASE = build.overlay_base
     CUSTOM_OFFSET = WINDOW_START - OVERLAY_BASE
     CUSTOM_TAG_AT = CUSTOM_OFFSET + CUSTOM_COUNT * pickup_art.REWARD.size
@@ -55,7 +56,7 @@ def _rebind(build):
     TABLES_OFFSET = (CUSTOM_END + 0xF) & ~0xF
     WINDOW_LIMIT = WINDOW_END - OVERLAY_BASE
     TABLES_LIMIT = EVENT_START - NPC_REGION_SIZE - OVERLAY_BASE
-    US_OVERLAY_SIZES = JP_OVERLAY_SIZES if build.name == "jp-retail" else _US_OVERLAY_SIZES
+    US_OVERLAY_SIZES = OVERLAY_SIZES.get(build.name, OVERLAY_SIZES["us-retail"])
     refs = []
     table = build.main(0x800A29CC)
     for hi_at, hi, lo_at, lo in _US_REWARD_REFS:
@@ -68,7 +69,8 @@ def _rebind(build):
 
 
 def tables_limit(exe):
-    if game_build.current().name != "us-retail":
+    """Overlay offset grown tables stop at, given what else the project installed."""
+    if game_build.current().name not in WINDOWS:
         return TABLES_LIMIT
     from game import town_clone, clone_environment, new_levels
     if new_levels.installed(exe):
@@ -76,9 +78,8 @@ def tables_limit(exe):
     music = clone_environment.MUSIC_CALL - clone_environment.EXE_BASE
     if exe[music:music+4] == town_clone._code(clone_environment.MUSIC_CALL, [f'jal {clone_environment.UNUSED_DRAW_OTAG2}']):
         return clone_environment.START - OVERLAY_BASE
-    hook = 0x800453F0 - 0x80010000 + 0x800
+    hook = _word_at(exe, game_build.here(0x800453F0))
     if exe[hook:hook+4] == struct.pack("<I", 0x0C000000 | ((town_clone.DISPATCH >> 2) & 0x03FFFFFF)):
-        from game import clone_environment
         return clone_environment.START - OVERLAY_BASE
     return TABLES_LIMIT
 
@@ -90,13 +91,6 @@ LEGACY_OFFSET = 0x70000
 LEGACY_TAG = b"T2EDIT_REWARDS_V1"
 LEGACY_TAG_AT = LEGACY_OFFSET + CUSTOM_COUNT * pickup_art.REWARD.size
 US_EXE_SIZE = 716800
-_US_OVERLAY_SIZES = {
-    "A00": 285096, "A01": 202460, "A02": 201004, "A03": 78444, "A04": 250788,
-    "A05": 234164, "A06": 284348, "A07": 229720, "A08": 266124, "A09": 22125,
-    "A0A": 126520, "A0B": 115560, "A0C": 123328, "A0D": 119592, "A0E": 124656,
-    "A0F": 135500, "A0G": 17980, "A0H": 14016, "A0I": 15152, "A0J": 19068,
-    "A0K": 93380, "A0L": 74832}
-JP_OVERLAY_SIZES = {"A00": 284700, "A01": 202000, "A02": 199552, "A03": 78524, "A04": 250252, "A05": 232864, "A06": 283300, "A07": 228292, "A08": 264888, "A09": 22117, "A0A": 126968, "A0B": 116012, "A0C": 123776, "A0D": 119996, "A0E": 125108, "A0F": 136016, "A0G": 17980, "A0H": 14016, "A0I": 15152, "A0J": 18928, "A0K": 93172, "A0L": 74912}
 # These quest components deliberately skip the generic inventory-add path
 # in f_GrantNonGemPickupReward and need their own area's scripted actor.
 SCRIPTED_ITEM_GRANTS = frozenset((0xA0, 0xA1, 0xA2, 0xA3))
@@ -140,11 +134,11 @@ def _legacy_ref_words(hi, lo):
 
 def window_supported():
     """Whether the free-RAM window was measured for the open build."""
-    return game_build.current().name in WINDOW_STARTS
+    return game_build.current().name in WINDOWS
 
 
 def custom_rewards_supported(exe):
-    """Whether all audited references are pristine US or our exact patch."""
+    """Whether all audited references are pristine or our exact patch."""
     if (not window_supported() or not REWARD_REFS or len(exe) < placement.EXE_TEXT
             or exe[:8] != placement.EXE_MAGIC):
         return False
@@ -235,7 +229,7 @@ def ensure_custom_rewards(exe_path, overlay_paths, *, item_ids=(29,)):
     exe = Path(exe_path).read_bytes()
     if not custom_rewards_supported(exe) or not window_supported():
         raise placement.PlacementError(
-            _tr("Custom item rewards require the verified US retail executable layout."))
+            _tr("Custom item rewards need this version's own reward code, and it was not recognised."))
     paths, extra = _native_and_new(overlay_paths)
     required = set(US_OVERLAY_SIZES)
     if not required.issubset(paths):
@@ -463,7 +457,7 @@ def reward_catalog(exe_path, overlay_path=None, area=None):
         available = supported and item not in SCRIPTED_ITEM_GRANTS
         reason = (_tr("This quest component requires its native scripted actor to grant it.")
                   if item in SCRIPTED_ITEM_GRANTS else
-                  "" if supported else _tr("Custom rewards need the verified US executable layout."))
+                  "" if supported else _tr("Custom item rewards need this version's own reward code, and it was not recognised."))
         result.append(RewardChoice(256 + item, name + _tr(" (shared pickup icon)"),
                                     "weapon" if weapon else "item", item_type,
                                     available, reason,
@@ -517,7 +511,7 @@ def new_pickup(category, pickups, exe_path, overlay_paths=None, *, table=None,
         raise placement.PlacementError(_tr("This build has no verified persistent-pickup pointer array."))
     if not window_supported():
         raise placement.PlacementError(
-            _tr("Adding pickups needs free RAM measured for this build; only US retail has been."))
+            _tr("Adding pickups needs free RAM measured for this version of the game, and it has not been."))
     from game import new_levels
     given = new_levels.own_tables(Path(overlay_path).read_bytes()) if overlay_path else {}
     table = table_for(category, pickups, preferred=table, given=given)
@@ -765,7 +759,7 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
         elif growing:
             if not window_supported():
                 raise placement.PlacementError(
-                    _tr("Adding pickups needs free RAM measured for this build; only US retail has been."))
+                    _tr("Adding pickups needs free RAM measured for this version of the game, and it has not been."))
             target = TABLES_OFFSET
             while True:
                 overlaps = [hi for lo, hi in reserved

@@ -48,8 +48,9 @@ from PyQt6.QtCore import (QBuffer, QByteArray, QEvent, QThread, QTimer,
 from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QFileDialog,
                              QHBoxLayout, QHeaderView, QLabel, QPushButton,
-                             QSizePolicy, QSlider, QSpinBox, QTableWidget, QTableWidgetItem,
-                             QVBoxLayout, QWidget)
+                             QSizePolicy, QSlider, QSpinBox, QStyle, QStyledItemDelegate,
+                             QStyleOptionButton, QStyleOptionViewItem, QTableWidget,
+                             QTableWidgetItem, QVBoxLayout, QWidget)
 
 from formats.audio import audio_export
 from formats.audio.transport_icons import set_glyph
@@ -90,6 +91,52 @@ def precise_clock(ms):
     centiseconds = max(0, int(ms or 0)) // 10
     return (f"{centiseconds // 6000}:"
             f"{(centiseconds // 100) % 60:02d}.{centiseconds % 100:02d}")
+
+
+class FlagItem(QTableWidgetItem):
+    """A yes/no cell: a tick to read, not to click. None is neither."""
+
+    def __init__(self, on):
+        super().__init__()
+        self.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+        if on is not None:
+            self.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
+            self.setData(Qt.ItemDataRole.AccessibleTextRole, _tr("yes") if on else _tr("no"))
+
+    def _rank(self):
+        state = self.data(Qt.ItemDataRole.CheckStateRole)
+        return -1 if state is None else int(Qt.CheckState(state) == Qt.CheckState.Checked)
+
+    def __lt__(self, other):
+        return self._rank() < other._rank() if isinstance(other, FlagItem) else super().__lt__(other)
+
+
+class FlagDelegate(QStyledItemDelegate):
+    """Draws a FlagItem's tick mid-cell, as the theme draws any checkbox."""
+
+    def __init__(self, table):
+        super().__init__(table)
+        self._box = QCheckBox(table)
+        self._box.hide()
+
+    def paint(self, painter, option, index):
+        cell = QStyleOptionViewItem(option)
+        self.initStyleOption(cell, index)
+        cell.features &= ~QStyleOptionViewItem.ViewItemFeature.HasCheckIndicator
+        style = self._box.style()
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, cell, painter, option.widget)
+        state = index.data(Qt.ItemDataRole.CheckStateRole)
+        if state is None:
+            return
+        tick = QStyleOptionButton()
+        tick.initFrom(self._box)
+        tick.state = QStyle.StateFlag.State_Enabled | (
+            QStyle.StateFlag.State_On if Qt.CheckState(state) == Qt.CheckState.Checked
+            else QStyle.StateFlag.State_Off)
+        size = style.subElementRect(QStyle.SubElement.SE_CheckBoxIndicator, tick, self._box).size()
+        tick.rect = QStyle.alignedRect(Qt.LayoutDirection.LeftToRight, Qt.AlignmentFlag.AlignCenter,
+                                       size, option.rect)
+        style.drawPrimitive(QStyle.PrimitiveElement.PE_IndicatorCheckBox, tick, painter, self._box)
 
 
 class _PeakJob(QThread):
@@ -391,6 +438,8 @@ class AudioTransport(QWidget):
         if source in ("Dialogues", "SFX"):
             self.time.setMinimumWidth(112 if source == "Dialogues" else 126)
             row.addWidget(self.time)
+        self._controls = row
+        self._control_at = row.count()
         row.addStretch(1)
         if self._has_pitch:
             row.addWidget(QLabel(_tr("Pitch")))
@@ -412,6 +461,11 @@ class AudioTransport(QWidget):
         layout.addLayout(seek)
         layout.addLayout(row)
         layout.addLayout(tools)
+
+    def add_control(self, widget):
+        """Put a control of the owner's beside the play buttons."""
+        self._controls.insertWidget(self._control_at, widget)
+        self._control_at += 1
 
     # --- the previews -------------------------------------------------
 
@@ -1103,8 +1157,9 @@ class AudioTransport(QWidget):
         for column in range(first, self.list.columnCount()):
             cell = self.list.item(row, column)
             if cell is not None and column - first < len(self.list.columns):
-                extras.append(f"{self.list.columns[column - first]} "
-                              f"{cell.data(Qt.ItemDataRole.DisplayRole)}")
+                value = (cell.data(Qt.ItemDataRole.AccessibleTextRole) if isinstance(cell, FlagItem)
+                         else cell.data(Qt.ItemDataRole.DisplayRole))
+                extras.append(f"{self.list.columns[column - first]} {value or ''}")
         shown = item.text()
         description = item.data(DESCRIPTION)
         print(f"selected: {self.list.source}  key {item.data(KEY)}  {description}"

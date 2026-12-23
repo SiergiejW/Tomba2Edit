@@ -16,20 +16,48 @@ moves, so it behaves as the original does, shared save flags included.
 import struct
 
 from game import game_build, new_npc, pickup_edit, placement
+from game.build_layouts import NATIVE_OBJECTS, SPARE_OBJECTS
 from gui.i18n import tr as _tr
 
-CAPACITY = 128                      # records a moved placement table holds
-SLOT_BYTES = (CAPACITY + 1) * placement.RECORD_SIZE
+CAPACITY = 128                      # records a moved placement table holds at most
+
+
+def capacity(number):
+    """Records the table `number` in _references() may hold once moved."""
+    spare = SPARE_OBJECTS.get(game_build.current().name)
+    return CAPACITY if spare is None else min(CAPACITY, NATIVE_OBJECTS[number] + spare)
+
+
+def slot_bytes(number):
+    """The window space of that table once moved."""
+    return (capacity(number) + 1) * placement.RECORD_SIZE
+
+
+def table_number(exe, site):
+    """Which of _references() the MAIN.EXE word at `site` names a table for."""
+    return _sites(exe).index(site)
 
 
 # The walker (0x80072A78) reads the array only where an area has one table;
 # sections of areas 1, 5, 6, 8 and 21 are lui/addiu immediates in its code.
-WALKER = range(0x80072A78, 0x80072C60, 4)
+WALKER, WALKER_SIZE = 0x80072A78, 0x1E8
+_BUILD = game_build.Addresses(globals(), main=("WALKER",))
+
+
+def _sites(exe):
+    """[address of the word, or of the `lui` of the pair, ...] _references() found."""
+    return [site for site, _address, _write in _named_tables(exe)]
 
 
 def _references(exe):
     """[(address, writer), ...] for every place MAIN.EXE names a placement
     table; writer(exe, new_address) repoints it."""
+    return [(address, write) for _site, address, write in _named_tables(exe)]
+
+
+def _named_tables(exe):
+    if not WALKER or not placement.AREA_TABLES:
+        raise placement.PlacementError(_tr("The game's pointer to this object's table was not found."))
     base = struct.unpack_from("<I", exe, placement.EXE_BASE_AT)[0]
 
     def where(address):
@@ -41,9 +69,9 @@ def _references(exe):
     refs = []
     for area in range(placement.AREA_COUNT):
         at = placement.AREA_TABLES + area * 4
-        refs.append((word(at), lambda out, new, at=at: struct.pack_into("<I", out, where(at), new)))
+        refs.append((at, word(at), lambda out, new, at=at: struct.pack_into("<I", out, where(at), new)))
     upper = None
-    for at in WALKER:
+    for at in range(WALKER, WALKER + WALKER_SIZE, 4):
         ins = word(at)
         if ins >> 16 == 0x3C02:                     # lui v0
             upper = at
@@ -54,7 +82,7 @@ def _references(exe):
             def write(out, new, hi=upper, lo=at):
                 struct.pack_into("<H", out, where(hi), (new + 0x8000) >> 16)
                 struct.pack_into("<H", out, where(lo), new & 0xFFFF)
-            refs.append((address, write))
+            refs.append((upper, address, write))
             upper = None
     return refs
 
@@ -73,25 +101,25 @@ def find(overlay, exe, handler):
 def moved_slots(exe):
     """[(start, end), ...] overlay offsets the moved tables hold in the window."""
     out = set()
-    for address, _write in _references(exe):
+    for number, (address, _write) in enumerate(_references(exe)):
         at = address - placement.OVERLAY_BASE
         if pickup_edit.TABLES_OFFSET <= at < pickup_edit.WINDOW_LIMIT:
-            out.add((at, at + SLOT_BYTES))
+            out.add((at, at + slot_bytes(number)))
     return sorted(out)
 
 
-def _free_slot(exe):
+def _free_slot(exe, size):
     pickups = pickup_edit._exe_table(exe)[1]
     taken = [(a - placement.OVERLAY_BASE, a - placement.OVERLAY_BASE + pickup_edit.TABLE_CAPACITY)
              for a in pickups if a]
     taken += [(pickup_edit.CUSTOM_OFFSET, pickup_edit.TABLES_OFFSET)] + moved_slots(exe)
     at = pickup_edit.TABLES_OFFSET
     while True:
-        over = [end for start, end in taken if at < end and at + SLOT_BYTES > start]
+        over = [end for start, end in taken if at < end and at + size > start]
         if not over:
             break
         at = (max(over) + 0xF) & ~0xF
-    if at + SLOT_BYTES > pickup_edit.tables_limit(exe):
+    if at + size > pickup_edit.tables_limit(exe):
         raise placement.PlacementError(_tr("The free RAM window has no room for another object table."))
     return at
 
@@ -101,10 +129,9 @@ def copy_placement(overlay, exe, source, position, slot=None, handler=None, reco
     offset `source` standing at `position`, in the same table. `slot` and
     `handler` replace the original's. With `record` (bytes) that one is added
     instead, to the table at or around `source`, which may be empty."""
-    if (not pickup_edit.window_supported()
-            or game_build.current().name != "us-retail"):
-        raise placement.PlacementError(_tr("Adding objects needs free RAM measured for this build; "
-                                       "only US retail has been."))
+    if not pickup_edit.window_supported():
+        raise placement.PlacementError(_tr("Adding objects needs free RAM measured for this version of the game, "
+                                       "and it has not been."))
     out, exe = bytearray(overlay), bytearray(exe)
     size = placement.RECORD_SIZE
     references = _references(exe)
@@ -115,7 +142,7 @@ def copy_placement(overlay, exe, source, position, slot=None, handler=None, reco
             count += 1
         return count if count and overlay[start + count * size] == placement.END else 0
 
-    for address, _write in references:
+    for number, (address, _write) in enumerate(references):
         start = address - placement.OVERLAY_BASE
         if 0 <= start <= source and not (source - start) % size:
             count = length(start)
@@ -123,8 +150,9 @@ def copy_placement(overlay, exe, source, position, slot=None, handler=None, reco
                 break
     else:
         raise placement.PlacementError(_tr("The game's pointer to this object's table was not found."))
-    if count >= CAPACITY:
-        raise placement.PlacementError(_tr('The placement table is full ({0} objects).').format(CAPACITY))
+    if count >= capacity(number):
+        raise placement.PlacementError(_tr('The placement table is full ({0} objects).').format(capacity(number)))
+    size_here = slot_bytes(number)
     record = bytearray(record or overlay[source:source + size])
     struct.pack_into("<3h", record, placement.POSITION_AT, *(int(round(v)) for v in position))
     if slot is not None:
@@ -135,13 +163,13 @@ def copy_placement(overlay, exe, source, position, slot=None, handler=None, reco
     if start >= pickup_edit.TABLES_OFFSET:              # already moved: grows in place
         target = start
     else:
-        target = _free_slot(exe)
+        target = _free_slot(exe, size_here)
         for original, write in references:
             if original == address:
                 write(exe, placement.OVERLAY_BASE + target)
-    if len(out) < target + SLOT_BYTES:
-        out.extend(bytes(target + SLOT_BYTES - len(out)))
-    out[target:target + SLOT_BYTES] = payload.ljust(SLOT_BYTES, b"\0")
+    if len(out) < target + size_here:
+        out.extend(bytes(target + size_here - len(out)))
+    out[target:target + size_here] = payload.ljust(size_here, b"\0")
     return bytes(out), bytes(exe)
 
 

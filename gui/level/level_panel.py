@@ -2833,6 +2833,7 @@ class LevelEditorPanel(QWidget):
             self._placement_files.update(self._write_placement_files({overlay_path: overlay}))
             self._scene_memory_cache.clear()
         except (ValueError, OSError) as exc:
+            self.viewer.status.settle()
             QMessageBox.information(self, _tr("Couldn't place an NPC"), str(exc))
             return
         self.load_area(self.chunk, keep_camera=True, keep_view=self.view_box.currentData())

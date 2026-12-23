@@ -63,10 +63,11 @@ class ViewLayout:
             self.labels[key] = label
 
     def show_info(self):
-        """The two boxes along the bottom: in every single view, unless View turns them off."""
+        """The two boxes along the bottom: in every single view but the clean one (Num 6),
+        unless View turns them off."""
         v = self.viewer
         for label in (v.stats_label, v.controls_label):
-            label.setVisible(v.info_action.isChecked() and not self.quad)
+            label.setVisible(v.info_action.isChecked() and not self.quad and self.mode != 6)
         v._place_labels()
 
     def change(self, mode):

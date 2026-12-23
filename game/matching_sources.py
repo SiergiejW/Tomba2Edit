@@ -76,5 +76,10 @@ def function_name(tag, address):
     return entry[0] if entry else None
 
 
+def functions(tag):
+    """{address: (name, C)} of the routines the snapshot has the C of."""
+    return _image(tag.upper())[0]
+
+
 def symbols(tag):
     return _image(tag.upper())[1]

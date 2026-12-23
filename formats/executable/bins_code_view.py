@@ -71,14 +71,16 @@ class BinsCodeView(QWidget):
         layout.addWidget(split)
 
     def load(self, tag):
-        """Fill the list with overlay `tag`'s routines; False when the export has none."""
+        """Fill the list with the routines of image `tag` ('A02', 'MAIN'); False when there are none."""
         self.tag = tag
         self.list.clear()
         self._history.clear()
+        self._current = None
+        self.back.setEnabled(False)
         rows = code_index.routines(tag)
         callers = code_index.callers(tag) if rows else {}
         for name, address in rows:
-            used = len(code_index.assets(name))
+            used = len(code_index.assets(name, tag))
             item = QTreeWidgetItem([name, f'{address:08X}' if address else '', str(used) if used else ''])
             item.setData(0, NAME, name)
             item.setToolTip(0, _tr('Called by {0}').format(len(callers.get(name, ()))))
@@ -102,7 +104,7 @@ class BinsCodeView(QWidget):
         return name or ''
 
     def show_routine(self, name, remember=True):
-        body = code_index.text(name)
+        body = code_index.text(name, self.tag)
         if body is None:
             return
         if remember and self._current and self._current != name:
@@ -112,7 +114,7 @@ class BinsCodeView(QWidget):
         self.title.setText(name)
         self.code.setPlainText(body)
         self.links.clear()
-        used = code_index.assets(name)
+        used = code_index.assets(name, self.tag)
         if used:
             top = QTreeWidgetItem([_tr('Uses')])
             for kind, number, line in used:
@@ -120,7 +122,7 @@ class BinsCodeView(QWidget):
                 row.setData(0, LINE, line)
                 top.addChild(row)
             self.links.addTopLevelItem(top)
-        for title, names in ((_tr('Calls'), code_index.callees(name)),
+        for title, names in ((_tr('Calls'), code_index.callees(name, self.tag)),
                              (_tr('Called by'), code_index.callers(self.tag).get(name, []))):
             if names:
                 top = QTreeWidgetItem([title])

@@ -124,7 +124,7 @@ class Thumbnails:
         if stopped:
             chunk = stopped_chunk(chunk)        # time stops in the purified level
         data = None
-        movie = 0x19 if source in STOPPED else STILLS.get(source)      # the ending's pictures
+        movie = 0x19 if source in STOPPED and chunk != source else STILLS.get(source)
         if movie:
             if movie not in self.stills:
                 self.stills[movie] = self.vram(movie)

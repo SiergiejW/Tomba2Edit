@@ -20,18 +20,25 @@ from game import actor_models, game_build, pickup_edit
 from psx import mips
 from gui.i18n import tr as _tr
 
-BASE = game_build.US_OVERLAY_BASE
-REGION_END = pickup_edit.EVENT_START - BASE
-REGION_SIZE = 0x1000
-REGION = REGION_END - REGION_SIZE
+REGION_SIZE = pickup_edit.NPC_REGION_SIZE
 TAG = b"T2EDIT_NPCS_V1\0\0"
-LIST_AT = REGION + 0x10
 LIST_CAP = 24
 RECORD = 16
-BLOCKS_AT = LIST_AT + (LIST_CAP + 1) * RECORD
 BLOCK = 0x200
 CODE_SIZE = 0x180
-MAX_NPCS = (REGION_END - BLOCKS_AT) // BLOCK
+
+
+def _rebind(build):
+    global BASE, REGION_END, REGION, LIST_AT, BLOCKS_AT, MAX_NPCS
+    BASE = build.overlay_base
+    REGION_END = pickup_edit.EVENT_START - BASE
+    REGION = REGION_END - REGION_SIZE
+    LIST_AT = REGION + 0x10
+    BLOCKS_AT = LIST_AT + (LIST_CAP + 1) * RECORD
+    MAX_NPCS = (REGION_END - BLOCKS_AT) // BLOCK
+
+
+game_build.on_change(_rebind)
 FIRST_VARIANT = 64        # below 0x80: native contact code branches on that bit
 FILE_TABLE = 0x800ECF58
 MAX_CUSTOM_PARTS = 32    # pool 4: 0x140-byte record, parts at +0xC0
@@ -44,6 +51,8 @@ SCALE_AT = (0xB8, 0xBA, 0xBC)
 TRANSFORMS = (0x80051844, 0x800518FC, 0x800517F8)
 START_ANIMATION, START_BLEND = 0x80077C40, 0x80077CFC
 SCRIPT_LOADER = 0x80040CDC
+_BUILD = game_build.Addresses(globals(), main=(
+    "FILE_TABLE", "TRANSFORMS", "START_ANIMATION", "START_BLEND", "SCRIPT_LOADER"))
 # f_AllocateActor's scene records for a talker: type, alloc, class, gate, arg.
 TEMPLATE_HANDLER = 0x80121978
 
@@ -60,7 +69,10 @@ class ModelChoice:
     anim_table: int
     box: tuple = DEFAULT_BOX
     scale: tuple = (4096, 4096, 4096)
-    transform: int = 0x800518FC
+    transform: int = 0                  # 0: the usual one, TRANSFORMS[1]
+
+    def __post_init__(self):
+        self.transform = self.transform or TRANSFORMS[1]
 
     def describe(self):
         return f"{self.name} (file {self.file_id}, {self.parts} parts)"
@@ -176,7 +188,7 @@ beq v0, v1, RUN
 addiu v1, zero, 3
 bne v0, v1, END
 nop
-jal 0x8007A624
+jal @8007A624
 addu a0, s0, zero
 j END
 nop
@@ -189,7 +201,7 @@ lw a2, {model.file_id * 4}({file_reg})
 {'' if legacy else bank}
 lui a3, 0x{hi(model.layout):X}
 {'' if legacy else save_bank}
-jal 0x800519E0
+jal @800519E0
 addiu a3, a3, {lo(model.layout)}
 bne v0, zero, END
 nop
@@ -198,7 +210,7 @@ addu a0, s0, zero
 lui a1, 0x{hi(table):X}
 addiu a1, a1, {lo(table)}
 {save_bank if legacy else ''}
-jal 0x80077C40
+jal @80077C40
 addu a2, zero, zero
 {box}
 {scale}
@@ -217,13 +229,13 @@ RUN:
 {run}
 bne v0, v1, TAIL
 addiu a0, zero, 1
-jal 0x80042354
+jal @80042354
 addiu a1, zero, 1
 lui a1, 0x{hi(table):X}
 addiu a1, a1, {lo(table)}
 lui a2, 0x{hi(script):X}
 addiu a2, a2, {lo(script)}
-jal 0x80040CDC
+jal @80040CDC
 addu a0, s0, zero
 addiu v0, zero, 1
 sb v0, 112(s0)
@@ -231,19 +243,19 @@ sb v0, 5(s0)
 j TAIL
 nop
 SCRIPT:
-jal 0x80041098
+jal @80041098
 addu a0, s0, zero
 lbu v1, 112(s0)
 addiu v0, zero, 255
 bne v1, v0, TAIL
 nop
-jal 0x80042310
+jal @80042310
 nop
 sb zero, 5(s0)
 TAIL:
-jal 0x8004190C
+jal @8004190C
 addu a0, s0, zero
-jal 0x8007778C
+jal @8007778C
 addu a0, s0, zero
 jal 0x{(TRANSFORMS[1] if legacy else model.transform):08X}
 addu a0, s0, zero
@@ -259,7 +271,7 @@ addiu sp, sp, 32
 
 def _handler_code(address, model, script, yaw=0, legacy=False):
     rows, labels = [], {}
-    for line in _lines(model, script, yaw, legacy).strip().splitlines():
+    for line in game_build.localize(_lines(model, script, yaw, legacy)).strip().splitlines():
         line = line.strip()
         if not line:
             continue
@@ -336,8 +348,8 @@ def allocation_pool(model):
 
 
 def _editable_overlay(overlay):
-    if game_build.current().name != "us-retail":
-        raise ValueError(_tr("Custom NPCs need the US retail layout."))
+    if not pickup_edit.window_supported():
+        raise ValueError(_tr("Custom NPCs need free RAM measured for this version of the game, and it has not been."))
     if len(overlay) > pickup_edit.WINDOW_LIMIT:
         raise ValueError(_tr("The area file extends past the editor extension window."))
     out = bytearray(overlay)

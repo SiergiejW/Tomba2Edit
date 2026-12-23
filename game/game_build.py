@@ -42,6 +42,7 @@ import difflib
 import hashlib
 import json
 import os
+import re
 import struct
 import sys
 from gui.i18n import tr as _tr, N_
@@ -498,6 +499,56 @@ def slot(us_slot):
     return _current.slot(us_slot)
 
 
+def here(address, image=None):
+    """Where US address `address` is in the open build; ValueError if it is not there."""
+    there = _current.address(address, image)
+    if not there:
+        raise ValueError(_tr('This version of the game has nothing at 0x{0:08X}.').format(address))
+    return there
+
+
+def halves(address):
+    """(high, signed low) of an address, as a lui and a load or addiu take it."""
+    low = (address & 0xFFFF) - (0x10000 if address & 0x8000 else 0)
+    return (address - low) >> 16, low
+
+
+def reach(address, high=0x800C):
+    """The signed offset of `address` from `high` << 16."""
+    low = address - (high << 16)
+    if not -0x8000 <= low < 0x8000:
+        raise ValueError(_tr('This version of the game keeps 0x{0:08X} out of reach.').format(address))
+    return low
+
+
+_US_LITERAL = re.compile(r'(hi|lo|at)?@([0-9A-Fa-f]{8})(?:\+(\d+))?(?::(\w+))?')
+
+
+def localize(asm):
+    """Assembly written with US addresses, for the open build: `@800519E0` is
+    that address here, `hi@`/`lo@` its halves (`lo@800E7E80+4` four past it),
+    `at@` its offset from 0x800C0000, `@8010944C:SOP` one in an overlay."""
+    def here_is(match):
+        half, address, further, image = match.groups()
+        there, further = here(int(address, 16), image), int(further or 0)
+        if half == 'at':
+            return str(reach(there + further))
+        if half:
+            high, low = halves(there)
+            return str(low + further if half == 'lo' else high)
+        return f'0x{there + further:08X}'
+    return _US_LITERAL.sub(here_is, asm)
+
+
+def same_code(data, base, address, us_words):
+    """Whether the code at `address` is US retail's `us_words`, relinking aside."""
+    at = address - base
+    if at < 0 or at + 4 * len(us_words) > len(data):
+        return False
+    words = struct.unpack_from(f'<{len(us_words)}I', data, at)
+    return all(_mask(a) == _mask(b) for a, b in zip(words, us_words))
+
+
 def overlay_offset(image, address):
     """Where US address `address` in overlay `image` is in the open build's
     copy of that file, or None if the build has nothing there."""
@@ -527,20 +578,22 @@ class Addresses:
     `main` names hold a MAIN.EXE address or a tuple/frozenset/dict of them;
     `overlay` maps a name to its image; `per_area` names a dict keyed by area
     number, each value in overlay A0<area>; `slots` names hold a file-table
-    slot (an SDAT id). A name whose address a build
+    slot (an SDAT id); `keyed` names are dicts keyed by a MAIN.EXE address,
+    which lose the keys a build does not have. A name whose address a build
     does not have becomes 0 - never equal to anything the code compares it
     with - rather than the US value, which could be something else there."""
 
     def __init__(self, module_globals, main=(), overlay=None, per_area=(),
-                 slots=()):
+                 slots=(), keyed=()):
         self.globals = module_globals
         self.main = tuple(main)
         self.overlay = dict(overlay or {})
         self.per_area = tuple(per_area)
         self.slots = tuple(slots)
+        self.keyed = tuple(keyed)
         self.us = {name: module_globals[name]
                    for name in (*self.main, *self.overlay, *self.per_area,
-                                *self.slots)}
+                                *self.slots, *self.keyed)}
         on_change(self.rebind)
 
     def rebind(self, build):
@@ -549,6 +602,8 @@ class Addresses:
                 self.globals[name] = build.slot(value)
             elif name in self.main:
                 self.globals[name] = _each(value, build.main)
+            elif name in self.keyed:
+                self.globals[name] = {build.main(k): v for k, v in value.items() if build.main(k)}
             elif name in self.overlay:
                 image = self.overlay[name]
                 self.globals[name] = _each(

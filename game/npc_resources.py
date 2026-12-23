@@ -19,6 +19,7 @@ from gui.i18n import tr as _tr
 TAG = b'T2NPC_MODEL_V1\0\0'
 HEADER = struct.Struct('<16s4I')
 BASE = game_build.US_OVERLAY_BASE
+_BUILD = game_build.Addresses(globals(), main=('BASE',))
 # Leave the game's stack and high runtime workspace above the area buffer.
 AREA_LIMIT = 0x73000
 
@@ -58,7 +59,7 @@ def _records(overlay):
                     or len(record['scale']) != 3
                     or any(not isinstance(v, int) or not 0 < v <= 0x7FFF for v in record['scale'])
                     or len(record['box']) != 4
-                    or record['transform'] not in (0x80051844, 0x800518FC, 0x800517F8)):
+                    or record['transform'] not in new_npc.TRANSFORMS):
                 raise ValueError(_tr('Unsupported NPC model parameters.'))
             record.update(address=BASE + at, size=size,
                           layout=BASE + at + bones_at,
@@ -99,12 +100,12 @@ def _fingerprint(recipe):
 
 def register_recipe(overlay, recipe, file_id, anim_file, name=None, resource_hashes=None):
     """Copy bones/sequence graph and persist one selectable area-local model."""
-    if game_build.current().name != 'us-retail':
-        raise NpcResourceError(_tr('NPC resource registration requires the US retail layout.'))
+    if not pickup_edit.window_supported():
+        raise NpcResourceError(_tr('Custom NPCs need free RAM measured for this version of the game, and it has not been.'))
     if not 1 <= recipe.parts <= 32 or len(recipe.bones_data) != recipe.parts * 8:
         raise NpcResourceError(_tr('A custom NPC needs a verified skeleton of 1–32 parts.'))
     if (len(recipe.scale) != 3 or any(not 0 < v <= 0x7FFF for v in recipe.scale)
-            or recipe.transform not in (0x80051844, 0x800518FC, 0x800517F8)
+            or recipe.transform not in new_npc.TRANSFORMS
             or not 0 <= file_id < 64 or not 0 <= anim_file < 64):
         raise NpcResourceError(_tr('The NPC has unsupported scale, transform or resource parameters.'))
     fingerprint = _fingerprint(recipe)
@@ -250,8 +251,8 @@ def prepare_import(exe_path, overlay_path, dat_path, idx_path, img_path,
     from formats.archive import repacker
     from formats.images import img_writer
     game_build.use(str(exe_path))
-    if game_build.current().name != 'us-retail' or not 4 <= destination_chunk < 26:
-        raise NpcResourceError(_tr('NPC imports currently require a US retail gameplay area.'))
+    if not pickup_edit.window_supported() or not 4 <= destination_chunk < 26:
+        raise NpcResourceError(_tr('NPC imports need a gameplay area of a version of the game this editor can add to.'))
     paths = [Path(p) for p in (dat_path, idx_path, img_path, overlay_path)]
     originals = {p: p.read_bytes() for p in paths}
     dat, idx, img, overlay = (originals[p] for p in paths)
@@ -260,12 +261,12 @@ def prepare_import(exe_path, overlay_path, dat_path, idx_path, img_path,
         from psx.state_vram import _payload
         payload = _payload(state_path)
         base = struct.unpack_from('<I', exe, 24)[0]
-        address = 0x8007A904
+        address = game_build.here(0x8007A904)
         probe = exe[0x800 + address - base:0x800 + address - base + 48]
         found = payload.find(probe)
         ram_at = found - (address - 0x80000000)
-        if found < 0 or ram_at < 0 or payload[ram_at + 0xBF870] != destination_chunk - 4:
-            raise NpcResourceError(_tr('Choose a US savestate taken in the destination area.'))
+        if found < 0 or ram_at < 0 or payload[ram_at + game_build.here(0x800BF870) - 0x80000000] != destination_chunk - 4:
+            raise NpcResourceError(_tr('Choose a savestate of this same version, taken in the destination area.'))
     chunks = repacker.parse_idx_bytes(idx)
     entries = _entry_bytes(dat, chunks[destination_chunk])
     registrations = list(_records(overlay))

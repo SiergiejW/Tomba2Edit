@@ -12,6 +12,7 @@ at a one-entry bank beside it, runs the real handler as slot 33 - whose table
 id is 0 - and puts the pointer back. The message window keeps the pointers it
 opened with, so it reads the new text."""
 import struct
+from game import game_build
 from gui.i18n import tr as _tr
 
 HANDLER = 0x80073CD8
@@ -68,6 +69,7 @@ BOX = 0x02FF                    # the second table halfword retail signs have
 MARK = b"T2SIGN1\0"
 MARK_AT, BANK_AT = 0x40, 0x50
 LINE, LINES = 40, 4
+_BUILD = game_build.Addresses(globals(), main=("HANDLER", "ID_TABLE", "BANK_POINTER"))
 
 
 def encode(text):
