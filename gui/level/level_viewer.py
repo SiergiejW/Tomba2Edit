@@ -260,7 +260,7 @@ class LevelViewer(SMSTViewer):
         for action in (self.edit_action, self.preview_action):
             action.setCheckable(True)
             modes.addAction(action)
-            self.mode_bar.widgetForAction(action).setProperty("mode", True)     # gui/theme.py: darker when off
+            self.mode_bar.widgetForAction(action).setProperty("mode", True)     # gui/theme.py: brighter when on
         self.mode_bar.setIconSize(QSize(12, 12))        # no taller than the text: all three line up
         self.edit_action.setChecked(True)
         self.mode_bar.widgetForAction(self.test_action).setToolButtonStyle(

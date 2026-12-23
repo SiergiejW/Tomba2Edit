@@ -417,6 +417,7 @@ class Instance:
     pickup_parent: int = None
     # Which runs (FRESH, TYPICAL...) stand this up; None: there in all of them.
     states: frozenset = None
+    gone: bool = False              # its own code removed it in the run this is from
     # (seed number, track node) of a trolley Seed of Strength (game/trolley_seeds.py).
     seed: tuple = None
 
@@ -1233,7 +1234,7 @@ class LevelScene:
         for i in self.instances:
             if i.role in ("room", "scenery", "pickup") or (i.marker and i.warp_labels):
                 continue
-            i.states = frozenset() if i.timed else frozenset((progress,))
+            i.states = frozenset() if i.timed or i.gone else frozenset((progress,))
 
     def _merge(self, done, run=EVENTS_DONE):
         """Add what `done` - this area run from another save - stands and
@@ -1283,7 +1284,7 @@ class LevelScene:
             """No code built it: its model is only one its handler names."""
             return (instance.role == "object" and instance.placement is not None
                     and instance.assembly is None and not instance.art
-                    and bool(instance.sources) and not instance.states)
+                    and (instance.gone or bool(instance.sources)))
 
         mine, same = {}, {}
         guesses, stood = {}, {}         # by record: a guess' row, and one that was built
@@ -1291,8 +1292,10 @@ class LevelScene:
             k = key(i)
             mine[k] = i.index
             same.setdefault(k, []).append(i)
-            if i.role == "object" and i.placement is not None and i.sources:
-                (guesses if guessed(i) else stood)[i.placement.key()] = i.index
+            if guessed(i):
+                guesses[i.placement.key()] = i.index
+            elif i.role == "object" and i.placement is not None and (i.sources or i.art):
+                stood[i.placement.key()] = i.index
         after = _tr(NOT_FRESH).format(_tr(RUN_NAMES[run])) if run in RUN_NAMES else _tr(AFTER_EVENTS)
         records = {p.key(): p for p in self.placements}
         pickups = {pickup_key(p): p for p in self.pickups}
@@ -1307,25 +1310,28 @@ class LevelScene:
                 index[instance.index] = None
                 continue
             for i in same.get(k, ()):
-                if i.states is not None and instance.states:
+                if i.states is not None and instance.states and guessed(i) == guessed(instance):
                     i.states |= instance.states
             if instance.role in ("room", "scenery") or k in mine or not plausible(instance):
                 index[instance.index] = mine.get(k)
                 continue
             record = instance.placement.key() if instance.placement is not None else None
-            if guessed(instance) and record in stood:
-                index[instance.index] = stood[record]
+            if guessed(instance) and (record in stood or record in guesses):
+                index[instance.index] = stood.get(record, guesses.get(record))
                 continue
             taken.add(instance.index)
             old_index = instance.index
             # What one run builds takes the place of the other's guess at it.
-            guess = guesses.pop(record, None) if instance.role == "object" and instance.sources else None
+            built = instance.role == "object" and record is not None and (instance.sources or instance.art)
+            guess = guesses.pop(record, None) if built else None
             index[old_index] = instance.index = mine[k] = (
                 len(self.instances) if guess is None else guess)
             if guess is None:
                 self.instances.append(instance)
             else:
                 self.instances[guess] = instance
+            if built:
+                stood[record] = instance.index
             added.append(instance)
             # What the Events inspector knows of an actor - its native handler and scene-record
             # slot - comes from the run that stood it up; carry it over to the new number.
@@ -2602,6 +2608,9 @@ class LevelScene:
             # drawn from inside, a warp - so no part of it is drawn.
             if hidden:
                 invisible = True
+            # Destroyed by its own code: it is not there, whatever its handler names.
+            gone = actor is not None and actor.dead and assembly is None and not art and not hidden
+            invisible = invisible or gone
             gate = self._gate_note(actor) if actor is not None and not actor.parts else ""
             if assembly is not None:
                 sources = assembly.sources
@@ -2632,6 +2641,8 @@ class LevelScene:
                 else:
                     note = (_tr(DISCARDED_NOTE) if actor.discarded else
                             _tr("its code sets its draw count (+0x08) to 0: nothing of it is drawn"))
+            elif gone:
+                note = _tr(DISCARDED_NOTE)
             if gate:
                 note = f"{note}<br>{gate}" if note else gate
             called = self.file_named(sources)
@@ -2643,7 +2654,7 @@ class LevelScene:
                 name=(assembly.name if assembly is not None
                       else self.named(sources)),
                 angle=float(record.angle), placement=record,
-                art=art, assembly=assembly, note=note,
+                art=art, assembly=assembly, note=note, gone=gone,
                 authored=bool(assembly is None and group is not None
                               and world_placed(group, room_box))))
             head = instances[-1]

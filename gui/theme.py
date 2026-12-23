@@ -93,11 +93,11 @@ QToolBar#viewerToolbar QToolButton {
     margin: 2px;
     border-radius: 4px;
 }
-QToolBar#viewerToolbar QToolButton[mode="true"]:!checked {
-    background-color: rgba(190, 190, 190, 128);
-}
-QToolBar#viewerToolbar QToolButton:hover, QToolBar#viewerToolbar QToolButton[mode="true"]:!checked:hover {
+QToolBar#viewerToolbar QToolButton:hover {
     background-color: rgba(255, 255, 255, 180);
+}
+QToolBar#viewerToolbar QToolButton[mode="true"]:checked {
+    background-color: rgba(255, 255, 255, 240);
 }
 QLabel#viewerOverlay {
     background-color: rgba(0, 0, 0, 128);
@@ -249,8 +249,8 @@ QToolBar#viewerToolbar {{
     background-color: {_GREY["face"]};
     border-bottom: 1px solid {_GREY["dark"]};
 }}
-QToolBar#viewerToolbar QToolButton[mode="true"]:!checked {{
-    background-color: #dadada;
+QToolBar#viewerToolbar QToolButton[mode="true"]:checked {{
+    background-color: #ffffff;
 }}
 QLabel#viewerOverlay {{
     background-color: transparent;
@@ -1135,6 +1135,9 @@ QToolBar#viewerToolbar QToolButton:checked {{
 }}
 QToolBar#viewerToolbar QToolButton:checked:hover {{
     background-color: {_rgba(c["hover"], 210)};
+}}
+QToolBar#viewerToolbar QToolButton[mode="true"]:checked {{
+    background-color: {_rgba(_mix(c["raised"], "#ffffff", 0.7 if is_bright() else 0.22), 235)};
 }}
 QLabel#viewerOverlay {{
     background-color: rgba(17, 17, 17, 200);
