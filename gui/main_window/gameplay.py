@@ -323,7 +323,7 @@ class MainCharacter(QWidget):
             paths = self.owner._swap_paths()
             exe = paths['exe'].read_bytes()
             ranges = repacker.parse_idx_bytes(paths['idx'].read_bytes())[swap.SYSTEM_CHUNK]['trail_ranges']
-            self.status.setText(_tr('Compared with US retail. Select an appearance to inspect its bones. Shared skeletons change together.'))
+            self.status.setText(_tr('Compared with the original game. Select an appearance to inspect its bones. Shared skeletons change together.'))
             tree = swap.skeleton_tree
             with paths['dat'].open('rb') as dat:
                 for costume in swap.COSTUMES:

@@ -13,21 +13,31 @@ FILE_ID = 3
 TABLE = 16
 
 
-def parse(blob):
-    """[text] in entry order, control bytes as {$XX} like the TXTD reader."""
+def text_at(blob, base, offset, cells=False):
+    """The message `offset` into the text at `base`, control bytes as {$XX} like the TXTD reader.
+    The Japanese game counts and stores 16-bit units; `cells` is its 8x8 font."""
+    from game import game_build
+    if game_build.current().japanese:
+        from formats.text import jptext
+        text = jptext.decode(blob, base + 2 * offset)[0]
+        if not cells:
+            return text
+        small = jptext.decode_cells(blob, base + 2 * offset)[0]
+        return small if small.count("{$") <= text.count("{$") else text     # the Chinese build draws both alike
     from formats.text.tombadict import letters
+    at, text = base + offset, []
+    while at < len(blob) and blob[at] != 0xFF:
+        byte = blob[at]
+        text.append(letters[byte] if byte in letters else "{$%02X}" % byte)
+        at += 1
+    return "".join(text)
+
+
+def parse(blob):
+    """[text] in entry order."""
     room, count = struct.unpack_from("<HH", blob, 0)
-    base = TABLE + room * 2
     offsets = struct.unpack_from(f"<{count}H", blob, TABLE)
-    out = []
-    for offset in offsets:
-        at, text = base + offset, []
-        while at < len(blob) and blob[at] != 0xFF:
-            byte = blob[at]
-            text.append(letters[byte] if byte in letters else "{$%02X}" % byte)
-            at += 1
-        out.append("".join(text))
-    return out
+    return [text_at(blob, TABLE + room * 2, offset, True) for offset in offsets]
 
 
 def load(dat_path, idx_path):
@@ -45,24 +55,19 @@ def load(dat_path, idx_path):
 HINT_FILE_ID = 2
 
 
-def parse_hints(blob):
-    """{id: text} of the hint / sign / place-name resource (System chunk file 2).
+def parse_bank(blob):
+    """[text] of the hint / sign / place-name resource (System chunk file 2).
     Unlike file 3 its table has two half-words per entry (offset, a constant),
     f_SpawnMovementHintActor reads text at table + 4 * count (the header's first
     half-word). The doors of a town show their room's name from here."""
-    from formats.text.tombadict import letters
     count = struct.unpack_from("<H", blob, 0)[0]
-    base = TABLE + count * 4
-    out = {}
-    for n in range(count):
-        at = base + struct.unpack_from("<H", blob, TABLE + 4 * n)[0]
-        text = []
-        while at < len(blob) and blob[at] != 0xFF:
-            byte = blob[at]
-            text.append(letters[byte] if byte in letters else "{$%02X}" % byte)
-            at += 1
-        out[n] = "".join(text).replace("\n", " ")
-    return out
+    return [text_at(blob, TABLE + count * 4, struct.unpack_from("<H", blob, TABLE + 4 * n)[0])
+            for n in range(count)]
+
+
+def parse_hints(blob):
+    """{id: text on one line}."""
+    return {n: text.replace("\n", " ") for n, text in enumerate(parse_bank(blob))}
 
 
 def load_hints(dat_path, idx_path):

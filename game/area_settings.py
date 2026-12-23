@@ -7,8 +7,23 @@ from gui.i18n import tr as _tr, N_
 
 HEADER = "0bcbb30fa93e299480a874c831681da88a8ab1fc9e7ba076e2240a0205b05571"
 TRACK_COUNTS = (5, 5, 5, 4, 4, 5, 3, 1)
-TRACKS = tuple(channel * 8 + track for channel, count in enumerate(TRACK_COUNTS)
-               for track in range(count))
+US_TRACKS = tuple(channel * 8 + track for channel, count in enumerate(TRACK_COUNTS)
+                  for track in range(count))
+# The Japanese BGM.XA holds the same 32 pieces in another order: in that of US_TRACKS, where each one is.
+JP_ORDER = (41, 0, 9, 33, 57, 8, 49, 42, 1, 52, 17, 18, 10, 11, 35, 48, 25, 27, 3, 40, 32, 24, 19, 56, 16, 2, 50, 51,
+            26, 43, 34, 58)
+US_STOPPED = 42                 # what plays while time is stopped
+TRACKS, SAME_IN_US, STOPPED = US_TRACKS, {n: n for n in US_TRACKS}, US_STOPPED
+
+
+def _rebind(build):
+    global TRACKS, SAME_IN_US, STOPPED
+    order = JP_ORDER if build.japanese else US_TRACKS
+    SAME_IN_US = dict(zip(order, US_TRACKS))
+    TRACKS, STOPPED = tuple(sorted(order)), order[US_TRACKS.index(US_STOPPED)]
+
+
+game_build.on_change(_rebind)
 # Both code paths load their table address immediately before indexing by area.
 MUSIC_CODE = bytes.fromhex("03004010 0a80023c fbd30108 684f4224 0a80023c 504f4224 21106200 00005090")
 

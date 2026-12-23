@@ -53,6 +53,7 @@ from game.level_run import NATIVE_STOPPED
 COLUMNS = [N_("Instance"), N_("Model"), "X", "Y", "Z", N_("Angle")]
 # How many of an interior's rows the Rooms box names.
 ROOM_NAMES = 3
+THROUGH = 1200.0           # how far past a passage the view goes, game units: into the space behind it
 
 
 def room_row_name(instance):
@@ -1534,7 +1535,7 @@ class LevelEditorPanel(QWidget):
                                       (f"{title}\n" if title else "") + ("\n".join(sorted(set(names))) or what),
                                       Qt.ItemDataRole.ToolTipRole)
         if scenes:
-            self.view_box.addItem(_tr("Area and every room"), _tr("all"))
+            self.view_box.addItem(_tr("Area and every room"), "all")
         for row in range(self.view_box.count()):
             if self.view_box.itemData(row) == current:
                 self.view_box.setCurrentIndex(row)
@@ -1931,7 +1932,7 @@ class LevelEditorPanel(QWidget):
         if self.scene is None or self._loading:
             return
         if not self.scene.overlay_path or not self.exe_path:
-            QMessageBox.information(self, _tr("Level template"), _tr("Open a US retail gameplay area first."))
+            QMessageBox.information(self, _tr("Level template"), _tr("Open a gameplay area first."))
             return
         path, _ = QFileDialog.getSaveFileName(self, _tr("Export level template"),
             _tr('Level {0} template.zip').format(self.scene.area_index), _tr("Level template (*.zip)"))
@@ -2130,7 +2131,7 @@ class LevelEditorPanel(QWidget):
             area = self.scene.area_index
             exe = Path(self.exe_path).read_bytes()
             offsets = [area_settings.music_offset(exe, area, purified) for purified in (False, True)]
-            defaults = [exe[offset] for offset in offsets] + [42]
+            defaults = [exe[offset] for offset in offsets] + [area_settings.STOPPED]
             tracks = (-1,)*3
             if area in range(9):
                 tracks = clone_environment.settings(Path(self.scene.overlay_path).read_bytes(), area)[0]
@@ -2138,7 +2139,8 @@ class LevelEditorPanel(QWidget):
             labels = {}
             for track in area_settings.TRACKS:
                 channel, ordinal = divmod(track, 8)
-                name = names.get(f"BGM.XA:{channel}:{ordinal+1}", _tr("Unnamed track"))
+                known = area_settings.SAME_IN_US[track]
+                name = names.get(f"BGM.XA:{known // 8}:{known % 8 + 1}", _tr("Unnamed track"))
                 labels[track] = _tr('{0}  (channel {1}, track {2})').format(name, channel, ordinal+1)
             dialog = QDialog(self)
             dialog.setWindowTitle(_tr('Background music'))
@@ -2282,6 +2284,20 @@ class LevelEditorPanel(QWidget):
         self.viewer.camera_controls.glide_to(tuple(v / 1000.0 for v in position), 2.0)
         self.summary.setText(_tr('Arrival {0}: {1}.').format(arrival, rows[arrival][5] or "area"))
 
+    def _go_through(self, door, area, arrival):
+        """Fly to the other side of a passage: straight on from where Tomba stands in front of it."""
+        from game import warps
+        from pathlib import Path
+        rows = warps.spawns(Path(self.exe_path).read_bytes(), area) if self.exe_path else []
+        here = np.array(door.game_position, dtype=float)
+        ahead = here - np.array(rows[arrival][1:4], dtype=float) if arrival < len(rows) else np.zeros(3)
+        ahead[1] = 0.0
+        length = float(np.linalg.norm(ahead))
+        if length:
+            here += ahead / length * THROUGH
+        from gui.level.level_scene import view_point
+        self.viewer.camera_controls.glide_to(tuple(v / 1000.0 for v in view_point(here)), 2.0)
+
     def _go_to_warp(self, destination=None):
         from game import warps
         instance = self._instance(self.viewer.selected)
@@ -2329,6 +2345,9 @@ class LevelEditorPanel(QWidget):
             return
         if kind == 'part':
             self._frame_arrival(number, arrival)
+            return
+        if kind == 'through':
+            self._go_through(instance, number, arrival)
             return
         available = {key[0] for key in self.levels}
         chunk = warps.destination_chunk(number, self.native_chunk, available)
@@ -3239,7 +3258,8 @@ class LevelEditorPanel(QWidget):
                 if expected is not None and struct.unpack_from('<I',native,offset+12)[0]!=expected:
                     raise ValueError(_tr('The NPC scene binding changed. Reload the area before applying its position.'))
                 struct.pack_into('<hhh',native,offset+4,*(int(round(v)) for v in instance.game_position))
-            native = self._stage_seeds(native)
+            from game import new_npc
+            native = self._stage_seeds(bytearray(new_npc.follow_sections(old_overlay, bytes(native))))
             from game import warp_posts
             overlay = warp_posts.refresh(
                 bytes(native), self.scene.placements,

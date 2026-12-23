@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QFileDialog, QMessageBox
+from PyQt6.QtWidgets import QMessageBox
 
 from formats.archive import project_file, repacker
 from formats.archive.idx_parser import parse_idx_file
@@ -177,7 +177,7 @@ class NpcMixin:
 
         return run_import(task, parent or self, reporting=True)
 
-    def import_npc_recipe(self, recipe, destination, name=None, state_path=None, parent=None):
+    def import_npc_recipe(self, recipe, destination, name=None, parent=None):
         """Prepare and install a complete character, retaining all other edits."""
         parent = parent or self
         exe, overlay, dat, idx, img = self._npc_paths(destination)
@@ -185,27 +185,17 @@ class NpcMixin:
         before_idx = idx.read_bytes()
         active = getattr(self.level_panel, 'chunk', None)
         root = self._npc_project_root()
-        while True:
-            def task(progress, cancelled):
-                progress(_tr('Preparing {0} for AREA_{1:02X}…').format(recipe.name, destination))
-                if cancelled():
-                    raise ValueError(_tr('NPC import cancelled.'))
-                prepared = npc_resources.prepare_import(
-                    exe, overlay, dat, idx, img, destination, recipe,
-                    state_path=state_path, name=name or recipe.name)
-                if cancelled():
-                    raise ValueError(_tr('NPC import cancelled.'))
-                return prepared
-            try:
-                prepared = run_import(task, parent, reporting=True)
-                break
-            except npc_resources.DestinationStateRequired as error:
-                QMessageBox.information(parent, _tr('Destination savestate needed'), str(error))
-                state_path, _filter = QFileDialog.getOpenFileName(
-                    parent, _tr('Savestate from AREA_{0:02X}').format(destination), '',
-                    _tr('Emulator savestates (*.sav *.state *.sstate *.000 *.001 *.002);;All files (*)'))
-                if not state_path:
-                    return None
+
+        def task(progress, cancelled):
+            progress(_tr('Preparing {0} for AREA_{1:02X}…').format(recipe.name, destination))
+            if cancelled():
+                raise ValueError(_tr('NPC import cancelled.'))
+            prepared = npc_resources.prepare_import(
+                exe, overlay, dat, idx, img, destination, recipe, name=name or recipe.name)
+            if cancelled():
+                raise ValueError(_tr('NPC import cancelled.'))
+            return prepared
+        prepared = run_import(task, parent, reporting=True)
         npc_resources.commit(prepared)
         state = remap_project_state(state, before_idx, idx.read_bytes())
         # IMG offsets changed with texture uploads; every later build must
@@ -213,7 +203,8 @@ class NpcMixin:
         state['img_dirty'] = True
         manifest = self._npc_write_manifest(root, state)
         self._npc_reload_project(root, manifest, state, active)
-        self._npc_mark_imported(prepared.model, destination, overlay)
+        for chunk in prepared.chunks:
+            self._npc_mark_imported(prepared.model, chunk, overlay)
         self._npc_write_manifest(root, self._translation_project_state())
         self.statusBar().showMessage(prepared.report + _tr(' Save Project to keep this registration.'), 15000)
         return prepared.model
@@ -250,6 +241,8 @@ class NpcMixin:
         from gui.widgets.npc_catalogue_dialog import NpcCatalogueDialog
         if chunk is None:
             chunk = getattr(self.level_panel, 'chunk', 4) or 4
+        if 26 <= chunk < 48:        # a purified area: its characters come with the area's own
+            chunk -= 22
         try:
             self._npc_paths(chunk)
             if not 4 <= chunk < 26:

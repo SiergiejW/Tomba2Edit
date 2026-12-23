@@ -59,7 +59,7 @@ from game import environment_meshes
 from formats.sprites import object_sprites
 from formats.sprites import pickup_art
 from psx import vram as psx_vram
-from game import scene_cache, test_state, typical_state
+from game import new_npc, scene_cache, test_state, typical_state
 from game import placement as placement_module
 from formats.models.smst_parser import parse_smst
 from gui import i18n
@@ -957,7 +957,8 @@ def _bounds(vertices):
 def scene_name(dat_path, idx_path, chunk_index, overlay_path, exe_path, progress, fast=False):
     """The key a scene is kept under in game/scene_cache.py."""
     return scene_cache.key(dat_path, idx_path, chunk_index, overlay_path or "",
-                           exe_path or "", progress, i18n.language, "run-states-v1",
+                           exe_path or "", progress, i18n.language, "run-states-v2",
+                           os.path.join(os.path.dirname(dat_path), "tombadict.json"),
                            *(("fast-static-v3",) if fast else ()))
 
 
@@ -2814,15 +2815,19 @@ class LevelScene:
         # off from their spawner: each a row of its own, where it stood.
         # One standing on a pickup record is that pickup - the chests the
         # scene already draws from their table - and one at the origin
-        # never found its place (Tomba himself, before he is put down).
+        # never found its place (Tomba himself, before he is put down). An NPC
+        # made in the editor is neither, wherever it was put.
         taken = [view_position(p) for p in self.pickups]
+        custom = {handler for handler in {actors[0].handler for _label, actors in loose}
+                  if new_npc.is_generated(self.overlay_data, handler)}
         for label, actors in loose:
             head = actors[0]
             if _at_origin(head.position):
                 continue
             hx, hy, hz = view_point(head.position)
-            if any(abs(hx - px) < PICKUP_MATCH and abs(hz - pz) < PICKUP_MATCH
-                   and abs(hy - py) < PICKUP_MATCH * 4 for px, py, pz in taken):
+            if head.handler not in custom and any(
+                    abs(hx - px) < PICKUP_MATCH and abs(hz - pz) < PICKUP_MATCH
+                    and abs(hy - py) < PICKUP_MATCH * 4 for px, py, pz in taken):
                 continue
             posed = self._posed(actors, head, head.position, 0, label)
             if posed is None:
@@ -3182,6 +3187,9 @@ class LevelScene:
                         continue
                     point, room = found
                     inside = target == self.area_index
+                    rows = warps.spawns(exe, target)
+                    if arrival < len(rows) and rows[arrival][5]:
+                        warps.SECTIONS[target, arrival] = rows[arrival][5]
                     destination = (self._section_destination(exe, arrival, way.came, room) if inside
                                    else ('area', target, arrival, warps.area_name(target)))
                     label = warps.destination_label(destination)
@@ -3763,9 +3771,10 @@ class LevelScene:
         most rooms set Tomba's plane only once he is walking.)"""
         from formats.collision.scld_geometry import geometry
         low, high = (np.asarray(v) for v in box)
+        arrivals = self._arrival_planes(view - 1)
         heights = [i.game_position[1] for i in self._standing_in(view)]
         if not heights:
-            return []
+            return [e for e in self.planes if e.index + 1 in arrivals]
         top, bottom = min(heights) - 64, max(heights) + 700     # heights grow downward
 
         def under(segment):
@@ -3780,7 +3789,16 @@ class LevelScene:
                     return True
             return False
 
-        return [e for e in self.planes if any(under(s) for s in geometry(e).segments)]
+        return [e for e in self.planes if e.index + 1 in arrivals or any(under(s) for s in geometry(e).segments)]
+
+    def _arrival_planes(self, room):
+        """The planes (one-based) Tomba stands on where he arrives inside `room`, from the game's arrivals."""
+        from pathlib import Path
+        from game import warps
+        if not self.exe_path or not self.area_index < warps.AREAS:
+            return set()
+        return {r[4] & 0x7F for r in warps.spawns(Path(self.exe_path).read_bytes(), self.area_index)
+                if warps.room_of(r[4]) == room}
 
     def _room_town_planes(self, view, planes):
         """The planes of a room within the set the game loads for it (see

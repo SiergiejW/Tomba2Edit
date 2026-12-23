@@ -142,8 +142,12 @@ def model_choices(exe, overlay, handlers, names=None):
             continue
         seen_layouts.add(build.layout)
         box = found.get("box", {})
-        box = tuple(box.get(o, d) for o, d in zip(BOX_AT, DEFAULT_BOX))
-        scale = tuple(found.get("scale", {}).get(o, 4096) for o in SCALE_AT)
+        # A value past 16 bits is a register the scan lost track of, and no
+        # character is drawn at under a sixteenth of its size.
+        box = tuple(v if 0 < v < 0x8000 else d
+                    for v, d in ((box.get(o, d), d) for o, d in zip(BOX_AT, DEFAULT_BOX)))
+        scale = tuple(v if 256 <= v < 0x8000 else 4096
+                      for v in (found.get("scale", {}).get(o, 4096) for o in SCALE_AT))
         out.append(ModelChoice(names.get(handler, f"NPC 0x{handler:08X}"), handler,
                                build.file_id, build.parts, build.layout,
                                files[0], tables[0], box, scale,
@@ -383,31 +387,149 @@ def read_list(overlay, pointer):
     raise ValueError("The NPC scene list is outside the area file or has no terminator.")
 
 
+def _built_addresses(words, first):
+    """{address: [(lui index, addiu index)]} the routine at word `first` builds."""
+    high, arriving, out, branch = {}, {}, {}, None
+    for n in range(first, len(words)):
+        for register, value in arriving.pop(n, {}).items():
+            high.setdefault(register, value)
+        word = words[n]
+        op, rs, rt, imm = word >> 26, word >> 21 & 31, word >> 16 & 31, word & 0xFFFF
+        offset = imm - 0x10000 if imm & 0x8000 else imm
+        after, returns = branch, False
+        branch = None
+        if op == 0x0F:
+            high[rt] = imm << 16, n
+        elif op == 0x09:
+            if rs in high:
+                out.setdefault((high[rs][0] + offset) & 0xFFFFFFFF, []).append((high[rs][1], n))
+            high.pop(rt, None)
+        elif op in (1, 4, 5, 6, 7):
+            branch = n + 1 + offset, False
+        elif op == 2:
+            branch = (((word & 0x3FFFFFF) << 2 | 0x80000000) - BASE) // 4, True
+        elif op == 0:
+            returns = word & 63 == 8 and rs == 31
+            high.pop(word >> 11 & 31, None)
+        elif op in (8, 10, 11, 12, 13, 14) or 0x20 <= op <= 0x26:
+            high.pop(rt, None)
+        if after is not None:               # its delay slot has now run
+            target, always = after
+            if target > n:
+                arriving.setdefault(target, {}).update(high)
+            if always:
+                high = {}
+        if returns:
+            break
+    return out
+
+
+def direct_lists(overlay):
+    """{list address: [(lui offset, addiu offset)]} of the scene 0 lists the
+    area's spawner names in its code. The ranch, Donglin and the icy mountain
+    pick one by the section Tomba arrives in and never read the table for it."""
+    from game import actor_sim
+    spawner = actor_sim.find_scene_spawner(overlay)
+    if spawner is None:
+        return {}
+    words = struct.unpack_from(f"<{len(overlay) // 4}I", overlay)
+    out = {}
+    for address, sites in _built_addresses(words, (spawner - BASE) // 4).items():
+        try:
+            records = read_list(overlay, address)
+        except ValueError:
+            continue
+        if len(records) < 64 and all(
+                h == 0 or not h & 3 and 0x80010000 <= h < BASE + len(overlay)
+                for h in (struct.unpack_from("<I", r, 12)[0] for r in records)):
+            out[address] = [(4 * hi, 4 * lo) for hi, lo in sites]
+    return out
+
+
+def _point_code(out, sites, address):
+    for hi, lo in sites:
+        struct.pack_into("<H", out, hi, (address + 0x8000) >> 16)
+        struct.pack_into("<H", out, lo, address & 0xFFFF)
+
+
+def _is_own(pointer):
+    return BASE + LIST_AT <= pointer < BASE + REGION_END
+
+
+def _kind(record):
+    return record[:4] + record[10:]
+
+
+def _store_lists(out, lists):
+    """Write [(records, table offset or None, code sites)] into the editor's list space and spare NPC blocks."""
+    spans = [[LIST_AT, BLOCKS_AT]]
+    for records, pointer_at, sites in lists:
+        blob = b"".join(records) + b"\xFF" + bytes(RECORD - 1)
+        span = next((s for s in spans if s[1] - s[0] >= len(blob)), None)
+        if span is None:
+            count = -(-len(blob) // BLOCK)
+            used = used_blocks(out)
+            first = next((n for n in range(MAX_NPCS - count, -1, -1)
+                          if not any(k in used for k in range(n, n + count))), None)
+            if first is None:
+                raise ValueError(_tr("This area has no room for a longer object list."))
+            span = [BLOCKS_AT + first * BLOCK, BLOCKS_AT + (first + count) * BLOCK]
+            spans.append(span)
+        at = span[0]
+        out[at:at + len(blob)] = blob
+        span[0] += len(blob)
+        if pointer_at is not None:
+            struct.pack_into("<I", out, pointer_at, BASE + at)
+        _point_code(out, sites, BASE + at)
+
+
 def append_record(out, table_at, scene, record):
-    """Add one record to `scene`'s list in the editor's own copy of it. A list
-    past LIST_CAP moves into a spare NPC block, which holds a few more."""
+    """Add one record to `scene`'s list in the editor's own copy of it - for
+    scene 0, to the list of every section of the area."""
     pointer_at = table_at + scene * 4
     if pointer_at < 0 or pointer_at + 4 > len(out):
         raise ValueError(_tr("The scene pointer is outside the area file."))
     pointer = struct.unpack_from("<I", out, pointer_at)[0]
-    block = _block_index(pointer)
-    if pointer != BASE + LIST_AT and block is None and any(out[LIST_AT:LIST_AT + RECORD]):
+    if not _is_own(pointer) and any(out[LIST_AT:LIST_AT + RECORD]):
         raise ValueError(_tr("Another scene already uses this area's custom object list."))
-    records = read_list(out, pointer) + [bytes(record)]
-    if block is None and len(records) <= LIST_CAP:
-        at, size = LIST_AT, (LIST_CAP + 1) * RECORD
-    else:
-        if block is None:
-            free = [n for n in range(MAX_NPCS) if n not in used_blocks(out)]
-            if not free:
-                raise ValueError(_tr("This area has no room for a longer object list."))
-            block = free[-1]
-        at, size = BLOCKS_AT + block * BLOCK, BLOCK
-    if (len(records) + 1) * RECORD > size:
-        raise ValueError(_tr("This area's object list is full."))
-    blob = b"".join(records) + b"\xFF" + bytes(RECORD - 1)
-    out[at:at + len(blob)] = blob
-    struct.pack_into("<I", out, pointer_at, BASE + at)
+    records, added = read_list(out, pointer), [bytes(record)]
+    direct = direct_lists(bytes(out)) if scene == 0 else {}
+    sites = direct.pop(pointer, None)
+    if sites is None and direct and _is_own(pointer):
+        # Added to by an older editor, which left the code on the original list.
+        kinds = [_kind(r) for r in records]
+        same = [a for a in direct if [_kind(r) for r in read_list(out, a)] == kinds[:len(read_list(out, a))]]
+        if same:
+            original = max(same, key=lambda a: len(read_list(out, a)))
+            sites = direct.pop(original)
+            added = records[len(read_list(out, original)):] + added
+    lists = [(records + [bytes(record)], pointer_at, sites or [])]
+    lists += [(read_list(out, a) + added, None, at) for a, at in direct.items()]
+    for address in (pointer, *direct):
+        if _is_own(address):
+            at = address - BASE
+            size = (len(read_list(out, address)) + 1) * RECORD
+            out[at:at + size] = bytes(size)
+    _store_lists(out, lists)
+
+
+def follow_sections(before, after):
+    """`after` with every scene record changed since `before` changed alike in
+    the lists of the area's other sections, which hold copies of it."""
+    lists = [a - BASE for a in direct_lists(after)]
+    if len(lists) < 2 or before == after:
+        return after
+    out, changed = bytearray(after), {}
+    offsets = {at + n * RECORD for at in lists for n in range(len(read_list(after, BASE + at)))}
+    for at in offsets:
+        old, new = bytes(before[at:at + RECORD]), bytes(after[at:at + RECORD])
+        if old != new and len(old) == RECORD:
+            changed[old] = new
+    for at in offsets:
+        new = changed.get(bytes(after[at:at + RECORD]))
+        if new is not None and before[at:at + RECORD] == after[at:at + RECORD]:
+            out[at:at + RECORD] = new
+    return bytes(out)
 
 
 def add_npc(overlay, table_at, scene, model, position, yaw=0, template=None,
@@ -448,6 +570,8 @@ def add_npc(overlay, table_at, scene, model, position, yaw=0, template=None,
     struct.pack_into("<I", base, 12, address)
     if replace_at is not None:
         out[replace_at:replace_at + RECORD] = base
+        if len(overlay) <= len(out):
+            out[:] = follow_sections(bytes(overlay).ljust(len(out), b"\0"), bytes(out))
     else:
         append_record(out, table_at, scene, bytes(base))
     return bytes(out), address, variant

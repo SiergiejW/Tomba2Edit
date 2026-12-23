@@ -100,9 +100,7 @@ class NativeWeatherTests(unittest.TestCase):
         self.assertIsNone(depth_cue.profile(scene))
         scene.overlay_data=source;scene.chunk_index=scene.native_chunk=30
         self.assertIsNone(depth_cue.profile(scene))
-        scene.chunk_index=scene.native_chunk=8;scene.build_name='jp-retail'
-        self.assertIsNone(depth_cue.profile(scene))
-        scene.build_name='us-retail';scene.area_index=6;scene.chunk_index=scene.native_chunk=10
+        scene.area_index=6;scene.chunk_index=scene.native_chunk=10
         scene.overlay_data=(ROOT/'BIN/A06.BIN').read_bytes()
         self.assertIsNone(depth_cue.profile(scene))
         scene.progress='stopped'

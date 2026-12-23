@@ -87,12 +87,13 @@ its `edited.obj`.
 
 ### Texture room
 
-New textures go where the replaced model's were. **Also VRAM a savestate
-shows the game leaves empty** adds what no file of the level loads into and a
-savestate taken there shows unused (10,623 halfwords in Town). If something
-still has no room at full size, the window says how many regions and how
-small, and asks before anything is shrunk or written. The full Village: 33
-of 94 regions shrunk without a savestate, 4 of 60 with one.
+New textures go where the replaced model's were, and into VRAM the level
+leaves empty. Both are worked out from the game's files alone: what every
+chunk uploads, the display, and the places the game's code writes itself
+(`psx/vram_map.py`, `RUNTIME` and `AREA_RUNTIME`). If something still has no
+room at full size, the window says how many regions and how small, and asks
+before anything is shrunk or written. `mods/Blender-Import-Example` into Town
+keeps all 48 of its regions at full size.
 
 ### Vertex colours
 
@@ -264,7 +265,7 @@ How it got there, and what the tool should do by itself:
   plus the gutters between the replaced tiles. For Town that is 50,900
   halfwords freed, 10,623 spare, 1,134 of gutters. Readers are every MDAT,
   SMST (trail files too), SPRT and BGMP of the area; the overlay's animated
-  palettes and what a savestate shows the game uploading are kept clear.
+  palettes and what the game's code uploads itself are kept clear.
   576 recorded frames of the stock game sampled none of the freed cells from
   anything but the MDAT, and 576 of the new build sampled none of the changed
   ones from anything but the Village.
@@ -282,8 +283,8 @@ How it got there, and what the tool should do by itself:
 
 The scripts for that earlier build are in `work/blender_geometry/claude_session`.
 The normal import window now exposes texture installation as described above.
-It conservatively avoids spare VRAM which would require a runtime savestate to
-validate, so its packing results can differ from those earlier offline builds.
+It finds spare VRAM from the game's files, so its packing results can differ
+from those earlier offline builds.
 Exports retaining native `T2_...` material names preserve installed textures.
 To import new artwork, give the Blender materials ordinary names and export
 their image references in the MTL.

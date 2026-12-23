@@ -4,12 +4,12 @@ onto Tomba's; watch his animations on it; install."""
 from dataclasses import dataclass
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import QSize, Qt, QTimer
 from PyQt6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QGroupBox,
     QHBoxLayout, QHeaderView, QLabel, QListWidget, QListWidgetItem,
-    QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSplitter, QTableWidget, QTableWidgetItem,
-    QVBoxLayout, QWidget)
+    QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter, QStyle,
+    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from formats.animation import game_rest, skeleton_tree
 from formats.archive import repacker
@@ -38,6 +38,81 @@ class FileBody:
     sharp: frozenset = frozenset()  # materials whose pictures keep more detail
 
 
+class _Combo(QComboBox):
+    """A choice in a scrolled column: the wheel scrolls the column, never the choice, and a long
+    name does not widen it."""
+
+    def __init__(self):
+        super().__init__()
+        self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.setMinimumContentsLength(8)
+
+    def wheelEvent(self, event):
+        event.ignore()
+
+
+class _WrapCheck(QCheckBox):
+    """A tick whose text wraps to the width it is given."""
+
+    def __init__(self, text):
+        super().__init__(text)
+        self._whole = text
+        policy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+
+    def _wrapped(self, width):
+        style = self.style()
+        room = (width - style.pixelMetric(QStyle.PixelMetric.PM_IndicatorWidth, None, self)
+                - style.pixelMetric(QStyle.PixelMetric.PM_CheckBoxLabelSpacing, None, self) - 8)
+        metrics, lines = self.fontMetrics(), [""]
+        for word in self._whole.split(" "):
+            longer = f"{lines[-1]} {word}".strip()
+            if lines[-1] and metrics.horizontalAdvance(longer) > room:
+                lines.append(word)
+            else:
+                lines[-1] = longer
+        return lines
+
+    def heightForWidth(self, width):
+        return max(20, len(self._wrapped(width)) * self.fontMetrics().lineSpacing() + 4)
+
+    def minimumSizeHint(self):
+        return QSize(200, 20)
+
+    def sizeHint(self):
+        return QSize(400, self.heightForWidth(400))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        text = "\n".join(self._wrapped(event.size().width()))
+        if text != self.text():
+            self.setText(text)
+
+
+class _FullTable(QTableWidget):
+    """A table with every row on show, as tall as the theme makes them: the column scrolls instead."""
+
+    def __init__(self, rows, headers):
+        super().__init__(rows, len(headers))
+        self.setHorizontalHeaderLabels(headers)
+        self.verticalHeader().setVisible(False)
+        self.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        self.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.setStyleSheet("QTableView::item { padding: 0 6px; border: none; }")    # lists fill their rows
+        for policy in (self.setVerticalScrollBarPolicy, self.setHorizontalScrollBarPolicy):
+            policy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        row = max([24] + [self.cellWidget(r, 1).sizeHint().height() for r in range(self.rowCount())])
+        self.verticalHeader().setMinimumSectionSize(row)
+        self.verticalHeader().setDefaultSectionSize(row)
+        around = self.height() - self.viewport().height()       # the header and the theme's frame
+        if self.height() != around + row * self.rowCount():
+            self.setFixedHeight(around + row * self.rowCount())
+
+
 class CharacterSwapDialog(QDialog):
     def __init__(self, host, paths, sources, skeletons=(), originals=None):
         super().__init__(host)
@@ -47,11 +122,10 @@ class CharacterSwapDialog(QDialog):
         self.sources = list(sources)
         self.skeletons = list(skeletons)
         self._cuts = {}
-        self._setups = {}           # id(body) -> (skeleton index, bone keys, merge)
-        self._dress = set()         # id(body) whose dress follows the pants
-        self._dress_colours = {}    # id(body) -> {pants item: rgb}
+        self._setups = {}           # id(body) -> (skeleton index, bone keys)
+        self._dressed = None        # id(body) the dress was ticked on: first to follow the pants
+        self._dress_colours = {}    # pants item -> rgb
         self._resident = None
-        self.states = []
         self.installed = False
         self.setWindowTitle(_tr("Play as another character"))
         self.resize(1250, 780)
@@ -66,9 +140,9 @@ class CharacterSwapDialog(QDialog):
         self._tick = 0
 
         # --- body and skeleton ---
-        self.source_box = QComboBox()
+        self.source_box = _Combo()
         self.source_box.currentIndexChanged.connect(self._body_changed)
-        self.skeleton_box = QComboBox()
+        self.skeleton_box = _Combo()
         self.skeleton_box.addItem(_tr("Its own (a file: the best fit)"), None)
         for skeleton in self.skeletons:
             self.skeleton_box.addItem(skeleton.name, skeleton)
@@ -91,13 +165,13 @@ class CharacterSwapDialog(QDialog):
                            "Pig Suit into Water Pig Suit: faces reusing the first costume's art take "
                            "the matching spot of the second's."))
         variant.clicked.connect(self._make_variant)
-        self.shade_box = QCheckBox(_tr("Shade the parts that have no vertex colours"))
+        self.shade_box = _WrapCheck(_tr("Shade the parts that have no vertex colours"))
         self.shade_box.setToolTip(_tr(
             "The game bakes light into vertex colours. Colours painted in Blender are always kept as "
             "they are; this fills in only the parts without any, lit the way the skeleton's own "
             "body is."))
         self.shade_box.toggled.connect(self._shade_toggled)
-        self.detail_box = QComboBox()
+        self.detail_box = _Combo()
         self.detail_box.addItem(_tr("Automatic (the finest that fits)"), None)
         for detail in cs.DETAILS:
             self.detail_box.addItem(str(detail), detail)
@@ -116,7 +190,7 @@ class CharacterSwapDialog(QDialog):
         files.addWidget(import_file)
         files.addWidget(export_file)
         files.addWidget(variant)
-        self.area_box = QComboBox()
+        self.area_box = _Combo()
         names = host._area_names() if hasattr(host, "_area_names") else {}
         for chunk in range(4, 26):
             if host.overlay_for_area(chunk):
@@ -130,7 +204,6 @@ class CharacterSwapDialog(QDialog):
                             "character the game builds that has a verified skeleton."))
         find_all.clicked.connect(self._find_all_characters)
         more = QHBoxLayout()
-        more.addWidget(self.area_box, 1)
         more.addWidget(find)
         more.addWidget(find_all)
         self.source_note = QLabel()
@@ -140,11 +213,7 @@ class CharacterSwapDialog(QDialog):
         # one row per costume; costumes sharing a bone table must all change,
         # with bodies on the same rig (a variant and its original are)
         sharing = {c.slot: [o.name for o in g if o is not c] for g in cs.table_groups() for c in g}
-        self.costumes = QTableWidget(len(cs.COSTUMES), 2)
-        self.costumes.setHorizontalHeaderLabels([_tr("Costume"), _tr("Body")])
-        self.costumes.verticalHeader().setVisible(False)
-        self.costumes.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.costumes.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.costumes = _FullTable(len(cs.COSTUMES), [_tr("Costume"), _tr("Body")])
         for row, c in enumerate(cs.COSTUMES):
             others = sharing[c.slot]
             item = _read_only(_tr(c.name) + (" *" if others else ""))
@@ -152,32 +221,26 @@ class CharacterSwapDialog(QDialog):
             if others:
                 item.setToolTip(_tr('Shares one skeleton in MAIN.EXE with {0}: change them together, with bodies on the same rig (a variant and its original are).').format(', '.join(others)))
             self.costumes.setItem(row, 0, item)
-            combo = QComboBox()
+            combo = _Combo()
             combo.addItem(_tr("Leave as is"), None)
             combo.addItem(_tr("Original (retail)"), ORIGINAL)
             combo.setItemData(1, _tr("The costume exactly as the retail disc has it - model, skeleton and "
                                  "art - read from the original disc image."), Qt.ItemDataRole.ToolTipRole)
             self.costumes.setCellWidget(row, 1, combo)
-        self.costumes.setFixedHeight(200)
         # other characters a body can replace (the outro's tuxedo Tomba)
-        self.others = QTableWidget(len(cs.TUXEDO_TARGETS), 2)
-        self.others.setHorizontalHeaderLabels([_tr("Character"), _tr("Body")])
-        self.others.verticalHeader().setVisible(False)
-        self.others.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.others.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.others = _FullTable(len(cs.TUXEDO_TARGETS), [_tr("Character"), _tr("Body")])
         for row, t in enumerate(cs.TUXEDO_TARGETS):
             item = _read_only(_tr('Outro: {0}').format(_tr(t.name)))
             item.setToolTip(_tr("The ending shows one of the two; both are built on one skeleton, so give "
                             "them bodies on the same rig (a body and its recolour are)."))
             self.others.setItem(row, 0, item)
-            combo = QComboBox()
+            combo = _Combo()
             combo.addItem(_tr("Leave as is"), None)
             combo.addItem(_tr("Original (retail)"), ORIGINAL)
             self.others.setCellWidget(row, 1, combo)
-        self.others.setFixedHeight(92)
         everyone = QPushButton(_tr("Give every costume this body"))
         everyone.clicked.connect(self._assign_all)
-        self.tomba_too = QCheckBox(_tr("Tomba replaces Tabby wherever she appears "
+        self.tomba_too = _WrapCheck(_tr("Tomba replaces Tabby wherever she appears "
                                    "(intro, last pig boss, petrified, outro)"))
         self._tomba = self._capture_tomba()
         self.tomba_too.setEnabled(self._tomba is not None)
@@ -187,7 +250,7 @@ class CharacterSwapDialog(QDialog):
             "intro's vortex fall wears his open-mouth head.") if self._tomba is not None else
             _tr("This project has replaced Tomba; his original model and art come from the original "
             "disc image, which was not found."))
-        self.tabby_back = QCheckBox(_tr("Put Tabby back where Tomba replaced her"))
+        self.tabby_back = _WrapCheck(_tr("Put Tabby back where Tomba replaced her"))
         self.tabby_back.setToolTip(
             _tr("Her models, bone tables and art in the intro, the last pig boss area and the outro, "
             "as the retail disc has them, read from the original disc image."))
@@ -202,22 +265,17 @@ class CharacterSwapDialog(QDialog):
         costumes_note.setWordWrap(True)
 
         # --- bones ---
-        self.bones = QTableWidget(17, 2)
-        self.bones.setHorizontalHeaderLabels([_tr("Tomba's bone"), _tr("Becomes")])
-        self.bones.verticalHeader().setVisible(False)
-        self.bones.setMinimumHeight(220)
-        self.bones.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        self.bones.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.bones = _FullTable(17, [_tr("Tomba's bone"), _tr("Becomes")])
         for bone in range(17):
-            label = _read_only(f"{bone}  {_tr(cs.BONE_NAMES[bone])}")
+            label = _read_only(f"{bone}  {_tr(cs.BONE_NAMES[bone], 'bone')}")
             self.bones.setItem(bone, 0, label)
-            combo = QComboBox()
+            combo = _Combo()
             combo.currentIndexChanged.connect(self._bones_edited)
             self.bones.setCellWidget(bone, 1, combo)
-        self.merge = QCheckBox(_tr("Carry unmapped parts (tails, ears…) on their parent bone"))
+        self.merge = _WrapCheck(_tr("Carry unmapped parts (tails, ears…) on their parent bone"))
         self.merge.setChecked(True)
         self.merge.toggled.connect(self._bones_edited)
-        self.dress = QCheckBox(_tr("Dress follows the pants (green / blue / red, like Tomba's shorts)"))
+        self.dress = _WrapCheck(_tr("Dress follows the pants (green / blue / red, like Tomba's shorts)"))
         self.dress.setToolTip(
             _tr("The palette most of this body's pelvis faces read - a skirt or dress - goes on the "
             "pants palette the game swaps when pants are equipped. Its coloured entries are re-"
@@ -226,7 +284,6 @@ class CharacterSwapDialog(QDialog):
         self.dress.toggled.connect(self._dress_toggled)
         self.pants_buttons = []
         pants_row = QHBoxLayout()
-        pants_row.addWidget(QLabel(_tr("Dress colour with")))
         for k, label in enumerate(PANTS_NAMES):
             button = QPushButton(_tr('{0}: auto').format(_tr(label)))
             button.setToolTip(_tr("Click to pick this pants item's dress colour; right-click for auto "
@@ -236,28 +293,29 @@ class CharacterSwapDialog(QDialog):
             button.customContextMenuRequested.connect(lambda _p, k=k: self._pick_pants_colour(k, auto=True))
             pants_row.addWidget(button)
             self.pants_buttons.append(button)
-        pants_row.addStretch(1)
-
-        # --- savestates ---
-        states = QPushButton(_tr("Add savestate(s)…"))
-        states.setToolTip(_tr("Optional. US savestates show what the game uploads into VRAM "
-                          "at runtime, which nothing on the disc records."))
-        states.clicked.connect(self._add_states)
-        self.states_label = QLabel(_tr("No savestates."))
-        self.states_label.setWordWrap(True)
 
         left = QWidget()
         lay = QVBoxLayout(left)
         lay.setContentsMargins(0, 0, 0, 0)
         form = QFormLayout()
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.addRow(_tr("Body"), self.source_box)
         form.addRow(_tr("Skeleton"), self.skeleton_box)
         form.addRow(_tr("From a file"), files)
         form.addRow("", self.shade_box)
         form.addRow(_tr("Texture detail"), detail_row)
-        form.addRow(_tr("From an area"), more)
+        form.addRow(_tr("From an area"), self.area_box)
+        form.addRow("", more)
         lay.addLayout(form)
         lay.addWidget(self.source_note)
+        box = QGroupBox(_tr("Bone map of the body above"))
+        bl = QVBoxLayout(box)
+        bl.addWidget(self.merge)
+        bl.addWidget(self.dress)
+        bl.addWidget(QLabel(_tr("Dress colour with")))
+        bl.addLayout(pants_row)
+        bl.addWidget(self.bones)
+        lay.addWidget(box)
         box = QGroupBox(_tr("Which body each costume gets"))
         bl = QVBoxLayout(box)
         bl.addWidget(self.costumes)
@@ -270,17 +328,7 @@ class CharacterSwapDialog(QDialog):
         bl = QVBoxLayout(box)
         bl.addWidget(self.others)
         lay.addWidget(box)
-        box = QGroupBox(_tr("Bone map of the body above"))
-        bl = QVBoxLayout(box)
-        bl.addWidget(self.bones, 1)
-        bl.addWidget(self.merge)
-        bl.addWidget(self.dress)
-        bl.addLayout(pants_row)
-        lay.addWidget(box, 1)
-        row = QHBoxLayout()
-        row.addWidget(states)
-        row.addWidget(self.states_label, 1)
-        lay.addLayout(row)
+        lay.addStretch(1)
 
         # --- preview ---
         from formats.models.smst_viewer import SMSTViewer
@@ -321,8 +369,8 @@ class CharacterSwapDialog(QDialog):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        left.setMinimumWidth(460)
         scroll.setWidget(left)
+        scroll.setMinimumWidth(left.minimumSizeHint().width() + scroll.verticalScrollBar().sizeHint().width())
         split.addWidget(scroll)
         split.addWidget(right)
         split.setSizes([500, 750])
@@ -440,7 +488,7 @@ class CharacterSwapDialog(QDialog):
         if body is None or self.bones.cellWidget(0, 1).count() == 0:
             return
         keys = [self.bones.cellWidget(b, 1).currentData() for b in range(17)]
-        self._setups[id(body)] = (self.skeleton_box.currentIndex(), keys, self.merge.isChecked())
+        self._setups[id(body)] = (self.skeleton_box.currentIndex(), keys)
 
     def _plan(self, source, keys, merge, costume):
         if keys is None:
@@ -451,29 +499,23 @@ class CharacterSwapDialog(QDialog):
 
     def _body_changed(self):
         body = self.source_box.currentData()
-        index, keys, merge = self._setups.get(id(body), (0, None, True))
-        for widget, call in ((self.skeleton_box, lambda: self.skeleton_box.setCurrentIndex(index)),
-                             (self.merge, lambda: self.merge.setChecked(merge))):
-            widget.blockSignals(True)
-            call()
-            widget.blockSignals(False)
-        self.dress.blockSignals(True)
-        self.dress.setChecked(id(body) in self._dress)
-        self.dress.blockSignals(False)
+        index, keys = self._setups.get(id(body), (0, None))
+        self.skeleton_box.blockSignals(True)
+        self.skeleton_box.setCurrentIndex(index)
+        self.skeleton_box.blockSignals(False)
         flat = isinstance(body, FileBody) and bool(body.flat)
         self.shade_box.blockSignals(True)
         self.shade_box.setEnabled(flat)
         self.shade_box.setChecked(flat and body.shade)
         self.shade_box.blockSignals(False)
         self._show_sharp()
-        self._show_pants_colours()
         self._source_changed(keys)
 
     def _shade_toggled(self, on):
         body = self.source_box.currentData()
         if isinstance(body, FileBody):
             body.shade = bool(on)
-            self._source_changed(self._setups.get(id(body), (0, None, True))[1])
+            self._source_changed(self._setups.get(id(body), (0, None))[1])
 
     def _pictures(self, body):
         """{material: (picture as an array, the objects using it)} of a file's body."""
@@ -497,7 +539,6 @@ class CharacterSwapDialog(QDialog):
         self.sharp_button.setText(_tr("Keep sharp…") if not n else _tr("Keep sharp ({0})…").format(n))
 
     def _pick_sharp(self):
-        from PyQt6.QtCore import QSize
         from PyQt6.QtGui import QIcon, QImage, QPainter, QPixmap
         from PyQt6.QtWidgets import QDialogButtonBox
         body = self.source_box.currentData()
@@ -535,13 +576,13 @@ class CharacterSwapDialog(QDialog):
         body.sharp = frozenset(i.data(Qt.ItemDataRole.UserRole) for i in items
                                if i.checkState() == Qt.CheckState.Checked)
         self._show_sharp()
-        self._source_changed(self._setups.get(id(body), (0, None, True))[1])
+        self._source_changed(self._setups.get(id(body), (0, None))[1])
 
     def _dress_toggled(self, on):
         body = self.source_box.currentData()
         if body is None:
             return
-        (self._dress.add if on else self._dress.discard)(id(body))
+        self._dressed = id(body) if on else None
         if on:
             try:
                 clut = cs.dress_palette(self.source())
@@ -555,7 +596,7 @@ class CharacterSwapDialog(QDialog):
         body = self.source_box.currentData()
         if body is None:
             return
-        picked = self._dress_colours.setdefault(id(body), {})
+        picked = self._dress_colours
         if auto:
             picked.pop(k, None)
         else:
@@ -569,8 +610,7 @@ class CharacterSwapDialog(QDialog):
         self._show_pants_colours()
 
     def _show_pants_colours(self):
-        body = self.source_box.currentData()
-        picked = self._dress_colours.get(id(body), {})
+        picked = self._dress_colours
         for k, button in enumerate(self.pants_buttons):
             if k in picked:
                 r, g, b = picked[k]
@@ -830,14 +870,6 @@ class CharacterSwapDialog(QDialog):
         self.source_note.setText(
             _tr('Exported {0}. Blender: import Wavefront, Forward -Z, Up Y. Edit, then export GLB (keeps the pictures) and use Import from Blender. Keeping the part_NN object names pins each part to its bone.').format(Path(path).name))
 
-    def _add_states(self):
-        paths, _ = QFileDialog.getOpenFileNames(
-            self, _tr("US savestates"), "",
-            _tr("Emulator savestates (*.sav *.state *.sstate* *.000 *.001 *.002 *.003 *.004 *.005 *.006);;All files (*)"))
-        if paths:
-            self.states += paths
-            self.states_label.setText(_tr('{0} savestate(s).').format(len(self.states)))
-
     # --- preview ----------------------------------------------------------
 
     def _source_vram(self, source):
@@ -921,12 +953,13 @@ class CharacterSwapDialog(QDialog):
             self.report.setPlainText(_tr("No costume has a body yet - pick one in the Body column, "
                                      "or use Give every costume this body."))
             return
-        dress_bodies = set(self._dress)
+        merge, dressed = self.merge.isChecked(), self._dressed
+        colours = dict(self._dress_colours) or None
         makers = {id(body): self._maker(body) for _group, body in assigned if body != ORIGINAL}
 
         def made(detail):
-            """({slot: Source}, {slot: Plan}, bodies whose dress follows the pants, its colours)."""
-            sources, plans, dress, colours = {}, {}, [], None
+            """({slot: Source}, {slot: Plan}, bodies whose dress may follow the pants, first choice first)."""
+            sources, plans, dress = {}, {}, []
             for group, body in assigned:
                 if body == ORIGINAL:
                     for slot in group:
@@ -934,14 +967,13 @@ class CharacterSwapDialog(QDialog):
                         plans[slot] = cs.default_plan(sources[slot], cs.COSTUMES[slot])
                     continue
                 source = makers[id(body)](detail)
-                _index, keys, merge = self._setups.get(id(body), (0, None, True))
-                if id(body) in dress_bodies and not any(source is d for d in dress):
-                    dress.append(source)
-                    colours = self._dress_colours.get(id(body)) or None
+                _index, keys = self._setups.get(id(body), (0, None))
+                if dressed is not None and not any(source is d for d in dress):
+                    dress.insert(0 if id(body) == dressed else len(dress), source)
                 for slot in group:
                     sources[slot] = source
                     plans[slot] = self._plan(source, keys, merge, cs.COSTUMES[slot])
-            return sources, plans, dress, colours
+            return sources, plans, dress
         try:
             if any(body == ORIGINAL for _group, body in assigned):
                 self._need_originals(_tr("Putting a costume back"))
@@ -949,7 +981,7 @@ class CharacterSwapDialog(QDialog):
         except Exception as error:
             self.report.setPlainText(_tr('Not possible as set up: {0}\n\nNothing was written.').format(error))
             return
-        paths, states = self.paths, list(self.states)
+        paths = self.paths
         slots = list(sources)
         names = sorted({s.name for s in sources.values()})
         details = self.details()
@@ -960,9 +992,9 @@ class CharacterSwapDialog(QDialog):
 
         def task(progress, cancelled):
             def attempt(detail):
-                sources, plans, dress, colours = made(detail)
+                sources, plans, dress = made(detail)
                 return cs.prepare(paths["exe"], paths["dat"], paths["idx"], paths["img"],
-                                  sources, slots, plans, state_paths=states, progress=progress,
+                                  sources, slots, plans, progress=progress,
                                   dress=dress, dress_colours=colours, retail_exe=retail_exe,
                                   costume_art=costume_art)
             if not from_file:

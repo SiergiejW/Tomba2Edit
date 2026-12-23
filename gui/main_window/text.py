@@ -617,30 +617,18 @@ class TextMixin:
         language - see formats/text/dicts.detect. Done at open rather than
         when the Translation tab is first looked at, because the TXTD
         viewer decodes text long before anyone goes near that tab."""
-        from formats.text import fontpage
         from formats.text import dicts
         from formats.text import translation
 
+        # A project keeps its character assignments beside the extracted
+        # CD files. Apply them before TXTD and MAIN.EXE are parsed, as
+        # those parsers cache decoded strings for their editors.
         try:
-            page = fontpage.read_page(cd_folder)
+            self.build, why = translation.open_disc(cd_folder)
         except Exception as e:
             print(f"Could not read the font page to identify the build: {e}")
             self.build = dicts.DEFAULT_BUILD
             return
-        exe = b""
-        exe_path = os.path.join(cd_folder, "MAIN.EXE")
-        try:
-            if os.path.exists(exe_path):
-                with open(exe_path, "rb") as f:
-                    exe = f.read()
-        except Exception:
-            exe = b""
-        self.build, why = dicts.detect(page, exe)
-        translation.use_build(self.build)
-        # A project keeps its character assignments beside the extracted
-        # CD files. Apply them before TXTD and MAIN.EXE are parsed, as
-        # those parsers cache decoded strings for their editors.
-        translation.load(cd_folder)
         print(f"Build: {self.build} - {why}")
 
     def _font_page_saved(self):

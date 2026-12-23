@@ -8,9 +8,11 @@ import hashlib
 import json
 import os
 import pickle
+import struct
 import sys
 
 import numpy as np
+from formats.text import translation
 from gui import i18n
 from gui.i18n import N_
 from gui.i18n import tr as _tr
@@ -184,7 +186,8 @@ def _prepared_name(args, fast):
                                             "level_panel.py")]
     code.append(os.path.join(os.path.dirname(here), "widgets", "collision_overlay.py"))
     return scene_cache.key("prepared", *(a or "" for a in args), fast, i18n.language,
-                           os.path.join(os.path.dirname(args[0]), "TOMBA2.IMG"), *code)
+                           os.path.join(os.path.dirname(args[0]), "TOMBA2.IMG"),
+                           translation.path_for(os.path.dirname(args[0])), *code)
 
 
 def main(argv):
@@ -202,6 +205,10 @@ def main(argv):
     if scene_cache.copy_out(kept, os.path.join(directory, "stage-0.pickle")):
         print("stage-0.pickle", flush=True)
         return 0
+    try:
+        translation.open_disc(os.path.dirname(args[0]), args[4])    # signs and names are read here
+    except (OSError, ValueError, IndexError, struct.error) as exc:
+        print(f"character table: {exc}", file=sys.stderr)
     vram = load_vram(args[0], args[1], args[2])
     phases = None
     sequence = 0

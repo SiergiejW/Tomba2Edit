@@ -340,8 +340,8 @@ class ViewerDispatchMixin:
                                 self.mdat_panel.geometry_cell_size = (
                                     lambda item=selected_item: self._geometry_cell_size(item))
                                 self.mdat_panel.prepare_geometry_textures = (
-                                    lambda source, vram, part, kept=None, state=None, item=selected_item:
-                                    self._prepare_geometry_textures(item, source, vram, part, kept, state))
+                                    lambda source, vram, part, kept=None, item=selected_item:
+                                    self._prepare_geometry_textures(item, source, vram, part, kept))
                                 self.mdat_panel.commit_geometry_textures = self._commit_geometry_textures
                                 self.mdat_panel.geometry_frame_forecast = (
                                     lambda result, item=selected_item:
@@ -419,8 +419,8 @@ class ViewerDispatchMixin:
                                 self.smst_panel.geometry_growth_budget = (
                                     lambda item=selected_item: self._geometry_growth_budget(item))
                                 self.smst_panel.prepare_geometry_textures = (
-                                    lambda source, vram, part, kept=None, state=None, item=selected_item:
-                                    self._prepare_geometry_textures(item, source, vram, part, kept, state))
+                                    lambda source, vram, part, kept=None, item=selected_item:
+                                    self._prepare_geometry_textures(item, source, vram, part, kept))
                                 self.smst_panel.commit_geometry_textures = self._commit_geometry_textures
                                 # So the VRAM view's CLUT list offers the
                                 # palettes this model actually samples,

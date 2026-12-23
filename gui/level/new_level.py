@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, Q
                              QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QRadioButton, QVBoxLayout)
 
 from formats.archive import project_file
-from game import game_build, new_levels
+from game import new_levels
 from game.level_run import arrivals_for
 from gui.i18n import tr as _tr
 

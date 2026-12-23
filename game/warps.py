@@ -391,9 +391,11 @@ def boundary_exits(exe, overlay, area):
             way = Exit(target, arrival, bounds, plane, tests, pin,
                        _came(path['conds'], min(s[0] for s in spans), max(s[1] for s in spans)), indoors, room)
             same = (target, arrival, plane, way.came)
-            if same not in found or (found[same][0], -len(found[same][1].pin)) > (moved, -len(pin)):
-                found[same] = moved, way
-    _EXITS[key] = [way for _moved, way in found.values()]
+            # Paths to one exit: the one that names its room, then the one that stands Tomba somewhere.
+            rank = moved, room is None, -len(pin)
+            if same not in found or found[same][0] > rank:
+                found[same] = rank, way
+    _EXITS[key] = [way for _rank, way in found.values()]
     return _EXITS[key]
 
 
@@ -488,11 +490,12 @@ def exit_point(exe, area, way):
 _DESTINATIONS = {}
 
 ROOM_ENTRANCES = (0x800732C0, 0x80073328)   # the shared helper that takes Tomba into a room, and its other form
+PASSAGE = 0x80073260                        # f_PrepareInteriorTransition: the start those share
 A02_DOORS, A06_DOORS, A07_DOORS, TEMPLE_DOORS = 0x8011718C, 0x8011FE54, 0x8011A398, 0x8011F16C
 A06_JUMPS = (0x801200A8, 0x801202A8)
 _BUILD = game_build.Addresses(globals(), main=(
     'POINTERS', 'SECTION_BASE', 'SECTION_NAMES', 'MOVEMENT_HINT', 'ENTRANCE_INDICATOR', 'LINKED_DOOR', 'DESTINATION',
-    'ARRIVED', 'INDOORS', 'ROOM', 'LEAVING', 'ROOM_ENTRANCES'),
+    'ARRIVED', 'INDOORS', 'ROOM', 'LEAVING', 'ROOM_ENTRANCES', 'PASSAGE'),
     overlay={'A02_DOORS': 'A02', 'A06_DOORS': 'A06', 'A06_JUMPS': 'A06', 'A07_DOORS': 'A07', 'TEMPLE_DOORS': 'A08'})
 
 
@@ -587,8 +590,8 @@ def _destinations(exe, overlay, handler, interior, area, scene, slot, hints, rea
                  7: 6, 8: 6, 9: 5, 10: 5, 11: 3, 12: 7}
         if interior in rooms:
             out.add(room_destination(rooms[interior]))
-    enters_room = False
-    pending = []
+    enters_room = starts_passage = False
+    pending, sections = [], []
     for at in flow.preds:
         image = flow.image(at)
         if image is None:
@@ -631,14 +634,19 @@ def _destinations(exe, overlay, handler, interior, area, scene, slot, hints, rea
         elif ins.name == 'sb' and interior is not None:
             # src_Interior (0x800BF817) written: this routine enters a room - the
             # slot's own, as the door controllers store actor +3 there.
-            addresses = flow.before(ins.rs, at, 0, set())
-            if addresses and all(v is not None and (v[0] + ins.imm) & 0xffffffff == ROOM
-                                 for v in addresses):
+            addresses = {None if v is None else (v[0] + ins.imm) & 0xffffffff
+                         for v in flow.before(ins.rs, at, 0, set()) or [None]}
+            if addresses == {ROOM}:
                 enters_room = True
+            elif addresses == {ARRIVED}:
+                values = flow.before(ins.rt, at, 0, set())
+                if values and all(v is not None and v[1] is None and v[2] is None for v in values):
+                    sections += [(at, v[0] & 0xff) for v in values]
         elif ins.name == 'jal' and interior is not None:
             # Verified shared entry helper.
             if ins.target in ROOM_ENTRANCES:
                 out.add(room_destination(interior))
+            starts_passage = starts_passage or ins.target == PASSAGE != 0
     # A store the very next lines overwrite (a default, then the real value) is not a destination.
     out.update(d for at, d in pending if d is not None and not any(0 < later - at <= 0x20 for later, _ in pending))
     if enters_room and not (area == 2 and handler == A02_DOORS):
@@ -646,6 +654,14 @@ def _destinations(exe, overlay, handler, interior, area, scene, slot, hints, rea
         if scene is None:
             # Outside, a same-area arrival is the way back out of that room, not a destination.
             out = {d for d in out if not (d[0] == 'area' and d[1] == area)}
+    if starts_passage and not out and len({number for _at, number in sections}) == 2:
+        # Donglin's Treasure House: he walks through the wall into another section and back out of it,
+        # without a room or a new arrival. The first section it names is the one behind the door.
+        number = min(sections)[1]
+        rows = spawns(exe, area)
+        hint = door_hint(exe, overlay, handler, interior, flow)
+        name = place_name(hints, hint) or (rows[number][5] if number < len(rows) else '')
+        out.add(('through', area, number, name))
     return sorted(out)
 
 
@@ -656,7 +672,7 @@ def destination_label(destination):
         return _tr('warp: post {0}').format(arrival)
     if kind == 'door':
         return _tr('warp: through to door {0}').format(arrival) + (f' ({name})' if name else '')
-    if kind == 'part':
+    if kind in ('part', 'through'):
         return _tr('warp: {0}').format(name)
     if kind == 'interior':
         return _tr('warp: room {0}').format(number) + (f' ({name})' if name else '')

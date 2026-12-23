@@ -191,44 +191,26 @@ class GeometryImportDialog(QDialog):
             self.auto=discover(self.path,names)
             for key,label,_filter in TEXTURE_MODES:self.textures.addItem(_tr(label),key)
         else:
-            self.textures.addItem(_tr('Keep the target’s textures'),_tr('keep'));self.textures.setEnabled(False)
+            self.textures.addItem(_tr('Keep the target’s textures'),'keep');self.textures.setEnabled(False)
         self.textures.activated.connect(self.texture_mode_picked)
         self.choose.clicked.connect(lambda:self.choose_file(self.texture_mode))
         self.choose.setVisible(False)
         row=QHBoxLayout();row.addWidget(QLabel(_tr('Textures')));row.addWidget(self.textures,1);row.addWidget(self.choose)
         self.texture_hint=QLabel();self.texture_hint.setWordWrap(True)
         self.texture_hint.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        # Where they go. A savestate is the only evidence that VRAM no file
-        # writes is also left alone by the game (game/level_textures.py).
-        self.state=None
-        self.room=QComboBox()
-        self.room.addItem(_tr('Only what the replaced model frees (recommended)'),_tr('freed'))
-        self.room.addItem(_tr('Also VRAM a savestate shows the game leaves empty…'),_tr('state'))
-        self.room.setEnabled(self.foreign);self.room.activated.connect(self.room_picked)
-        room_row=QHBoxLayout();room_row.addWidget(QLabel(_tr('Texture room')));room_row.addWidget(self.room,1)
         self.room_hint=QLabel();self.room_hint.setWordWrap(True)
         self.shading=QComboBox()
-        self.shading.addItem(_tr('Automatic (recommended)'),_tr('auto'));self.shading.addItem(_tr('Ignore: light every face evenly'),_tr('none'))
+        self.shading.addItem(_tr('Automatic (recommended)'),'auto');self.shading.addItem(_tr('Ignore: light every face evenly'),'none')
         self.shading.currentIndexChanged.connect(self.refresh)
         shade_row=QHBoxLayout();shade_row.addWidget(QLabel(_tr('Vertex colours')));shade_row.addWidget(self.shading,1)
         self.shading_hint=QLabel();self.shading_hint.setWordWrap(True)
         layout.addLayout(row);layout.addWidget(self.texture_hint)
-        layout.addLayout(room_row);layout.addWidget(self.room_hint)
+        layout.addWidget(self.room_hint)
         layout.addLayout(shade_row);layout.addWidget(self.shading_hint)
         return box
 
-    def room_picked(self,index):
-        if self.room.itemData(index)=='state':
-            path,_=QFileDialog.getOpenFileName(self,_tr('A savestate taken in this level'),str(self.path.parent),_tr('All files (*)'))
-            self.state=path or self.state
-        else:self.state=None
-        self.room.setCurrentIndex(1 if self.state else 0)
-        self.refresh()
-
     def room_report(self):
         if not self.foreign:return ''
-        if self.state:
-            return (_tr('New textures may also use VRAM that no file of this level loads into and that {0} shows empty. Take the savestate in this level; one moment cannot show everything the game ever draws there.').format(Path(self.state).name))
         return (_tr('New textures go where the replaced model’s were. If they do not all fit at full size you are asked '
                 'before anything is shrunk.'))
 
@@ -409,7 +391,7 @@ class GeometryImportDialog(QDialog):
             QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
             QApplication.processEvents()
             try:
-                self.prepared=self.prepare(faces,mode,source,self.state)
+                self.prepared=self.prepare(faces,mode,source)
             finally:
                 QApplication.restoreOverrideCursor()
                 self.buttons.setEnabled(True)
@@ -439,7 +421,6 @@ class GeometryImportDialog(QDialog):
         worst=min(shrunk,key=lambda s:int(s['scale'].split('/')[0]))
         answer=QMessageBox.question(self,_tr('Not all textures fit at full size'),
             _tr('{0} of {1} texture regions do not fit this level’s VRAM at full size and would be shrunk - the worst from {2} to {3} texels.\n\nTo keep them whole, go back and ').format(len(shrunk), textures['report']['rectangles'], worst['texels'], worst['became'])
-            +('' if self.state else _tr('either give the import more room (Texture room: a savestate taken in this level) or '))
             +_tr('untick objects you can do without.\n\nImport with the shrunk textures?'),
             QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)
         return answer==QMessageBox.StandardButton.Yes

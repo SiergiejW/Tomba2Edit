@@ -627,17 +627,27 @@ def read_dispatch(overlay_path, base=None):
 
 
 def read_clip_table(overlay_path, offset, limit=400):
-    """The (start, length) rows of one clip table, until the chain ends."""
+    """The (start, length) rows of one clip table, until the chain ends.
+
+    The Special Edition mutes a clip by zeroing its length, so such a row
+    belongs to the chain when the one after it starts where the clip ended."""
     data = _overlay_data(overlay_path)
     out = []
     at = offset
     expect = 0
     while at + 4 <= len(data) and len(out) < limit:
         start, length = struct.unpack_from("<HH", data, at)
-        if start != expect or not (0 < length < 400):
+        if start != expect or length >= 400:
             break
-        out.append((start, length))
         expect = start + length
+        if not length:
+            if not out or at + 8 > len(data):
+                break
+            after, following = struct.unpack_from("<HH", data, at + 4)
+            if not (start < after < start + 400 and 0 < following < 400):
+                break
+            expect = after
+        out.append((start, length))
         at += 4
     return out
 
@@ -654,16 +664,8 @@ def find_tables(overlay_path, min_entries=MIN_TABLE):
         if start != 0 or not (0 < length < 400):
             i += 4
             continue
-        entries = [(start, length)]
-        at = start + length
-        j = i + 4
-        while j + 4 <= len(data):
-            s2, l2 = struct.unpack_from("<HH", data, j)
-            if s2 != at or not (0 < l2 < 400):
-                break
-            entries.append((s2, l2))
-            at = s2 + l2
-            j += 4
+        entries = read_clip_table(data, i, len(data) // 4)
+        j = i + 4 * len(entries)
         if len(entries) >= min_entries:
             out.append((i, entries))
             i = j

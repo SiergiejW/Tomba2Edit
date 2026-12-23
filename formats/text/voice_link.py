@@ -685,6 +685,9 @@ class VoiceLink:
                 index = first + n
                 if index >= len(entries):
                     break
+                if not entries[index][1]:
+                    played.append(index)        # muted on this disc
+                    continue
                 block = xa.decode_channel(
                     f, self.lba,
                     voice.clip_sectors(entries[index], channel, self.sectors),
@@ -696,6 +699,8 @@ class VoiceLink:
                 played.append(index)
         if not played:
             return None, 0, (_tr("Clip {0} is past the end of this master's table ({1} entries).").format(first, len(entries)))
+        if not samples:
+            return None, 0, _tr("This line has no voice.")
         which = (_tr('clip {0}').format(played[0]) if len(played) == 1
                  else _tr('clips {0}-{1}').format(played[0], played[-1]))
         return samples, rate, (

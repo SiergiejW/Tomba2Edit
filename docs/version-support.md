@@ -74,22 +74,46 @@ fixtures and existing code maps. It verifies movable MAIN pools have no direct
 instruction references and measures SOP's scroll pointer table. It emits only
 layout metadata, never game assets.
 
-## Remaining parity work
+## What works where
 
-This is not yet complete US feature parity. Native event-script allocation,
-custom NPC registration/import, play-as-character patches, custom pickup
-allocation, town cloning and boot modifications still contain US-specific
-implementations. Tomba's animation preview table also remains US-specific.
-Those need translated code references and allocation/runtime validation rather
-than simply removing their build guards.
+"Full" releases are US, English PAL, French, German, Italian, Spanish and
+Japanese retail, the Special Edition (each `.car` image), both prototypes and
+the fan translations built on any of them.
+
+| | Full releases | Demos |
+| --- | --- | --- |
+| Show levels, edit existing objects, test runs | yes | yes |
+| New objects, pickups, NPCs, signposts, warp posts | yes | no free memory measured |
+| New levels | yes | no |
+| Play as another character, gameplay settings, boot options | yes | no |
+| Voices for spoken lines | wherever the disc has a recording | no `VOICE.XA` |
+
+All code keeps US retail addresses; `game/game_build.py` maps them to the open
+release from `decomp/builds/*.json`.
+
+## Differences worth knowing
+
+- **Japanese texts** are 16-bit units and their tables count units, in the
+  resident banks (messages, hints, signposts) as well as in TXTD. New signposts
+  are written that way, full width, 20 characters a line.
+- **BGM.XA** in the Japanese game and the September prototype is listed in
+  MAIN.EXE at file offset 0x85C as eight rows of five pairs. The Japanese disc
+  holds the US pieces in another order (`area_settings.JP_ORDER`).
+- **The Special Edition mutes a clip** by zeroing its length in the clip table.
+  The table goes on after it.
+- **Prototypes** carry text for lines whose recordings and clip tables are not
+  on the disc yet, so those lines have no voice in the game either.
+- **Test runs** use DuckStation at 4x CD reads. At 10x the Japanese game rereads
+  one sector for ever.
+- **Object lists of areas 4, 6 and 8** (all releases, US included) are named in
+  the spawner's code, one per section of the area, and the scene table is read
+  for rooms only. `new_npc.append_record` adds to every section's list and
+  repoints the code; `new_npc.follow_sections` keeps their copies alike.
 
 The voice report's `unresolved` list means TXTD still contains a non-FF clip
 number but no matching dispatch was found. Such a number is not proof of audio:
 for example, English PAL A08 master 16 retains one clip number, but its native
-dispatch goes directly to the return instruction. Some prototype areas also
-lack clip tables. Full line-by-line voice verification and emulator gameplay
-after localized native edits remain outstanding. The opening-scene checks do
-not establish that every area and every feature works in gameplay.
+dispatch goes directly to the return instruction.
 
 Run the source application to use these changes; the pre-existing packaged
 executable is not updated by editing Python sources.

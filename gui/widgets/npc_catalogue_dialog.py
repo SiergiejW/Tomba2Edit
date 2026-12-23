@@ -1,7 +1,7 @@
 """Characters that can be registered for an area's NPC picker."""
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+    QComboBox, QDialog, QDialogButtonBox, QFormLayout,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QMessageBox, QPushButton, QSplitter, QVBoxLayout, QWidget)
 from gui.i18n import tr as _tr
@@ -68,17 +68,8 @@ class NpcCatalogueDialog(QDialog):
         splitter.setSizes([550, 300])
         self.name = QLineEdit()
         self.name.setPlaceholderText(_tr('Name in the NPC picker'))
-        self.state_path = QLineEdit()
-        self.state_path.setPlaceholderText(_tr('Only needed when the character needs additional textures'))
-        self.state_path.setToolTip(_tr('A savestate taken while standing in the destination area.'))
-        state_row = QHBoxLayout()
-        state_row.addWidget(self.state_path, 1)
-        browse = QPushButton(_tr('Browse…'))
-        browse.clicked.connect(self.browse_state)
-        state_row.addWidget(browse)
         fields = QFormLayout()
         fields.addRow(_tr('NPC model name'), self.name)
-        fields.addRow(_tr('Destination savestate'), state_row)
         self.import_button = QPushButton(_tr(_tr('Register for this area')))
         self.import_button.setEnabled(False)
         self.import_button.clicked.connect(self.import_selected)
@@ -138,8 +129,8 @@ class NpcCatalogueDialog(QDialog):
                 item = QListWidgetItem(recipe.name, self.available)
                 item.setData(Qt.ItemDataRole.UserRole, recipe)
                 item.setToolTip(recipe.describe())
-                if (self.preferred_data is not None
-                        and recipe.model_data.rstrip(b'\0') == self.preferred_data.rstrip(b'\0')):
+                if (self.preferred_data is not None and self.preferred_data.rstrip(b'\0') in (
+                        recipe.model_data.rstrip(b'\0'), recipe.source_model_data.rstrip(b'\0'))):
                     preferred = self.available.count() - 1
             self.filter(self.search.text())
             if preferred is not None:
@@ -187,13 +178,6 @@ class NpcCatalogueDialog(QDialog):
             self.imported_destination = self.destination.currentData()
             self.accept()
 
-    def browse_state(self):
-        path, _filter = QFileDialog.getOpenFileName(
-            self, _tr('Savestate from the destination area'), self.state_path.text(),
-            _tr('Emulator savestates (*.sav *.state *.sstate *.000 *.001 *.002);;All files (*)'))
-        if path:
-            self.state_path.setText(path)
-
     def import_selected(self):
         item = self.available.currentItem()
         recipe = item.data(Qt.ItemDataRole.UserRole) if item else None
@@ -203,8 +187,7 @@ class NpcCatalogueDialog(QDialog):
         try:
             self.import_button.setEnabled(False)
             model = self.host.import_npc_recipe(
-                recipe, destination, name=self.name.text().strip() or recipe.name,
-                state_path=self.state_path.text().strip() or None, parent=self)
+                recipe, destination, name=self.name.text().strip() or recipe.name, parent=self)
             if model is None:
                 return
             self.imported_model = model

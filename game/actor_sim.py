@@ -2356,11 +2356,15 @@ class World:
         controller = self._alloc(ACTOR_SIZE + MAX_PARTS * 4)
         first = len(self.actors)
         self.running, self.running_scene = None, scene or None
+        # Every placement of the area stands here at once, the game only those
+        # near Tomba: the scene's own list never finds its pools full.
+        placed, self.pool_used = self.pool_used, collections.Counter()
         try:
             self.cpu.call(spawner, (controller, scene), budget=budget, sp=STACK)
         except EmuError:
             return None
         finally:
+            self.pool_used += placed
             self.running_scene = None
         made = self.actors[first:]
         if made and not all(self._code(read(a.address + CALLBACK, 4)) for a in made):

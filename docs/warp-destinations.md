@@ -37,6 +37,16 @@ live actor. The four pipes with +0x76 clear are only scenery and get no label.
 `listed_exits` finds doors that are only in the spawn list of a section Tomba
 must arrive at: the end of Kujara Ranch's flight, to Water Temple arrival 23.
 
+A way out inside an interior is filed under that room: the windmill of
+Fishermen's Town (interior 2) has its pipe to the Large Mine's Pipe Area at
+height -3775 (f_EnforceA00TombaBoundsAndInteriorExit).
+
+A door between two sections of one area calls f_PrepareInteriorTransition
+(0x80073260) and is walked both ways, so it has no arrival of its own. It is
+labelled by the name on its door hint, else the section's: Donglin 12.7 leads
+to the Treasure House. Go to
+warp destination flies the camera to its other side.
+
 Known and not shown: the flight's early landing (arrivals 8 and 2), which can
 happen anywhere on its ground; Fishermen's Town 0x80120C50 and Ranch 0x8011E6AC,
 which nothing in the retail files calls; the travel item's own menu.

@@ -10,15 +10,13 @@ from gui.widgets.geometry_import_dialog import GeometryImportDialog
 from gui.i18n import tr as _tr
 
 
-def prepare_import(faces, source, blob, kind, part, *, library=(), growth=0, cell_size=None, install=None,
-                   state=None):
+def prepare_import(faces, source, blob, kind, part, *, library=(), growth=0, cell_size=None, install=None):
     """(ImportResult, prepared textures or None) for the dialog's faces.
 
     Faces on the target's own materials go in as they are. The rest are
     foreign: `source` (an obj_textures.Source) says where their textures
-    come from and `install(packets, vram, part, kept, state)` finds room
-    for them in the level - without touching what the kept faces still
-    read, and in VRAM the savestate `state` shows unused if one is given."""
+    come from and `install(packets, vram, part, kept)` finds room for
+    them in the level - without touching what the kept faces still read."""
     def build(mesh, materials):
         return import_faces(mesh, blob, kind, part, max_growth=growth, material_library=materials,
                             cell_size=cell_size, growth_alignment=2048)
@@ -36,7 +34,7 @@ def prepare_import(faces, source, blob, kind, part, *, library=(), growth=0, cel
         return [replace(r, face=replace(r.face, object=foreign[order[n]].object)) for n, r in enumerate(found)]
     early = named(records(staged, 'SMST', 0))
     build(kept + [r.face for r in early], list(library) + early)    # geometry errors before the slow part
-    textures = install(staged, vram, part, obj_textures.packets(kept), state)
+    textures = install(staged, vram, part, obj_textures.packets(kept))
     textures['library'] = named(textures['library'])
     result = build(kept + [r.face for r in textures['library']], list(library) + textures['library'])
     report = textures['report']
@@ -115,10 +113,10 @@ def install_exchange(panel, kind):
                 with open(source, 'rb') as stream:
                     stream.seek(address)
                     library = records(stream.read(size), kind, part)
-            def prepare(faces, mode, source, state=None):
+            def prepare(faces, mode, source):
                 result, textures = prepare_import(
                     faces, source, viewer.blob, kind, part, library=library, growth=growth,
-                    cell_size=cell_size, state=state,
+                    cell_size=cell_size,
                     install=getattr(panel, 'prepare_geometry_textures', None))
                 if forecast and not result.unchanged:
                     result.frames = forecast(result)

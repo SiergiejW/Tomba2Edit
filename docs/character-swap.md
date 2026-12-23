@@ -35,7 +35,7 @@ Every other SMST on the disc is checked to still read the same texels; one that 
 
 ## A body per costume, and editing what is installed
 
-- Each costume row has its own **Body**: "Leave as is", or any body loaded in the dialog. Every body remembers its own skeleton and bone map. **Give every costume this body** fills all rows.
+- Each costume row has its own **Body**: "Leave as is", or any body loaded in the dialog. Every body remembers its own skeleton and bone map. The ticks above the bone map and the dress colours stay as they are set when another body is picked. **Give every costume this body** fills all rows.
 - **Tomba slot as installed** is the costume as the project has it now: Tomba on a retail disc, or the swapped body after an install. To make a costume variant, export it, edit it in Blender, import it and give it to one row.
 - On import, a face keeps reading art that is already loaded when two things hold:
   - its `T2_` material's picture matches the resident VRAM at that page and palette, texel for texel over the face's UV box;
@@ -72,7 +72,7 @@ When a disc character's art has no room only because of its shape, `prepare` tri
 
 `f_RedrawPants` uploads five palettes per pants item from MAIN.EXE (`PANTS_TABLES`) to x=496 on rows `PANTS_ROWS`, when pants are equipped and when the player is set up. Item 0 is green, 1 blue, 2 red. Slot 4 (0xD9BE0) is read only by Invisible Clothes on the retail disc, so a body can take it.
 
-With **Dress follows the pants** ticked for a body:
+With **Dress follows the pants** ticked (one dress only: the body it was ticked on, else the first one worn; the report names the bodies that keep their colours):
 - the palette most of its pelvis faces read goes onto slot 4;
 - its coloured entries (saturation over 0.35) are recoloured onto each pants item's ramp (Tomba's shorts, slot 0 entries 0–5) by brightness;
 - greys and whites stay as they are;
@@ -191,4 +191,6 @@ A disc with Tabby on all 11 costumes was booted from scratch in the headless Bee
 
 **2026-11-30, the full mod** (squirrel, pink pig, water pig, Tabby on the rest, Tomba on every Tabby): boot to free play, then all 11 costume changes. Buffer, bones, parts and live VRAM all matched, and the intro vortex shows Tomba falling, mouth open. The last pig boss area (normal and petrified) and the outro were checked offline only (every texel read verified in the install), not in an emulator.
 
-Runtime VRAM uploads other than the pants palettes are only known from savestates you add.
+Runtime VRAM uploads other than the pants palettes are not known to the install.
+
+**See-through bodies.** Every boss pig's model is authored semi-transparent, and the actor draws it solid (render mode 1 with +0x1B clear). `npc_catalogue.bake_blend` writes that into the captured model, so the preview and the installed costume are solid too.

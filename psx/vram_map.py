@@ -12,14 +12,15 @@ Town of the Fishermen:
     is written every frame. Pages 0-4 and 16-20 are exactly that region,
     which is why nothing claims them and why they are the last place a
     texture may go.
-  - The resident set is not AREA_01 alone. AREA_00, AREA_01 and AREA_02
-    all matched the state at 100%, as did AREA_04, which is that level's
-    own chunk. Everything else matched around 10%, which is chance.
+  - The resident set is not AREA_01 alone: AREA_00 stays too. AREA_02
+    matched that state as well, but it is the title screen, there only
+    until an area loads over it - every halfword of it is some area's.
 
-So what is loaded at any moment is chunks 0, 1 and 2 plus the area you
-are standing in, and the display region on top. Free space is what none
-of those touch - and it is scarce: for AREA_04 it comes to about 12,600
-halfwords, all of it in pages 24-31.
+So what is loaded at any moment is chunks 0 and 1 plus the area you are
+standing in, and the display region on top. The game also writes a few
+palettes itself while it runs - RUNTIME below, read from its code. Free
+space is what none of those touch, and it is scarce: 11,600 halfwords in
+AREA_04 beside the title screen's 62,720, and 3,300 in all in AREA_0C.
 
 That is why free_for() takes the areas a texture has to survive in. A
 model used in three levels needs space none of those three claims; a
@@ -40,13 +41,33 @@ from gui.i18n import tr as _tr
 
 IDX_STRIDE = 0x800
 
-# The chunks that are loaded whatever area you are in - measured from a
-# savestate, not assumed. See the header.
-ALWAYS_RESIDENT = (0, 1, 2)
+# The chunks that are loaded whatever area you are in: no area writes over
+# a single halfword of these. See the header. START.BIN loads them once, at
+# boot; the title screen and every area visited load after them, each its
+# own chunk only, so what is added to these is safe only where no chunk writes.
+ALWAYS_RESIDENT = (0, 1)
 
 # The display. Two 320x256 buffers stacked, so every row of the first 320
 # halfword columns. Nothing declares it and everything overwrites it.
 DISPLAY_COLUMNS = 320
+
+# What the game itself writes while it runs, as (x, y, w, h): every
+# LoadImage and MoveImage in MAIN.EXE and the overlays whose target is a
+# constant. The table-driven palettes (formats/animation/clut_anim.py) sit
+# inside their area's own art, as do the fades, which write back what they
+# read. Checked against 17 savestates: nothing else turned up.
+RUNTIME = tuple((496, y, 16, 1) for y in (0x1E2, 0x1E5, 0x1C9, 0x1D0, 0x1B3)) + (   # f_RedrawPants
+    (944, 256, 16, 1),)                                                             # in every state
+AREA_RUNTIME = {                        # by area, the same for its purified version
+    0: ((1008, 0xE7, 16, 1), (1008, 0xE5, 16, 1), (1008, 0xDE, 16, 1), (1008, 0xBE, 16, 1),
+        (816, 0xCD, 16, 1), (880, 0xD5, 16, 1)),
+    1: ((1008, 0xEB, 16, 1),),
+    4: ((640, 0x100, 256, 0x4B), (640, 0x180, 256, 0x4F), (752, 0xB5, 16, 0x4B), (560, 0x1B1, 16, 0x4F)),
+    5: ((640, 0x100, 256, 0x4E), (640, 0x180, 256, 0x4C), (752, 0xB2, 16, 0x4E), (560, 0x1B4, 16, 0x4C)),
+    6: ((1008, 0xD0, 16, 1), (1008, 0xC0, 16, 1)),
+    8: ((1008, 0xE7, 16, 1),),
+}
+FIRST_AREA, PURIFIED = 4, 22            # an area's chunk, and how far on its purified one is
 
 # The texture pages that lie entirely inside the display region, and so
 # can never hold a texture.
@@ -162,7 +183,24 @@ def anywhere_but_display():
     return ~display_map()
 
 
-def free_for(shards, areas, occupied=None):
+def runtime_map(chunks=()):
+    """What the game writes itself while it runs, in any of these chunks."""
+    rects = list(RUNTIME)
+    for chunk in chunks:
+        area = chunk - FIRST_AREA
+        rects += AREA_RUNTIME.get(area - PURIFIED if area >= PURIFIED else area, ())
+    out = empty_map()
+    for x, y, w, h in rects:
+        out[y:y + h, x:x + w] = True
+    return out
+
+
+def loads_after(shards, chunk):
+    """The chunks that can write over what `chunk` put in VRAM while it is needed."""
+    return tuple(c for c in shards if c not in ALWAYS_RESIDENT) if chunk in ALWAYS_RESIDENT else ()
+
+
+def free_for(shards, areas, into=None):
     """Halfwords nothing writes in ANY of `areas`.
 
     A texture placed here survives in every one of them, which is the
@@ -170,17 +208,10 @@ def free_for(shards, areas, occupied=None):
     VRAM in general, only VRAM that the areas you care about leave
     alone.
 
-    `occupied` is what savestates say is in use (see
-    psx/state_vram.py) and is the only way to account for what the
-    game uploads at runtime rather than out of the IMG - palettes and
-    sprite art that no shard table mentions. Without one, this is an
-    optimistic answer and should be treated as such."""
-    used = display_map() | claims_of(shards, ALWAYS_RESIDENT)
-    for area in areas:
-        used |= claims_of(shards, (area,))
-    if occupied is not None:
-        used |= occupied
-    return ~used
+    `into` is the chunk the pixels are written to, when it is not each
+    area's own: a resident one needs space that no later chunk takes."""
+    areas = tuple(areas) + loads_after(shards, into)
+    return ~(display_map() | claims_of(shards, tuple(ALWAYS_RESIDENT) + areas) | runtime_map(areas))
 
 
 def claim_maps(idx_path, img_path):

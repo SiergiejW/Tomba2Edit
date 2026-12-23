@@ -21,7 +21,7 @@ class TextureMigrationMixin:
     the window through self.
     """
 
-    def _prepare_geometry_textures(self, item, source, vram, part, kept=None, state=None):
+    def _prepare_geometry_textures(self, item, source, vram, part, kept=None):
         from game.geometry_textures import prepare
         from gui.widgets.import_worker import run_import
         entry = self._entry_of(item)
@@ -31,7 +31,7 @@ class TextureMigrationMixin:
         edits = self._pack_pending_file_edits()
         overlay = self.overlay_for_area(entry['area']) if entry.get('area') is not None else None
         return run_import(lambda progress,cancelled: prepare(cd, entry, edits, source, vram,
-                                         part=part, overlay=overlay, kept=kept, state=state,
+                                         part=part, overlay=overlay, kept=kept,
                                          progress=progress,cancelled=cancelled), self, reporting=True)
 
     def _commit_geometry_textures(self, prepared):

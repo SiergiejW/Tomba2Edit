@@ -1934,7 +1934,7 @@ def prepare(exe_path, dat_path, idx_path, img_path, source, slots, plans, *args,
 
 
 def prepare_uncut(exe_path, dat_path, idx_path, img_path, source, slots, plans,
-                  state_paths=(), progress=print, dress=(), dress_colours=None, retail_exe=None,
+                  progress=print, dress=(), dress_colours=None, retail_exe=None,
                   costume_art=()):
     """Everything a swap writes, verified, without writing it.
 
@@ -1950,7 +1950,7 @@ def prepare_uncut(exe_path, dat_path, idx_path, img_path, source, slots, plans,
     cells nothing reads any more are free for costume art again."""
     from formats.archive import repacker
     from formats.images import img_writer
-    from psx import state_vram, vram_map
+    from psx import vram_map
 
     paths = [Path(p) for p in (exe_path, dat_path, idx_path, img_path)]
     originals = {p: p.read_bytes() for p in paths}
@@ -2079,14 +2079,7 @@ def prepare_uncut(exe_path, dat_path, idx_path, img_path, source, slots, plans,
     for address in PANTS_CLUTS:
         x, y = psx_vram.clut_address_xy(address)
         reclaim[y, x:x + 16] = False
-    occupied = None
-    for path in state_paths:
-        seen = state_vram.read(path, chunk_vram(SYSTEM_CHUNK))
-        here = state_vram.runtime_only(seen, shards, state_vram.resident_areas(seen, shards, chunk_vram))
-        occupied = here if occupied is None else occupied | here
-    if occupied is not None:
-        reclaim &= ~occupied
-    free = vram_map.free_for(shards, list(shards), occupied)
+    free = vram_map.free_for(shards, list(shards))
 
     # art that can stay at its own coordinates (a costume put back, crops of
     # retail art): painted there, packet by packet, where those cells may be
@@ -2162,14 +2155,10 @@ def prepare_uncut(exe_path, dat_path, idx_path, img_path, source, slots, plans,
     reused = sum(len(smst_edit.packet_slots(part)) for part in kept_parts)
     if reused:
         lines.append(_tr('{0} face(s) reuse art already loaded.').format(reused))
-    if additions and not state_paths:
-        lines.append(_tr("No savestate given: what the game uploads at runtime is "
-                     "not accounted for beyond the pants palettes."))
 
     # the dress: one palette, wherever its art landed, onto pants slot 4
     dress_clut, dress_words = None, None
-    dressed = [src for src in {id(x): x for x in sources.values()}.values()
-               if any(src is d for d in dress)]
+    dressed = [src for src in dress if any(src is x for x in sources.values())]
     if dressed:
         found = {}
         for src in dressed:
@@ -2180,11 +2169,14 @@ def prepare_uncut(exe_path, dat_path, idx_path, img_path, source, slots, plans,
             plan_ = placed.get(key) if key is not None else None
             moved_to = plan_.cluts.get(original, original) if plan_ else original
             art = groups[key]["vram"] if key in groups else bytes(resident_before)
-            found[moved_to] = struct.unpack_from("<16H", art, original)
-        if len(found) > 1:
-            raise SwapError(_tr("Only one dress palette can follow the pants - the bodies given disagree."))
+            found.setdefault(moved_to, (struct.unpack_from("<16H", art, original), src.name))
         if found:
-            (dress_clut, dress_words), = found.items()
+            # only one palette can follow the pants: the first body's
+            dress_clut = next(iter(found))
+            dress_words = found[dress_clut][0]
+            if len(found) > 1:
+                lines.append(_tr("Only the dress of {0} follows the pants; these keep their own colours: {1}.").format(
+                    found[dress_clut][1], ", ".join(name for clut, (_w, name) in found.items() if clut != dress_clut)))
             readers = keepers + [(c.name + " (original)", sources[c.slot].model)
                                  for c in chosen if sources[c.slot].whole]
             for name, blob in readers:
@@ -2942,7 +2934,7 @@ def _stone_palette(vram, address, curve):
 
 
 def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targets=TABBY_TARGETS,
-                 state_paths=(), progress=print, originals=None):
+                 progress=print, originals=None):
     """A body (normally Tomba) on every target model: composite SMST in its
     area's SDAT, its bone table in the overlay set to the body's lengths,
     its art copied into that area's own IMG chunk - over the replaced
@@ -2957,7 +2949,7 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
     from formats.archive import repacker
     from formats.images import img_writer
     from formats.models.obj_exchange import _body
-    from psx import state_vram, vram_map
+    from psx import vram_map
     bodies_for = dict(source) if isinstance(source, dict) else {t: source for t in targets}
     cut = {id(src): in_bands(src) for src in bodies_for.values()}
     bodies_for = {t: cut[id(src)] for t, src in bodies_for.items()}
@@ -3084,22 +3076,13 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
                 sampled(blob, kept)
             except Exception:
                 pass
-        occupied = None
-        for path in state_paths:
-            seen = state_vram.read(path, reader(SYSTEM_CHUNK))
-            if chunk in state_vram.resident_areas(seen, shards, reader):
-                here = state_vram.runtime_only(seen, shards, [chunk])
-                occupied = here if occupied is None else occupied | here
         # only what loads beside this area can clash: the resident chunks
         claims_other = vram_map.claims_of(shards, vram_map.ALWAYS_RESIDENT)
         # over the replaced art first: it is inside the chunk's own shards, so
         # painting it costs nothing; free space means new shards, and the IMG
         # chunk is read only up to img_writer.MAX_CHUNK
         own = replaced & vram_map.claims_of(shards, [chunk]) & ~claims_other & ~kept & ~vram_map.display_map()
-        space = (own | vram_map.free_for(shards, [chunk], occupied)) & ~kept & ~vram_map.display_map()
-        if occupied is not None:
-            own &= ~occupied
-            space &= ~occupied
+        space = (own | vram_map.free_for(shards, [chunk], into=chunk)) & ~kept & ~vram_map.display_map()
         # every body's patches in one biggest-first queue, split where a patch
         # is too tall or wide for the holes left; identical art stored once
         blobs = [w["packed"] for w in work]
@@ -3177,7 +3160,7 @@ def prepare_npcs(exe_path, dat_path, idx_path, img_path, overlays, source, targe
         claimed = vram_map.claims_of(shards, [chunk])
         inside = [a for a in additions if claimed[a[1]:a[1] + a[3], a[0]:a[0] + a[2]].all()]
         fresh = _gathered([a for a in additions if not any(a is b for b in inside)], bytes(area_after),
-                          claims_other | vram_map.display_map())
+                          claims_other | vram_map.display_map() | vram_map.runtime_map([chunk]))
         chunk_paint[chunk] = blanks + inside, fresh
         for t in group:
             src = bodies_for[t]

@@ -1,7 +1,7 @@
 """Put another PS1 game's level into Town of the Fishermen (US retail).
 
     python scripts/import_foreign_level.py edited.obj --vram source.vram --out mods/MyLevel
-           [--disc "bincue/... (Track 1).bin"] [--state savestate] [--colours extract.json]
+           [--disc "bincue/... (Track 1).bin"] [--colours extract.json]
            [--scale 5] [--origin 3721 700 1500] [--game tomba2]
 
 What the OBJ has to be: the model as its own game has it - its units, its
@@ -21,8 +21,7 @@ importer's own cell binning, opens the DRWB for it, and patches MAIN.EXE
 (game/primitive_buffer) and A00.BIN (game/view_wedge). Collision, actors,
 scripts and camera stay Town's.
 
-`--state` is a savestate taken in Town: with it the VRAM no chunk writes
-is used too. `--colours` is the source game's polygon dump, for an OBJ
+`--colours` is the source game's polygon dump, for an OBJ
 exported without vertex colours. `--disc` writes a patched copy of that
 data track; without it the changed files are written loose.
 """
@@ -50,7 +49,6 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--game", type=Path, default=ROOT / "tomba2")
     parser.add_argument("--disc", type=Path)
-    parser.add_argument("--state", type=Path)
     parser.add_argument("--colours", type=Path)
     parser.add_argument("--scale", type=float, default=5.0)
     parser.add_argument("--origin", type=float, nargs=3, default=(3721, 700, 1500))
@@ -65,7 +63,7 @@ def main():
     from formats.models.obj_exchange import (ExchangeError, Face, _body, _encode,
                                              import_obj, read_obj, records, write_obj)
     from game import level_textures, primitive_buffer, view_wedge
-    from psx import state_vram, vram_map
+    from psx import vram_map
 
     idx_path, dat_path, img_path = (args.game / "CD" / n for n in ("TOMBA2.IDX", "TOMBA2.DAT", "TOMBA2.IMG"))
     overlay_path, exe_path = args.game / "BIN" / "A00.BIN", args.game / "MAIN.EXE"
@@ -154,9 +152,8 @@ def main():
                 data[(y + row) * 2048 + x * 2:(y + row) * 2048 + (x + w) * 2] = pixels[row * w * 2:(row + 1) * w * 2]
         return data
 
-    state = state_vram.read(args.state, chunk_vram(1)) if args.state else None
     usage = level_textures.usage(idx_path, dat_path, img_path, AREA, mdat_at,
-                                 overlay=str(overlay_path), state=state)
+                                 overlay=str(overlay_path))
     report["space"] = usage.counts()
     loaded = vram_map.loaded_vram(shards, chunk_vram, AREA)
     say = lambda n, placed, left: print(f"   packing, try {n}: {placed} placed, {left} without room", flush=True)

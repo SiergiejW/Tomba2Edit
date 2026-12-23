@@ -9,12 +9,11 @@ WHERE ART MAY GO (usage())
 
     freed     what only the replaced MDAT read: not another MDAT, an
               SMST (trail files included), an SPRT or a BGMP of the
-              area, not a palette the overlay animates, not something a
-              savestate shows the game uploading itself
+              area, not a palette the overlay animates, not something the
+              game writes itself (vram_map.RUNTIME)
     gutters   the slivers between the replaced tiles - unread, and boxed
               in by freed art. Without them the freed space is confetti
-    spare     what no loaded chunk writes at all, if a savestate is
-              given to say the game leaves it alone
+    spare     what neither a loaded chunk nor the game writes
 
 What it must NOT use is the rest of what "nothing reads". In Town that
 is 41,552 halfwords, and 5,018 of them were sampled in 576 recorded
@@ -146,27 +145,28 @@ class Usage:
     def free(self):
         return (self.freed | self.gutters | self.spare) & ~self.others
 
+    @property
+    def within(self):
+        """The part of `free` the area already uploads: art there costs no new upload."""
+        return (self.freed | self.gutters) & ~self.others
+
     def counts(self):
         return {"freed": int(self.freed.sum()), "gutters": int(self.gutters.sum()),
                 "spare": int(self.spare.sum()), "unread, not used": int(self.unread.sum())}
 
 
-def usage(idx_path, dat_path, img_path, area, replaced, overlay=None, state=None):
+def usage(idx_path, dat_path, img_path, area, replaced, overlay=None):
     """Usage for replacing the file at DAT address `replaced`.
 
-    `overlay` is the area's Axx.BIN, for its animated palettes. `state`
-    is a savestate's VRAM taken in the area (psx.state_vram.read): what
-    it holds that no chunk wrote is kept clear, and only with it is any
-    spare VRAM offered at all."""
+    `overlay` is the area's Axx.BIN, for its animated palettes."""
     from formats.animation import clut_anim
-    from psx import state_vram
 
     found = readers(idx_path, dat_path, area)
     if replaced not in found:
         raise ValueError(_tr("the replaced file samples no VRAM"))
     _kind, texture, palette = found.pop(replaced)
     mine = texture | palette
-    others = np.zeros(SHAPE, bool)
+    others = vram_map.runtime_map([area])
     for _kind, texture, palette in found.values():
         others |= texture | palette
     if overlay:
@@ -174,13 +174,7 @@ def usage(idx_path, dat_path, img_path, area, replaced, overlay=None, state=None
             others[animation.y, animation.x:animation.x + 16] = True
     shards = vram_map.chunk_shards(idx_path, img_path)
     level = vram_map.claims_of(shards, (area,))
-    spare = np.zeros(SHAPE, bool)
-    if state is not None:
-        loaded = list(vram_map.ALWAYS_RESIDENT) + [area]
-        runtime = state_vram.runtime_only(state, shards, loaded)
-        runtime[:, :vram_map.DISPLAY_COLUMNS] = False
-        others |= runtime
-        spare = vram_map.free_for(shards, [area], state_vram.occupancy(state))
+    spare = vram_map.free_for(shards, [area], into=area)
     freed = mine & level & ~others
     unread = level & ~mine & ~others
     gutters = _close(freed, GUTTER_REACH) & unread

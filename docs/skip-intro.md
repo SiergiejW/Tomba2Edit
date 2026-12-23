@@ -1,6 +1,6 @@
 # Boot mods: straight to the title, skip the story intro
 
-Two checkable entries under **Mods** (US retail). Code: `game/skip_intro.py`, menu `gui/main_window/skip_intro.py`.
+Two checkable entries under **Mods** (every full release, found by code pattern). Code: `game/skip_intro.py`, menu `gui/main_window/skip_intro.py`.
 
 - **Boot Straight to the Title** removes the Whoopee Camp logo (`MOVIE/LOGO.STR`) and the opening anime (`MOVIE/OP.STR`, about a minute). The game boots to the New Game / Load Game menu.
 - **Skip the Story Intro** means New Game goes straight to the first area. The story intro is skipped: the letter, the vortex and Tomba jumping into the sea. In retail, Start also skips it.

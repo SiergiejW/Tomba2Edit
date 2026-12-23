@@ -156,6 +156,14 @@ class RetailNpcPageTests(unittest.TestCase):
                         self.assertEqual(sum(editor.pages.isTabVisible(n) for n in range(47)), 47)
                         editor.show_others.setChecked(False)
                         self.assertEqual(sum(editor.pages.isTabVisible(n) for n in range(47)), count)
+                        with patch.object(editor, '_user_hidden', lambda: {
+                                f'{b.caller:08X}:{b.script:08X}' for b in editor.bindings}):
+                            editor._apply_page_filter()         # nothing left: no other NPC's page instead
+                            self.assertIsNone(editor.active)
+                            self.assertEqual((editor.conditions.count(), editor.drafts.get(editor.active)), (0, None))
+                        editor._apply_page_filter()
+                        self.assertEqual(editor.active, editor.pages.currentIndex())
+                        self.assertTrue(editor.pages.isTabVisible(editor.active))
                     finally:
                         job = editor.__dict__.get('_conditions_job')
                         if job:

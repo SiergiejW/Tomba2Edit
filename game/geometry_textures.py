@@ -7,12 +7,10 @@ from formats.models.obj_exchange import ExchangeError, records
 from gui.i18n import tr as _tr
 
 
-def prepare(cd, entry, edits, source, source_vram, *, part=None, overlay=None, kept=None, state=None,
+def prepare(cd, entry, edits, source, source_vram, *, part=None, overlay=None, kept=None,
             progress=None, cancelled=None):
     """`kept` is an SMST-shaped run of the faces that stay on the target's
-    own materials: what they read is not free, replaced file or not.
-    `state` is a savestate taken in the area; with it, VRAM that no chunk
-    writes and the state shows empty is offered too."""
+    own materials: what they read is not free, replaced file or not."""
     from formats.archive import repacker
     from formats.images import img_writer, img_codec
     from formats.models.smst_parser import parse_smst
@@ -47,12 +45,7 @@ def prepare(cd, entry, edits, source, source_vram, *, part=None, overlay=None, k
                 start, end = struct.unpack_from('<II', original_idx, number*2048)
                 cache[number] = decode_vram_bytes(original_img[start:end]) if end > start else None
             return cache[number]
-        seen = None
-        if state:
-            from psx import state_vram
-            # Found in the file by the pixels of chunk 1, which is always loaded.
-            seen = state_vram.read(state, chunk_vram(1))
-        usage = level_textures.usage(survey_idx, survey_dat, img, area, at, overlay=overlay, state=seen)
+        usage = level_textures.usage(survey_idx, survey_dat, img, area, at, overlay=overlay)
         if part is not None:
             pointers = chunk['sdat_pointers']; slot = entry['file_idx']
             end = chunk['dat_start'] + pointers[slot+1][1] if slot+1 < len(pointers) else chunk['dat_end']
@@ -65,13 +58,23 @@ def prepare(cd, entry, edits, source, source_vram, *, part=None, overlay=None, k
             texture, palette = level_textures.cells(regions_from_polygons(parse_smst(kept)['polygons']))
             usage.others |= texture | palette
         loaded = vram_map.loaded_vram(vram_map.chunk_shards(idx, img), chunk_vram, area)
-        target, shards, vram, report = level_textures.install(
-            source, source_vram, usage.free, loaded, tries=12, cancelled=cancelled,
-            progress=lambda attempt,placed,left: status(
-                _tr('Packing textures: attempt {0}/12 - {1} regions placed, {2} unresolved').format(attempt+1, placed, left)))
-        status(_tr('Compressing the new texture uploads…'))
-        start, end = struct.unpack_from('<II', original_idx, area*2048)
-        updated = img_writer.paint(original_img[start:end], img_writer.merged(shards))
+        original = original_img[slice(*struct.unpack_from('<II', original_idx, area*2048))]
+        for room in (usage.free, usage.within):
+            target, shards, vram, report = level_textures.install(
+                source, source_vram, room, loaded, tries=12, cancelled=cancelled,
+                progress=lambda attempt,placed,left: status(
+                    _tr('Packing textures: attempt {0}/12 - {1} regions placed, {2} unresolved').format(attempt+1, placed, left)))
+            status(_tr('Compressing the new texture uploads…'))
+            pixels = img_writer.merged(shards)
+            try:
+                try:
+                    updated = img_writer.paint(original, pixels)
+                except img_writer.IMGWriteError:        # near the limit: this compressor packs tighter
+                    updated = img_writer.paint(img_writer.recompressed(original), pixels)
+                break
+            except img_writer.IMGWriteError:            # more new uploads than the game reads
+                if room is usage.within:
+                    raise
         status(_tr('Verifying the texture pixels and rebuilding the image archive…'))
         import numpy as np
         expected = np.frombuffer(bytes(vram), '<u2').reshape(512,1024)

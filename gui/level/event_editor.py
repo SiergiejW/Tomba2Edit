@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QComboBox,
     QTreeWidget,QTreeWidgetItem,QStackedWidget)
 from game import native_blocks
 from gui.level import c_syntax,script_blocks
-from game import event_script as script, game_build
+from game import event_script as script
 from gui import theme
 from gui.i18n import tr as _tr, N_
 
@@ -1476,7 +1476,7 @@ class EventEditor(QDialog):
         self.shared.toggled.connect(self.update_enabled)
         self._undo_state()
         self._apply_page_filter(initial=True)
-        self.page_changed(self.pages.currentIndex() if self.pages.count() else 0)
+        self.page_changed(self._shown_page())
         QTimer.singleShot(0,self.show_avatar)
 
     def _conversation_bindings(self,bindings):
@@ -1622,15 +1622,18 @@ class EventEditor(QDialog):
         self.logic_button.setEnabled(bool(self.bindings))                  # nothing to show without pages
         self.handler_code_button.setEnabled(bool(self.native_handler))
         if self.active is None:
+            self.fill_conditions(None)
             if self.native_handler:
                 from game.event_preview import native_code_at
-                try:self.code_preview.setPlainText(_tr('Native handler - this entity’s behaviour runs here (it has no event pages, so this code is all there is).\n\n')+self._handler_c()+native_code_at(self.exe,self.overlay,self.native_handler,160,tag=self._overlay_tag()))
+                try:self.code_preview.setPlainText((_tr('Native handler - this entity’s behaviour runs here (it has no event pages, so this code is all there is).\n\n') if not self.bindings else '')+self._handler_c()+native_code_at(self.exe,self.overlay,self.native_handler,160,tag=self._overlay_tag()))
                 except ValueError as exc:self.code_preview.setPlainText(str(exc))
                 self.preview_tabs.setCurrentWidget(self.code_tab)
             else:self.code_preview.setPlainText(_tr('No native handler is associated with this entity.'))
             self.path_preview.set([],None,self.start_position(),self.others(),_tr('No event page'))
             self.status.setText(_tr('No statically resolved native scripts were found for this entity. '
-                'Its behaviour is in its handler code (Native code tab); the Model tab shows its model.'))
+                'Its behaviour is in its handler code (Native code tab); the Model tab shows its model.')
+                if not self.bindings else _tr('Every page of this handler is hidden: they belong to other NPCs, or you hid them. '
+                'Tick “Show hidden pages” to see them.'))
             sign=self.panel.sign_for_instance(self.instance) if hasattr(self.panel,'sign_for_instance') else None
             self.actions.blockSignals(True);self.actions.clear()
             lines=[]
@@ -1922,11 +1925,17 @@ class EventEditor(QDialog):
         if hidden:
             self.show_others.setToolTip((_tr('This NPC’s scene-record variant is {0}; ').format(variant) if variant is not None else '')+
                 _tr('{0} page(s) are hidden: those a shared handler keeps for another variant, and any you hid (right-click a tab). Tick to show them all.').format(len(hidden)))
-        current=self.pages.currentIndex()
-        if current in hidden and not show:
-            first=next((n for n in range(self.pages.count()) if n not in hidden),current)
+        if self._shown_page()<0:
+            first=next((n for n in range(self.pages.count()) if self.pages.isTabVisible(n)),self.pages.currentIndex())
             self.pages.blockSignals(initial)
             self.pages.setCurrentIndex(first);self.pages.blockSignals(False)
+        shown=self._shown_page()                 # the tab bar says nothing when the last tab goes or the first returns
+        if not initial and shown!=(-1 if self.active is None else self.active) and self.bindings:self.page_changed(shown)
+
+    def _shown_page(self):
+        """The page on show, or -1 with every page hidden: the handler stands in for them, not another NPC's page."""
+        n=self.pages.currentIndex()
+        return n if self.pages.isTabVisible(n) else -1
 
     def _renumber_tabs(self):
         """Number the tabs you can see 1, 2, 3 ... : a page keeps its place in the handler's whole list internally, but
@@ -4047,6 +4056,5 @@ class EventEditor(QDialog):
         page=min(page,self.pages.count()-1);self.pages.setCurrentIndex(page)
         self.pages.blockSignals(False)
         self._apply_page_filter(initial=True)
-        page=self.pages.currentIndex() if self.pages.isTabVisible(page) is False else page
-        self.page_changed(page)
+        self.page_changed(self._shown_page())
         self.status.setText(_tr('Applied. The pages show what was written.'))

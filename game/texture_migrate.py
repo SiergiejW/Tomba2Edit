@@ -706,6 +706,44 @@ def plan_many(blobs, free, pages=None, clut_pages=None, split=True, prefer=None,
     return out
 
 
+def shrunk(blob, vram, sixteenths, keep_pages=()):
+    """(blob, vram) drawing the same with its patches at sixteenths/16 of their
+    size, except on `keep_pages`. Each patch gets a place of its own on an empty
+    VRAM: patches of one page may lie inside each other's boxes."""
+    import numpy as np
+    from psx import vram_map
+    old = np.frombuffer(bytes(vram), "<u2").reshape(512, 1024)
+    out, stage, free = bytearray(blob), np.zeros_like(old), ~vram_map.empty_map()
+    boxes, cluts = survey(blob)
+    for x, y in map(psx_vram.clut_address_xy, cluts):
+        stage[y, x:x + 16], free[y, x:x + 16] = old[y, x:x + 16], False
+    uvs = dict(_packets(blob))
+    patches = [(page, box, packets) for page in boxes for box, packets in clusters(blob, page)]
+    for page, box, packets in sorted(patches, key=lambda p: -(p[1][3] - p[1][1])):
+        x, y, w, h = source_rect(page, box)
+        block = old[y:y + h, x:x + w]
+        texels = (block[..., None] >> np.arange(0, 16, 4) & 15).reshape(h, w * 4)
+        scale = 16 if page in keep_pages else sixteenths
+        wide, tall = max(1, w * 4 * scale // 16), max(1, h * scale // 16)
+        nw = -(-wide // 8) * 2
+        cols = np.minimum((np.arange(nw * 4) * 2 + 1) * w * 4 // (2 * wide), w * 4 - 1)
+        rows = (np.arange(tall) * 2 + 1) * h // (2 * tall)
+        small = texels[rows][:, cols].reshape(tall, nw, 4).astype("<u2")
+        spots = _snug_spot(free, nw, tall)
+        if not spots:
+            raise MigrationError(_tr('page {0} has a {1}x{2} halfword patch and there is nowhere free it fits').format(page, nw, tall))
+        dx, dy, dest = spots[0]
+        free[dy:dy + tall, dx:dx + nw] = False
+        stage[dy:dy + tall, dx:dx + nw] = (small << np.arange(0, 16, 4)).sum(axis=2)
+        left, top = (x - page % 16 * 64) * 4, y % 256
+        for ind in packets:
+            out[ind + PAGE_BYTE] = out[ind + PAGE_BYTE] & 0xE0 | dest
+            for ou, ov in uvs[ind]:
+                out[ind + ou] = (dx % 64) * 4 + min((blob[ind + ou] - left) * wide // (w * 4), wide - 1)
+                out[ind + ov] = dy % 256 + min((blob[ind + ov] - top) * tall // h, tall - 1)
+    return bytes(out), stage.astype("<u2").tobytes()
+
+
 def retarget(blob, plan_):
     """`blob` with every packet pointing at the plan's destinations.
 

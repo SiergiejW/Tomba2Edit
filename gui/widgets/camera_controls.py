@@ -1004,27 +1004,74 @@ def selection_centre(points):
     return tuple(float(v) for v in (array.min(axis=0) + array.max(axis=0)) / 2)
 
 
+def _put(label, given, lines, order):
+    """Show `lines`, remembering the text the label was `given` and the order its lines went in."""
+    shown = "\n".join(lines)
+    label.setText(shown)
+    label.arranged = given, shown, order
+
+
+def _longest_first(label, slack=0):
+    """The label's lines from the longest to the shortest. Within `slack` pixels a line keeps the
+    place it had, so camera numbers gaining a digit do not make two lines trade places."""
+    label.ensurePolished()
+    given, shown, order = getattr(label, "arranged", (None, None, ()))
+    if given is None or label.text() != shown:
+        given = label.text()
+    lines, metrics = given.split("\n"), label.fontMetrics()
+    wide = [metrics.horizontalAdvance(line) for line in lines]
+    by_width = sorted(range(len(lines)), key=lambda k: -wide[k])
+    if slack and len(order) == len(lines):
+        order = list(order)
+        for k in range(1, len(order)):
+            while k and wide[order[k]] > wide[order[k - 1]] + slack:
+                order[k - 1:k + 1] = order[k], order[k - 1]
+                k -= 1
+    else:
+        order = by_width
+    _put(label, given, [lines[k] for k in order], tuple(order))
+
+
+def _split_hint(label, width):
+    """Lines too wide for `width` broken at their | into lines of their own, longest first."""
+    given, shown, order = label.arranged
+    metrics = label.fontMetrics()
+    room = width - (label.width() - max(map(metrics.horizontalAdvance, shown.split("\n"))))
+    lines = []
+    for line in shown.split("\n"):
+        parts = [line] if metrics.horizontalAdvance(line) <= room else line.split(" | ")
+        lines.append(parts[0])
+        for part in parts[1:]:
+            joined = f"{lines[-1]} | {part}"
+            if metrics.horizontalAdvance(joined) <= room:
+                lines[-1] = joined
+            else:
+                lines.append(part)
+    _put(label, given, sorted(lines, key=metrics.horizontalAdvance, reverse=True), order)
+    label.adjustSize()
+
+
 def _wrap_info(label, width):
     """Wrap to `width`, only at a | or a double space unless one piece alone is too wide."""
-    text = label.text()
+    given, text, order = label.arranged
     pieces = re.split(r"  |\| |\n", text)
     metrics = label.fontMetrics()
     frame = label.width() - max(metrics.horizontalAdvance(line) for line in text.split("\n"))
     if max(map(metrics.horizontalAdvance, pieces)) + frame + 2 <= width:
-        label.setText(re.sub(r"(?<![ |]) (?! )", "\u00a0", text))
+        _put(label, given, [re.sub(r"(?<![ |]) (?! )", "\u00a0", text)], order)
     label.setWordWrap(True)
     label.resize(width, label.heightForWidth(width))
 
 
 def place_info(stats, hint, width, height):
-    """`stats` in the bottom left corner, `hint` in the bottom right, never over each other:
-    without room for both they wrap to share the width, and in a narrow view they stack."""
+    """`stats` in the bottom left corner, `hint` in the bottom right, never over each other, both with
+    their longest line on top: without room for both they wrap to share the width, and in a narrow
+    view they stack."""
     edge, gap, narrow = 6, 8, 260
     shown = [label for label in (stats, hint) if not label.isHidden()]
     for label in (stats, hint):
-        if label.wordWrap():
-            label.setWordWrap(False)
-            label.setText(label.text().replace("\u00a0", " "))
+        label.setWordWrap(False)
+        _longest_first(label, label.fontMetrics().horizontalAdvance("000") if label is stats else 0)
         label.adjustSize()
     room = width - 2 * edge
     wants = [label.width() for label in shown]
@@ -1040,7 +1087,10 @@ def place_info(stats, hint, width, height):
         wide = [room] * len(shown)
     for label, want, most in zip(shown, wants, wide):
         if want > most > 0:
-            _wrap_info(label, most)
+            if label is hint:
+                _split_hint(label, most)
+            if label.width() > most:
+                _wrap_info(label, most)
     side = Qt.AlignmentFlag.AlignLeft if stacked else Qt.AlignmentFlag.AlignRight
     if hint.alignment() != side | Qt.AlignmentFlag.AlignVCenter:
         hint.setAlignment(side | Qt.AlignmentFlag.AlignVCenter)

@@ -24,26 +24,14 @@ SLOTS = range(0, 34)
 def sign_bank(dat_path, idx_path):
     """[text] for every entry of the sign bank, control bytes as {$XX}."""
     from gui.level.level_scene import area_files
-    from formats.text.tombadict import letters
+    from formats.text import system_messages
     start, files = area_files(idx_path, SIGN_CHUNK)
     where = {fid: (offset, size) for _, fid, offset, size in files}.get(SIGN_FILE)
     if where is None:
         raise ValueError(_tr('The System chunk has no sign bank (file 2).'))
     with open(dat_path, 'rb') as source:
         source.seek(start + where[0])
-        blob = source.read(where[1])
-    count = struct.unpack_from('<H', blob, 0)[0]
-    base = 16 + count * 4
-    out = []
-    for n in range(count):
-        at = base + struct.unpack_from('<H', blob, 16 + 4 * n)[0]
-        text = []
-        while at < len(blob) and blob[at] != 0xFF:
-            byte = blob[at]
-            text.append(letters[byte] if byte in letters else '{$%02X}' % byte)
-            at += 1
-        out.append(''.join(text))
-    return out
+        return system_messages.parse_bank(source.read(where[1]))
 
 
 def sign_id(exe, slot):
@@ -69,25 +57,32 @@ BOX = 0x02FF                    # the second table halfword retail signs have
 MARK = b"T2SIGN1\0"
 MARK_AT, BANK_AT = 0x40, 0x50
 LINE, LINES = 40, 4
+JP_LINE = 20                    # kanji are two Latin letters wide
 _BUILD = game_build.Addresses(globals(), main=("HANDLER", "ID_TABLE", "BANK_POINTER"))
 
 
 def encode(text):
-    """The game's bytes for `text`, or ValueError naming what it can't show."""
+    """The game's bytes for `text`, its end mark included, or ValueError naming what it can't show."""
     from formats.text.tombadict import letters
+    japanese = game_build.current().japanese
+    width = JP_LINE if japanese else LINE
     codes = {}
     for byte, letter in letters.items():
         codes.setdefault(letter, byte)
     lines = text.strip().replace("\r", "").split("\n")
     if not lines[0]:
         raise ValueError(_tr("A signpost needs some text."))
-    if len(lines) > LINES or any(len(line) > LINE for line in lines):
-        raise ValueError(_tr('A signpost holds {0} lines of {1} characters.').format(LINES, LINE))
+    if len(lines) > LINES or any(len(line) > width for line in lines):
+        raise ValueError(_tr('A signpost holds {0} lines of {1} characters.').format(LINES, width))
     joined = "\n".join(lines)
+    if japanese:
+        from formats.text import jptext
+        # This font has the full-width letters only.
+        return jptext.encode(joined.translate({c: c + 0xFEE0 for c in range(0x21, 0x7F)}))
     unknown = sorted({c for c in joined if c not in codes})
     if unknown:
         raise ValueError(_tr("The game's font has no ") + " ".join(map(repr, unknown)))
-    return bytes(codes[c] for c in joined)
+    return bytes(codes[c] for c in joined) + b"\xFF"
 
 
 def _stub(address):
@@ -115,8 +110,7 @@ def _block(address, text):
     out[MARK_AT:MARK_AT + len(MARK)] = MARK
     struct.pack_into("<H", out, BANK_AT, 1)
     struct.pack_into("<2H", out, BANK_AT + 16, 0, BOX)
-    end = BANK_AT + 20 + len(raw) + 1
-    out[BANK_AT + 20:end] = raw + b"\xFF"
+    out[BANK_AT + 20:BANK_AT + 20 + len(raw)] = raw
     return bytes(out)
 
 
@@ -130,6 +124,9 @@ def custom_text(overlay, handler):
     if overlay[at + MARK_AT:at + MARK_AT + len(MARK)] != MARK:
         return None
     start = at + BANK_AT + 20
+    if game_build.current().japanese:
+        from formats.text import jptext
+        return jptext.decode(overlay, start, at + new_npc.BLOCK)[0]
     return "".join(letters.get(b, "?") for b in overlay[start:overlay.index(0xFF, start)])
 
 

@@ -12,7 +12,7 @@ import struct
 
 from formats.animation.anmp_parser import ANMPError, parse_anmp
 from formats.animation.sequences import SequenceError, read_clip
-from formats.models.smst_parser import smst_groups
+from formats.models.smst_parser import GROUP_HEADER, QUAD_SIZE, QUADS, TRI_SIZE, TRIANGLES, smst_groups
 from game import actor_models, actor_sim, game_build
 from game.labels import content_key, load as load_labels
 from psx.cpu import PASS
@@ -20,6 +20,7 @@ from psx.mips import Image
 from gui.i18n import tr as _tr
 
 
+SEMI = 2                            # the draw code's semi-transparency bit
 ZIPPO, PLAIN_TRANSFORM = 0x80071A3C, 0x800517F8
 _BUILD = game_build.Addresses(globals(), main=("ZIPPO", "PLAIN_TRANSFORM"))
 
@@ -244,6 +245,24 @@ def normalize_model_groups(model_data, groups):
             + struct.pack(f'<{len(offsets)}I', *offsets) + b''.join(payloads))
 
 
+def bake_blend(model_data, blend):
+    """The model with its actor's render mode (World.render_blend) written into its packets: every
+    boss pig is authored see-through and drawn solid, and only the actor says so."""
+    if blend is None:
+        return bytes(model_data)
+    out = bytearray(model_data)
+    for _index, offset, tris, quads, *_rest in smst_groups(model_data):
+        at = offset + GROUP_HEADER
+        for count, size, codes in ((tris, TRI_SIZE, TRIANGLES), (quads, QUAD_SIZE, QUADS)):
+            for k in range(count):
+                code = out[at + k * size + 3]
+                wanted = code | SEMI if blend else code & ~SEMI
+                if codes.get(code) == (not blend) and codes.get(wanted) == bool(blend):
+                    out[at + k * size + 3] = wanted
+            at += count * size
+    return bytes(out)
+
+
 def capture_builds(world):
     """Install a pass-through observer; return captures keyed by actor address."""
     captures = {}
@@ -323,7 +342,7 @@ def recipe_from_actor(world, actor, build, *, chunk_index, area_index,
             model_groups.append(group_offsets.index(pointer - model_address))
         except ValueError as exc:
             raise RecipeError(_tr("The actor assembles its body from more than one model entry.")) from exc
-    portable_model = normalize_model_groups(build.model_data, model_groups)
+    portable_model = bake_blend(normalize_model_groups(build.model_data, model_groups), world.render_blend(address))
     anim_file, animation_data, anim_trail = _resource(world, read(address + 0x3C, 4))
     try:
         animation = parse_anmp(animation_data)

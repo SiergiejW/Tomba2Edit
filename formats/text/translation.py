@@ -141,6 +141,27 @@ def use_build(name):
     return apply(_active)
 
 
+def open_disc(cd_folder, exe_path=None):
+    """Put the character table of the game files in `cd_folder` in force, with the translation saved
+    beside them. Returns (build, why). MAIN.EXE names the language; a project keeps it one folder up."""
+    from formats.text import dicts, fontpage
+
+    page = fontpage.read_page(cd_folder)
+    exe = b""
+    for path in (exe_path, os.path.join(cd_folder, "MAIN.EXE"),
+                 os.path.join(os.path.dirname(os.path.abspath(cd_folder)), "MAIN.EXE")):
+        try:
+            with open(path or "", "rb") as f:
+                exe = f.read()
+            break
+        except OSError:
+            continue
+    build, why = dicts.detect(page, exe)
+    use_build(build)
+    load(cd_folder)
+    return build, why
+
+
 def apply(table):
     """Make `table` the one in force, everywhere at once."""
     global _active

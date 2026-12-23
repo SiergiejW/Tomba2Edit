@@ -1,5 +1,8 @@
 """VRAM out of a savestate - what the game really has loaded.
 
+For checking the tool during development. The app never asks for one:
+free space comes from the game's own files (vram_map).
+
 WHY THIS EXISTS
 
 A chunk's shard table says what the IMG writes into VRAM. It does not

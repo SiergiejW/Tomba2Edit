@@ -44,6 +44,11 @@ def main(argv):
     from gui import i18n
     # Rows are matched by their labels, so the run speaks the caller's language.
     i18n.use(os.environ.get("TOMBA2EDIT_LANGUAGE") or i18n.saved_language())
+    from formats.text import translation
+    try:
+        translation.open_disc(os.path.dirname(dat_path), exe_path)
+    except Exception as exc:                    # only the captions' letters depend on it
+        print(f"character table: {exc}", file=sys.stderr)
     from gui.level.level_scene import LevelScene
     LevelScene().load(dat_path, idx_path, int(chunk), overlay_path, exe_path, progress,
                       fast=bool(int(fast)))

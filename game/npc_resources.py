@@ -10,7 +10,6 @@ import json
 import os
 from pathlib import Path
 import struct
-from tempfile import TemporaryDirectory
 
 from game import game_build, new_npc, pickup_edit
 from psx import mips
@@ -25,10 +24,6 @@ AREA_LIMIT = 0x73000
 
 
 class NpcResourceError(ValueError):
-    pass
-
-
-class DestinationStateRequired(NpcResourceError):
     pass
 
 
@@ -199,10 +194,12 @@ def _entry_bytes(dat, chunk):
     return entries
 
 
-def _copy_textures(model, source_chunk, destination, idx_path, img_path, state_path):
-    from formats.images import img_writer
+def _copy_textures(model, source_chunk, destinations, idx_path, img_path):
+    """(model, {chunk: rectangles to upload}, report): what the model draws with, copied
+    to where neither the files nor the code of these chunks write (vram_map.free_for)."""
     from game import texture_migrate
-    from psx import vram_map, state_vram
+    from game.character_swap import _gathered
+    from psx import vram_map
     from psx.vram_viewer import decode_vram_bytes
     idx, img = Path(idx_path).read_bytes(), Path(img_path).read_bytes()
     shards = vram_map.chunk_shards(idx_path, img_path)
@@ -215,27 +212,49 @@ def _copy_textures(model, source_chunk, destination, idx_path, img_path, state_p
         return cache[number]
 
     source = vram_map.loaded_vram(shards, chunk_vram, source_chunk)
-    target = vram_map.loaded_vram(shards, chunk_vram, destination)
-    keep_pages, keep_cluts = texture_migrate.already_there(model, source, target)
-    pages, cluts = texture_migrate.survey(model)
-    if set(pages) == keep_pages and set(cluts) == keep_cluts:
-        return model, None, _tr('Textures and palettes already loaded in the destination.')
-    if not state_path:
-        raise DestinationStateRequired(
-            _tr('This character needs additional textures. Select a savestate from the destination area '
-            'so the importer can reserve VRAM without overwriting runtime graphics.'))
-    seen = state_vram.read(state_path, chunk_vram(1))
-    free = vram_map.free_for(shards, (destination,), state_vram.occupancy(seen))
-    plan = texture_migrate.plan(model, free, keep_pages=keep_pages, keep_cluts=keep_cluts)
+    targets = [vram_map.loaded_vram(shards, chunk_vram, chunk) for chunk in destinations]
+    pages, cluts = texture_migrate.needed_for(model, source, targets)
+    if tuple(map(len, (pages, cluts))) == tuple(map(len, texture_migrate.survey(model))):
+        return model, {}, _tr('Textures and palettes already loaded in the destination.')
+    free, steady = vram_map.free_for(shards, destinations), _steady(shards, destinations, targets)
+    whole, original, problem = model, source, None
+    for size in range(16, 5, -2):           # smaller only when it does not fit whole
+        if size < 16:
+            model, source = texture_migrate.shrunk(whole, original, size, pages)
+        try:
+            plan, = texture_migrate.plan_many([model], free, pages=vram_map.USABLE_PAGES, vrams=[source],
+                                              area=targets[0], stays=steady)
+            break
+        except texture_migrate.MigrationError as error:
+            problem = problem or error
+    else:
+        raise NpcResourceError(_tr('The textures of this character do not fit in this area: {0}').format(problem)) from problem
     moved = texture_migrate.retarget(model, plan)
     additions = texture_migrate.shards_for(plan, source)
-    combined = texture_migrate.patch(target, additions)
-    _checked, problems = texture_migrate.verify(model, moved, source, combined)
-    if problems:
-        raise NpcResourceError(_tr('The imported texture coordinates did not reproduce the source pixels.'))
-    start, end = struct.unpack_from('<II', idx, destination * 2048)
-    updated = img_writer.paint(img[start:end], img_writer.merged(additions))
-    return moved, updated, _tr('Copied {0} texture regions and {1} palettes.').format(len(plan.moves), len(plan.cluts))
+    barred = (vram_map.display_map() | vram_map.runtime_map(destinations)
+              | vram_map.claims_of(shards, vram_map.ALWAYS_RESIDENT))
+    updated = {}
+    for chunk, target in zip(destinations, targets):
+        after = bytes(texture_migrate.patch(target, additions))
+        if texture_migrate.verify(model, moved, source, after)[1]:
+            raise NpcResourceError(_tr('The imported texture coordinates did not reproduce the source pixels.'))
+        updated[chunk] = _gathered(additions, after, barred)
+    report = _tr('Copied {0} texture regions and {1} palettes.').format(
+        sum(not move.reuse for move in plan.moves), len(plan.cluts) - len(plan.reused))
+    if size < 16:
+        report += ' ' + _tr('This area is almost full, so the new textures are at {0}% of their size.').format(size * 100 // 16)
+    return moved, updated, report
+
+
+def _steady(shards, destinations, targets):
+    """Halfwords every destination holds alike and nothing rewrites: art found there can be shared."""
+    import numpy as np
+    from psx import vram_map
+    first = np.frombuffer(bytes(targets[0]), '<u2').reshape(512, 1024)
+    out = ~(vram_map.display_map() | vram_map.runtime_map(destinations))
+    for chunk, target in zip(destinations, targets):
+        out &= vram_map.claims_of(shards, (0, 1, chunk)) & (first == np.frombuffer(bytes(target), '<u2').reshape(512, 1024))
+    return out
 
 
 @dataclass
@@ -244,12 +263,15 @@ class PreparedImport:
     originals: dict
     model: object
     report: str
+    chunks: tuple = ()
 
 
 def prepare_import(exe_path, overlay_path, dat_path, idx_path, img_path,
-                   destination_chunk, recipe, state_path=None, name=None):
+                   destination_chunk, recipe, name=None):
     from formats.archive import repacker
     from formats.images import img_writer
+    from game import character_swap
+    from psx import vram_map
     game_build.use(str(exe_path))
     if not pickup_edit.window_supported() or not 4 <= destination_chunk < 26:
         raise NpcResourceError(_tr('NPC imports need a gameplay area of a version of the game this editor can add to.'))
@@ -257,82 +279,83 @@ def prepare_import(exe_path, overlay_path, dat_path, idx_path, img_path,
     originals = {p: p.read_bytes() for p in paths}
     dat, idx, img, overlay = (originals[p] for p in paths)
     exe = Path(exe_path).read_bytes()
-    if state_path:
-        from psx.state_vram import _payload
-        payload = _payload(state_path)
-        base = struct.unpack_from('<I', exe, 24)[0]
-        address = game_build.here(0x8007A904)
-        probe = exe[0x800 + address - base:0x800 + address - base + 48]
-        found = payload.find(probe)
-        ram_at = found - (address - 0x80000000)
-        if found < 0 or ram_at < 0 or payload[ram_at + game_build.here(0x800BF870) - 0x80000000] != destination_chunk - 4:
-            raise NpcResourceError(_tr('Choose a savestate of this same version, taken in the destination area.'))
     chunks = repacker.parse_idx_bytes(idx)
-    entries = _entry_bytes(dat, chunks[destination_chunk])
+    # the purified area runs the same overlay on its own files, so they go into both
+    twin = destination_chunk + vram_map.PURIFIED
+    places = (destination_chunk,) + ((twin,) if twin < len(chunks) and chunks[twin]['sdat_pointers'] else ())
+    held = {chunk: dict(_entry_bytes(dat, chunks[chunk])) for chunk in places}
     registrations = list(_records(overlay))
     fingerprint = _fingerprint(recipe)
     for registration in registrations:
         if registration['fingerprint'] != fingerprint:
             continue
-        actual = dict(entries)
         hashes = (('model', registration['file_id']),
                   ('animation', registration['anim_file']))
         if all(key + '_hash' in registration and key + '_size' in registration
                and slot in actual and len(actual[slot]) >= registration[key + '_size']
                and hashlib.sha256(actual[slot][:registration[key + '_size']]).hexdigest()
-               == registration[key + '_hash'] for key, slot in hashes):
+               == registration[key + '_hash'] for key, slot in hashes for actual in held.values()):
             model = next(m for m in registered_models(overlay)
                          if m.layout == registration['layout'])
             return PreparedImport(dict(originals), originals, model,
-                                  _tr('{0} is already registered in this area.').format(model.name))
-    model_data, new_image_chunk, texture_report = _copy_textures(
-        recipe.model_data, recipe.chunk, destination_chunk, idx_path, img_path, state_path)
+                                  _tr('{0} is already registered in this area.').format(model.name), places)
+    model_data, images, texture_report = _copy_textures(
+        recipe.model_data, recipe.chunk, places, idx_path, img_path)
     used = _referenced_slots(exe, overlay)
-    for chunk in (0, 1, 2, destination_chunk):
+    for chunk in (0, 1, 2) + places:
         used.update(i for i, _offset in chunks[chunk]['sdat_pointers'])
     free_ids = [i for i in range(32, 47) if i not in used]
-    added = []
+    added = {chunk: [] for chunk in places}
     registered_ids = {r[key] for r in registrations for key in ('file_id', 'anim_file')}
 
+    def same(chunk, file_id, data):
+        there = held[chunk].get(file_id, b'')
+        return len(there) >= len(data) and there[:len(data)] == data and not any(there[len(data):])
+
     def resource(data, source_id, trail_index):
-        for file_id, existing in entries + added:
-            stable = (file_id in registered_ids or any(file_id == i for i, _d in added)
-                      or (destination_chunk == recipe.chunk and trail_index is None
-                          and file_id == source_id))
-            if (stable and len(existing) >= len(data) and existing[:len(data)] == data
-                    and not any(existing[len(data):])):
-                return file_id
-        if not free_ids:
-            raise NpcResourceError(_tr('The area has no unused stable NPC resource slots (32–46).'))
-        file_id = free_ids.pop(0)
-        added.append((file_id, data))
+        stable = registered_ids | {i for i, _d in added[destination_chunk]}
+        if destination_chunk == recipe.chunk and trail_index is None:
+            stable.add(source_id)
+        for file_id in held[destination_chunk]:
+            missing = [c for c in places if not same(c, file_id, data)]
+            if (file_id in stable and destination_chunk not in missing
+                    and not any(file_id in held[c] for c in missing)
+                    and (not missing or file_id in registered_ids)):
+                break
+        else:
+            if not free_ids:
+                raise NpcResourceError(_tr('The area has no unused stable NPC resource slots (32–46).'))
+            file_id, missing = free_ids.pop(0), places
+        for chunk in missing:
+            added[chunk].append((file_id, data))
+            held[chunk][file_id] = data
         return file_id
 
     model_id = resource(model_data, recipe.file_id, recipe.trail_index)
     anim_id = resource(recipe.animation_data, recipe.anim_file, recipe.animation_trail_index)
-    new_dat, new_idx = repacker.append_sdat_files(dat, idx, destination_chunk, added)
-    grown = repacker.parse_idx_bytes(new_idx)[destination_chunk]
-    if grown['dat_end'] - grown['dat_start'] > AREA_LIMIT:
-        raise NpcResourceError(_tr('The imported resources would exceed the 0x73000-byte area RAM buffer.'))
+    new_dat, new_idx = dat, idx
+    for chunk in places:
+        new_dat, new_idx = repacker.append_sdat_files(new_dat, new_idx, chunk, added[chunk])
+        grown = repacker.parse_idx_bytes(new_idx)[chunk]
+        over = grown['dat_end'] - grown['dat_start'] - AREA_LIMIT
+        if over > 0:
+            text = (_tr('The area has no memory left for this character: its model and animations are {0} KB too big.')
+                    if chunk == destination_chunk else
+                    _tr('The purified version of this area has no memory left for this character: '
+                        'its model and animations are {0} KB too big.'))
+            raise NpcResourceError(text.format(-(-over // 1024)))
     hashes = dict(model_hash=hashlib.sha256(model_data).hexdigest(), model_size=len(model_data),
                   animation_hash=hashlib.sha256(recipe.animation_data).hexdigest(),
                   animation_size=len(recipe.animation_data))
     new_overlay, model = register_recipe(overlay, recipe, model_id, anim_id, name, hashes)
-    new_img = img
-    if new_image_chunk is not None:
-        with TemporaryDirectory(prefix='tomba-npc-img-') as folder:
-            folder = Path(folder)
-            a, b, c, e = (folder / n for n in ('in.IDX', 'in.IMG', 'out.IDX', 'out.IMG'))
-            a.write_bytes(new_idx)
-            b.write_bytes(img)
-            img_writer.rebuild(a, b, {destination_chunk: new_image_chunk}, c, e)
-            new_idx, new_img = c.read_bytes(), e.read_bytes()
-        errors = img_writer.check(new_idx, new_img)
-        if errors:
-            raise NpcResourceError('\n'.join(errors))
+    try:
+        new_idx, new_img = character_swap._paint_chunks(
+            new_idx, img, {chunk: ([], rects) for chunk, rects in images.items()}, [])
+    except img_writer.IMGWriteError as error:
+        raise NpcResourceError(_tr('The textures of this character do not fit in this area: {0}').format(error)) from error
     files = dict(zip(paths, (new_dat, new_idx, new_img, new_overlay)))
     return PreparedImport(files, originals, model,
-                          _tr('{0}: model slot {1}, animation slot {2}; {3} new IDX entries. {4}').format(model.name, model_id, anim_id, len(added), texture_report))
+                          _tr('{0}: model slot {1}, animation slot {2}; {3} new IDX entries. {4}').format(model.name, model_id, anim_id, len(added[destination_chunk]), texture_report), places)
 
 
 def commit(prepared):

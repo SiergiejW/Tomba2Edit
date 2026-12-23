@@ -17,10 +17,8 @@ So the palette is copied to somewhere no area writes, and the piece is
 pointed THERE. Sixteen halfwords is small enough that this nearly always
 fits, which is what makes recolouring across areas practical at all.
 
-What this cannot see is what the game uploads at runtime - see
-psx/state_vram.py. A palette is exactly the kind of thing the game
-does upload, so the placement is checked against the shard tables and
-said to be optimistic, not proven.
+"No area writes" counts what the game's own code uploads while it runs
+too (vram_map.RUNTIME).
 """
 import os
 
@@ -165,7 +163,7 @@ class PaletteImportDialog(QDialog):
             psx_vram.read_palette(data, 0, 16, transparent_zero=True))
         scope = (sorted(self.shard_table) if self.everywhere.isChecked()
                  else [self.destination_chunk])
-        free = vram_map.free_for(self.shard_table, scope)
+        free = vram_map.free_for(self.shard_table, scope, into=self.destination_chunk)
         spots = vram_map.free_rects(free, 16, 1,
                                     pages=vram_map.USABLE_PAGES,
                                     limit=1, align=16)
@@ -181,7 +179,7 @@ class PaletteImportDialog(QDialog):
         where = (_tr("no area writes") if self.everywhere.isChecked()
                  else _tr('AREA_{0:02X} does not write').format(self.destination_chunk))
         self.note.setText(
-            _tr("Copy 32 bytes into AREA_{0:02X}'s chunk at <b>0x{1:X}</b> (halfword {2}, {3}) - a spot {4}.<br><br>The piece will be pointed there. A savestate is not loaded, so anything the game uploads at runtime is not accounted for.").format(self.destination_chunk, self.address, x, y, where))
+            _tr("Copy 32 bytes into AREA_{0:02X}'s chunk at <b>0x{1:X}</b> (halfword {2}, {3}) - a spot {4}.<br><br>The piece will be pointed there.").format(self.destination_chunk, self.address, x, y, where))
         self.ok.setEnabled(True)
 
     # --- writing ------------------------------------------------------

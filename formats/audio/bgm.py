@@ -95,9 +95,32 @@ def parse_loose(exe, offset, counts):
     return out if len(several) * 2 >= len(counts) else None
 
 
+FIXED, ROW = 0x85C, 5      # the Japanese game and the first prototype: five pairs a channel, unused ones zero
+
+
+def parse_fixed(exe, counts):
+    """The lists of a build that keeps them in fixed rows, or None. A replaced
+    piece may be shorter than its slot, so the starts are what is checked."""
+    if len(counts) != 8 or FIXED + 8 * ROW * PAIR > len(exe):
+        return None
+    out = []
+    for n, total in enumerate(counts):
+        row = list(struct.iter_unpack("<HH", exe[FIXED + n * ROW * PAIR:FIXED + (n + 1) * ROW * PAIR]))
+        used = [pair for pair in row if pair[1]]
+        ends = [start for start, _length in used[1:]] + [total]
+        if (not used or used[0][0] or row[:len(used)] != used
+                or any(start + length > end for (start, length), end in zip(used, ends))):
+            return None
+        out.append(used)
+    return out if sum(map(len, out)) > len(out) else None
+
+
 def find_table(exe, counts):
     """(offset, tracks) for the first place the whole table parses -
     exactly if anywhere does, else as an edited one."""
+    fixed = parse_fixed(exe, counts)
+    if fixed is not None:
+        return FIXED, fixed
     for reader in (parse, parse_loose):
         for offset in range(0, len(exe) - PAIR, 2):
             tracks = reader(exe, offset, counts)
@@ -203,6 +226,7 @@ def pieces(image, lba, sectors, exe=None):
         found = find_table(exe, counts)
         if found:
             at, tracks = found[0], slots(found[1], counts)
+            fixed = at == FIXED
 
     out = []
     for n, key in enumerate(order):
@@ -212,6 +236,8 @@ def pieces(image, lba, sectors, exe=None):
             kept = trim_padding(image, lba, indices)
             out.append(dict(channel=channel, ordinal=0, indices=kept, room=indices, entry=None, start=0))
             continue
+        if fixed:
+            at = FIXED + n * ROW * PAIR
         for ordinal, (start, length, room) in enumerate(tracks[n]):
             out.append(dict(channel=channel, ordinal=ordinal, indices=indices[start:start + length],
                             room=indices[start:start + room], entry=at, start=start))
