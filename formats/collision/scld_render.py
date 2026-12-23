@@ -38,14 +38,11 @@ def entry_color(index, saturation=0.65, value=0.95):
                                saturation, value)
 
 
-def unkn_color(entry, saturation=0.65, value=0.95):
-    """A colour per distinct `unkn` value, so entries sharing one are
-    drawn alike. Entries with unkn == 0 come back grey."""
-    if not entry.unkn:
+def heading_color(entry, saturation=0.65, value=0.95):
+    """A colour by which way the plane runs on the map, the same for parallel ones."""
+    if entry.heading is None:
         return (0.45, 0.45, 0.45)
-    # Hash the value into a hue so unrelated numbers land apart.
-    return colorsys.hsv_to_rgb(
-        ((entry.unkn * 2654435761) % 65536) / 65536.0, saturation, value)
+    return colorsys.hsv_to_rgb(round(entry.heading) % 180 / 180.0, saturation, value)
 
 
 def room_bounds(vertices, margin=0.1):

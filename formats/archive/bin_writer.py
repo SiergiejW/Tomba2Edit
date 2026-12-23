@@ -121,7 +121,11 @@ def _records(reader, data):
                     out[name] = (entry_lba, entry_size, sector, inside)
             at += length
 
+    from disc.iso_handler import _game_folder
     walk(reader.root_lba, reader.root_size)
+    folder = _game_folder(reader)
+    if folder:                      # a demo disc has other programs' files of the same names
+        walk(*folder)
     return out
 
 

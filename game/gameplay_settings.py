@@ -113,7 +113,7 @@ for i, (node, x, y) in enumerate(SEEDS):
         TROLLEY += (Field(f'Seed {i+1} · {label}', value, *bounds, MINE,
                           ((SEED_TABLE + i*32 + delta, 0, ''),), fmt='<i', about=about),)
 
-# Builds other than US retail keep the values the levels share.
+# The values the levels share, where they have none of their own.
 KUJARA = (
     scalar(N_('Time limit (s)'), 90, 5, 599, SUMMIT, 0x19184, '1f004010022421202002', 30, about=N_(
         'How long the machine runs, the same on all ten levels.')),
@@ -177,8 +177,8 @@ for i, profile in enumerate(PROFILES):
 
 
 def available(fields, exe):
-    """The fields the open build has: only US retail has values per level."""
-    if game_build.identify_bytes(exe).identity:
+    """The fields the open build has: a full game has values per level."""
+    if not game_build.identify_bytes(exe).demo:
         return {KUJARA: KUJARA_LEVELS, BERRY: BERRY_STAGES}.get(fields, fields)
     return fields
 
@@ -186,8 +186,8 @@ def available(fields, exe):
 # {table: (rows of a file, the file with other rows)}
 _TABLES = {
     'washing': (minigame_levels.read_washing, minigame_levels.patch_washing),
-    'berries': (lambda data: [(value,) for value in minigame_levels.read_berry_times(data)],
-                lambda data, rows: minigame_levels.patch_berry_times(data, *(row[0] for row in rows))),
+    'berries': (lambda data, build: [(value,) for value in minigame_levels.read_berry_times(data, build)],
+                lambda data, rows, build: minigame_levels.patch_berry_times(data, *(row[0] for row in rows), build)),
 }
 
 
@@ -224,7 +224,7 @@ def read(fields, files):
             record = struct.unpack_from('<8i', files[MINE], here(build, MINE, SEED_TABLE+i*32))
             if any(record[n] for n in (0,2,3,7)):
                 raise ValueError('Unrecognized trolley seed table.')
-    tables = {f.table: _TABLES[f.table][0](files[f.file]) for f in fields if isinstance(f, LevelField)}
+    tables = {f.table: _TABLES[f.table][0](files[f.file], build) for f in fields if isinstance(f, LevelField)}
     out = []
     for field in fields:
         if isinstance(field, LevelField):
@@ -247,14 +247,14 @@ def patch(fields, files, values):
             raise ValueError(field.name)
         if isinstance(field, LevelField):
             rows = tables.setdefault((field.file, field.table),
-                                     [list(row) for row in _TABLES[field.table][0](files[field.file])])
+                                     [list(row) for row in _TABLES[field.table][0](files[field.file], build)])
             rows[field.row][field.column] = value
             continue
         for offset, bias, _ in field.sites:
             struct.pack_into(field.fmt, out[field.file], here(build, field.file, offset),
                              value*field.scale+bias)
     for (file, table), rows in tables.items():
-        out[file] = bytearray(_TABLES[table][1](bytes(out[file]), [tuple(row) for row in rows]))
+        out[file] = bytearray(_TABLES[table][1](bytes(out[file]), [tuple(row) for row in rows], build))
     read(fields, out)
     return {k: bytes(v) for k,v in out.items() if v != files[k]}
 

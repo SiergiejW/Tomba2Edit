@@ -416,7 +416,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         self.voice_panel.set_edit_store(self.voice_edits)
         self.txtd_viewer.set_edit_store(self.voice_edits)
         # Replaced BGM is staged disc sectors too, so it shares the store
-        # and with it Build Disc and the project file.
+        # and with it Build ROM and the project file.
         self.music_panel.set_edit_store(self.voice_edits)
         self.txtd_viewer.content_changed.connect(self.on_txtd_content_changed)
         self.txtd_viewer.twin_edits_toggled.connect(self._set_twin_edits)
@@ -490,13 +490,13 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         attach_disc_action = QAction(_tr("Attach Disc Image..."), self)
         attach_disc_action.setToolTip(
             _tr("Point the editor at the disc this project was made from. "
-            "Needed for the spoken dialogue, the CD music and Build Disc, "
+            "Needed for the spoken dialogue, the CD music and Build ROM, "
             "none of which survive being extracted to loose files. Open the "
             ".cue if there is one - it names both tracks"))
         attach_disc_action.triggered.connect(self.attach_disc_dialog)
         self.attach_disc_action = attach_disc_action
 
-        export_bin_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DriveHDIcon), _tr("Build Disc (BIN/CUE/CAR)..."), self)
+        export_bin_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DriveHDIcon), _tr("Build ROM (BIN/CUE/CAR)..."), self)
         export_bin_action.setToolTip(
             _tr("Write the edits into a copy of the disc's data track and put a "
             "cue sheet and the audio track beside it. Only the edited files' "
@@ -543,7 +543,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         for action, caption in ((open_project_action, N_("Open Project")),
                                 (open_action, N_("Open ROM")),
                                 (export_action, N_("Export raw binary")),
-                                (export_bin_action, N_("Build Disc")),
+                                (export_bin_action, N_("Build ROM")),
                                 (save_project_as_action, N_("Save Project"))):
             action.setIconText(_tr(caption))
         toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)

@@ -79,7 +79,9 @@ def _settings(executable, game_ini=GAME_INI):
     config['BIOS'] = {**(dict(source['BIOS']) if 'BIOS' in source else {}),
                       'SearchDirectory': str(bios.resolve()), 'FastForwardBoot': 'true',
                       'PatchFastBoot': 'true'}
-    config['CDROM'] = dict(ReadSpeedup='10', SeekSpeedup='0')
+    # The Japanese game loses sectors at 10x and rereads them forever; US and
+    # European ones start no sooner at 10x than at 4x.
+    config['CDROM'] = dict(ReadSpeedup='4', SeekSpeedup='0')
     config['MemoryCards'] = {f'Card{i}Type': 'None' for i in range(1, 9)}
     _apply(config, _graphics(source))
     games = root / source.get('Folders', 'GameSettings', fallback='gamesettings')

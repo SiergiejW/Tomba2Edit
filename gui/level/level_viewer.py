@@ -459,7 +459,8 @@ class LevelViewer(SMSTViewer):
         self._sprite_atlas_dirty = False
         self._sprite_quads = []         # see set_sprites()
         self._flips = []                # see load_scene()
-        self._walkers = ()              # rows of the flips that go about, see _sync_walks()
+        self._flip_rows = []            # (head, frames, every one of them)
+        self._walkers = {}              # row that goes about: where it was recorded, see _sync_walks()
         self._walk_kept, self._walk_now = {}, {}
         self._walk_in_place = False     # while one is recorded as a GIF
         self._sprite_tick = 0
@@ -496,9 +497,10 @@ class LevelViewer(SMSTViewer):
         # Each recorded effect's frame instances, in order - one shows a tick.
         self._flips = [i.flip_frames for i in scene.instances
                        if getattr(i, "flip_frames", ())]
-        self._walkers = tuple(i.index for i in scene.instances if getattr(i, "walk", None) is not None
-                              and len(i.walk) == len(i.flip_frames))
+        self._walkers = {i.index: (i.x, i.y, i.z, i.angle) for i in scene.instances
+                         if getattr(i, "walk", None) is not None}
         self._walk_kept, self.carries = {}, {}
+        self._flip_rows = [(f[0], f, frozenset(f)) for f in self._flips]
         # Whether any code-drawn line is a frame of a recorded clip: then the
         # lines are rebuilt as the clock steps (A08's ripple rings).
         self._line_flips = any(getattr(line, "period", None)
@@ -628,22 +630,29 @@ class LevelViewer(SMSTViewer):
         """Every recorded effect's frames but the one showing this tick - all
         of them where its first frame's row is hidden."""
         out = set()
-        for frames in self._flips:
+        for head, frames, every in self._flip_rows:
             now = frames[self._sprite_tick % len(frames)]
-            gone = frames[0] in self.hidden_groups
-            out.update(f for f in frames if gone or f != now)
+            if len(every) > 1 or head in self.hidden_groups:
+                out |= every if head in self.hidden_groups else every - {now}
         return out
 
     def _sync_walks(self):
         """`carries` for this tick: every walker's shown pose, and where its pieces are."""
         from gui.level.level_scene import game_state
         shown, self._walk_now = {}, {}
-        for index in () if self._walk_in_place else self._walkers:
-            at = self._frame_shown(self.instances[index])
-            state = (self._sprite_tick, at.index, at.x, at.y, at.z, at.angle)
+        tick = self._sprite_tick
+        for index, home in self._walkers.items():
+            i = self.instances[index]
+            if (i.assembly is not i.walk.assembly or (i.x, i.y, i.z, i.angle) != home
+                    or len(i.flip_frames) != len(i.walk)):
+                continue                # an event has hold of it
+            at = self.instances[i.flip_frames[tick % len(i.walk)]]
+            state = (tick, self._walk_in_place)
             kept = self._walk_kept.get(index)
             if kept is None or kept[0] != state:
-                rows = at.walk.carry(self._sprite_tick, *at.assembly._move(game_state(at)), UNIT_SCALE)
+                rows = i.walk.carry(tick, *at.assembly._move(game_state(at)), UNIT_SCALE)
+                if self._walk_in_place:
+                    rows = walks.in_place(rows)
                 ends = np.maximum.accumulate([sum(span) if span else 0 for span in at.spans])
                 kept = self._walk_kept[index] = (
                     state, rows, (ends.astype(np.float32), rows[:-1].astype(np.float32)))
@@ -656,9 +665,12 @@ class LevelViewer(SMSTViewer):
         points = np.asarray(points, dtype=np.float64)
         if not self._walkers or not 0 <= index < len(self.instances):
             return points
-        self._sync_walks()
         follow = getattr(self.instances[index], "follow", None)
-        rows = self._walk_now.get(follow[0] if follow else index)
+        index = follow[0] if follow else index
+        if index not in self._walkers:
+            return points
+        self._sync_walks()
+        rows = self._walk_now.get(index)
         return points if rows is None else walks.carried(points, rows[-1])
 
     def _walked_vertices(self):
@@ -1179,8 +1191,8 @@ class LevelViewer(SMSTViewer):
     def _frame_shown(self, instance):
         """The instance standing for `instance` this tick: a recorded animation
         is a run of instances shown one at a time."""
-        for frames in self._flips:
-            if instance.index in frames:
+        for _head, frames, every in self._flip_rows:
+            if instance.index in every:
                 return self.instances[frames[self._sprite_tick % len(frames)]]
         return instance
 

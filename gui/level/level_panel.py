@@ -3088,7 +3088,7 @@ class LevelEditorPanel(QWidget):
 
     def has_unsaved_changes(self):
         """Level edits not yet in a saved project. Staged files stay in
-        _placement_files for the whole session (Build Disc needs them), so
+        _placement_files for the whole session (Build ROM needs them), so
         their mere presence says nothing about whether they were saved."""
         return bool(self._placement_dirty
                     or self._placement_files != getattr(self, "_saved_files", {}))
@@ -3137,7 +3137,7 @@ class LevelEditorPanel(QWidget):
             _tr("This project's added items were stored in RAM the game also "
             "uses, which made levels crash on load. They have been moved to "
             "free memory; nothing you placed was lost.\n\n"
-            "Save the project and rebuild the disc to use the fix."))
+            "Save the project and rebuild the ROM to use the fix."))
 
     def _all_overlay_paths(self):
         return list(dict.fromkeys(filter(None, (
@@ -3254,7 +3254,7 @@ class LevelEditorPanel(QWidget):
             self._placement_dirty = False
             self._scene_memory_cache.clear()
             if announce:
-                self.viewer.show_status(_tr("Level changes applied. Save Project or Build Disc to keep them."), done=True)
+                self.viewer.show_status(_tr("Level changes applied. Save Project or Build ROM to keep them."), done=True)
         except (ValueError, OSError) as exc:
             QMessageBox.critical(self, _tr("Couldn't apply level changes"), str(exc))
             return False
@@ -3383,4 +3383,4 @@ class LevelEditorPanel(QWidget):
             return
         QMessageBox.information(
             self, _tr("Saved"),
-            _tr('Wrote {0} object record(s) and {1} pickup(s) into a copy of {2}. New pickup tables also require the updated MAIN.EXE; use Save Project or Build Disc to keep both.').format(len(self.scene.placements), len(self.scene.pickups), name))
+            _tr('Wrote {0} object record(s) and {1} pickup(s) into a copy of {2}. New pickup tables also require the updated MAIN.EXE; use Save Project or Build ROM to keep both.').format(len(self.scene.placements), len(self.scene.pickups), name))

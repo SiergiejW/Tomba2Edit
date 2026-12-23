@@ -427,7 +427,7 @@ class GeometryImportDialog(QDialog):
             frames.text()+_tr('\n\nWhat counts is not how many faces the model has but how many one camera catches, on top of '
             'everything else the game draws in that frame. To get under the limit, go back and untick objects, '
             'or scale and move the model so less of it is in view at once.\n\n'
-            'Or import it as it is: Build Disc will then offer the frame-buffer patch for MAIN.EXE.\n\nImport as it is?'),
+            'Or import it as it is: Build ROM will then offer the frame-buffer patch for MAIN.EXE.\n\nImport as it is?'),
             QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)
         return answer==QMessageBox.StandardButton.Yes
 

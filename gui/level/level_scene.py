@@ -1762,7 +1762,7 @@ class LevelScene:
             frames.append(frame.index)
         if steps:
             head.flip_frames = tuple(frames[number] for number in steps.which)
-            head.walk = walks.Walk(steps, pose_clip, animated_at, assembly)
+            head.walk = walks.Walk(steps, pose_clip, animated_at, head.assembly)
             note = _tr('moves about as in the game: {0} s of its own code, looped').format(
                 round(len(steps) / CLIP_HZ))
         else:

@@ -3721,7 +3721,8 @@ class EventEditor(QDialog):
             self.linked_entry=self.bank['entries'][self.linked_master]['entries'][choice]
             # Display only: the Show Text window (double-click) edits it.
             self.text_preview.setPlainText(self.linked_entry['text']);self.text_preview.setReadOnly(True)
-            self.play_voice.setEnabled(self.linked_entry.get('extra',0xffff)!=0xffff)
+            from formats.text import voice_link
+            self.play_voice.setEnabled(voice_link.has_voice(self.linked_entry))
         self.text_preview.blockSignals(False)
 
     def edit_text(self):

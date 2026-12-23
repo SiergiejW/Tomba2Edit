@@ -66,7 +66,8 @@ COLOR_MODES = (
     ("plane", N_("Plane"), N_("one hue per plane, stable between views")),
     ("material", N_("Class (footsteps)"), N_("one hue per surface class - kind bits 8-11, which "
                                       "pick what Tomba's footsteps do; class 0 is grey")),
-    ("slope", N_("Plane gradient (unkn)"), N_("by the plane's own gradient value; flat planes grey")),
+    ("slope", N_("Direction on the map"), N_("by which way the plane runs, seen from above; "
+                                         "parallel planes share a colour")),
 )
 
 
@@ -103,7 +104,7 @@ def _color(style, entry, kind, info):
     if style.color == "plane":
         return scld_render.entry_color(entry.index)
     if style.color == "slope":
-        return scld_render.unkn_color(entry)
+        return scld_render.heading_color(entry)
     if style.color == "material":
         return material_color(kind)
     if info.grapple:
@@ -135,7 +136,7 @@ def legend_html(style=None):
                     _tr(" - footstep sound 0x90") if c == 10 else "")
             rows.append((material_color(c << 8), _tr('class {0}{1}').format(c, note)))
     else:
-        rows.append(((0.9, 0.5, 0.5), N_("hue by the plane's gradient; grey = flat")))
+        rows.append(((0.9, 0.5, 0.5), N_("hue by which way the plane runs on the map; parallel planes match")))
     if style.junctions:
         rows += [((1.0, 0.15, 0.9), N_("lane switch: the plane walked, both ways")),
                  ((1.0, 0.65, 0.0), N_("lane switch: into the plane it switches to"))]

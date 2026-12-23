@@ -212,7 +212,7 @@ class DiscMixin:
         track = self.attach_source_disc(path)
         if track:
             self.statusBar().showMessage(
-                _tr('Disc attached: {0} - voice, music and Build Disc can use it now.').format(os.path.basename(track)), 8000)
+                _tr('Disc attached: {0} - voice, music and Build ROM can use it now.').format(os.path.basename(track)), 8000)
 
     def voice_image_path(self):
         """The disc to read voice from, without asking for it again.
@@ -301,7 +301,7 @@ class DiscMixin:
                 and not self.img_dirty and not voice_edits and not level_replacements
                 # An edited sequence or a swapped sound effect is an
                 # edit to TOMBA2.SND, which this writes further down -
-                # leaving it out of the count made Build Disc refuse a
+                # leaving it out of the count made Build ROM refuse a
                 # disc it was perfectly able to build.
                 and not self.snd_edits.needs_export() and test_run is None):
             QMessageBox.information(self, _tr("Nothing to save"),
@@ -592,7 +592,7 @@ class DiscMixin:
 
         if snd_edited:
             # The music and the sound effects are a whole file, not a
-            # list of patches - the same way Build Disc ships them.
+            # list of patches - the same way Build ROM ships them.
             output_snd = os.path.join(out_dir, "TOMBA2.SND")
             try:
                 with open(output_snd, "wb") as f:

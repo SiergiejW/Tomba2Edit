@@ -1269,13 +1269,17 @@ def variant_for(scene, instance):
 def _referenced(data, address, own_lo):
     """Whether anything but `own_lo` could still point at `address`.
 
-    Conservative: any low-half immediate or data word matching counts."""
-    low = address & 0xffff
+    Conservative: any data word, or low-half immediate on a register a lui
+    gave the high half anywhere before, counts."""
+    low, highs = address & 0xffff, {9: address + 0x8000 >> 16, 13: address >> 16}
+    lifted = set()                  # (register, high half) some lui made
     for off in range(0, len(data)-3, 4):
         if BASE+off == own_lo: continue
         w = struct.unpack_from('<I', data, off)[0]
         if w == address: return True
-        if w >> 26 in (9, 13) and w & 0xffff == low and EVENT_START-BASE > off: return True
+        if w >> 26 == 15: lifted.add((w >> 16 & 31, w & 0xffff))
+        if (w >> 26 in (9, 13) and w & 0xffff == low and EVENT_START-BASE > off
+                and (w >> 21 & 31, highs[w >> 26]) in lifted): return True
     return False
 
 def _allocate(data, size, current, current_size, own_lo):

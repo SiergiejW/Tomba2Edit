@@ -80,7 +80,7 @@ def geometry_polygon(viewer, index):
     instances = viewer.instances
     if not polygons or index is None or not 0 <= index < len(instances):
         return None
-    frames = next((f for f in getattr(viewer, "_flips", ()) if index in f), (index,))
+    frames = dict.fromkeys(next((f for f in getattr(viewer, "_flips", ()) if index in f), (index,)))
     steps = []
     for number in frames:
         faces = _faces_of(polygons, instances[number])

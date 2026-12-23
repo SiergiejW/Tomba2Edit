@@ -26,6 +26,7 @@ import os
 
 from formats.audio import xa
 from disc.iso9660 import ISO9660Reader
+from game import game_build
 from gui.i18n import tr as _tr
 
 # What counts as silence when cutting a channel into clips.
@@ -162,7 +163,9 @@ def extract_file(image_path, wanted):
 
     The overlays are not unpacked when a disc is opened as an image, so
     the one an area needs is pulled straight out of the image instead of
-    making the user find a BIN folder that may not exist."""
+    making the user find a BIN folder that may not exist. A demo disc has
+    several programs: the folder the game is in comes first."""
+    from disc.iso_handler import _game_folder
     wanted = wanted.upper()
     with open(image_path, "rb") as f:
         try:
@@ -184,6 +187,9 @@ def extract_file(image_path, wanted):
                     elif name.upper() == wanted:
                         found.append((entry.lba, entry.size))
 
+            folder = _game_folder(reader)
+            if folder:
+                walk(*folder)
             walk(reader.root_lba, reader.root_size)
             if not found:
                 return None
@@ -523,7 +529,7 @@ def read_dispatch(overlay_path, base=None):
     proto build isn't stuck assuming it links its overlays where the US
     retail disc does."""
     if base is None:
-        base = find_overlay_base(overlay_path) or OVERLAY_BASE
+        base = find_overlay_base(overlay_path) or game_build.current().overlay_base
     data = _overlay_data(overlay_path)
     top = len(data) - 4
 

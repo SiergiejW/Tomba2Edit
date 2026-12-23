@@ -215,7 +215,7 @@ class NpcCatalogueDialog(QDialog):
                 if candidate.layout == model.layout:
                     self.registered.setCurrentRow(row)
                     break
-            self.status.setText(_tr('{0} is now available in New NPC and Change NPC model. Save Project, then Build Disc to use it in game.').format(model.name))
+            self.status.setText(_tr('{0} is now available in New NPC and Change NPC model. Save Project, then Build ROM to use it in game.').format(model.name))
         except Exception as error:
             QMessageBox.warning(self, _tr('NPC model import'), str(error))
         finally:

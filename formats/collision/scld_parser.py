@@ -107,6 +107,7 @@ World placement (SCLDEntry.trace()):
     A SCLD file's entries can span more world than one MDAT room, so this
     space does not register against any single room.
 """
+import math
 import struct
 from dataclasses import dataclass, field
 
@@ -243,6 +244,14 @@ class SCLDEntry:
         """The plane's gradient across its shorter axis, as a fraction.
         `unkn` holds it in signed 2.14 fixed point."""
         return struct.unpack("<h", struct.pack("<H", self.unkn))[0] / 16384.0
+
+    @property
+    def heading(self):
+        """Which way the plane runs, seen from above, in degrees: 0 along x,
+        90 along z. Up to 180, as parallel planes run the same way. None
+        for one that is a point."""
+        dx, dz = self.xxx2 - self.xxx1, self.yyy2 - self.yyy1
+        return math.degrees(math.atan2(dz, dx)) % 180.0 if dx or dz else None
 
     @property
     def origin(self):

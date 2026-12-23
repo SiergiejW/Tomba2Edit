@@ -788,7 +788,7 @@ class SCLDDebugPanel(QWidget):
     against a hex editor."""
 
     HEADERS = [N_("Plane"), N_("Start \u2192 end leads to"), N_("Base"), N_("Records"), N_("Floors"), N_("Ceil."),
-               N_("Walls"), N_("Switches"), N_("Slope (unkn)")]
+               N_("Walls"), N_("Switches"), N_("Direction")]
     TIPS = [N_("The plane's number, as ls / le and lane switches name it (the entry index is one less)"),
             N_("What is reached off the plane's first and last end: another plane, or a wall "
             "(0). The header bytes ls_into_le are in the cell's tooltip"),
@@ -797,7 +797,8 @@ class SCLDDebugPanel(QWidget):
             N_("Floor records (kind bit 0)"), N_("Ceiling records (kind bit 1)"),
             N_("Wall records (kind bits 0x04 / 0x08)"),
             N_("Lane switches: Up / Down cells that lead to another plane"),
-            N_("The plane's gradient across its shorter axis (unkn, 2.14 fixed point)")]
+            N_("Which way the plane runs, seen from above: 0° along x, 90° along z. "
+            "In brackets, the value stored in the file")]
 
     def __init__(self, viewer: SCLDViewer, parent=None):
         super().__init__(parent)
@@ -870,11 +871,10 @@ class SCLDDebugPanel(QWidget):
             number(row, 5, c["ceiling"])
             number(row, 6, c["wall"])
             number(row, 7, c["junction"])
-            # The plane's gradient across its shorter axis - `unkn` is it
-            # in 2.14 fixed point. Sorts on the raw number.
-            unkn_item = QTableWidgetItem(f"{e.slope:+.4f}  (0x{e.unkn:04X})")
-            unkn_item.setData(Qt.ItemDataRole.UserRole, e.unkn)
-            self.table.setItem(row, 8, unkn_item)
+            heading = QTableWidgetItem("-" if e.heading is None else
+                                       f"{e.heading:.0f}\u00b0  (0x{e.unkn:04X})")
+            heading.setData(Qt.ItemDataRole.UserRole, -1.0 if e.heading is None else e.heading)
+            self.table.setItem(row, 8, heading)
         self.table.setSortingEnabled(True)
         self.table.blockSignals(False)
         self.viewer.set_highlighted_entry(None)

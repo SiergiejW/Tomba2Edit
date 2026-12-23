@@ -79,7 +79,7 @@ class ViewerDispatchMixin:
         # Sequences and swapped sound effects, both edits to TOMBA2.SND.
         n_seq = len(self.snd_edits.sequences)
         n_sfx = len(self.snd_edits.sounds)
-        # Replaced BGM tracks: staged disc sectors, written by Build Disc.
+        # Replaced BGM tracks: staged disc sectors, written by Build ROM.
         n_bgm = self.music_panel.replaced()
 
         staged = n_txtd or n_files
@@ -121,7 +121,7 @@ class ViewerDispatchMixin:
             listed = parts[0] if len(parts) == 1 else (
                 ", ".join(parts[:-1]) + " and " + parts[-1])
             self.statusBar().showMessage(
-                _tr('Pending edits: {0} - use Build Disc or Save Project when ready.{1}').format(listed, renamed))
+                _tr('Pending edits: {0} - use Build ROM or Save Project when ready.{1}').format(listed, renamed))
 
     def on_tree_selection_changed(self):
         try:

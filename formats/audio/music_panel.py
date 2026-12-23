@@ -469,7 +469,7 @@ class MusicPanel(QWidget):
         self.status.setText(
             _tr('{0} is now {1}, {2}').format(self._caption(key), name, clock(int(length * 1000)))
             + (_tr(" - cut to fit, with a fade") if cut else "")
-            + _tr(". It loops at its own end: the track's length goes from {0} to {1} sectors in MAIN.EXE when the disc is built. Preview plays the encoded audio; the game also applies its Music volume and mixer attenuation. Build Disc writes it, Save Project keeps it.").format(len(piece['indices']), used + 1))
+            + _tr(". It loops at its own end: the track's length goes from {0} to {1} sectors in MAIN.EXE when the ROM is built. Preview plays the encoded audio; the game also applies its Music volume and mixer attenuation. Build ROM writes it, Save Project keeps it.").format(len(piece['indices']), used + 1))
 
     def _restore(self):
         chosen = self._selected_piece()
@@ -891,7 +891,7 @@ class MusicPanel(QWidget):
         self._seq_cache.pop(key, None)
         self._load_sequences(self.image)
         self.status.setText(
-            _tr('Slot {0} replaced from {1}. Sequences now use {2} of {3} bytes - {4} free. Save the project to keep it, or Build Disc to hear it in the game.').format(slot, os.path.basename(path), state['used'], state['capacity'], state['free']))
+            _tr('Slot {0} replaced from {1}. Sequences now use {2} of {3} bytes - {4} free. Save the project to keep it, or Build ROM to hear it in the game.').format(slot, os.path.basename(path), state['used'], state['capacity'], state['free']))
 
     def _seq_wanted(self, key):
         if key not in self._seqs or self._snd is None:

@@ -170,7 +170,7 @@ class SkipIntroMixin:
         finally:
             self.refresh_boot_mod_actions()
         self.statusBar().showMessage(
-            done + _tr(" (in the working project; Build Disc ships it)."), 15000)
+            done + _tr(" (in the working project; Build ROM ships it)."), 15000)
 
     def _list_mod_files(self, patches):
         """Name the files in the manifest, so a packed .t2p keeps them."""

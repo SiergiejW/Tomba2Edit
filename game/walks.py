@@ -170,6 +170,7 @@ class Walk:
 
     def __init__(self, steps, poses, at, assembly):
         self.steps, self.at, self.count = steps, np.array(at), len(assembly.pieces)
+        self.assembly = assembly        # its first pose: drawn as anything else, it is not walking
         self.rest = np.array([[p.position for p in pieces] for pieces in poses])
         self.origin, self.yaw = np.array(assembly.origin, dtype=np.float64), float(assembly.yaw)
 
@@ -196,6 +197,14 @@ class Walk:
         now, rest = (now - self.origin) @ axes.T + base, (rest - self.origin) @ axes.T + base
         out[..., 3] = (now - np.einsum("nij,nj->ni", out[..., :3], rest)) / scale
         return out
+
+
+def in_place(rows):
+    """Walk.carry()'s rows less where the actor went and turned to."""
+    back = np.linalg.inv(np.vstack((rows[-1], (0.0, 0.0, 0.0, 1.0))))[:3]
+    out = back[:, :3] @ rows
+    out[..., 3] += back[:, 3]
+    return out
 
 
 def carried(points, row):

@@ -176,7 +176,7 @@ def level_choices(areas, build, made=None, linked=None):
         levels[chunk, 0] = name
         if clone and 1 in allowed:
             levels[chunk, 1] = name + "\n" + _tr("Uncursed")
-        forced = build == 'us-retail' and not clone and area in EXPERIMENTAL_STOPPED
+        forced = not (build or '').endswith('-demo') and not clone and area in EXPERIMENTAL_STOPPED
         if 2 in allowed and (area in NATIVE_STOPPED or forced):
             title = name if clone else label(AREA_TITLES[area])
             levels[chunk, 2] = title + "\n" + _tr("Time stopped")
