@@ -325,6 +325,7 @@ def folder_base(folder):
     the same for every area on the disc."""
     if folder in _folder_bases:
         return _folder_bases[folder]
+    from game import new_levels
     votes = {}
     try:
         names = sorted(n for n in os.listdir(folder) if n.upper().endswith(".BIN"))
@@ -333,9 +334,12 @@ def folder_base(folder):
     for name in names:
         try:
             with open(os.path.join(folder, name), "rb") as f:
-                found = overlay_base(f.read())
+                data = f.read()
         except OSError:
             continue
+        found = overlay_base(data)
+        if found is None and new_levels.is_level(data):     # alone in its folder, with no sibling to ask
+            found = new_levels.BASE
         if found is not None:
             votes[found] = votes.get(found, 0) + 1
     base = max(votes, key=votes.get) if votes else None

@@ -219,10 +219,11 @@ class ProjectMixin:
         sop_path = self.bins_viewer.sop_viewer.sop_path
         sop_edits = self.bins_viewer.all_edits()
         project_state = self._translation_project_state()
-        overlay_sources = list(dict.fromkeys(filter(None, (
-            self.overlay_for_area(chunk) for chunk in range(4, 26)))))
-        # files a boot mod patched (gui/main_window/skip_intro.py)
-        overlay_sources += [p for p in self.mod_overlay_files() if p not in overlay_sources]
+        overlay_sources = {}                    # {name: path}: each file goes in once
+        for path in (*(self.overlay_for_area(chunk) for chunk in range(4, 26)),
+                     *self.mod_overlay_files()):        # files a boot mod patched (gui/main_window/skip_intro.py)
+            if path:
+                overlay_sources.setdefault(os.path.basename(path).upper(), path)
         # Include non-area overlays too (intro, ending, demos). Prefer the
         # project's edited copy over recovered source data.
         from game.game_build import OVERLAYS
@@ -230,8 +231,8 @@ class ProjectMixin:
             if name == 'SOP' and sop_path:
                 continue  # Repacked separately, including pending story edits.
             path = self.bin_file_path(name + '.BIN')
-            if path and path not in overlay_sources:
-                overlay_sources.append(path)
+            if path:
+                overlay_sources.setdefault(name + '.BIN', path)
         boot_exe = self.mod_boot_exe()
         in_place = (os.path.normcase(os.path.abspath(source_cd))
                     == os.path.normcase(os.path.abspath(cd_dir)))
@@ -288,7 +289,7 @@ class ProjectMixin:
                 if overlay_sources:
                     stage_bin = os.path.join(stage, "BIN")
                     os.makedirs(stage_bin, exist_ok=True)
-                    for source_overlay in overlay_sources:
+                    for source_overlay in overlay_sources.values():
                         relative = "BIN/" + os.path.basename(source_overlay)
                         destination = os.path.join(stage_bin, os.path.basename(source_overlay))
                         shutil.copy2(source_overlay, destination)
@@ -451,10 +452,16 @@ class ProjectMixin:
             _tr('Your working copy is now self-contained:\n\n    {0}\n\nTo continue later, choose File > Open Project Folder / Game Folder and select this project folder. It contains the character table and font page with the translated text, so no separate letters.json or temporary extraction is needed.').format(project_dir))
         return True
 
+    def _project_is_scratch(self):
+        """Is the open project only in the temporary working folder, saved nowhere yet?"""
+        return bool(self._project_work and self._project_snapshot_path and not self._project_file_path
+                    and os.path.normcase(os.path.abspath(self._project_snapshot_path))
+                    == os.path.normcase(os.path.abspath(self._project_work)))
+
     def _confirm_project_before_close(self, event):
         """Return False when the user cancels a close of temporary work."""
         if (self.current_iso_path and not self._project_snapshot_path
-                and not self._project_file_path):
+                and not self._project_file_path) or self._project_is_scratch():
             from formats.text import translation
             has_work = (self.img_dirty or self.pending_txtd_edits
                         or self.pending_file_edits
@@ -646,6 +653,6 @@ class ProjectMixin:
         """Save over whatever this project already is."""
         if self._project_file_path:
             return self.save_project_file(self._project_file_path)
-        if self._project_snapshot_path:
+        if self._project_snapshot_path and not self._project_is_scratch():
             return self.save_translation_project(self._project_snapshot_path)
         return self.save_project_file()

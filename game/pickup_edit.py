@@ -18,7 +18,7 @@ TABLE_CAPACITY = (MAX_TABLE_RECORDS + 1) * placement.PICKUP_SIZE
 # Both native collection banks are 128 bytes. Reserve the lower half for
 # shipped/scripted placements, including ones outside the persistent tables.
 NEW_BIT_START = 512
-BANK_BITS = 1024
+BANK_BITS = 1016                    # the last byte is game/new_levels.py's
 NATIVE_REWARDS = 51
 ITEM_TYPES = {0: N_("Equipment"), 1: N_("One-time / contextual"), 2: N_("Story / automatic")}
 
@@ -70,7 +70,9 @@ def _rebind(build):
 def tables_limit(exe):
     if game_build.current().name != "us-retail":
         return TABLES_LIMIT
-    from game import town_clone, clone_environment
+    from game import town_clone, clone_environment, new_levels
+    if new_levels.installed(exe):
+        return clone_environment.START - OVERLAY_BASE
     music = clone_environment.MUSIC_CALL - clone_environment.EXE_BASE
     if exe[music:music+4] == town_clone._code(clone_environment.MUSIC_CALL, [f'jal {clone_environment.UNUSED_DRAW_OTAG2}']):
         return clone_environment.START - OVERLAY_BASE
@@ -175,11 +177,19 @@ def custom_reward_records(exe, overlay):
     return out
 
 
+def _native_and_new(overlay_paths):
+    """({name: path} of the game's own overlays, [paths of the new levels'])."""
+    from game import level_files
+    paths = [str(p) for p in overlay_paths or () if p]
+    return ({Path(p).stem.upper(): p for p in paths if level_files.own(p) is None},
+            [p for p in paths if level_files.own(p) is not None])
+
+
 def refresh_custom_presentation(exe_path, overlay_paths):
     """{path: bytes} re-drawing every custom reward with each area's own
     art (AREA_ITEM_ART), or {} when nothing changes."""
     exe = Path(exe_path).read_bytes()
-    paths = {Path(p).stem.upper(): str(p) for p in overlay_paths if p}
+    paths, extra = _native_and_new(overlay_paths)
     if not custom_rewards_supported(exe) or not set(US_OVERLAY_SIZES) <= set(paths):
         return {}
     datas = {n: Path(paths[n]).read_bytes() for n in US_OVERLAY_SIZES}
@@ -200,6 +210,12 @@ def refresh_custom_presentation(exe_path, overlay_paths):
             new = bytearray(data)
             new[CUSTOM_OFFSET:CUSTOM_TAG_AT] = table
             out[paths[name]] = bytes(new)
+    for path in extra:
+        data = bytearray(Path(path).read_bytes())
+        table = custom_table(native, mapping, Path(path).stem.upper(), template)
+        if data[CUSTOM_TAG_AT:CUSTOM_END] == CUSTOM_TAG and data[CUSTOM_OFFSET:CUSTOM_TAG_AT] != table:
+            data[CUSTOM_OFFSET:CUSTOM_TAG_AT] = table
+            out[path] = bytes(data)
     return out
 
 
@@ -220,7 +236,7 @@ def ensure_custom_rewards(exe_path, overlay_paths, *, item_ids=(29,)):
     if not custom_rewards_supported(exe) or not window_supported():
         raise placement.PlacementError(
             _tr("Custom item rewards require the verified US retail executable layout."))
-    paths = {Path(p).stem.upper(): str(p) for p in overlay_paths if p}
+    paths, extra = _native_and_new(overlay_paths)
     required = set(US_OVERLAY_SIZES)
     if not required.issubset(paths):
         raise placement.PlacementError(_tr("All 22 area overlays are required to enable custom item rewards."))
@@ -281,6 +297,13 @@ def ensure_custom_rewards(exe_path, overlay_paths, *, item_ids=(29,)):
         data[CUSTOM_OFFSET:CUSTOM_TAG_AT] = custom_table(native, mapping, name, template)
         data[CUSTOM_TAG_AT:end] = CUSTOM_TAG
         files[paths[name]] = bytes(data)
+    for path in extra:
+        data = bytearray(Path(path).read_bytes())
+        if any(data[CUSTOM_OFFSET:end]) and data[CUSTOM_TAG_AT:end] != CUSTOM_TAG:
+            raise placement.PlacementError(_tr("An overlay already occupies the reserved custom reward address."))
+        data[CUSTOM_OFFSET:CUSTOM_TAG_AT] = custom_table(native, mapping, Path(path).stem.upper(), template)
+        data[CUSTOM_TAG_AT:end] = CUSTOM_TAG
+        files[path] = bytes(data)
     return CustomRewards(files, mapping)
 
 
@@ -365,9 +388,10 @@ def table_kind(records):
     return None
 
 
-def table_for(category, pickups, preferred=None):
+def table_for(category, pickups, preferred=None, given=None):
     """The table a new pickup of `category` joins: one of this area's own
-    tables holding the same kind of record, with room left."""
+    tables holding the same kind of record, with room left. `given` are the
+    ones a new level was given, {kind: table}, which may still be empty."""
     want = "chest" if category == "chest" else "loose"
     by = {}
     for record in pickups:
@@ -378,6 +402,8 @@ def table_for(category, pickups, preferred=None):
         return preferred
     if fits:
         return min(fits, key=lambda t: len(by[t]))
+    if (given or {}).get(want) and given[want] not in by:
+        return given[want]
     if any(table_kind(rows) == want for rows in by.values()):
         raise placement.PlacementError(
             _tr('Every native {0} table in this area is full ({1} records).').format(want, MAX_TABLE_RECORDS))
@@ -468,10 +494,11 @@ def default_reward(category, catalog):
 
 
 def _all_records(pickups, exe_path, overlay_paths):
+    from game import level_files
     records = list(pickups)
     for path in set(overlay_paths or ()):
         if path and Path(path).is_file():
-            records.extend(placement.load_pickups(path, exe_path))
+            records.extend(placement.load_pickups(path, level_files.exe_for(exe_path, path)))
     return records
 
 
@@ -491,7 +518,9 @@ def new_pickup(category, pickups, exe_path, overlay_paths=None, *, table=None,
     if not window_supported():
         raise placement.PlacementError(
             _tr("Adding pickups needs free RAM measured for this build; only US retail has been."))
-    table = table_for(category, pickups, preferred=table)
+    from game import new_levels
+    given = new_levels.own_tables(Path(overlay_path).read_bytes()) if overlay_path else {}
+    table = table_for(category, pickups, preferred=table, given=given)
     if interior is not None and category != "chest":
         raise placement.PlacementError(_tr("Native interior placement currently supports chests only."))
     if reward is None:
@@ -579,7 +608,7 @@ def repair_legacy_layout(exe_path, overlay_paths):
     if game_build.current().name != "us-retail" or not exe_path:
         return {}
     exe = bytearray(Path(exe_path).read_bytes())
-    paths = {Path(p).stem.upper(): str(p) for p in overlay_paths or () if p}
+    paths, _extra = _native_and_new(overlay_paths)
     datas = {n: Path(p).read_bytes() for n, p in paths.items()
              if n in US_OVERLAY_SIZES and Path(p).is_file()}
     pointer_at, addresses = _exe_table(exe)
@@ -695,7 +724,7 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
                  address - placement.OVERLAY_BASE + TABLE_CAPACITY)
                 for address in addresses if address]
     reserved.append((CUSTOM_OFFSET, TABLES_OFFSET))
-    from game import object_copy
+    from game import new_levels, object_copy
     reserved.extend(object_copy.moved_slots(exe))
     groups = {}
     for record in pickups:
@@ -712,7 +741,8 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
         while (record := placement._pickup(overlay_bytes, at)) is not None:
             old.append(record)
             at += placement.PICKUP_SIZE
-        if not old or at >= len(overlay_bytes) or overlay_bytes[at] != placement.END:
+        empty = not old and overlay_bytes[old_at:old_at + 4] == b"\xff" * 4 and address == new_levels.EMPTY
+        if not (old or empty) or at >= len(overlay_bytes) or overlay_bytes[at] != placement.END:
             raise placement.PlacementError(_tr("The original native pickup table could not be verified."))
         if len(records) < len(old):
             raise placement.PlacementError(_tr("Removing native pickup records is not supported."))
@@ -728,7 +758,7 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
             if len(set(bits)) != len(bits):
                 raise placement.PlacementError(_tr("Two pickups share one collected-item save bit."))
         payload = b"".join(pack_pickup(r) for r in records)
-        if growing and TABLES_OFFSET <= old_at < WINDOW_LIMIT:
+        if growing and not empty and TABLES_OFFSET <= old_at < WINDOW_LIMIT:
             # Already in its own window slot, sized for a full table.
             target = old_at
             overlay[target:target + len(payload) + 1] = payload + bytes([placement.END])
@@ -751,7 +781,7 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
             overlay[target:target + TABLE_CAPACITY] = slot + bytes(TABLE_CAPACITY - len(slot))
             reserved.append((target, target + TABLE_CAPACITY))
             for alias, original in enumerate(addresses):
-                if original == address:
+                if alias == table or original == address and not empty:
                     struct.pack_into("<I", exe, pointer_at + alias * 4,
                                      placement.OVERLAY_BASE + target)
         else:

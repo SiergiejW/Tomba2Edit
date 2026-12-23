@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox,
 from game import test_state, town_clone
 from game.run_layouts import LAYOUTS
 from game.typical_state import typical
-from game.level_run import (EXPERIMENTAL_STOPPED, INTRO, OUTRO, LevelRun, arrivals_for,
+from game.level_run import (EXPERIMENTAL_STOPPED, INTRO, OUTRO, SCRIPTED, LevelRun, arrivals_for,
                             outdoor_arrival, room_arrival, view_arrival, versions_for)
 from gui.i18n import tr as _tr
 from gui.level import playtest_state
@@ -149,7 +149,8 @@ def options(panel):
     if not versions_for(area, build):
         raise ValueError(_tr('This level is not available for testing on this disc.'))
     entries = arrivals_for(Path(panel.exe_path).read_bytes(), area)
-    clone = panel.chunk == town_clone.CHUNK
+    clone = panel.chunk == panel.linked_clone
+    made = None if clone else panel.new_levels.get(panel.chunk)
     settings = panel.window()._theme_settings
     prefix = 'playtest' if build == 'us-retail' else f'playtest/{build}'
     key = f'{prefix}/{panel.chunk}/{area}/arrival'
@@ -202,6 +203,10 @@ def options(panel):
     if not entries:
         arrival.addItem(_tr('Scripted entrance'))
     default = town_clone.linked_arrival(Path(panel.overlay_for_area(6)).read_bytes()) if clone else 0
+    if made:
+        # A scripted entrance may need a door or a cart the level does not have.
+        plain = [e[0] for e in entries if e[0] not in SCRIPTED.get(area, ())]
+        default = min(made.arrivals, default=plain[0] if plain else 0)
     if version == 2 and area in EXPERIMENTAL_STOPPED:
         key += '_experimental'
         default = EXPERIMENTAL_STOPPED[area]
@@ -347,7 +352,8 @@ def options(panel):
         panel._test_view = current_view
         panel._test_object = selected if mode.currentData() == 'object' else None
         return executable.resolve(), LevelRun(area, number, version, clone,
-                                              position, tomba if area != INTRO else None, plane,interior,interior_flags)
+                                              position, tomba if area != INTRO else None, plane,interior,interior_flags,
+                                              panel.chunk if made else None)
     dialog.deleteLater()
 
 

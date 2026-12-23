@@ -710,7 +710,8 @@ class Flow:
                 image = self.image(at)
                 if image is None: break
                 seen.add(at); i = image.at(at)
-                if i.name in ('beq','bne','blez','bgtz','bltz','bgez','j','jal','jr','jalr','bltzal','bgezal'):
+                if i.name in ('bltzal', 'bgezal'): break       # the game has none: this is data
+                if i.name in ('beq','bne','blez','bgtz','bltz','bgez','j','jal','jr','jalr'):
                     slot = at + 4
                     self._edge(at, slot); seen.add(slot)
                     if image.at(slot).name in ('j','jal','jr','beq','bne'): break

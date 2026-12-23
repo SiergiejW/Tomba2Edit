@@ -3,25 +3,39 @@ from pathlib import Path
 import struct
 
 from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
-    QFormLayout, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton,
+    QGridLayout, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton,
     QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
 from formats.archive import repacker
-from game import character_swap as swap, gameplay_settings as settings
-from gui.i18n import tr as _tr
+from game import character_swap as swap, gameplay_settings as settings, minigame_levels
+from gui.i18n import N_, tr as _tr
 
 
 GAMES = (
-    ('Trolley', settings.TROLLEY, 'Targets are in seconds. The first target applies to new games. '
-     'Speed and braking use game units. Seed positions are relative to the selected track node.'),
-    ('Kujara Washing', settings.KUJARA, 'From level 2 onward the movement rate uses the level index '
-     'plus this bonus. Higher values move faster. Level 1 stays stationary.'),
-    ('Berry Nuts Harvest', settings.BERRY, 'The score target applies to the Tiny Mouse quest. '
-     'Free play continues until time runs out.'),
+    (N_('Trolley'), settings.TROLLEY,
+     N_('The trolley race and the five Seeds of Strength along its track.')),
+    (N_('Kujara Washing'), settings.KUJARA,
+     N_('Throw all six Kujara into the holes before the machine stops. '
+        'The washing man still says "90 Seconds" - change his lines in the text editor.')),
+    (N_('Berry Nuts'), settings.BERRY,
+     N_("One field played for two goals: Tiny Mouse's quest first, then the harvest record. "
+        "The mice still say the old numbers - change their lines in the text editor.")),
 )
-PLAYER = ('Movement', settings.MOVEMENT, 'Pants and temporary status effects determine movement. '
-          'Higher jump power increases launch speed. Suits can modify the result.')
+PLAYER = (N_('Movement'), settings.MOVEMENT, settings.PROFILE_ABOUT)
+
+
+def _note(text):
+    """A visible description, quieter than the setting it explains."""
+    label = QLabel(text)
+    label.setWordWrap(True)
+    palette = label.palette()
+    ink, paper = palette.windowText().color(), palette.window().color()
+    palette.setColor(palette.ColorRole.WindowText, QColor(*(
+        round(0.7 * a + 0.3 * b) for a, b in zip(ink.getRgb()[:3], paper.getRgb()[:3]))))
+    label.setPalette(palette)
+    return label
 
 
 def settings_dialog(parent, spec, values):
@@ -38,26 +52,44 @@ def settings_dialog(parent, spec, values):
         box.setRange(field.low, field.high)
         box.setValue(value)
         box.setAccessibleName(_tr(field.name))
-        box.setToolTip(_tr('Default') + f'  {field.default}')
+        about = f'{_tr(field.about)}\n' if field.about else ''
+        box.setToolTip(about + _tr('Default {0}, from {1} to {2}').format(field.default, field.low, field.high))
         boxes.append(box)
 
     def form(container, count):
-        rows = QFormLayout()
-        for field, box in zip(fields[:count], boxes):
-            rows.addRow(_tr(field.name), box)
+        rows = QGridLayout()
+        rows.setVerticalSpacing(2)
+        rows.setColumnStretch(0, 1)
+        for i, (field, box) in enumerate(zip(fields[:count], boxes)):
+            name = QLabel(_tr(field.name))
+            name.setBuddy(box)
+            rows.addWidget(name, 3 * i, 0)
+            rows.addWidget(box, 3 * i, 1)
+            rows.addWidget(_note(_tr(field.about)), 3 * i + 1, 0, 1, 2)
+            rows.setRowMinimumHeight(3 * i + 2, 8)
         container.addLayout(rows)
+        container.addStretch()
 
     def grid(container, columns, rows, start):
+        """`columns` are (name, description); the descriptions stand under the table."""
         table = QGridLayout()
-        for j, name in enumerate(columns, 1):
+        for j, (name, _about) in enumerate(columns, 1):
             table.addWidget(QLabel(_tr(name)), 0, j)
         for i, name in enumerate(rows, 1):
-            table.addWidget(QLabel(_tr(name)), i, 0)
+            table.addWidget(QLabel(name), i, 0)
             for j in range(1, len(columns)+1):
                 table.addWidget(boxes[start], i, j)
                 start += 1
         container.addLayout(table)
+        notes = QGridLayout()
+        notes.setColumnStretch(1, 1)
+        for i, (name, about) in enumerate(columns):
+            notes.addWidget(QLabel(_tr(name)), i, 0, Qt.AlignmentFlag.AlignTop)
+            notes.addWidget(_note(_tr(about)), i, 1)
+        container.addLayout(notes)
+        container.addStretch()
 
+    columns = lambda start, count: [(field.name.split(' · ')[-1], field.about) for field in fields[start:start+count]]
     if fields == settings.TROLLEY:
         tabs = QTabWidget()
         layout.addWidget(tabs)
@@ -65,9 +97,12 @@ def settings_dialog(parent, spec, values):
         tabs.addTab(race, _tr('Race'))
         tabs.addTab(seeds, _tr('Seeds of Strength'))
         form(QVBoxLayout(race), 6)
-        grid(QVBoxLayout(seeds), ('Track node', 'X', 'Y', 'Z'), [f'Seed {i}' for i in range(1, 6)], 6)
+        grid(QVBoxLayout(seeds), columns(6, 4), [_tr('Seed {0}').format(i) for i in range(1, 6)], 6)
     elif fields == settings.MOVEMENT:
-        grid(layout, ('Acceleration', 'Max speed', 'Braking', 'Jump power'), settings.PROFILES, 0)
+        grid(layout, columns(0, 4), [_tr(name) for name in settings.PROFILES], 0)
+    elif fields == settings.KUJARA_LEVELS:
+        grid(layout, columns(0, len(settings.WASHING_COLUMNS)),
+             [_tr('Level {0}').format(i) for i in range(1, minigame_levels.LEVELS + 1)], 0)
     else:
         form(layout, len(fields))
     standard = QDialogButtonBox.StandardButton
@@ -80,18 +115,19 @@ def settings_dialog(parent, spec, values):
             box.setValue(field.default)
     buttons.button(standard.RestoreDefaults).clicked.connect(reset)
     layout.addWidget(buttons)
-    dialog.setMinimumWidth(420)
+    dialog.setMinimumWidth(520)
     if dialog.exec():
         return [box.value() for box in boxes]
 
 
 def edit(window, spec):
-    title, fields, _ = spec
+    title, fields, hint = spec
     panel = window.level_panel
     try:
-        if not window.dat_file or not panel.exe_path:
+        if not window.dat_file or not panel.main_path:
             raise ValueError(_tr('Open a game or project first.'))
-        paths = {settings.MAIN: Path(panel.exe_path)}
+        fields = settings.available(fields, Path(panel.main_path).read_bytes())
+        paths = {settings.MAIN: Path(panel.main_path)}
         for name in {field.file for field in fields} - paths.keys():
             path = window.bin_file_path(name)
             if not path:
@@ -99,7 +135,7 @@ def edit(window, spec):
             paths[name] = Path(path)
         files = {name: path.read_bytes() for name, path in paths.items()}
         before = settings.read(fields, files)
-        values = settings_dialog(window, spec, before)
+        values = settings_dialog(window, (title, fields, hint), before)
         if values is None or before == values or not panel.apply_changes():
             return
         files = {name: path.read_bytes() for name, path in paths.items()}

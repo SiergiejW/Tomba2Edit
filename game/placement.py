@@ -575,6 +575,14 @@ def load_placements(overlay_path):
             data = f.read()
     except OSError:
         return []
+    return records(data)
+
+
+def records(data):
+    """load_placements() of an overlay already read."""
+    from game import new_levels
+    if new_levels.is_level(data):
+        return new_levels.placements(data)
     tables = find_tables(data)
     # A table grown by game/object_copy.py leaves its old self behind: drop it.
     from game import pickup_edit

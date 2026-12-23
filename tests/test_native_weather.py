@@ -52,7 +52,7 @@ class NativeWeatherTests(unittest.TestCase):
     def test_clouds_are_separate_native_textured_geometry_and_uv_animation(self):
         from gui.level.native_clouds import capture
         scene=SimpleNamespace(exe_path=str(ROOT/'MAIN.EXE'),overlay_path=str(ROOT/'BIN/A04.BIN'),
-            dat_path=str(ROOT/'CD/TOMBA2.DAT'),chunk_index=8)
+            dat_path=str(ROOT/'CD/TOMBA2.DAT'),chunk_index=8,native_chunk=8)
         frames=capture(scene)
         self.assertEqual(len(frames),16)
         self.assertGreater(len(frames[0]),0)
@@ -93,16 +93,16 @@ class NativeWeatherTests(unittest.TestCase):
 
     def test_profile_follows_disc_code_variant_and_stopped_state(self):
         source=(ROOT/'BIN/A04.BIN').read_bytes()
-        scene=SimpleNamespace(build_name='us-retail',area_index=4,chunk_index=8,
+        scene=SimpleNamespace(build_name='us-retail',area_index=4,chunk_index=8,native_chunk=8,
             progress='fresh',overlay_data=source)
         self.assertEqual(depth_cue.profile(scene).start,512.)
         scene.overlay_data=depth_cue.edit(source,4,False)
         self.assertIsNone(depth_cue.profile(scene))
-        scene.overlay_data=source;scene.chunk_index=30
+        scene.overlay_data=source;scene.chunk_index=scene.native_chunk=30
         self.assertIsNone(depth_cue.profile(scene))
-        scene.chunk_index=8;scene.build_name='jp-retail'
+        scene.chunk_index=scene.native_chunk=8;scene.build_name='jp-retail'
         self.assertIsNone(depth_cue.profile(scene))
-        scene.build_name='us-retail';scene.area_index=6;scene.chunk_index=10
+        scene.build_name='us-retail';scene.area_index=6;scene.chunk_index=scene.native_chunk=10
         scene.overlay_data=(ROOT/'BIN/A06.BIN').read_bytes()
         self.assertIsNone(depth_cue.profile(scene))
         scene.progress='stopped'

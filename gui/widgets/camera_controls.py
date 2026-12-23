@@ -561,7 +561,7 @@ class CameraControls:
             else Qt.CursorShape.ClosedHandCursor))
 
     def begin_turn(self, panning=False):
-        """Take the right button in orbit view. Whatever is circled stays
+        """Take the right or middle button in orbit view. Whatever is circled stays
         where it is on screen, so starting a drag never moves the view."""
         if self.camera_mode:
             return
@@ -836,11 +836,10 @@ class CameraControls:
                 self.begin_turn(panning=panning)
             else:
                 self.begin_look()
-        elif event.button() == Qt.MouseButton.MiddleButton:
-            self.begin_orbit(panning=panning)
-        elif (event.button() == Qt.MouseButton.LeftButton
-                and navigating(event)):
-            self.begin_orbit(panning=panning)
+        elif (event.button() == Qt.MouseButton.MiddleButton
+                or event.button() == Qt.MouseButton.LeftButton and navigating(event)):
+            # A model on its own is circled as a whole, by either button.
+            (self.begin_turn if self.orbit_view else self.begin_orbit)(panning=panning)
         self.last_pos = event.pos()
 
     def mouseReleaseEvent(self, event):

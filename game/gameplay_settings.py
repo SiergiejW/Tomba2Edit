@@ -3,7 +3,8 @@ import hashlib
 import struct
 from dataclasses import dataclass
 
-from game import game_build, trolley_seeds
+from game import game_build, minigame_levels, trolley_seeds
+from gui.i18n import N_
 
 MAIN = 'MAIN.EXE'
 MINE = 'A03.BIN'
@@ -22,6 +23,7 @@ class Field:
     sites: tuple
     scale: int = 1
     fmt: str = '<h'
+    about: str = ''
 
     def read(self, files, build=game_build.US):
         data = files[self.file]
@@ -41,6 +43,20 @@ class Field:
         return values.pop()
 
 
+@dataclass(frozen=True)
+class LevelField:
+    """One value of a table that has a row per level (game/minigame_levels.py)."""
+    name: str
+    default: int
+    low: int
+    high: int
+    file: str
+    table: str
+    row: int
+    column: int
+    about: str = ''
+
+
 def _alike(found, guard, exact):
     """Guard bytes (word, upper half, word) equal, but in another build a
     jump target or lui half may move with relinking."""
@@ -52,52 +68,127 @@ def _alike(found, guard, exact):
                == game_build._mask(struct.unpack_from('<I', guard, at)[0]) for at in (0, 6))
 
 
-def scalar(name, default, low, high, file, offset, guard, scale=1):
-    return Field(name, default, low, high, file, ((offset, 0, guard),), scale)
+def scalar(name, default, low, high, file, offset, guard, scale=1, about=''):
+    return Field(name, default, low, high, file, ((offset, 0, guard),), scale, about=about)
 
 
+# f_UpdateTrolleyMovementAndCamera takes the faster physics once "Make a Light Alloy!" and
+# "Quick! The Trolley!" are both done.
 TROLLEY = (
-    scalar('New game target (s)', 76, 10, 599, MAIN, 0x6a0c0, '620102a20224440300a2', 30),
-    scalar('Second target (s)', 70, 10, 599, MINE, 0x50c, '0300052402240ef8010c', 30),
-    Field('Standard speed cap', 13584, 2256, 20000, MINE, (
-        (0x52f8, 1, 'd0080224822811004014'), (0x5308, 0, 'b638040802247d34040c'),
-        (0x59a4, 1, '040040106228d0080224'), (0x59b8, 0, '0200401402240c0082a4'))),
-    Field('Upgraded speed cap', 6784, 2256, 20000, MINE, (
+    scalar(N_('First time to beat (s)'), 76, 10, 599, MAIN, 0x6a0c0, '620102a20224440300a2', 30, about=N_(
+        'Finish the race faster than this to win it for the first time. The number is stored when a new game '
+        'starts, so existing saves keep the old one.')),
+    scalar(N_('Next time to beat (s)'), 70, 10, 599, MINE, 0x50c, '0300052402240ef8010c', 30, about=N_(
+        'After the first win the time to beat drops to this, until the event "Turbo Trolley" is done.')),
+    Field(N_('Top speed at first'), 6784, 2256, 20000, MINE, (
         (0x532c, 1, 'd0080224822804004014'), (0x5338, 0, '0c80023c02240c0062a4'),
-        (0x596c, 1, '040040106228d0080224'), (0x5980, 0, '0200401402240c0082a4'))),
-    scalar('Standard braking', 48, 1, 200, MINE, 0x4ebc, '0000000042240c0022a6', -1),
-    scalar('Upgraded braking', 32, 1, 200, MINE, 0x46e4, '0000000042240c0022a6', -1),
+        (0x596c, 1, '040040106228d0080224'), (0x5980, 0, '0200401402240c0082a4')), about=N_(
+        'The fastest the trolley can go until both "Make a Light Alloy!" and "Quick! The Trolley!" are done. '
+        'It never goes slower than 2256.')),
+    Field(N_('Top speed when improved'), 13584, 2256, 20000, MINE, (
+        (0x52f8, 1, 'd0080224822811004014'), (0x5308, 0, 'b638040802247d34040c'),
+        (0x59a4, 1, '040040106228d0080224'), (0x59b8, 0, '0200401402240c0082a4')), about=N_(
+        'The fastest it can go once both of those events are done.')),
+    scalar(N_('Brakes at first'), 32, 1, 200, MINE, 0x46e4, '0000000042240c0022a6', -1, about=N_(
+        'Speed lost every frame while a brake button (attack, dash or jump) is held, before both events are done. '
+        'Higher stops sooner.')),
+    scalar(N_('Brakes when improved'), 48, 1, 200, MINE, 0x4ebc, '0000000042240c0022a6', -1, about=N_(
+        'The same once both events are done.')),
 )
 SEEDS = ((42,-300,-260), (200,300,-260), (310,0,-9360), (515,0,-8520), (703,-400,-100))
+# What each column of the seed table means.
+SEED_ABOUT = (
+    N_('Which piece of the track the seed belongs to, counted from the start (0) to the finish (846). It can only be '
+       'collected while the trolley is on that piece.'),
+    N_('How far it sits to the side of the rails. 0 is the middle; the trolley collects it within 150 units.'),
+    N_('How far it sits above the rails. Negative numbers are higher.'),
+    N_('How far it sits ahead of or behind that piece of the track.'),
+)
 SEED_TABLE = trolley_seeds.TABLE - game_build.US_OVERLAY_BASE
 LAST_NODE = 846
 for i, (node, x, y) in enumerate(SEEDS):
-    for label, delta, value in [('Track node',4,node), ('X',16,x), ('Y',20,y), ('Z',24,0)]:
+    for (label, delta, value), about in zip(((N_('Place on the track'),4,node), (N_('Sideways'),16,x),
+                                             (N_('Height'),20,y), (N_('Along the track'),24,0)), SEED_ABOUT):
         bounds = (0, LAST_NODE) if delta == 4 else (-16000, 16000)
         TROLLEY += (Field(f'Seed {i+1} · {label}', value, *bounds, MINE,
-                          ((SEED_TABLE + i*32 + delta, 0, ''),), fmt='<i'),)
+                          ((SEED_TABLE + i*32 + delta, 0, ''),), fmt='<i', about=about),)
 
+# Builds other than US retail keep the values the levels share.
 KUJARA = (
-    scalar('Time limit (s)', 90, 5, 599, SUMMIT, 0x19184, '1f004010022421202002', 30),
+    scalar(N_('Time limit (s)'), 90, 5, 599, SUMMIT, 0x19184, '1f004010022421202002', 30, about=N_(
+        'How long the machine runs, the same on all ten levels.')),
     # FUN_A05__8012d0c8 uses (level index + bias) * 384 or 512.
-    Field('Speed bonus (levels)', 3, 0, 12, SUMMIT, (
-        (0x241a0, 0, '04004014822403000224'), (0x241ac, 0, '080062148224001a0200'))),
+    Field(N_('Extra hole speed'), 3, 0, 12, SUMMIT, (
+        (0x241a0, 0, '04004014822403000224'), (0x241ac, 0, '080062148224001a0200')), about=N_(
+        'Added to the level number to get how fast the holes move. On level 1 they stand still.')),
 )
+WASHING_COLUMNS = (
+    (N_('Time (s)'), 5, 599, N_('How long the machine runs on this level.')),
+    (N_('Hole speed'), 0, 20, N_('How fast the holes slide back and forth. 0 keeps them still, and then they never '
+                                 'close. The game goes from 0 on level 1 to 12 on level 10.')),
+    (N_('Time open'), 1, 20, N_('How long the holes that close stay open, counted in slides from one side to the other.')),
+    (N_('Time shut'), 1, 20, N_('How long they then stay shut. A Kujara thrown at a shut hole bounces off.')),
+    (N_('Kujara skill'), 1, 20, N_('How well the Kujara escape: higher ones run and jump faster and rest less. From '
+                                   '7 they sometimes dodge a jump, and from 17 they do not rest at all. '
+                                   'The game uses the level number.')),
+)
+WASHING_DEFAULTS = tuple((90, speed, opened, shut, level + 1) for level, (speed, opened, shut) in enumerate((
+    (0, 4, 1), (4, 4, 1), (5, 3, 1), (6, 3, 2), (7, 2, 1), (8, 1, 1), (9, 1, 1), (10, 1, 1), (11, 1, 1), (12, 1, 1))))
+KUJARA_LEVELS = tuple(LevelField(name, WASHING_DEFAULTS[row][column], low, high, SUMMIT, 'washing', row, column, about)
+                      for row in range(minigame_levels.LEVELS)
+                      for column, (name, low, high, about) in enumerate(WASHING_COLUMNS))
+
+_QUEST = scalar(N_("Tiny Mouse's berries"), 100, 1, 999, HARVEST, 0xb070, '00000000422c52004014', about=N_(
+    'Berries to collect for "Tiny Mouse\'s Berry Nuts". The game stops as soon as Tomba has them.'))
+_RECORD = Field(N_('Harvest record'), 200, 1, 999, HARVEST, (
+    (0xbc94, 0, '00000000422c12004010'), (0xbcd8, 0, '00000000422c04004014')), about=N_(
+    'The best score "Berry Nuts Harvest" asks for. This stage always runs until the time is up.'))
 BERRY = (
-    scalar('Time limit (s)', 60, 5, 599, HARVEST, 0xbbec, '0c80023c032458f843ac', 30),
-    scalar('Quest score target', 100, 1, 999, HARVEST, 0xb070, '00000000422c52004014'),
+    scalar(N_('Time limit (s)'), 60, 5, 599, HARVEST, 0xbbec, '0c80023c032458f843ac', 30, about=N_(
+        'How long one game lasts, the same for both stages.')),
+    _QUEST, _RECORD,
 )
-PROFILES = ('Pants 1', 'Pants 2', 'Pants 3', 'Status override')
+BERRY_STAGES = (
+    LevelField(N_("Tiny Mouse's time (s)"), 60, 5, 599, HARVEST, 'berries', 0, 0, N_(
+        'Time for the first stage, "Tiny Mouse\'s Berry Nuts".')),
+    _QUEST,
+    LevelField(N_('Harvest time (s)'), 60, 5, 599, HARVEST, 'berries', 1, 0, N_(
+        'Time for every game after that, "Berry Nuts Harvest" included.')),
+    _RECORD,
+)
+PROFILES = (N_('Green Pants'), N_('Fast Pants'), N_('Turbo Pants'), N_('Taboo state'))
+MOVEMENT_ABOUT = (
+    N_('Speed gained every frame while a direction is held. Dashing triples it.'),
+    N_('The fastest Tomba runs. Dashing adds about a fifth.'),
+    N_('Speed lost every frame after letting go or turning back. Lower slides further.'),
+    N_('Speed at the start of a jump. Higher jumps higher; some suits add to it.'),
+)
+PROFILE_ABOUT = N_('Tomba uses the row of the pants he wears. In the Taboo state its row replaces them.')
 MOVEMENT = ()
 for i, profile in enumerate(PROFILES):
-    for name, offset, value, low, high in (
-        ('Acceleration', 0x94d5e+i*8, (96,112,112,128)[i], 1, 512),
-        ('Max speed', 0x94d60+i*8, (6912,7680,8448,8960)[i], 1024, 16000),
-        ('Braking', 0x94d62+i*8, 640, 1, 4096),
-        ('Jump power', 0x94d7c+i*2, 14976+i*512, 7000, 24000),
-    ):
+    for (name, offset, value, low, high), about in zip((
+        (N_('Acceleration'), 0x94d5e+i*8, (96,112,112,128)[i], 1, 512),
+        (N_('Max speed'), 0x94d60+i*8, (6912,7680,8448,8960)[i], 1024, 16000),
+        (N_('Braking'), 0x94d62+i*8, 640, 1, 4096),
+        (N_('Jump power'), 0x94d7c+i*2, 14976+i*512, 7000, 24000),
+    ), MOVEMENT_ABOUT):
         MOVEMENT += (scalar(f'{profile} · {name}', value, low, high, MAIN, offset, '',
-                            -1 if name == 'Jump power' else 1),)
+                            -1 if name == 'Jump power' else 1, about),)
+
+
+def available(fields, exe):
+    """The fields the open build has: only US retail has values per level."""
+    if game_build.identify_bytes(exe).identity:
+        return {KUJARA: KUJARA_LEVELS, BERRY: BERRY_STAGES}.get(fields, fields)
+    return fields
+
+
+# {table: (rows of a file, the file with other rows)}
+_TABLES = {
+    'washing': (minigame_levels.read_washing, minigame_levels.patch_washing),
+    'berries': (lambda data: [(value,) for value in minigame_levels.read_berry_times(data)],
+                lambda data, rows: minigame_levels.patch_berry_times(data, *(row[0] for row in rows))),
+}
 
 
 def here(build, file, offset):
@@ -133,19 +224,37 @@ def read(fields, files):
             record = struct.unpack_from('<8i', files[MINE], here(build, MINE, SEED_TABLE+i*32))
             if any(record[n] for n in (0,2,3,7)):
                 raise ValueError('Unrecognized trolley seed table.')
-    return [field.read(files, build) for field in fields]
+    tables = {f.table: _TABLES[f.table][0](files[f.file]) for f in fields if isinstance(f, LevelField)}
+    out = []
+    for field in fields:
+        if isinstance(field, LevelField):
+            value = tables[field.table][field.row][field.column]
+            if not field.low <= value <= field.high:
+                raise ValueError(f'Unsupported value for {field.name}.')
+        else:
+            value = field.read(files, build)
+        out.append(value)
+    return out
 
 
 def patch(fields, files, values):
     read(fields, files)
     build = game_build.identify_bytes(files[MAIN])
     out = {k: bytearray(v) for k,v in files.items()}
+    tables = {}
     for field, value in zip(fields, values, strict=True):
         if not field.low <= value <= field.high:
             raise ValueError(field.name)
+        if isinstance(field, LevelField):
+            rows = tables.setdefault((field.file, field.table),
+                                     [list(row) for row in _TABLES[field.table][0](files[field.file])])
+            rows[field.row][field.column] = value
+            continue
         for offset, bias, _ in field.sites:
             struct.pack_into(field.fmt, out[field.file], here(build, field.file, offset),
                              value*field.scale+bias)
+    for (file, table), rows in tables.items():
+        out[file] = bytearray(_TABLES[table][1](bytes(out[file]), [tuple(row) for row in rows]))
     read(fields, out)
     return {k: bytes(v) for k,v in out.items() if v != files[k]}
 

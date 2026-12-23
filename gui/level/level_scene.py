@@ -572,6 +572,15 @@ class Instance:
         return f"{model}, at {where}"
 
 
+def donor_page(chunk_index, exe_path, overlay_path):
+    """The template of a level the project adds, None for the game's own."""
+    from game import new_levels
+    if chunk_index is None or chunk_index < new_levels.FIRST or not exe_path or not overlay_path:
+        return None
+    with open(exe_path, "rb") as exe, open(overlay_path, "rb") as overlay:
+        return new_levels.donor(chunk_index, exe.read(), overlay.read())
+
+
 def area_files(idx_path, chunk_index):
     """(dat_start, [(file index, id, offset, size), ...]) for one area.
 
@@ -963,6 +972,7 @@ class LevelScene:
 
     def __init__(self):
         self.chunk_index = None
+        self._donor = None               # a new level's template page
         self.dat_path = None
         self.overlay_path = None
         self.overlay_data = b""
@@ -1059,6 +1069,7 @@ class LevelScene:
         self.chunk_index = chunk_index
         self.overlay_path = overlay_path
         self.exe_path = exe_path
+        self._donor = donor_page(chunk_index, exe_path, overlay_path)
         self.progress = progress
         self.fast = fast
         # Every address the loaders know is US retail's until this says
@@ -1090,7 +1101,7 @@ class LevelScene:
         self.by_id = {}
         for index, file_id, offset, size in files:
             self.by_id.setdefault(file_id, (offset, size))
-            self.slots.setdefault(file_id, (chunk_index, index))
+            self.slots.setdefault(file_id, (self.native_chunk, index))
 
         resident_start, resident = area_files(idx_path, RESIDENT_CHUNK)
         for index, file_id, offset, size in resident:
@@ -1203,7 +1214,7 @@ class LevelScene:
     def _save_state(self, progress):
         """The test_state.State a TYPICAL or COMPLETE run starts from, else None."""
         if progress == TYPICAL:
-            return typical_state.typical(self.area_index, int(self.chunk_index in PURIFIED_CHUNKS))
+            return typical_state.typical(self.area_index, int(self.native_chunk in PURIFIED_CHUNKS))
         if progress == COMPLETE:
             state = test_state.State()
             state.complete(test_state.catalogue(self.exe_path))
@@ -1375,7 +1386,7 @@ class LevelScene:
                 self.exe_path, self.overlay_path, self.dat_path, idx_path,
                 self.chunk_index, number, self.placements,
                 actor_assembly.degrees_to_units, frames=SIM_FRAMES,
-                spawner=spawner, purified=self.chunk_index in PURIFIED_CHUNKS,
+                spawner=spawner, purified=self.native_chunk in PURIFIED_CHUNKS,
                 time_stopped=self.progress == TIME_STOPPED, save=self._save_state(self.progress),
                 chests=[p for p in self.pickups if p.chest and self.progress != TIME_STOPPED],
                 # Time stops late in the story: its areas run with their events done.
@@ -1440,7 +1451,7 @@ class LevelScene:
         FLIGHT_GAP frames between."""
         import random
         origin, frames = flight
-        rng = random.Random(self.chunk_index)
+        rng = random.Random(self.native_chunk)
         order, last = [], None
         for _ in range(min(FLIGHT_SPOTS, len(spots))):
             pick = rng.randrange(len(spots))
@@ -1848,6 +1859,11 @@ class LevelScene:
             return None                 # a part of the area, not a room
         return None if view in (None, "all", "area") else view
 
+    def _given_tables(self):
+        """The pickup tables a level added in the editor got, empty or not."""
+        from game import new_levels
+        return sorted(new_levels.own_tables(self.overlay_data).values()) if self.overlay_data else []
+
     def pickup_table_for_view(self, view=None):
         """A native selector already called by this area's overlay.
 
@@ -1856,6 +1872,9 @@ class LevelScene:
         a native pickup table, because nothing would call it in the game.
         """
         room = self._pickup_view(view)
+        given = self._given_tables()
+        if not self.pickups and given:
+            return given[0]
         matches = [r for r in self.pickups if bool(r.type & INTERIOR_FLAG)
                    == (room is not None)
                    and (room is None or r.persist == int(room) - 1)]
@@ -2065,7 +2084,7 @@ class LevelScene:
         if not self.overlay_path or not self.exe_path:
             raise placement_module.PlacementError(
                 _tr("An extracted overlay and MAIN.EXE are required to add pickups."))
-        known_tables = {p.table for p in self.pickups}
+        known_tables = {p.table for p in self.pickups}.union(self._given_tables())
         if record.table not in known_tables:
             raise placement_module.PlacementError(
                 _tr("This area's native spawner does not call that pickup table."))
@@ -2201,15 +2220,17 @@ class LevelScene:
         return instance
 
     @property
+    def native_chunk(self):
+        """The game's own page this one is or was made from."""
+        return self.chunk_index if self._donor is None else self._donor
+
+    @property
     def area_index(self):
         """This area's number the way the game counts them, which is not
         the way the IDX does - see FIRST_AREA_CHUNK."""
-        if self.chunk_index is None:
+        chunk = self.native_chunk
+        if chunk is None:
             return None
-        chunk = self.chunk_index
-        if chunk == 48 and self.overlay_path and os.path.basename(self.overlay_path).upper() == "TOWNCLONE.BIN":
-            from game.town_clone import template_area
-            return template_area(self.overlay_data)
         if chunk in PURIFIED_CHUNKS:
             # The purified copy is the same area to the game (src_CurrentArea):
             # its per-area tables - A04's area-bank Potato sprite - are that one's.
@@ -2812,7 +2833,7 @@ class LevelScene:
 
         for number, (name, drawer, model) in enumerate(environment_meshes.models(
                 os.path.basename(self.overlay_path or ""), self.overlay_data,
-                self.chunk_index in PURIFIED_CHUNKS, view_point)):
+                self.native_chunk in PURIFIED_CHUNKS, view_point)):
             self.models[ENVIRONMENT_ID + number] = model
             instances.append(Instance(
                 index=len(instances), role="scenery",
@@ -3056,12 +3077,11 @@ class LevelScene:
                 for way in warps.boundary_exits(
                         exe, overlay, self.area_index) if self.area_index < warps.AREAS and not merged_away else ():
                     target, arrival, bounds, plane, tests = way[:5]
-                    point = warps.exit_point(exe, self.area_index, way)
-                    if point is None or ('area', target, arrival) in shown:
+                    found = warps.exit_point(exe, self.area_index, way)
+                    if found is None or ('area', target, arrival) in shown:
                         continue
+                    point, room = found
                     inside = target == self.area_index
-                    rooms = {warps.room_of(r[4]) for r in warps.came_rows(exe, self.area_index, way.came)}
-                    room = rooms.pop() if len(rooms) == 1 else None
                     destination = (self._section_destination(exe, arrival, way.came, room) if inside
                                    else ('area', target, arrival, warps.area_name(target)))
                     label = warps.destination_label(destination)
@@ -3121,8 +3141,11 @@ class LevelScene:
                                 instance.placement.slot if instance.placement is not None else None)
                     slot = instance.placement.slot if instance.placement is not None else None
                     # What the door's own fields hold, for one that keeps its destination there.
-                    live = None if len(matches) != 1 else (
-                        lambda offset, at=matches[0].address: self.world.mem.read(at + offset, 2))
+                    own = matches if len(matches) == 1 else [
+                        a for a in self.world.actors if instance.placement is not None and a.record is not None
+                        and getattr(a.record, 'offset', None) == instance.placement.offset]
+                    live = None if len(own) != 1 else (
+                        lambda offset, at=own[0].address: self.world.mem.read(at + offset, 2))
                     key = handler, interior, instance.scene, slot
                     if key not in resolved:
                         resolved[key] = warps.destinations(exe, overlay, handler, interior,
@@ -3175,6 +3198,17 @@ class LevelScene:
                             instance.note += (_tr('<br>Opens toward Large Mine Underground arrival #28 '
                                               'when that area is purified (src_PurifiedAreas bit 1). '
                                               'Otherwise shows the locked-door message.'))
+                shown = {d[:3] for i in instances for d in (i.warp_destinations or ())}
+                for destination, point in warps.listed_exits(
+                        exe, overlay, self.area_index) if self.area_index < warps.AREAS and not merged_away else ():
+                    if destination[:3] in shown:
+                        continue
+                    vx, vy, vz = view_point(point)
+                    label = warps.destination_label(destination)
+                    instances.append(Instance(
+                        index=len(instances), role='spawned', marker=True, label=label, x=vx, y=vy, z=vz,
+                        name='walking area exit', warp_labels=(label,), warp_destinations=(destination,),
+                        note=_tr('A door the game only places while Tomba is in this section of the area.')))
                 return_markers += self._other_doorways(return_markers)
                 for marker in return_markers:
                     if any(i.scene == marker.scene and i.warp_destinations == marker.warp_destinations
@@ -3193,7 +3227,7 @@ class LevelScene:
         address = self.rooms[room][0]
         for index, file_id, offset, _size in self.files:
             if address == f"id {file_id}":
-                return file_label(None, (self.chunk_index, index))
+                return file_label(None, (self.native_chunk, index))
         return ""
 
     def _area_parts(self, instances):
@@ -3263,7 +3297,8 @@ class LevelScene:
         if self.area_index == warps.TEMPLE:
             name = _tr('Part {0}').format(warps.temple_part(arrival) + 1)
         elif came_room is None and name in {r[5] for r in warps.came_rows(exe, self.area_index, came)}:
-            name = _tr('arrival {0}').format(arrival)
+            warps.SECTIONS[self.area_index, arrival] = name
+            return ('area', self.area_index, arrival, warps.area_name(self.area_index))
         return ('part', self.area_index, arrival, name)
 
     def _mouse_field(self, instances):

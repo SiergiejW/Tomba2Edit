@@ -24,14 +24,25 @@ that region near arrival #0, not the extent of the trigger. The minecart handler
 FUN_A02__8011aef0 writes 0x0400 and is labelled on its native controller.
 Both were checked against the local retail files and an assembled AREA_1C scene.
 
-Remaining work: trace other area-level walking boundary predicates into spatial
-markers, custom interior state machines, runtime-computed destinations, and
-interaction/quest conditions. Elevator coverage has not been gameplay-validated.
-Named nonresident destinations are supported, including area 18, Tower of
-Wisdom. Donglin selector 11 resolves to that tower. The Forest Entrance has a
-room-side marker for room 9 from entry #6's native flags; its exact departure
-trigger bounds are still unresolved. It is a room location anchor, not a traced
-walk-in trigger.
+Regions that change the section of an area are traced from the area update
+(`boundary_exits`). A routine that writes a destination in its own area counts
+when it or every caller tests 0x800BF839, the "leaving" byte. 0x800BF871 is the
+arrival Tomba came in by: its tests say which section a region belongs to, so
+the marker is filed under that Part or room. Covered: Water Temple (10 passages
+between its four Parts), Donglin (Forest Entrance and Laughing Crying Forest)
+and the mine's eight ways down.
+
+A pipe in the mine keeps its destination in its own field (+0x74), read from the
+live actor. The four pipes with +0x76 clear are only scenery and get no label.
+`listed_exits` finds doors that are only in the spawn list of a section Tomba
+must arrive at: the end of Kujara Ranch's flight, to Water Temple arrival 23.
+
+Known and not shown: the flight's early landing (arrivals 8 and 2), which can
+happen anywhere on its ground; Fishermen's Town 0x80120C50 and Ranch 0x8011E6AC,
+which nothing in the retail files calls; the travel item's own menu.
+Elevator coverage has not been gameplay-validated. Named nonresident
+destinations are supported, including area 18, Tower of Wisdom. Donglin selector
+11 resolves to that tower.
 
 Select a warp and use Go to warp destination in the Selected panel or the
 viewport context menu. Rooms switch the Rooms view. Areas load their destination
@@ -61,15 +72,13 @@ known room-side doorway offsets are applied in Water Temple. This is still
 partial coverage of custom room/area transition handlers across the game.
 
 Water Temple has separate outdoor Part 1/2/3 views. Main mesh ownership follows
-the three main TRAIL meshes; the side wing is included with Part 1. Outdoor
-entities use the nearest main-mesh vertices for section assignment; boundary
-ownership is approximate. Area and every room keeps the complete assembly.
+the three main TRAIL meshes; the side wing is Part 4. Each map has its own
+placement table, and that table decides which Part an entity belongs to; only
+the rest use the nearest mesh. Area and every room keeps the complete assembly.
 
-Edit mode respects Fresh/Events done/Both instead of forcing Fresh. Both runs
-two bounded initializations without recording actor loops. This includes the
-100-Year-Old Man's room model in the Events done variant. Native palette, UV and
-background texture animation run in Edit mode. The former Preview mode is
-labelled Simulation mode.
+Progress in Edit mode is All, Fresh game, Typical for this level or 100%
+complete. All is built once and the other three only filter it. Native palette,
+UV and background texture animation run in Edit mode.
 
 ## Overlay update
 

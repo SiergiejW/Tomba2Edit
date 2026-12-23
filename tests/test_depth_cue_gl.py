@@ -61,7 +61,7 @@ class DepthCueGLTests(unittest.TestCase):
         v.haze_scale = scale
         name = 'A0K' if area == 20 else f'A{area:02X}'
         v.scene = SimpleNamespace(build_name='us-retail', area_index=area,
-            chunk_index=area+4, progress='stopped' if stopped else 'fresh',
+            chunk_index=area+4, native_chunk=area+4, progress='stopped' if stopped else 'fresh',
             overlay_data=(ROOT/f'BIN/{name}.BIN').read_bytes())
         v.view = view
         v.show_weather = on

@@ -34,7 +34,7 @@ def capture(scene):
     from pathlib import Path
     world=actor_sim.World(scene.exe_path,scene.overlay_path,scene.dat_path,
         str(Path(scene.dat_path).with_suffix('.IDX')),scene.chunk_index,4,
-        purified=scene.chunk_index==30)
+        purified=scene.native_chunk==30)
     world.static_edit=True
     world.spawn_area_effects();world.run(2,workers=False)
     actor=next(a for a in world.actors if a.handler==0x8013AB0C)

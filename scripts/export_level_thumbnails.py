@@ -1,7 +1,9 @@
 """One-off: write the Level Editor's gallery pictures to icons/level_thumbnails.
 
 The app only reads those files; replace any of them with your own picture
-(160x160 looks best). Run: python scripts/export_level_thumbnails.py [disc folder]"""
+(240x240, like the rest). A picture that is already there is kept: delete it to have it made
+again. Many of them are views from the game's own camera where Tomba arrives, not made here.
+Run: python scripts/export_level_thumbnails.py [disc folder]"""
 import os
 import sys
 from pathlib import Path
@@ -9,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from game import game_build                                    # noqa: E402
+from game import game_build, new_levels                        # noqa: E402
 from gui.level import level_scene                              # noqa: E402
 from gui.level.level_scene import area_files                   # noqa: E402
 from gui.level.level_browser import Thumbnails, level_choices  # noqa: E402
@@ -24,7 +26,7 @@ def main():
     out = ROOT / 'icons' / 'level_thumbnails'
     out.mkdir(parents=True, exist_ok=True)
     areas = {}
-    for chunk in range(os.path.getsize(idx) // 0x800):
+    for chunk in range(min(os.path.getsize(idx) // 0x800, new_levels.FIRST)):     # an added level shows its template's
         try:
             _start, files = area_files(str(idx), chunk)
         except (OSError, ValueError):
@@ -34,6 +36,8 @@ def main():
             areas[chunk] = f'AREA_{chunk:02X}'
     source = Thumbnails(str(idx), str(dat))
     for (chunk, version) in level_choices(areas, game_build.use(str(exe)).name):
+        if (out / thumbnail_name(chunk, version)).exists():
+            continue
         shot = source.shot(chunk, version == 2)
         if shot.isNull():
             print('no picture for', chunk, version)

@@ -169,7 +169,7 @@ def background(scene, vram, overlay, fast=False):
     offset = bgmp_render.detect_page_y_offset(bg, textures)
     # Native texture animation is cheap and independent of actor recording.
     phases = LevelEditorPanel._background_frames(None, bg, vram, offset, overlay,
-                                                 scene.chunk_index)
+                                                 scene.native_chunk)
     if sky is not None:
         phases = [(sky_gradient.under(image, sky), ms) for image, ms in phases]
     return phases
@@ -217,7 +217,7 @@ def main(argv):
         # already carry the frames they were recorded in.
         prepared = (*prepared, prepare_animation_data(
             vram, scene.build(), args[3],
-            uv_models=[room for _where, room in scene.rooms], chunk_index=scene.chunk_index))
+            uv_models=[room for _where, room in scene.rooms], chunk_index=scene.native_chunk))
         positions = scene.positions(scene.build())
         bounds = {}
         for instance in scene.instances:

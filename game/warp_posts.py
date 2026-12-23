@@ -67,10 +67,10 @@ def _data(position, plane):
     return struct.pack("<3iB3x", x << 16, (y - LANDING) << 16, z << 16, plane & 0x7F)
 
 
-def add_pair(overlay, exe, source, first, second):
+def add_pair(overlay, exe, source, first, second, record=None):
     """(overlay, MAIN.EXE) with two linked posts. `first` and `second` are
     (native position, collision plane); `source` is the overlay offset of one of
-    the area's signpost records."""
+    the area's signpost records, or a table without one with the `record` to use."""
     out = new_npc._editable_overlay(overlay)
     free = [n for n in range(new_npc.MAX_NPCS) if n not in new_npc.used_blocks(out)]
     if len(free) < 2:
@@ -88,10 +88,9 @@ def add_pair(overlay, exe, source, first, second):
     out = bytes(out)
     for handler, (position, _plane) in zip(handlers, (first, second)):
         out, exe = object_copy.copy_placement(out, exe, source, position,
-                                              slot=signs.OWN_SLOT, handler=handler)
+                                              slot=signs.OWN_SLOT, handler=handler, record=record)
         # The table may just have moved: copy the next one from inside it.
-        source = next(r.offset for table in placement.find_tables(out) for r in table
-                      if r.handler == handler)
+        source = object_copy.find(out, exe, handler)
     return out, exe
 
 

@@ -178,7 +178,9 @@ def edit(exe, overlay, track, weather, donor=None, intensity=1, wind=0, *, area=
         raise ValueError(_tr('Choose a valid music track and weather effect.'))
     area_settings.music_offset(exe, area, False)
     loader = 0x800453F0
-    if is_clone and exe[loader-EXE_BASE:loader-EXE_BASE+8] != town_clone._code(loader, [f'jal {town_clone.DISPATCH}', 'nop']):
+    from game import new_levels
+    if is_clone and not new_levels.installed(exe) and exe[loader-EXE_BASE:loader-EXE_BASE+8] != town_clone._code(
+            loader, [f'jal {town_clone.DISPATCH}', 'nop']):
         raise ValueError(_tr('Select a linked level clone.'))
     code, music, frame = _runtime()
     start = UNUSED_DRAW_OTAG2 - EXE_BASE

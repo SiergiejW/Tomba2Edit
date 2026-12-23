@@ -171,7 +171,7 @@ STATUS_FADE_MS = 1200
 
 def controls_text():
     return (_tr("Left-click: select | click it again: the part under the cursor | F: frame it")
-            + "\n" + _tr(CONTROLS_HINT))
+            + "\n" + _tr(CONTROLS_HINT) + " | " + _tr("Num 0-9: change the view"))
 
 
 class LevelViewer(SMSTViewer):
@@ -253,13 +253,14 @@ class LevelViewer(SMSTViewer):
         self.edit_action.setToolTip(
             _tr("Initialise NPCs, objects and interiors without recording animation "
             "or effects. Drag pickups from the palette and use the selection gizmo."))
-        for action in (self.preview_action, self.edit_action):
+        self.test_action = QAction(
+            self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay), _tr("Test run"), self)
+        for action in (self.edit_action, self.test_action, self.preview_action):
+            self.mode_bar.addAction(action)
+        for action in (self.edit_action, self.preview_action):
             action.setCheckable(True)
             modes.addAction(action)
-            self.mode_bar.addAction(action)
         self.edit_action.setChecked(True)
-        self.test_action = self.mode_bar.addAction(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay), _tr("Test run"))
         self.mode_bar.widgetForAction(self.test_action).setToolButtonStyle(
             Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         from gui.level.view_layout import ViewLayout
@@ -2696,7 +2697,7 @@ class LevelViewer(SMSTViewer):
             # A04's tilemap is purified-only. The blue gradient is drawn
             # exclusively in the distant section past location 0x2B.
             if (self._background_image is None or
-                    (self.scene.chunk_index == 8 and
+                    (self.scene.native_chunk == 8 and
                      not sky_gradient.ranch_gradient(self.camera_controls._eye(), self._sky_anchors))):
                 GL.glClearColor(*(c / 255. for c in self._area_clear), 1.)
                 GL.glClear(GL.GL_COLOR_BUFFER_BIT)

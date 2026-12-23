@@ -7,10 +7,12 @@ says what it found for every material and lets the user pick otherwise
 (formats/models/obj_textures.py), rather than importing a grey model.
 """
 from dataclasses import replace
+import math
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QPointF
-from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen
+import numpy as np
+from PyQt6.QtCore import QLineF, Qt
+from PyQt6.QtGui import QColor, QPainter, QPen
 from PyQt6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
     QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QListWidget,
     QListWidgetItem, QMessageBox, QPushButton, QSplitter, QVBoxLayout, QWidget)
@@ -20,6 +22,8 @@ from formats.models.obj_placement import bounds, fit, place, subdivide
 from formats.models.obj_textures import Source, discover, merged, open_source, own_images, untextured
 from gui.i18n import tr as _tr
 from gui.i18n import N_
+from gui.widgets.camera_controls import (FIELD_OF_VIEW, CameraControls, CameraEventMixin,
+    scene_of, view_rotation)
 
 GLTF = ('.glb', '.gltf')
 # (key, label, file filter for the ones that need a file)
@@ -39,37 +43,75 @@ def load(path):
     return read_obj(path, scale=1, raw_positions=True, colors=tuple), False
 
 
-class PlacementPreview(QWidget):
+def edges(faces):
+    """Every edge of `faces` once, as (n, 2, 3)."""
+    ends={(a,b) if a<=b else (b,a) for f in faces for a,b in
+          zip(map(tuple,f.vertices),(*map(tuple,f.vertices[1:]),tuple(f.vertices[0])))}
+    return np.array(sorted(ends),dtype=np.float64).reshape(-1,2,3)
+
+
+class PlacementPreview(CameraEventMixin, QWidget):
+    """The import and what it replaces as lines, driven by the camera every 3D view has."""
+    VIEWS=((-40.0,25.0),(0.0,89.0),(0.0,0.0))          # overview, top, front: heading and pitch
+
     def __init__(self, target, parent=None):
         super().__init__(parent)
-        self.target, self.faces, self.selected, self.view = target, [], '', 0
+        self.selected, self._faces, self._lines = '', [], None
+        self._target=edges(target)
         self.setMinimumSize(440,320)
+        self.camera_controls=CameraControls(self)
+        self.camera_controls.orbit_view=True
+        self.camera_controls.orbit_centre=lambda:self.centre
+        self.centre=None
+
+    @property
+    def faces(self):return self._faces
+    @faces.setter
+    def faces(self,faces):
+        self._faces,self._lines=faces,None
+
+    def show_view(self,index=None):
+        """Everything in frame, from one of VIEWS or, without one, from where the camera is -
+        and then only if what is shown has outgrown or left the view."""
+        camera=self.camera_controls
+        scene=scene_of(np.concatenate([self._target.reshape(-1,3),
+                                       *(np.asarray(f.vertices,dtype=np.float64) for f in self._faces)]))
+        if scene is not None and (index is not None or self.centre is None
+                                  or not .6<scene[1]/camera.scene_extent<1.6
+                                  or math.dist(scene[0],self.centre)>camera.scene_extent*.5):
+            self.centre=scene[0]
+            camera.frame(*scene,*(self.VIEWS[index] if index is not None
+                                  else (camera.camera_angle_h,camera.camera_angle_v)),margin=2.2)
+        self.update()
+
+    def project(self,lines):
+        """Edges as the camera sees them, [(x1, y1, x2, y2)], cut at the lens."""
+        camera=self.camera_controls
+        seen=(lines+(camera.camera_x,camera.camera_y,camera.camera_z))@view_rotation(
+            camera.camera_angle_h,camera.camera_angle_v).T
+        near=camera.scene_extent*.001
+        depth=-seen[:,:,2]
+        seen,depth=seen[(depth>near).any(axis=1)],depth[(depth>near).any(axis=1)]
+        a,b=seen[:,0],seen[:,1]
+        for this,other,own,far in ((a,b,depth[:,0],depth[:,1]),(b,a,depth[:,1],depth[:,0])):
+            cut=own<near
+            this[cut]+=(other[cut]-this[cut])*((near-own[cut])/(far[cut]-own[cut]))[:,None]
+        zoom=self.height()/2/math.tan(math.radians(FIELD_OF_VIEW)/2)
+        flat=[(self.width()/2-p[:,0]/p[:,2]*zoom,self.height()/2+p[:,1]/p[:,2]*zoom) for p in (a,b)]
+        return np.stack([*flat[0],*flat[1]],axis=1).tolist()
 
     def paintEvent(self, event):
         painter=QPainter(self);painter.fillRect(self.rect(),QColor('#18212b'))
-        def project(p):
-            x,y,z=p
-            return (x,-z) if self.view==1 else ((x,-y) if self.view==2 else (x-.65*z,-y+.35*(x+z)))
-        points=[project(p) for f in self.faces+self.target for p in f.vertices]
-        if not points:return
-        lo=[min(p[a] for p in points) for a in (0,1)]
-        hi=[max(p[a] for p in points) for a in (0,1)]
-        zoom=min((self.width()-32)/max(hi[0]-lo[0],1),(self.height()-55)/max(hi[1]-lo[1],1))
-        def point(v):
-            x,y=project(v)
-            return QPointF((x-(lo[0]+hi[0])/2)*zoom+self.width()/2,
-                           (y-(lo[1]+hi[1])/2)*zoom+self.height()/2+10)
-        for faces,color,width in [(self.target,'#455361',.5),
-                                  ([f for f in self.faces if f.object!=self.selected],'#43bcd0',.8),
-                                  ([f for f in self.faces if f.object==self.selected],'#ffbe55',1.7)]:
-            path=QPainterPath()
-            for face in faces:
-                path.moveTo(point(face.vertices[0]))
-                for vertex in face.vertices[1:]:path.lineTo(point(vertex))
-                path.closeSubpath()
-            painter.setPen(QPen(QColor(color),width));painter.drawPath(path)
+        if self._lines is None or self._lines[0]!=self.selected:
+            self._lines=(self.selected,edges([f for f in self._faces if f.object!=self.selected]),
+                         edges([f for f in self._faces if f.object==self.selected]))
+        for lines,color,width in ((self._target,'#455361',.5),(self._lines[1],'#43bcd0',.8),(self._lines[2],'#ffbe55',1.7)):
+            painter.setPen(QPen(QColor(color),width))
+            painter.drawLines([QLineF(*line) for line in self.project(lines)])
         painter.setPen(QColor('#e6edf3'))
         painter.drawText(12,22,_tr('Gray: original target   Cyan: import   Orange: selected Blender object'))
+        painter.drawText(self.rect().adjusted(12,0,-12,-8),Qt.AlignmentFlag.AlignBottom|Qt.AlignmentFlag.AlignRight,
+                         _tr('Middle-drag: orbit | Shift + middle: pan | Scroll: zoom'))
 
 
 class GeometryImportDialog(QDialog):
@@ -129,7 +171,7 @@ class GeometryImportDialog(QDialog):
         layout.addWidget(splitter,1);layout.addWidget(self.buttons)
         self.objects.itemChanged.connect(self.refresh);self.objects.currentRowChanged.connect(self.refresh)
         for spin in [self.scale,self.yaw,*self.offset]:spin.valueChanged.connect(self.refresh)
-        self.objects.setCurrentRow(0);self.refresh()
+        self.objects.setCurrentRow(0);self.refresh();self.preview.show_view(0)
 
     @staticmethod
     def number(low,high,value,decimals):
@@ -285,7 +327,7 @@ class GeometryImportDialog(QDialog):
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(bool(faces))
         row=self.objects.currentItem();self.preview.selected=row.data(Qt.ItemDataRole.UserRole) if row else ''
         self.preview.faces=place(faces,self.scale.value(),self.yaw.value(),tuple(s.value() for s in self.offset),quantize=False)
-        self.preview.update()
+        self.preview.show_view()
         self.choose.setVisible(self.texture_mode in ('images','vram'))
         self.texture_hint.setText(self.texture_report(faces));self.shading_hint.setText(self.shading_report(faces))
         self.room_hint.setText(self.room_report());self.room_hint.setVisible(self.foreign)
@@ -297,7 +339,7 @@ class GeometryImportDialog(QDialog):
                 + (_tr('\nGLB stores triangles: the quads above are reconstructed. Use OBJ to retain authored quad boundaries.') if self.path.suffix.lower() in GLTF else ''))
         else:self.summary.setText(_tr('Tick at least one object to import.'))
 
-    def change_view(self,index):self.preview.view=index;self.preview.update()
+    def change_view(self,index):self.preview.show_view(index)
 
     def fit_target(self):
         try:scale,offset=fit(self.chosen(),self.target,self.yaw.value())

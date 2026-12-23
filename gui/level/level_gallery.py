@@ -5,7 +5,7 @@ from pathlib import Path
 from PyQt6.QtCore import QRect, QSize, Qt, QTimer
 from PyQt6.QtGui import QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import (QAbstractButton, QSizePolicy, QListWidget, QListWidgetItem, QStyle, QStyledItemDelegate,
-                             QVBoxLayout, QLineEdit, QWidget)
+                             QVBoxLayout, QLineEdit, QMenu, QPushButton, QWidget)
 
 from gui.i18n import tr as _tr
 from icons.icons import resource_path
@@ -110,6 +110,10 @@ class LevelGallery(QWidget):
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._filter)
         layout.addWidget(self.search)
+        self.add_button = QPushButton(_tr("Add new level…"))
+        self.add_button.setToolTip(_tr("Make a level from a copy of another one, whole or only its terrain."))
+        self.add_button.clicked.connect(lambda: self._add(None))
+        layout.addWidget(self.add_button)
         grid = self.grid = QListWidget()
         grid.setViewMode(grid.ViewMode.IconMode)
         grid.setResizeMode(grid.ResizeMode.Adjust)
@@ -122,7 +126,10 @@ class LevelGallery(QWidget):
         grid.setUniformItemSizes(True)
         grid.setFrameShape(grid.Shape.NoFrame)
         grid.setVerticalScrollMode(grid.ScrollMode.ScrollPerPixel)
+        grid.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         grid.itemClicked.connect(self._open)
+        grid.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        grid.customContextMenuRequested.connect(self._menu)
         layout.addWidget(grid, 1)
         self._blank = QPixmap(PICTURE, PICTURE)
         self._blank.fill(grid.palette().alternateBase().color())
@@ -138,7 +145,7 @@ class LevelGallery(QWidget):
         grid.clear()
         for key, name in levels.items():
             chunk, version = key
-            item = QListWidgetItem(QIcon(thumbnail(chunk, version) or self._blank), name, grid)
+            item = QListWidgetItem(QIcon(thumbnail(self.panel.donor(chunk), version) or self._blank), name, grid)
             item.setToolTip(f"AREA_{chunk:02X} · {name.replace(chr(10), ' · ')}")
             item.setData(Qt.ItemDataRole.UserRole, key)
         self._filter(self.search.text())
@@ -167,6 +174,23 @@ class LevelGallery(QWidget):
         for row in range(self.grid.count()):
             item = self.grid.item(row)
             item.setHidden(text.casefold() not in item.toolTip().casefold())
+
+    def _add(self, template):
+        from gui.level import new_level
+        new_level.add(self.panel, template)
+
+    def _menu(self, point):
+        from gui.level import new_level
+        item, panel = self.grid.itemAt(point), self.panel
+        if item is None:
+            return
+        chunk, version = item.data(Qt.ItemDataRole.UserRole)
+        menu = QMenu(self)
+        menu.addAction(_tr("Duplicate level…"), lambda: self._add(chunk)).setEnabled(panel.can_copy(chunk, version))
+        if chunk in panel.new_levels and chunk != panel.linked_clone:
+            menu.addAction(_tr("Level properties…"), lambda: new_level.properties(panel, chunk))
+            menu.addAction(_tr("Remove level…"), lambda: new_level.remove(panel, chunk))
+        menu.exec(self.grid.viewport().mapToGlobal(point))
 
     def _open(self, item):
         chunk, version = item.data(Qt.ItemDataRole.UserRole)

@@ -142,9 +142,10 @@ def set_text(overlay, handler, text):
     return bytes(out)
 
 
-def add_sign(overlay, exe, source, position, text):
+def add_sign(overlay, exe, source, position, text, record=None):
     """(overlay, MAIN.EXE) with a new signpost saying `text` at `position`.
-    `source` is the overlay offset of one of the area's signpost records."""
+    `source` is the overlay offset of one of the area's signpost records, or a
+    table without one with the `record` to use."""
     from game import new_npc, object_copy
     out = new_npc._editable_overlay(overlay)
     free = [n for n in range(new_npc.MAX_NPCS) if n not in new_npc.used_blocks(out)]
@@ -154,4 +155,4 @@ def add_sign(overlay, exe, source, position, text):
     handler = new_npc.BASE + at
     out[at:at + new_npc.BLOCK] = _block(handler, text)
     return object_copy.copy_placement(bytes(out), exe, source, position,
-                                      slot=OWN_SLOT, handler=handler)
+                                      slot=OWN_SLOT, handler=handler, record=record)

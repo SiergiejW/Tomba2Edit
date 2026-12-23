@@ -194,6 +194,8 @@ def area_name(number):
 _AXES = {0x2E: 'x', 0x32: 'height', 0x36: 'depth'}
 _PLANE = 0x2A
 ARRIVED = 0x800BF871          # u8: the arrival Tomba came in by, which tells the sections of an area apart
+INDOORS = 0x800BF816          # u8: nonzero in a room
+ROOM = 0x800BF817             # u8: src_Interior, the room (outside, the last one)
 LEAVING = 0x800BF839          # u8: a transition is under way; a passage only opens while it is 0
 EDGE = 64
 ROOM_ENTRY = 0x800            # arrival flag: inside the room in bits 12..15
@@ -203,7 +205,8 @@ _EXITS = {}
 class Exit(NamedTuple):
     """A way out that is a region of the map: `bounds` {axis: [lowest, highest]}
     (None: open), `tests` the conditions in words, `pin` {axis: value} where the
-    routine stands Tomba as he leaves, `came` the arrivals it is watched after."""
+    routine stands Tomba as he leaves, `came` the arrivals it is watched after,
+    `indoors` whether that is in a room (None: not said) and `room` which."""
     area: int
     arrival: int
     bounds: dict
@@ -211,6 +214,8 @@ class Exit(NamedTuple):
     tests: list
     pin: dict
     came: tuple
+    indoors: bool = None
+    room: int = None
 
 
 def _functions(exe, overlay):
@@ -376,9 +381,13 @@ def boundary_exits(exe, overlay, area):
             pin = {axis: value for axis, value in pin.items()
                    if (bounds[axis][0] is None or value >= bounds[axis][0] - EDGE)
                    and (bounds[axis][1] is None or value <= bounds[axis][1] + EDGE)}
+            indoors = next((op in ('!=', '>') for left, op, right in path['conds']
+                            if left[:2] == ('g', INDOORS) and right == ('c', 0)), None)
+            room = next((right[1] for left, op, right in path['conds']
+                         if left[:2] == ('g', ROOM) and op == '==' and right[0] == 'c'), None) if indoors else None
             spans = [_came(conds) for conds in outer] or [(0, 255)]
             way = Exit(target, arrival, bounds, plane, tests, pin,
-                       _came(path['conds'], min(s[0] for s in spans), max(s[1] for s in spans)))
+                       _came(path['conds'], min(s[0] for s in spans), max(s[1] for s in spans)), indoors, room)
             same = (target, arrival, plane, way.came)
             if same not in found or (found[same][0], -len(found[same][1].pin)) > (moved, -len(pin)):
                 found[same] = moved, way
@@ -409,10 +418,41 @@ def room_of(flags):
     return flags >> 12 if flags & ROOM_ENTRY else None
 
 
+def listed_exits(exe, overlay, area):
+    """[(destination, (x, height, depth))] of the doors to other areas that are
+    in a spawner's own list, wherever the game has it: one that belongs to a section Tomba
+    has to arrive at is never placed on a plain load of the area."""
+    from game.event_script import BASE
+    out = {}
+    words = struct.unpack_from(f'<{len(overlay) // 4}I', overlay)
+    end = BASE + len(overlay)
+    # {kind family, group, kind, slot, position, two spare, handler}, up to a family of 0xFF
+    record = struct.Struct('<4B3hBBI')
+    for k, handler in enumerate(words):
+        at = 4 * k - 12
+        if at < 0 or handler & 3 or not BASE <= handler < end:
+            continue
+        first = record.unpack_from(overlay, at)
+        if first[0] & 0x7F > 3 or first[1] > 8 or not any(first[4:7]):
+            continue
+        for nxt in range(at + 16, min(at + 16 * 65, len(overlay) - 16), 16):
+            if overlay[nxt] == 0xFF:
+                break
+            row = record.unpack_from(overlay, nxt)
+            if row[0] & 0x7F > 3 or row[1] > 8 or row[-1] & 3 or not 0x80010000 <= row[-1] < end:
+                break
+        if overlay[nxt] != 0xFF:
+            continue
+        for destination in destinations(exe, overlay, handler, area=area, slot=first[3]):
+            if destination[0] == 'area' and destination[1] != area and destination[2] >= 0:
+                out.setdefault(destination[:3], (destination, first[4:7]))
+    return list(out.values())
+
+
 def exit_point(exe, area, way):
-    """A point just inside an exit's region, as (x, height, depth): the nearest
-    arrival record of its section (on the exit's plane, if it names one), moved
-    in, and at the spot the routine itself names when it does."""
+    """((x, height, depth), room or None), a point just inside an exit's region:
+    the nearest arrival record of its section (on the exit's plane, if it names
+    one), moved in, and at the spot the routine itself names when it does."""
     bounds, plane, pin = way.bounds, way.plane, way.pin
 
     def inside(point):
@@ -427,6 +467,10 @@ def exit_point(exe, area, way):
         return tuple(out)
 
     rows = came_rows(exe, area, way.came) or spawns(exe, area)
+    if way.indoors:
+        rows = [r for r in rows if room_of(r[4]) is not None and way.room in (None, room_of(r[4]))]
+    else:       # a section that is all one room, else what stands outside
+        rows = [r for r in rows if room_of(r[4]) is None] or rows
     on_plane = [r for r in rows if r[4] & 0x7F == plane]     # bits 7-8: which way he walks in
     if way.area == area and not on_plane and not pin and bounds['x'] == bounds['depth'] == [None, None]:
         # Only a height says where: a drop, so it is over where he lands.
@@ -435,8 +479,8 @@ def exit_point(exe, area, way):
     rows = on_plane or rows
     if not rows:
         return None
-    best = min((r[1:4] for r in rows), key=lambda p: sum((a - b) ** 2 for a, b in zip(p, inside(p))))
-    return inside(best)
+    best = min(rows, key=lambda r: sum((a - b) ** 2 for a, b in zip(r[1:4], inside(r[1:4]))))
+    return inside(best[1:4]), room_of(best[4])
 
 
 _DESTINATIONS = {}
@@ -552,10 +596,9 @@ def _destinations(exe, overlay, handler, interior, area, scene, slot, hints, rea
                 values = [(v,) for v in _field_destinations(flow, image, at, ins)]
                 if not values and read is not None:
                     live = _live_destination(image, at, ins, read)
-                    if live is not None:
-                        pending.append((at, None))       # a constant just before it is only its default
-                        values = [(live,)]
+                    values = [(live,)] if live is not None else []
                 if not values:
+                    pending.append((at, None))      # unknown, but a constant just before it is only its default
                     continue
             for value in values:
                 packed = value[0] & 0xffff
@@ -566,6 +609,7 @@ def _destinations(exe, overlay, handler, interior, area, scene, slot, hints, rea
                 names = json.loads((Path(labels.labels_dir()) / 'us-retail.json').read_text(encoding='utf-8'))['bins']
                 tag = 'A0' + '0123456789ABCDEFGHIJKL'[target_area] + '.BIN' if target_area < 22 else ''
                 if tag not in names:
+                    pending.append((at, None))
                     continue
                 if target_area < AREAS and arrival >= len(spawns(exe, target_area)):
                     continue

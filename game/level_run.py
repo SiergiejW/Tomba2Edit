@@ -3,7 +3,7 @@ import hashlib
 import struct
 from dataclasses import dataclass
 
-from game import area_settings, game_build, skip_intro, test_state, town_clone, warps
+from game import area_settings, game_build, new_levels, skip_intro, test_state, town_clone, warps
 from game.run_layouts import LAYOUTS
 from gui.i18n import tr as _tr
 
@@ -237,6 +237,7 @@ class LevelRun:
     plane: int = None
     interior: int = None
     interior_flags: int = None
+    chunk: int = None                   # a level the project adds
 
     def patch(self, files, source):
         main = files['MAIN.EXE']
@@ -288,6 +289,10 @@ class LevelRun:
                     raise ValueError(_tr('Choose a valid outdoor collision plane.'))
                 main[offset+6] = (main[offset+6] & 0x80) | self.plane
             files['MAIN.EXE'] = bytes(main)
+        if self.chunk is not None:
+            if self.chunk not in new_levels.levels(main):
+                raise ValueError(_tr('This level is not in the project any more.'))
+            files['MAIN.EXE'] = main = new_levels.for_test(bytes(main), self.chunk, arrival)
         if layout:
             self._regional(files, source, name, layout, arrival, arrivals)
             return
@@ -325,8 +330,8 @@ class LevelRun:
             rows+=['addiu t1,zero,1','sb t1,-2026(t0)',f'addiu t1,zero,{room}',
                    'sb t1,-2025(t0)','sb zero,-2024(t0)']
         if self.clone:
-            if self.area not in town_clone.TEMPLATES or main[0x35BF0:0x35BF4] != town_clone._code(
-                    0x800453F0, [f'jal {town_clone.DISPATCH}']):
+            if self.area not in town_clone.TEMPLATES or not new_levels.installed(main) and main[
+                    0x35BF0:0x35BF4] != town_clone._code(0x800453F0, [f'jal {town_clone.DISPATCH}']):
                 raise ValueError(_tr('Select a linked level clone.'))
             rows.extend(['lui t0,0x8004', 'addiu t1,zero,1', 'sw t1,0x50b4(t0)'])
         rows.extend(['sh zero,78(v1)', 'sh zero,82(v1)', 'j 0x801088b8', 'sh zero,80(v1)'])

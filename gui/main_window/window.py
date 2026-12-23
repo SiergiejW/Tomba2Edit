@@ -670,6 +670,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         text_menu.addAction(import_letters_action)
 
         mods_menu = self.menuBar().addMenu(_tr("&Mods"))
+        mods_menu.setToolTipsVisible(True)
         swap_action = QAction(_tr("Play as Another Character..."), self)
         swap_action.setToolTip(
             _tr("Put another character's body (Tabby, or any character an area "
@@ -683,7 +684,8 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         tomba_anim_action.triggered.connect(self.open_tomba_animations)
         mods_menu.addAction(tomba_anim_action)
         for spec in gameplay.GAMES:
-            mods_menu.addAction(_tr(spec[0]) + "…", lambda checked=False, item=spec: gameplay.edit(self, item))
+            action = mods_menu.addAction(_tr(spec[0]) + "…", lambda checked=False, item=spec: gameplay.edit(self, item))
+            action.setToolTip(_tr(spec[2]))
         self.skip_logos_action = QAction(_tr("Boot Straight to the Title"), self, checkable=True)
         self.skip_logos_action.setToolTip(
             _tr("No Whoopee Camp logo (LOGO.STR) and no opening movie (OP.STR): "
@@ -829,7 +831,9 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         if not self.dat_file:
             return
         cd_folder = os.path.dirname(self.dat_file)
-        self._town_clone_file = None
+        if getattr(self, "_level_files", None) is not None:
+            self._level_files.close()
+        self._level_files = None
         self.level_panel.set_disc(
             self.dat_file, os.path.join(cd_folder, "TOMBA2.IDX"),
             self.overlay_for_area,

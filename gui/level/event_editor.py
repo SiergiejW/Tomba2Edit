@@ -1758,8 +1758,7 @@ class EventEditor(QDialog):
         """Write a changed area file through the Level Editor's project files."""
         path=self.panel.scene.overlay_path
         if Path(path).read_bytes()!=self.overlay:raise ValueError(_tr('The area file changed. Close and reopen Events first.'))
-        self.panel._write_placement_files({path:data})
-        self.panel._placement_files[Path(path).name]=data
+        self.panel._placement_files.update(self.panel._write_placement_files({path:data}))
         self.panel.scene.overlay_data=data
         self.panel._scene_memory_cache.clear()
 
@@ -2580,10 +2579,9 @@ class EventEditor(QDialog):
             if bytes(exe)!=self.exe:
                 if Path(panel.exe_path).read_bytes()!=self.exe:raise ValueError(_tr('MAIN.EXE changed. Reopen Events before saving code.'))
                 files[panel.exe_path]=bytes(exe)
-            panel._write_placement_files(files)
+            panel._placement_files.update(panel._write_placement_files(files))
         except (ValueError,OSError) as exc:
             QMessageBox.warning(self,_tr('Code not saved'),str(exc));return False
-        for path,data in files.items():panel._placement_files[Path(path).name]=data
         if bytes(overlay)!=self.overlay:panel.scene.overlay_data=bytes(overlay)
         self.overlay,self.exe=bytes(overlay),bytes(exe)
         panel._scene_memory_cache.clear()
@@ -4009,8 +4007,7 @@ class EventEditor(QDialog):
             path=self.panel.scene.overlay_path
             if Path(path).read_bytes()!=self.overlay:raise ValueError(_tr('The area file changed. Close and reopen Events before applying.'))
             if data!=self.overlay:
-                self.panel._write_placement_files({path:data})
-                self.panel._placement_files[Path(path).name]=data
+                self.panel._placement_files.update(self.panel._write_placement_files({path:data}))
             self.panel.scene.overlay_data=data
             self.panel._scene_memory_cache.clear()
             if text_changed:

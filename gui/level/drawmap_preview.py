@@ -31,7 +31,7 @@ def _mask(scene):
 class DrawmapPreview:
     def __init__(self, scene, model):
         self.area = scene.area_index
-        self.chunk = scene.chunk_index
+        self.chunk = scene.native_chunk
         self.mask = _mask(scene)
         self.angle = ANGLES.get(self.area, view_wedge.STOCK)
         if self.area == 0 and len(scene.overlay_data) >= max(view_wedge.SITES)+4:

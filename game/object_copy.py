@@ -59,6 +59,17 @@ def _references(exe):
     return refs
 
 
+def find(overlay, exe, handler):
+    """Overlay offset of the first object MAIN.EXE's tables place with `handler`, or None."""
+    for address, _write in _references(exe):
+        at = address - placement.OVERLAY_BASE
+        while at >= 0 and (record := placement._record(overlay, at)) is not None:
+            if record.handler == handler:
+                return at
+            at += placement.RECORD_SIZE
+    return None
+
+
 def moved_slots(exe):
     """[(start, end), ...] overlay offsets the moved tables hold in the window."""
     out = set()
@@ -85,10 +96,11 @@ def _free_slot(exe):
     return at
 
 
-def copy_placement(overlay, exe, source, position, slot=None, handler=None):
+def copy_placement(overlay, exe, source, position, slot=None, handler=None, record=None):
     """(overlay, MAIN.EXE) with a copy of the placement record at overlay
     offset `source` standing at `position`, in the same table. `slot` and
-    `handler` replace the original's."""
+    `handler` replace the original's. With `record` (bytes) that one is added
+    instead, to the table at or around `source`, which may be empty."""
     if (not pickup_edit.window_supported()
             or game_build.current().name != "us-retail"):
         raise placement.PlacementError(_tr("Adding objects needs free RAM measured for this build; "
@@ -107,13 +119,13 @@ def copy_placement(overlay, exe, source, position, slot=None, handler=None):
         start = address - placement.OVERLAY_BASE
         if 0 <= start <= source and not (source - start) % size:
             count = length(start)
-            if source < start + count * size:
+            if source < start + max(count, record is not None) * size:
                 break
     else:
         raise placement.PlacementError(_tr("The game's pointer to this object's table was not found."))
     if count >= CAPACITY:
         raise placement.PlacementError(_tr('The placement table is full ({0} objects).').format(CAPACITY))
-    record = bytearray(overlay[source:source + size])
+    record = bytearray(record or overlay[source:source + size])
     struct.pack_into("<3h", record, placement.POSITION_AT, *(int(round(v)) for v in position))
     if slot is not None:
         record[9] = slot

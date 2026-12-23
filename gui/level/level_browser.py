@@ -9,7 +9,7 @@ from PyQt6.QtGui import QImage
 
 from formats.geometry.mdat import exportMDAT
 from formats.images.img_viewer import chunk_bounds
-from game import town_clone
+from game import new_levels
 from game.level_run import EXPERIMENTAL_STOPPED, NATIVE_STOPPED, versions_for
 from gui.i18n import label, tr as _tr
 from gui.level.level_scene import PURIFIED_CHUNKS, PURIFIED_OFFSET, room_entries
@@ -120,8 +120,6 @@ class Thumbnails:
                 if all(frame is not None for frame in shots):
                     data = np.vstack([frame[60:180] for frame in shots])
                     return QImage(data.tobytes(), 240, 240, 720, QImage.Format.Format_RGB888).copy()
-        if chunk-4 in EXPERIMENTAL_STOPPED:
-            stopped = False  # The overlay does not grey its world palettes.
         source = chunk-PURIFIED_OFFSET if chunk in PURIFIED_CHUNKS else chunk
         data = None
         movie = 0x19 if stopped and source in STOPPED else STILLS.get(source)
@@ -151,19 +149,27 @@ class Thumbnails:
         return shot.convertToFormat(QImage.Format.Format_Grayscale8) if stopped else shot
 
 
-def level_choices(areas, build, clone_area=None):
-    """The gallery, level loader and test run use the same (DAT chunk, game version)."""
-    def original(chunk):
-        return chunk-PURIFIED_OFFSET if chunk in PURIFIED_CHUNKS else chunk
+def level_choices(areas, build, made=None, linked=None):
+    """The gallery, level loader and test run use the same (DAT chunk, game version).
+
+    `made` are the project's own levels, {chunk: new_levels.Level}, listed first; `linked` is the
+    chunk of the older town clone, which has every version its template has."""
+    made = made or {}
+
+    def order(chunk):
+        return (chunk < new_levels.FIRST, chunk-PURIFIED_OFFSET if chunk in PURIFIED_CHUNKS else chunk)
 
     levels = {}
-    for chunk in sorted(areas, key=original):
+    for chunk in sorted(areas, key=order):
         name = areas[chunk]
+        if chunk in made and chunk != linked:
+            levels[chunk, int(made[chunk].purified)] = name
+            continue
         if chunk in PURIFIED_CHUNKS:
             levels[chunk, 1] = name
             continue
-        clone = chunk == town_clone.CHUNK and clone_area is not None
-        area = clone_area if clone else chunk-4
+        clone = chunk == linked
+        area = made[chunk].area if clone else chunk-4
         allowed = versions_for(area, build or 'us-retail')
         levels[chunk, 0] = name
         if clone and 1 in allowed:
