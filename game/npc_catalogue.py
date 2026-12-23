@@ -20,6 +20,10 @@ from psx.mips import Image
 from gui.i18n import tr as _tr
 
 
+ZIPPO, PLAIN_TRANSFORM = 0x80071A3C, 0x800517F8
+_BUILD = game_build.Addresses(globals(), main=("ZIPPO", "PLAIN_TRANSFORM"))
+
+
 class RecipeError(ValueError):
     """The native actor did not expose a complete, portable character."""
 
@@ -279,7 +283,7 @@ def _display_name(model_data, handler, labels=None, names=None):
     if label and label.name:
         name = label.name
         return name[:-6] if name.endswith(" Model") else name
-    if handler == 0x80071A3C:
+    if handler == ZIPPO:
         return _tr("Zippo")
     return f"NPC 0x{handler:08X}"
 
@@ -338,7 +342,7 @@ def recipe_from_actor(world, actor, build, *, chunk_index, area_index,
         # their native handler, then validate against this actor's real ANMP.
         # More than one distinct valid table remains an ambiguity, not a guess.
         from game import new_npc
-        images = (Image(bytes(world.mem.ram[0x10000:0xF0000]), 0x80010000),
+        images = (Image(bytes(world.mem.ram[0x10000:actor_sim.OVERLAY_BASE - 0x80000000]), 0x80010000),
                   Image(bytes(world.mem.ram[actor_sim.OVERLAY_BASE - 0x80000000:
                                             actor_sim.AREA_BASE - 0x80000000]),
                         actor_sim.OVERLAY_BASE))
@@ -360,11 +364,11 @@ def recipe_from_actor(world, actor, build, *, chunk_index, area_index,
     if transform not in actor_sim.TRANSFORMS:
         raise RecipeError(_tr("The actor uses an unresolved part-transform routine."))
     scale = tuple(struct.unpack("<3h", world.mem.bytes(address + 0xB8, 6)))
-    if actor.handler == 0x80071A3C:
+    if actor.handler == ZIPPO:
         # Zippo's initializer keeps him hidden at 0x200; FUN_8007091C
         # grows him to 0xC00 for his ordinary visible conversation pose.
         scale = (0xC00, 0xC00, 0xC00)
-    elif transform == 0x800517F8:
+    elif transform == PLAIN_TRANSFORM:
         scale = (0x1000, 0x1000, 0x1000)
     elif not all(0 < v <= 0x7FFF for v in scale):
         raise RecipeError(_tr("The actor's root scale is unresolved."))
@@ -394,8 +398,6 @@ def catalogue(exe_path, overlay_path, dat_path, idx_path, chunk_index,
             area_index -= 22
     world = actor_sim.World(str(exe_path), str(overlay_path), str(dat_path), str(idx_path),
                             int(chunk_index), int(area_index))
-    if game_build.current().name != "us-retail":
-        raise RecipeError(_tr("The NPC catalogue currently requires the US retail layout."))
     if labels is None:
         path = Path(__file__).resolve().parents[1] / "labels" / "us-retail.json"
         try:

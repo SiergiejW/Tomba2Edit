@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import QFileDialog, QMessageBox
 
 from formats.archive import project_file, repacker
 from formats.archive.idx_parser import parse_idx_file
-from game import game_build, labels as labels_module, npc_catalogue, npc_resources
+from game import game_build, labels as labels_module, npc_catalogue, npc_resources, pickup_edit
 from gui.widgets.import_worker import run_import
 from gui.i18n import tr as _tr
 
@@ -45,8 +45,9 @@ class NpcMixin:
         overlay = self.overlay_for_area(chunk)
         if not exe or not overlay:
             raise ValueError(_tr('This character catalogue needs MAIN.EXE and the area overlay.'))
-        if game_build.use(exe).name != 'us-retail':
-            raise ValueError(_tr('NPC registration currently requires the US retail game.'))
+        game_build.use(exe)
+        if not pickup_edit.window_supported():
+            raise ValueError(_tr('NPC registration needs a full version of the game, not a demo.'))
         cd = Path(self.dat_file).parent
         return Path(exe), Path(overlay), Path(self.dat_file), cd / 'TOMBA2.IDX', cd / 'TOMBA2.IMG'
 

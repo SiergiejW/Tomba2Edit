@@ -9,15 +9,17 @@ The free camera substitutes its eye for Tomba as the proximity reference.
 import struct
 from dataclasses import dataclass
 
+from game import game_build
+
 BASE = 0x80108F9C
 PREVIEW_SCALE = 9.0
 DISABLED = 0x48804000  # mtc2 zero,IR0: keep RGB FIFO/packet construction intact
 INTERIOR = 0x10000    # editor-only face flag; native flag 4 bypasses white cueing
 PALETTE = 0x20000
-# JAL enqueueing the depth-sorted VRAM copies, tint lookup, first rows.
+# Call enqueueing the depth-sorted VRAM copies, its routine, tint lookup, first rows.
 MOVES = {
-    4: (0x801187FC, 0x0C045FDA, 0x80140BC4, 0xB5, 0x1B1),
-    5: (0x801362A4, 0x0C04D477, 0x8013F510, 0xB2, 0x1B4),
+    4: (0x801187FC, 0x80117F68, 0x80140BC4, 0xB5, 0x1B1),
+    5: (0x801362A4, 0x801351DC, 0x8013F510, 0xB2, 0x1B4),
 }
 
 
@@ -31,8 +33,9 @@ def uses_palette(area, address):
 
 
 def palette_enabled(data, area):
-    at, jal, table, _, _ = MOVES[area]
-    code = data[at-BASE:at-BASE+8]
+    at, target, table, _, _ = MOVES[area]
+    jal = 0x0C000000 | target >> 2 & 0x3FFFFFF
+    code = data[at-BASE:at-BASE+8] if at else b''
     if (code not in (struct.pack('<II', jal, 0), bytes(8)) or
             data[table-BASE:table-BASE+16] != bytes(range(0,30,2))+bytes([31])):
         raise ValueError('Unrecognized Kujara palette haze code.')
@@ -67,6 +70,7 @@ SPECIAL = {
          2: (0x8011663C, 0x80116668, 0x80116694, 0x80116A04, 0x80116A30,
              0x80116A5C, 0x80116A88)},
 }
+_BUILD = game_build.Addresses(globals(), main=('BASE',), per_area=('MOVES', 'WHITE', 'BLACK', 'SPECIAL'))
 
 
 def sites(area, stopped=False):
@@ -111,8 +115,8 @@ def edit(data, area, on, stopped=False):
         raise ValueError('This area has no verified distance haze controls.')
     result = bytearray(data)
     if not stopped and area in MOVES:
-        at, jal, *_ = MOVES[area]
-        struct.pack_into('<I', result, at-BASE, jal if on else 0)
+        at, target, *_ = MOVES[area]
+        struct.pack_into('<I', result, at-BASE, 0x0C000000 | target >> 2 & 0x3FFFFFF if on else 0)
     for address, original in instructions:
         struct.pack_into('<I', result, address - BASE, original if on else DISABLED)
     return bytes(result)
@@ -128,7 +132,7 @@ class Profile:
 
 
 def profile(scene):
-    if scene is None or getattr(scene, 'build_name', None) != 'us-retail':
+    if scene is None:
         return None
     area = scene.area_index
     stopped = getattr(scene, 'progress', None) == 'stopped'

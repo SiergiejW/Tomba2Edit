@@ -6,7 +6,7 @@ import numpy as np
 
 from formats.drawmaps import visibility
 from formats.models.smst_parser import read_smst_bytes
-from game import view_wedge, warps
+from game import game_build, view_wedge, warps
 
 
 # DAT_800A3F90 / DAT_800A3F94 in the area's grid collector. The town
@@ -34,7 +34,7 @@ class DrawmapPreview:
         self.chunk = scene.native_chunk
         self.mask = _mask(scene)
         self.angle = ANGLES.get(self.area, view_wedge.STOCK)
-        if self.area == 0 and len(scene.overlay_data) >= max(view_wedge.SITES)+4:
+        if self.area == 0:
             try:
                 self.angle = view_wedge.half_angle(scene.overlay_data)
             except view_wedge.WedgeError:
@@ -50,9 +50,9 @@ class DrawmapPreview:
                                     if not flags & 0x800]
             except OSError:
                 pass
-        if self.chunk == 27 and scene.build_name == 'us-retail':
-            start = 0x801388BC - 0x80108F9C
-            self.mine_regions = scene.overlay_data[start:start+48]
+        if self.chunk == 27:
+            start = game_build.overlay_offset('A01', 0x801388BC)
+            self.mine_regions = scene.overlay_data[start:start+48] if start else ()
 
         self.grids = []
         self._pose = None

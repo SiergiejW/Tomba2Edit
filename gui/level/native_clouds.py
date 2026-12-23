@@ -9,7 +9,7 @@ from OpenGL import GL
 from PyQt6.QtCore import QObject, pyqtSignal
 from PyQt6.QtGui import QVector2D
 from PyQt6.QtOpenGL import QOpenGLBuffer,QOpenGLVertexArrayObject
-from game import actor_sim, environment_meshes
+from game import actor_sim, environment_meshes, game_build
 from gui import gl_draw
 
 
@@ -37,7 +37,7 @@ def capture(scene):
         purified=scene.native_chunk==30)
     world.static_edit=True
     world.spawn_area_effects();world.run(2,workers=False)
-    actor=next(a for a in world.actors if a.handler==0x8013AB0C)
+    actor=next(a for a in world.actors if a.handler==game_build.here(0x8013AB0C,'A04'))
     actor.position=None
     levels={}
     for depth in (*range(0,4097,512),'clear'):

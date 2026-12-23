@@ -38,14 +38,14 @@ class NativeWeatherTests(unittest.TestCase):
                 self.assertEqual(weather_effects.settings(changed,4),dict(snow=snow,fog=fog,clouds=True))
                 self.assertEqual(weather_effects.edit(changed,4,snow=True,fog=True),source)
                 allowed=set()
-                for at in [0x80108F9C+area_settings.WEATHER[8][1],weather_effects.SNOW_CALL,
+                for at in [area_settings.WEATHER[8][2],weather_effects.SNOW_CALL,
                            depth_cue.MOVES[4][0], *(at for at,_ in depth_cue.sites(4))]:
                     allowed.update(range(at-weather_effects.BASE,at-weather_effects.BASE+4))
                 self.assertTrue(all(i in allowed for i,(a,b) in enumerate(zip(source,changed)) if a!=b))
 
     def test_unknown_controller_and_values_are_rejected(self):
         source=(ROOT/'BIN/A0B.BIN').read_bytes()
-        damaged=bytearray(source);damaged[area_settings.WEATHER[15][1]]=0xff
+        damaged=bytearray(source);damaged[area_settings.WEATHER[15][2]-0x80108F9C]=0xff
         with self.assertRaises(ValueError):weather_effects.edit(damaged,11,snow=True)
         with self.assertRaises(ValueError):weather_effects.edit(source,11,snow=True,count=2000)
 

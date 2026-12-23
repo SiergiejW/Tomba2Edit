@@ -101,6 +101,7 @@ STRINGS = {
     'There is no decompiled code for {0}.': 'Tiedostolle {0} ei ole takaisinkäännettyä koodia.',
     'Play and save with the reverb the game adds to the sounds ticked in the Reverb column. Untick to hear and save them without it.': 'Toista ja tallenna kaiulla, jonka peli lisää sarakkeessa Kaiku merkittyihin ääniin. Poista valinta, niin kuulet ja tallennat ne ilman sitä.',
     'Edit everything in the level: move, change and duplicate objects, and add items, NPCs, enemies, signposts and warps from the palette. Geometry, music and weather are under Level settings.': 'Muokkaa kaikkea kentässä: siirrä, muuta ja monista objekteja ja lisää paletista esineitä, NPC:itä, vihollisia, opasteita ja siirtymiä. Geometria, musiikki ja sää ovat Kentän asetuksissa.',
+    'moves about as in the game: {0} s of its own code, looped': 'liikkuu kuten pelissä: {0} s sen omaa koodia silmukassa',
     'Edit mode': 'Muokkaustila',
     'Edit raw parameters of undecoded actions': 'Muokkaa purkamattomien toimintojen raakaparametreja',
     'Edit…': 'Muokkaa…',

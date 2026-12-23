@@ -8,7 +8,7 @@ Otherwise it runs the signpost handler, which draws the post.
 """
 import struct
 
-from game import new_npc, object_copy, placement, signs
+from game import game_build, new_npc, object_copy, placement, signs
 from gui.i18n import tr as _tr
 
 MARK = b"T2WARP1\0"
@@ -28,24 +28,24 @@ def _stub(address):
         f"lui t0, {high:#x}", f"addiu t0, t0, {data - (high << 16)}",
         "lui t1, 0x800c",
         "lw v0, 0(t0)", "lw v1, 4(t0)", "lw a1, 8(t0)", "lbu a2, 12(t0)",
-        "sw v0, -0x770(t1)",        # 0x800BF890 saved x
-        "sw v1, -0x76c(t1)",        #            saved height
-        "sw a1, -0x768(t1)",        #            saved depth
-        "sb a2, -0x1c8(t1)",        # 0x800BFE38 saved collision plane
+        "sw v0, at@800BF890(t1)",        # 0x800BF890 saved x
+        "sw v1, at@800BF894(t1)",        #            saved height
+        "sw a1, at@800BF898(t1)",        #            saved depth
+        "sb a2, at@800BFE38(t1)",        # 0x800BFE38 saved collision plane
         "lui t2, 0x1f80", "addiu v0, zero, 1",
         "sb v0, 0x134(t2)",         # arrive at the saved position
-        "sb v0, -0x7c7(t1)",        # 0x800BF839 area change wanted
+        "sb v0, at@800BF839(t1)",        # 0x800BF839 area change wanted
         "addiu v0, zero, 2",
-        "sb v0, -0x7f1(t1)",        # 0x800BF80F fade
-        "lbu v0, -0x790(t1)", "lbu v1, -0x78f(t1)",    # this area, arrival
+        "sb v0, at@800BF80F(t1)",        # 0x800BF80F fade
+        "lbu v0, at@800BF870(t1)", "lbu v1, at@800BF871(t1)",    # this area, arrival
         "sll v0, v0, 8", "or v0, v0, v1",
-        "sh v0, -0x7c6(t1)",        # 0x800BF83A destination
+        "sh v0, at@800BF83A(t1)",        # 0x800BF83A destination
         "jr ra", "nop",
         f"j {signs.HANDLER:#x}", "nop",
     ]
     pass_on = address + 4 * (len(rows) - 2)
     assert len(rows) * 4 <= MARK_AT
-    words = [mips.assemble(row.replace("PASS", hex(pass_on)), use + 4 * n)
+    words = [mips.assemble(game_build.localize(row.replace("PASS", hex(pass_on))), use + 4 * n)
              for n, row in enumerate(rows)]
     return struct.pack(f"<{len(words)}I", *words)
 
@@ -99,13 +99,13 @@ def mirror_table_move(sibling, previous, edited):
     out = bytearray(sibling)
     before = object_copy._references(previous)
     after = object_copy._references(edited)
-    moves = {(old - new_npc.BASE, new - new_npc.BASE)
-             for (old, _), (new, _) in zip(before, after) if old != new}
-    for source, target in moves:
+    moves = {(old - new_npc.BASE, new - new_npc.BASE): number
+             for number, ((old, _), (new, _)) in enumerate(zip(before, after)) if old != new}
+    for (source, target), number in moves.items():
         table = next((records for records in placement.find_tables(sibling)
                       if records[0].offset == source), None)
-        end = target + object_copy.SLOT_BYTES
-        if not table or end > len(out) or any(out[target:end]) or len(table) > object_copy.CAPACITY:
+        end = target + object_copy.slot_bytes(number)
+        if not table or end > len(out) or any(out[target:end]) or len(table) > object_copy.capacity(number):
             raise ValueError(_tr("The linked level has no space for its object table."))
         size = len(table) * placement.RECORD_SIZE + 1
         out[target:target+size] = sibling[source:source+size]

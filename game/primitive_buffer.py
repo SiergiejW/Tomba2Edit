@@ -45,11 +45,11 @@ holds where the current frame starts.
 """
 import struct
 import sys
+from game import game_build
 from gui.i18n import tr as _tr
 
 HEADER = 0x800
-LOOP = 0x80050C80
-ROUTINE = 0x8001BE58
+LOOP_US, ROUTINE_US = 0x80050C80, 0x8001BE58
 THRESHOLD = 0x10000
 
 STOCK_BYTES = 0x14000
@@ -62,52 +62,79 @@ def _jal(target):
     return (3 << 26) | ((target >> 2) & 0x3FFFFFF)
 
 
-# lw cursor; lbu bank; ...; bank * 0x14000 + base; input; workers; DrawSync
-LOOP_STOCK = struct.pack(
-    "<18I", 0x8E83F544, 0x92240135, 0x3C02800C, 0xA6C0809C, 0xAC43F4F4,
-    0x00041880, 0x00641821, 0x00031B80, 0x3C02800C, 0x2442FE68, 0x00621821,
-    0x00651824, 0x0C01E22B, 0xAE83F544, 0x0C014798, 0x00000000, 0x0C0203DB,
-    0x00002021)
-# counter reset; the routine; input; workers; the old DrawSync stays
-LOOP_PATCHED = struct.pack(
-    "<18I", 0xA6C0809C, _jal(ROUTINE), 0, _jal(_INPUT), 0, _jal(_WORKERS), 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0C0203DB, 0x00002021)
-
 STRINGS = (b"ResetGraph(%d)...\n\0\0"
            b"SetGraphDebug:level:%d,type:%d reverse:%d\n\0\0"
            b"SetGrapQue(%d)...\n\0\0"
            b"DrawSyncCallback(%08x)...\n\0\0")
-ROUTINE_CODE = struct.pack(
-    "<28I",
-    0x3C08800C,                 # lui   t0, 0x800C
-    0x8D03F544,                 # lw    v1, cursor        where the last frame ended
-    0x8D09F4F4,                 # lw    t1, start         where it began
-    0x3C0A000C,                 # lui   t2, 0x000C
-    0x254AFE68,                 # addiu t2, t2, -408      the buffer
-    0x00695823,                 # subu  t3, v1, t1        its length
-    0x3C0C0000 | THRESHOLD >> 16,   # lui t4, THRESHOLD
-    0x018B602B,                 # sltu  t4, t4, t3
-    0x1180000B,                 # beq   t4, zero, light
-    0x00000000,
-    0x27BDFFE8,                 # heavy: DrawSync(0), then the bottom
-    0xAFBF0010,
-    _jal(_DRAWSYNC),
-    0x00002021,
-    0x8FBF0010,
-    0x27BD0018,
-    0x3C08800C,
-    0x3C03000C,
-    0x10000006,                 # b     store
-    0x2463FE68,
-    0x152A0004,                 # light: bne t1, t2, store   last was the top half
-    0x01401821,                 # addu  v1, t2, zero         so take the bottom
-    0x3C0C0001,
-    0x358C4000,
-    0x014C1821,                 # addu  v1, t2, t4           otherwise the top
-    0xAD03F544,                 # store: sw v1, cursor
-    0x03E00008,                 # jr    ra
-    0xAD03F4F4)                 # sw    v1, start
-assert len(ROUTINE_CODE) <= len(STRINGS)
+# main()'s cursor into the buffer, the frame's start, the buffer; the counter it clears.
+_CURSOR, _START, _BUFFER, _COUNTER = 0x800BF544, 0x800BF4F4, 0x800BFE68, 0x800E809C
+LOOP_STOCK = LOOP_PATCHED = ROUTINE_CODE = b""
+
+
+def _build():
+    """The loop and the routine with the open build's addresses, or raise."""
+    here = game_build.here
+    cursor, start, buffer = (game_build.reach(here(a)) & 0xFFFF for a in (_CURSOR, _START, _BUFFER))
+    clear = 0xA6C00000 | here(_COUNTER) & 0xFFFF      # sh zero, lo(s6)
+    drawsync, pads, workers = map(here, (_DRAWSYNC, _INPUT, _WORKERS))
+    # lw cursor; lbu bank; ...; bank * 0x14000 + base; input; workers; DrawSync
+    stock = struct.pack(
+        "<18I", 0x8E830000 | cursor, 0x92240135, 0x3C02800C, clear, 0xAC430000 | start,
+        0x00041880, 0x00641821, 0x00031B80, 0x3C02800C, 0x24420000 | buffer, 0x00621821,
+        0x00651824, _jal(pads), 0xAE830000 | cursor, _jal(workers), 0x00000000, _jal(drawsync),
+        0x00002021)
+    # counter reset; the routine; input; workers; the old DrawSync stays
+    patched = struct.pack(
+        "<18I", clear, _jal(here(ROUTINE_US)), 0, _jal(pads), 0, _jal(workers), 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, _jal(drawsync), 0x00002021)
+    routine = struct.pack(
+        "<28I",
+        0x3C08800C,                 # lui   t0, 0x800C
+        0x8D030000 | cursor,        # lw    v1, cursor        where the last frame ended
+        0x8D090000 | start,         # lw    t1, start         where it began
+        0x3C0A000C,                 # lui   t2, 0x000C
+        0x254A0000 | buffer,        # addiu t2, t2, lo        the buffer
+        0x00695823,                 # subu  t3, v1, t1        its length
+        0x3C0C0000 | THRESHOLD >> 16,   # lui t4, THRESHOLD
+        0x018B602B,                 # sltu  t4, t4, t3
+        0x1180000B,                 # beq   t4, zero, light
+        0x00000000,
+        0x27BDFFE8,                 # heavy: DrawSync(0), then the bottom
+        0xAFBF0010,
+        _jal(drawsync),
+        0x00002021,
+        0x8FBF0010,
+        0x27BD0018,
+        0x3C08800C,
+        0x3C03000C,
+        0x10000006,                 # b     store
+        0x24630000 | buffer,
+        0x152A0004,                 # light: bne t1, t2, store   last was the top half
+        0x01401821,                 # addu  v1, t2, zero         so take the bottom
+        0x3C0C0001,
+        0x358C4000,
+        0x014C1821,                 # addu  v1, t2, t4           otherwise the top
+        0xAD030000 | cursor,        # store: sw v1, cursor
+        0x03E00008,                 # jr    ra
+        0xAD030000 | start)         # sw    v1, start
+    assert len(routine) <= len(STRINGS)
+    return stock, patched, routine
+
+
+def _rebind(build):
+    global LOOP, ROUTINE, LOOP_STOCK, LOOP_PATCHED, ROUTINE_CODE
+    LOOP, ROUTINE = build.main(LOOP_US) or 0, build.main(ROUTINE_US) or 0
+    try:
+        LOOP_STOCK, LOOP_PATCHED, ROUTINE_CODE = _build()
+    except ValueError:
+        LOOP = 0
+
+
+game_build.on_change(_rebind)
+
+
+def supported():
+    return bool(LOOP and ROUTINE)
 
 
 class PatchError(ValueError):
@@ -117,6 +144,8 @@ class PatchError(ValueError):
 def _offsets(exe):
     if exe[:8] != b"PS-X EXE":
         raise PatchError(_tr("this is not a PS-X executable"))
+    if not supported():
+        raise PatchError(_tr("this version of the game builds its frames differently, so the frame-buffer patch does not fit it"))
     load = struct.unpack_from("<I", exe, 0x18)[0]
     return HEADER + LOOP - load, HEADER + ROUTINE - load
 
@@ -135,7 +164,7 @@ def apply(exe):
     if (bytes(exe[loop:loop + len(LOOP_STOCK)]) != LOOP_STOCK
             or bytes(exe[routine:routine + len(STRINGS)]) != STRINGS):
         raise PatchError(
-            _tr("main()'s loop is not at 0x{0:08X} - this patch is for US retail (SCUS-94454) only").format(LOOP))
+            _tr("main()'s loop is not at 0x{0:08X} as this version of the game has it").format(LOOP))
     out = bytearray(exe)
     out[loop:loop + len(LOOP_PATCHED)] = LOOP_PATCHED
     out[routine:routine + len(ROUTINE_CODE)] = ROUTINE_CODE

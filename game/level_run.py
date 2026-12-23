@@ -1,10 +1,9 @@
 """Temporary disc boot path for the level editor."""
-import hashlib
 import struct
 from dataclasses import dataclass
 
 from game import area_settings, game_build, new_levels, skip_intro, test_state, town_clone, warps
-from game.run_layouts import LAYOUTS
+from game.run_layouts import SERIALS
 from gui.i18n import tr as _tr
 
 
@@ -28,14 +27,9 @@ def purified_mask(area, version):
     return 1 << area if version == 1 else STOPPED_PURIFIED if version == 2 else 0
 
 
-class _IntroSource:
-    file = 'SOP.BIN'
-    relative = 'BIN/SOP.BIN'
-
-
 def versions_for(area, build='us-retail'):
     """Boot patch capabilities, including forced states for low-level tests."""
-    if build != 'us-retail' and build not in LAYOUTS:
+    if build not in SERIALS:
         return ()
     if build.endswith('-demo'):
         return (0,) if area in (INTRO, 0) else ()
@@ -46,48 +40,50 @@ def versions_for(area, build='us-retail'):
     return (0,) if INTRO <= area <= OUTRO else ()
 
 
-def _regional_table(main, layout, area):
+def _build_of(main):
+    """The open build, which `main` has to be: every address here is its."""
+    build = game_build.identify_bytes(main)
+    if game_build.layout_name(main) is None or build is not game_build.current():
+        raise ValueError(_tr('The test program does not match the selected disc.'))
+    return build
+
+
+def _table(main, area):
+    """(start, end) of an area's arrival records, as offsets into `main`."""
+    demo = _build_of(main).demo
     base = struct.unpack_from('<I', main, 24)[0] - 2048
-    at = layout.pointers - base
-    # Distances back from the directory in units of one spawn record.
-    demo = game_build.layout_name(main).endswith('-demo')
-    distances = (8,) if demo else (153,141,108,99,98,89,80,59,55,30,29,27,25,23,21,18,16,15,14,13,12,6)
-    expected = tuple(layout.pointers - n * warps.RECORD for n in distances)
-    if at < 2048 or at + 4*len(expected) > len(main) or struct.unpack_from(
-            f'<{len(expected)}I', main, at) != expected:
+    at = warps.POINTERS - base + 4*area
+    if not warps.POINTERS or not 2048 <= at <= len(main) - 8:
         raise ValueError(_tr("The area's arrival table has an unfamiliar layout."))
-    end = layout.pointers if demo else expected[area+1]
-    return expected[area]-base, end-base
+    start, end = struct.unpack_from('<II', main, at)
+    # The records lie in one run that ends where the pointers to them begin.
+    first = warps.POINTERS - (8 if demo else 153) * warps.RECORD
+    if demo:
+        end = warps.POINTERS
+    if not first <= start < end <= warps.POINTERS or (end-start) % warps.RECORD:
+        raise ValueError(_tr("The area's arrival table has an unfamiliar layout."))
+    return start-base, end-base
 
 
 def arrivals_for(main, area):
-    name = game_build.layout_name(main)
-    if name in LAYOUTS:
-        if area in (INTRO, 3, OUTRO) or not versions_for(area, name):
-            return []
-        start, end = _regional_table(main, LAYOUTS[name], area)
-        rows = []
-        for i, offset in enumerate(range(start, end, warps.RECORD)):
-            x, y, z, flags = struct.unpack_from('<hhhH', main, offset)
-            if name.endswith('-demo'):
-                # Both demos use bit 15 for indoors, bits 12..14 for room,
-                # a full byte for collision, and bits 8..11 for side/heading/section.
-                flags = ((flags & 127) | ((flags & 0xf00) >> 1)
-                         | (0x800 | (flags & 0x7000) if flags & 0x8000 else 0))
-            rows.append((i, x, y, z, flags, _tr('Entrance')))
-        return rows
-    if area in range(warps.AREAS):
-        return area_settings.arrivals(main, area)
-    if not 9 <= area < OUTRO:
+    build = _build_of(main)
+    if area in (INTRO, 3, OUTRO) or not versions_for(area, build.name):
         return []
+    if area in range(warps.AREAS) and not build.demo:
+        return area_settings.arrivals(main, area)
     # The same pointer table continues with the special rooms, arenas and towers.
     # They do not have section names in the resident area directory.
-    base = 0x8000F800
-    start, end = struct.unpack_from('<II', main, warps.POINTERS - base + 4*area)
-    if not 0x800A53B8 <= start < end <= 0x800A5478 or (end-start) % 8:
-        raise ValueError(_tr('Unrecognized special area arrival table.'))
-    return [(i, *struct.unpack_from('<hhhH', main, address-base), _tr('Entrance'))
-            for i, address in enumerate(range(start, end, warps.RECORD))]
+    start, end = _table(main, area)
+    rows = []
+    for i, offset in enumerate(range(start, end, warps.RECORD)):
+        x, y, z, flags = struct.unpack_from('<hhhH', main, offset)
+        if build.demo:
+            # Both demos use bit 15 for indoors, bits 12..14 for room,
+            # a full byte for collision, and bits 8..11 for side/heading/section.
+            flags = ((flags & 127) | ((flags & 0xf00) >> 1)
+                     | (0x800 | (flags & 0x7000) if flags & 0x8000 else 0))
+        rows.append((i, x, y, z, flags, _tr('Entrance')))
+    return rows
 
 
 # These arrival numbers start a scripted walk, ride, or redirect even when
@@ -125,53 +121,82 @@ def view_arrival(entries, view, preferred=0, point=None):
     return min(candidates,key=lambda r:sum((a-b)**2 for a,b in zip(point,r[1:4])))[0]
 
 
-# Offset of the skipped intro routine inside SOP and the character block
-# in MAIN. The regional GAME hashes above guard all dispatch sites.
-_ROOM_LAYOUT = {
-    'us-retail': (0x4b4, 0x800e7e80, 0x8007b04c),
-    'jp-retail': (0x4a8, 0x800e9d68, 0x8007b878),
-    'us-demo': (0x4dc, 0x800ef050, 0x8007def8),
-    'jp-demo': (0x528, 0x800e1f48, 0x80076894),
-    'it-retail': (0x4c4, 0x800e8c90, 0x8007bad4),
-    'es-retail': (0x4d8, 0x800e89a0, 0x8007b8a8),
-    'de-retail': (0x4cc, 0x800e8770, 0x8007b5c0),
-    'fr-retail': (0x4cc, 0x800e8a60, 0x8007b8bc),
-}
+# What a test run hooks, as US addresses: the intro controller it borrows, the
+# player block, the routine that draws the status display, the camera's.
+INTRO_CONTROLLER = 0x80109450
+PLAYER, UPDATE, CAMERA = 0x800E7E80, 0x8007B04C, 0x80078610
 
 
-def _room_boot(files, source, name, game, setup, point, flags, area, room):
+class _Loaders:
+    """Where a disc's title and game overlays are entered, found by their code
+    (game/skip_intro.py): translations change numbers and text around it."""
+
+    def __init__(self, title, game):
+        self.title_words, self.words = skip_intro.words_of(title), skip_intro.words_of(game)
+        self.title, handler = skip_intro.title_call(self.title_words), skip_intro.story_handler(self.words)
+        if self.title is None or handler is None:
+            raise ValueError(_tr('The title or game loader does not match this disc version.'))
+        self.title *= 4
+        site = (handler + skip_intro.STORY_AT) * 4
+        self.story = site - 0x68
+        # The handler leaves through a jump to 32 bytes past its last call.
+        self.base = skip_intro.target(self.words[handler + 8]) - site - 0x20
+
+    def new_game(self):
+        """Code for the title's movie call: straight to New Game."""
+        def only(*pattern):
+            found = skip_intro.find(self.title_words, pattern)
+            if len(found) != 1:
+                raise ValueError(_tr('The title or game loader does not match this disc version.'))
+            return self.base + found[0] * 4
+        build = game_build.current()
+        if build.demo:
+            at = only(0x24030005, 0x8E020138, 0, 0xA4430048, 0xA0400068)
+            return [f'j {at+4}', 'addiu v1,zero,5']
+        if build.name in PAL:
+            # PAL state 8 opens another menu. Go directly to new game (5).
+            at = only(0x3C031F80, 0x94620198, 0x24040001, 0x00441021, skip_intro.JAL, 0xA4620198, skip_intro.J)
+            return ['lw v1,312(s0)', 'addiu v0,zero,5', 'sh v0,72(v1)',
+                    'sb zero,104(v1)', 'lui v0,0x1f80', f'j {at}', 'sb zero,308(v0)']
+        at = only(0x24020005, 0xA4A20048, 0x3C021F80, 0xA0A00068, skip_intro.J, 0xA0400134)
+        return [f'j {at}', 'lw a1,312(s0)']
+
+    def calls(self, routine):
+        word = skip_intro.jal(game_build.here(routine))
+        return [i*4 for i, w in enumerate(self.words) if w == word]
+
+
+PAL = ('eu-retail', 'fr-retail', 'de-retail', 'it-retail', 'es-retail')
+
+
+def _room_boot(files, source, loaders, game, setup, point, flags, area, room):
     """Request the native room handoff after transient state is cleared.
 
     Run setup from the skipped prologue in SOP. Its old 120 bytes in GAME
     then hold two one-shot callbacks. The second runs after the room's
     actor controller, which can move the player back to the doorway.
     """
-    layout = LAYOUTS.get(name)
-    base = layout.overlay if layout else skip_intro.GAME.base
-    offset = layout.story if layout else 0x2618
+    build = game_build.current()
+    base, offset = loaders.base, loaders.story
     start = base + offset
-    current = layout.current if layout else 0x800bf870
-    intro, player, update = _ROOM_LAYOUT[name]
-    sop = bytearray(files.get('SOP.BIN') or source(_IntroSource()))
+    current, player = game_build.here(test_state.BASE_US), game_build.here(PLAYER)
+    controller = game_build.here(INTRO_CONTROLLER, 'SOP')
+    sop = bytearray(files.get('SOP.BIN') or source(skip_intro.SOP))
     # Keep clear of the optional inventory routine and data at intro..+0x380.
-    at = intro + 0x400
+    at = controller - build.overlay_base + 0x400
     signature = bytes.fromhex('1000bf8f000000000800e003')
-    if name.endswith('-demo'):
+    if build.demo:
         signature = bytes.fromhex('0000000001000224')
     if sop[at:at+len(signature)] != signature or at+len(setup) > len(sop):
         raise ValueError(_tr('Unrecognized intro overlay for this disc.'))
-    jump = struct.unpack_from('<I', game, offset+104)[0]
-    # US skip-intro already replaced this jal, so use its verified original.
-    controller = test_state.HELPER if not layout else 0x80000000 | ((jump & 0x3ffffff) << 2)
     target = controller + 0x400
     sop[at:at+len(setup)] = setup
     files['SOP.BIN'] = bytes(sop)
-    # The town and side-scrolling controllers have separate camera calls.
-    camera = {'us-demo': 0x418, 'jp-demo': 0x424}.get(name)
-    if camera is None:
-        camera = (0x1098 if area in (2, 7) else 0x9e4)
-        if name not in ('us-retail', 'jp-retail'):
-            camera += 0x84
+    # The side-scrolling controller calls the camera first, the towns' second.
+    cameras = loaders.calls(CAMERA)
+    if len(cameras) != (2 if build.demo else 5):
+        raise ValueError(_tr('Unrecognized room controller.'))
+    camera = cameras[1 if area in (2, 7) and not build.demo else 0]
     def destination(index):
         call, delay = struct.unpack_from('<II', game, index)
         if call >> 26 != 3 or delay:
@@ -195,8 +220,7 @@ def _room_boot(files, source, name, game, setup, point, flags, area, room):
             f'sb t1,{lo(transition)}(t2)', f'j {destination(camera)}', 'nop']
     game[camera:camera+8] = town_clone._code(base+camera, [f'jal {start+8}', page])
     hook = start + len(rows)*4
-    calls = [i+8 for i in range(0, len(game)-16, 4)
-             if struct.unpack_from('<I', game, i)[0] == 0x0c000000 | ((update & 0xffffff) >> 2)]
+    calls = [i+8 for i in loaders.calls(UPDATE)]
     if not calls or len({destination(i) for i in calls}) != 1:
         raise ValueError(_tr('Unrecognized room controller.'))
     hud = destination(calls[0])
@@ -219,7 +243,7 @@ def _room_boot(files, source, name, game, setup, point, flags, area, room):
     # The demo Windmill remains in the outdoor update loop even inside.
     # Never leave a pending reposition for the next door the player uses.
     delay = 18 if area in (2, 7) else 32
-    if name.endswith('-demo') and room == 2:
+    if build.demo and room == 2:
         delay = 0
     elif (area, room) in ((4, 1), (5, 2)):
         delay = 64
@@ -241,17 +265,14 @@ class LevelRun:
 
     def patch(self, files, source):
         main = files['MAIN.EXE']
-        name = game_build.layout_name(main)
-        layout = LAYOUTS.get(name)
-        if not layout:
-            area_settings.music_offset(main, 0, False)
-        if not name or self.version not in versions_for(self.area, name):
+        build = _build_of(main)
+        if self.version not in versions_for(self.area, build.name):
             raise ValueError(_tr('This level does not support that version.'))
         arrivals = arrivals_for(main, self.area)
         if self.arrival not in range(max(1, len(arrivals))):
             raise ValueError(_tr('Select an arrival point in the destination area.'))
         arrival = self.arrival
-        if self.interior is not None and not 0 <= self.interior <= (7 if name.endswith('-demo') else 15):
+        if self.interior is not None and not 0 <= self.interior <= (7 if build.demo else 15):
             raise ValueError(_tr('Choose a valid interior.'))
         if self.interior is None and self.position is None and arrivals and arrivals[arrival][4] & 0x800:
             # An indoor arrival chosen from the exterior list needs the same
@@ -267,10 +288,7 @@ class LevelRun:
                 arrival = room_arrival(arrivals, self.area, self.interior+1, self.position)
             elif self.position is not None and arrival in SCRIPTED.get(self.area, ()):
                 arrival = outdoor_arrival(arrivals, self.area, self.position, self.plane)
-            if layout:
-                start, _ = _regional_table(main, layout, self.area)
-            else:
-                start = struct.unpack_from('<I', main, warps.POINTERS - 0x8000F800 + self.area * 4)[0] - 0x8000F800
+            start, _ = _table(main, self.area)
             offset = start + arrival * warps.RECORD
             main = bytearray(main)
             if self.position is not None:
@@ -279,7 +297,7 @@ class LevelRun:
                 flags=arrivals[arrival][4] if self.interior_flags is None else self.interior_flags
                 if not 0 <= flags <= 0xffff:
                     raise ValueError(_tr('Choose valid interior arrival flags.'))
-                if name.endswith('-demo'):
+                if build.demo:
                     flags = (flags & 127) | ((flags & 0x780) << 1) | 0x8000
                 else:
                     flags = (flags & 0x7ff) | 0x800
@@ -293,105 +311,52 @@ class LevelRun:
             if self.chunk not in new_levels.levels(main):
                 raise ValueError(_tr('This level is not in the project any more.'))
             files['MAIN.EXE'] = main = new_levels.for_test(bytes(main), self.chunk, arrival)
-        if layout:
-            self._regional(files, source, name, layout, arrival, arrivals)
-            return
-        if self.area != INTRO and self.state is not None and not self.state.is_fresh():
-            sop = files.get('SOP.BIN') or source(_IntroSource())
-            files['SOP.BIN'] = test_state.patch(sop, self.state, main)
-        for patch in skip_intro.LOGOS + skip_intro.STORY:
-            data = files.get(patch.file) or source(patch)
-            files[patch.file] = patch.apply(data)
-        demo = bytearray(files['DEMO.BIN'])
-        game = bytearray(files['GAME.BIN'])
-        if (hashlib.sha256(skip_intro.DEMO.apply(demo, False)).hexdigest() !=
-                '4886af583d2da08209f3eebd54a1e22166812a2cec2eeded0789f4127c6da405'
-                or hashlib.sha256(skip_intro.GAME.apply(game, False)).hexdigest() !=
-                'de8e50da368f717087e9918b6c42efdeea05ecc9cf9adc5fe54fcc28a71bae41'):
-            raise ValueError(_tr('Test run requires the US retail title and game loaders.'))
-        branch = town_clone._code(0x8010641C, ['j 0x80106518', 'lw a1,312(s0)'])
-        demo[skip_intro.DEMO.offset:skip_intro.DEMO.offset+8] = branch
-        if self.area == INTRO:
-            files['DEMO.BIN'] = bytes(demo)
-            files['GAME.BIN'] = skip_intro.GAME.apply(game, False)
-            return
-        rows = [] if self.state is None or self.state.is_fresh() else [f'jal 0x{test_state.HELPER:X}', 'nop']
-        rows += ['lui t0,0x800c', f'ori t1,zero,{self.area | arrival << 8}',
-                'sh t1,-1936(t0)', 'addiu t1,zero,4', 'sb t1,-1892(t0)',
-                f'ori t1,zero,{purified_mask(self.area, self.version)}', 'sh t1,-426(t0)',
-                f'addiu t1,zero,{int(self.version == 2)}', 'sb t1,-1933(t0)']
-        if self.version == 2:
-            rows += ['addiu t1,zero,255', 'sb t1,-1548(t0)']  # Cappers removed (0x800BF9F4)
-        room=(self.interior if self.interior is not None else
-              arrivals[arrival][4]>>12 if arrivals and arrivals[arrival][4]&0x800 else None)
-        if room is not None:
-            # The area controller chooses its initial scene before the player
-            # entry routine reads the arrival record. Set both identities now.
-            rows+=['addiu t1,zero,1','sb t1,-2026(t0)',f'addiu t1,zero,{room}',
-                   'sb t1,-2025(t0)','sb zero,-2024(t0)']
-        if self.clone:
-            if self.area not in town_clone.TEMPLATES or not new_levels.installed(main) and main[
-                    0x35BF0:0x35BF4] != town_clone._code(0x800453F0, [f'jal {town_clone.DISPATCH}']):
-                raise ValueError(_tr('Select a linked level clone.'))
-            rows.extend(['lui t0,0x8004', 'addiu t1,zero,1', 'sw t1,0x50b4(t0)'])
-        rows.extend(['sh zero,78(v1)', 'sh zero,82(v1)', 'j 0x801088b8', 'sh zero,80(v1)'])
-        code = town_clone._code(0x80108840, rows)
-        offset = 0x80108840 - skip_intro.GAME.base
-        if self.interior is not None and self.position is not None:
-            _room_boot(files, source, name, game, code, self.position,
-                       arrivals[arrival][4] if self.interior_flags is None else self.interior_flags,
-                       self.area, self.interior)
-        else:
-            game[offset:offset+len(code)] = code
-        files['DEMO.BIN'] = bytes(demo)
-        files['GAME.BIN'] = bytes(game)
-
-    def _regional(self, files, source, name, layout, arrival, arrivals):
-        if self.clone or (self.state is not None and not self.state.is_fresh()):
-            raise ValueError(_tr('Custom Tomba state and level clones require US retail.'))
-        title = bytearray(files.get('DEMO.BIN') or source(skip_intro.DEMO))
+        if self.clone and (self.area not in town_clone.TEMPLATES or not new_levels.installed(main)
+                           and not town_clone.linked(main)):
+            raise ValueError(_tr('Select a linked level clone.'))
+        custom = self.area != INTRO and self.state is not None and not self.state.is_fresh()
+        if custom:
+            files['SOP.BIN'] = test_state.patch(files.get('SOP.BIN') or source(skip_intro.SOP), self.state, main)
+        title = bytearray(files.get('DEMO.BIN') or source(skip_intro.TITLE))
         game = bytearray(files.get('GAME.BIN') or source(skip_intro.GAME))
-        if (hashlib.sha256(title).hexdigest() != layout.title_hash or
-                hashlib.sha256(game).hexdigest() != layout.game_hash):
-            raise ValueError(_tr('The title or game loader does not match this disc version.'))
-        base = layout.overlay
-        if name == 'jp-retail':
-            rows = [f'j {base+0x2e8}', 'lw a1,312(s0)']
-        elif name.endswith('-demo'):
-            target = 0x278 if name == 'us-demo' else 0x1cc
-            rows = [f'j {base+target}', 'addiu v1,zero,5']
-        else:
-            # PAL state 8 opens another menu. Go directly to new game (5).
-            rows = ['lw v1,312(s0)', 'addiu v0,zero,5', 'sh v0,72(v1)',
-                    'sb zero,104(v1)', 'lui v0,0x1f80', f'j {base+0x7d8}', 'sb zero,308(v0)']
-        code = town_clone._code(base+layout.title, rows)
-        title[layout.title:layout.title+len(code)] = code
+        loaders = _Loaders(title, game)
+        code = town_clone._code(loaders.base+loaders.title, loaders.new_game())
+        title[loaders.title:loaders.title+len(code)] = code
         files['DEMO.BIN'] = bytes(title)
         if self.area == INTRO:
+            files['GAME.BIN'] = skip_intro.GAME.apply(game, False)
             return
+        rows = [f'jal {test_state.HELPER}', 'nop'] if custom else []
         # Address all fields relative to this build's current-area byte.
-        current = layout.current
-        rows = [f'lui t0,{(current+0x8000)>>16}', f'addiu t0,t0,{((current+32768)&65535)-32768}',
-                f'ori t1,zero,{self.area | arrival << 8}', 'sh t1,0(t0)',
-                'addiu t1,zero,4', 'sb t1,44(t0)']
-        if not name.endswith('-demo'):
+        high, low = game_build.halves(game_build.here(test_state.BASE_US))
+        rows += [f'lui t0,{high}', f'addiu t0,t0,{low}',
+                 f'ori t1,zero,{self.area | arrival << 8}', 'sh t1,0(t0)',
+                 'addiu t1,zero,4', 'sb t1,44(t0)']
+        if not build.demo:
             rows += [f'ori t1,zero,{purified_mask(self.area, self.version)}', 'sh t1,1510(t0)',
                      f'addiu t1,zero,{int(self.version == 2)}', 'sb t1,3(t0)']
             if self.version == 2:
-                rows += ['addiu t1,zero,255', 'sb t1,388(t0)']  # Cappers removed
+                rows += ['addiu t1,zero,255', 'sb t1,388(t0)']  # Cappers removed (0x800BF9F4)
         room = self.interior
         if room is None and arrivals and arrivals[arrival][4] & 0x800:
             room = arrivals[arrival][4] >> 12
         if room is not None:
-            rows += ['addiu t1,zero,1','sb t1,-90(t0)',f'addiu t1,zero,{room}',
-                     'sb t1,-89(t0)','sb zero,-88(t0)']
-        start = base + layout.story
+            # The area controller chooses its initial scene before the player
+            # entry routine reads the arrival record. Set both identities now.
+            rows += ['addiu t1,zero,1', 'sb t1,-90(t0)', f'addiu t1,zero,{room}',
+                     'sb t1,-89(t0)', 'sb zero,-88(t0)']
+        if self.clone:
+            high, low = game_build.halves(town_clone.REQUEST)
+            rows += [f'lui t0,{high}', 'addiu t1,zero,1', f'sw t1,{low}(t0)']
+        start = loaders.base + loaders.story
         rows += ['sh zero,78(v1)', 'sh zero,82(v1)', f'j {start+120}', 'sh zero,80(v1)']
         code = town_clone._code(start, rows)
+        if len(code) > 120:
+            raise ValueError(_tr('The title or game loader does not match this disc version.'))
         if self.interior is not None and self.position is not None:
-            _room_boot(files, source, name, game, code, self.position,
+            _room_boot(files, source, loaders, game, code, self.position,
                        arrivals[arrival][4] if self.interior_flags is None else self.interior_flags,
                        self.area, self.interior)
         else:
-            game[layout.story:layout.story+len(code)] = code
+            game[loaders.story:loaders.story+len(code)] = code
         files['GAME.BIN'] = bytes(game)

@@ -703,9 +703,11 @@ class ANMPViewer(QWidget):
         # FUN_A0F__80117fa4 passes this table to f_InitializeActorScript.
         if (path and Path(path).name.upper() == 'A0F.BIN' and resource_id == 22
                 and dict(anmp.limb_counts) == {15: 60}):
+            from game import game_build
+            tabby = game_build.current().overlay('A0F', 0x80129EC8)
             for bank in banks:
-                if bank.address == 0x80129EC8 and len(bank.clips) == 11:
-                    bank.label = "Tabby · A0F · 0x80129EC8"
+                if bank.address == tabby and len(bank.clips) == 11:
+                    bank.label = f"Tabby · A0F · 0x{tabby:08X}"
                     bank.verified = True
                     return [bank] + [b for b in banks if b is not bank]
         return banks

@@ -55,6 +55,9 @@ REFERENCE = "us-retail"
 # US retail's own layout - what every address in the code is written in.
 US_OVERLAY_BASE = 0x80108F9C
 US_AREA_BASE = 0x8018A000
+# Where US MAIN.EXE's variables start: past here an address is what the code that names it says,
+# not where the words around it look alike - they are mostly zeros. From the second on, only that.
+US_DATA, US_BSS = 0x8009A000, 0x800BE0D4
 # The area's file table: one pointer per SDAT id ("slot"). The demos number
 # their slots differently, and the code says how (Build.slot).
 US_FILE_TABLE = 0x800ECF58
@@ -348,6 +351,12 @@ class Build:
         if table is None or address in self._missing[image]:
             return None
         starts, runs, dstarts, ranges = table
+        data = image == MAIN and address >= US_DATA
+        n = bisect.bisect_right(dstarts, address) - 1
+        if data and n >= 0 and address <= ranges[n][1]:
+            return address + ranges[n][2]
+        if data and address >= US_BSS:
+            starts = ()
         n = bisect.bisect_right(starts, address) - 1
         if n >= 0:
             us, there, size = runs[n]
@@ -397,15 +406,17 @@ class Build:
         if table is None:
             return None
         starts, runs, dstarts, ranges = table
+        n = bisect.bisect_right(dstarts, address) - 1
+        named = address + ranges[n][2] if n >= 0 and address <= ranges[n][1] else None
+        if image == MAIN and named is not None and named >= US_DATA:
+            return named
         n = bisect.bisect_right(starts, address) - 1
         if n >= 0:
             there, us, size = runs[n]
-            if address < there + size * 4:
-                return us + (address - there)
-        n = bisect.bisect_right(dstarts, address) - 1
-        if n >= 0 and address <= ranges[n][1]:
-            return address + ranges[n][2]
-        return None
+            us += address - there
+            if address < there + size * 4 and not (image == MAIN and us >= US_BSS):
+                return us
+        return named
 
 
 US = Build(REFERENCE, LABELS[REFERENCE])

@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                              QLineEdit, QMessageBox, QPushButton, QSpinBox,
                              QVBoxLayout, QWidget)
 from game import test_state, town_clone
-from game.run_layouts import LAYOUTS
+from game.run_layouts import SERIALS
 from game.typical_state import typical
 from game.level_run import (EXPERIMENTAL_STOPPED, INTRO, OUTRO, SCRIPTED, LevelRun, arrivals_for,
                             outdoor_arrival, room_arrival, view_arrival, versions_for)
@@ -162,8 +162,7 @@ def options(panel):
     options_side = QWidget()
     form = QFormLayout(options_side)
     columns.addWidget(options_side)
-    if build in LAYOUTS:
-        form.addRow(_tr('Disc'), QLabel(LAYOUTS[build].serial))
+    form.addRow(_tr('Disc'), QLabel(SERIALS[build]))
     version = panel.level_version
     level = panel.levels[panel.chunk, version]
     form.addRow(_tr('Level'), QLabel(level))
@@ -306,9 +305,9 @@ def options(panel):
         form.addRow(hint)
     elif area in (INTRO, OUTRO):
         form.addRow(QLabel(_tr('This scene follows the original game script.')))
-    tomba = _LAST[0] if build == 'us-retail' else test_state.State()
+    tomba = _LAST[0] if test_state.supported() else test_state.State()
     state_panel = None
-    if area != INTRO and build == 'us-retail':
+    if area != INTRO and test_state.supported():
         # Beside the options, not in a window of its own.
         state_panel = playtest_state.StatePanel(panel.exe_path, tomba, typical(area, version))
         state_panel.setMinimumWidth(380)
@@ -418,7 +417,7 @@ def launch(panel, *, repeat=False):
                                         defaultButton=QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
                     work.cleanup()
                     return
-        if not extra and panel.scene.build_name in LAYOUTS:
+        if not extra:
             extra = quick_start.boot_program(cue, panel.scene.build_name)
         process = subprocess.Popen([str(executable), '-batch', '-fastboot', *extra, cue],
                                    cwd=executable.parent)

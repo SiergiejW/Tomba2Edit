@@ -110,6 +110,7 @@ STRINGS = {
     'There is no decompiled code for {0}.': '{0} için derlemesi çözülmüş kod yok.',
     'Play and save with the reverb the game adds to the sounds ticked in the Reverb column. Untick to hear and save them without it.': 'Oyunun Yankı sütununda işaretli seslere eklediği yankıyla çal ve kaydet. Yankısız dinlemek ve kaydetmek için işareti kaldırın.',
     'Edit everything in the level: move, change and duplicate objects, and add items, NPCs, enemies, signposts and warps from the palette. Geometry, music and weather are under Level settings.': 'Bölümdeki her şeyi düzenleyin: nesneleri taşıyın, değiştirin ve çoğaltın; paletten öğe, NPC, düşman, tabela ve geçiş ekleyin. Geometri, müzik ve hava durumu Bölüm ayarlarında.',
+    'moves about as in the game: {0} s of its own code, looped': 'oyundaki gibi dolaşır: kendi kodundan {0} sn, döngüde',
     'Edit mode': 'Düzenleme kipi',
     'Edit raw parameters of undecoded actions': 'Çözülmemiş eylemlerin ham parametrelerini düzenle',
     'Edit…': 'Düzenle…',

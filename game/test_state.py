@@ -7,10 +7,12 @@ counters and AP the game itself would give, and the status byte."""
 import struct
 
 from formats.sprites import pickup_art
+from game import game_build
 from gui.i18n import tr as _tr, N_
 from psx import mips
 
-BASE = 0x800BF870               # src_CurrentArea, the save block
+# US addresses; _rebind() keeps the open build's.
+BASE_US = BASE = 0x800BF870     # src_CurrentArea, the save block
 INVENTORY = 0x800BFAB4          # one quantity byte per item id
 EVENTS = BASE + 0x44            # one state byte per event (0 none, 1 started, 255 done)
 STATUS = BASE + 0x11            # src_Travelling byte 1: Tomba's status flags
@@ -33,10 +35,30 @@ DEFAULT_EQUIPMENT = (0, 10, 0)  # Blackjack, Green Pants, no suit
 # then replaces SOP, so no extra RAM has to stay reserved during gameplay.
 BASE_SOP = 0x80108F9C
 HELPER = 0x80109450
-DATA = HELPER + 0x200
 ADD_ITEM = 0x8004D338           # f_AddInventoryQuantity (a0 id, a1 amount)
 REMOVE_ITEM = 0x8004D650        # f_RemoveItemWithoutMessage
 EVENT_AP = 0x80040A58           # f_GetEventAPReward (a0 event, a1 0 start / 1 done)
+# Their first instructions, and the intro controller's.
+CODE = {'ADD_ITEM': 'e9ff82240600422c0a0040100c80023c', 'REMOVE_ITEM': 'e8ffbd270c80033c70f8632421188300',
+        'EVENT_AP': '0a80033cc83363244010040021104400'}
+CONTROLLER = '801f023c3801428ce0ffbd271c00bfaf'
+_BUILD = game_build.Addresses(globals(), main=('BASE', 'INVENTORY', 'ADD_ITEM', 'REMOVE_ITEM', 'EVENT_AP', 'BASE_SOP'),
+                              overlay={'HELPER': 'SOP'})
+
+
+def _rebind(build):
+    global DATA, INVENTORY, EVENTS, STATUS, EQUIPPED
+    DATA = HELPER + 0x200
+    EVENTS, STATUS, EQUIPPED = BASE + 0x44, BASE + 0x11, BASE + 0x1C
+    INVENTORY = INVENTORY or BASE + 0x244
+
+
+game_build.on_change(_rebind)
+
+
+def supported():
+    """Whether the open build has the item and event routines this calls (the demos do not)."""
+    return not game_build.current().demo and all((BASE, INVENTORY, ADD_ITEM, REMOVE_ITEM, EVENT_AP, HELPER))
 
 # Status flag bits of src_Travelling byte 1 (f_ApplyTombaStatusCommand).
 STATUSES = ((0, N_('Normal')), (0x01, N_('Laughing')), (0x02, N_('Crying')),
@@ -133,10 +155,12 @@ def _asm(rows, at):
 
 def _routine():
     hi, lo = DATA >> 16, DATA & 0xFFFF
+    base_hi, base_lo = game_build.halves(BASE)
+    items_hi, items_lo = game_build.halves(INVENTORY)
     rows = [
         'addiu sp,sp,-40', 'sw ra,36(sp)', 'sw s0,32(sp)', 'sw s1,28(sp)', 'sw s2,24(sp)',
         'sw s3,20(sp)', 'sw s4,16(sp)', 'sw v1,12(sp)',
-        'lui s0,0x800c', 'addiu s0,s0,-1936', f'lui s1,0x{hi:X}', f'ori s1,s1,0x{lo:X}',
+        f'lui s0,{base_hi}', f'addiu s0,s0,{base_lo}', f'lui s1,0x{hi:X}', f'ori s1,s1,0x{lo:X}',
         'lbu t0,0(s1)', 'nop', 'sb t0,17(s0)',
         'lbu t0,1(s1)', 'nop', 'sb t0,13(s0)', 'lbu t0,2(s1)', 'nop', 'sb t0,12(s0)',
         'addiu s2,zero,1',
@@ -158,7 +182,7 @@ def _routine():
         'addiu s4,s1,36',
         'it_loop:',
         'lbu a0,0(s4)', 'addiu t0,zero,255', 'beq a0,t0,finish', 'nop',
-        'lbu s3,1(s4)', 'lui t1,0x800c', 'addu t1,t1,a0', 'lbu t2,-1356(t1)', 'nop',
+        'lbu s3,1(s4)', f'lui t1,{items_hi}', 'addu t1,t1,a0', f'lbu t2,{items_lo}(t1)', 'nop',
         'sltu t0,t2,s3', 'bne t0,zero,it_add', 'nop',
         'beq t2,s3,it_next', 'nop',
         'subu a1,t2,s3', f'jal 0x{REMOVE_ITEM:X}', 'nop', 'j it_next', 'nop',
@@ -197,12 +221,10 @@ def patch(sop, state, main):
     pairs, events, status = state.changes()
     if state.is_fresh():
         return sop
-    for addr, expected in ((ADD_ITEM, 'e9ff82240600422c0a0040100c80023c'),
-                           (REMOVE_ITEM, 'e8ffbd270c80033c70f8632421188300'),
-                           (EVENT_AP, '0a80033cc83363244010040021104400')):
-        offset = addr - 0x8000F800
-        if main[offset:offset+16] != bytes.fromhex(expected):
-            raise ValueError(_tr('Unrecognized US inventory or event routine.'))
+    if not supported() or not all(
+            game_build.same_code(main[2048:], 0x80010000, globals()[name], struct.unpack('<4I', bytes.fromhex(code)))
+            for name, code in CODE.items()):
+        raise ValueError(_tr('Unrecognized inventory or event routine.'))
     if (any(not 0 <= item < pickup_art.ITEM_COUNT or not 0 <= q <= MAX_QUANTITY for item, q in pairs)
             or any(not 1 <= e <= EVENT_COUNT for e in events) or status not in dict(STATUSES)
             or not 1 <= state.life <= MAX_LIFE or not _valid_equipment(state.equipment)):
@@ -211,8 +233,8 @@ def patch(sop, state, main):
     blob = _data(pairs, events, status, state.life, state.equipment)
     at = HELPER - BASE_SOP
     end = DATA - BASE_SOP + len(blob)
-    if not sop or end > len(sop) or sop[at:at+16] != bytes.fromhex('801f023c3801428ce0ffbd271c00bfaf'):
-        raise ValueError(_tr('Unrecognized US intro controller.'))
+    if not sop or end > len(sop) or sop[at:at+16] != bytes.fromhex(CONTROLLER):
+        raise ValueError(_tr('Unrecognized intro controller.'))
     out = bytearray(sop)
     out[at:at + len(code)] = code
     out[DATA - BASE_SOP:end] = blob

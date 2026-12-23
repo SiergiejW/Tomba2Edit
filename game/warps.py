@@ -8,11 +8,12 @@ in. The spawn index is byte 1 of src_CurrentArea - a DuckStation state taken
 in the pipe area read area 1, spawn 31, and Tomba stood exactly on record 31.
 
 The tables are laid end to end, so a table's length is the distance to the
-next one's start. US retail addresses.
+next one's start.
 """
 import struct
 from typing import NamedTuple
 
+from game import game_build
 from gui.i18n import tr as _tr, label as label_text
 
 POINTERS = 0x800A54A8            # src_PtrWarpSpawnCoordinates: one pointer per area
@@ -31,12 +32,13 @@ def _string(exe, base, address):
     off = address - base + 0x800
     if not 0x800 <= off < len(exe): return ''
     end = exe.find(b'\0', off, off + 64)
-    return exe[off:end if end > 0 else off + 32].decode('latin-1', 'replace').replace('\n', ' ').strip()
+    from formats.sprites.pickup_art import exe_text
+    return exe_text(exe[off:end if end > 0 else off + 32]).replace('\n', ' ').strip()
 
 
 def spawns(exe, area):
     """[(index, x, height, depth, flags, section name)] for resident area `area`
-    (0-8); [] for any other, or an exe that is not the verified US layout."""
+    (0-8); [] for any other, or an exe that keeps none."""
     if not 0 <= area < AREAS: return []
     base = struct.unpack_from('<I', exe, 24)[0]
     raw = _at(exe, base, POINTERS, 4 * AREAS)
@@ -485,6 +487,14 @@ def exit_point(exe, area, way):
 
 _DESTINATIONS = {}
 
+ROOM_ENTRANCES = (0x800732C0, 0x80073328)   # the shared helper that takes Tomba into a room, and its other form
+A02_DOORS, A06_DOORS, A07_DOORS, TEMPLE_DOORS = 0x8011718C, 0x8011FE54, 0x8011A398, 0x8011F16C
+A06_JUMPS = (0x801200A8, 0x801202A8)
+_BUILD = game_build.Addresses(globals(), main=(
+    'POINTERS', 'SECTION_BASE', 'SECTION_NAMES', 'MOVEMENT_HINT', 'ENTRANCE_INDICATOR', 'LINKED_DOOR', 'DESTINATION',
+    'ARRIVED', 'INDOORS', 'ROOM', 'LEAVING', 'ROOM_ENTRANCES'),
+    overlay={'A02_DOORS': 'A02', 'A06_DOORS': 'A06', 'A06_JUMPS': 'A06', 'A07_DOORS': 'A07', 'TEMPLE_DOORS': 'A08'})
+
 
 def destinations(exe, overlay, handler, interior=None, area=None, scene=None, slot=None, hints=None, read=None):
     """_destinations, kept: a level's scene is built more than once from the same files.
@@ -513,7 +523,7 @@ def _destinations(exe, overlay, handler, interior, area, scene, slot, hints, rea
     """
     # Resident pickup/message/render routines are not entrance controllers.
     # In particular the chest handler can reach unrelated area callbacks.
-    if handler < 0x80108F9C and handler not in (0x800732C0, 0x80073328):
+    if handler < game_build.current().overlay_base and handler not in ROOM_ENTRANCES:
         return []
     from game.event_script import Flow
     state = {}
@@ -531,7 +541,7 @@ def _destinations(exe, overlay, handler, interior, area, scene, slot, hints, rea
     # A08 has fourteen selectors in one handler. Its custom state machines
     # use 0..9 as rooms; 10 is the mine, 11 the pig-nose mechanism,
     # 12 Golden Tower, and 13 the raft to Fishermen's Town.
-    if area == 8 and handler == 0x8011F16C:
+    if area == 8 and handler == TEMPLE_DOORS:
         if interior is None:
             return []
         selector = 2 if interior == 102 else interior
@@ -543,7 +553,7 @@ def _destinations(exe, overlay, handler, interior, area, scene, slot, hints, rea
     # state routine at 0x801199C0 stores actor +3 (the slot) into src_Interior
     # (0x800BF817) and sets src_InteriorTransition. Only slot 4 (0x80119DA0)
     # writes an area change; slots 5 and 12 run their own routines.
-    if handler == 0x8011A398 and area == 7 and interior is not None:
+    if handler == A07_DOORS and area == 7 and interior is not None:
         if interior in (1, 2, 3, 6, 7, 8, 9, 10, 11):
             return [room_destination(interior)]
     class EntranceFlow(Flow):
@@ -561,8 +571,8 @@ def _destinations(exe, overlay, handler, interior, area, scene, slot, hints, rea
                     return targets[index:index + 1] if 0 <= index < len(targets) else []
             # A06 dispatches all doors through this handler. Following every
             # selector mixes mine/tower warps with unrelated interior doors.
-            if (area == 6 and handler == 0x8011FE54 and interior is not None
-                    and at in (0x801200A8, 0x801202A8)):
+            if (area == 6 and handler == A06_DOORS and interior is not None
+                    and at in A06_JUMPS):
                 return targets[interior:interior + 1] if 0 <= interior < len(targets) else []
             return targets
     flow = EntranceFlow(exe, overlay, handler)
@@ -572,7 +582,7 @@ def _destinations(exe, overlay, handler, interior, area, scene, slot, hints, rea
     # destination interior. FUN_A02__8011718c initializes interior_only;
     # FUN_A02__80116c14 checks it and writes that room to src_Interior.
     # Selector 13 has a separate hint-only path and is not confirmed here.
-    if area == 2 and handler == 0x8011718C and interior is not None:
+    if area == 2 and handler == A02_DOORS and interior is not None:
         rooms = {0: 0, 1: 1, 2: 2, 3: 4, 4: 4, 5: 4, 6: 4,
                  7: 6, 8: 6, 9: 5, 10: 5, 11: 3, 12: 7}
         if interior in rooms:
@@ -622,16 +632,16 @@ def _destinations(exe, overlay, handler, interior, area, scene, slot, hints, rea
             # src_Interior (0x800BF817) written: this routine enters a room - the
             # slot's own, as the door controllers store actor +3 there.
             addresses = flow.before(ins.rs, at, 0, set())
-            if addresses and all(v is not None and (v[0] + ins.imm) & 0xffffffff == 0x800BF817
+            if addresses and all(v is not None and (v[0] + ins.imm) & 0xffffffff == ROOM
                                  for v in addresses):
                 enters_room = True
         elif ins.name == 'jal' and interior is not None:
-            # Verified shared entry helper, US retail.
-            if ins.target in (0x800732C0, 0x80073328):
+            # Verified shared entry helper.
+            if ins.target in ROOM_ENTRANCES:
                 out.add(room_destination(interior))
     # A store the very next lines overwrite (a default, then the real value) is not a destination.
     out.update(d for at, d in pending if d is not None and not any(0 < later - at <= 0x20 for later, _ in pending))
-    if enters_room and not (area == 2 and handler == 0x8011718C):
+    if enters_room and not (area == 2 and handler == A02_DOORS):
         out.add(room_destination(interior))
         if scene is None:
             # Outside, a same-area arrival is the way back out of that room, not a destination.

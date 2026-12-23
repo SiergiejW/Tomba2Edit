@@ -14,10 +14,10 @@ from gui.i18n import tr as _tr
 import re
 import struct
 
-from game import event_script as script
+from game import event_script as script, game_build
 from gui.i18n import N_
 
-SPAWN_LINKED = {0x8006FB0C, 0x8006FF10}   # f_SpawnAreaLinkedItemPickupActor / f_SpawnLinkedItemPickupActor (a1 = item id)
+SPAWN_LINKED = frozenset((0x8006FB0C, 0x8006FF10))   # f_SpawnAreaLinkedItemPickupActor / f_SpawnLinkedItemPickupActor (a1 = item id)
 GIVES = {0x8004D4C4: N_('with message'), 0x8004D4F4: N_('without message'), 0x8004D338: 'quantity'}
 TAKES = {0x8004D604: N_('with message'), 0x8004D650: N_('without message'), 0x8004D688: N_('with alt message')}
 ITEM_ROUTINE = re.compile(r'Item|Inventory', re.I)
@@ -25,17 +25,23 @@ ITEM_ROUTINE = re.compile(r'Item|Inventory', re.I)
 # (an actor pointer in s0 that one path set to a global) is not a global read.
 NEAR = 40                       # the used-item byte sits beside a struct an actor register can be mistaken for
 NEAR_INVENTORY = 400            # an inventory address is not mistaken for anything, but its base may be loaded earlier
-LAST_USED_ITEM = script.LAST_USED_ITEM   # src_LastUsedItem; script.USING_ITEM is src_UsingItem2 (its state)
+_BUILD = game_build.Addresses(globals(), main=('SPAWN_LINKED',), keyed=('GIVES', 'TAKES'))
+LAST_USED_ITEM = 0x800BF80B   # src_LastUsedItem; script.USING_ITEM is src_UsingItem2 (its state)
+
+
+game_build.Addresses(globals(), main=('LAST_USED_ITEM',))
 
 
 def _symbols(tag):
+    """{address in the open build: its US decomp name} of one overlay."""
     import json
     from pathlib import Path
     path = Path(__file__).resolve().parents[1] / 'decomp' / 'symbols_us.json'
     names = {}
     for name, value in json.loads(path.read_text(encoding='utf-8')).items():
         if isinstance(value, list) and len(value) == 2 and value[0] == tag:
-            names[value[1]] = name
+            at = game_build.current().overlay(tag, value[1])
+            if at: names[at] = name
     return names
 
 

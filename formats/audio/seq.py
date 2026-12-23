@@ -29,7 +29,6 @@ MAGIC = b"pQES"
 HEADER = 15
 SECTOR = 0x800
 RATE = 44100                # the SPU's; a tone at its centre note plays at it
-OVERLAY_BASE = 0x80108F9C
 RESIDENT_SEQS = 10
 # Resident SEQ offsets are listed in this slot order.
 RESIDENT_ORDER = (3, 2, 1, 0, 4, 5, 6, 7, 8, 9)
@@ -87,12 +86,15 @@ def resident(snd):
                   if snd[at:at + 4] == MAGIC)
 
 
-def overlay(name, data):
+def overlay(name, data, build=None):
     """[(slot or None, offset)] of the SEQs an overlay carries."""
-    known = OVERLAY_SLOTS.get(name.upper()[:3], {})
+    from game import game_build
+    build = build or game_build.current()
+    name = name.upper()[:3]
+    known = {build.overlay(name, at): slot for at, slot in OVERLAY_SLOTS.get(name, {}).items()}
     out, at = [], data.find(MAGIC)
     while at >= 0:
-        out.append((known.get(OVERLAY_BASE + at), at))
+        out.append((known.get(build.overlay_base + at), at))
         at = data.find(MAGIC, at + 4)
     return out
 

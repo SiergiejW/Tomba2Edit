@@ -152,25 +152,26 @@ def read_clip(data, file_base, address, poses, clip_id=0, max_steps=4096):
 
 
 def tomba_bank(sources, anmp, resource_id=None):
-    """Verified retail US table; unknown builds/banks stay in raw mode.
+    """Tomba's own table of a build with an address map; unknown builds/banks
+    stay in raw mode.
 
     Identity uses the executable header and resource ID/pose layout, not
-    DAT offsets or user-editable display names. Translated US EXEs work.
+    DAT offsets or user-editable display names. Translated EXEs work.
     """
     if resource_id != 4 or len(anmp) != 1152:
         return None
     if dict(anmp.limb_counts) != {17: 1147, 19: 5}:
         return None
-    from formats.executable.mainbin_editor import BUILDS, _prefix_digest
-    build = BUILDS["en"]
+    from game import game_build
     for label, data in sources:
         if not data.startswith(b"PS-X EXE"):
             continue
-        if (len(data) != build["file_size"]
-                or _prefix_digest(data) != build["prefix_sha256"]):
+        build = game_build.identify_bytes(data)
+        table, modes_at, tuples_at = map(build.main, (0x80017FE8, 0x800A42F8, 0x800A44AC))
+        # The demos number his animations differently.
+        if build.demo or not (table and modes_at and tuples_at):
             continue
         base = struct.unpack_from("<I", data, 0x18)[0] - 0x800
-        table = 0x80017FE8
         poses = {f.index for f in anmp.frames}
         try:
             pointers = struct.unpack_from("<239I", data, table - base)
@@ -179,8 +180,8 @@ def tomba_bank(sources, anmp, resource_id=None):
             # FUN_80054790 indexes one mode byte per animation, then a
             # three-byte tuple for head, left hand and right hand.  These
             # are model-group indices assigned to bones 1, 4 and 7.
-            mode_at = 0x800A42F8 - base
-            parts_at = 0x800A44AC - base
+            mode_at = modes_at - base
+            parts_at = tuples_at - base
             modes = data[mode_at:mode_at + len(clips)]
             if len(modes) != len(clips):
                 raise SequenceError(_tr("truncated Tomba part-mode table"))
@@ -199,7 +200,7 @@ def tomba_bank(sources, anmp, resource_id=None):
             clips[i].name = _tr("Ground movement")
         clips[0xCA].name = _tr("Airborne / fall")
         clips[0xCB].name = _tr("Airborne / fall variant")
-        return Bank(_tr("Tomba (US) - 239 animations"), table, clips, True)
+        return Bank(_tr("Tomba - 239 animations"), table, clips, True)
     return None
 
 

@@ -473,9 +473,9 @@ class DiscMixin:
         """A Town heavier than the frame's primitive buffer freezes the
         game (game/frame_budget.py). Offer primitive_buffer's patch for
         the MAIN.EXE going on the disc. False: the user backed out."""
-        from game import frame_budget, game_build, primitive_buffer
+        from game import frame_budget, primitive_buffer
         exe_path = getattr(self.mainexe_viewer, "exe_path", None)
-        if (game_build.current().name != "us-retail" or not exe_path
+        if (not primitive_buffer.supported() or not exe_path
                 or not frame_budget.VIEWS.is_file()):
             return True
         try:

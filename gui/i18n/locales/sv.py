@@ -101,6 +101,7 @@ STRINGS = {
     'There is no decompiled code for {0}.': 'Det finns ingen dekompilerad kod för {0}.',
     'Play and save with the reverb the game adds to the sounds ticked in the Reverb column. Untick to hear and save them without it.': 'Spela upp och spara med den efterklang som spelet lägger på ljuden som är markerade i kolumnen Efterklang. Avmarkera för att höra och spara dem utan.',
     'Edit everything in the level: move, change and duplicate objects, and add items, NPCs, enemies, signposts and warps from the palette. Geometry, music and weather are under Level settings.': 'Redigera allt i banan: flytta, ändra och duplicera objekt och lägg till föremål, NPC:er, fiender, skyltar och warpar från paletten. Geometri, musik och väder finns under Baninställningar.',
+    'moves about as in the game: {0} s of its own code, looped': 'rör sig som i spelet: {0} s av dess egen kod, i slinga',
     'Edit mode': 'Redigeringsläge',
     'Edit raw parameters of undecoded actions': 'Redigera råparametrar för oavkodade åtgärder',
     'Edit…': 'Redigera…',

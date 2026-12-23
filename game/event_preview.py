@@ -155,9 +155,7 @@ def animation_frames(scene,instance,command,max_ticks=120,animations=None,previo
 TOMBA_BONES = 0x800A3FA8   # 17-bone tree (parent, x, y, z)
 
 def tomba_catalogue(scene):
-    """[(id, ticks, loops, name)] for every animation Tomba's verified US table holds."""
-    from game import game_build
-    if game_build.current().name!='us-retail':raise ValueError(_tr('Tomba animation list requires the verified US table.'))
+    """[(id, ticks, loops, name)] for every animation Tomba's verified table holds."""
     from formats.animation import anmp_parser,sequences
     exe=Path(scene.exe_path).read_bytes()
     where=getattr(scene,'resident',{}).get(4)
@@ -170,11 +168,9 @@ def tomba_catalogue(scene):
 
 def tomba_frames(scene,animation,max_ticks=240):
     """Tomba's model and one scripted animation, posed from the verified
-    US table (f_SetTombaAnimation's IDs). Returns a dict for SMSTViewer:
+    table (f_SetTombaAnimation's IDs). Returns a dict for SMSTViewer:
     model (standing), pivots, frames (transforms per tick), hidden groups,
     spares, loop tick, note."""
-    from game import game_build
-    if game_build.current().name!='us-retail':raise ValueError(_tr('Tomba animation previews require the verified US table.'))
     from formats.animation import anmp_parser,sequences,skeleton_tree,game_rest
     from formats.animation.anmp_skeleton import pose_transforms,SPARES
     from formats.models.smst_parser import load_smst

@@ -101,6 +101,7 @@ STRINGS = {
     'There is no decompiled code for {0}.': 'Er is geen gedecompileerde code voor {0}.',
     'Play and save with the reverb the game adds to the sounds ticked in the Reverb column. Untick to hear and save them without it.': 'Afspelen en opslaan met de galm die het spel toevoegt aan de geluiden die in de kolom Ruimtelijke nagalm zijn aangevinkt. Vink uit om ze zonder galm te horen en op te slaan.',
     'Edit everything in the level: move, change and duplicate objects, and add items, NPCs, enemies, signposts and warps from the palette. Geometry, music and weather are under Level settings.': 'Bewerk alles in het level: verplaats, wijzig en dupliceer objecten en voeg items, NPC\'s, vijanden, wegwijzers en warps toe vanuit het palet. Geometrie, muziek en weer staan onder Levelinstellingen.',
+    'moves about as in the game: {0} s of its own code, looped': 'beweegt rond zoals in het spel: {0} s van zijn eigen code, herhaald',
     'Edit mode': 'Bewerkmodus',
     'Edit raw parameters of undecoded actions': 'Ruwe parameters van onbekende acties bewerken',
     'Edit…': 'Bewerken…',

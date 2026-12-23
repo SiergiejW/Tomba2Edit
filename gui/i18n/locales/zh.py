@@ -101,6 +101,7 @@ STRINGS = {
     'There is no decompiled code for {0}.': '{0} 没有反编译代码。',
     'Play and save with the reverb the game adds to the sounds ticked in the Reverb column. Untick to hear and save them without it.': '播放和保存时带上游戏为混响列中勾选的声音添加的混响。取消勾选则不带混响播放和保存。',
     'Edit everything in the level: move, change and duplicate objects, and add items, NPCs, enemies, signposts and warps from the palette. Geometry, music and weather are under Level settings.': '编辑关卡中的一切：移动、修改和复制对象，并从调色板添加物品、NPC、敌人、路标和传送点。几何、音乐和天气位于“关卡设置”中。',
+    'moves about as in the game: {0} s of its own code, looped': '像游戏中一样走动：循环播放其自身代码的 {0} 秒',
     'Edit mode': '编辑模式',
     'Edit raw parameters of undecoded actions': '编辑未解码动作的原始参数',
     'Edit…': '编辑…',

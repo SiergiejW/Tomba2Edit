@@ -101,6 +101,7 @@ STRINGS = {
     'There is no decompiled code for {0}.': 'Tidak ada kode hasil dekompilasi untuk {0}.',
     'Play and save with the reverb the game adds to the sounds ticked in the Reverb column. Untick to hear and save them without it.': 'Putar dan simpan dengan gema yang ditambahkan game pada suara yang dicentang di kolom Gema. Hapus centang untuk mendengar dan menyimpannya tanpa gema.',
     'Edit everything in the level: move, change and duplicate objects, and add items, NPCs, enemies, signposts and warps from the palette. Geometry, music and weather are under Level settings.': 'Edit apa saja di level: pindahkan, ubah, dan gandakan objek, serta tambahkan item, NPC, musuh, papan penunjuk, dan warp dari palet. Geometri, musik, dan cuaca ada di Pengaturan level.',
+    'moves about as in the game: {0} s of its own code, looped': 'bergerak seperti di dalam game: {0} dtk kodenya sendiri, diulang',
     'Edit mode': 'Mode edit',
     'Edit raw parameters of undecoded actions': 'Edit parameter mentah aksi yang belum diurai',
     'Edit…': 'Edit…',

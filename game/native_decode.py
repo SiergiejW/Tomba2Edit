@@ -12,6 +12,7 @@ import re
 import struct
 import threading
 
+from game import game_build
 from psx.mips import Image
 
 _mode = threading.local()      # _mode.c: words (default) or C text
@@ -24,6 +25,7 @@ BASE_FIELDS = {0x04: 'state', 0x79: 'sub-step', 0x05: 'phase', 0x06: 'step', 0x2
                0x40: 'timer', 0x5E: 'behaviour', 0x60: 'item it hands back', 0x78: 'step'}
 GLOBAL_WORDS = {0x800BF844: 'the spawned pickup', 0x800BF80A: 'the item-use flag', 0x800BF80B: 'the item Tomba is using',
                 0x800BF80E: 'Tomba’s cutscene control'}
+_BUILD = game_build.Addresses(globals(), keyed=('GLOBAL_WORDS',))
 MAX_PATHS, MAX_STEPS = 300, 400
 MAX_TOTAL = 2500            # paths started in one routine: a routine that forks without end stops here
 LOADS = {'lw': 4, 'lh': 2, 'lhu': 2, 'lb': 1, 'lbu': 1}

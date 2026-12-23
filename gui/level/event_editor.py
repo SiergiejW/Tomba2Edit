@@ -2411,7 +2411,7 @@ class EventEditor(QDialog):
             self.form.addRow(name,box)
         self._friendly_fields(c)
         index={x.address:n for n,x in enumerate(nodes)}
-        if c.branch in index and game_build.current().name=='us-retail':
+        if c.branch in index and script.writable():
             jump=QSpinBox();jump.setRange(1,len(nodes));jump.setValue(index[c.branch]+1)
             jump.setToolTip(_tr('The row this command jumps to (for an If: where its block ends).'))
             def retarget(box=jump,command=c):
@@ -2784,9 +2784,9 @@ class EventEditor(QDialog):
 
     def show_text(self,c):
         self.player.stop();self.linked_entry=None
-        self.pick_text.setEnabled(c.opcode in (0,1) and game_build.current().name=='us-retail')
+        self.pick_text.setEnabled(c.opcode in (0,1) and script.writable())
         self.goto_txtd.setEnabled(c.opcode in (0,1))
-        self.split_text.setEnabled(c.opcode==1 and game_build.current().name=='us-retail')
+        self.split_text.setEnabled(c.opcode==1 and script.writable())
         self.music_button.setEnabled(c.opcode==11 and c.operands[0]!=0)
         self.text_choices.blockSignals(True);self.text_choices.clear();self.text_choices.blockSignals(False)
         self.text_preview.blockSignals(True);self.text_preview.clear();self.text_preview.blockSignals(False)
@@ -2911,7 +2911,7 @@ class EventEditor(QDialog):
                 self.status.setText(self.progress_note(nodes[self.selected]))
 
     def update_enabled(self):
-        enabled=self.active is not None and game_build.current().name=='us-retail'
+        enabled=self.active is not None and script.writable()
         nodes=self.drafts.get(self.active,())
         c=nodes[self.selected] if enabled and self.selected is not None and self.selected<len(nodes) else None
         self.add.setEnabled(c is not None)
@@ -3634,7 +3634,7 @@ class EventEditor(QDialog):
     def _separate_all(self,nodes):
         """Every text + gesture row that splits exactly becomes Play animation / Show text / back to rest,
         as the page opens. The original page is taken after this, so nothing is rewritten until you edit."""
-        if game_build.current().name!='us-retail':return
+        if not script.writable():return
         row=0
         while row<len(nodes):
             if nodes[row].opcode==1:
@@ -3979,8 +3979,8 @@ class EventEditor(QDialog):
         else:self.apply(close=True)
 
     def apply(self,close=True):
-        if game_build.current().name!='us-retail':
-            self.status.setText(_tr('Event writing currently requires US retail.'));return
+        if not script.writable():
+            self.status.setText(_tr('Event writing needs free RAM measured for this version of the game, and it has not been.'));return
         if not self.shared.isChecked():
             # A page belongs to every NPC that loads it, so writing it changes them all: ask, rather than a greyed button.
             if QMessageBox.question(self,_tr('Write the changes'),_tr('These pages are shared with every NPC that runs the same script, '

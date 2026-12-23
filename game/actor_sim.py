@@ -420,7 +420,7 @@ MINE_STEAM = 0x80133D74
 # while it is open (game/game_build.py).
 _BUILD = game_build.Addresses(globals(), main=(
     "OVERLAY_BASE", "AREA_BASE", "FILE_TABLE", "PART_BUDGET", "POOL_FREE",
-    "NEW_GAME", "INTRO_CUTSCENE", "AREA_NUMBER", "ALLOCATE_RECORD",
+    "NEW_GAME", "SPAWN_TRANSIENT_EFFECT", "INTRO_CUTSCENE", "AREA_NUMBER", "ALLOCATE_RECORD",
     "ALLOCATE_PART", "VISIBILITY", "LOAD_GROUP", "PLAY_SOUND", "YIELD",
     "SET_PART_MODEL", "INIT_SINGLE_PART", "START_WORKERS", "START_PLANES",
     "RUN_WORKERS", "WORKER_SLOTS", "WORKER_TABLE", "INSIDE", "INTERIOR",
@@ -532,6 +532,9 @@ class Actor:
     # Opening idle poses sampled from the actor's real update routine. Kept
     # only for character-sized placed actors whose transforms actually move.
     pose_clip: tuple = ()
+    # How it moves in its round, when it goes somewhere (record_walks): a
+    # walks.Steps over the poses of pose_clip.
+    walk: object = None
     # Its lines a frame, when they change as it runs (record_line_clips).
     line_clip: tuple = None
     stale: bool = False
@@ -1526,6 +1529,60 @@ class World:
                 clips[key] = clip
         return clips, actor_clips
 
+    def record_walks(self, candidates, budget=BUDGET):
+        """The rounds of those of `candidates` that go somewhere and come back,
+        with Tomba in their zone: `pose_clip` holds a pose for each set of
+        models one is drawn with, `walk` how it moves (walks.Steps). The
+        addresses of the actors that got one; everything is put back."""
+        from game import walks
+        mem, read = self.mem, self.mem.read
+        self._restore_poses(candidates)
+        models, _banks = self._maps()
+        base = self.snapshot()
+        zones = collections.defaultdict(list)
+        for actor in candidates:
+            zones[read(actor.address + ZONE_FIELD, 1)].append(actor.address)
+        rounds = {}
+
+        def clip(at, track, start, stop):
+            actor = self.by_address[at]
+            sources = [p.source for p in actor.parts]
+            held = mem.bytes(at, ACTOR_SIZE + MAX_PARTS * 4)
+            found = track.clip(start, stop, lambda: self._parts(actor, models))
+            mem.load(at, held)
+            if found is not None and [p.source for p in found[0][0]] == sources:
+                rounds[at] = found
+        try:
+            for zone, addresses in sorted(zones.items()):
+                self.restore(base)
+                if zone < ZONE_VALUES:
+                    self._set_zone(zone)
+                tracks = {at: walks.Track(mem, at, models) for at in addresses}
+                frame = 0
+                for look in walks.LOOKS:
+                    for frame in range(frame + 1, look + 1):
+                        for at, track in tuple(tracks.items()):
+                            actor = self.by_address.get(at)
+                            if actor is not None and not actor.dead:
+                                self._run_free(actor, budget)
+                            if actor is None or actor.dead or not track.add(self._position(at)):
+                                del tracks[at]
+                    for at, track in tuple(tracks.items()):
+                        if track.resting(look):
+                            del tracks[at]
+                        elif look > walks.LOOKS[0]:
+                            found = track.round(last=look == walks.LOOKS[-1])
+                            if found is not None:
+                                clip(at, tracks.pop(at), *found)
+                    if not tracks:
+                        break
+        finally:
+            self.restore(base)
+        for at, (poses, steps) in rounds.items():
+            actor = self.by_address[at]
+            actor.pose_clip, actor.walk = poses, steps
+        return set(rounds)
+
     def record_pose_clips(self, candidates=None, frames=POSE_LOOP_MAX_FRAMES,
                           budget=BUDGET, woken=None):
         """Record complete, proven idle loops for placed moving models.
@@ -1545,6 +1602,10 @@ class World:
                       if not (a.player or a.dead or a.discarded or a.hidden)
                       and len(a.parts) >= (POSE_CLIP_PARTS if a.record is not None
                                            else POSE_SPAWNED_MIN_PARTS)]
+        if candidates and woken is None:
+            walking = self.record_walks(candidates, budget)
+            candidates = [self.by_address[a.address] for a in candidates if a.address not in walking]
+            available = [self.by_address.get(a.address, a) for a in available if a.address not in walking]
         if not candidates:
             return
         self._restore_poses(candidates)

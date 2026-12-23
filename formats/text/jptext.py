@@ -136,6 +136,10 @@ def use_chinese(on):
         _zh_reverse = {v: k for k, v in _zh.items()}
 
 
+def chinese():
+    return _zh is not None
+
+
 def is_char(unit):
     """Whether a unit is a character rather than a control. Only the
     codec decides - a lead byte in range with a trail byte that makes

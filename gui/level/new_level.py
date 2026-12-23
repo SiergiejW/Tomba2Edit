@@ -214,8 +214,8 @@ def _rewrite(panel, change, show):
 
 def add(panel, template=None):
     """Ask for a new level and put it in the project."""
-    if not panel.main_path or game_build.current().name != 'us-retail':
-        QMessageBox.information(panel, _tr('Add new level'), _tr('New levels need the US retail version.'))
+    if not panel.main_path or not new_levels.available():
+        QMessageBox.information(panel, _tr('Add new level'), _tr('New levels need a full version of the game, not a demo.'))
         return
     if panel._loading:
         return

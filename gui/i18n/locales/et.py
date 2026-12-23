@@ -101,6 +101,7 @@ STRINGS = {
     'There is no decompiled code for {0}.': 'Faili {0} jaoks pole dekompileeritud koodi.',
     'Play and save with the reverb the game adds to the sounds ticked in the Reverb column. Untick to hear and save them without it.': 'Esita ja salvesta kajaga, mille mäng lisab veerus Kajakamber märgitud helidele. Eemalda märge, et kuulata ja salvestada neid ilma selleta.',
     'Edit everything in the level: move, change and duplicate objects, and add items, NPCs, enemies, signposts and warps from the palette. Geometry, music and weather are under Level settings.': 'Muuda tasemel kõike: liiguta, muuda ja dubleeri objekte ning lisa paletist esemeid, NPC-sid, vaenlasi, silte ja portaale. Geomeetria, muusika ja ilm on jaotises Taseme seaded.',
+    'moves about as in the game: {0} s of its own code, looped': 'liigub nagu mängus: {0} s tema enda koodi, korduvalt',
     'Edit mode': 'Redigeerimisrežiim',
     'Edit raw parameters of undecoded actions': 'Redigeeri dekodeerimata tegevuste toorparameetreid',
     'Edit…': 'Redigeeri…',

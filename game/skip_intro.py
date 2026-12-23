@@ -1,14 +1,16 @@
 """Boot mods: skip the logo and opening movie, skip the story intro.
 
-US retail only. Each patch is a few words, checked against retail before
-it is written. See docs/skip-intro.md.
+Every release runs the same code at these three places, so each one is found
+by its instructions, not by an address: only what the calls reach moves from
+disc to disc. Addresses below are US retail's. See docs/skip-intro.md.
 
 LOGOS - boot straight to the title screen
-    SCUS_944.54 (loaded at 0x80010000) shows "SCEA presents" and then
-    loops on 0x8001138C, which plays \\MOVIE\\LOGO.STR (Whoopee Camp)
-    until it returns nonzero. Then it LoadExecs MAIN.EXE. The call becomes
-    `addiu v0, zero, 1`, so the loop ends at once. The presentation renderer starts in its finished state (3), so it
-    still clears the BIOS framebuffer and restores the display.
+    The boot executable SYSTEM.CNF names (loaded at 0x80010000) shows "SCEA
+    presents" and then loops on 0x8001138C, which plays \\MOVIE\\LOGO.STR
+    (Whoopee Camp) until it returns nonzero. Then it LoadExecs MAIN.EXE. The
+    call becomes `addiu v0, zero, 1`, so the loop ends at once. The presentation
+    renderer, where there is one, starts in its finished state (3), so it still
+    clears the BIOS framebuffer and restores the display.
     DEMO.BIN (title overlay, 0x80106228) state 1 calls the movie player
     0x80106F80 (\\MOVIE\\OP.STR, about a minute) until it returns 1, then
     shows the New Game / Load Game menu. The same one-word change goes
@@ -24,72 +26,157 @@ STORY - New Game goes straight to the first area
     what SOP leaves behind and falls into that "intro done" path.
 """
 from dataclasses import dataclass
+import re
 import struct
-from gui.i18n import tr as _tr, N_
+
+from game import game_build
+from gui.i18n import tr as _tr
 
 
 class SkipIntroError(ValueError):
     """A file this patch doesn't recognise."""
 
 
+class NoLogo(SkipIntroError):
+    """A boot executable that plays no logo movie: some translations and the
+    US demo start through a program of their own."""
+
+
+DONE = 0x24020001                                   # addiu v0, zero, 1
+STORY_DONE = (0x8E030138, 0, 0xA460004E, 0xA4600052)   # lw v1,312(s0); nop; sh zero,78(v1); sh zero,82(v1)
+INTRO = 0x80109450                                  # SOP's controller
+# DEMO.BIN's movie player, which the patch leaves no trace of.
+PLAYERS = {
+    'de-retail': 0x80109780,
+    'es-retail': 0x801099B0,
+    'eu-retail': 0x801095E0,
+    'fr-retail': 0x80109A70,
+    'it-retail': 0x80109CA0,
+    'jp-demo': 0x80025B40,
+    'jp-retail': 0x80108710,
+    'proto-0928': 0x80106CF8,
+    'proto-1111': 0x80106E68,
+    'us-demo': 0x8010D738,
+    'us-retail': 0x80106F80,
+}
+ANY = (0, 0)
+JAL = (0x0C000000, 0xFC000000)
+J = (0x08000000, 0xFC000000)
+STORY_AT = 28                                       # words from the handler's start to its SOP call
+
+
+def find(words, pattern):
+    """Where `pattern` - words, or (value, mask) - occurs, as word indexes."""
+    tests = [p if isinstance(p, tuple) else (p, 0xFFFFFFFF) for p in pattern]
+    key, first = next((i, v) for i, (v, m) in enumerate(tests) if m == 0xFFFFFFFF)
+    return [i - key for i, w in enumerate(words) if w == first and key <= i <= len(words) - len(tests) + key
+            and all(words[i - key + k] & m == v for k, (v, m) in enumerate(tests))]
+
+
+def words_of(data, header=0):
+    return struct.unpack_from(f'<{(len(data) - header) // 4}I', data, header)
+
+
+def target(word):
+    return 0x80000000 | (word & 0x3FFFFFF) << 2
+
+
+def jal(address):
+    return 0x0C000000 | address >> 2 & 0x3FFFFFF
+
+
+def title_call(words):
+    """DEMO.BIN's `jal` to the opening movie (or what replaced it)."""
+    found = [i for i in find(words, (ANY, 0x00002021, (0x10400000, 0xFFFF0000), (0x3C020000, 0xFFFE0000), 0x8E030138, 0,
+                                     0x94620048, 0xA460004A, 0x24420001))
+             if words[i] == DONE or words[i] & JAL[1] == JAL[0]]
+    return found[0] if len(found) == 1 else None
+
+
+def story_handler(words):
+    """GAME.BIN's (2,0) handler, or None."""
+    found = find(words, (0x8E030138, 0xAFBF0024, 0x9464004C, 0, (0x10800000, 0xFFFF0000), 0x24020001,
+                         (0x10820000, 0xFFFF0000), 0, J, 0, 0x9463004E, 0))
+    return found[0] if len(found) == 1 else None
+
+
 @dataclass(frozen=True)
 class Patch:
+    kind: str           # logo, title or story
     file: str           # name on the disc
-    base: int           # RAM address of file offset `header`
-    header: int         # bytes before the loaded image (0x800 for a PS-X EXE)
-    size: int           # retail file size
-    address: int
-    retail: tuple       # words
-    patched: tuple
-    text: tuple         # patched words as assembly
-
-    companion: object = None
-
-    @property
-    def offset(self):
-        return self.address - self.base + self.header
 
     @property
     def relative(self):
         """Where the file lives in a project."""
         return ("BIN/" + self.file) if self.file.upper().endswith(".BIN") else self.file
 
-    def words(self, data):
-        n = len(self.retail)
-        return struct.unpack_from(f"<{n}I", data, self.offset)
+    def sites(self, data):
+        """[(offset, the game's words, the patch's)], the one that counts first."""
+        found = getattr(self, '_' + self.kind)(data)
+        if not found:
+            raise SkipIntroError(_tr('{0} is not as this version of the game ships it.').format(self.file))
+        return found
+
+    def _logo(self, data):
+        if data[:8] != b'PS-X EXE':
+            return None
+        words = words_of(data, 0x800)
+        base = struct.unpack_from('<I', data, 24)[0]
+        loops = [i for i in find(words, (ANY, 0, 0x1040FFFD)) if words[i] == DONE or words[i] & JAL[1] == JAL[0]]
+        if not loops:
+            raise NoLogo(_tr('{0} plays no logo movie.').format(self.file))
+        at = loops[0]
+        # The player is the routine after the one that loops on it.
+        player = next((n for n in range(at, len(words)) if words[n] >> 16 == 0x27BD and words[n] & 0x8000), None)
+        if len(loops) > 1 or player is None or words[at] not in (DONE, jal(base + player * 4)):
+            return None
+        out = [(0x800 + at * 4, (jal(base + player * 4),), (DONE,))]
+        for n in find(words, (ANY, 0x02A0A021, 0x02A0B821)):
+            if words[n] in (0x0000A821, 0x24150003):
+                out.append((0x800 + n * 4, (0x0000A821,), (0x24150003,)))       # addu s5,zero,zero / addiu s5,zero,3
+        return out
+
+    def _title(self, data):
+        at = title_call(words_of(data))
+        player = PLAYERS.get(game_build.current().name)
+        return None if at is None or not player else [(at * 4, (jal(player),), (DONE,))]
+
+    def _story(self, data):
+        words = words_of(data)
+        at = story_handler(words)
+        if at is None:
+            return None
+        return [((at + STORY_AT) * 4, (jal(game_build.here(INTRO, 'SOP')), 0, words[at + 8], 0), STORY_DONE)]
 
     def is_applied(self, data):
-        """True if patched, False if retail; raises for anything else."""
-        if len(data) != self.size:
-            raise SkipIntroError(_tr('{0} is {1:,} bytes, not the US retail {2:,}.').format(self.file, len(data), self.size))
-        here = self.words(data)
-        if here == self.retail:
-            return False
-        if here == self.patched:
-            return True
-        raise SkipIntroError(_tr('{0} at 0x{1:08X} is neither retail nor the patch: ').format(self.file, self.address)
-                             + " ".join(f"{w:08X}" for w in here))
+        """True if patched, False if as shipped; raises for anything else."""
+        offset, stock, patched = self.sites(data)[0]
+        here = struct.unpack_from(f'<{len(stock)}I', data, offset)
+        if here not in (stock, patched):
+            raise SkipIntroError(_tr('{0} at 0x{1:X} is neither the game\'s code nor the patch: ').format(self.file, offset)
+                                 + " ".join(f"{w:08X}" for w in here))
+        return here == patched
 
     def apply(self, data, on=True):
         self.is_applied(data)
-        out = bytearray(self.companion.apply(data, on) if self.companion else data)
-        struct.pack_into(f"<{len(self.retail)}I", out, self.offset,
-                         *(self.patched if on else self.retail))
+        out = bytearray(data)
+        for offset, stock, patched in self.sites(data):
+            struct.pack_into(f'<{len(stock)}I', out, offset, *(patched if on else stock))
         return bytes(out)
 
 
-PRESENTS = Patch("SCUS_944.54", 0x80010000, 0x800, 167936, 0x80010E8C,
-                 (0x0000A821,), (0x24150003,), ("addiu s5, zero, 3",))
-SCUS = Patch("SCUS_944.54", 0x80010000, 0x800, 167936, 0x800112BC,
-             (0x0C0044E3,),                 # jal 0x8001138C (LOGO.STR player)
-             (0x24020001,), ("addiu v0, zero, 1",), PRESENTS)
-DEMO = Patch("DEMO.BIN", 0x80106228, 0, 5372, 0x8010641C,
-             (0x0C041BE0,),                 # jal 0x80106F80 (OP.STR player)
-             (0x24020001,), ("addiu v0, zero, 1",))
-GAME = Patch("GAME.BIN", 0x80106228, 0, 11636, 0x801088A8,
-             (0x0C042514, 0, 0x08042232, 0),   # jal SOP 0x80109450 / nop / j 0x801088C8 / nop
-             (0x8E030138, 0, 0xA460004E, 0xA4600052),
-             ("lw v1, 312(s0)", "nop", "sh zero, 78(v1)", N_("sh zero, 82(v1)")))
-
-LOGOS = (SCUS, DEMO)
+TITLE = Patch('title', 'DEMO.BIN')
+GAME = Patch('story', 'GAME.BIN')
 STORY = (GAME,)
+SOP = Patch('story', 'SOP.BIN')         # only names the file, for a test run
+
+
+def logos(boot):
+    """The patches of the title mod on a disc whose boot executable is `boot`."""
+    return (Patch('logo', boot), TITLE)
+
+
+def boot_name(system_cnf):
+    """The executable a SYSTEM.CNF starts, or None."""
+    found = re.search(rb'BOOT\s*=\s*cdrom\d*:[\\/]*([^;\s]+)', system_cnf or b'', re.I)
+    return re.split(r'[\\/]', found[1].decode('ascii', 'replace'))[-1].upper() if found else None

@@ -24,15 +24,15 @@ import numpy as np
 
 from formats.animation import skeleton_tree
 from formats.models import smst_edit
-from game import texture_migrate
+from game import game_build, texture_migrate
 from psx import vram as psx_vram
 from gui.i18n import tr as _tr, N_
 
 SYSTEM_CHUNK = 1            # its trailer is the costume table
-# File slot 47 is 0x8017C800 in every US state; the next live buffer
-# starts at 0x80182000, and reads are whole sectors. Retail max is 0x4FD4.
-MAX_MODEL = 0x5800
-OVERLAY_BASE = 0x80108F9C
+# The costume (file slot 47) is read behind the system chunk's files, and the
+# next live buffer starts 0x2A000 after those (US 0x80158000, 0x8017C800,
+# 0x80182000). Reads are whole sectors. Retail max is 0x4FD4.
+SYSTEM_ROOM = 0x2A000
 
 SPARES = {17: 1, 18: 1, 19: 4, 20: 7}
 # Wing Suit: parts 17/18 are allocated fresh, and the rebuild jumps to
@@ -55,6 +55,18 @@ PANTS_TABLES = ((0x800A4800, 0x800A4820, 0x800A48C0, 0x800A48E0, 0x800A4980),
 DRESS_SLOT = 4
 
 
+def exe_at(address):
+    """The offset in the open build's MAIN.EXE of what US retail has at `address`."""
+    return skeleton_tree.exe_offset(game_build.here(address))
+
+
+def max_model(idx):
+    """The largest costume file the game has room for."""
+    from formats.archive import repacker
+    chunk = repacker.parse_idx_bytes(idx)[SYSTEM_CHUNK]
+    return SYSTEM_ROOM - (chunk['dat_end'] - chunk['dat_start'])
+
+
 def pants_slot(slot=DRESS_SLOT):
     return PANTS_ROWS[slot] * 2048 + 496 * 2
 
@@ -72,7 +84,7 @@ BONE_NAMES = ("chest", "head",
 class Costume:
     slot: int               # appearance & 0xF = chunk-1 trail pair
     name: str
-    table: int              # MAIN.EXE bone table
+    table: int              # MAIN.EXE bone table, as US retail's address
     bones: int
     spare_map: tuple = None     # ((group, bone), ...); None: Tomba's
 
@@ -188,7 +200,7 @@ def costume_skeletons(exe, dat, idx):
     for group in table_groups():
         c = group[0]
         retail = RETAIL_ROWS[c.table]
-        rows = [tuple(r) for r in skeleton_tree.read_table(exe, skeleton_tree.exe_offset(c.table), c.bones)]
+        rows = [tuple(r) for r in skeleton_tree.read_table(exe, exe_at(c.table), c.bones)]
         start, end = trail[c.slot]
         name = _tr("Tomba") if c.slot == 0 else f"{' / '.join(x.name for x in group)} (Tomba)"
         out.append(Skeleton(name, list(retail[:17]), _tr("retail bone lengths"),
@@ -199,7 +211,7 @@ def costume_skeletons(exe, dat, idx):
 def tomba_skeleton(exe, dat, idx):
     """Tomba's own rig; his model is its reference only while it is still installed."""
     from formats.archive import repacker
-    rows = [tuple(r) for r in skeleton_tree.read_table(exe, skeleton_tree.exe_offset(0x800A3FA8), 17)]
+    rows = [tuple(r) for r in skeleton_tree.read_table(exe, exe_at(0x800A3FA8), 17)]
     start, end = repacker.parse_idx_bytes(idx)[SYSTEM_CHUNK]['trail_ranges'][0]
     reference = bytes(dat[start:end]) if rows == TOMBA_ROWS else None
     return Skeleton(_tr("Tomba"), list(TOMBA_ROWS), _tr("his own bone lengths"), reference)
@@ -219,7 +231,7 @@ RETAIL_FILES = ("MAIN.EXE", "TOMBA2.DAT", "TOMBA2.IDX", "TOMBA2.IMG", "SOP.BIN",
 
 
 class Originals:
-    """The US retail files out of the disc image a project was made from:
+    """The game's own files out of the disc image a project was made from:
     Tomba, the costumes, Tabby and their art as they were before any install.
     Extracted once into a cache folder keyed by the image."""
 
@@ -240,7 +252,7 @@ class Originals:
             if not path.is_file():
                 data = extract_file(str(image), name)
                 if data is None:
-                    raise SwapError(_tr('{0} has no {1}: not the US retail disc.').format(image.name, name))
+                    raise SwapError(_tr('{0} has no {1}: not a full game disc.').format(image.name, name))
                 part = path.with_name(name + ".part")
                 part.write_bytes(data)
                 os.replace(part, path)
@@ -259,10 +271,12 @@ class Originals:
     def _load(self, paths, what):
         self.paths = paths
         self.exe = paths["MAIN.EXE"].read_bytes()
+        if game_build.identify_bytes(self.exe) is not game_build.current():
+            raise SwapError(_tr('{0} is a different version of the game than the open one.').format(what))
         for table, rows in RETAIL_ROWS.items():
-            got = skeleton_tree.read_table(self.exe, skeleton_tree.exe_offset(table), len(rows))
+            got = skeleton_tree.read_table(self.exe, exe_at(table), len(rows))
             if [tuple(r) for r in got] != rows:
-                raise SwapError(_tr('{0}: not the US retail game.').format(what))
+                raise SwapError(_tr('{0}: its costumes have been changed already.').format(what))
         self.dat = paths["TOMBA2.DAT"].read_bytes()
         self.idx = paths["TOMBA2.IDX"].read_bytes()
         self._vram = {}
@@ -289,7 +303,7 @@ class Originals:
     def costume(self, slot):
         """The retail costume, exactly: every group, its own bone table."""
         c = COSTUMES[slot]
-        rows = skeleton_tree.read_table(self.exe, skeleton_tree.exe_offset(c.table), c.bones)
+        rows = skeleton_tree.read_table(self.exe, exe_at(c.table), c.bones)
         return Source(f"{c.name} (original)", self.costume_model(slot), [tuple(r) for r in rows], None,
                       _tr("the retail costume, from the source disc"), self.resident_vram, whole=True)
 
@@ -329,7 +343,7 @@ def installed(exe, dat, idx, slot=0):
     from formats.archive import repacker
     c = COSTUMES[slot]
     start, end = repacker.parse_idx_bytes(idx)[SYSTEM_CHUNK]['trail_ranges'][slot]
-    rows = skeleton_tree.read_table(exe, skeleton_tree.exe_offset(c.table), 17)
+    rows = skeleton_tree.read_table(exe, exe_at(c.table), 17)
     return Source(_tr('{0} slot as installed').format(c.name), bytes(dat[start:end]), [tuple(r) for r in rows],
                   SYSTEM_CHUNK, _tr('costume slot {0} as it is in this project').format(slot))
 
@@ -524,9 +538,9 @@ def tabby(dat, idx, a0f):
     chunks = repacker.parse_idx_bytes(idx)
     chunk = 0x13            # A0F's chunk
     model = _trim(_chunk_file(dat, chunks, chunk, 20))
-    bones = skeleton_tree.read_table(a0f, 0x8011F230 - OVERLAY_BASE, 15)
+    bones = skeleton_tree.read_table(a0f, game_build.overlay_offset('A0F', 0x8011F230), 15)
     if not skeleton_tree.valid_table(bones) or smst_edit.smst_groups(model)[-1][0] != 14:
-        raise SwapError(_tr("Tabby's model or skeleton is not where the US retail disc has it."))
+        raise SwapError(_tr("Tabby's model or skeleton is not where the original disc has it."))
     return Source(_tr("Tabby"), model, [tuple(b) for b in bones], chunk,
                   _tr("chunk 0x13 file 20, skeleton A0F 0x8011F230"))
 
@@ -1960,7 +1974,7 @@ def prepare_uncut(exe_path, dat_path, idx_path, img_path, source, slots, plans,
 
     def costume_bones(c):
         return [tuple(r) for r in skeleton_tree.read_table(
-            exe, skeleton_tree.exe_offset(c.table), c.bones)]
+            exe, exe_at(c.table), c.bones)]
 
     # 1. bodies, split into pieces by where their art is: resident (kept as
     # it is), another area's chunk, or a file's own staged pictures. One
@@ -2184,7 +2198,7 @@ def prepare_uncut(exe_path, dat_path, idx_path, img_path, source, slots, plans,
     undress = None
     if dress_clut is None and retail_exe is not None:
         # a dress no longer drawn: the pants slot it took goes back
-        at = [skeleton_tree.exe_offset(t[DRESS_SLOT]) for t in PANTS_TABLES]
+        at = [exe_at(t[DRESS_SLOT]) for t in PANTS_TABLES]
         if any(exe[a:a + 32] != retail_exe[a:a + 32] for a in at):
             dressed = [name for name, blob in keepers if _reads_pants(blob)]
             back = [c.name for c in chosen if sources[c.slot].whole and _reads_pants(sources[c.slot].model)]
@@ -2242,8 +2256,8 @@ def prepare_uncut(exe_path, dat_path, idx_path, img_path, source, slots, plans,
             model = src.model if same else _aliased([bodies[g] for g in sorted(bodies)])
         else:
             model = compose(c, costume_model(c), plans[c.slot], bodies)
-        if len(model) > MAX_MODEL:
-            raise SwapError(_tr('{0}: {1} bytes, over the {2} the game is known to load.').format(c.name, len(model), MAX_MODEL))
+        if len(model) > max_model(idx):
+            raise SwapError(_tr('{0}: {1} bytes, over the {2} the game is known to load.').format(c.name, len(model), max_model(idx)))
         if src.whole:
             rows, lift = [tuple(r) for r in src.bones], 0
         else:
@@ -2259,11 +2273,11 @@ def prepare_uncut(exe_path, dat_path, idx_path, img_path, source, slots, plans,
     new_idx = repacker._idx_bytes_from_chunks(edit_chunks, idx)
     new_exe = bytearray(exe)
     for address, rows in tables.items():
-        at = skeleton_tree.exe_offset(address)
+        at = exe_at(address)
         new_exe[at:at + len(rows) * 8] = pack_table(rows)
     if dress_clut is not None:
         for k, table in enumerate(PANTS_TABLES):
-            at = skeleton_tree.exe_offset(table[DRESS_SLOT])
+            at = exe_at(table[DRESS_SLOT])
             new_exe[at:at + 32] = struct.pack("<16H", *versions[k])
     for at in undress or ():
         new_exe[at:at + 32] = retail_exe[at:at + 32]
@@ -2393,7 +2407,7 @@ class NpcTarget:
     chunk: int
     file_id: int
     overlay: str            # file holding the bone table
-    table_at: int           # its offset in that file
+    us_table: int           # its offset in US retail's
     bones: int = 15
     spare_map: tuple = ()
     stone_of: int = None    # file id of the same character unpetrified
@@ -2403,8 +2417,20 @@ class NpcTarget:
     def costume(self):
         return Costume(-1, self.name, 0, self.bones, self.spare_map)
 
+    @property
+    def table_at(self):
+        """The table's offset in the open build's file."""
+        return _overlay_at(self.overlay.split('.')[0], self.us_table)
 
-# Tabby everywhere she is, US retail. Tables found by their shape: SOP.BIN's
+
+def _overlay_at(image, us_offset):
+    at = game_build.overlay_offset(image, game_build.US_OVERLAY_BASE + us_offset)
+    if at is None:
+        raise SwapError(_tr('This version of the game has no such character in {0}.').format(image))
+    return at
+
+
+# Tabby everywhere she is, as US retail has her. Tables found by their shape: SOP.BIN's
 # is the intro's; A0L's 0x80117338 and A0F's 0x8011F230 are what those
 # areas' f_InitializeMultiPartActorModel calls name for her files.
 TABBY_TARGETS = (
@@ -2722,39 +2748,44 @@ KNOWN_TARGETS = TABBY_TARGETS + TUXEDO_TARGETS
 # function at 0x80112660 that nothing on the disc calls or points at.
 #   lbu v0,9(actor) / nop -> lui s1,hi / beq v0,zero / addu s2,zero,zero
 #   lui v0 -> sll v0,file,8 / addiu s1,v0 -> addu s1,s1,v0 / the loads take lo
-_TUX_TABLES, _TUX_STRIDE, _TUX_ROOM = 0x80112660, 256, 884
+_TUX_SHARED, _TUX_TABLES, _TUX_STRIDE, _TUX_ROOM = 0x801178E0, 0x80112660, 256, 884
 _TUX_BUILDERS = ((0x801093C4, 0x801093D0, 20, (0x801093F0, 0x80109400, 0x80109410)),
                  (0x801094F0, 0x801094FC, 19, (0x8010951C, 0x8010952C, 0x8010953C)))
 
 
 def _tuxedo_code():
-    """{address: (retail word, word with a table per tuxedo)}."""
-    base = _TUX_TABLES - 38 * _TUX_STRIDE
-    hi = (base + 0x8000) >> 16
-    lo = base - (hi << 16)
+    """{offset in A0L.BIN: (retail word, word with a table per tuxedo)}."""
+    def at_(address):
+        return _overlay_at("A0L", address - game_build.US_OVERLAY_BASE)
+    hi, lo = game_build.halves(game_build.here(_TUX_TABLES, "A0L") - 38 * _TUX_STRIDE)
+    shared_hi, shared_lo = game_build.halves(game_build.here(_TUX_SHARED, "A0L"))
     out = {}
     for spare, load, register, reads in _TUX_BUILDERS:
-        out[spare] = (0, 0x3C110000 | hi)
-        out[load] = (0x3C028011, register << 16 | 2 << 11 | 8 << 6)
-        out[load + 4] = (0x245178E0, 17 << 21 | 2 << 16 | 17 << 11 | 0x21)
-        for n, at in enumerate(reads):
+        out[at_(spare)] = (0, 0x3C110000 | hi)
+        out[at_(load)] = (0x3C020000 | shared_hi, register << 16 | 2 << 11 | 8 << 6)
+        out[at_(load + 4)] = (0x24510000 | shared_lo & 0xFFFF, 17 << 21 | 2 << 16 | 17 << 11 | 0x21)
+        for n, at in enumerate(map(at_, reads)):
             out[at] = (0x96220000 | 2 + n * 2, 0x96220000 | (lo + 2 + n * 2) & 0xFFFF)
     return out
 
 
 def _tuxedo_state(a0l):
     """'retail', 'split' or None (code this does not know)."""
-    words = {at: struct.unpack_from("<I", a0l, at - OVERLAY_BASE)[0] for at in _tuxedo_code()}
+    words = {at: struct.unpack_from("<I", a0l, at)[0] for at in _tuxedo_code()}
     for n, state in enumerate(("retail", "split")):
         if all(words[at] == pair[n] for at, pair in _tuxedo_code().items()):
             return state
     return None
 
 
+def _tuxedo_room():
+    return _overlay_at("A0L", _TUX_TABLES - game_build.US_OVERLAY_BASE)
+
+
 def table_at(target, overlay):
     """Offset of a target's bone records in its overlay as it is now."""
     if target in TUXEDO_TARGETS and _tuxedo_state(overlay) == "split":
-        return _TUX_TABLES - OVERLAY_BASE + (target.file_id - 38) * _TUX_STRIDE
+        return _tuxedo_room() + (target.file_id - 38) * _TUX_STRIDE
     return target.table_at
 
 
@@ -2766,7 +2797,7 @@ def split_tuxedo_tables(a0l):
     if state is None:
         raise SwapError(_tr("The outro's tuxedo code is not the retail one, so its two outfits cannot get a skeleton each."))
     for at, (_old, new) in _tuxedo_code().items():
-        struct.pack_into("<I", a0l, at - OVERLAY_BASE, new)
+        struct.pack_into("<I", a0l, at, new)
     target = TUXEDO_TARGETS[0]
     rows = bytes(a0l[target.table_at:target.table_at + target.bones * 8])
     for t in TUXEDO_TARGETS:
@@ -2777,8 +2808,8 @@ def split_tuxedo_tables(a0l):
 def join_tuxedo_tables(a0l, retail):
     """The outro's code, table and spare function back as the retail disc has them."""
     for at in _tuxedo_code():
-        a0l[at - OVERLAY_BASE:at - OVERLAY_BASE + 4] = retail[at - OVERLAY_BASE:at - OVERLAY_BASE + 4]
-    room = _TUX_TABLES - OVERLAY_BASE
+        a0l[at:at + 4] = retail[at:at + 4]
+    room = _tuxedo_room()
     a0l[room:room + _TUX_ROOM] = retail[room:room + _TUX_ROOM]
 
 
@@ -3361,7 +3392,7 @@ def pants_ramps(exe):
     """Tomba's shorts colours per pants item: slot 0 entries 0-5, dark to light."""
     out = []
     for table in PANTS_TABLES:
-        words = struct.unpack_from("<16H", exe, skeleton_tree.exe_offset(table[0]))
+        words = struct.unpack_from("<16H", exe, exe_at(table[0]))
         out.append(_words_rgb(words[:6]))
     return out
 

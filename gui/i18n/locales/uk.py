@@ -101,6 +101,7 @@ STRINGS = {
     'There is no decompiled code for {0}.': 'Для {0} немає декомпільованого коду.',
     'Play and save with the reverb the game adds to the sounds ticked in the Reverb column. Untick to hear and save them without it.': 'Відтворювати та зберігати з реверберацією, яку гра додає звукам, позначеним у стовпці «Реверберація». Зніміть позначку, щоб чути та зберігати їх без неї.',
     'Edit everything in the level: move, change and duplicate objects, and add items, NPCs, enemies, signposts and warps from the palette. Geometry, music and weather are under Level settings.': 'Редагуйте в рівні все: переміщуйте, змінюйте та дублюйте об\'єкти, додавайте з палітри предмети, NPC, ворогів, вказівники та переходи. Геометрія, музика й погода є в налаштуваннях рівня.',
+    'moves about as in the game: {0} s of its own code, looped': 'пересувається як у грі: {0} с його власного коду, по колу',
     'Edit mode': 'Режим редагування',
     'Edit raw parameters of undecoded actions': 'Редагувати сирі параметри нерозпізнаних дій',
     'Edit…': 'Редагувати…',

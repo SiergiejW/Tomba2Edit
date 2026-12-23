@@ -255,10 +255,9 @@ class SfxPanel(QWidget):
 
     def _find_uses(self, exe, data, overlays):
         """Start looking for every pitch each waveform is keyed on at."""
-        from game import game_build
         self._uses = self._job = None
         self._setups, self._exe, self._overlays = {}, exe, overlays
-        if not exe or game_build.current().name != "us-retail":
+        if not exe:
             return
         self._job = UsesJob(exe, data, overlays, self)
         self._job.found.connect(self._uses_found)

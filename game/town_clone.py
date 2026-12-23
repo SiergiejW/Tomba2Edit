@@ -1,4 +1,4 @@
-"""Playable US retail clones linked to Coal Mining Town's walking exit.
+"""Playable clones linked to Coal Mining Town's walking exit.
 
 The clone keeps its donor's native area ID: 2 for town overlay collision,
 1 for the mine's SCLD planes. A portal requests one alternate full load.
@@ -13,44 +13,65 @@ from psx import mips
 from gui.i18n import tr as _tr
 
 CHUNK = 48
-BASE = game_build.US_OVERLAY_BASE
-START = 0x80153E00
 TAG = b"T2TOWN01"
-SIDE = START + 8
-BOOT = START + 0x10
-PORTALS = START + 0xC0
-END = START + 0x180
-HELPER = 0x80045080
-DISPATCH = HELPER + 28
-REQUEST = 0x800450B4
+
+
+def _rebind(build):
+    global BASE, START, SIDE, BOOT, PORTALS, END, DISPATCH, REQUEST
+    BASE = build.overlay_base
+    START = pickup_edit.EVENT_START - pickup_edit.NPC_REGION_SIZE - 0x200
+    SIDE = START + 8
+    BOOT = START + 0x10
+    PORTALS = START + 0xC0
+    END = START + 0x180
+    DISPATCH = HELPER + 28
+    REQUEST = HELPER + 0x34
+
+
+HELPER, LOADER = 0x80045080, 0x800453F0         # f_QueueResourceLoad; the area loader's `jal INDEX`
+MINE_RETURN = 0x8010C46C
 INDEX = 0x80044F58
 CD_READ = 0x8001DC40
 RESOURCE_CODE = bytes.fromhex(
     "e8ffbd27 0c80033c 18e16324 ff00a230 c0100200 21104300 1000bfaf "
     "0000458c 0400468c 1077000c 00000000 1000bf8f 00000000 0800e003 1800bd27")
+_BUILD = game_build.Addresses(globals(), main=("HELPER", "LOADER", "INDEX", "CD_READ"),
+                              overlay={"MINE_RETURN": "A01"})
+game_build.on_change(_rebind)
+
+
+def pristine(exe):
+    """Whether the routine the older clone replaces is still the game's."""
+    return game_build.same_code(exe[2048:], 0x80010000, HELPER, struct.unpack("<15I", RESOURCE_CODE))
 
 
 def _code(address, rows):
-    return b"".join(struct.pack("<I", mips.assemble(row, address + i * 4))
+    return b"".join(struct.pack("<I", mips.assemble(game_build.localize(row), address + i * 4))
                     for i, row in enumerate(rows))
 
 
 def _main(exe, template):
     area_settings.music_offset(exe, 2, False)
     off = HELPER - 0x80010000 + 2048
-    hook = 0x800453F0 - 0x80010000 + 2048
-    if exe[off:off+60] != RESOURCE_CODE or exe[hook:hook+8] != _code(0x800453F0, [f"jal {INDEX}", "nop"]):
+    hook = LOADER - 0x80010000 + 2048
+    if not pristine(exe) or exe[hook:hook+8] != _code(LOADER, [f"jal {INDEX}", "nop"]):
         raise ValueError(_tr("The area loader has already been modified."))
     out = bytearray(exe)
     # Tail call preserves the original return value and caller's return address.
     code = _code(HELPER, [
         "andi t0,a1,255", "sll t0,t0,3", "lui t1,0x800c", "addu t1,t0,t1",
-        "lw a2,-7908(t1)", f"j {CD_READ}", "lw a1,-7912(t1)",
-        "lbu t0,-1936(s0)", f"addiu t1,zero,{template}", f"bne t0,t1,{INDEX}", "nop",
+        "lw a2,at@800BE118+4(t1)", f"j {CD_READ}", "lw a1,at@800BE118(t1)",
+        "lbu t0,at@800BF870(s0)", f"addiu t1,zero,{template}", f"bne t0,t1,{INDEX}", "nop",
         f"j {BOOT}", "nop", "nop", "nop"])
     out[off:off+60] = code
-    out[hook:hook+4] = _code(0x800453F0, [f"jal {DISPATCH}"])
+    out[hook:hook+4] = _code(LOADER, [f"jal {DISPATCH}"])
     return bytes(out)
+
+
+def linked(exe):
+    """Whether the loader goes through this module's dispatcher."""
+    hook = LOADER - 0x80010000 + 2048
+    return exe[hook:hook+4] == _code(LOADER, [f"jal {DISPATCH}"])
 
 
 def side(overlay):
@@ -83,17 +104,19 @@ def _overlay(original, clone, trail_slot, template, patch_exit):
     out[at:at+10] = TAG + bytes([clone, template])
     # The generic IDX reader accepts an explicit page in worker mode 1.
     # Restore the worker's native area/mode before handing off to gameplay.
-    trail = -2952 + repacker.HEADER_SIZE + trail_slot * 8
-    rows = ["lui t0,0x8004", "lw t1,0x50b4(t0)", "nop",
-            f"bne t1,zero,{BOOT+28}", "sw zero,0x50b4(t0)", f"j {INDEX}", "nop"]
+    trail = game_build.here(0x800EF478) + repacker.HEADER_SIZE + trail_slot * 8
+    page, trail = game_build.halves(trail)
+    high, request = game_build.halves(REQUEST)
+    rows = [f"lui t0,{high}", f"lw t1,{request}(t0)", "nop",
+            f"bne t1,zero,{BOOT+28}", f"sw zero,{request}(t0)", f"j {INDEX}", "nop"]
     rows += ["addiu sp,sp,-24", "sw ra,20(sp)", "lui t0,0x1f80",
              "lw t1,0x138(t0)", "addiu t2,zero,1", "sb t2,109(t1)",
              f"addiu t2,zero,{CHUNK}", "sb t2,110(t1)", f"jal {INDEX}", "nop",
              "lui t0,0x1f80", "lw t1,0x138(t0)", "addiu t2,zero,2",
-             "sb t2,109(t1)", f"addiu t2,zero,{template}", "sb t2,110(t1)", "lui t0,0x800f",
+             "sb t2,109(t1)", f"addiu t2,zero,{template}", "sb t2,110(t1)", f"lui t0,{page}",
              f"lw t1,{trail}(t0)", f"lw a2,{trail+4}(t0)", "lui t2,0x800c",
-             "subu a2,a2,t1", "lw a1,-7936(t2)", "srl t1,t1,11", "addu a1,a1,t1",
-             "lui a0,0x8011", "addiu a0,a0,-28772", "lw ra,20(sp)",
+             "subu a2,a2,t1", "lw a1,at@800BE100(t2)", "srl t1,t1,11", "addu a1,a1,t1",
+             "lui a0,{}".format(game_build.halves(BASE)[0]), "addiu a0,a0,{}".format(game_build.halves(BASE)[1]), "lw ra,20(sp)",
              f"j {CD_READ}", "addiu sp,sp,24"]
     boot = _code(BOOT, rows)
     assert BOOT + len(boot) <= PORTALS
@@ -106,8 +129,8 @@ def _overlay(original, clone, trail_slot, template, patch_exit):
         reg = "v1" if i == 2 else "v0"
         # Use a data byte for the two sides. All executed words are identical
         # even when the CD reader replaces the overlay at the same address.
-        stub = _code(entry, ["lui t0,0x8015", f"lbu t1,{SIDE & 0xffff}(t0)",
-                            "lui t0,0x8004", "xori t1,t1,1", "sw t1,0x50b4(t0)",
+        stub = _code(entry, [f"lui t0,{game_build.halves(SIDE)[0]}", f"lbu t1,{game_build.halves(SIDE)[1]}(t0)",
+                            f"lui t0,{high}", "xori t1,t1,1", f"sw t1,{request}(t0)",
                             "lui t0,0x1f80", "addiu t1,zero,255", "sb t1,511(t0)",
                             f"j {site+8}", f"addiu {reg},zero,{destination}"])
         out[entry-BASE:entry-BASE+len(stub)] = stub
@@ -120,7 +143,7 @@ def _arrival_offsets(overlay):
     if returning is None:
         raise ValueError(_tr("This exit is not linked to a clone."))
     if returning and template_area(overlay) == 1:
-        return [(0x8010C46C - BASE, "v1")]
+        return [(MINE_RETURN - BASE, "v1")]
     offsets = []
     for index, (site, _, _) in enumerate(area_settings.EXIT_SITES):
         entry = PORTALS + index * 48
@@ -166,8 +189,8 @@ def build(dat, idx, img, exe, overlay, mine_overlay=None):
     template = 1 if mine_overlay is not None else 2
     if template == 1:
         # Plane 16 in the mine has a native return boundary to town arrival 0.
-        off = 0x8010C46C - BASE
-        if mine_overlay[off:off+4] != _code(0x8010C46C, ["addiu v1,zero,512"]):
+        off = MINE_RETURN - BASE
+        if mine_overlay[off:off+4] != _code(MINE_RETURN, ["addiu v1,zero,512"]):
             raise ValueError("The mine's return boundary has an unfamiliar destination.")
     main = _main(exe, template)
     chunks = repacker._idx_chunks_from_bytes(idx, len(dat))

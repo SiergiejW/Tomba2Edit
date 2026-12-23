@@ -601,7 +601,7 @@ class CharacterSwapDialog(QDialog):
 
     def costume_parts(self, costume):
         start, end = self.trail[costume.slot]
-        rows = skeleton_tree.read_table(self.exe, skeleton_tree.exe_offset(costume.table), costume.bones)
+        rows = skeleton_tree.read_table(self.exe, cs.exe_at(costume.table), costume.bones)
         return self.dat[start:end], [tuple(r) for r in rows]
 
     # --- body -------------------------------------------------------------
@@ -893,7 +893,7 @@ class CharacterSwapDialog(QDialog):
         self._frames, self._pivots, self._loop = result["frames"], result["pivots"], result["loop"]
         self._tick = 0
         self.preview_note.setText(
-            _tr("{0}, {1} of {2} bytes. Textures show as they are in {3}'s own area until installed.").format(costume.name, len(blob), cs.MAX_MODEL, source.name))
+            _tr("{0}, {1} of {2} bytes. Textures show as they are in {3}'s own area until installed.").format(costume.name, len(blob), cs.max_model(self.idx), source.name))
         if self.play.isChecked() and len(self._frames) > 1:
             self.timer.start()
 

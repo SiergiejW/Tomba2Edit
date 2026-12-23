@@ -110,6 +110,7 @@ STRINGS = {
     'There is no decompiled code for {0}.': 'Failam {0} nav dekompilēta koda.',
     'Play and save with the reverb the game adds to the sounds ticked in the Reverb column. Untick to hear and save them without it.': 'Atskaņot un saglabāt ar atbalsi, ko spēle pievieno kolonnā Atbalss atzīmētajām skaņām. Noņemiet atzīmi, lai klausītos un saglabātu bez tās.',
     'Edit everything in the level: move, change and duplicate objects, and add items, NPCs, enemies, signposts and warps from the palette. Geometry, music and weather are under Level settings.': 'Rediģējiet līmenī visu: pārvietojiet, mainiet un dublējiet objektus un pievienojiet no paletes priekšmetus, NPC, ienaidniekus, norāžu zīmes un pārejas. Ģeometrija, mūzika un laikapstākļi ir sadaļā Līmeņa iestatījumi.',
+    'moves about as in the game: {0} s of its own code, looped': 'pārvietojas kā spēlē: {0} s no tā paša koda, cilpā',
     'Edit mode': 'Rediģēšanas režīms',
     'Edit raw parameters of undecoded actions': 'Rediģēt neatkodētu darbību neapstrādātos parametrus',
     'Edit…': 'Rediģēt…',

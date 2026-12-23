@@ -101,6 +101,7 @@ STRINGS = {
     'There is no decompiled code for {0}.': 'No hay código descompilado para {0}.',
     'Play and save with the reverb the game adds to the sounds ticked in the Reverb column. Untick to hear and save them without it.': 'Reproduce y guarda con la reverberación que el juego añade a los sonidos marcados en la columna Reverberación. Desmárcalo para oírlos y guardarlos sin ella.',
     'Edit everything in the level: move, change and duplicate objects, and add items, NPCs, enemies, signposts and warps from the palette. Geometry, music and weather are under Level settings.': 'Edita todo lo que hay en el nivel: mueve, cambia y duplica objetos, y añade objetos, NPC, enemigos, señales y warps desde la paleta. La geometría, la música y el clima están en Ajustes del nivel.',
+    'moves about as in the game: {0} s of its own code, looped': 'se mueve como en el juego: {0} s de su propio código, en bucle',
     'Edit mode': 'Modo de edición',
     'Edit raw parameters of undecoded actions': 'Editar parámetros en bruto de acciones sin decodificar',
     'Edit…': 'Editar…',

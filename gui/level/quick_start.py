@@ -11,12 +11,12 @@ from PyQt6.QtCore import QSettings, QStandardPaths
 from disc.iso_handler import _game_folder
 from disc.iso9660 import ISO9660Reader
 from game import game_build
-from game.run_layouts import LAYOUTS
+from game.run_layouts import SERIALS
 from gui.i18n import tr as _tr
 
 
 # Direct boot can change the detected serial. Resolve graphics before launch.
-GAME_INI = 'SCUS-94454.ini'
+GAME_INI = SERIALS['us-retail'] + '.ini'
 GRAPHICS = ('GPU', 'Display', 'PostProcessing', 'InternalPostProcessing')
 MAIN_VIDEO = ('DisableAllEnhancements', 'SyncToHostRefreshRate', 'StartFullscreen')
 
@@ -95,8 +95,8 @@ class VideoPreferences:
         profile = str(_profile(executable).resolve()).casefold()
         self.build = build
         self.game_ini = GAME_INI
-        if build in LAYOUTS:
-            self.game_ini = LAYOUTS[build].serial + '.ini'
+        if build in SERIALS and build != 'us-retail':
+            self.game_ini = SERIALS[build] + '.ini'
             profile += '/' + self.game_ini
         self.key = 'playtest/video/' + hashlib.sha256(profile.encode()).hexdigest()
         self.remember = remember

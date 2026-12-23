@@ -16,7 +16,7 @@ from gui.i18n import tr as _tr
 MAX_TICKS = 900
 IDLE_TICKS = 240            # this long with nothing changing: it waits for something not run here
 STEP_FIELDS = (0x06, 0x78, 0x79)
-WATCHED_BYTES = ((script.EVENT_STATES, 0x100), (script.AREA_PROGRESS, 0x100), (script.INVENTORY, 0x100))
+WATCHED = ('EVENT_STATES', 'AREA_PROGRESS', 'INVENTORY')        # 0x100 bytes each
 # Routines that wait on the interface, which the preview has none of.
 ANSWERS = {'f_IsEventPresentationComplete': 1}
 ANIMATE = {'f_SetActorAnimation': 1, 'f_SetActorAnimationIfChanged': 1, 'f_StartActorSkeletalAnimation': 2}
@@ -43,6 +43,7 @@ def run(world, actor, command, ticks=MAX_TICKS):
     [(tick, id)], 'ticks', 'ended'} - the world is left as it was."""
     saved = world.snapshot()
     cpu, mem = world.cpu, world.mem
+    watched = [(getattr(script, name), 0x100) for name in WATCHED]
     held = {}
     log, animations, tick, last = [], [], [0], {}
     try:
@@ -86,7 +87,7 @@ def run(world, actor, command, ticks=MAX_TICKS):
             watch(name, at)
 
         def bytes_now():
-            return [bytes(mem.read(base + n, 1) for n in range(size)) for base, size in WATCHED_BYTES]
+            return [bytes(mem.read(base + n, 1) for n in range(size)) for base, size in watched]
 
         path = [_state(mem, actor.address)]
         before_bytes = bytes_now()
@@ -102,7 +103,7 @@ def run(world, actor, command, ticks=MAX_TICKS):
                 break
             path.append(_state(mem, actor.address))
             now = bytes_now()
-            for (base, size), old, new in zip(WATCHED_BYTES, before_bytes, now):
+            for (base, size), old, new in zip(watched, before_bytes, now):
                 for n in range(size):
                     if old[n] == new[n]:
                         continue

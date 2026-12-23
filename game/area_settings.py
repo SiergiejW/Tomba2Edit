@@ -1,4 +1,4 @@
-"""Editable US retail area music and the Coal Mining Town walking exit."""
+"""Editable area music and the Coal Mining Town walking exit."""
 import struct
 
 from game import game_build, warps
@@ -39,15 +39,18 @@ def music_offset(exe, area, purified):
 EXIT_SITES = (
     (0x8011262C, bytes.fromhex("370162a00700a2a0"), bytes.fromhex("02243100a4a03200a2a4")),
     (0x801126C8, bytes.fromhex("370162a00700a2a0"), bytes.fromhex("02243100a4a03200a2a4")),
-    (0x80112724, bytes.fromhex("08f84224070043a0"), bytes.fromhex("0324310044a0320043a4")),
+    (0x80112724, bytes.fromhex("070043a0"), bytes.fromhex("0324310044a0320043a4")),
 )
+
+
+_BUILD = game_build.Addresses(globals(), overlay={"EXIT_SITES": "A02"})
 
 
 def town_exit(overlay):
     destinations = set()
     for address, prefix, suffix in EXIT_SITES:
-        at = address - game_build.US_OVERLAY_BASE
-        if overlay[at-8:at] != prefix or overlay[at+2:at+12] != suffix:
+        at = address - game_build.current().overlay_base
+        if at < 8 or overlay[at-len(prefix):at] != prefix or overlay[at+2:at+12] != suffix:
             return None
         destinations.add(struct.unpack_from("<H", overlay, at)[0])
     return divmod(destinations.pop(), 256) if len(destinations) == 1 else None
@@ -60,7 +63,9 @@ def arrivals(exe, area):
         return []
     at = warps.POINTERS - 0x80010000 + 0x800 + area * 4
     start, end = struct.unpack_from("<II", exe, at)
-    if not 0x800A4FE0 <= start < end <= 0x800A53B8 or (end-start) % 8:
+    # The records lie in one run that ends where the pointers to them begin.
+    first, last = (warps.POINTERS - n * warps.RECORD for n in (153, 30))
+    if not first <= start < end <= last or (end-start) % 8:
         raise ValueError(_tr("The area's arrival table has an unfamiliar layout."))
     return warps.spawns(exe, area)[:(end-start)//8]
 
@@ -72,34 +77,46 @@ def redirect_town_exit(overlay, exe, area, arrival):
         raise ValueError(_tr("Select an arrival point in the destination area."))
     out = bytearray(overlay)
     for address, _, _ in EXIT_SITES:
-        struct.pack_into("<H", out, address - game_build.US_OVERLAY_BASE, area * 256 + arrival)
+        struct.pack_into("<H", out, address - game_build.current().overlay_base, area * 256 + arrival)
     return bytes(out)
 
 
 # The initialization call in the unpurified scene controller. The argument
 # and following call distinguish each site even after the effect is disabled.
-WEATHER = {
-    8: (N_("Snow"), 0xDB14, bytes.fromhex("00050424"), bytes.fromhex("21280000 add4010c")),
-    12: (N_("Rain"), 0xC570, bytes.fromhex("01090424"), bytes.fromhex("21280000 bc54040c")),
-    15: (N_("Snow"), 0x3554, bytes.fromhex("050c0424"), bytes.fromhex("21280000 add4010c")),
+WEATHER = {     # chunk: name, overlay, the call, the word before it, what the next call reaches
+    8: (N_("Snow"), "A04", 0x80116AB0, bytes.fromhex("00050424"), (0x800752B4, "MAIN")),
+    12: (N_("Rain"), "A08", 0x8011550C, bytes.fromhex("01090424"), (0x801152F0, "A08")),
+    15: (N_("Snow"), "A0B", 0x8010C4F0, bytes.fromhex("050c0424"), (0x800752B4, "MAIN")),
 }
-SPAWN_EFFECT = bytes.fromhex("3dc4000c")
+SPAWN_EFFECT = 0x800310F4
+
+
+def _weather_site(chunk):
+    """(offset of the call, the call as shipped, the words after it) in this build, or None."""
+    build = game_build.current()
+    _, image, address, _, (follows, where) = WEATHER[chunk]
+    places = build.overlay(image, address), build.main(SPAWN_EFFECT), build.address(follows, where)
+    if not all(places):
+        return None
+    call, following = (struct.pack("<I", 0x0C000000 | (p & 0x0FFFFFFF) >> 2) for p in places[1:])
+    return places[0] - build.overlay_base, call, bytes.fromhex("21280000") + following
 
 
 def weather_enabled(overlay, chunk):
-    if chunk not in WEATHER:
+    site = _weather_site(chunk) if chunk in WEATHER else None
+    if site is None:
         return None
-    _, at, before, after = WEATHER[chunk]
-    if overlay[at-4:at] != before or overlay[at+4:at+12] != after:
+    at, call, after = site
+    if overlay[at-4:at] != WEATHER[chunk][3] or overlay[at+4:at+12] != after:
         return None
     word = overlay[at:at+4]
-    if word in (bytes(4), SPAWN_EFFECT):
-        return word == SPAWN_EFFECT
+    if word in (bytes(4), call):
+        return word == call
     return None
 
 
 def set_weather(overlay, chunk, enabled):
     if weather_enabled(overlay, chunk) is None:
         raise ValueError(_tr("This level has an unfamiliar weather controller."))
-    at = WEATHER[chunk][1]
-    return overlay[:at] + (SPAWN_EFFECT if enabled else bytes(4)) + overlay[at+4:]
+    at, call, _ = _weather_site(chunk)
+    return overlay[:at] + (call if enabled else bytes(4)) + overlay[at+4:]

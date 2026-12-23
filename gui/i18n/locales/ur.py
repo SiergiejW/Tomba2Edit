@@ -135,6 +135,7 @@ STRINGS = {
     'There is no decompiled code for {0}.': '{0} کے لیے کوئی ڈی کمپائل شدہ کوڈ نہیں ہے۔',
     'Play and save with the reverb the game adds to the sounds ticked in the Reverb column. Untick to hear and save them without it.': 'گھن گرج کالم میں نشان زد آوازوں میں گیم جو ریورب شامل کرتی ہے، اس کے ساتھ چلائیں اور محفوظ کریں۔ اس کے بغیر سننے اور محفوظ کرنے کے لیے نشان ہٹائیں۔',
     'Edit everything in the level: move, change and duplicate objects, and add items, NPCs, enemies, signposts and warps from the palette. Geometry, music and weather are under Level settings.': 'لیول میں ہر چیز میں ترمیم کریں: اشیاء کو منتقل کریں، بدلیں اور نقل کریں، اور پیلیٹ سے آئٹم، NPC، دشمن، سائن پوسٹ اور وارپ شامل کریں۔ جیومیٹری، موسیقی اور موسم لیول ترتیبات میں ہیں۔',
+    'moves about as in the game: {0} s of its own code, looped': 'گیم کی طرح چلتا پھرتا ہے: اس کے اپنے کوڈ کے {0} سیکنڈ، لوپ میں',
     'Edit mode': 'ترمیم موڈ',
     'Edit raw parameters of undecoded actions': 'غیر ڈی کوڈ شدہ عمل کے خام پیرامیٹر بدلیں',
     'Edit…': 'ترمیم…',

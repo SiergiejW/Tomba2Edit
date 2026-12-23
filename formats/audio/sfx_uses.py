@@ -4,6 +4,7 @@ from gui.i18n import tr as _tr
 import struct
 
 from formats.audio import seq, sfx
+from game import game_build
 
 PLAY = 0x80074590           # f_PlaySoundEffect(id, pitch, volume)
 PLAY_PITCHED = 0x80074810   # f_PlaySoundEffectWithPitchOffset(id, pitch)
@@ -11,13 +12,14 @@ SCRIPT_SOUND = 46           # event script command: id, pitch, volume
 STACK_FRAME = 0x27BD        # addiu sp, sp, -n: a routine's first instruction
 
 
-def code_calls(data, base):
+def code_calls(data, base, build=None):
     """{(sound, pitch)} of the calls in one executable image whose arguments
     are constants; pitch is None where the code works it out as it runs."""
     from game.event_script import _dest
     from psx.mips import Image
     image = Image(data, base)
-    jumps = {0x0C000000 | (target >> 2) & 0x3FFFFFF for target in (PLAY, PLAY_PITCHED)}
+    build = build or game_build.current()
+    jumps = {0x0C000000 | (target >> 2) & 0x3FFFFFF for target in map(build.main, (PLAY, PLAY_PITCHED)) if target}
     words = struct.unpack_from(f"<{len(data) // 4}I", data)
 
     def constant(at, register):
@@ -71,12 +73,16 @@ def script_calls(exe, overlay):
 
 
 def collect(exe, snd, overlays, setups=None):
-    """({"bank:vag": {rate or None: [where]}}) for a US retail disc. A None
+    """({"bank:vag": {rate or None: [where]}}) for one disc. A None
     rate is a call whose pitch is only known while the game runs.
 
     `setups` is filled with {"bank:vag": {rate: how the game plays it there}}:
     ("sound", id, area, pitch) or ("note", bank, note)."""
     load = struct.unpack_from("<I", exe, 0x18)[0]
+    build = game_build.identify_bytes(exe)
+    definitions, area_tables = build.main(sfx.DEFINITIONS), build.main(sfx.AREA_TABLES)
+    if not definitions or not area_tables:
+        return {}
     banks = sfx.find_banks(snd)
     tones = {n: seq.instruments(snd, n) for n in range(len(banks))}
     uses = {}
@@ -94,14 +100,14 @@ def collect(exe, snd, overlays, setups=None):
         if sound & 0x80:
             if area is None:
                 return None
-            pointer = struct.unpack_from("<I", exe, sfx.AREA_TABLES - load + sfx.EXE_HEADER + area * 4)[0]
+            pointer = struct.unpack_from("<I", exe, area_tables - load + sfx.EXE_HEADER + area * 4)[0]
             if not pointer:
                 return None
-            blob, at = overlay, pointer - sfx.OVERLAY_BASE + (sound & 0x7F) * sfx.DEFINITION_SIZE
+            blob, at = overlay, pointer - build.overlay_base + (sound & 0x7F) * sfx.DEFINITION_SIZE
         else:
-            if sound * sfx.DEFINITION_SIZE >= sfx.AREA_TABLES - sfx.DEFINITIONS:
+            if sound * sfx.DEFINITION_SIZE >= area_tables - definitions:
                 return None
-            blob, at = exe, sfx.DEFINITIONS - load + sfx.EXE_HEADER + sound * sfx.DEFINITION_SIZE
+            blob, at = exe, definitions - load + sfx.EXE_HEADER + sound * sfx.DEFINITION_SIZE
         entry = blob[at:at + sfx.DEFINITION_SIZE] if at >= 0 else b""
         if len(entry) < sfx.DEFINITION_SIZE or entry[7]:
             return None
@@ -122,7 +128,7 @@ def collect(exe, snd, overlays, setups=None):
             add(bank, tone.vag, rate, _tr('sound 0x{0:02X}{1}').format(sound, where),
                 ("sound", sound, area, pitch))
 
-    resident_calls = code_calls(exe[sfx.EXE_HEADER:], load)
+    resident_calls = code_calls(exe[sfx.EXE_HEADER:], load, build)
     areas = [(None, None)] + [(area, blob) for area, blob in sorted(overlays.items())]
     for area, overlay in areas:
         label = "" if area is None else f" ({sfx.OVERLAYS[area][:3]})"
@@ -137,7 +143,7 @@ def collect(exe, snd, overlays, setups=None):
             calls = {(sound, pitch, " from code") for sound, pitch in resident_calls}
         else:
             calls = {(sound, pitch, _tr(' from {0} code').format(sfx.OVERLAYS[area][:3]))
-                     for sound, pitch in code_calls(overlay, sfx.OVERLAY_BASE)}
+                     for sound, pitch in code_calls(overlay, build.overlay_base, build)}
             calls |= {(sound, pitch, _tr(' from a {0} script').format(sfx.OVERLAYS[area][:3]))
                       for sound, pitch in script_calls(exe, overlay)}
         for sound, pitch, where in sorted(calls, key=str):
@@ -148,7 +154,7 @@ def collect(exe, snd, overlays, setups=None):
     for area, overlay in sorted(overlays.items()):
         name = sfx.OVERLAYS[area]
         music += [(seq.bank_for(name), overlay, at, _tr('{0} music').format(name[:3]))
-                  for _slot, at in seq.overlay(name, overlay)]
+                  for _slot, at in seq.overlay(name, overlay, build)]
     for bank, data, at, label in music:
         notes, _length = seq.perform(data, at)
         for start, end, key, velocity, state, _bends in notes:

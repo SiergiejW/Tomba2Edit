@@ -23,34 +23,34 @@ class FileEditsMixin:
     # --- replacing a whole file's bytes ---------------------------------
 
     def _geometry_cell_size(self, item):
-        """US retail's culler uses 0x400 for AREA_07, 0x280 elsewhere.
+        """The culler uses 0x400 for AREA_07, 0x280 elsewhere.
 
         This comes from the renderer, independent of a replacement mesh's
         shape. Inferring spacing from a nearly flat new model is unreliable.
-        Other builds retain the exchange module's measured-layout check.
+        The demos retain the exchange module's measured-layout check.
         """
         from game import game_build
         entry = self._entry_of(item)
-        if entry and entry['kind'] == 'sdat' and game_build.current().name == 'us-retail':
+        if entry and entry['kind'] == 'sdat' and not game_build.current().demo:
             return 1024 if entry['area'] == 7 else 640
         return None
 
     def _geometry_growth_budget(self, item):
-        """Bound US Town of Fishermen's pool below the 0x801FD000 scratch area.
+        """Bound Town of Fishermen's pool below the 0x801FD000 scratch area.
 
-        The retail loader reads SDAT at 0x8018A000. The existing repacker adds
+        The loader reads SDAT at the build's area base. The existing repacker adds
         sector padding after EACH edit, so sum rounded deltas, not raw bytes.
         Unknown layouts and trail allocations default to no growth.
         """
         from game import game_build
         entry = self._entry_of(item)
-        if not entry or entry['kind'] != 'sdat' or entry['area'] != 4 or game_build.current().name != 'us-retail':
+        if not entry or entry['kind'] != 'sdat' or entry['area'] != 4 or game_build.current().demo:
             return 0
         idx = os.path.join(os.path.dirname(self.dat_file), 'TOMBA2.IDX')
         with open(idx, 'rb') as stream:
             stream.seek(4 * 0x800 + 8)
             start, end = struct.unpack('<II', stream.read(8))
-        available = 0x73000 - (end - start)
+        available = 0x801FD000 - game_build.current().area_base - (end - start)
         current_size = entry['size']
         for edit in self.pending_file_edits.values():
             if edit.get('area') == 4:
@@ -109,7 +109,7 @@ class FileEditsMixin:
         self._stage_entry_edit(entry, data, label)
 
     def _town_mask(self, item):
-        """(entry, bytes) of the disc's own DRWB beside a US Town MDAT,
+        """(entry, bytes) of the disc's own DRWB beside a Town MDAT,
         or None - the one mask whose bits are decoded."""
         from formats.archive.format_detect import best
         from formats.archive.repacker import parse_idx
@@ -117,7 +117,7 @@ class FileEditsMixin:
         from game import game_build
         entry = self._entry_of(item)
         if (not entry or entry["kind"] != "sdat" or entry["area"] != 4
-                or game_build.current().name != "us-retail"):
+                or game_build.current().demo):
             return None
         idx = os.path.join(os.path.dirname(self.dat_file), "TOMBA2.IDX")
         chunk = parse_idx(idx)[entry["area"]]

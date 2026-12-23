@@ -14,6 +14,34 @@ BOOT_EXE_KEY = "boot_exe"
 
 
 class SkipIntroMixin:
+    def _boot_name(self):
+        """The boot executable's name on this disc, or None while it is out of reach."""
+        root = Path(self._npc_project_root())
+        manifest = root / project_file.MANIFEST
+        if manifest.is_file():
+            kept = json.loads(manifest.read_text(encoding="utf8")).get(BOOT_EXE_KEY)
+            if kept:
+                return Path(kept).name
+        cd = Path(self.dat_file).parent
+        for folder in (cd.parent, cd):
+            if (folder / "SYSTEM.CNF").is_file():
+                name = skip_intro.boot_name((folder / "SYSTEM.CNF").read_bytes())
+                if name:
+                    return name
+        for name in ("SCUS_944.54", "SLPS_023.50", *(f"SCES_{n}" for n in ("021.47", "026.84", "026.85", "026.86", "026.87"))):
+            if any((folder / name).is_file() for folder in (root, cd.parent, cd)):
+                return name
+        image = self.require_source_disc("", ask=False)
+        return skip_intro.boot_name(voice.extract_file(image, "SYSTEM.CNF")) if image else None
+
+    def _logo_patches(self):
+        """The title mod's patches; without the boot executable while its name is unknown."""
+        name = self._boot_name()
+        return skip_intro.logos(name) if name else (skip_intro.TITLE,)
+
+    def _boot_patches(self):
+        return self._logo_patches() + skip_intro.STORY
+
     def _mod_target(self, patch):
         """The project's own copy of a patched file (it may not exist yet)."""
         return Path(self._npc_project_root()) / patch.relative
@@ -44,19 +72,20 @@ class SkipIntroMixin:
     def _mod_applied(self, patches):
         if not self.dat_file:
             return False
+        def applied(p):
+            try:
+                return p.is_applied(self._mod_target(p).read_bytes())
+            except skip_intro.NoLogo:
+                return True                     # nothing there to skip
         try:
-            return all(self._mod_target(p).is_file()
-                       and p.is_applied(self._mod_target(p).read_bytes()) for p in patches)
+            return all(self._mod_target(p).is_file() and applied(p) for p in patches)
         except (OSError, ValueError):
             return False
-
-    def _applied_patches(self):
-        return [p for p in skip_intro.LOGOS + skip_intro.STORY if self._mod_applied((p,))]
 
     def _mod_files_present(self):
         if not self.dat_file:
             return []
-        return [p for p in skip_intro.LOGOS + skip_intro.STORY if self._mod_target(p).is_file()]
+        return [p for p in self._boot_patches() if self._mod_target(p).is_file()]
 
     def mod_overlay_files(self):
         """BIN files the boot mods keep in the project, for project save to carry."""
@@ -65,8 +94,7 @@ class SkipIntroMixin:
 
     def mod_boot_exe(self):
         """The project's copy of the boot executable, or None."""
-        present = skip_intro.SCUS in self._mod_files_present()
-        return str(self._mod_target(skip_intro.SCUS)) if present else None
+        return next((str(self._mod_target(p)) for p in self._mod_files_present() if p.kind == "logo"), None)
 
     def mod_disc_files(self):
         """{disc file name: bytes} every applied mod needs on a built disc."""
@@ -74,17 +102,20 @@ class SkipIntroMixin:
         for patch in self._mod_files_present():
             data = self._mod_target(patch).read_bytes()
             # Upgrade older title patches and carry explicit retail reversions.
-            files[patch.file] = patch.apply(data, patch.is_applied(data))
+            try:
+                files[patch.file] = patch.apply(data, patch.is_applied(data))
+            except skip_intro.NoLogo:
+                files[patch.file] = data
         return files
 
     def refresh_boot_mod_actions(self):
-        for action, patches in ((self.skip_logos_action, skip_intro.LOGOS),
-                                (self.skip_intro_action, skip_intro.STORY)):
+        for action, patches in ((self.skip_logos_action, self._logo_patches),
+                                (self.skip_intro_action, lambda: skip_intro.STORY)):
             action.setEnabled(bool(self.dat_file))
-            action.setChecked(self._mod_applied(patches))
+            action.setChecked(bool(self.dat_file) and self._mod_applied(patches()))
 
     def toggle_skip_logos(self, on):
-        self._toggle_boot_mod(skip_intro.LOGOS, on, _tr("Boot straight to the title"),
+        self._toggle_boot_mod(None, on, _tr("Boot straight to the title"),
                               _tr("The game now boots straight to the title")
                               if on else _tr("The logo and opening movie are back"))
 
@@ -97,17 +128,33 @@ class SkipIntroMixin:
             if not self.dat_file:
                 raise ValueError(_tr("Open a game or project first."))
             exe = getattr(self.mainexe_viewer, "exe_path", None)
-            if exe and game_build.use(exe).name != "us-retail":
-                raise ValueError(_tr("This mod currently requires the US retail game."))
+            if exe:
+                game_build.use(exe)
+            if patches is None:
+                if self._boot_name() is None:
+                    self.require_source_disc("read SYSTEM.CNF")
+                patches = self._logo_patches()
+                if len(patches) == 1:
+                    raise ValueError(_tr("{0} was not found in this project or on the source disc.").format("SYSTEM.CNF"))
             # Read first: an opened game folder is out of reach once the
             # working project replaces it.
-            data = {p: p.apply(self._mod_source(p), on) for p in patches}
+            data = {}
+            for p in patches:
+                found = self._mod_source(p)
+                try:
+                    data[p] = p.apply(found, on)
+                except skip_intro.NoLogo:
+                    data[p] = found
+                    done += _tr("; this disc's own start screen stays")
             # The other mod's files too, unchanged, so it needs no disc later.
-            for p in skip_intro.LOGOS + skip_intro.STORY:
+            for p in self._boot_patches():
                 if p not in data:
                     found = self._mod_source(p, ask=False)
                     if found is not None:
-                        p.is_applied(found)
+                        try:
+                            p.is_applied(found)
+                        except skip_intro.NoLogo:
+                            pass
                         data[p] = found
             # Work on the project's own files, never the source disc.
             if self._npc_materialize_session() is None:

@@ -1,4 +1,4 @@
-"""Native US actor scripts: lossless records, control-flow edges and relocation."""
+"""Native actor scripts: lossless records, control-flow edges and relocation."""
 from dataclasses import dataclass, field
 import struct
 from pathlib import Path
@@ -13,11 +13,17 @@ LOAD_SCRIPT = 0x80040D68
 # f_LoadCurrentScriptActorScript (a0).
 LOADERS = {LOAD_SCRIPT: 5, 0x80040CDC: 6, 0x80070888: 4}
 CALLBACKS = 0x800A3B78
+# Command handlers that must be where the open build has them before anything is written.
+KNOWN_CALLBACKS = {5: 0x80042090, 30: 0x8004179c, 40: 0x80043720, 47: 0x80043a40}
 TICK_HZ = 30
 # Edited scripts live at the top of the free-RAM window, clear of the custom
 # reward table and grown pickup tables, which fill it from the bottom.
-EVENT_START = pickup_edit.EVENT_START
-EVENT_END = pickup_edit.WINDOW_END
+def _rebind(build):
+    global EVENT_START, EVENT_END
+    EVENT_START, EVENT_END = pickup_edit.EVENT_START, pickup_edit.WINDOW_END
+
+
+game_build.on_change(_rebind)
 # Header bits: 0x2000 extended operands, 0x4000 branch pointer, 0x8000 end.
 EXTENDED, BRANCH, END = 0x2000, 0x4000, 0x8000
 LABELS = {
@@ -192,16 +198,17 @@ _names = {'events': {}, 'items': {}}
 
 
 def event_titles(exe):
-    """Read the US pause menu titles without changing the editor's item labels."""
+    """Read the pause menu titles without changing the editor's item labels."""
+    from formats.sprites.pickup_art import exe_text
     events = {}
-    if game_build.current().name == 'us-retail':
-        base = struct.unpack_from('<I', exe, 24)[0]
-        for n in range(1, EVENT_COUNT + 1):
-            at = EVENT_NAMES + (n - 2) * 12 - base + 0x800     # event 1 is "Find Tabby!", the record just before the first listed
-            pointer = struct.unpack_from('<I', exe, at)[0] - base + 0x800
-            if 0x800 <= pointer < len(exe):
-                end = exe.find(b'\0', pointer, pointer + 96)
-                if end > pointer: events[n] = exe[pointer:end].decode('latin-1').replace('\n', ' ')
+    base = struct.unpack_from('<I', exe, 24)[0]
+    for n in range(1, EVENT_COUNT + 1):
+        at = EVENT_NAMES + (n - 2) * 12 - base + 0x800     # event 1 is "Find Tabby!", the record just before the first listed
+        if not EVENT_NAMES or not 0x800 <= at <= len(exe) - 4: break
+        pointer = struct.unpack_from('<I', exe, at)[0] - base + 0x800
+        if 0x800 <= pointer < len(exe):
+            end = exe.find(b'\0', pointer, pointer + 96)
+            if end > pointer: events[n] = exe_text(exe[pointer:end]).replace('\n', ' ')
     return events
 
 
@@ -979,11 +986,17 @@ def tests_else_text(tests):
     return 'unless ' + ' and '.join(test_text(t) for t in tests)
 
 
+def writable():
+    """Whether edited pages have somewhere to go in the open build."""
+    return pickup_edit.window_supported()
+
+
 def _verify_layout(exe, overlay):
-    if game_build.current().name != 'us-retail': raise ValueError(_tr('Event writing currently requires US retail.'))
-    for opcode, target in {5: 0x80042090, 30: 0x8004179c, 40: 0x80043720, 47: 0x80043a40}.items():
-        if struct.unpack('<I', reader(exe, overlay)(CALLBACKS + opcode * 4, 4))[0] != target:
-            raise ValueError(_tr('The native command table differs from the verified US layout.'))
+    if not writable():
+        raise ValueError(_tr('Event writing needs free RAM measured for this version of the game, and it has not been.'))
+    for opcode, target in KNOWN_CALLBACKS.items():
+        if not target or struct.unpack('<I', reader(exe, overlay)(CALLBACKS + opcode * 4, 4))[0] != target:
+            raise ValueError(_tr('The native command table is not where this version of the game has it.'))
 
 
 def _call_chain(read, caller):
@@ -1309,10 +1322,7 @@ def _scratch_dies(read, hi_at, lo_at, base, reg):
 
 def stage(exe,overlay,binding,commands):
     """Copy a script into the event region and rebind this call site."""
-    if game_build.current().name!='us-retail': raise ValueError(_tr('Event writing currently requires US retail.'))
-    for opcode,target in {5:0x80042090,30:0x8004179c,40:0x80043720,47:0x80043a40}.items():
-        if struct.unpack('<I',reader(exe,overlay)(CALLBACKS+opcode*4,4))[0]!=target:
-            raise ValueError(_tr('The native command table differs from the verified US layout.'))
+    _verify_layout(exe, overlay)
     read=reader(exe,overlay)
     if binding.table or binding.slot is not None:
         return _stage_table(read,overlay,binding,commands)
@@ -1460,6 +1470,11 @@ _PLAIN = {('NPC item contact', '==', 2): N_('a used item has touched this NPC'),
 GLOBALS = {0x800BF870: 'area', 0x800BF817: 'interior', 0x800BF816: N_('weaponless interior'),
            0x800BF80E: N_('Tomba cutscene control'), 0x800BF830: N_('conversation request'),
            0x800BF831: N_('conversation flags')}
+_BUILD = game_build.Addresses(globals(), main=(
+    'BASE', 'LOAD_SCRIPT', 'CALLBACKS', 'KNOWN_CALLBACKS', 'EVENT_STATES', 'AREA_PROGRESS', 'INVENTORY',
+    'EVENT_NAMES', 'USING_ITEM', 'LAST_USED_ITEM', 'CONVERSATION_TABLES', 'CONVERSATION_ANIMATIONS',
+    'CONFIGURE_CONVERSATION', 'BEGIN_INTERACTION_AUDIO', 'AREA_SCRIPT_ACTOR'),
+    keyed=('LOADERS', 'QUEUE_MESSAGES', 'GLOBALS'))
 _COND = {'beq': ('==', '!='), 'bne': ('!=', '=='), 'blez': ('<= 0', '> 0'), 'bgtz': ('> 0', '<= 0'),
          'bltz': ('< 0', '>= 0'), 'bgez': ('>= 0', '< 0')}
 _symbols = None
@@ -1476,7 +1491,10 @@ def _symbol(address):
             for name, value in json.loads(path.read_text(encoding='utf-8')).items():
                 if isinstance(value, list) and len(value) == 2: _symbols[value[1]] = name
         except (OSError, ValueError): pass
-    return _symbols.get(address, f'0x{address:08X}')
+    build = game_build.current()
+    # Overlays share their addresses, so elsewhere only a MAIN.EXE routine can be told by address.
+    us = address if build.identity else build.us(address) if address < build.overlay_base else None
+    return _symbols.get(us, f'0x{address:08X}')
 
 
 def _global(address):

@@ -14,8 +14,11 @@ from pathlib import Path
 import struct
 
 import numpy as np
+from game import game_build
 from gui.i18n import N_
 
+CLEAR_COLOURS = 0x800A5500      # DRAWENV entries, two per area
+_BUILD = game_build.Addresses(globals(), main=("CLEAR_COLOURS",))
 SCREEN_CENTRE = 120
 ROWS_PER_DEGREE = 0x8E8 / 360.0
 
@@ -30,7 +33,7 @@ def backdrop_data(scene):
     The free camera has no src_TombaApproxLocation. Use outdoor spawn
     records as anchors for the separate Ranch section at location 44.
     """
-    if getattr(scene, 'build_name', None) != 'us-retail' or not getattr(scene, 'exe_path', None):
+    if not CLEAR_COLOURS or not getattr(scene, 'exe_path', None):
         return None, ()
     area = scene.area_index
     if area is None or not 0 <= area <= 21:
@@ -41,7 +44,7 @@ def backdrop_data(scene):
         return None, ()
     if len(main) < 2048 or main[:8] != b'PS-X EXE':
         return None, ()
-    offset = 2048 + 0x800A5500 - struct.unpack_from('<I', main, 24)[0] + area * 8
+    offset = 2048 + CLEAR_COLOURS - struct.unpack_from('<I', main, 24)[0] + area * 8
     if scene.chunk_index == area + 26:
         offset += 4
     if not 2048 <= offset <= len(main)-4 or main[offset] != 1:

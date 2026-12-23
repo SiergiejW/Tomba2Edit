@@ -101,6 +101,7 @@ STRINGS = {
     'There is no decompiled code for {0}.': 'لا توجد شيفرة مفككة للملف {0}.',
     'Play and save with the reverb the game adds to the sounds ticked in the Reverb column. Untick to hear and save them without it.': 'تشغيل وحفظ مع الصدى الذي تضيفه اللعبة إلى الأصوات المحددة في عمود الصدى. ألغِ التحديد لسماعها وحفظها بدونه.',
     'Edit everything in the level: move, change and duplicate objects, and add items, NPCs, enemies, signposts and warps from the palette. Geometry, music and weather are under Level settings.': 'حرّر كل شيء في المرحلة: انقل الكائنات وغيّرها وكررها، وأضف العناصر والشخصيات غير القابلة للعب والأعداء واللافتات ووجهات الانتقال من اللوحة. الهندسة والموسيقى والطقس موجودة في إعدادات المرحلة.',
+    'moves about as in the game: {0} s of its own code, looped': 'يتحرك كما في اللعبة: {0} ث من شيفرته الخاصة، في حلقة',
     'Edit mode': 'وضع التحرير',
     'Edit raw parameters of undecoded actions': 'تحرير المعاملات الخام للإجراءات غير المفككة',
     'Edit…': 'تحرير…',

@@ -299,16 +299,30 @@ def chest_models(exe_path):
     return out
 
 
+def exe_text(raw):
+    """A MAIN.EXE string as the open build writes them: the Japanese ones and the Chinese translation
+    as byte Shift-JIS, the European ones' accents as Latin-1 (0xE1 is the Spanish a-acute)."""
+    if not game_build.current().japanese:
+        return raw.decode("latin-1")
+    from formats.text import jptext
+    out, at = [], 0
+    while at < len(raw):
+        char = jptext.char_for(raw[at] << 8 | raw[at + 1]) if at + 1 < len(raw) else None
+        out.append(char or bytes(raw[at:at + 1]).decode("shift_jis", "replace"))
+        at += 2 if char else 1
+    return "".join(out)
+
+
 def item_names(exe_path):
     """{item id: name} out of MAIN.EXE.
 
     A name is stored as a pointer, so this follows it; the newline the
     game breaks the name over in a menu is turned back into a space."""
     data, base = _image(exe_path)
-    # The Japanese builds keep their strings as byte Shift-JIS; the European
-    # ones' accents are Latin-1 (0xE1 is the Spanish a-acute).
-    codec = "shift_jis" if game_build.current().japanese else "latin-1"
     out = {}
+    from formats.text import jptext
+    if jptext.chinese() and game_build.current().japanese:
+        return out          # numbers of glyphs the translators drew themselves, not characters
     for item in range(ITEM_COUNT):
         try:
             at = _at(data, base, ITEM_TABLE + item * ITEM.size, ITEM.size)
@@ -322,7 +336,7 @@ def item_names(exe_path):
         last = data.find(NUL, first)
         text = data[first:last if last >= 0 else first]
         if text:
-            out[item] = text.decode(codec, "replace").replace(BREAK, " ")
+            out[item] = exe_text(text).replace(BREAK, " ")
     return out
 
 

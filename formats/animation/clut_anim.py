@@ -280,9 +280,9 @@ def find_animations(data, base=None):
 # The PurifiedAreas & 0x10 branch selects two records at 0x80140BAC
 # or one at 0x8014097C. Check the actual selector before using its
 # addresses, since other builds can move the tables.
-_RANCH_SELECTOR = bytes.fromhex(
+_RANCH_SELECTOR = struct.unpack("<10I", bytes.fromhex(
     "10004230 05004010 1800b0af 02001324 1480023c 335a0408 "
-    "ac0b5124 01001324 1480023c 7c095124")
+    "ac0b5124 01001324 1480023c 7c095124"))
 
 
 def load_animations(overlay_path, base=None, *, chunk_index=None):
@@ -298,12 +298,15 @@ def load_animations(overlay_path, base=None, *, chunk_index=None):
     if base is None:
         base = folder_base(os.path.dirname(overlay_path)) or overlay_base(data)
     base, found = find_animations(data, base)
-    if (chunk_index in (0x08, 0x1E) and base == 0x80108F9C
-            and data.startswith(_RANCH_SELECTOR, 0x801168A4 - base)):
+    from game import game_build
+    build = game_build.current()
+    selector, purified, cursed = (build.overlay("A04", at) for at in (0x801168A4, 0x80140BAC, 0x8014097C))
+    if (chunk_index in (0x08, 0x1E) and base == build.overlay_base and selector and purified and cursed
+            and game_build.same_code(data, base, selector, _RANCH_SELECTOR)):
         # Exclude only the inactive ambient table. Independent actors
         # have their own streams in this overlay.
-        inactive = ((0x80140BAC, 0x80140BAC + RECORD_SIZE)
-                    if chunk_index == 0x08 else (0x8014097C,))
+        inactive = ((purified, purified + RECORD_SIZE)
+                    if chunk_index == 0x08 else (cursed,))
         found = [a for a in found if base + a.record_offset not in inactive]
     return base, found
 

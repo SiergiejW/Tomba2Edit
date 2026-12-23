@@ -15,8 +15,8 @@ class CharacterSwapMixin:
         exe = getattr(self.mainexe_viewer, "exe_path", None)
         if not exe:
             raise ValueError(_tr("Playing as another character needs MAIN.EXE beside the game files."))
-        if game_build.use(exe).name != "us-retail":
-            raise ValueError(_tr("Playing as another character currently requires the US retail game."))
+        if game_build.use(exe).demo:
+            raise ValueError(_tr("Playing as another character needs a full version of the game, not a demo."))
         cd = Path(self.dat_file).parent
         a0f = self.overlay_for_area(0x13)
         return dict(exe=Path(exe), dat=cd / "TOMBA2.DAT", idx=cd / "TOMBA2.IDX",

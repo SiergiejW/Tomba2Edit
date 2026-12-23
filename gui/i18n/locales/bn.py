@@ -123,6 +123,7 @@ STRINGS = {
     'There is no decompiled code for {0}.': '{0}-এর কোনো ডিকম্পাইল করা কোড নেই।',
     'Play and save with the reverb the game adds to the sounds ticked in the Reverb column. Untick to hear and save them without it.': 'রিভার্ব কলামে টিক দেওয়া শব্দগুলোতে গেম যে রিভার্ব যোগ করে, তা সহ চালান ও সংরক্ষণ করুন। এটি ছাড়া শুনতে ও সংরক্ষণ করতে টিক তুলে দিন।',
     'Edit everything in the level: move, change and duplicate objects, and add items, NPCs, enemies, signposts and warps from the palette. Geometry, music and weather are under Level settings.': 'লেভেলের সবকিছু সম্পাদনা করুন: বস্তু সরান, বদলান ও অনুলিপি করুন, আর প্যালেট থেকে আইটেম, NPC, শত্রু, সাইনপোস্ট ও ওয়ার্প যোগ করুন। জ্যামিতি, সঙ্গীত ও আবহাওয়া আছে লেভেল সেটিংসে।',
+    'moves about as in the game: {0} s of its own code, looped': 'গেমের মতোই চলাফেরা করে: এর নিজস্ব কোডের {0} সেকেন্ড, লুপে',
     'Edit mode': 'সম্পাদনা মোড',
     'Edit raw parameters of undecoded actions': 'অনুদ্ধারকৃত ক্রিয়ার কাঁচা প্যারামিটার সম্পাদনা',
     'Edit…': 'সম্পাদনা…',

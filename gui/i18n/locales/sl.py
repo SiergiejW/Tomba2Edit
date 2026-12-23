@@ -101,6 +101,7 @@ STRINGS = {
     'There is no decompiled code for {0}.': 'Za {0} ni dekompilirane kode.',
     'Play and save with the reverb the game adds to the sounds ticked in the Reverb column. Untick to hear and save them without it.': 'Predvajaj in shrani z odmevom, ki ga igra doda zvokom, označenim v stolpcu Reverb. Odznači, če jih želiš slišati in shraniti brez njega.',
     'Edit everything in the level: move, change and duplicate objects, and add items, NPCs, enemies, signposts and warps from the palette. Geometry, music and weather are under Level settings.': 'Uredi vse v stopnji: premikaj, spreminjaj in podvajaj predmete ter iz palete dodajaj predmete, NPC-je, nasprotnike, znamenja in prehode. Geometrija, glasba in vreme so v Nastavitvah stopnje.',
+    'moves about as in the game: {0} s of its own code, looped': 'premika se kot v igri: {0} s njegove lastne kode, v zanki',
     'Edit mode': 'Način urejanja',
     'Edit raw parameters of undecoded actions': 'Uredi surove parametre neprepoznanih dejanj',
     'Edit…': 'Uredi…',

@@ -101,6 +101,7 @@ STRINGS = {
     'There is no decompiled code for {0}.': '{0} の逆コンパイルされたコードはありません。',
     'Play and save with the reverb the game adds to the sounds ticked in the Reverb column. Untick to hear and save them without it.': '残響列にチェックがある音に、ゲームが加えるリバーブを付けて再生・保存します。チェックを外すと、リバーブなしで再生・保存します。',
     'Edit everything in the level: move, change and duplicate objects, and add items, NPCs, enemies, signposts and warps from the palette. Geometry, music and weather are under Level settings.': 'レベル内のすべてを編集できます。オブジェクトの移動、変更、複製のほか、パレットからアイテム、NPC、敵、看板、ワープを追加できます。地形、音楽、天候は「レベル設定」にあります。',
+    'moves about as in the game: {0} s of its own code, looped': 'ゲームと同じように動き回ります：自身のコードの{0}秒分をループ',
     'Edit mode': '編集モード',
     'Edit raw parameters of undecoded actions': '未解読アクションの生パラメータを編集',
     'Edit…': '編集…',

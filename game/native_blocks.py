@@ -11,7 +11,7 @@ tooltip, never as an address in the row.
 import re
 from collections import Counter, namedtuple
 
-from game import event_script as script
+from game import event_script as script, game_build
 from gui.i18n import tr as _tr, N_
 
 Row = namedtuple('Row', 'depth kind text tip')
@@ -22,6 +22,7 @@ MAX_ROWS = 80
 PLAYER = 0x800E7E80
 CAMERA = (0x800E8008, 0x800E80A8)
 SPAWNED = 0x800BF844
+_BUILD = game_build.Addresses(globals(), main=('PLAYER', 'CAMERA', 'SPAWNED'))
 STEP_FIELDS = (0x04, 0x05, 0x06, 0x78, 0x79)
 POSITION = {0x2C: 'X', 0x2E: 'X', 0x30: 'height', 0x32: 'height', 0x34: 'depth', 0x36: 'depth'}
 MOTION = frozenset((0x44, 0x46, 0x48, 0x4A, 0x4C, 0x4E, 0x50, 0x52, 0x54, 0x58, 0x64, 0x66, 0x68))

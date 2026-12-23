@@ -20,7 +20,7 @@ from math import gcd
 from types import SimpleNamespace
 
 import numpy as np
-from PyQt6.QtCore import QPoint, QSettings, Qt, QTimer
+from PyQt6.QtCore import QPoint, QSettings, QSize, Qt, QTimer
 from PyQt6.QtGui import QAction, QPainter
 from PyQt6.QtWidgets import (
     QApplication,
@@ -123,6 +123,13 @@ class StatusLine(QLabel):
     def setText(self, text):
         super().setText(text)
         self.setToolTip(text)
+
+    def sizeHint(self):
+        # Of one line, whatever the text: a failed load's traceback made the row as tall as itself.
+        return QSize(super().sizeHint().width(), self.fontMetrics().height())
+
+    def minimumSizeHint(self):
+        return QSize(0, self.fontMetrics().height())
 
     def paintEvent(self, _event):
         painter = QPainter(self)
@@ -607,13 +614,13 @@ class LevelEditorPanel(QWidget):
 
     def can_copy(self, chunk, version):
         from game import new_levels
-        return (self._playtest_build == 'us-retail' and version == int(self.donor(chunk) in level_scene.PURIFIED_CHUNKS)
+        return (new_levels.available() and version == int(self.donor(chunk) in level_scene.PURIFIED_CHUNKS)
                 and (chunk in self.new_levels or new_levels.supported(chunk)))
 
     def _find_new_levels(self):
         from game import new_levels, town_clone
         self.new_levels, self.linked_clone = {}, None
-        if self._playtest_build != 'us-retail':
+        if not self._playtest_build or not new_levels.available():
             return
         self.new_levels = new_levels.levels(Path(self.main_path).read_bytes())
         chunk = town_clone.CHUNK
@@ -1053,13 +1060,13 @@ class LevelEditorPanel(QWidget):
         native_area = self.scene.area_index == 11 or (
             (stopped or chunk not in level_scene.PURIFIED_CHUNKS)
             and bool(depth_cue.sites(self.scene.area_index, stopped)))
-        if overlay and self.scene.build_name=='us-retail' and native_area:
+        if overlay and native_area:
             try:native=weather_effects.settings(overlay,self.scene.area_index,stopped)
             except ValueError:pass
         if native is not None:
             enabled=bool(native['snow'] or native.get('clouds',False))
         self.weather_action.setText(_tr('Weather effects…'))
-        if (overlay and self.scene.build_name == 'us-retail' and self.scene.area_index in range(9)):
+        if overlay and self.scene.area_index in range(9):
             try:
                 _, selected, mask = clone_environment.settings(overlay, self.scene.area_index)
                 if selected and mask & (2 if chunk in level_scene.PURIFIED_CHUNKS else 1):
@@ -2021,7 +2028,7 @@ class LevelEditorPanel(QWidget):
             native_area = self.scene.area_index == 11 or (
                 (stopped or self.native_chunk not in level_scene.PURIFIED_CHUNKS)
                 and bool(depth_cue.sites(self.scene.area_index, stopped)))
-            if native_area and self.scene.build_name=='us-retail':
+            if native_area:
                 self._native_weather_dialog(overlay)
             else:self._clone_weather_dialog(overlay)
         except (OSError, ValueError) as exc:
@@ -2731,7 +2738,8 @@ class LevelEditorPanel(QWidget):
                 QApplication.restoreOverrideCursor()
             # Zippo's visible conversation size differs from his hidden
             # initializer. His registered recipe carries that full setup.
-            native = [m for m in native if m.handler != 0x80071A3C]
+            from game import game_build
+            native = [m for m in native if m.handler != game_build.current().main(0x80071A3C)]
             choices.extend(native)
             labels.extend(m.describe() for m in native)
         host = self.window()

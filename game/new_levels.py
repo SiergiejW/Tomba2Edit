@@ -1,4 +1,4 @@
-"""Extra levels made from the game's own (US retail).
+"""Extra levels made from the game's own.
 
 A new level is one more IDX page: its own SDAT, textures and overlay, with Tomba's costumes shared
 with every other page. It keeps its template's area number, because the game's code asks for that
@@ -18,7 +18,7 @@ import hashlib
 import struct
 
 from formats.archive import repacker
-from game import area_settings, clone_environment, game_build, pickup_edit, placement, town_clone
+from game import area_settings, build_layouts, clone_environment, game_build, pickup_edit, placement, town_clone
 from gui.i18n import tr as _tr
 from psx import mips
 
@@ -26,27 +26,33 @@ FIRST = town_clone.CHUNK            # the disc's own pages end here
 PURIFIED_OFFSET = 22                # a purified area's page = its area's + 22
 FIRST_AREA_CHUNK = 4
 EXE_BASE = 0x8000F800
-BASE = game_build.US_OVERLAY_BASE
-
-TABLE, TABLE_END = 0x80032AB4, 0x80032EB8
-CODE, CODE_END = 0x80079014, 0x80079324
-FREE = {TABLE: 'ac8cd067d44dec8bfe61c71fc968098a5e33688056d951839cb49044bee5e912',
-        CODE: 'e21451aebdc5bd20195731b0964c4b0e6d2c8cf3acb56baab7d0e4f793c2cd91'}
+TABLE_SIZE, CODE_SIZE = 0x404, 0x310
 MARK = b'T2LEVELS'                  # at the end of CODE
 # page, area | purified << 7, template page, 0x80 if both states open it, arrivals 0-31, arrivals 32-63, name
 ROW = struct.Struct('<BBBBII52s')
 CAPACITY = 16
 HOOK = 0x800453F0                   # the area loader's `jal INDEX`
+PAGE = 0x800EF478                   # the IDX page the game keeps in RAM
 
 # In the overlay: tag; how many words, then the pickup tables the level was given (chests, loose; 0 for
 # none); a table with nothing in it; {address, value} rows; two stubs.
-HEADER = town_clone.START
 TAG = b'T2LEVEL1'
-COUNT_AT, EMPTY, WORDS_AT = HEADER + 8, HEADER + 12, HEADER + 16
 MAX_WORDS = 22
-CHESTS = WORDS_AT + 8 * MAX_WORDS   # starts the level's own chest table, then goes
-RELEASE = CHESTS + 40               # lets Tomba go where the boss or door he waits for is not there
-HEADER_END = clone_environment.CONFIG
+
+
+def _rebind(build):
+    global BASE, HEADER, COUNT_AT, EMPTY, WORDS_AT, CHESTS, RELEASE, HEADER_END, TABLE, TABLE_END, CODE, CODE_END
+    BASE, HEADER = build.overlay_base, town_clone.START
+    COUNT_AT, EMPTY, WORDS_AT = HEADER + 8, HEADER + 12, HEADER + 16
+    CHESTS = WORDS_AT + 8 * MAX_WORDS   # starts the level's own chest table, then goes
+    RELEASE = CHESTS + 40               # lets Tomba go where the boss or door he waits for is not there
+    HEADER_END = clone_environment.CONFIG
+    TABLE, CODE = build_layouts.SPARE_CODE.get(build.name, ((0, ''), (0, '')))
+    TABLE, CODE = TABLE[0], CODE[0]
+    TABLE_END, CODE_END = TABLE + TABLE_SIZE, CODE + CODE_SIZE
+
+
+game_build.on_change(_rebind)
 
 MANAGER = 0x8004CE14                # keeps a crystal / apple table; the record's slot picks it
 SPAWN = 0x8004D8D8                  # stands up a whole table: (selector, 0)
@@ -62,8 +68,8 @@ TOWN_EXIT = 0x0102                  # Coal Mining Town's walking exit: area 1, a
 INSIDE = 0x800BFE33
 
 # What a level may have of its own.
-PRIVATE = ((placement.PICKUP_TABLES, placement.PICKUP_TABLES + 4 * placement.PICKUP_TABLE_COUNT),
-           (placement.AREA_TABLES, placement.AREA_TABLES + 4 * placement.AREA_COUNT),
+PRIVATE = ((0x800A3EE0, 0x800A3EE0 + 4 * placement.PICKUP_TABLE_COUNT),    # placement.PICKUP_TABLES
+           (0x800A4C28, 0x800A4C28 + 4 * placement.AREA_COUNT),            # placement.AREA_TABLES
            (0x80072A78, 0x80072C60),                    # section tables, as immediates
            (0x800A4F50, 0x800A4F80))                    # music
 
@@ -80,9 +86,10 @@ class Level:
 
 
 def _code(address, rows):
-    """Machine code of `rows`; 'name:' marks a place '@name' stands for."""
+    """Machine code of `rows`; 'name:' marks a place '@name' stands for. US addresses are written
+    as game_build.localize() takes them."""
     places, lines = {}, []
-    for row in rows:
+    for row in map(game_build.localize, rows):
         if row.endswith(':'):
             places[row[:-1]] = address + 4 * len(lines)
         else:
@@ -105,7 +112,7 @@ def _loader():
     size = 0
     for _ in range(2):                                  # the second pass knows where SAVED is
         saved = CODE + size
-        table, tag, page = _split(TABLE), _split(HEADER), _split(0x800EF478)
+        table, tag, page = _split(TABLE), _split(HEADER), _split(PAGE)
         keep, request = _split(saved), _split(town_clone.REQUEST)
         code = _code(CODE, [
             'addiu sp,sp,-24', 'sw ra,20(sp)',
@@ -114,8 +121,8 @@ def _loader():
             'back:', 'beq t5,zero,@find', 'addiu t5,t5,-1', 'lw t6,4(t4)', 'lw t7,8(t4)', 'addiu t4,t4,8',
             'beq zero,zero,@back', 'sw t7,0(t6)',
             # Which page does this arrival open?
-            'find:', 'lui t0,0x800c', 'lbu t1,-1936(t0)', 'lbu t2,-1935(t0)', 'lhu t3,-426(t0)',
-            f'lbu t8,{INSIDE - 0x800C0000}(t0)', 'srlv t3,t1,t3', 'andi t3,t3,1', 'sll t3,t3,7', 'or t1,t1,t3',
+            'find:', 'lui t0,0x800c', 'lbu t1,at@800BF870(t0)', 'lbu t2,at@800BF871(t0)', 'lhu t3,at@800BFE56(t0)',
+            f'lbu t8,{game_build.reach(INSIDE)}(t0)', 'srlv t3,t1,t3', 'andi t3,t3,1', 'sll t3,t3,7', 'or t1,t1,t3',
             f'lui t4,{table[0]}', f'addiu t4,t4,{table[1]}', 'addu t9,zero,zero',
             'row:', 'lbu t5,0(t4)', 'lbu t6,1(t4)', 'beq t5,zero,@none', 'srl t7,t2,5',
             'lbu a0,3(t4)', 'nop', 'or a1,t1,a0', 'or t6,t6,a0', 'bne t6,a1,@next', 'sll t7,t7,2', 'bne t5,t8,@opens', 'addu t7,t7,t4', 'addu t9,t5,zero',
@@ -123,17 +130,17 @@ def _loader():
             'andi t7,t7,1', 'bne t7,zero,@load', 'next:', 'nop',
             'beq zero,zero,@row', f'addiu t4,t4,{ROW.size}',
             # None: a warp within the area, or a saved game, stays in the level it was in.
-            'none:', 'bne t9,zero,@load', 'addu t5,t9,zero', f'sb zero,{INSIDE - 0x800C0000}(t0)',
+            'none:', 'bne t9,zero,@load', 'addu t5,t9,zero', f'sb zero,{game_build.reach(INSIDE)}(t0)',
             # The older single clone is asked for by its exit.
             f'lui t4,{request[0]}', f'lw t5,{request[1]}(t4)', 'addiu t6,zero,1',
             'bne t5,t6,@plain', 'lw ra,20(sp)', f'sw zero,{request[1]}(t4)', f'addiu t5,zero,{FIRST}',
-            'load:', 'lui t0,0x800c', f'sb t5,{INSIDE - 0x800C0000}(t0)', 'lui a3,0x1f80', 'lw a3,312(a3)', 'addiu t3,zero,1', 'lbu t1,110(a3)', 'lbu t2,109(a3)',
+            'load:', 'lui t0,0x800c', f'sb t5,{game_build.reach(INSIDE)}(t0)', 'lui a3,0x1f80', 'lw a3,312(a3)', 'addiu t3,zero,1', 'lbu t1,110(a3)', 'lbu t2,109(a3)',
             'sb t5,110(a3)', 'sb t3,109(a3)', 'sb t1,16(sp)', f'jal {hex(town_clone.INDEX)}', 'sb t2,17(sp)',
             'lui a3,0x1f80', 'lw a3,312(a3)', 'lbu t1,16(sp)', 'lbu t2,17(sp)', 'sb t1,110(a3)', 'sb t2,109(a3)',
             # The overlay is the page's last trail file.
             f'lui t0,{page[0]}', f'addiu t0,t0,{page[1] + repacker.CHUNK_SIZE}',
             'last:', 'lw a1,-8(t0)', 'lw a2,-4(t0)', 'beq a1,zero,@last', 'addiu t0,t0,-8',
-            'lui t2,0x800c', 'lw t3,-7936(t2)', 'subu a2,a2,a1', 'srl a1,a1,11', 'addu a1,a1,t3',
+            'lui t2,0x800c', 'lw t3,at@800BE100(t2)', 'subu a2,a2,a1', 'srl a1,a1,11', 'addu a1,a1,t3',
             f'lui a0,{_split(BASE)[0]}', f'jal {hex(town_clone.CD_READ)}', f'addiu a0,a0,{_split(BASE)[1]}',
             # Put its own words in, keeping what they replace.
             f'lui t0,{tag[0]}', f'lw t1,{tag[1] + 4}(t0)', f'lui t2,{hex(TAG[7] << 8 | TAG[6])}',
@@ -162,15 +169,16 @@ def install(exe):
     """MAIN.EXE with an empty level table and the loader hooked up."""
     if installed(exe):
         return bytes(exe)
-    if not game_build.identify_bytes(exe).identity:
-        raise ValueError(_tr('New levels need the US retail version.'))
+    spare = build_layouts.SPARE_CODE.get(game_build.current().name)
+    if not spare or game_build.identify_bytes(exe) is not game_build.current():
+        raise ValueError(_tr('New levels are not supported in this version of the game.'))
     hook = exe[_at(HOOK):_at(HOOK) + 8]
     older = hook == _code(HOOK, [f'jal {hex(town_clone.DISPATCH)}', 'nop'])
     if not older and (hook != _code(HOOK, [f'jal {hex(town_clone.INDEX)}', 'nop'])
-                      or exe[_at(town_clone.HELPER):][:60] != town_clone.RESOURCE_CODE):
+                      or not town_clone.pristine(exe)):
         raise ValueError(_tr('The area loader has already been modified.'))
-    for start, end in ((TABLE, TABLE_END), (CODE, CODE_END)):
-        if hashlib.sha256(exe[_at(start):_at(end)]).hexdigest() != FREE[start]:
+    for (start, digest), end in zip(spare, (TABLE_END, CODE_END)):
+        if hashlib.sha256(exe[_at(start):_at(end)]).hexdigest() != digest:
             raise ValueError(_tr('The space for new levels in MAIN.EXE is used by another edit.'))
     out = bytearray(exe)
     code, _saved = _loader()
@@ -364,6 +372,17 @@ def overlay_name(area):
 SECTION_SITES = {5: (0x80072ABC,), 1: (0x80072AF0,), 6: (0x80072B1C, 0x80072B34, 0x80072B40),
                  8: (0x80072B68, 0x80072B7C, 0x80072B94, 0x80072BA0),
                  21: (0x80072BC0, 0x80072BD4, 0x80072BE8, 0x80072BFC, 0x80072C14, 0x80072C20)}
+_BUILD = game_build.Addresses(globals(), main=(
+    'HOOK', 'PAGE', 'MANAGER', 'SPAWN', 'DESTROY', 'FLUSH', 'INSIDE', 'SECTION_SITES'))
+
+
+def _rebind_private(build):
+    global PRIVATE
+    PRIVATE = tuple((build.main(start) or 0, (build.main(start) or 0) + end - start) for start, end in _US_PRIVATE)
+
+
+_US_PRIVATE = PRIVATE
+game_build.on_change(_rebind_private)
 
 
 def object_tables(exe, area):
@@ -470,10 +489,10 @@ def make_overlay(exe, overlay, area, bare, others=()):
         # Tomba arrives at a boss or through a door in state 4, action 0 or 0x21, which that object
         # ends. A walk-in (other actions) ends by itself.
         code = _code(RELEASE, [
-            'lui v0,0x800e', 'lbu v1,32388(v0)', 'addiu a1,zero,4', 'beq v1,zero,@later', 'addiu a2,zero,1',
-            'bne v1,a1,@done', 'lbu v1,32389(v0)', 'lui a3,0x1f80', 'beq v1,zero,@free', 'addiu a1,zero,33',
-            'bne v1,a1,@later', 'nop', 'free:', 'sw a2,32388(v0)', 'sb a2,32384(v0)', 'sb zero,311(a3)',
-            'lui v0,0x800c', 'sb zero,-2034(v0)', 'done:', f'j {hex(DESTROY)}', 'nop', 'later:', 'jr ra', 'nop'])
+            'lui v0,hi@800E7E80', 'lbu v1,lo@800E7E80+4(v0)', 'addiu a1,zero,4', 'beq v1,zero,@later', 'addiu a2,zero,1',
+            'bne v1,a1,@done', 'lbu v1,lo@800E7E80+5(v0)', 'lui a3,0x1f80', 'beq v1,zero,@free', 'addiu a1,zero,33',
+            'bne v1,a1,@later', 'nop', 'free:', 'sw a2,lo@800E7E80+4(v0)', 'sb a2,lo@800E7E80(v0)', 'sb zero,311(a3)',
+            'lui v0,0x800c', 'sb zero,at@800BF80E(v0)', 'done:', f'j {hex(DESTROY)}', 'nop', 'later:', 'jr ra', 'nop'])
         assert RELEASE + len(code) <= HEADER_END
         out[RELEASE - BASE:RELEASE - BASE + len(code)] = code
         starts = _record(0, RELEASE)
@@ -501,8 +520,12 @@ def make_overlay(exe, overlay, area, bare, others=()):
     objects = {}
     for address, sites in object_tables(exe, area):
         objects.setdefault(address, []).append(sites)
-    taken += [(address - BASE, address - BASE + object_copy.SLOT_BYTES) for address in objects]
+    # A level names its tables with words of its own, so each needs no more room than the game's does.
+    room_of = {address: max(object_copy.slot_bytes(object_copy.table_number(exe, sites[0])) for sites in named)
+               for address, named in objects.items()}
+    taken += [(address - BASE, address - BASE + room_of[address]) for address in objects]
     for address, named in objects.items():
+        slot = room_of[address]
         rows, at, ground = b'', address - BASE, b''
         while address and overlay[at] != placement.END:
             row = overlay[at:at + placement.RECORD_SIZE]
@@ -519,14 +542,14 @@ def make_overlay(exe, overlay, area, bare, others=()):
             # Longer than it was: into the reserved window, like an object added in the editor.
             at = pickup_edit.TABLES_OFFSET
             if not at <= address - BASE < pickup_edit.WINDOW_LIMIT:
-                while over := [end for low, end in taken if at < end and at + object_copy.SLOT_BYTES > low]:
+                while over := [end for low, end in taken if at < end and at + slot > low]:
                     at = (max(over) + 15) & ~15
                 address = BASE + at
-                taken.append((at, at + object_copy.SLOT_BYTES))
+                taken.append((at, at + slot))
             at = address - BASE
-            if at + object_copy.SLOT_BYTES > clone_environment.START - BASE or len(rows) >= object_copy.SLOT_BYTES:
+            if at + slot > clone_environment.START - BASE or len(rows) >= slot:
                 raise ValueError(_tr('The free RAM window has no room for another object table.'))
-            out[at:at + object_copy.SLOT_BYTES] = (rows + b'\xff').ljust(object_copy.SLOT_BYTES, b'\0')
+            out[at:at + slot] = (rows + b'\xff').ljust(slot, b'\0')
         for sites in named if address else ():
             own.update(_named(exe, sites, address))
     return with_words(bytes(out), own)
@@ -596,6 +619,11 @@ def stored_overlay(dat, idx, chunk):
 def chunk_bytes(idx, chunk):
     """(img start, img end, dat start, dat end) of a page."""
     return struct.unpack_from('<4I', idx, chunk * repacker.CHUNK_SIZE)
+
+
+def available():
+    """Whether the open build has room for the table and the loader."""
+    return bool(TABLE and CODE)
 
 
 def supported(chunk):

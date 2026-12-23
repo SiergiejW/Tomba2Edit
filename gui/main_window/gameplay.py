@@ -331,7 +331,7 @@ class MainCharacter(QWidget):
                     start, end = ranges[slot]
                     dat.seek(start)
                     model = dat.read(end-start)
-                    offset = tree.exe_offset(costume.table)
+                    offset = swap.exe_at(costume.table)
                     bones = tree.read_table(exe, offset, costume.bones)
                     changes = []
                     self.bones[slot] = bones

@@ -101,6 +101,7 @@ STRINGS = {
     'There is no decompiled code for {0}.': 'Pro {0} není k dispozici žádný dekompilovaný kód.',
     'Play and save with the reverb the game adds to the sounds ticked in the Reverb column. Untick to hear and save them without it.': 'Přehrávat a ukládat s dozvukem, který hra přidává zvukům zaškrtnutým ve sloupci Ozvěna. Zrušte zaškrtnutí, chcete-li je slyšet a uložit bez něj.',
     'Edit everything in the level: move, change and duplicate objects, and add items, NPCs, enemies, signposts and warps from the palette. Geometry, music and weather are under Level settings.': 'Upravujte v úrovni cokoli: přesouvejte, měňte a duplikujte objekty a z palety přidávejte předměty, NPC, nepřátele, cedule a warpy. Geometrie, hudba a počasí jsou v Nastavení úrovně.',
+    'moves about as in the game: {0} s of its own code, looped': 'pohybuje se jako ve hře: {0} s jeho vlastního kódu ve smyčce',
     'Edit mode': 'Režim úprav',
     'Edit raw parameters of undecoded actions': 'Upravit surové parametry nedekódovaných akcí',
     'Edit…': 'Upravit…',

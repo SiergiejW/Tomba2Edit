@@ -101,6 +101,7 @@ STRINGS = {
     'There is no decompiled code for {0}.': '{0}-ի համար ապակոմպիլացված կոդ չկա։',
     'Play and save with the reverb the game adds to the sounds ticked in the Reverb column. Untick to hear and save them without it.': 'Նվագարկել և պահել այն արձագանքով, որը խաղն ավելացնում է Արձագանք սյունակում նշված ձայներին։ Հանեք նշումը՝ առանց դրա լսելու և պահելու համար։',
     'Edit everything in the level: move, change and duplicate objects, and add items, NPCs, enemies, signposts and warps from the palette. Geometry, music and weather are under Level settings.': 'Խմբագրեք մակարդակում ամեն ինչ՝ տեղափոխեք, փոխեք և կրկնօրինակեք օբյեկտները, գունապնակից ավելացրեք առարկաներ, NPC-ներ, թշնամիներ, ցուցանակներ և անցումներ։ Երկրաչափությունը, երաժշտությունը և եղանակը Մակարդակի կարգավորումներում են։',
+    'moves about as in the game: {0} s of its own code, looped': 'շարժվում է ինչպես խաղում՝ իր սեփական կոդի {0} վրկ, կրկնվող',
     'Edit mode': 'Խմբագրման ռեժիմ',
     'Edit raw parameters of undecoded actions': 'Խմբագրել չվերծանված գործողությունների հում պարամետրերը',
     'Edit…': 'Խմբագրել…',

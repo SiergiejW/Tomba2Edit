@@ -195,6 +195,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         # needs to draw that run and decide whether to draw it at all.
         self.draw_ranges = []
         self.hidden_groups = set()
+        self.carries = {}               # group: where it is drawn instead, see _set_carry()
         self.highlighted_group = None
 
         # One polygon picked out of the model, and the outline it is
@@ -1240,6 +1241,11 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 // A shift in NDC units, for a selection outline drawn as
                 // the silhouette moved a few pixels each way.
                 uniform vec2 clipOffset;
+                // An actor going about: where each of its pieces has got to,
+                // three rows of a matrix each, up to which vertex.
+                uniform int carryCount;
+                uniform float carryEnds[48];
+                uniform vec4 carryRows[144];
                 uniform bool outlineInstances;
                 uniform vec2 outlineOffsets[32];
                 // Vertex runs (first, count) left out, or the only ones kept
@@ -1254,14 +1260,22 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 flat out int fragFlags;
                 const float DEPTH_TIE = 4.76837158e-7;
                 void main() {
-                    gl_Position = modelViewProjection * vec4(position, 1.0);
+                    vec3 at = position;
+                    if (carryCount > 0) {
+                        int n = 0;
+                        while (n < carryCount - 1 && float(gl_VertexID) >= carryEnds[n]) n++;
+                        vec4 from = vec4(position, 1.0);
+                        at = vec3(dot(carryRows[n * 3], from), dot(carryRows[n * 3 + 1], from),
+                                  dot(carryRows[n * 3 + 2], from));
+                    }
+                    gl_Position = modelViewProjection * vec4(at, 1.0);
                     vec2 shift = clipOffset;
                     if (outlineInstances) shift += outlineOffsets[gl_InstanceID];
                     gl_Position.xy += shift * gl_Position.w;
                     gl_Position.z -= level * DEPTH_TIE * gl_Position.w;
                     originalColor = color;
                     fragColor = mix(color, hazeColor,
-                        hazeAmount(position, gl_Position.w, int(flags + 0.5)));
+                        hazeAmount(at, gl_Position.w, int(flags + 0.5)));
                     fragTexCoord = texCoord;
                     fragFlags = int(flags + 0.5);
                     float vid = float(gl_VertexID);
@@ -1565,9 +1579,20 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         else:                                # HALF: B/2 + F/2
             GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
 
+    def _set_carry(self, carry):
+        """Draw what follows moved by (vertex ends, (n, 3, 4) matrices), a run
+        of vertices each; None: as it stands."""
+        program = self.shader_program
+        program.setUniformValue("carryCount", 0 if carry is None else len(carry[0]))
+        if carry is not None:
+            ends, rows = carry
+            GL.glUniform1fv(program.uniformLocation("carryEnds"), len(ends), ends)
+            GL.glUniform4fv(program.uniformLocation("carryRows"), len(ends) * 3, rows)
+
     def _draw_pass(self, transparent, blend=None):
         """Draw the ranges of one kind. `blend` ORDERED draws every
         blended range in buffer order, each with its own mode."""
+        carried = None
         bound = None
         alpha = None
         shifted = None
@@ -1595,12 +1620,18 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             if uv != shifted:
                 self.shader_program.setUniformValue("uvOffset", QVector2D(*uv))
                 shifted = uv
+            carry = self.carries.get(group_index)
+            if carry is not carried:
+                self._set_carry(carry)
+                carried = carry
             tex_id = self.clut_map.get(clut)
             if tex_id and tex_id != bound:
                 gl_draw.bind_texture(GL.GL_TEXTURE_1D, tex_id)
                 bound = tex_id
             gl_draw.draw_elements(GL.GL_TRIANGLES, count, GL.GL_UNSIGNED_INT,
                                   ctypes.c_void_p(offset))
+        if carried is not None:
+            self._set_carry(None)
         gl_draw.check_errors()
 
 

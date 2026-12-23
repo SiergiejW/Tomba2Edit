@@ -32,7 +32,7 @@ from PyQt6.QtOpenGL import (
 from PyQt6.QtWidgets import (QFileDialog, QGraphicsOpacityEffect, QLabel,
                              QMenu, QMessageBox, QStyle, QToolBar)
 
-from game import game_build, depth_cue
+from game import game_build, depth_cue, walks
 from formats.audio import transport_icons
 from formats.models import gltf_export
 from gui.widgets.camera_controls import (
@@ -83,6 +83,7 @@ BADGE_COLOR = (1.0, 0.84, 0.0)
 BADGE_OUTLINE = (0.0, 0.0, 0.0)
 # The resident handler of the winged save-point sign (writes the save spot, unlocks the warp destination).
 SAVE_POINT_HANDLER = 0x800739AC
+_BUILD = game_build.Addresses(globals(), main=("SAVE_POINT_HANDLER",))
 
 
 def hourglass(x, y):
@@ -458,6 +459,9 @@ class LevelViewer(SMSTViewer):
         self._sprite_atlas_dirty = False
         self._sprite_quads = []         # see set_sprites()
         self._flips = []                # see load_scene()
+        self._walkers = ()              # rows of the flips that go about, see _sync_walks()
+        self._walk_kept, self._walk_now = {}, {}
+        self._walk_in_place = False     # while one is recorded as a GIF
         self._sprite_tick = 0
         self._sprite_dirty = False
         self._background_image = None       # (h, w, 3) uint8, or None
@@ -492,6 +496,9 @@ class LevelViewer(SMSTViewer):
         # Each recorded effect's frame instances, in order - one shows a tick.
         self._flips = [i.flip_frames for i in scene.instances
                        if getattr(i, "flip_frames", ())]
+        self._walkers = tuple(i.index for i in scene.instances if getattr(i, "walk", None) is not None
+                              and len(i.walk) == len(i.flip_frames))
+        self._walk_kept, self.carries = {}, {}
         # Whether any code-drawn line is a frame of a recorded clip: then the
         # lines are rebuilt as the clock steps (A08's ripple rings).
         self._line_flips = any(getattr(line, "period", None)
@@ -627,7 +634,48 @@ class LevelViewer(SMSTViewer):
             out.update(f for f in frames if gone or f != now)
         return out
 
+    def _sync_walks(self):
+        """`carries` for this tick: every walker's shown pose, and where its pieces are."""
+        from gui.level.level_scene import game_state
+        shown, self._walk_now = {}, {}
+        for index in () if self._walk_in_place else self._walkers:
+            at = self._frame_shown(self.instances[index])
+            state = (self._sprite_tick, at.index, at.x, at.y, at.z, at.angle)
+            kept = self._walk_kept.get(index)
+            if kept is None or kept[0] != state:
+                rows = at.walk.carry(self._sprite_tick, *at.assembly._move(game_state(at)), UNIT_SCALE)
+                ends = np.maximum.accumulate([sum(span) if span else 0 for span in at.spans])
+                kept = self._walk_kept[index] = (
+                    state, rows, (ends.astype(np.float32), rows[:-1].astype(np.float32)))
+            self._walk_now[index] = kept[1]
+            shown[at.index] = kept[2]
+        self.carries = shown
+
+    def _walked(self, points, index):
+        """GL points of row `index`, or of what it rides, where they are this tick."""
+        points = np.asarray(points, dtype=np.float64)
+        if not self._walkers or not 0 <= index < len(self.instances):
+            return points
+        self._sync_walks()
+        follow = getattr(self.instances[index], "follow", None)
+        rows = self._walk_now.get(follow[0] if follow else index)
+        return points if rows is None else walks.carried(points, rows[-1])
+
+    def _walked_vertices(self):
+        """The ray test's vertices, every walker's where it is this tick."""
+        self._sync_walks()
+        if not self.carries:
+            return self._pick_vertices
+        out = self._pick_vertices.copy()
+        for index, rows in self._walk_now.items():
+            for span, row in zip(self._frame_shown(self.instances[index]).spans, rows):
+                if span:
+                    part = slice(span[0], span[0] + span[1])
+                    out[part] = walks.carried(out[part], row)
+        return out
+
     def _draw_pass(self, transparent, blend=None):
+        self._sync_walks()
         if self.views.wire:
             # Wire only the level. Models and sprites retain the usual PSX passes.
             rooms = self._wire_rooms
@@ -952,6 +1000,8 @@ class LevelViewer(SMSTViewer):
         x0, x1, y0, y1, z0, z1 = box
         centre = ((x0 + x1) / 2 / UNIT_SCALE, (y0 + y1) / 2 / UNIT_SCALE,
                   (z0 + z1) / 2 / UNIT_SCALE)
+        if self.selected is not None:
+            centre = tuple(map(float, self._walked(np.array(centre), self.selected)))
         radius = max(math.dist((x0, y0, z0), (x1, y1, z1)) / 2,
                      FRAME_MIN_RADIUS) / UNIT_SCALE
         self.views.frame(centre, radius * 1.25)
@@ -1184,6 +1234,7 @@ class LevelViewer(SMSTViewer):
                 if uv != shifted:
                     mesh.setUniformValue("uvOffset", QVector2D(*uv))
                     shifted = uv
+                self._set_carry(self.carries.get(group))
                 tex_id = self.clut_map.get(clut)
                 if tex_id and tex_id != bound:
                     GL.glActiveTexture(GL.GL_TEXTURE1)
@@ -1195,6 +1246,7 @@ class LevelViewer(SMSTViewer):
                 else:
                     gl_draw.draw_elements(GL.GL_TRIANGLES,count,GL.GL_UNSIGNED_INT,ctypes.c_void_p(first))
             self.vao.release()
+            self._set_carry(None)
             self._set_spans("keep", [])
             mesh.setUniformValue("useFlat", False)
             mesh.setUniformValue("clipOffset", QVector2D(0.0, 0.0))
@@ -1433,7 +1485,7 @@ class LevelViewer(SMSTViewer):
         if len(self.model_data.get("faces") or ()):
             if self._face_instance is None or self._pick_vertices is None:
                 self._build_face_index()
-            vertices, faces = self._pick_vertices, self._pick_faces
+            vertices, faces = self._walked_vertices(), self._pick_faces
             a = vertices[faces[:, 0]]
             edge1 = vertices[faces[:, 1]] - a
             edge2 = vertices[faces[:, 2]] - a
@@ -1500,7 +1552,7 @@ class LevelViewer(SMSTViewer):
                 if flip is not None:
                     hit_instance, self._last_face = flip[0], None
                 hit_distance = float(t[which])
-                self._last_face = which
+                self._last_face = None if hit_instance in self._walkers else which
 
         near = None if self.views.mode == 6 else self._pick_marker(x, y, origin, direction)
         if near is not None:
@@ -1538,7 +1590,7 @@ class LevelViewer(SMSTViewer):
             hidden = self.hidden_groups | self._flip_hidden()
             if hidden:
                 drawn &= ~np.isin(self._face_instance, list(hidden))
-            hit = polygon_pick.nearest_face(eye, forward, self._pick_vertices, self._pick_faces,
+            hit = polygon_pick.nearest_face(eye, forward, self._walked_vertices(), self._pick_faces,
                                             drawn, mvp=self._model_view_projection())
             if hit is not None:
                 found.append(hit[1])
@@ -1560,12 +1612,11 @@ class LevelViewer(SMSTViewer):
             if placed is None:
                 continue
             if quad.corners is not None:
-                corners = [np.asarray(p, dtype=np.float64) / UNIT_SCALE
-                           for p in quad.corners]
+                corners = list(self._walked(np.asarray(quad.corners) / UNIT_SCALE, quad.index))
             else:
                 at = (self.instances[quad.index]
                       if 0 <= quad.index < len(self.instances) else quad)
-                centre = np.array((at.x, at.y, at.z), dtype=np.float64) / UNIT_SCALE
+                centre = self._walked(np.array((at.x, at.y, at.z)) / UNIT_SCALE, quad.index)
                 units = quad.units / UNIT_SCALE
                 left = -placed.origin_x * units
                 right_px = (placed.width - placed.origin_x) * units
@@ -2089,6 +2140,7 @@ class LevelViewer(SMSTViewer):
             # Framed on every frame of it at once - a rising bubble leaves
             # its first frame's box.
             cc._glide = None
+            self._walk_in_place = True
             self.frame_visible()
             glide = getattr(cc, "_glide", None)
             if glide:
@@ -2099,6 +2151,7 @@ class LevelViewer(SMSTViewer):
                 cc.stop_glide()
             frames = view_gif.record(self, ticks, self._gif_tick)
         finally:
+            self._walk_in_place = False
             (hidden, self.show_markers, self.show_badges, self.show_background,
              self.show_collision) = kept
             self.set_hidden_groups(hidden)
@@ -2483,8 +2536,8 @@ class LevelViewer(SMSTViewer):
                       else quad)
                 for card, shift, offsets, fractions in quad.cards[quad.step_now(self._sprite_tick)]:
                     # Each about its own centre, where it stands.
-                    x, y, z = ((at.x + shift[0]) / UNIT_SCALE, (at.y + shift[1]) / UNIT_SCALE,
-                               (at.z + shift[2]) / UNIT_SCALE)
+                    x, y, z = self._walked(np.array((at.x + shift[0], at.y + shift[1], at.z + shift[2]))
+                                           / UNIT_SCALE, quad.index)
                     # Half a texel inside its picture: on the very edge the
                     # nearest texel can be the atlas's transparent padding,
                     # a see-through seam where A01's two steam puffs meet.
@@ -2499,13 +2552,14 @@ class LevelViewer(SMSTViewer):
                         by_blend[quad.blend].append((x, y, z, *corners[n]))
                 continue
             if quad.corners is not None:
-                by_blend[quad.blend].extend(self._stretched(quad.corners, placed))
+                corners = self._walked(np.asarray(quad.corners) / UNIT_SCALE, quad.index) * UNIT_SCALE
+                by_blend[quad.blend].extend(self._stretched(corners, placed))
                 continue
             # Live, so a dragged pickup - or an apple riding a seesaw -
             # takes its picture with it.
             at = (instances[quad.index] if 0 <= quad.index < len(instances)
                   else quad)
-            x, y, z = at.x / UNIT_SCALE, at.y / UNIT_SCALE, at.z / UNIT_SCALE
+            x, y, z = self._walked(np.array((at.x, at.y, at.z)) / UNIT_SCALE, quad.index)
             units = quad.units / UNIT_SCALE
             left = -placed.origin_x * units
             right = (placed.width - placed.origin_x) * units
@@ -2738,7 +2792,6 @@ class LevelViewer(SMSTViewer):
         # time is stopped. Leave the far geometry against black even in
         # the editor's light theme. The preview switch restores the BGMP.
         if (self.show_weather and getattr(self.scene, 'progress', None) == 'stopped'
-                and getattr(self.scene, 'build_name', None) == 'us-retail'
                 and self.scene.area_index in (0, 1, 2, 5, 6, 7, 8)
                 and self.view in (None, 'all')):
             GL.glClearColor(0., 0., 0., 1.)
@@ -3059,7 +3112,7 @@ class LevelViewer(SMSTViewer):
             for index, corners, kind in badges:
                 if index in self.hidden_groups:
                     continue
-                clip = corners @ mvp.T
+                clip = np.c_[self._walked(corners[:, :3], index), corners[:, 3]] @ mvp.T
                 front = clip[:, 3] > 1e-6
                 if not front.any():
                     continue

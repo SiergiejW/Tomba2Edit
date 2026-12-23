@@ -53,7 +53,7 @@ from game import labels
 from game import handler_models
 from game import actor_models
 from game import actor_assembly
-from game import actor_sim
+from game import actor_sim, walks
 from formats.collision import town_collision
 from game import environment_meshes
 from formats.sprites import object_sprites
@@ -116,9 +116,13 @@ SYMBOLS = os.path.join(
 # What main.py answers as the events-done worker, in a built exe.
 DONE_WORKER_FLAG = "--level-done-worker"
 FOREST_GHOST_ROCK_CRAB = 0x8012EF54
+SIGNPOST = 0x80073CD8
+TOWN_WALK = 0x801122A4
+A08_DOORS, LOCKED_DOOR = 0x8011F16C, 0x8011FE54
 # US retail's; another build's while it is open (game/game_build.py).
 _BUILD = game_build.Addresses(
-    globals(), overlay={"FOREST_GHOST_ROCK_CRAB": "A06"},
+    globals(), main=("SIGNPOST",), overlay={"FOREST_GHOST_ROCK_CRAB": "A06", "TOWN_WALK": "A02", "A08_DOORS": "A08",
+                                           "LOCKED_DOOR": "A06"},
     slots=("ROOM_ID", "BACKGROUND_ID", "ASSET_PACK_ID", "RESIDENT_SPRITES",
            "AREA_SPRITES"))
 
@@ -409,6 +413,9 @@ class Instance:
     # (head, frame number) and has no row of its own - see record_clips.
     flip_frames: tuple = ()
     flip: tuple = None
+    # How the pieces of one that goes about move, for each of its flip_frames
+    # (game/walks.py: Walk).
+    walk: object = None
     # Four view-space corners its picture is stretched across instead of
     # facing the camera - a kind-0x14 quad such as a rope.
     quad: tuple = None
@@ -1346,8 +1353,11 @@ class LevelScene:
                 head = index.get(instance.flip[0])
                 instance.flip = None if head is None else (head, instance.flip[1])
             if instance.flip_frames:
-                instance.flip_frames = tuple(index[i] for i in instance.flip_frames
-                                             if index.get(i) is not None)
+                there = [index.get(i) is not None for i in instance.flip_frames]
+                if not all(there):
+                    instance.walk = None
+                instance.flip_frames = tuple(index[i] for i, kept in zip(instance.flip_frames, there)
+                                             if kept)
             if instance.follow is not None:
                 parent = index.get(instance.follow[0])
                 instance.follow = None if parent is None else (parent, instance.follow[1])
@@ -1613,7 +1623,7 @@ class LevelScene:
             return _tr("Tomba (the player)")
         read = self.world.mem.read if self.world is not None else None
         handler = actor.born[0] if actor.born else actor.handler
-        if read is not None and handler == 0x80073CD8:
+        if read is not None and handler == SIGNPOST:
             sign = self._sign_text(read(actor.address + actor_sim.SLOT, 1))
             if sign:
                 return _tr('{0} signpost: {1}').format(self.handler_name(handler), sign)      # the handler name stays: Events finds the NPC by it
@@ -1710,7 +1720,8 @@ class LevelScene:
     def _append_pose_loop(instances, head, actor, assembly):
         """Add an actor's exact captured skeletal loop behind its head row."""
         pose_clip = getattr(actor, "pose_clip", ()) if actor is not None else ()
-        if assembly is None or len(pose_clip) < 2:
+        steps = getattr(actor, "walk", None)
+        if assembly is None or len(pose_clip) < (1 if steps else 2):
             return
         animated_sources = tuple(p.source for p in pose_clip[0])
         if tuple(assembly.sources) == animated_sources:
@@ -1726,6 +1737,8 @@ class LevelScene:
                     or tuple(assembly.sources[n] for n in animated_at)
                     != animated_sources):
                 return
+        if steps and len(assembly.pieces) >= walks.MAX_PIECES:
+            return
         frames = [head.index]
         for frame_number, pieces in enumerate(pose_clip):
             full_pieces = list(assembly.pieces)
@@ -1747,9 +1760,15 @@ class LevelScene:
             frame.flip_frames = ()
             instances.append(frame)
             frames.append(frame.index)
-        head.flip_frames = tuple(frames)
-        head.note = (f"{head.note}<br>" if head.note else "") + (
-            _tr('{0}-frame exact idle loop from its update routine').format(len(frames)))
+        if steps:
+            head.flip_frames = tuple(frames[number] for number in steps.which)
+            head.walk = walks.Walk(steps, pose_clip, animated_at, assembly)
+            note = _tr('moves about as in the game: {0} s of its own code, looped').format(
+                round(len(steps) / CLIP_HZ))
+        else:
+            head.flip_frames = tuple(frames)
+            note = _tr('{0}-frame exact idle loop from its update routine').format(len(frames))
+        head.note = f"{head.note}<br>{note}" if head.note else note
     def built_actor(self, handler):
         """([(file, group), ...], offsets) for a class the code builds
         whole, or None.
@@ -3120,7 +3139,7 @@ class LevelScene:
 
         # Departure labels come from native transition writes, independently of
         # the arrival markers above. Never infer a departure from proximity.
-        if self.build_name == 'us-retail' and self.world is not None:
+        if self.world is not None:
             from game import warps, warp_posts, town_clone
             try:
                 from pathlib import Path
@@ -3138,7 +3157,7 @@ class LevelScene:
                         target = (2 if linked else town_clone.CHUNK - FIRST_AREA_CHUNK,
                                   town_clone.linked_arrival(overlay))
                     if target is None and any(d[:3] == ('area', 1, 2) for d in
-                                              warps.destinations(exe, overlay, 0x801122A4)):
+                                              warps.destinations(exe, overlay, TOWN_WALK)):
                         target = (1, 2)
                     if target is not None:
                         clone_name = town_clone.TEMPLATES[town_clone.template_area(overlay)] + " (clone)"
@@ -3257,7 +3276,7 @@ class LevelScene:
                             position = list(instance.game_position)
                             # A08's shared controller explicitly shifts these
                             # doorway origins on the room side.
-                            if self.area_index == 8 and handler == 0x8011F16C:
+                            if self.area_index == 8 and handler == A08_DOORS:
                                 dx, dz = {0: (0x163, 0xb2), 1: (-0x54, 0xab), 7: (0, 0x100)}.get(room, (0, 0))
                                 position[0] += dx
                                 position[2] += dz
@@ -3275,7 +3294,7 @@ class LevelScene:
                                              (_tr(' (arrival #{0}; conditional native path)').format(d[2]) if d[0] == 'area' else '')
                                              for d in destinations)
                         instance.note += '<br>' + detail
-                        if self.area_index == 6 and handler == 0x8011FE54 and interior == 12:
+                        if self.area_index == 6 and handler == LOCKED_DOOR and interior == 12:
                             instance.note += (_tr('<br>Opens toward Large Mine Underground arrival #28 '
                                               'when that area is purified (src_PurifiedAreas bit 1). '
                                               'Otherwise shows the locked-door message.'))
