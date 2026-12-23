@@ -524,10 +524,7 @@ class SCLDViewer(CameraEventMixin, QOpenGLWidget):
     def resizeGL(self, w, h):
         self.camera_controls.display_center = [w // 2, h // 2]
         GL.glViewport(0, 0, w, h)
-        self.stats_label.adjustSize()
-        self.stats_label.move(6, h - self.stats_label.height() - 6)
-        self.controls_label.adjustSize()
-        self.controls_label.move(w - self.controls_label.width() - 6, h - self.controls_label.height() - 6)
+        self._place_labels()
 
     def frame_collision(self, heading=LEVEL_HEADING, pitch=LEVEL_PITCH):
         """Open every file with the whole of its collision in shot, from
@@ -590,8 +587,7 @@ class SCLDViewer(CameraEventMixin, QOpenGLWidget):
         self.stats_label.setText(
             _tr('Planes: {0}  Records: {1}\nFloors {2}  Ceilings {3}  Sloped faces {4}  Walls {5}  Lane switches {6}\n').format(len(entries), sum(len(e.path) for e in entries), totals['floor'], totals['ceiling'], totals['slope'], totals['wall'], totals['junction']) + cam.status_text()
         )
-        self.stats_label.adjustSize()
-        self.stats_label.move(6, self.height() - self.stats_label.height() - 6)
+        self._place_labels()
 
     def _model_view_projection(self):
         # Clip planes off the file's own size - see MDATViewer.paintGL.

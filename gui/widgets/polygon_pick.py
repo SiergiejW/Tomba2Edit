@@ -84,7 +84,13 @@ def front_facing(mvp, vertices, faces, det=None):
 
 def nearest_polygon(origin, direction, vertices, faces, face_polygon,
                     drawable=None, mvp=None):
-    """The polygon of the nearest triangle the ray crosses, or None.
+    """The polygon of the nearest triangle the ray crosses, or None."""
+    hit = nearest_face(origin, direction, vertices, faces, drawable, mvp)
+    return None if hit is None else int(face_polygon[hit[0]])
+
+
+def nearest_face(origin, direction, vertices, faces, drawable=None, mvp=None):
+    """(triangle, distance) of the nearest one the ray crosses, or None.
 
     Moller-Trumbore over every triangle at once. `drawable` is an
     optional boolean mask over triangles, so a hidden part cannot be
@@ -118,7 +124,8 @@ def nearest_polygon(origin, direction, vertices, faces, face_polygon,
     hit = live & (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6) & (t > 1e-6)
     if not hit.any():
         return None
-    return int(face_polygon[int(np.argmin(np.where(hit, t, np.inf)))])
+    row = int(np.argmin(np.where(hit, t, np.inf)))
+    return row, float(t[row])
 
 
 def outline_segments(polygon, vertices):

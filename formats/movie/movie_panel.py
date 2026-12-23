@@ -256,7 +256,7 @@ class MoviePanel(QWidget):
             "emulators read directly"))
         self.save_str.clicked.connect(self._save_str)
 
-        self.pick = QPushButton(_tr("Open BIN or folder..."))
+        self.pick = QPushButton(_tr("Open ROM or folder..."))
         self.pick.setToolTip(
             _tr("Only needed for a disc opened as a folder without a MOVIE "
             "beside it - opening a BIN normally sets this up on its own"))

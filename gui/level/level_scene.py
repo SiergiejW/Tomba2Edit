@@ -715,6 +715,11 @@ def view_offset(offset):
 VIEW_AXES = np.array([[0.0, 0.0, 1.0], [0.0, -1.0, 0.0], [1.0, 0.0, 0.0]])
 
 
+# How far off the ground the game's lowest crystals and apples are, and the least width
+# of an object something can be dropped onto (a bridge, not a villager).
+CRYSTAL_HOVER, APPLE_HOVER, PLATFORM = 128, 76, 256
+
+
 def view_point(point):
     """A world point in the game's axes, in the viewers'."""
     return float(point[2]), float(-point[1]), float(point[0])
@@ -1274,11 +1279,20 @@ class LevelScene:
                 low - MERGE_REACH <= v <= high + MERGE_REACH
                 for v, low, high in zip(point, *box)))
 
+        def guessed(instance):
+            """No code built it: its model is only one its handler names."""
+            return (instance.role == "object" and instance.placement is not None
+                    and instance.assembly is None and not instance.art
+                    and bool(instance.sources) and not instance.states)
+
         mine, same = {}, {}
+        guesses, stood = {}, {}         # by record: a guess' row, and one that was built
         for i in self.instances:
             k = key(i)
             mine[k] = i.index
             same.setdefault(k, []).append(i)
+            if i.role == "object" and i.placement is not None and i.sources:
+                (guesses if guessed(i) else stood)[i.placement.key()] = i.index
         after = _tr(NOT_FRESH).format(_tr(RUN_NAMES[run])) if run in RUN_NAMES else _tr(AFTER_EVENTS)
         records = {p.key(): p for p in self.placements}
         pickups = {pickup_key(p): p for p in self.pickups}
@@ -1298,10 +1312,20 @@ class LevelScene:
             if instance.role in ("room", "scenery") or k in mine or not plausible(instance):
                 index[instance.index] = mine.get(k)
                 continue
+            record = instance.placement.key() if instance.placement is not None else None
+            if guessed(instance) and record in stood:
+                index[instance.index] = stood[record]
+                continue
             taken.add(instance.index)
             old_index = instance.index
-            index[old_index] = instance.index = mine[k] = len(self.instances)
-            self.instances.append(instance)
+            # What one run builds takes the place of the other's guess at it.
+            guess = guesses.pop(record, None) if instance.role == "object" and instance.sources else None
+            index[old_index] = instance.index = mine[k] = (
+                len(self.instances) if guess is None else guess)
+            if guess is None:
+                self.instances.append(instance)
+            else:
+                self.instances[guess] = instance
             added.append(instance)
             # What the Events inspector knows of an actor - its native handler and scene-record
             # slot - comes from the run that stood it up; carry it over to the new number.
@@ -2154,6 +2178,52 @@ class LevelScene:
         self._move_pickup_contents(instance)
         self.__dict__.pop("_built_model", None)
         return instance
+
+    def ground_drop(self, instance):
+        """How far down (view units, negative: up) `instance` goes to stand on the ground, or a
+        platform, straight under it; the nearest above when nothing is. None: no ground there.
+        A crystal or apple stays as far off the ground as the game's lowest ones."""
+        model = self.build()
+        points, faces = self.positions(model), np.asarray(model["faces"], int)
+        own = points[faces[instance.first_face:instance.first_face + instance.face_count]].reshape(-1, 3)
+        base, sunk = instance.y, 16.0
+        if len(own):
+            base = float(own[:, 1].min())
+            sunk = min(max(np.ptp(own[:, 1]) / 2, sunk), 96.0)      # one a little into its floor stands on it
+        elif instance.pickup is not None and not instance.pickup.chest:
+            base -= APPLE_HOVER if instance.pickup.apple else CRYSTAL_HOVER
+        room = (instance.scene or 0)
+        heights = []
+        for level in self.instances:
+            if (level is instance or level.role not in ("room", "scenery", "object")
+                    or (level.scene or 0) != room or not level.face_count):
+                continue
+            mesh = points[faces[level.first_face:level.first_face + level.face_count]]
+            if level.role == "object" and np.ptp(mesh.reshape(-1, 3), axis=0)[[0, 2]].min() < PLATFORM:
+                continue
+            a, b, c = mesh.transpose(1, 0, 2)
+            u, v = b - a, c - a
+            dx, dz = instance.x - a[:, 0], instance.z - a[:, 2]
+            area = u[:, 0] * v[:, 2] - u[:, 2] * v[:, 0]
+            with np.errstate(divide="ignore", invalid="ignore"):
+                s, t = (dx * v[:, 2] - dz * v[:, 0]) / area, (u[:, 0] * dz - u[:, 2] * dx) / area
+                hit = (abs(area) > 1e-3) & (s >= 0) & (t >= 0) & (s + t <= 1)
+            heights.append(a[hit, 1] + s[hit] * u[hit, 1] + t[hit] * v[hit, 1])
+        heights = np.concatenate(heights) if heights else np.empty(0)
+        native = tuple(round(v) for v in view_point((instance.x, instance.y, instance.z)))
+        for entry in self.planes:
+            projected = self._scld_project(entry, native)
+            if projected and projected[1] is not None and max(
+                    abs(projected[0][0] - native[0]), abs(projected[0][2] - native[2])) <= 2:
+                heights = np.append(heights, -projected[1])
+        if not self.planes and self.area_index in (2, 7):
+            floor = self._town_floor(native, instance.scene)
+            if floor is not None:
+                heights = np.append(heights, -floor)
+        if not len(heights):
+            return None
+        under = heights[heights <= base + sunk]
+        return float(base - (under.max() if len(under) else heights.min()))
 
     def _move_pickup_contents(self, instance):
         for child in self.instances:

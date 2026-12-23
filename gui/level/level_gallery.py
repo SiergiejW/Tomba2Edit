@@ -2,9 +2,9 @@
 icons/level_thumbnails (see scripts/export_level_thumbnails.py): replace any of them."""
 from pathlib import Path
 
-from PyQt6.QtCore import QRect, QSize, Qt, QTimer
+from PyQt6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer
 from PyQt6.QtGui import QIcon, QPainter, QPixmap
-from PyQt6.QtWidgets import (QAbstractButton, QSizePolicy, QListWidget, QListWidgetItem, QStyle, QStyledItemDelegate,
+from PyQt6.QtWidgets import (QAbstractButton, QListWidget, QListWidgetItem, QStyle, QStyledItemDelegate,
                              QVBoxLayout, QLineEdit, QMenu, QPushButton, QWidget)
 
 from gui.i18n import tr as _tr
@@ -16,7 +16,7 @@ _cache = {}
 
 
 def thumbnail_name(chunk, version):
-    return f'AREA_{chunk:02X}.png' if version == 0 else f'AREA_{chunk:02X}_v{version}.png'
+    return f'AREA_{chunk:02X}.jpg' if version == 0 else f'AREA_{chunk:02X}_v{version}.jpg'
 
 
 def thumbnail(chunk, version):
@@ -53,13 +53,16 @@ class TileDelegate(QStyledItemDelegate):
 
 
 class GalleryTab(QAbstractButton):
-    """The sideways tab on the gallery's edge that shows or hides it."""
+    """The sideways tab that shows or hides the gallery. It lies over the top right corner of
+    `view`, against the gallery, and takes no room of its own."""
+    MARGIN = 4
 
-    def __init__(self, action, parent=None):
-        super().__init__(parent)
+    def __init__(self, action, view, panel):
+        super().__init__(panel)
+        self.view = view
         self.setCheckable(True)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)     # the view keeps its keys
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.toggled.connect(self._label)
         self.toggled.connect(action.setChecked)
         action.toggled.connect(self.setChecked)
@@ -68,26 +71,51 @@ class GalleryTab(QAbstractButton):
 
     def _label(self, shown):
         self.setText(_tr("Hide level thumbnails") if shown else _tr("Show level thumbnails"))
-        self.updateGeometry()
+        self.place()
+
+    def attach(self):
+        """Follow the view from now on: it moves with anything it lies in."""
+        widget = self.view
+        while widget is not self.parentWidget():
+            widget.installEventFilter(self)
+            widget = widget.parentWidget()
+        self.raise_()
+        self.place()
+
+    def eventFilter(self, watched, event):
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.Move):
+            self.place()
+        return False
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self.place()
+
+    def place(self):
+        if not self.parentWidget().isAncestorOf(self.view):
+            return                                      # still being built
+        size = self.sizeHint()
+        corner = self.view.mapTo(self.parentWidget(), QPoint(self.view.width(), 0))
+        self.setGeometry(corner.x() - size.width(), corner.y(), size.width(), min(size.height(), self.view.height()))
+
+    def _caption(self):
+        return ("\u25b4 " if self.isChecked() else "\u25be ") + self.text()
 
     def sizeHint(self):
         text = self.fontMetrics()
-        return QSize(text.height() + 8, text.horizontalAdvance(self.text()) + 34)
-
-    def minimumSizeHint(self):
-        return QSize(self.sizeHint().width(), 0)
+        return QSize(text.height() + 2, text.horizontalAdvance(self._caption()) + 2 * self.MARGIN)
 
     def paintEvent(self, _event):
         painter = QPainter(self)
         palette = self.palette()
         painter.fillRect(self.rect(), palette.light() if self.underMouse() else palette.button())
         painter.setPen(palette.mid().color())
-        painter.drawRect(self.rect().adjusted(0, 0, -1, -1))
+        painter.drawRect(self.rect().adjusted(0, 0, 0, -1))        # open towards the gallery
         painter.setPen(palette.windowText().color())
         painter.rotate(90)
-        across = QRect(8, -self.width(), self.height() - 8, self.width())
-        painter.drawText(across, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                         ("\u25b4  " if self.isChecked() else "\u25be  ") + self.text())
+        across = QRect(self.MARGIN, -self.width(), self.height() - self.MARGIN, self.width())
+        painter.drawText(across, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self._caption())
 
     def enterEvent(self, event):
         self.update()
@@ -126,8 +154,9 @@ class LevelGallery(QWidget):
         grid.setUniformItemSizes(True)
         grid.setFrameShape(grid.Shape.NoFrame)
         grid.setVerticalScrollMode(grid.ScrollMode.ScrollPerPixel)
+        grid.verticalScrollBar().setSingleStep(PICTURE // 6)    # a wheel notch is three: half a picture
         grid.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        grid.itemClicked.connect(self._open)
+        grid.itemDoubleClicked.connect(self._open)
         grid.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         grid.customContextMenuRequested.connect(self._menu)
         layout.addWidget(grid, 1)

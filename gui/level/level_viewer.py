@@ -22,7 +22,7 @@ import time
 
 import numpy as np
 from OpenGL import GL
-from PyQt6.QtCore import QPoint, QPropertyAnimation, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QPoint, QPropertyAnimation, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import (
     QAction, QActionGroup, QColor, QIcon, QPainter, QMatrix4x4, QVector2D, QVector3D, QVector4D)
 from PyQt6.QtOpenGL import (
@@ -260,10 +260,14 @@ class LevelViewer(SMSTViewer):
         for action in (self.edit_action, self.preview_action):
             action.setCheckable(True)
             modes.addAction(action)
+            self.mode_bar.widgetForAction(action).setProperty("mode", True)     # gui/theme.py: darker when off
+        self.mode_bar.setIconSize(QSize(12, 12))        # no taller than the text: all three line up
         self.edit_action.setChecked(True)
         self.mode_bar.widgetForAction(self.test_action).setToolButtonStyle(
             Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         from gui.level.view_layout import ViewLayout
+        self.info_action = QAction(_tr("Info and controls"), self, checkable=True)
+        self.info_action.setToolTip(_tr("Object counts, camera position and the mouse controls along the bottom of the view."))
         self.views = ViewLayout(self)
         self.test_action.setEnabled(False)
         self.edit_mode = True
@@ -1467,8 +1471,6 @@ class LevelViewer(SMSTViewer):
                    & (u + v <= 1 + 1e-6) & (t > 1e-6))
             if not self.views.ortho and self._drawmap is not None and not isinstance(self.view, int):
                 hit &= ~self._drawmap.faces
-            if self.views.ortho:
-                hit &= t <= 8*self.views.spans[self.views.pane]
             hidden = self.hidden_groups | self._flip_hidden()
             if hidden:
                 hit &= ~np.isin(self._face_instance,
@@ -1528,6 +1530,32 @@ class LevelViewer(SMSTViewer):
             self._last_face = None
             return sprite[0]
         return hit_instance
+
+    def sight_distance(self, eye, forward):
+        """How far off what is straight ahead is, or None: where the wheel stops."""
+        if self.scene is None or not self.model_data:
+            return None
+        seen = self._model_view_projection().map(QVector4D(*(eye + forward), 1.0))
+        found = []
+        if seen.w() > 0:
+            sprite = self._pick_sprite((seen.x() / seen.w() + 1) / 2 * self.width(),
+                                       (1 - seen.y() / seen.w()) / 2 * self.height(), eye, forward)
+            if sprite is not None:
+                found.append(sprite[1])
+        if len(self.model_data.get("faces") or ()):
+            if self._face_instance is None or self._pick_vertices is None:
+                self._build_face_index()
+            drawn = np.ones(len(self._pick_faces), dtype=bool)
+            if self._drawmap is not None and not isinstance(self.view, int):
+                drawn &= ~self._drawmap.faces
+            hidden = self.hidden_groups | self._flip_hidden()
+            if hidden:
+                drawn &= ~np.isin(self._face_instance, list(hidden))
+            hit = polygon_pick.nearest_face(eye, forward, self._pick_vertices, self._pick_faces,
+                                            drawn, mvp=self._model_view_projection())
+            if hit is not None:
+                found.append(hit[1])
+        return min(found) if found else None
 
     def _pick_sprite(self, x, y, origin, direction):
         """Pick the visible billboard rectangle under the cursor."""
@@ -1645,8 +1673,6 @@ class LevelViewer(SMSTViewer):
             hit = live & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-6)
             if not self.views.ortho and self._drawmap is not None and not isinstance(self.view, int):
                 hit &= ~self._drawmap.faces
-            if self.views.ortho:
-                hit &= t <= 8*self.views.spans[self.views.pane]
             hidden = self.hidden_groups | self._flip_hidden()
             if hidden:
                 hit &= ~np.isin(self._face_instance, list(hidden))
@@ -1711,6 +1737,31 @@ class LevelViewer(SMSTViewer):
                         None if instance.pickup is None else instance.pickup.plane)
         self.setCursor(Qt.CursorShape.SizeAllCursor)
         self.controls_label.setText(_tr("Move: follow mouse | Left-click: place | Esc/right-click: cancel"))
+        self._place_labels()
+
+    def drop_to_ground(self):
+        """Put the selected object's lowest point on the ground straight under it."""
+        instance = next((i for i in self.instances if i.index == self.selected), None)
+        if (instance is None or not instance.movable or instance.authored
+                or getattr(self, "loading", False)):
+            return
+        drop = self.scene.ground_drop(instance)
+        if drop is None:
+            self.show_status(_tr("There is no ground under this object."), done=True)
+            return
+        self.edit_starting.emit()
+        try:
+            if instance.pickup is not None:
+                self.scene.move_pickup(instance, (instance.x, instance.y - drop, instance.z), axis="vertical")
+            else:
+                instance.y -= drop
+                instance.to_record()
+        except ValueError as error:
+            self.edit_cancelled.emit()
+            self.show_status(str(error), done=True)
+            return
+        self.refresh_instance(instance.index)
+        self.instance_moved.emit(instance.index)
 
     def _finish_move(self, cancel=False):
         if self._moving is None:
@@ -1732,6 +1783,7 @@ class LevelViewer(SMSTViewer):
             self.instance_moved.emit(index)
         self.unsetCursor()
         self.controls_label.setText(controls_text())
+        self._place_labels()
 
     def mouseMoveEvent(self, event):
         if self.views.pan is not None:
@@ -1796,7 +1848,8 @@ class LevelViewer(SMSTViewer):
         if self._context_press is not None and event.button() == Qt.MouseButton.RightButton:
             point, index = self._context_press
             self._context_press = None
-            self.select(index)
+            if index != self.selected:      # already selected: its picked face stays
+                self.select(index)
             menu = QMenu(self)
             instance = self.instances[index]
             if self._can_edit():
@@ -1827,6 +1880,7 @@ class LevelViewer(SMSTViewer):
                                     (_tr("Move horizontally"), "horizontal")):
                     action = menu.addAction(title)
                     action.triggered.connect(lambda checked=False, m=mode: self.begin_move(m))
+                menu.addAction(_tr("Drop to ground"), self.drop_to_ground)
             menu.exec(event.globalPosition().toPoint())
             event.accept()
             return

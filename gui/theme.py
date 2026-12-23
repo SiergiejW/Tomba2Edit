@@ -93,7 +93,10 @@ QToolBar#viewerToolbar QToolButton {
     margin: 2px;
     border-radius: 4px;
 }
-QToolBar#viewerToolbar QToolButton:hover {
+QToolBar#viewerToolbar QToolButton[mode="true"]:!checked {
+    background-color: rgba(190, 190, 190, 128);
+}
+QToolBar#viewerToolbar QToolButton:hover, QToolBar#viewerToolbar QToolButton[mode="true"]:!checked:hover {
     background-color: rgba(255, 255, 255, 180);
 }
 QLabel#viewerOverlay {
@@ -245,6 +248,9 @@ QToolBar QToolButton:disabled {{
 QToolBar#viewerToolbar {{
     background-color: {_GREY["face"]};
     border-bottom: 1px solid {_GREY["dark"]};
+}}
+QToolBar#viewerToolbar QToolButton[mode="true"]:!checked {{
+    background-color: #dadada;
 }}
 QLabel#viewerOverlay {{
     background-color: transparent;

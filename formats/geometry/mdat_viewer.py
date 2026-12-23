@@ -396,6 +396,16 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             ray[0], ray[1], self._pick_vertices, self._pick_faces,
             self._face_polygon, mvp=self._model_view_projection())
 
+    def sight_distance(self, eye, forward):
+        """How far off the surface straight ahead is, or None: where the wheel stops."""
+        if not self.model_data or not self.model_data.get("polygons"):
+            return None
+        if self._face_polygon is None:
+            self._build_face_index()
+        hit = polygon_pick.nearest_face(eye, forward, self._pick_vertices, self._pick_faces,
+                                        mvp=self._model_view_projection())
+        return None if hit is None else hit[1]
+
     def _build_face_index(self):
         """Arrays the ray test needs, and which triangle belongs to which
         polygon - a quad contributes two."""
@@ -874,10 +884,7 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         """Handle window resize"""
         self.camera_controls.display_center = [w // 2, h // 2]
         GL.glViewport(0, 0, w, h)
-        self.stats_label.adjustSize()
-        self.stats_label.move(6, h - self.stats_label.height() - 6)
-        self.controls_label.adjustSize()
-        self.controls_label.move(w - self.controls_label.width() - 6, h - self.controls_label.height() - 6)
+        self._place_labels()
 
     def frame_level(self, heading=LEVEL_HEADING, pitch=LEVEL_PITCH):
         """Open every room with the whole of it in shot, from the angle
@@ -961,8 +968,7 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             if self.anim_timer.isActive():
                 line += _tr('  tick {0}').format(self.anim_tick)
         self.stats_label.setText(line + "\n" + cam.status_text())
-        self.stats_label.adjustSize()
-        self.stats_label.move(6, self.height() - self.stats_label.height() - 6)
+        self._place_labels()
 
     def paintGL(self):
         if self._outline_arrays is not None:

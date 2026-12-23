@@ -995,6 +995,11 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                                        self.width(), self.height())
         if ray is None:
             return None
+        hit = self._nearest_face(*ray)
+        return None if hit is None else int(self._face_polygon[hit[0]])
+
+    def _nearest_face(self, origin, direction):
+        """(triangle, distance) of the nearest one drawn along a ray, or None."""
         if self._pick_vertices is None:
             # The posed or spread positions, not the rest ones, so what
             # gets picked is what is actually on screen.
@@ -1009,9 +1014,14 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             hidden = np.array([p["group"] in self.hidden_groups
                                for p in self.polygons], dtype=bool)
             drawable = ~hidden[self._face_polygon]
-        return polygon_pick.nearest_polygon(
-            ray[0], ray[1], self._pick_vertices, self._pick_faces,
-            self._face_polygon, drawable, mvp=self._model_view_projection())
+        return polygon_pick.nearest_face(
+            origin, direction, self._pick_vertices, self._pick_faces,
+            drawable, mvp=self._model_view_projection())
+
+    def sight_distance(self, eye, forward):
+        """How far off the surface straight ahead is, or None: where the wheel stops."""
+        hit = self._nearest_face(eye, forward) if self.polygons else None
+        return None if hit is None else hit[1]
 
     def keyPressEvent(self, event):
         """F frames what is picked, the way every viewport does."""
@@ -1411,13 +1421,6 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.camera_controls.display_center = [w // 2, h // 2]
         GL.glViewport(0, 0, w, h)
         self._place_labels()
-
-    def _place_labels(self):
-        self.stats_label.adjustSize()
-        self.stats_label.move(6, self.height() - self.stats_label.height() - 6)
-        self.controls_label.adjustSize()
-        self.controls_label.move(self.width() - self.controls_label.width() - 6,
-                                 self.height() - self.controls_label.height() - 6)
 
     def _update_stats_label(self):
         model = self.model_data

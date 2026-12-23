@@ -12,13 +12,13 @@ from formats.images.img_viewer import chunk_bounds
 from game import new_levels
 from game.level_run import EXPERIMENTAL_STOPPED, NATIVE_STOPPED, versions_for
 from gui.i18n import label, tr as _tr
-from gui.level.level_scene import PURIFIED_CHUNKS, PURIFIED_OFFSET, room_entries
+from gui.level.level_scene import PURIFIED_CHUNKS, PURIFIED_OFFSET, room_entries, stopped_chunk
 from psx.vram_viewer import decode_vram_bytes, vram_texels
 
 
 STILLS = {5: 0x24, 8: 0x25, 10: 0x26, 11: 0x27, 12: 0x28}
-# Two indexed stills from the ending. The snowy ranch (A04) and its
-# summit (A05) are separate levels. Only the summit has this state.
+# Two indexed stills from the ending, each with a gray palette (time stopped) and a coloured
+# one after it (purified). The snowy ranch (A04) and its summit (A05) are separate levels.
 STOPPED = {9: 0, 10: 1}
 AREA_TITLES = {0: "Town of the Fishermen", 1: "Large Mine Underground", 2: "Coal Mining Town",
                4: "Kujara Ranch", 5: "Kujara Ranch Summit",
@@ -121,8 +121,10 @@ class Thumbnails:
                     data = np.vstack([frame[60:180] for frame in shots])
                     return QImage(data.tobytes(), 240, 240, 720, QImage.Format.Format_RGB888).copy()
         source = chunk-PURIFIED_OFFSET if chunk in PURIFIED_CHUNKS else chunk
+        if stopped:
+            chunk = stopped_chunk(chunk)        # time stops in the purified level
         data = None
-        movie = 0x19 if stopped and source in STOPPED else STILLS.get(source)
+        movie = 0x19 if source in STOPPED and chunk != source else STILLS.get(source)
         if movie:
             if movie not in self.stills:
                 self.stills[movie] = self.vram(movie)
@@ -130,7 +132,7 @@ class Thumbnails:
             if memory:
                 if movie == 0x19:
                     col = STOPPED[source]
-                    data = still(memory, col, 0, 252+2*col)
+                    data = still(memory, col, 0, 252+2*col+(not stopped))
                 else:
                     col = int(chunk != source)
                     data = still(memory, col, 256, 510+col)

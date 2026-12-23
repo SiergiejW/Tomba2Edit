@@ -20,7 +20,7 @@ from math import gcd
 from types import SimpleNamespace
 
 import numpy as np
-from PyQt6.QtCore import QSettings, Qt, QTimer
+from PyQt6.QtCore import QPoint, QSettings, Qt, QTimer
 from PyQt6.QtGui import QAction, QPainter
 from PyQt6.QtWidgets import (
     QApplication,
@@ -45,7 +45,6 @@ from gui.level.row_delegate import ROW_HEIGHT, RowDelegate
 from gui.level import pickup_sprites
 from gui.level.level_viewer import LevelViewer
 from gui.widgets.texture_panel import TexturePanel
-from gui.widgets.panel_title import make_panel_title
 from gui.level.placement_palette import PlacementPalette
 from gui import i18n
 from gui.i18n import tr as _tr, N_, label as label_text
@@ -445,8 +444,8 @@ class LevelEditorPanel(QWidget):
         top.addWidget(self.viewer.mode_bar)
         top.addLayout(after, 1)
 
-        self.settings_button = QPushButton(_tr("Level settings"), self)
-        settings = QMenu(self.settings_button)
+        button = self.settings_button = QPushButton(_tr("Level settings…"), self)
+        settings = QMenu(button)
         self.clone_action = settings.addAction(_tr("Clone level and link exits…"), self._clone_town)
         settings.addAction(_tr("Export level template…"), self._export_level_template)
         self.geometry_action = settings.addAction(_tr("Edit level geometry…"), self._open_geometry)
@@ -454,23 +453,17 @@ class LevelEditorPanel(QWidget):
         self.weather_action = settings.addAction(_tr("Outdoor weather…"), self._choose_area_weather)
         self.weather_action.setVisible(False)
         settings.addAction(_tr("Haze range in preview…"), self._choose_haze_range)
-        self.settings_button.setMenu(settings)
+        # Not setMenu(): that adds an arrow, over the end of the text in some themes.
+        button.clicked.connect(lambda: settings.popup(button.mapToGlobal(QPoint(0, button.height()))))
         after.addWidget(self.settings_button)
         after.addStretch(1)
         after.addWidget(self.rooms_label)
         after.addWidget(self.view_box, 2)
-        # Shared by the tab on the gallery's edge and the View menu.
+        # Shared by the tab over the view's edge and the View menu.
         shown = QSettings("Tomba2Edit", "Tomba2Edit").value("level/thumbnails", True, type=bool)
         self.gallery_action = QAction(_tr("Level thumbnails"), self, checkable=True)
         self.gallery_action.setChecked(shown)
-        self.gallery_box = QWidget(self)
-        gallery_row = QHBoxLayout(self.gallery_box)
-        gallery_row.setContentsMargins(0, 0, 0, 0)
-        gallery_row.setSpacing(2)
-        self.gallery_tab = GalleryTab(self.gallery_action, self)
-        self._gallery_width = self.gallery.column_width() + 2 + self.gallery_tab.sizeHint().width()
-        gallery_row.addWidget(self.gallery, 1)
-        gallery_row.addWidget(self.gallery_tab, 0, Qt.AlignmentFlag.AlignTop)
+        self._gallery_width = self.gallery.column_width()
 
         left = QWidget(self)
         left_layout = QVBoxLayout(left)
@@ -498,7 +491,7 @@ class LevelEditorPanel(QWidget):
         # The presets and the texture run under the thumbnails to the window's edge.
         columns = self._columns = QSplitter(Qt.Orientation.Horizontal, self)
         columns.addWidget(self.viewer)
-        columns.addWidget(self.gallery_box)
+        columns.addWidget(self.gallery)
         columns.setStretchFactor(0, 1)
         columns.setStretchFactor(1, 0)
         columns.setCollapsible(1, False)
@@ -527,20 +520,22 @@ class LevelEditorPanel(QWidget):
         if not shown:
             self._fit_gallery(False)
         self.gallery_action.toggled.connect(self._show_gallery)
+        info = self.viewer.info_action
+        info.setChecked(QSettings("Tomba2Edit", "Tomba2Edit").value("level/view_info", True, type=bool))
+        self.viewer.views.show_info()
+        info.toggled.connect(self._show_view_info)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        layout.addWidget(make_panel_title(
-            _tr("A whole area and its rooms: the level, its background, and "
-            "everything the game stands in it - click an object to select "
-            "it, click again for the part under the cursor")))
         # Across the top of both: what is open belongs to the whole tab, not
         # to the list on the left, and the view gets the width back.
         top.setContentsMargins(6, 4, 6, 4)
         top.setSpacing(6)
         layout.addLayout(top)
         layout.addWidget(splitter, 1)
+        self.gallery_tab = GalleryTab(self.gallery_action, self.viewer, self)
+        self.gallery_tab.attach()
         self._enable(False)
 
     # --- the disc -----------------------------------------------------
@@ -558,20 +553,22 @@ class LevelEditorPanel(QWidget):
             instance.note = tr(instance.note)
         self.scene.notes = [tr(note) for note in self.scene.notes]
 
+    def _show_view_info(self, on):
+        QSettings("Tomba2Edit", "Tomba2Edit").setValue("level/view_info", on)
+        self.viewer.views.show_info()
+
     def _show_gallery(self, on):
         QSettings("Tomba2Edit", "Tomba2Edit").setValue("level/thumbnails", on)
         self._fit_gallery(on)
 
     def _fit_gallery(self, on):
-        """Hidden, the gallery leaves only its tab at the window's edge."""
+        """Hidden, the view takes its whole width; shown, it comes back as wide as it was."""
         sizes = self._columns.sizes()
-        tab = self.gallery_tab.sizeHint().width()
-        if not on and self.gallery.isVisibleTo(self):
-            self._gallery_width = max(sizes[1], self.gallery.column_width() + 2 + tab)
+        if not on and sizes[1]:
+            self._gallery_width = max(sizes[1], self.gallery.column_width())
         self.gallery.setVisible(on)
-        self.gallery_box.setMaximumWidth(16777215 if on else tab)
-        wide = self._gallery_width if on else tab
-        self._columns.setSizes([sum(sizes) - wide, wide])
+        if on:
+            self._columns.setSizes([sum(sizes) - self._gallery_width, self._gallery_width])
 
     def _refresh_levels(self):
         from gui.level.level_browser import level_choices

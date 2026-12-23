@@ -22,6 +22,7 @@ set_scene_radius() - or frame(), which does it for you.
 from PyQt6.QtCore import Qt, QTimer, QPoint, QEvent
 from PyQt6.QtGui import QCursor
 import math
+import re
 import sys
 
 import numpy as np
@@ -61,6 +62,9 @@ MODEL_LIFT = 0.15
 # travel from the camera to the model. It follows the freecam speed: speed
 # up while looking and the wheel strides further too.
 ZOOM_FRACTION = 0.10
+
+# Close to what the middle of the view looks at, a notch leaves this share of the way.
+ZOOM_NEAR = 0.8
 
 # A middle-drag's pivot sits at least this many wheel notches ahead, so a
 # floor right under the camera doesn't make orbiting a look-around.
@@ -309,6 +313,10 @@ class CameraControls:
         # some arbitrary distance. Held for the length of a drag in
         # _orbit_pivot so the point cannot drift under the mouse.
         self.orbit_distance = DEFAULT_SCENE_RADIUS
+        self._framed_on = None            # (centre, radius) F last put in the middle
+        self._zoom_seen = None            # (camera, distance) the last notch left
+        if hasattr(widget, "frameSwapped"):
+            widget.frameSwapped.connect(self._painted)
         self.orbit_mode = None            # None, "orbit" or "pan"
         self._orbit_pivot = None
         # A view can name what to circle instead - the Level Editor's
@@ -382,6 +390,7 @@ class CameraControls:
         self.camera_angle_h = heading
         self.camera_angle_v = pitch
         self.set_scene_radius(radius)
+        self._framed_on = None
         # What a middle-drag will circle: exactly what was just framed.
         self.orbit_distance = distance
         self._framed = True
@@ -435,6 +444,8 @@ class CameraControls:
         self._glide = [(self.camera_x, self.camera_y, self.camera_z), target,
                        0, max(int(frames), 1)]
         self.orbit_distance = distance
+        # The whole scene is no one thing to stop at.
+        self._framed_on = (centre, radius) if radius < self.scene_extent / 2 else None
         if getattr(self, "_glide_timer", None) is None:
             self._glide_timer = QTimer()
             self._glide_timer.timeout.connect(self._glide_step)
@@ -719,18 +730,54 @@ class CameraControls:
             return
         self._apply_zoom(notches)
 
+    def _painted(self):
+        self._zoom_seen = None
+
+    @property
+    def zoom_stop(self):
+        """How near the wheel gets to a thing: three times the views' near plane."""
+        return 3 * max(0.01, self.scene_extent / 500)
+
+    def _seen_distance(self):
+        """How far off what the middle of the view looks at is, or None: the
+        view's own sight_distance(), or what F framed while it is there."""
+        eye, forward = np.array(self._eye()), np.array(self._forward())
+        state = (*self._eye(), self.camera_angle_h, self.camera_angle_v)
+        if self._zoom_seen is not None and self._zoom_seen[0] == state:
+            return self._zoom_seen[1]    # several notches before a repaint
+        sight = getattr(self.widget, "sight_distance", None)
+        distance = sight(eye, forward) if sight is not None else None
+        if self._framed_on is not None:
+            centre, radius = self._framed_on
+            along = float((np.array(centre) - eye) @ forward)
+            # A surface behind it is the background, seen through a gap in it.
+            if (along > 0 and np.linalg.norm(eye + forward * along - centre) <= radius / 10
+                    and (distance is None or distance > along + radius)):
+                return along
+        return distance
+
     def _apply_zoom(self, notches):
         forward_x, forward_y, forward_z = self._forward()
         step = notches * self.zoom_step
+        # A fixed stride would jump through what is being looked at, so near it
+        # each notch goes a share of what is left, and stops just short.
+        seen = self._seen_distance()
+        if seen is not None:
+            if notches > 0:
+                room = seen - self.zoom_stop
+                step = max(0.0, min(step, room * (1.0 - ZOOM_NEAR ** notches)))
+            else:
+                step = max(step, notches * max(seen, self.zoom_stop) / 2)
         # Zooming walks the camera towards what it is orbiting, so the
         # pivot comes back by the same step - otherwise it runs ahead of
-        # the camera and orbiting circles thin air. The camera is not
-        # stopped at the pivot: it carries on through whatever is there.
+        # the camera and orbiting circles thin air.
         self.orbit_distance = max(self.scene_radius * MIN_ORBIT,
                                   self.orbit_distance - step)
         self.camera_x -= forward_x * step
         self.camera_y -= forward_y * step
         self.camera_z -= forward_z * step
+        self._zoom_seen = (None if seen is None else
+                           ((*self._eye(), self.camera_angle_h, self.camera_angle_v), seen - step))
         self.widget.update()
 
     def wheelEvent(self, event):
@@ -906,6 +953,9 @@ class CameraEventMixin:
     to set self.camera_controls before any event can arrive, which for a
     QOpenGLWidget means in __init__."""
 
+    def _place_labels(self):
+        place_info(self.stats_label, self.controls_label, self.width(), self.height())
+
     def event(self, event):
         # A trackpad's pinch is a native gesture rather than a wheel, and
         # Qt hands it over as an event of its own - see
@@ -954,6 +1004,57 @@ def selection_centre(points):
     return tuple(float(v) for v in (array.min(axis=0) + array.max(axis=0)) / 2)
 
 
+def _wrap_info(label, width):
+    """Wrap to `width`, only at a | or a double space unless one piece alone is too wide."""
+    text = label.text()
+    pieces = re.split(r"  |\| |\n", text)
+    metrics = label.fontMetrics()
+    frame = label.width() - max(metrics.horizontalAdvance(line) for line in text.split("\n"))
+    if max(map(metrics.horizontalAdvance, pieces)) + frame + 2 <= width:
+        label.setText(re.sub(r"(?<![ |]) (?! )", "\u00a0", text))
+    label.setWordWrap(True)
+    label.resize(width, label.heightForWidth(width))
+
+
+def place_info(stats, hint, width, height):
+    """`stats` in the bottom left corner, `hint` in the bottom right, never over each other:
+    without room for both they wrap to share the width, and in a narrow view they stack."""
+    edge, gap, narrow = 6, 8, 260
+    shown = [label for label in (stats, hint) if not label.isHidden()]
+    for label in (stats, hint):
+        if label.wordWrap():
+            label.setWordWrap(False)
+            label.setText(label.text().replace("\u00a0", " "))
+        label.adjustSize()
+    room = width - 2 * edge
+    wants = [label.width() for label in shown]
+    stacked = False
+    if len(shown) == 2 and sum(wants) + gap > room:
+        half = (room - gap) // 2
+        stacked = half < narrow
+        if stacked:
+            wide = [room, room]
+        else:
+            wide = [max(half, room - gap - wants[1]), max(half, room - gap - wants[0])]
+    else:
+        wide = [room] * len(shown)
+    for label, want, most in zip(shown, wants, wide):
+        if want > most > 0:
+            _wrap_info(label, most)
+    side = Qt.AlignmentFlag.AlignLeft if stacked else Qt.AlignmentFlag.AlignRight
+    if hint.alignment() != side | Qt.AlignmentFlag.AlignVCenter:
+        hint.setAlignment(side | Qt.AlignmentFlag.AlignVCenter)
+    bottom = height - edge
+    hint.move(width - hint.width() - edge, bottom - hint.height())
+    if stacked:
+        hint.move(edge, bottom - hint.height())
+        bottom = hint.y() - gap
+        if bottom - stats.height() < edge:          # no height for both: the numbers stay
+            hint.move(edge, height)
+            bottom = height - edge
+    stats.move(edge, bottom - stats.height())
+
+
 def install_orbit_view(viewer, key, default, points, hint_prefix=""):
     """Add the Orbit view toggle to `viewer.toolbar`, remembered under `key`.
     `points()` returns everything shown, in view units, or None."""
@@ -971,9 +1072,7 @@ def install_orbit_view(viewer, key, default, points, hint_prefix=""):
         controls.end_orbit()
         controls.orbit_view = on
         viewer.controls_label.setText(hint_prefix + _tr(ORBIT_VIEW_HINT if on else CONTROLS_HINT))
-        viewer.controls_label.adjustSize()
-        viewer.controls_label.move(viewer.width() - viewer.controls_label.width() - 6,
-                                   viewer.height() - viewer.controls_label.height() - 6)
+        viewer._place_labels()
 
     def toggled(on):
         settings._store.setValue(f"camera/orbit_view_{key}", on)

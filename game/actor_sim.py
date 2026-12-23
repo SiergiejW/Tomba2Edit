@@ -301,6 +301,11 @@ SPRITE_CLUT = 0x5C
 PARTS = 0xC0
 DESTROY_STATE = 3
 RENDER_MODE, RENDER_MODE_MASK, SEMI_SWITCH = 0x0D, 0x0B, 0x1B
+# f_DrawPresentationActorList's own routines for a render kind of these (area, kind): the last
+# so many parts are ends to hang a strip of texture between, whatever model they name - the
+# Windmill's collapse (0x8012A43C) and a Kujara room's (0x8013DD58), both naming group 0.
+PRESENTATION_CLASS = 3
+STRIP_ENDS = {(0, 3): 1, (4, 7): MAX_PARTS}
 # Frames of a code-drawn effect recorded as a clip, after running it this
 # many first so its particles are coming and going steadily - record_clips.
 CLIP_FRAMES = 64
@@ -2930,6 +2935,8 @@ class World:
         actor.hidden = bool(count and not drawn)
         actor.waiting = actor.ran and read(a + LIFECYCLE, 1) == 0
         count = min(count, drawn)
+        if read(a + CLASS, 1) == PRESENTATION_CLASS:
+            count = max(0, count - STRIP_ENDS.get((self.area_number, read(a + RENDER_KIND, 1)), 0))
         blend = self.render_blend(a)
         turn = struct.unpack("<3h", mem.bytes(a + TURN, 6))
         root_m = rot_xyz(turn)

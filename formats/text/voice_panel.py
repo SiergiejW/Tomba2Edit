@@ -117,7 +117,7 @@ class VoicePanel(QWidget):
         self.names = NameStore("dialogue")
         self._edits = VoiceEditStore()
 
-        self.pick = QPushButton(_tr("Open BIN/IMG..."))
+        self.pick = QPushButton(_tr("Open ROM..."))
         self.pick.setToolTip(
             _tr("Only needed for a disc opened as a folder - opening a BIN "
             "normally sets this up on its own"))

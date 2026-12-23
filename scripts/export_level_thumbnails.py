@@ -1,7 +1,7 @@
 """One-off: write the Level Editor's gallery pictures to icons/level_thumbnails.
 
 The app only reads those files; replace any of them with your own picture
-(240x240, like the rest). A picture that is already there is kept: delete it to have it made
+(JPG, 240x240, like the rest). A picture that is already there is kept: delete it to have it made
 again. Many of them are views from the game's own camera where Tomba arrives, not made here.
 Run: python scripts/export_level_thumbnails.py [disc folder]"""
 import os
@@ -42,7 +42,7 @@ def main():
         if shot.isNull():
             print('no picture for', chunk, version)
             continue
-        shot.save(str(out / thumbnail_name(chunk, version)))
+        shot.save(str(out / thumbnail_name(chunk, version)), quality=93)
         print('wrote', thumbnail_name(chunk, version))
 
 

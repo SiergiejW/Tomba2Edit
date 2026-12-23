@@ -18,6 +18,10 @@ AXES = {
     9: ((0, 0, -1), (0, 1, 0)),
 }
 
+# How far a flat view sees each way, whatever its zoom: a level's coordinates are
+# 16-bit, so nothing in one is further off than this.
+DEPTH = 70.
+
 
 class ViewLayout:
     def __init__(self, viewer):
@@ -58,6 +62,13 @@ class ViewLayout:
             label.hide()
             self.labels[key] = label
 
+    def show_info(self):
+        """The two boxes along the bottom: in every single view, unless View turns them off."""
+        v = self.viewer
+        for label in (v.stats_label, v.controls_label):
+            label.setVisible(v.info_action.isChecked() and not self.quad)
+        v._place_labels()
+
     def change(self, mode):
         self.mode = mode
         self.active = mode if mode in AXES else 5
@@ -65,8 +76,7 @@ class ViewLayout:
         v = self.viewer
         v.translation_gizmo._sync_key = None
         v._warp_depth_key = None
-        v.stats_label.setVisible(not self.quad and mode != 6)
-        v.controls_label.setVisible(not self.quad and mode != 6)
+        self.show_info()
         for label in self.labels.values():
             label.adjustSize()
             label.setVisible(self.quad)
@@ -165,9 +175,8 @@ class ViewLayout:
         r = self.rect(key)
         if self.ortho:
             dx, dy = r.width()*self.scale()/2, r.height()*self.scale()/2
-            depth = self.spans[key]*4
             camera = QMatrix4x4()
-            camera.ortho(-dx, dx, -dy, dy, -depth, depth)
+            camera.ortho(-dx, dx, -dy, dy, -DEPTH, DEPTH)
             if key == 7:
                 camera.rotate(90, 1, 0, 0)
             elif key == 9:

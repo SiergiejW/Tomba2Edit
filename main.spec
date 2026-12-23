@@ -80,7 +80,7 @@ def _icon_files():
     folder = os.path.join(BUILD_DIR, "icons", "level_thumbnails")
     if os.path.isdir(folder):
         wanted.update("icons/level_thumbnails/" + name for name in os.listdir(folder)
-                      if name.lower().endswith(".png"))
+                      if name.lower().endswith(".jpg"))
     wanted = sorted(wanted)
     files = []
     for relative in wanted:

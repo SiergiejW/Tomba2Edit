@@ -433,7 +433,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         # toolbar. The other two stay in the File menu for when they are
         # genuinely wanted.
 
-        open_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DriveDVDIcon), _tr("Open BIN"), self)
+        open_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DriveDVDIcon), _tr("Open ROM"), self)
         open_action.setToolTip(
             _tr("Open the disc's data track (Track 1 of a bin/cue). This is the "
             "only source that carries the voice track intact"))
@@ -541,7 +541,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         # Toolbar buttons get their own shorter captions - the menu has
         # room for "Save Project As..." and a row of icons does not.
         for action, caption in ((open_project_action, N_("Open Project")),
-                                (open_action, N_("Open BIN")),
+                                (open_action, N_("Open ROM")),
                                 (export_action, N_("Export raw binary")),
                                 (export_bin_action, N_("Build Disc")),
                                 (save_project_as_action, N_("Save Project"))):

@@ -87,7 +87,7 @@ class SfxPanel(QWidget):
         self._cache = {}
         self.names = NameStore("sfx")
 
-        self.pick = QPushButton(_tr("Open BIN/IMG..."))
+        self.pick = QPushButton(_tr("Open ROM..."))
         self.pick.setToolTip(
             _tr("Only needed for a disc opened as a folder - opening a BIN "
             "normally sets this up on its own"))

@@ -372,7 +372,7 @@ class TXTDViewer(QWidget):
         # master uses is not established, so it is a choice here rather
         # than a guess - if a line plays the wrong clip, step the table.
         voice_row = QHBoxLayout()
-        self.open_voice_button = QPushButton(_tr("Open BIN/IMG"))
+        self.open_voice_button = QPushButton(_tr("Open ROM"))
         self.open_voice_button.setToolTip(
             _tr("The disc's data track (Track 1) - the voice track only "
             "survives there, not in a CD folder or an ISO"))
