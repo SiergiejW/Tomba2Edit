@@ -147,7 +147,7 @@ class LevelEditorPanel(QWidget):
         self.dat_path = None
         self.idx_path = None
         self.chunk = None
-        self._warp_first = None
+        self._warp_first = self._door_first = None
         self._warp_post = None
         self.overlay_for_area = lambda _chunk: None
         self.vram_for_area = lambda _chunk: None
@@ -376,6 +376,12 @@ class LevelEditorPanel(QWidget):
         pickup_form.addRow(_tr("Item category"), self.pickup_category)
         edit_layout.addWidget(self.pickup_options)
         self.pickup_options.hide()
+        from gui.level.door_editor import DoorBox
+        self.door_options = DoorBox(self)
+        edit_layout.addWidget(self.door_options)
+        from gui.level.machine_editor import MachineBox
+        self.machine_options = MachineBox(self)
+        edit_layout.addWidget(self.machine_options)
 
         # A03's Seeds of Strength: a position relative to one track node.
         self.seed_options = QGroupBox(_tr("Seed of Strength"), self)
@@ -705,7 +711,7 @@ class LevelEditorPanel(QWidget):
         business working out where an Axx.BIN lives or how to decompress
         a VRAM chunk when the window already knows both."""
         self._cancel_load()
-        self._warp_first = None
+        self._warp_first = self._door_first = None
         self.scene = None
         self.dat_path = dat_path
         self.idx_path = idx_path
@@ -867,6 +873,8 @@ class LevelEditorPanel(QWidget):
         self.progress_label.setVisible(version != 2)
         if self._warp_first and not self._warp_first.far and self._warp_first.chunk != chunk:
             self._warp_first = None
+        if self._door_first and not self._door_first.far and self._door_first.chunk != chunk:
+            self._door_first = None
         self._loading = True
         self._stage_seen = self._hold_stages
         self._stage_keep_camera = keep_camera
@@ -1062,13 +1070,14 @@ class LevelEditorPanel(QWidget):
                 self._warp_arrival = None
                 self._frame_arrival(target[1], target[2])
             self.palette.setEnabled(self.viewer.edit_mode)
+            self.palette.set_area(scene.area_index)
             self.apply_button.setEnabled(True)
             self.viewer.show_status(
                 _tr('AREA_{0:02X} loaded in {1:.1f}s').format(self.chunk, time.perf_counter() - self._stage_started), done=True)
             post, self._warp_post = self._warp_post, None
             if post is not None and post[0] == self.chunk:
                 other = next((i for i in scene.instances if i.placement is not None and i.follow is None
-                              and i.placement.handler == post[1]), None)
+                              and post[1] in (i.placement.handler, (i.placement.handler, i.placement.slot))), None)
                 if other is not None:
                     self.viewer.select(other.index)
                     self._fly((other.x, other.y, other.z), self._shot_at(other.game_position))
@@ -1079,6 +1088,8 @@ class LevelEditorPanel(QWidget):
                 self.viewer.select(made.index)
             if self._warp_first and self._warp_first.far and self._warp_first.chunk != self.chunk:
                 self.viewer.show_status(_tr("Now drop Warp pair where the other post should stand."), done=True)
+            if self._door_first and self._door_first.far and self._door_first.chunk != self.chunk:
+                self.viewer.show_status(_tr("Now drop the same door where the other one should stand."), done=True)
             self._remember(self._scene_memory_cache,
                            (self._stage_chunk, self._stage_progress, self._stage_fast, i18n.language),
                            payload, keep=6)
@@ -1332,7 +1343,7 @@ class LevelEditorPanel(QWidget):
         by_index = {i.index: i for i in instances}
         parents = {}
         for instance in instances:
-            link = (instance.follow[0] if instance.follow
+            link = (instance.follow[0] if instance.follow else instance.rides[0] if instance.rides
                     else instance.pickup_parent)
             if link in by_index and link != instance.index:
                 parents[instance.index] = link
@@ -2336,6 +2347,9 @@ class LevelEditorPanel(QWidget):
         instance = self._instance(index)
         if instance is None or self._loading:
             return
+        if instance.door is not None:
+            return self.viewer.show_status(_tr('Drag the door to move it; turn it and choose who it lets through in Selected.'),
+                                           done=True)
         if instance.warp_destinations and instance.warp_destinations[0][0] == 'level':
             return self.viewer.show_status(_tr('Drag the post to move it. Its other end is in {0}.').format(
                 instance.warp_destinations[0][3]), done=True)
@@ -2554,6 +2568,8 @@ class LevelEditorPanel(QWidget):
             and not getattr(self, '_loading', False))
         self._update_area_scripts()
         self._print_selection(instance)
+        self.door_options.fill(instance)
+        self.machine_options.fill(instance)
         if instance is None:
             self.details.setText(_tr("Click something in the view, or pick a row."))
             for box in self.boxes.values():
@@ -2600,7 +2616,8 @@ class LevelEditorPanel(QWidget):
             self.boxes['Angle'].setEnabled(False)
             self.boxes['Angle'].setToolTip(_tr('This NPC’s scene record stores position; rotation is controlled by its native actions.'))
             self.model_box.setEnabled(False)
-        if instance.placement is not None and instance.prop is None:
+        made = instance.prop or instance.door or instance.tunnel or instance.machine
+        if instance.placement is not None and made is None:
             ignored = _tr("The game's own code for this object ignores this angle.")
             used = placement_module.turns(os.path.basename(self.scene.overlay_path or ""), instance.placement)
             for box, on in zip(("Angle", "Turn Z"), used):
@@ -2624,7 +2641,7 @@ class LevelEditorPanel(QWidget):
         prop = instance.prop
         for name in ("Turn X", "Turn Z", "Size"):
             self.selected_form.setRowVisible(self.boxes[name], prop is not None)
-        two = prop is None and instance.placement is not None and instance.pickup is None
+        two = (instance.prop or instance.door or instance.tunnel or instance.machine) is None and instance.placement is not None and instance.pickup is None
         if two:
             self.selected_form.setRowVisible(self.boxes["Turn Z"], True)
             self.boxes["Turn Z"].setValue(instance.placement.angle2)
@@ -2770,12 +2787,21 @@ class LevelEditorPanel(QWidget):
         source = self.model_box.currentData()
         if source == instance.source:
             return
-        if instance.prop is not None and source is None:
+        made = next((kind for kind in ('prop', 'door', 'tunnel') if getattr(instance, kind) is not None), None)
+        if made and source is None:
             return
         self.undo.remember()
+        if instance.door is not None:
+            from gui.level.door_editor import restyled
+            instance.door = restyled(self.scene, instance.door, source)
+            instance.angle, hinge = instance.door.turn, instance.door.hinge
+            instance.offsets = (level_scene.view_offset((hinge[0], 0, hinge[1])),)
+        elif instance.tunnel is not None:
+            instance.tunnel = instance.tunnel._replace(file=source[0], group=source[1])
         instance.source = source
-        if instance.prop is not None:
-            instance.prop = instance.prop._replace(file=source[0], group=source[1])
+        if made:
+            if instance.prop is not None:
+                instance.prop = instance.prop._replace(file=source[0], group=source[1])
             self._placement_dirty = True
             self._rebuild()
             return
@@ -3273,8 +3299,7 @@ class LevelEditorPanel(QWidget):
             if old is not None:
                 files[scene.overlay_path] = signs.set_text(overlay, record.handler, text)
             else:
-                position = level_scene.view_point(
-                    scene.pickup_position(point, 0, snap_ground=True, view=None)[0])
+                position = scene.beside(point, level_scene.SIGN_ASIDE)
                 files[scene.overlay_path], files[self.exe_path] = signs.add_sign(
                     overlay, Path(self.exe_path).read_bytes(), like, position, text, data)
             self._placement_files.update(self._write_placement_files(files))
@@ -3285,15 +3310,30 @@ class LevelEditorPanel(QWidget):
         self.load_area(self.chunk, keep_camera=True, keep_view=None)
         self.viewer.show_status(_tr("Signpost text saved."), done=True)
 
-    def _add_door(self, point):
-        """Drop a Laughing or Crying Door - see game/doors.py."""
+    def _add_house(self, category, point):
+        """Drop a door that leads somewhere, the shrinking tunnel or a machine - see door_editor.py, machine_editor.py."""
+        from game import machines
+        from gui.level import door_editor, machine_editor
+        try:
+            if category in machines.KEYS:
+                machine_editor.add(self, category, point)
+            elif category == 'tunnel':
+                door_editor.add_tunnel(self, point)
+            else:
+                door_editor.add(self, category, point)
+        except (ValueError, OSError) as exc:
+            self._door_first = None
+            QMessageBox.information(self, _tr("Couldn't add the object"), str(exc))
+
+    def _add_fruit(self, point):
+        """Drop a Laughing or Crying Fruit - see game/doors.py."""
         from game import doors, object_copy
         from gui.level import clipboard
         try:
             if self._outside_area_view():
                 raise ValueError(_tr("New objects go in the Area view, not inside a room."))
             if self.scene.area_index != doors.AREA:
-                raise ValueError(_tr("The Laughing and Crying Doors belong to the program of Donglin Forest. They can be "
+                raise ValueError(_tr("The Laughing and Crying Fruits belong to the program of Donglin Forest. They can be "
                                      "placed there and in new levels made from it."))
             if not self.scene.overlay_path or not self.apply_changes():
                 return
@@ -3302,9 +3342,9 @@ class LevelEditorPanel(QWidget):
                 ((table, data) for record, data, table in self._template_objects() if record.handler == doors.HANDLER),
                 (None, None))
             if source is None:
-                raise ValueError(_tr("These doors were not found in this version of the game."))
+                raise ValueError(_tr("These fruits were not found in this version of the game."))
             labels = [_tr(label) for _face, _rope, label in doors.KINDS]
-            label, ok = QInputDialog.getItem(self, _tr("Laughing and Crying Doors"), _tr("Door:"), labels, 0, False)
+            label, ok = QInputDialog.getItem(self, _tr("Laughing and Crying Fruits"), _tr("Fruit:"), labels, 0, False)
             if not ok:
                 return
             face, rope, _label = doors.KINDS[labels.index(label)]
@@ -3378,8 +3418,7 @@ class LevelEditorPanel(QWidget):
             if scene.area_index >= warp_posts.AREAS:
                 raise ValueError(_tr("Warp posts work in the nine main areas only."))
             source, data = self._sign_source(scene)
-            position, plane = scene.pickup_position(point, 0, snap_ground=True, view=None)
-            spot = (level_scene.view_point(position), plane)
+            spot = (scene.beside(point, level_scene.SIGN_ASIDE), scene.path_at(point)[1])
             first = self._warp_first
             if first is not None and first.far and first.chunk != self.chunk:
                 self._link_levels(first, spot, source, data)
@@ -3464,6 +3503,9 @@ class LevelEditorPanel(QWidget):
         """{path: bytes} of other levels whose posts lead to one that moved here."""
         from game import warp_posts
         files = {}
+        for instance in self.scene.instances:
+            if instance.door is not None and instance.follow is None:
+                self._aim_far_door(overlay, instance, files)
         for record in self.scene.placements:
             far = warp_posts.link(overlay, record.handler)
             if far is None:
@@ -3480,6 +3522,26 @@ class LevelEditorPanel(QWidget):
                 files[path] = new
         return files
 
+    def _aim_far_door(self, overlay, instance, files):
+        from game import warp_doors
+        record = instance.placement
+        far = warp_doors.link(overlay, record.handler, record.slot)
+        path = None if far is None or far.area is None else self.overlay_for_area(
+            far.page or far.area + level_scene.FIRST_AREA_CHUNK)
+        if path is None:
+            return
+        old = files.get(path) or Path(path).read_bytes()
+        back = warp_doors.link(old, far.handler, far.slot)
+        area = self.scene.area_index
+        if back is None or (back.handler, back.slot, back.area) != (record.handler, record.slot, area):
+            return
+        spot = self.scene.door_landing(instance)
+        here = warp_doors.Link(record.handler, record.slot, area, self._landing(self.scene.overlay_path, area, spot),
+                               self.chunk if self.chunk in self.new_levels else 0)
+        new = warp_doors.aim(old, far.handler, far.slot, here, spot)
+        if new != old:
+            files[path] = new
+
     def _add_pickup(self, category, point):
         if (self.scene is None or not self.viewer.edit_mode
                 or getattr(self, "_loading", False)):
@@ -3490,8 +3552,11 @@ class LevelEditorPanel(QWidget):
             return self._add_warp(point)
         if category == "sign":
             return self._add_sign(point)
-        if category == "door":
-            return self._add_door(point)
+        if category == "fruit":
+            return self._add_fruit(point)
+        from game import machines
+        if category in machines.KEYS or category == "tunnel" or category.endswith("_door"):
+            return self._add_house(category, point)
         if category == "prop":
             return self._add_prop(point)
         if category in ("enemy", "copy"):
@@ -3687,10 +3752,11 @@ class LevelEditorPanel(QWidget):
                 struct.pack_into('<hhh',native,offset+4,*(int(round(v))-s for v,s in zip(instance.game_position,instance.scene_shift)))
             from game import new_npc
             native = self._stage_seeds(bytearray(new_npc.follow_sections(old_overlay, bytes(native))))
-            from game import props, warp_posts
+            from game import machines, props, warp_doors, warp_posts
             plane_of = lambda at: self.scene.pickup_position(level_scene.view_point(at), 0, view=None)[1]
             overlay = warp_posts.refresh(bytes(native), self.scene.placements, plane_of)
-            overlay = props.refresh(overlay, self.scene.instances)
+            overlay = machines.refresh(props.refresh(overlay, self.scene.instances), self.scene.instances, plane_of)
+            overlay = warp_doors.refresh(overlay, self.scene.instances, self.scene.door_landing)
             aimed = self._aim_far_posts(overlay, plane_of)
             overlay, exe, records = pickup_edit.stage_pickups(
                 overlay, old_exe, self.scene.pickups)

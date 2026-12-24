@@ -21,6 +21,33 @@ loose-pickup table (walked by the 32-record cluster manager). Retail never
 mixes the two. Each table holds at most 32 records. An area without a
 native table of the right kind needs its spawn code implemented first.
 
+## Doors, tunnels and machines
+
+- **Doors** come in pairs: drop one, then the other, in the same level or
+  another. A door can be for anybody, or only for a laughing, crying or tiny
+  Tomba. Using one is Up and Circle on the near side of it. They work in the
+  nine main areas; six share two blocks of the NPC region.
+- **Minitta tunnel** shrinks Tomba one way and gives his size back the other.
+- **Machines** are the levels' own objects, freed from their place. Tomba's
+  grip on them is part of that level's program, so each works only there and
+  in new levels made from it:
+
+  | Level | Machines |
+  | --- | --- |
+  | Town of the Fishermen | swing, wooden and tipping barrel, seesaw, rope, springboard, swinging platform, water plant |
+  | Large Mine Underground | hanging chain |
+  | Donglin Forest | climbing swing, water plant |
+  | Kujara Ranch | water plant |
+  | Kujara Ranch Summit | stone and ice block, hanging bundle, water plant |
+  | Water Temple | water plant |
+
+  The swinging platform needs a path that runs into the picture. A stone or
+  ice block can hide an item, once per saved game. Five machines share a block
+  of the NPC region, ten when they are water plants.
+
+`game/warp_doors.py`, `game/door_models.py` and `game/machines.py` have the
+code they run on.
+
 ## Where added data lives in RAM
 
 The game uses every byte of its 2 MB. Measured over 70 retail savestates

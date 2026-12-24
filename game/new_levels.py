@@ -541,8 +541,9 @@ def make_overlay(exe, overlay, area, bare, others=()):
             out[CHESTS - BASE:CHESTS - BASE + len(code)] = code
     out[COUNT_AT - BASE + 1:COUNT_AT - BASE + 3] = bytes(given.get(kind, 0) for kind in ('chest', 'loose'))
 
+    from formats.collision import town_collision
     from game import object_copy
-    taken = [(pickup_edit.CUSTOM_OFFSET, pickup_edit.TABLES_OFFSET)]
+    taken = [(pickup_edit.CUSTOM_OFFSET, pickup_edit.TABLES_OFFSET), town_collision.window(overlay) or (0, 0)]
     taken += [(t[0].offset, t[0].offset + pickup_edit.TABLE_CAPACITY) for t in tables]
     objects = {}
     for address, sites in object_tables(exe, area):
@@ -579,7 +580,16 @@ def make_overlay(exe, overlay, area, bare, others=()):
             out[at:at + slot] = (rows + b'\xff').ljust(slot, b'\0')
         for sites in named if address else ():
             own.update(_named(exe, sites, address))
-    return with_words(bytes(out), own)
+    made = bytes(out)
+    if bare:
+        from game import new_npc
+        made = new_npc.without_unreached(made)
+    from game import machines
+    taken = set().union(*(machines.gifts(other) for _exe, other in others), machines.gifts(made))
+    made, top = machines.renumber(made, max(taken, default=pickup_edit.NEW_BIT_START - 1) + 1)
+    if top > pickup_edit.BANK_BITS:
+        raise ValueError(_tr('The save file has no room for that many more hidden items.'))
+    return with_words(made, own)
 
 
 def _start(kind, table):

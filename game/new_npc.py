@@ -339,16 +339,25 @@ def _block_index(handler):
 def is_generated(overlay, handler):
     """Whether `handler` is one of this area's editor-created NPCs."""
     index = _block_index(handler)
-    from game import props, signs, warp_posts
+    from game import props, signs, warp_doors, warp_posts
     return (index is not None and index in used_blocks(overlay)
             and signs.custom_text(overlay, handler) is None
-            and not warp_posts.is_post(overlay, handler) and not props.is_prop(overlay, handler))
+            and not warp_posts.is_post(overlay, handler) and not props.is_prop(overlay, handler)
+            and not warp_doors.span(overlay, handler))
 
 
 def allocation_pool(model):
     """The native record pool large enough for this model's part pointers."""
     _validate_model(model)
     return 3 if model.parts <= 18 else 4
+
+
+def without_unreached(overlay):
+    """The overlay with no handler blocks left in it when nothing leads to any."""
+    words = struct.unpack_from(f"<{(REGION + 0x10) // 4}I", overlay) if len(overlay) >= REGION_END else ()
+    if not words or any(overlay[LIST_AT:BLOCKS_AT]) or any(BASE + BLOCKS_AT <= w < BASE + REGION_END for w in words):
+        return bytes(overlay)
+    return bytes(overlay[:BLOCKS_AT]) + bytes(REGION_END - BLOCKS_AT) + bytes(overlay[REGION_END:])
 
 
 def _editable_overlay(overlay):

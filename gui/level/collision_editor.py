@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import (
     QPushButton, QScrollArea, QSpinBox, QSplitter, QToolBar, QVBoxLayout, QWidget)
 
 from formats.archive import repacker
-from formats.collision import scld_parser, surfaces
+from formats.collision import scld_parser, surfaces, town_collision
 from formats.collision.scld_edit import HOPS, CollisionError, Strip, Switch, Wall
 from formats.collision.scld_geometry import CEILING, FLOOR
 from game import game_build, new_levels
@@ -20,10 +20,11 @@ from gui.level.level_viewer import UNIT_SCALE
 
 PURIFIED = new_levels.PURIFIED_OFFSET
 TOOLS = (       # key, name, what to do
-    ("select", N_("Select"), N_("Click a path, then a surface, wall or switch on it. Drag points and ends. Double-click a line "
-                                "for a new point, Delete removes.")),
-    ("path", N_("New path"), N_("Click where the path starts, then where the segment ends, and go on with the next one. Right-click "
-                                "stops. Ends and other paths join on their own; Shift keeps to 45° steps.")),
+    ("select", N_("Select"), N_("Click a path. The arrows at its ends stretch, tilt and turn it, + goes on with another segment or a "
+                                "fork, the white dot moves all of it (Shift: up and down). Click a surface, wall or switch on it to "
+                                "edit that: drag its points, double-click a line for a new one, Delete removes.")),
+    ("path", N_("New path"), N_("Click where the path starts; its arrows move that point. Then click where the segment ends, and go on "
+                                "with the next one. Right-click stops. Ends and other paths join on their own; Shift keeps to 45° steps.")),
     ("floor", N_("Floor"), N_("Click the points of another floor on the picked path: a platform, a step or a bridge. Right-click stops.")),
     ("ceiling", N_("Ceiling"), N_("Click the points of a ceiling over the picked path. Right-click stops.")),
     ("wall", N_("Wall"), N_("Click where the wall stands on the picked path, then how high it goes.")),
@@ -66,6 +67,9 @@ def open_editor(panel):
     title = _tr("Collision editor")
     if panel.scene is None or panel._loading:
         return None
+    if panel.scene.overlay_data and town_collision.find(panel.scene.overlay_data):
+        from gui.level import town_editor
+        return town_editor.open_editor(panel)
     old = getattr(panel, "_collision_editor", None)
     if old is not None:
         if old.chunk == panel.chunk:
@@ -78,7 +82,7 @@ def open_editor(panel):
     if entry is None:
         QMessageBox.information(panel, title, _tr(
             "This level's collision is part of its code and not a file of paths, so it can't be edited here. "
-            "The two towns with free walking and the ending are like this."))
+            "The ending is like this."))
         return None
     try:
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)

@@ -32,6 +32,9 @@ def _without(panel, instance):
     record = instance.placement
     other, far = warp_posts.partner(overlay, record.handler), warp_posts.link(overlay, record.handler)
     files = {path: removal.placed(overlay, exe, record.offset, scene.area_index)}
+    if instance.door is not None:
+        from gui.level import door_editor
+        return files, door_editor.without(panel, instance, files)
     if other is not None:
         rest = removal.with_handler(files[path], exe, other)
         if rest is not None:
@@ -67,6 +70,8 @@ def delete(panel, instance):
     panel.write_files(files)
     panel.reload_files()
     panel.undo.keep(steps + [FileStep(before, files)])
+    if pair and instance.door is not None:
+        return _tr('Deleted {0} and the door it leads to. Ctrl+Z brings both back.').format(label)
     if pair:
         return _tr('Deleted {0} and the post it leads to. Ctrl+Z brings both back.').format(label)
     return _tr('Deleted {0}. Ctrl+Z brings it back.').format(label)

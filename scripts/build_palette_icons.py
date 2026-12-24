@@ -17,6 +17,10 @@ Every icon is the game's own art, not a drawing:
     sign     a Fishermen signpost, as the Level Editor stands it up
     copy     the chest twice, the one behind faded
     warp     two house doors with a double arrow between them
+    fruit    the laughing and the crying Tomba fruit's doors, side by side
+    prop     a hut, an egg and a spinning top of the first level
+    ..._door, tunnel    the models game/door_models.py offers
+    swing, barrel, ... bundle    each of game/machines.py, added to its level and drawn as the editor draws it
 
 Otherwise textures come from Fishermen's VRAM with AREA_01's (the resident chunk)
 filled in underneath, the same merge the Level Editor draws with.
@@ -25,6 +29,7 @@ Output: icons/palette/<kind>.png, 176x144 (the palette shows them at half).
 import os
 import struct
 import sys
+import tempfile
 from dataclasses import replace
 
 import numpy as np
@@ -45,7 +50,14 @@ from formats.models import retail_icon_render                 # noqa: E402
 
 SIZE = (176, 144)
 RESIDENT, FISHERMEN = 1, 4
-PROP = (18, 2)                      # file and group of a fishermen's hut
+# file and group, how tall, where its middle and its foot are
+PROPS = (((18, 0), 122, (78, 126)), ((12, 82), 78, (26, 140)), ((12, 80), 70, (142, 140)))
+# somewhere on a path with nothing beside it, in the game's own axes
+SPOTS = {0: (5500, -1300, 3968), 1: (1080, -6700, 9024), 5: (15744, -7300, 4600), 6: (26538, -2100, 19600)}
+LONG = {"chain": 9, "rope": 3}      # times its height is the icon's; the lower end is shown
+# direction and height the camera looks from
+VIEWS = {"swing": (-35, 12), "barrel": (-60, 12), "barrel_swing": (-50, 12), "seesaw": (-20, 14), "platform": (-35, 24),
+         "board": (-35, 24), "chain": (-35, 8), "lift": (-75, 8), "stone": (-35, 24), "ice": (-35, 24)}
 SPRITES = {"crystal": (6, 4), "apple": (0, 0), "item": (9, None)}
 # The Red Key's ground sprite lives only in Fishermen's own sprite file.
 AREA_SPRITES = {"item": FISHERMEN}
@@ -141,10 +153,96 @@ def _doors(retail):
     return canvas
 
 
-def _prop(scene, built, vram):
-    """The hut with the windmill, for any model at all."""
-    model, _group = scene.group(PROP)
-    return retail_icon_render.render_model(model, vram, groups=[PROP[1]], size=SIZE, yaw=30.0, elevation=20.0, margin=6)
+def _tall(image, height):
+    image = image.crop(image.getbbox())
+    return image.resize((max(1, image.width * height // image.height), height), Image.Resampling.LANCZOS)
+
+
+def _prop(cd, idx, vram):
+    """A few models standing together, for any model at all."""
+    canvas = Image.new("RGBA", SIZE, (0, 0, 0, 0))
+    for (file, group), height, (middle, foot) in PROPS:
+        image = _tall(retail_icon_render.render_model(_model(cd, idx, FISHERMEN, file), vram, groups=[group], size=SIZE,
+                                                      yaw=-35.0, elevation=14.0, margin=2), height)
+        image = _bright(image)
+        canvas.alpha_composite(image, (max(0, min(SIZE[0] - image.width, middle - image.width // 2)), foot - height))
+    return canvas
+
+
+def _model(cd, idx, chunk, file):
+    at, size = _files(idx, chunk)[file]
+    with open(os.path.join(cd, "TOMBA2.DAT"), "rb") as f:
+        f.seek(at)
+        return parse_smst(f.read(size), at)
+
+
+def _passages(cd, idx):
+    """{palette item: picture} of the doors and the tunnel."""
+    from game import door_models
+    out = {kind: models[0] for kind, (_condition, models) in door_models.KINDS.items()}
+    out["tunnel"] = door_models.TUNNEL
+    return {kind: retail_icon_render.render_model(
+        _model(cd, idx, model.chunk, 12), _vram(cd, model.chunk), groups=[model.group], size=SIZE, yaw=-35.0,
+        elevation=12.0, margin=22 if kind == "tiny_door" else 6) for kind, model in out.items()}
+
+
+def _bright(image):
+    """The game lights some of these for a darker room than a palette is."""
+    shown = np.asarray(image.convert("RGBA"), float)
+    light = shown[shown[..., 3] > 128][:, :3].mean()
+    bright = ImageEnhance.Brightness(image).enhance(max(1.0, min(1.8, 105.0 / light)))
+    bright.putalpha(image.getchannel("A"))
+    return bright
+
+
+def _machines(retail):
+    """{palette item: picture} of everything game/machines.py can add."""
+    from game import machines, new_levels, placement
+    cd, main, out = os.path.join(retail, "CD"), os.path.join(retail, "MAIN.EXE"), {}
+    for area in sorted({m.area for m in machines.ALL}):
+        wanted = [m for m in machines.of_area(area) if m.key in machines.KEYS and m.key not in out]
+        if not wanted:
+            continue
+        name = f"A{area:02X}.BIN"
+        with open(os.path.join(retail, "BIN", name), "rb") as a, open(main, "rb") as b:
+            overlay, exe = a.read(), b.read()
+        x, y, z = SPOTS[area]
+        for number, machine in enumerate(wanted):
+            table = new_levels.object_tables(exe, area)[0][0] - placement.OVERLAY_BASE
+            overlay, exe, _handler = machines.add(overlay, exe, table, (x + 900 * number, y, z), 1, machine)
+        with tempfile.TemporaryDirectory() as folder:
+            paths = os.path.join(folder, name), os.path.join(folder, "MAIN.EXE")
+            for path, data in zip(paths, (overlay, exe)):
+                with open(path, "wb") as f:
+                    f.write(data)
+            scene = LevelScene()
+            scene.load(os.path.join(cd, "TOMBA2.DAT"), os.path.join(cd, "TOMBA2.IDX"), area + FISHERMEN,
+                       overlay_path=paths[0], exe_path=paths[1], fast=True)
+        built, vram = scene.build(), _vram(cd, area + FISHERMEN)
+        for number, instance in enumerate(scene.instances):
+            key = instance.machine and instance.machine[0].key
+            if not key:
+                continue
+            yaw, elevation = VIEWS.get(key, (-35, 12))
+            shown = [n for n, i in enumerate(scene.instances)
+                     if i.face_count and (n == number or i.rides and i.rides[0] == number)]
+            art = instance.art
+            if art is not None and art.frames:
+                bank = _area_sprites(cd, area + FISHERMEN)
+                out[key] = _fit(sprt_render.render_sprite(bank.sprites[art.frames[len(art.frames) // 2].frame],
+                                                          sprt_render.VRAMTextures(vram, stp=True))[0])
+            else:
+                tall = SIZE[1] * LONG.get(key, 1)
+                image = retail_icon_render.render_model(built, vram, groups=shown, size=(SIZE[0], tall), yaw=yaw,
+                                                        elevation=elevation, margin=6)
+                out[key] = _bright(image.crop((0, tall - SIZE[1], SIZE[0], tall)))
+    return out
+
+
+def _area_sprites(cd, chunk):
+    with open(os.path.join(cd, "TOMBA2.IDX"), "rb") as f:
+        at, size = _files(f.read(), chunk)[pickup_art.AREA_BANK_FILE]
+    return load_sprt(os.path.join(cd, "TOMBA2.DAT"), at, 0, size)
 
 
 def _copy(chest):
@@ -237,8 +335,10 @@ def build(retail, out_dir):
     made["sign"] = _signpost(scene, built, area_vram)
     made["copy"] = _copy(made["chest"])
     made["warp"] = _warp(_door(built, area_vram))
-    made["door"] = _doors(retail)
-    made["prop"] = _prop(scene, built, area_vram)
+    made["fruit"] = made["door"] = _doors(retail)
+    made["prop"] = _prop(cd, idx, vram)
+    made.update(_passages(cd, idx))
+    made.update(_machines(retail))
 
     for kind, image in made.items():
         path = os.path.join(out_dir, f"{kind}.png")

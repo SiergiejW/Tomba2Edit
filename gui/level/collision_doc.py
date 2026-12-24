@@ -19,6 +19,7 @@ STEP = 160              # a rise the ground may take between two points and stil
 FLAT = 6                # how far off a straight line the ground may be before it gets a point of its own
 WALL = 400              # a wall made out of a floor
 DEEP = 400              # under a pit or a sea with no bottom: a floor closer than this is in the way
+REACH = 700             # a segment made with the + is this long, and its end finds ground this far up or down
 BLOCK = 192             # a wall for both sides is this thick: the game's walls are three cells deep
 
 
@@ -519,15 +520,93 @@ class Doc(QObject):
 
     # --- paths and each other ----------------------------------------------
 
-    def move_end(self, number, end, x, z):
-        """Take an end somewhere else, with the end linked to it."""
+    def middle(self, number):
+        """The Spot half way along a path."""
+        plane = self.collision.planes[number - 1]
+        (x, z), y = plane.at(plane.length / 2), self.y_at(number, plane.length / 2)
+        return Spot(x, y if y is not None else self.end_spot(number, "start").y, z, number, "middle")
+
+    def _taken(self, number, end, to):
+        """{path: {end: (x, z, how much lower)}} when an end, or with end "middle" the whole path, goes to the
+        point `to`. The ends linked to it come along."""
+        out, one = {}, self.middle(number) if end == "middle" else self.end_spot(number, end)
+        shift = [b - a for a, b in zip((one.x, one.y, one.z), to)]
+        for e in ("start", "end") if end == "middle" else (end,):
+            for n, f in self.joint(number, e):
+                spot = self.end_spot(number, e)
+                out.setdefault(n, {})[f] = spot.x + shift[0], spot.z + shift[2], shift[1]
+        return out
+
+    def _laid(self, number):
+        """Whether a path is one floor just as it was laid on the ground: then it follows the ground elsewhere too."""
+        strips, walls, switches = self.things(number)
+        if len(strips) != 1 or strips[0].role != "floor" or surfaces.passes(strips[0].kind) or walls or any(
+                s.way != "auto" for s in switches):
+            return False
+        knots, plane = strips[0].knots, self.collision.planes[number - 1]
+        return knots[0][0] < 2 and knots[-1][0] > plane.length - 2 and (
+            len(knots) == 2 or self.snap and [round(s) for s, _y in self.heights_for(plane, knots[0][1], knots[-1][1])]
+            == [round(s) for s, _y in knots])
+
+    def _changed_line(self, number, ends):
+        """(x1, z1, x2, z2), (lift of the start, of the end), points of its floor if it is laid anew."""
+        plane = self.collision.planes[number - 1]
+        a, b = ends.get("start", (plane.x1, plane.z1, 0)), ends.get("end", (plane.x2, plane.z2, 0))
+        line, floor = [int(round(v)) for v in (*a[:2], *b[:2])], None
+        if self._laid(number):
+            knots = self.things(number)[0][0].knots
+            floor = self.heights_for(Plane.new(*line), int(round(knots[0][1] + a[2])), int(round(knots[-1][1] + b[2])))
+        return line, (a[2], b[2]), floor
+
+    def moved_shapes(self, number, end, to):
+        """[[(x, y, z), ...]] of the floors and ceilings of what `place` would change."""
+        out = []
+        for n, ends in self._taken(number, end, to).items():
+            (x1, z1, x2, z2), lift, floor = self._changed_line(n, ends)
+            length = self.collision.planes[n - 1].length or 1
+            far = math.dist((x1, z1), (x2, z2)) or 1
+            lines = [[(s / far, y) for s, y in floor]] if floor else [
+                [(s / length, y + lift[0] + (lift[1] - lift[0]) * s / length) for s, y in strip.knots] for strip in self.things(n)[0]]
+            out += [[(x1 + (x2 - x1) * t, y, z1 + (z2 - z1) * t) for t, y in line] for line in lines]
+        return out
+
+    def place(self, number, end, to):
+        """Take an end, or with end "middle" the whole path, to the point (x, y, z), with the ends linked to it."""
         def work():
             planes = self.collision.planes
-            for n, e in self.joint(number, end):
-                p = planes[n - 1]
-                line = (x, z, p.x2, p.z2) if e == "start" else (p.x1, p.z1, x, z)
-                planes[n - 1] = p.moved(*(int(round(v)) for v in line), planes)
+            for n, ends in self._taken(number, end, to).items():
+                line, lift, floor = self._changed_line(n, ends)
+                old, planes[n - 1] = planes[n - 1], planes[n - 1].moved(*line, planes, lift, floor)
+                if self.start and self.start[0] == n:
+                    self.start, self.start_changed = (n, self.start[1] * planes[n - 1].length / (old.length or 1)), True
+            self.thing = self.knot = None
         return self.change(work)
+
+    def move_end(self, number, end, x, z):
+        """Take an end somewhere else on the map, with the end linked to it."""
+        return self.place(number, end, (x, self.end_spot(number, end).y, z))
+
+    def extend(self, number, end, fork=0):
+        """A new path from an end of this one: straight on, or with `fork` 1 towards the viewer and -1 into the
+        picture. From its "middle" it is always a fork. Returns the (path, end) to go on from, or None."""
+        plane = self.collision.planes[number - 1]
+        here = self.middle(number) if end == "middle" else self.end_spot(number, end)
+        hx, hz = plane.heading
+        if end == "start":
+            hx, hz = -hx, -hz
+        if fork:
+            (rx, rz), turn = (plane.heading[1], -plane.heading[0]), math.sqrt(.5)
+            hx, hz = (hx + rx * fork) * turn, (hz + rz * fork) * turn
+        x, z = here.x + hx * REACH, here.z + hz * REACH
+        y = self.ground.at(x, z, here.y, REACH / 2) if self.snap else None
+        a = Spot(here.x, here.y, here.z, number, "middle" if fork else end)
+        # the side a fork is looked at from is the one its path is
+        eye = here.x + plane.heading[1] * 1e6, here.z - plane.heading[0] * 1e6
+        made = self.add_path(a, Spot(x, here.y if y is None else y, z), eye)
+        if made is None:
+            return None
+        self.pick(made.number)
+        return made.number, made.end
 
     def reverse(self, number):
         """Look at a path, and all it goes on to, from the other side."""

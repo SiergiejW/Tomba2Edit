@@ -6,22 +6,24 @@ Both show gui/level/collision_doc.py's Doc and work on it alike: what is drawn o
 import math
 
 import numpy as np
-from PyQt6.QtCore import QPointF, QRectF, Qt
+from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt
 from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
-from PyQt6.QtWidgets import QWidget
+from PyQt6.QtWidgets import QMenu, QWidget
 
 from formats.collision import surfaces
 from formats.collision.scld_edit import CollisionError, Strip, Switch, Wall, _height
 from formats.collision.scld_geometry import CEILING, FLOOR
 from formats.models.smst_viewer import SMSTViewer
 from gui.i18n import tr as _tr
-from gui.level.collision_doc import Doc, Spot
+from gui.level.collision_doc import REACH, Doc, Spot
 from gui.level.level_viewer import UNIT_SCALE, LevelViewer
 from gui.widgets import collision_overlay
 from gui.widgets.camera_controls import CONTROLS_HINT, navigating
 from gui.widgets.collision_overlay import rgb_of
 
 NEAR = 10               # pixels round what a click still means
+ARROW, INNER, OUTER = 74, 20, 36    # pixels: a handle's arrows, and the square between two of them
+ALONG, UP, ACROSS = QColor("#ef6262"), QColor("#6fcf78"), QColor("#64a7ff")
 PICKED, KNOT, DRAFT = QColor(255, 255, 255), QColor(255, 214, 64), QColor(120, 220, 255)
 START = QColor(120, 255, 140)
 ON_PATH = ("floor", "ceiling", "wall", "layer")     # tools that draw on the picked path
@@ -70,11 +72,16 @@ class Tools:
                     doc.picked.emit()
 
     def finish(self):
-        """Stop drawing."""
-        if self.doc.draft is None:
+        """Stop drawing. A path that was drawn gets its handles."""
+        doc = self.doc
+        if doc.draft is None:
             return False
-        self.doc.draft = None
-        self.doc.picked.emit()
+        made = doc.tool == "path" and isinstance(doc.draft, Spot) and doc.draft.number == doc.number and doc.plane is not None
+        doc.draft = None
+        if made:
+            doc.use("select")
+        else:
+            doc.picked.emit()
         return True
 
     def grab(self, thing, knot=None):
@@ -114,8 +121,8 @@ class Tools:
                     doc.picked.emit()
         elif what == "wall" and any(getattr(thing, k) != v for k, v in new.items()):
             doc.change(lambda: doc.plane.change_wall(thing, **new))
-        elif what == "end":
-            doc.move_end(*thing, *new)
+        elif what == "handle":
+            doc.place(*thing, new)
 
     def shown_strips(self):
         """[(strip, points)] of the picked path, with what is dragged where it is dragged."""
@@ -219,6 +226,34 @@ class _Sheet(QWidget):
                 for p in points:
                     painter.drawRect(QRectF(p[0] - size, p[1] - size, 2 * size, 2 * size))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
+            elif what == "arrow":
+                (x0, y0), (x1, y1) = points
+                far = math.dist(*points) or 1
+                ux, uy = (x1 - x0) / far, (y1 - y0) / far
+                neck = x1 - ux * 13, y1 - uy * 13
+                painter.setPen(QPen(QColor(0, 0, 0, 150), size + 2))
+                painter.drawLine(QPointF(x0, y0), QPointF(*neck))
+                painter.setPen(QPen(color, size))
+                painter.drawLine(QPointF(x0, y0), QPointF(*neck))
+                painter.setPen(QPen(QColor(0, 0, 0, 150), 1))
+                painter.setBrush(color)
+                painter.drawPolygon(QPolygonF([QPointF(x1, y1), QPointF(neck[0] - uy * 6, neck[1] + ux * 6),
+                                               QPointF(neck[0] + uy * 6, neck[1] - ux * 6)]))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+            elif what == "area":
+                painter.setPen(QPen(QColor(0, 0, 0, 120), 1))
+                painter.setBrush(color)
+                painter.drawPolygon(QPolygonF([QPointF(*p) for p in points]))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+            elif what == "plus":
+                x, y = points[0]
+                painter.setPen(QPen(QColor(0, 0, 0, 200), 1))
+                painter.setBrush(color)
+                painter.drawEllipse(QPointF(x, y), size, size)
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.setPen(QPen(QColor(20, 24, 30), 2.4))
+                painter.drawLine(QPointF(x - size * .55, y), QPointF(x + size * .55, y))
+                painter.drawLine(QPointF(x, y - size * .55), QPointF(x, y + size * .55))
             elif what == "switch":
                 _switch_mark(painter, points[0], shape[4], bool(size))
             elif what == "text":
@@ -232,8 +267,9 @@ class _Sheet(QWidget):
                 painter.drawText(box, Qt.AlignmentFlag.AlignCenter, shape[4])
 
 
-class CollisionView(Tools, LevelViewer):
-    """The level with its collision, drawn on."""
+class Board(LevelViewer):
+    """The level with something drawn over it, and arrows on it to move that by. `_shapes` says what is drawn and
+    `_held` where there are arrows; `_pull` is the one in hand."""
 
     def __init__(self, doc, parent=None):
         super().__init__(parent)
@@ -244,7 +280,9 @@ class CollisionView(Tools, LevelViewer):
         self.sheet = _Sheet(self)
         self.controls_label.setText(_tr(CONTROLS_HINT))
         self._pointer = None                # where the mouse is, for the line that follows it
-        self._joining = None
+        self._pull = None                   # (key, part, where it was, what is held) of a handle in hand
+        self._over = None                   # the handle part under the pointer
+        self._pressed = None                # where the button went down
         self._still = None
         self._clip = None
         if not self.show_collision:
@@ -255,22 +293,16 @@ class CollisionView(Tools, LevelViewer):
         doc.changed.connect(self._changed)
         doc.picked.connect(self.update)
 
-    # --- drawing ----------------------------------------------------------
-
     def _changed(self):
         self._rebuild_collision()
         self.update()
 
-    def _rebuild_collision(self):
-        if self.scene is None or "doc" not in self.__dict__:
-            return
-        lines = collision_overlay.Lines()
-        try:
-            collision_overlay.add_scld(lines, self.doc.collision.entries(), style=self.collision_options.style)
-        except (CollisionError, ValueError, IndexError) as exc:
-            self.doc.said.emit(str(exc))
-        self.collision.set(lines, UNIT_SCALE)
-        self._collision_lines = lines
+    def _shapes(self):
+        return []
+
+    def _held(self):
+        """[(key, (x, y, z), direction on the map, parts)] of what has handles now."""
+        return []
 
     def paintGL(self):
         super().paintGL()
@@ -287,11 +319,6 @@ class CollisionView(Tools, LevelViewer):
         px, py = (cx / w + 1) / 2 * self.width(), (1 - cy / w) / 2 * self.height()
         return (px, py) if abs(px) < 20000 and abs(py) < 20000 else None
 
-    def on_screen(self, s, y, number=None):
-        plane = self.doc.collision.planes[(number or self.doc.number) - 1]
-        x, z = plane.at(s)
-        return self._pixels(x, y, z)
-
     def _line(self, out, points, color, width, dashed=False):
         run = []
         for p in [*points, None]:
@@ -301,6 +328,151 @@ class CollisionView(Tools, LevelViewer):
                 run = []
             else:
                 run.append(p)
+
+    # --- handles -----------------------------------------------------------
+
+    def _handle_shapes(self, out):
+        for key, part, points, color, extra in self._handles():
+            over = (key, part) == self._over or self._pull is not None and (key, part) == self._pull[:2]
+            color = QColor(PICKED if over else color)
+            if part == "free":
+                color.setAlpha(150)
+                out.append(("area", points, color.rgba(), 0))
+            elif part in ("whole", "add"):
+                out.append(("plus" if part == "add" else "dot", points, color.rgba(), extra))
+            else:
+                out.append(("arrow", points, color.rgba(), 4 if over else 3))
+
+    def _directions(self, along):
+        """{part: unit vector in the game's axes}."""
+        hx, hz = along
+        return {"along": (hx, 0.0, hz), "up": (0.0, -1.0, 0.0), "across": (hz, 0.0, -hx)}
+
+    def _handles(self):
+        """[(key, part, points on the screen, colour, size)], what is drawn last being on top."""
+        out = []
+        for key, at, along, parts in self._held():
+            here = self._pixels(*at)
+            if here is None:
+                continue
+            ways = self._directions(along)
+            step = lambda way, far: tuple(a + b * far for a, b in zip(at, way))
+            ends = {part: self._pixels(*step(way, 100)) for part, way in ways.items()}
+            if not all(ends.values()):
+                continue
+            size = max(math.dist(here, p) for p in ends.values())
+            if size < .05:
+                continue
+            unit = 100 / size                       # units per pixel here
+            if "whole" in parts:
+                out.append((key, "whole", [here], PICKED, 7))
+                if "add" in parts:
+                    out.append((key, "add", [(here[0], here[1] - 24)], KNOT, 8))
+                continue
+            corner = lambda a, b: self._pixels(*(
+                p + q * a * unit + r * b * unit for p, q, r in zip(at, ways["along"], ways["across"])))
+            square = [corner(a, b) for a, b in ((INNER, INNER), (OUTER, INNER), (OUTER, OUTER), (INNER, OUTER))]
+            if all(square) and "free" in parts:
+                out.append((key, "free", square, UP, 0))
+            for part, color in (("along", ALONG), ("across", ACROSS), ("up", UP)):
+                tip = self._pixels(*step(ways[part], ARROW * unit)) if part in parts else None
+                if tip and math.dist(here, tip) > 12:
+                    out.append((key, part, [here, tip], color, 3))
+            if "add" in parts:
+                tip = self._pixels(*step(ways["along"], (ARROW + 20) * unit))
+                if tip:
+                    if math.dist(here, tip) < 34:           # it points at the viewer
+                        tip = here[0] + 40, here[1] - 40
+                    out.append((key, "add", [tip], KNOT, 8))
+        return out
+
+    def _handle_at(self, x, y):
+        """(key, part) under a pixel, or None."""
+        found = None, None, NEAR
+        for key, part, points, _color, size in self._handles():
+            if part in ("whole", "add"):
+                off = math.dist(points[0], (x, y)) - size - 3
+                off = 0 if off < 0 else NEAR
+            elif part == "free":
+                area = QPolygonF([QPointF(*p) for p in points])
+                off = 3 if area.containsPoint(QPointF(x, y), Qt.FillRule.OddEvenFill) else NEAR
+            else:
+                a, b = points
+                near = a[0] + (b[0] - a[0]) * .2, a[1] + (b[1] - a[1]) * .2
+                off = _off((x, y), near, b)
+            if off < found[2] or off == found[2] == 0:
+                found = key, part, off
+        return found[:2] if found[0] else None
+
+    def _along_axis(self, x, y, at, way):
+        """How far from `at` along `way` the pointer is."""
+        ray = self._ray(x, y)
+        if ray is None:
+            return None
+        axis = np.array((way[2], -way[1], way[0]))
+        origin, direction = ray
+        b = float(np.dot(axis, direction))
+        if 1 - b * b < 1e-4:
+            return None
+        offset = origin - np.array((at[2], -at[1], at[0])) / UNIT_SCALE
+        return float((np.dot(axis, offset) - b * np.dot(direction, offset)) / (1 - b * b)) * UNIT_SCALE
+
+    def _take(self, key, part, x, y):
+        """Get hold of a part of a handle."""
+        at, along = next((a, w) for k, a, w, _parts in self._held() if k == key)
+        way = self._directions(along).get(part)
+        if way is not None:
+            grip = self._along_axis(x, y, at, way) or 0.0
+        else:
+            point = self._plane_point(x, y, (at[2], -at[1], at[0]), (0.0, 1.0, 0.0))
+            grip = (point[2] - at[0], point[0] - at[2]) if point is not None and part == "free" else (0.0, 0.0)
+        self._pull = key, part, at, (way, grip)
+        self._pressed = x, y
+
+    def _hover(self, buttons):
+        """Light up the handle under the pointer."""
+        over = self._handle_at(*self._pointer) if not buttons else None
+        if over != self._over:
+            self._over = over
+            self.setCursor(Qt.CursorShape.PointingHandCursor if over else Qt.CursorShape.ArrowCursor)
+            self.update()
+
+    def _update_stats_label(self):
+        self.stats_label.setText(self.camera_controls.status_text())
+        self._place_labels()
+
+    # A level's own selection has no place here.
+    def pick(self, x, y):
+        return None
+
+    def select(self, index):
+        self.selected = None
+
+
+class CollisionView(Tools, Board):
+    """The level with its collision, drawn on."""
+
+    def __init__(self, doc, parent=None):
+        super().__init__(doc, parent)
+        self._joining = None
+
+    # --- drawing ----------------------------------------------------------
+
+    def _rebuild_collision(self):
+        if self.scene is None or "doc" not in self.__dict__:
+            return
+        lines = collision_overlay.Lines()
+        try:
+            collision_overlay.add_scld(lines, self.doc.collision.entries(), style=self.collision_options.style)
+        except (CollisionError, ValueError, IndexError) as exc:
+            self.doc.said.emit(str(exc))
+        self.collision.set(lines, UNIT_SCALE)
+        self._collision_lines = lines
+
+    def on_screen(self, s, y, number=None):
+        plane = self.doc.collision.planes[(number or self.doc.number) - 1]
+        x, z = plane.at(s)
+        return self._pixels(x, y, z)
 
     def _shapes(self):
         doc, out = self.doc, []
@@ -321,7 +493,90 @@ class CollisionView(Tools, LevelViewer):
         if doc.plane is not None:
             self._picked_shapes(out)
         self._draft_shapes(out)
+        self._handle_shapes(out)
         return out
+
+    # --- handles -----------------------------------------------------------
+    #
+    # A picked path has arrows at both ends: along it they stretch it, up and down they tilt it, across they turn it.
+    # The square between them does two at once on the ground, the dot in the middle takes the whole path, and a + goes
+    # on from there. The first point of a new path has the same arrows.
+
+    def _held(self):
+        doc, arrows = self.doc, ("along", "across", "up", "free")
+        if doc.tool == "path" and isinstance(doc.draft, Spot):
+            spot = doc.draft
+            if spot.end in ("start", "end") and spot.number == doc.number and doc.plane is not None:
+                hx, hz = doc.plane.heading
+                return [((spot.number, spot.end), self._now(spot), (hx, hz) if spot.end == "end" else (-hx, -hz), arrows)]
+            return [((0, "draft"), self._now(spot), (1.0, 0.0), arrows)] if not spot.number else []
+        if doc.tool != "select" or doc.plane is None or self._drag is not None:
+            return []
+        hx, hz = doc.plane.heading
+        return [((doc.number, "start"), self._now(doc.end_spot(doc.number, "start")), (-hx, -hz), (*arrows, "add")),
+                ((doc.number, "end"), self._now(doc.end_spot(doc.number, "end")), (hx, hz), (*arrows, "add")),
+                ((doc.number, "middle"), self._now(doc.middle(doc.number)), (hx, hz), ("whole", "add"))]
+
+    def _now(self, spot):
+        """Where a spot is on the screen: what is in hand is where the pointer took it."""
+        live, key = self.doc.live, (spot.number, spot.end)
+        if live and live[0] == "handle":
+            number, end = live[1]
+            if key == (number, end):
+                return live[2]
+            if end == "middle" and number == spot.number:
+                middle = self.doc.middle(number)
+                return spot.x + live[2][0] - middle.x, spot.y + live[2][1] - middle.y, spot.z + live[2][2] - middle.z
+            if spot.end == "middle" and number == spot.number:
+                old = self.doc.end_spot(number, end)
+                return tuple(a + (b - c) / 2 for a, b, c in zip((spot.x, spot.y, spot.z), live[2], (old.x, old.y, old.z)))
+        return spot.x, spot.y, spot.z
+
+    def _pulled(self, x, y):
+        """Where the handle in hand goes with the pointer here: (x, y, z), or None."""
+        (number, end), part, at, (way, grip) = self._pull
+        doc, snap = self.doc, self.doc.snap
+        if part == "up" or part == "whole" and self._straight:
+            way, grip = (0.0, -1.0, 0.0), grip if part == "up" else None
+            far = self._along_axis(x, y, at, way)
+            if grip is None:
+                held = self._along_axis(*self._pressed, at, way)
+                far, grip = far, held
+            return None if far is None or grip is None else (at[0], at[1] - (far - grip), at[2])
+        if way is not None:
+            far = self._along_axis(x, y, at, way)
+            if far is None:
+                return None
+            gx, gz = at[0] + way[0] * (far - grip), at[2] + way[2] * (far - grip)
+        else:
+            point = self._plane_point(x, y, (at[2], -at[1], at[0]), (0.0, 1.0, 0.0))
+            if point is None:
+                return None
+            gx, gz = float(point[2]) - grip[0], float(point[0]) - grip[1]
+        if self._straight and number and end in ("start", "end"):
+            other = doc.end_spot(number, "end" if end == "start" else "start")
+            dx, dz = gx - other.x, gz - other.z
+            turn = round(math.atan2(dz, dx) / (math.pi / 4)) * math.pi / 4
+            far = dx * math.cos(turn) + dz * math.sin(turn)
+            gx, gz = other.x + far * math.cos(turn), other.z + far * math.sin(turn)
+        found = doc.ground.at(gx, gz, at[1], REACH / 2) if snap else None
+        return gx, at[1] if found is None else found, gz
+
+    def _go_on(self, key, at):
+        """The menu of a +."""
+        doc, (number, end) = self.doc, key
+        menu = QMenu(self)
+        rows = []
+        if end != "middle":
+            rows.append((menu.addAction(_tr("Next segment")), 0))
+            rows[0][0].setEnabled(not getattr(doc.collision.planes[number - 1], end))
+        rows += [(menu.addAction(_tr("Fork into the picture")), -1), (menu.addAction(_tr("Fork towards the viewer")), 1)]
+        picked = menu.exec(self.mapToGlobal(QPoint(int(at[0]) + 8, int(at[1]) + 8)))
+        fork = next((f for action, f in rows if action is picked), None)
+        if fork is not None:
+            if doc.tool != "select":
+                doc.use("select")
+            doc.extend(number, end, fork)
 
     def _picked_shapes(self, out):
         doc, plane = self.doc, self.doc.plane
@@ -343,18 +598,10 @@ class CollisionView(Tools, LevelViewer):
             at = self.on_screen(switch.s, (y or 0) - 60)
             if at:
                 out.append(("switch", [at], 0, int(switch is doc.thing), switch.way))
-        # Its ends, and an arrow the way it runs: right on the screen for whoever plays.
-        ends = []
-        for end in ("start", "end"):
-            spot = doc.end_spot(doc.number, end)
-            if doc.live and doc.live[0] == "end" and doc.live[1] == (doc.number, end):
-                spot = Spot(doc.live[2][0], spot.y, doc.live[2][1])
-                other = doc.end_spot(doc.number, "end" if end == "start" else "start")
-                a, b = self._pixels(spot.x, spot.y, spot.z), self._pixels(other.x, other.y, other.z)
-                if a and b:
-                    out.append(("line", [a, b], DRAFT.rgba(), 2, True))
-            ends.append(self._pixels(spot.x, spot.y, spot.z))
-        out.append(("box", [p for p in ends if p], PICKED.rgba(), 5))
+        # An arrow the way it runs: right on the screen for whoever plays.
+        if doc.live and doc.live[0] == "handle":
+            for line in doc.moved_shapes(*doc.live[1], doc.live[2]):
+                self._line(out, [self._pixels(*p) for p in line], DRAFT, 3)
         middle = plane.length / 2
         y = (doc.y_at(doc.number, middle) or doc.end_spot(doc.number, "start").y) - 40
         a, b = self.on_screen(middle - 60, y), self.on_screen(middle + 60, y)
@@ -366,7 +613,7 @@ class CollisionView(Tools, LevelViewer):
     def _draft_shapes(self, out):
         doc, pointer = self.doc, self._pointer
         if doc.tool == "path":
-            spot = self.spot_at(*pointer) if pointer else None
+            spot = self.spot_at(*pointer) if pointer and not self._pull and not self._over else None
             if doc.draft is None:
                 if spot:
                     self._spot_shape(out, spot)
@@ -533,12 +780,27 @@ class CollisionView(Tools, LevelViewer):
         self.views.focus(x, y)
         doc = self.doc
         self._straight = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+        self._pressed = None
+        held = self._handle_at(x, y)
+        if held:
+            key, part = held
+            if part == "add":
+                self._go_on(key, (x, y))
+            else:
+                self._take(key, part, x, y)
+        else:
+            self._press(x, y)
+        event.accept()
+
+    def _press(self, x, y):
+        """A click on the level itself."""
+        doc = self.doc
         if doc.tool == "path":
             spot = self.spot_at(x, y)
             if spot is None:
                 doc.said.emit(_tr("Point at the level."))
             elif doc.draft is None:
-                doc.draft = spot
+                doc.draft, self._pressed = spot, (x, y)
                 doc.picked.emit()
             else:
                 doc.draft = doc.add_path(doc.draft, spot, self.eye()) or doc.draft
@@ -573,7 +835,6 @@ class CollisionView(Tools, LevelViewer):
                 self.press_path(*at, self._reach(*at))
         else:
             self._select(x, y)
-        event.accept()
 
     def _select(self, x, y):
         doc = self.doc
@@ -582,7 +843,7 @@ class CollisionView(Tools, LevelViewer):
                 spot = doc.end_spot(doc.number, end)
                 at = self._pixels(spot.x, spot.y, spot.z)
                 if at and max(abs(at[0] - x), abs(at[1] - y)) <= 7:
-                    self._drag = (doc.number, end), "end"
+                    self._take((doc.number, end), "free", x, y)
                     return
             found = self.hit_path((x, y))
             if found:
@@ -600,19 +861,21 @@ class CollisionView(Tools, LevelViewer):
         self._pointer = p.x(), p.y()
         self._straight = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
         doc = self.doc
+        if self._pull is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            key = self._pull[0]
+            to = self._pulled(*self._pointer) if doc.live or math.dist(self._pointer, self._pressed) > 3 else None
+            if to is not None and all(abs(v) < 32000 for v in to):
+                if key[0]:
+                    doc.live = "handle", key, to
+                else:
+                    doc.draft = Spot(*to)
+            doc.picked.emit()
+            event.accept()
+            return
         if self._drag is not None and event.buttons() & Qt.MouseButton.LeftButton:
-            if self._drag[1] == "end":
-                (number, end), _ = self._drag
-                spot = doc.end_spot(number, end)
-                point = self.surface_point(*self._pointer) if doc.snap else None
-                if point is None or abs(-point[1] - spot.y) > 600:
-                    point = self._plane_point(*self._pointer, (spot.z, -spot.y, spot.x), (0.0, 1.0, 0.0))
-                if point is not None and (doc.live or math.dist(self._pointer, self._pixels(spot.x, spot.y, spot.z) or self._pointer) > 4):
-                    doc.live = "end", (number, end), (float(point[2]), float(point[0]))
-            else:
-                at = self.on_path(*self._pointer)
-                if at:
-                    self.drag_path(*at, self._reach(*at) / 2)
+            at = self.on_path(*self._pointer)
+            if at:
+                self.drag_path(*at, self._reach(*at) / 2)
             doc.picked.emit()
             event.accept()
             return
@@ -620,10 +883,36 @@ class CollisionView(Tools, LevelViewer):
             LevelViewer.mouseMoveEvent(self, event)
             return
         super(LevelViewer, self).mouseMoveEvent(event)
+        self._hover(event.buttons())
         if doc.tool != "select":
             self.update()
 
     def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self._pull is not None:
+            (number, end), self._pull, live = self._pull[0], None, self.doc.live
+            p = event.position()
+            if not live and self.doc.tool == "path" and math.dist(self._pressed, (p.x(), p.y())) <= 3:
+                self._pressed = None
+                self._press(p.x(), p.y())               # a click, not a pull: the segment ends here
+                event.accept()
+                return
+            self.drop()
+            if live and self.doc.tool == "path" and number:
+                self.doc.draft = self.doc.end_spot(number, end)
+                self.doc.picked.emit()
+            self.update()
+            event.accept()
+            return
+        if event.button() == Qt.MouseButton.LeftButton and self._pressed and self.doc.tool == "path" and isinstance(self.doc.draft, Spot):
+            # A path pulled out in one go instead of two clicks.
+            start, self._pressed = self._pressed, None
+            p = event.position()
+            spot = self.spot_at(p.x(), p.y()) if math.dist(start, (p.x(), p.y())) > 24 else None
+            if spot is not None:
+                self.doc.draft = self.doc.add_path(self.doc.draft, spot, self.eye()) or self.doc.draft
+                self.doc.picked.emit()
+            event.accept()
+            return
         if event.button() == Qt.MouseButton.LeftButton and self._drag is not None:
             self.drop()
             event.accept()
@@ -672,17 +961,6 @@ class CollisionView(Tools, LevelViewer):
         self.camera_controls.frame(centre, radius, math.degrees(math.atan2(*doc.plane.heading)), 12.0, margin=1.4)
         self.camera_controls.set_scene_radius(radius, extent)
         self.update()
-
-    def _update_stats_label(self):
-        self.stats_label.setText(self.camera_controls.status_text())
-        self._place_labels()
-
-    # A level's own selection has no place here.
-    def pick(self, x, y):
-        return None
-
-    def select(self, index):
-        self.selected = None
 
 
 class ProfileView(Tools, QWidget):

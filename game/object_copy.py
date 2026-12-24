@@ -87,12 +87,12 @@ def _named_tables(exe):
     return refs
 
 
-def find(overlay, exe, handler):
-    """Overlay offset of the first object MAIN.EXE's tables place with `handler`, or None."""
+def find(overlay, exe, handler, slot=None):
+    """Overlay offset of the first object MAIN.EXE's tables place with `handler` (and `slot`), or None."""
     for address, _write in _references(exe):
         at = address - placement.OVERLAY_BASE
         while at >= 0 and (record := placement._record(overlay, at)) is not None:
-            if record.handler == handler:
+            if record.handler == handler and slot in (None, record.slot):
                 return at
             at += placement.RECORD_SIZE
     return None
@@ -108,11 +108,12 @@ def moved_slots(exe):
     return sorted(out)
 
 
-def _free_slot(exe, size):
+def _free_slot(exe, size, overlay=b""):
+    from formats.collision import town_collision
     pickups = pickup_edit._exe_table(exe)[1]
     taken = [(a - placement.OVERLAY_BASE, a - placement.OVERLAY_BASE + pickup_edit.TABLE_CAPACITY)
              for a in pickups if a]
-    taken += [(pickup_edit.CUSTOM_OFFSET, pickup_edit.TABLES_OFFSET)] + moved_slots(exe)
+    taken += [(pickup_edit.CUSTOM_OFFSET, pickup_edit.TABLES_OFFSET), town_collision.window(overlay) or (0, 0)] + moved_slots(exe)
     at = pickup_edit.TABLES_OFFSET
     while True:
         over = [end for start, end in taken if at < end and at + size > start]
@@ -189,7 +190,7 @@ def copy_placement(overlay, exe, source, position, slot=None, handler=None, reco
     if start >= pickup_edit.TABLES_OFFSET:              # already moved: grows in place
         target = start
     else:
-        target = _free_slot(exe, size_here)
+        target = _free_slot(exe, size_here, overlay)
         for original, write in references:
             if original == address:
                 write(exe, placement.OVERLAY_BASE + target)

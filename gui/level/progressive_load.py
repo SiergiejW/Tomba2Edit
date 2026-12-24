@@ -66,7 +66,7 @@ class LevelLoad(QThread):
                     self.process.wait()
                     if self.process.returncode and not self.cancelled.is_set():
                         errors.seek(0)
-                        self.failed.emit(errors.read()[-4000:])
+                        self.failed.emit(errors.read()[-4000:] or f"exit code {self.process.returncode & 0xFFFFFFFF:#x}")
             finally:
                 # Once the worker is gone, and never fatal: a cancelled load
                 # (a language switch mid-load) used to turn a cleanup error
@@ -78,7 +78,7 @@ class LevelLoad(QThread):
                 shutil.rmtree(directory, ignore_errors=True)
         except Exception as error:
             if not self.cancelled.is_set():
-                self.failed.emit(str(error))
+                self.failed.emit(str(error) or repr(error))
         finally:
             if self.process is not None:
                 if self.process.poll() is None:

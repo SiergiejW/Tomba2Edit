@@ -2,12 +2,12 @@
 
 Its record leaves the 0xFF-ended table it is in and the ones behind it move up, so MAIN.EXE's
 pointers stay as they are. What the editor made for that object goes with it: the handler block of
-an NPC, a signpost or a warp post, a prop's row. The game walks these tables to their end and finds
+an NPC, a signpost or a warp post, a prop's or a door's row. The game walks these tables to their end and finds
 its save flags inside the records, so nothing refers to a record by its number.
 """
 import struct
 
-from game import new_levels, new_npc, object_copy, pickup_edit, placement, props, warp_posts
+from game import machines, new_levels, new_npc, object_copy, pickup_edit, placement, props, warp_doors, warp_posts
 from gui.i18n import tr as _tr
 
 
@@ -116,12 +116,20 @@ def pickup(overlay, exe, record):
 def _release(out, handler, slot=None):
     """Give back what the editor made for `handler`, once no record is left that runs it."""
     at = handler - new_npc.BASE
+    if machines.read(out, handler) is not None:
+        if out.find(struct.pack("<I", handler)) < 0:
+            machines.clear(out, handler)
+        return bytes(out)
     if new_npc._block_index(handler) not in new_npc.used_blocks(out):
         return bytes(out)
+    size = warp_doors.span(out, handler) or new_npc.BLOCK
     word, left, spot = struct.pack("<I", handler), [], -1
     while (spot := out.find(word, spot + 1)) >= 0:
-        if not spot % 2 and not at <= spot < at + new_npc.BLOCK:
+        if not spot % 2 and not at <= spot < at + size:
             left.append(spot)
+    if size != new_npc.BLOCK:
+        if slot not in {out[where - placement.RECORD_SIZE + 4 + 9] for where in left}:
+            warp_doors.clear(out, handler, slot)
     if props.is_prop(out, handler):
         slots = {out[where - placement.RECORD_SIZE + 4 + 9] for where in left}
         if slot not in slots:
@@ -130,11 +138,11 @@ def _release(out, handler, slot=None):
     other = warp_posts.partner(out, handler)
     left = [where for where in left if other is None or not 0 <= where - (other - new_npc.BASE) < new_npc.BLOCK]
     if not left:
-        out[at:at + new_npc.BLOCK] = bytes(new_npc.BLOCK)
+        out[at:at + size] = bytes(size)
     return bytes(out)
 
 
-def with_handler(overlay, exe, handler):
-    """The overlay without the first object MAIN.EXE's tables place with `handler`, or None."""
-    at = object_copy.find(overlay, exe, handler)
+def with_handler(overlay, exe, handler, slot=None):
+    """The overlay without the first object MAIN.EXE's tables place with `handler` (and `slot`), or None."""
+    at = object_copy.find(overlay, exe, handler, slot)
     return None if at is None else placed(overlay, exe, at)

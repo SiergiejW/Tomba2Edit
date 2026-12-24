@@ -59,7 +59,7 @@ from game import environment_meshes
 from formats.sprites import object_sprites
 from formats.sprites import pickup_art
 from psx import vram as psx_vram
-from game import new_npc, props, scene_cache, test_state, typical_state
+from game import machines, new_npc, props, scene_cache, test_state, typical_state, warp_doors
 from game import placement as placement_module
 from formats.models.smst_parser import parse_smst
 from gui import i18n
@@ -428,6 +428,11 @@ class Instance:
     states: frozenset = None
     gone: bool = False              # its own code removed it in the run this is from
     prop: tuple = None              # game/props.py: Prop, for one made in the editor
+    door: tuple = None              # game/warp_doors.py: Door, likewise
+    tunnel: tuple = None            # and Tunnel
+    machine: tuple = None           # game/machines.py: (Machine, Choice), likewise
+    # (parent index, its own place, its parent's) of what a machine's code draws apart from it.
+    rides: tuple = None
     # (seed number, track node) of a trolley Seed of Strength (game/trolley_seeds.py).
     seed: tuple = None
 
@@ -558,6 +563,10 @@ class Instance:
         record.z = int(round(self.x))
         if self.placement is not None:
             record.angle = int(round(self.angle))
+        if self.door is not None:
+            self.door = self.door._replace(turn=self.angle)
+        if self.tunnel is not None:
+            self.tunnel = self.tunnel._replace(turn=self.angle)
 
     def describe(self):
         where = "({:.0f}, {:.0f}, {:.0f})".format(*self.game_position)
@@ -587,6 +596,14 @@ class Instance:
         if self.pickup is not None:
             return (_tr('{0}<br>{1}, at {2}<br>record {3} of pickup table {4}, at 0x{5:X} in the overlay').format(self.pickup.describe(self.art), model, where, self.pickup.index, self.pickup.table, self.pickup.offset))
         return f"{model}, at {where}"
+
+
+def _place(instance):
+    return instance.x, instance.y, instance.z
+
+
+def machine_name(machine, number):
+    return f"{_tr(machine.label)} {number}"
 
 
 def donor_page(chunk_index, exe_path, overlay_path):
@@ -703,6 +720,7 @@ def instance_key(instance):
 # Measured against savestates: exact on all fourteen of AREA_04's chests
 # and on every AREA_05 chest whose actor had finished starting up.
 PLANE_BASE = 1
+DOOR_ASIDE, SIGN_ASIDE = 110, 200       # how far behind the path things to use are put; the game's signs: 170-300
 
 # How far outside its own box a plane still counts as containing a
 # point - the slack f_SelectAreaPlaneContainingPosition allows on each
@@ -1377,6 +1395,9 @@ class LevelScene:
             if instance.follow is not None:
                 parent = index.get(instance.follow[0])
                 instance.follow = None if parent is None else (parent, instance.follow[1])
+            if instance.rides is not None:
+                parent = index.get(instance.rides[0])
+                instance.rides = None if parent is None else (parent, *instance.rides[1:])
             if instance.pickup_parent is not None:
                 instance.pickup_parent = index.get(instance.pickup_parent)
             if instance.placement is not None:
@@ -2153,6 +2174,57 @@ class LevelScene:
                 _tr("The pickup position exceeds the game's signed 16-bit coordinates."))
         return view_point(native), number
 
+    def path_at(self, point):
+        """(game position on the path nearest to view `point`, its plane, the turn that lies along it)."""
+        position, plane = self.pickup_position(point, 0, snap_ground=True, view=None)
+        return view_point(position), plane, self._along(plane)
+
+    def _along(self, plane):
+        if not self.planes:
+            return 0.0
+        entry = self.planes[plane - PLANE_BASE]
+        return math.degrees(math.atan2(entry.yyy1 - entry.yyy2, entry.xxx2 - entry.xxx1))
+
+    def beside(self, point, distance):
+        """The game position `distance` behind the path at view `point`: Tomba turns to the background to use
+        a thing, so one that stands right on his path is out of his reach. In a town, just the floor there."""
+        (x, y, z), _plane, along = self.path_at(point)
+        if not self.planes:
+            return x, y, z
+        turn = math.radians(along)
+        return round(x + distance * math.sin(turn)), y, round(z + distance * math.cos(turn))
+
+    def door_landing(self, instance):
+        """(game position, plane) where Tomba comes out of a door."""
+        at = instance.game_position
+        if self.planes:
+            position, plane, _along = self.path_at(view_point(at))
+            return position, plane
+        turn = math.radians(instance.door.turn)
+        front = tuple(round(v) for v in (at[0] - DOOR_ASIDE * math.sin(turn), at[1], at[2] - DOOR_ASIDE * math.cos(turn)))
+        floor = self._town_floor(front, None)
+        return (front if floor is not None and abs(floor - at[1]) < 200 else at), 0
+
+    def _name_door(self, instance, target, house, made):
+        """Its label and where it leads; `house` is {(handler, row): (instance, number)} of the area's doors."""
+        from game import warps
+        from gui.level.door_editor import name
+        key = instance.placement.handler, instance.placement.slot
+        instance.label = name(instance.door.condition, house[key][1])
+        if target is None:
+            return
+        if target.area is None:
+            other = house.get((target.handler, target.slot))
+            if other is None:
+                return
+            destination = ('door', other[0].index, other[1], '')
+        else:
+            level = made.get(target.page)
+            destination = ('level', target.page or target.area + FIRST_AREA_CHUNK, (target.handler, target.slot),
+                           level.name if level is not None else warps.area_name(target.area))
+        instance.warp_destinations = (destination,)
+        instance.warp_labels = (warps.destination_label(destination),)
+
     def add_pickup(self, record, point=None, view=None):
         """Append a native pickup and its visual without rerunning actors."""
         if not self.overlay_path or not self.exe_path:
@@ -2539,6 +2611,7 @@ class LevelScene:
         world = self.world
         by_record = {}
         loose = []                  # [(label, [actors])] standing on their own
+        numbers, made_by = {}, {}   # machines made in the editor: how many of a kind; {spawned actor: its row}
         if world is not None:
             for actor in world.actors:
                 if actor.record is not None:
@@ -2608,7 +2681,16 @@ class LevelScene:
             if skipped:
                 art = None
             prop = props.read(self.overlay_data, record.handler, record.slot)
-            if prop is not None:            # as its row says, so the turns can be edited in place
+            door = warp_doors.read(self.overlay_data, record.handler, record.slot)
+            tunnel = warp_doors.tunnel(self.overlay_data, record.handler, record.slot)
+            shown = prop or door or tunnel
+            machine = machines.read(self.overlay_data, record.handler)
+            if machine is not None:
+                machine = machine, machines.choice(self.overlay_data, record.handler)
+                numbers[machine[0].key] = numbers.get(machine[0].key, 0) + 1
+                if actor is not None:
+                    made_by.update((a.address, len(instances)) for a in actor_sim.subtree(world, actor) if a is not actor)
+            if shown is not None:           # as its row says, so the turns can be edited in place
                 actor, art = None, None
             # The sprite tables go by handler, and one handler can give a
             # slot a model instead (f_UpdateDonglinInteriorQuestObjectActor,
@@ -2667,8 +2749,10 @@ class LevelScene:
                 sources = assembly.sources
             elif invisible:
                 sources = ()
-            elif prop is not None:
-                sources = ((prop.file, prop.group),)
+            elif shown is not None:
+                sources = ((shown.file, shown.group),)
+                if door is not None:
+                    offsets = (view_offset((door.hinge[0], 0, door.hinge[1])),)
             elif not art:
                 built = self.built_actor(record.handler)
                 if built is not None:
@@ -2701,14 +2785,15 @@ class LevelScene:
             called = self.file_named(sources)
             instances.append(Instance(
                 index=len(instances), role="object",
-                label=(f"{'⧖ ' if gate else ''}{record.kind}.{record.slot}"
-                       + (f" {called}" if called else "")),
+                label=(machine_name(machine[0], numbers[machine[0].key]) if machine is not None else
+                       f"{'⧖ ' if gate else ''}{record.kind}.{record.slot}" + (f" {called}" if called else "")),
                 sources=tuple(sources), offsets=offsets, x=x, y=y, z=z,
                 name=(assembly.name if assembly is not None
                       else self.named(sources)),
-                angle=prop.turns[1] if prop is not None else float(record.angle), placement=record, prop=prop,
+                angle=prop.turns[1] if prop is not None else shown.turn if shown is not None else float(record.angle),
+                placement=record, prop=prop, door=door, tunnel=tunnel, machine=machine,
                 art=art, assembly=assembly, note=note, gone=gone,
-                authored=bool(assembly is None and group is not None and prop is None
+                authored=bool(assembly is None and group is not None and shown is None
                               and world_placed(group, room_box))))
             head = instances[-1]
             self._append_pose_loop(instances, head, actor, assembly)
@@ -2876,6 +2961,9 @@ class LevelScene:
                 sources=posed.sources, x=x, y=y, z=z,
                 assembly=posed if posed.sources else None,
                 name=label, note=posed.note))
+            maker = made_by.get(head.address)
+            if maker is not None:
+                instances[index].rides = maker, (x, y, z), _place(instances[maker])
             self._append_pose_loop(instances, instances[index], head, posed)
             used.update(posed.sources)
             take(actors, index, None)
@@ -3080,7 +3168,9 @@ class LevelScene:
                             sources=sources, authored=True, scene=scene,
                             x=float(cx), y=float(cy), z=float(cz),
                             name=_tr('{0}: drawn by its code').format(head), note=note,
-                            flip=(first, frame) if frame else None))
+                            flip=(first, frame) if frame else None,
+                            rides=((owner, (float(cx), float(cy), float(cz)), _place(instances[owner]))
+                                   if owner is not None and instances[owner].machine is not None else None)))
                     if families:
                         instances[first].flip_frames = tuple(range(first, len(instances)))
 
@@ -3262,6 +3352,9 @@ class LevelScene:
                          if item.placement is not None and item.follow is None
                          and warp_posts.partner(overlay, item.placement.handler) is not None}
                 numbers = {handler: number for number, handler in enumerate(sorted(posts), 1)}
+                house = {key: (item, number) for number, (key, item) in enumerate(sorted(
+                    ((i.placement.handler, i.placement.slot), i) for i in instances
+                    if i.door is not None and i.follow is None), 1)}
                 made = new_levels.levels(exe)
                 for instance in list(instances):
                     if instance.pickup is not None or instance.follow is not None:
@@ -3272,6 +3365,12 @@ class LevelScene:
                         continue
                     if handler == doors.HANDLER and instance.placement is not None and self.area_index == doors.AREA:
                         instance.label = doors.name(instance.placement.slot) or instance.label
+                    if instance.tunnel is not None:
+                        instance.label = _tr('Minitta tunnel')
+                        continue
+                    if instance.door is not None:
+                        self._name_door(instance, warp_doors.link(overlay, handler, instance.placement.slot), house, made)
+                        continue
                     far = warp_posts.link(overlay, handler)
                     if far is not None:
                         level = made.get(far.page)
@@ -3699,6 +3798,10 @@ class LevelScene:
         scene's rest vertices) into `out`, divided by `scale`. What
         positions() does per instance - so one animating instance can be
         moved without recomputing the whole level."""
+        if instance.vertex_count and instance.authored and instance.rides is not None:
+            at = slice(instance.first_vertex, instance.first_vertex + instance.vertex_count)
+            out[at] = (np.asarray(source[at], dtype=np.float64) + np.subtract(_place(instance), instance.rides[1])) / scale
+            return
         if (not instance.vertex_count or instance.role == "room"
                 or instance.authored):
             return
@@ -3727,6 +3830,10 @@ class LevelScene:
     def _place_followers(self):
         """Put every riding pickup back where its parent now holds it."""
         for instance in self.instances:
+            if instance.rides is not None and instance.rides[0] < len(self.instances):
+                parent, own, start = instance.rides
+                instance.x, instance.y, instance.z = (
+                    a + b - c for a, b, c in zip(own, _place(self.instances[parent]), start))
             if instance.follow is None:
                 continue
             parent_index, number = instance.follow

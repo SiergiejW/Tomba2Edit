@@ -36,6 +36,9 @@ EMPTY = 0xFFFF
 ONE = 4096
 MAX_STREAM = 0x4000
 NAME_LIMIT = 24
+# In front of collision formats/collision/town_edit.py wrote: where it may be, and the pointer triples.
+TAG = b"T2TOWNCOLLISION1"
+TAG_SIZE = 64
 
 # US retail's; another build's while it is open (game/game_build.py).
 _BUILD = game_build.Addresses(globals(), main=("OVERLAY_BASE",))
@@ -112,8 +115,56 @@ def room_dataset(area, room):
     return 2 if area == 2 and room == 7 else 1
 
 
+@dataclass
+class Tag:
+    start: int              # overlay offsets of the room the disc's collision had
+    end: int
+    window: tuple           # and of what is in the free window, (0, 0) for nothing
+    triples: list           # offsets of the pointer triples
+    counts: list            # planes in each set
+
+
+def tag(end, window, triples, sets):
+    counts = [len(shapes) for shapes in sets] + [0] * (3 - len(sets))
+    places = list(triples) + [0] * (3 - len(triples))
+    return (TAG + struct.pack("<7I3H", end, *window, len(triples), *places, *counts)).ljust(TAG_SIZE, b"\0")
+
+
+def tagged(data):
+    """The Tag of an overlay whose collision was edited, or None."""
+    at = data.find(TAG)
+    if at < 0 or at + TAG_SIZE > len(data):
+        return None
+    end, low, high, count, *rest = struct.unpack_from("<7I3H", data, at + len(TAG))
+    return Tag(at, end, (low, high), list(rest[:count]), list(rest[3:3 + count])) if 0 < count <= 3 else None
+
+
+def window(data):
+    """(start, end) overlay offsets of the free window's part that edited collision takes, or None."""
+    found = tagged(data)
+    return found.window if found and found.window[1] else None
+
+
+def triple_at(data, dataset):
+    """Overlay offset of a set's pointer triple."""
+    return data.find(struct.pack("<3I", dataset.stream, dataset.grid, dataset.at))
+
+
+def whole(data, dataset):
+    """Whether every cell of a set's grid has a list."""
+    at = dataset.grid - OVERLAY_BASE
+    return EMPTY not in struct.unpack_from(f"<{GRID * GRID}H", data, at)
+
+
 def find(data):
     """[Dataset] in an overlay's bytes, in the order the overlay holds them."""
+    edited = tagged(data)
+    if edited:
+        out = []
+        for at, count in zip(edited.triples, edited.counts):
+            stream, grid, planes = struct.unpack_from("<3I", data, at)
+            out.append(Dataset(stream, grid, planes, [_plane(data, planes + k * PLANE_SIZE, k) for k in range(count)]))
+        return out
     base, end = OVERLAY_BASE, OVERLAY_BASE + len(data)
     count = len(data) // 4
     words = struct.unpack_from(f"<{count}I", data)

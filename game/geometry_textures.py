@@ -90,7 +90,7 @@ def prepare(cd, entry, edits, source, source_vram, *, part=None, overlay=None, k
         if problems:
             raise ExchangeError('\n'.join(problems))
         status(_tr('Texture verification complete.'))
-        return dict(library=records(target, 'SMST', 0), vram=bytes(vram),
+        return dict(library=records(target, 'SMST', 0), target=bytes(target), vram=bytes(vram),
                     idx=idx_bytes, img=img_bytes, original_idx=original_idx,
                     original_img=original_img, cd=cd, report=report)
 

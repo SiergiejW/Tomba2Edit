@@ -3,7 +3,8 @@
 The collision editor opens in its own window from the Level Editor:
 Level settings > Edit collision..., the menu of the collision button, or a
 right-click in the view. It edits the level's SCLD file. The two towns with
-free walking and the ending keep their collision in code and can't be edited.
+free walking open the town editor instead (below). The ending keeps its
+collision in code and can't be edited.
 
 ## Drawing
 
@@ -12,6 +13,9 @@ free walking and the ending keep their collision in code and can't be edited.
   mesh needs. The first path of a new level can also set where Tomba starts.
 - **Floor, Ceiling, Wall, Water / pits** draw on the picked path, in the 3D
   view or in the side view under it.
+- **Handles** on the picked path: the arrows at each end stretch, tilt and
+  turn it, + goes on with the next segment or a fork, the white dot moves all
+  of it (Shift: up and down). Paths linked to an end come along.
 - **Join paths** connects end to end, an end to a path, or two paths that
   cross. Drawing from an end or a path joins by itself.
 - **Select**: drag points and ends, double-click a line for a new point,
@@ -37,6 +41,30 @@ both.
   and poles are objects, not collision.
 - Both map coordinates have to be from 0 to 32767, and a level has a fixed
   amount of memory for its file, shown at the top right.
+
+## Towns
+
+Coal Mining Town and Circus Village, and new levels made from them, have flat
+areas instead of paths. The streets and the rooms are separate sets, picked at
+the top.
+
+- **Walkable path** and **Walkable area** draw floors, **Wall** and **Blocked
+  area** what he can't walk into. Floors get walls at their open edges, which
+  follow the floor and open where another one meets it.
+- **Select** gives arrows, corner dots and side squares; + on a side adds the
+  next floor, stairs or a wall. The panel on the right changes the kind, the
+  position and which sides a wall puts him out through.
+- **Remove all collision** empties the set. In a new level, "Level starts
+  here..." sets where Tomba stands.
+- An orange edge is open: he falls there and never lands.
+
+A wall works only from its own height up to 128 units above it, and Tomba
+walks 34 units a frame, so a wall thinner than that can be stepped over. The
+collision may grow past its own place by what is free over the level's code,
+which moved object tables share: about 350 more areas in the US version, about
+150 in the European ones. The counter shows it.
+
+`formats/collision/town_edit.py` has these rules.
 
 `formats/collision/scld_edit.py` has the file rules,
 `formats/collision/surfaces.py` the surfaces per area.

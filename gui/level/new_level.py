@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, Q
                              QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QRadioButton, QVBoxLayout)
 
 from formats.archive import project_file
-from game import new_levels, warp_posts
+from game import new_levels, warp_doors, warp_posts
 from game.level_run import arrivals_for
 from gui.i18n import tr as _tr
 
@@ -262,13 +262,14 @@ def remove(panel, chunk):
         return
 
     def change(files):
-        # Warp posts name the page they lead to.
+        # Warp posts and doors name the page they lead to.
+        fix = lambda overlay: warp_doors.renumber(warp_posts.renumber(overlay, chunk), chunk)
         dat, idx, out = bytearray(files['TOMBA2.DAT']), files['TOMBA2.IDX'], {}
         for page in new_levels.levels(files['MAIN.EXE']):
             start, end = new_levels.overlay_range(idx, page)
-            dat[start:end] = warp_posts.renumber(bytes(dat[start:end]), chunk)
+            dat[start:end] = fix(bytes(dat[start:end]))
         for name, data in files.items():
-            if name.endswith('.BIN') and (fixed := warp_posts.renumber(data, chunk)) != data:
+            if name.endswith('.BIN') and (fixed := fix(data)) != data:
                 out[name] = fixed
         return {**out, **new_levels.remove(bytes(dat), idx, files['TOMBA2.IMG'], files['MAIN.EXE'], chunk)}
 

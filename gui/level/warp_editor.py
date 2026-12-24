@@ -36,10 +36,10 @@ def arrivals(parent, exe, template, outbound, inbound):
         return tuple(box.currentData() for box in choices)
 
 
-def ask_kind(parent, levels):
+def ask_kind(parent, levels, title=None, question=None, after=None):
     """Where the other post goes: 'here', the data of one of `levels` ([(name, data)]), or None."""
-    dialog, form, buttons = _dialog(parent, _tr('Add warp pair'))
-    form.addRow(QLabel(_tr('Where should the other post stand?')))
+    dialog, form, buttons = _dialog(parent, title or _tr('Add warp pair'))
+    form.addRow(QLabel(question or _tr('Where should the other post stand?')))
     here = QRadioButton(_tr('In this level'))
     far = QRadioButton(_tr('In another level:'))
     here.setChecked(True)
@@ -51,7 +51,7 @@ def ask_kind(parent, levels):
     far.toggled.connect(box.setEnabled)
     form.addRow(here)
     form.addRow(far, box)
-    hint = QLabel(_tr('After choosing another level it opens, and you drop Warp pair there where the other post should stand.'))
+    hint = QLabel(after or _tr('After choosing another level it opens, and you drop Warp pair there where the other post should stand.'))
     hint.setWordWrap(True)
     form.addRow(hint)
     form.addRow(buttons)
@@ -81,8 +81,7 @@ def posts(parent, scene, positions):
             spots = []
             for row in rows:
                 point = view_point(tuple(box.value() for box in row))
-                projected, plane = scene.pickup_position(point, view=None)
-                spots.append((view_point(projected), plane))
+                spots.append((view_point(point), scene.pickup_position(point, view=None)[1]))
             if spots[0][0] == spots[1][0]:
                 raise ValueError(_tr('Place the two posts at different positions.'))
             return spots

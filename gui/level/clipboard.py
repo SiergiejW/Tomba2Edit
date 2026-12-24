@@ -1,4 +1,5 @@
 """Ctrl+C and Ctrl+V on what stands in a level."""
+import math
 import struct
 from pathlib import Path
 from types import SimpleNamespace
@@ -6,7 +7,7 @@ from types import SimpleNamespace
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication
 
-from game import new_levels, new_npc, object_copy, pickup_edit, placement, props, signs, warp_posts
+from game import machines, new_levels, new_npc, object_copy, pickup_edit, placement, props, signs, warp_doors, warp_posts
 from gui.i18n import tr as _tr
 from gui.level.level_scene import view_point
 
@@ -38,6 +39,8 @@ def why_not(instance):
         return None
     if instance.role == "room":
         return _tr("This is the level's terrain, not an object.")
+    if instance.door is not None:
+        return _tr("Doors come in pairs: drag a door from the palette to make another pair.")
     if instance.warp_destinations and instance.warp_destinations[0][0] in ('post', 'level'):
         return _tr("Warp posts come in pairs: drag Warp pair from the palette to make another.")
     if instance.scene is not None:
@@ -67,6 +70,14 @@ def take(panel, instance):
     if instance.prop is not None:
         clip.kind, clip.prop = 'prop', instance.prop
         return clip
+    if instance.tunnel is not None:
+        clip.kind, clip.prop = 'tunnel', instance.tunnel
+        return clip
+    if instance.machine is not None:
+        clip.kind, clip.machine, clip.angle = 'machine', instance.machine, instance.angle
+        lane = scene.path_at(view_point(instance.game_position))
+        clip.aside = _offset(instance.game_position, lane)
+        return clip
     if record is not None:
         clip.kind, clip.handler = 'object', record.handler
         clip.data = bytes(overlay[record.offset:record.offset + placement.RECORD_SIZE])
@@ -81,6 +92,13 @@ def take(panel, instance):
         at = clip.handler - new_npc.BASE
         clip.block = bytes(overlay[at:at + new_npc.BLOCK])
     return clip
+
+
+def _offset(at, lane):
+    """How far (behind the path, above its floor) the game position `at` is; `lane` is scene.path_at of it."""
+    (x, y, z), _plane, along = lane
+    turn = math.radians(along)
+    return (at[0] - x) * math.sin(turn) + (at[2] - z) * math.cos(turn), y - at[1]
 
 
 def lift(scene, instance):
@@ -131,6 +149,14 @@ def put(panel, clip, point):
     if not panel.scene.overlay_path or not panel.apply_changes():
         return False
     scene = panel.scene
+    if clip.kind == 'machine':
+        from gui.level import machine_editor
+        machine, chosen = clip.machine
+        if chosen.gift:
+            chosen = chosen._replace(gift=(chosen.gift[0], machine_editor.free_bit(panel)))
+        x, y, z = scene.beside(point, clip.aside[0])
+        machine_editor.place(panel, machine, tuple(round(v) for v in (x, y - clip.aside[1], z)), clip.angle, chosen)
+        return True
     path = scene.overlay_path
     overlay, exe = Path(path).read_bytes(), Path(panel.exe_path).read_bytes()
     position = ground(scene, point, clip.lift)
@@ -141,11 +167,12 @@ def put(panel, clip, point):
     if clip.kind == 'sign':
         source, data = panel._sign_source(scene)
         overlay, exe = signs.add_sign(overlay, exe, source, position, clip.text, data)
-    elif clip.kind == 'prop':
+    elif clip.kind in ('prop', 'tunnel'):
         if scene.group((clip.prop.file, clip.prop.group))[1] is None or (
                 clip.chunk != panel.chunk and scene.area_index != clip.area):
             raise ValueError(_tr("This prop shows a model of another level, which is not loaded here."))
-        overlay, exe, _handler, _slot = props.add(overlay, exe, table_near(panel, position), position, clip.prop)
+        add = props.add if clip.kind == 'prop' else warp_doors.add_tunnel
+        overlay, exe, _handler, _slot = add(overlay, exe, table_near(panel, position), position, clip.prop)
     elif clip.code != _code(overlay, clip.handler) or (clip.own and clip.chunk != panel.chunk):
         raise ValueError(_tr('{0} was made in the editor and its code is in the other level only.').format(clip.label))
     elif clip.kind == 'object':

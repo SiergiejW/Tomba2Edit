@@ -1535,7 +1535,14 @@ class LevelViewer(SMSTViewer):
         self._face_instance = lookup
 
     def pick(self, x, y):
-        """Which instance is under the widget point, or None.
+        """Which instance is under the widget point, or None. What a machine draws apart from it is that machine."""
+        index = self._pick(x, y)
+        instance = next((i for i in self.instances if i.index == index), None) if index is not None else None
+        rides = getattr(instance, "rides", None)
+        return rides[0] if rides else index
+
+    def _pick(self, x, y):
+        """The row under the widget point.
 
         Two passes. The geometry is tested first, against the triangles
         rather than by reading an id buffer back - the same reasoning as
@@ -2955,6 +2962,11 @@ class LevelViewer(SMSTViewer):
         finally:
             if views.quad:
                 GL.glDisable(GL.GL_SCISSOR_TEST)
+        # Blending leaves holes in the alpha, which a picture of the window shows as wrong colours.
+        GL.glColorMask(GL.GL_FALSE, GL.GL_FALSE, GL.GL_FALSE, GL.GL_TRUE)
+        GL.glClearColor(0., 0., 0., 1.)
+        GL.glClear(GL.GL_COLOR_BUFFER_BIT)
+        GL.glColorMask(GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE)
 
     def _paint_views(self):
         self.views.paint()

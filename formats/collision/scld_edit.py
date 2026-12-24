@@ -506,19 +506,22 @@ class Plane:
         self.remove(wall)
         return self.add_wall(**now)
 
-    def moved(self, x1, z1, x2, z2, planes=()):
+    def moved(self, x1, z1, x2, z2, planes=(), lift=(0, 0), floor=None):
         """The same surfaces on another line; those along it stretch with it. Its switches keep to their place on
-        the map. `planes` are all of the level's, for the paths they lead to."""
+        the map. `planes` are all of the level's, for the paths they lead to; `lift` is how much its start and its
+        end go down, `floor` other points for the one surface it has."""
         plane = Plane.new(x1, z1, x2, z2, self.start, self.end)
         scale = plane.length / (self.length or 1.0)
+        down = lambda s: int(round(lift[0] + (lift[1] - lift[0]) * s / (self.length or 1.0)))
         for strip in self.strips():
-            plane.add_strip(strip.kind, [(s * scale, y) for s, y in strip.knots])
+            plane.add_strip(strip.kind, floor or [(s * scale, y + down(s)) for s, y in strip.knots])
         for wall in self.walls():
-            plane.add_wall(wall.s * scale, wall.low, wall.high, wall.against, wall.kind, len(wall.recs))
+            plane.add_wall(wall.s * scale, wall.low + down(wall.s), wall.high + down(wall.s), wall.against, wall.kind, len(wall.recs))
         for s in self.switch_list():
             if s.way != "auto" and 0 < s.dest <= len(planes):
                 at = max(0.0, min(plane.length, plane.s_of(*self.at(s.s))))
-                plane.add_switch(at, s.way, s.dest, planes[s.dest - 1], s.how, s.height, len(s.cells))
+                plane.add_switch(at, s.way, s.dest, planes[s.dest - 1], s.how,
+                                 s.height if s.height is None else s.height + down(s.s), len(s.cells))
         for end, dest in self.turns().items():
             if 0 < dest <= len(planes):
                 plane.turn(end, dest, planes[dest - 1])
