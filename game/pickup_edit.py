@@ -34,6 +34,7 @@ ITEM_TYPES = {0: N_("Equipment"), 1: N_("One-time / contextual"), 2: N_("Story /
 # Other builds' are in game/build_layouts.py: A00 ends elsewhere in each, and
 # the PAL discs load the resident chunk 0x2000 lower.
 WINDOW_START, WINDOW_END, EVENT_SIZE = WINDOWS["us-retail"]
+SOUNDS_SIZE = 0x80                  # game/warp_sounds.py, right under the NPC region
 # The window's top holds edited event scripts (game/event_script.py);
 # grown pickup tables stop below it.
 EVENT_START = WINDOW_END - EVENT_SIZE
@@ -57,7 +58,7 @@ def _rebind(build):
     CUSTOM_END = CUSTOM_TAG_AT + len(CUSTOM_TAG)
     TABLES_OFFSET = (CUSTOM_END + 0xF) & ~0xF
     WINDOW_LIMIT = WINDOW_END - OVERLAY_BASE
-    TABLES_LIMIT = EVENT_START - NPC_REGION_SIZE - OVERLAY_BASE
+    TABLES_LIMIT = EVENT_START - NPC_REGION_SIZE - SOUNDS_SIZE - OVERLAY_BASE
     US_OVERLAY_SIZES = OVERLAY_SIZES.get(build.name, OVERLAY_SIZES["us-retail"])
     refs = []
     table = build.main(0x800A29CC)

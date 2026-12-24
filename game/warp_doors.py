@@ -11,7 +11,7 @@ from collections import namedtuple
 import math
 import struct
 
-from game import game_build, new_npc, object_copy, placement
+from game import game_build, new_npc, object_copy, placement, warp_sounds
 from gui.i18n import N_, tr as _tr
 
 LAUGHING, CRYING, TINY = 1, 2, 4            # bits of Tomba's status byte
@@ -50,7 +50,8 @@ _GONE = ("GONE:", "jal @8007A624", "addu a0, s0, zero", "beq zero, zero, END", "
 _END = ("END:", "lw ra, 0x10(sp)", "lw s0, 0x14(sp)", "lw s1, 0x18(sp)")
 
 
-def _assemble(address, row, rows, lines):
+def _raw(address, lines):
+    """The machine code of `lines`; "NAME:" marks a place a jump can name."""
     from psx import mips
     lines, labels = list(lines), {}
     out = [line for line in lines if not line.endswith(":")]
@@ -65,8 +66,13 @@ def _assemble(address, row, rows, lines):
         if target in labels:
             line = f"{name} {labels[target]:#x}"
         out[n] = mips.assemble(game_build.localize(line), address + 4 * n)
-    assert 4 * count <= MARK_AT - row.size * rows, hex(4 * count)
     return struct.pack(f"<{count}I", *out)
+
+
+def _assemble(address, row, rows, lines):
+    code = _raw(address, lines)
+    assert len(code) <= MARK_AT - row.size * rows, hex(len(code))
+    return code
 
 
 def _row_of(address, row, rows):
@@ -88,7 +94,7 @@ def _model():
         "sb zero, 0x2b(s0)", "addiu v0, zero, 1", "sb v0, 0(s0)", "sb v0, 4(s0)")
 
 
-def _door_code(address):
+def _door_code(address, sounds=0):
     from game import new_levels
     inside = ("lbu v1, 21(s1)", f"sb v1, {game_build.reach(new_levels.INSIDE)}(t1)") if new_levels.available() else ()
 
@@ -126,7 +132,7 @@ def _door_code(address):
         "beq zero, zero, SOUND", "addiu a0, zero, 0x19",
         "FEELING:", "lhu v0, 0x40(s0)", "nop", "addiu v0, v0, -1", "sh v0, 0x40(s0)", "bne v0, zero, POSE", "lbu a0, 2(s1)",
         "addiu a1, zero, 0x41", "jal @8004ED94", "addiu a0, a0, 0x4e",
-        "addiu a0, zero, 0x84", "addu a1, zero, zero", "jal @80074590", "addu a2, zero, zero", "lui t2, 0x1f80",
+        *(("lbu a0, 2(s1)", f"jal {sounds:#x}", "addiu a0, a0, 0x7f") if sounds else ()), "lui t2, 0x1f80",
         "OPEN:", "addiu v0, zero, 2", "sb v0, 0x137(t2)", "addiu v0, zero, 3", "beq zero, zero, SOUND", "addiu a0, zero, 0x17",
         "OPENING:", "addiu a0, a0, 0x40", "sh a0, 0x50(s0)", "slti v0, a0, 0x400", "bne v0, zero, POSE",
         "lhu v0, 10(s1)", "lhu v1, 12(s1)", "lhu a1, 14(s1)", "lbu a2, 16(s1)",
@@ -142,7 +148,7 @@ def _door_code(address):
         "jal @800517F8", "addu a0, s0, zero", *_END, "jr ra", "addiu sp, sp, 0x20"))
 
 
-def _tunnel_code(address):
+def _tunnel_code(address, sounds=0):
     # t0 = how far along the tunnel Tomba is, t3 = how far beside its axis
     where = ("lh v0, 0x2e(s2)", "lh v1, 0x2e(s0)", "lh a1, 6(s1)", "subu a2, v0, v1",
              "mult a2, a1", "lh v0, 0x36(s2)", "lh v1, 0x36(s0)", "mflo t0", "lh a0, 8(s1)", "subu a3, v0, v1",
@@ -165,7 +171,7 @@ def _tunnel_code(address):
         "sb v1, 0x46(s0)", "jal @80053D90", "addu a0, s2, zero",
         "addiu v0, zero, 0x2104", "sh v0, 4(s2)", "sh zero, 6(s2)", "sb zero, 0x146(s2)",
         "addu a0, s2, zero", "addiu a1, zero, 4", "jal @80054D14", "addiu a2, zero, 3",
-        "lbu a0, 0x46(s0)", "addu a1, zero, zero", "addu a2, zero, zero", "jal @80074590", "addiu a0, a0, 0x89",
+        *(("lbu a0, 0x46(s0)", "addiu v0, zero, 0x83", f"jal {sounds:#x}", "subu a0, v0, a0") if sounds else ()),
         "beq zero, zero, STATE", "addiu v0, zero, 1",
         "WALK:", "lbu t6, 0x46(s0)", "lh a1, 10(s1)", "beq t6, zero, STEP", "lh a0, 12(s1)",
         "subu a1, zero, a1", "subu a0, zero, a0", "subu t0, zero, t0",
@@ -295,11 +301,24 @@ def _reserve(overlay, count, code, mark, at_of, rows, needs):
             raise ValueError(_tr("This area has no room for more doors. Its signposts, new NPCs, warp posts and props share the space."))
         at = new_npc.BLOCKS_AT + free * new_npc.BLOCK
         handler = new_npc.BASE + at
-        body = code(handler)
+        body = code(handler, warp_sounds.address() if warp_sounds.install(out) else 0)
         out[at:at + SPAN] = body + bytes(SPAN - len(body))
         out[at + MARK_AT:at + MARK_AT + len(mark)] = mark
         spots += [(handler, n) for n in range(rows)]
     return out, spots[:count]
+
+
+def renew(overlay):
+    """The overlay with the code of its doors and tunnels as it is made now."""
+    out = bytearray(overlay)
+    blocks = [(new_npc.BASE + new_npc.BLOCKS_AT + n * new_npc.BLOCK, kind) for n in range(new_npc.MAX_NPCS - 1)
+              for kind in ((MARK, _door_code, ROW, ROWS), (TUNNEL_MARK, _tunnel_code, TUNNEL_ROW, TUNNEL_ROWS))]
+    for handler, (mark, code, row, rows) in blocks:
+        at = _block(out, handler, mark)
+        if at is not None:
+            size = MARK_AT - row.size * rows
+            out[at:at + size] = code(handler, warp_sounds.address() if warp_sounds.install(out) else 0).ljust(size, b"\0")
+    return bytes(out)
 
 
 def reserve(overlay, count=1):

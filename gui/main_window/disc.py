@@ -106,6 +106,20 @@ class DiscMixin:
         if data:
             self.snd_edits.set_source(data)
 
+    def _with_door_sounds(self, files, image):
+        """The disc files with the sounds their doors and tunnels play - game/warp_sounds.py."""
+        from game import warp_sounds
+
+        def source(name):
+            if name == "TOMBA2.SND" and self.snd_edits.loaded():
+                return self.snd_edits.rebuild()
+            path = os.path.join(os.path.dirname(self.dat_file), name) if getattr(self, "dat_file", None) else ""
+            if os.path.isfile(path):
+                with open(path, "rb") as f:
+                    return f.read()
+            return voice.extract_file(image, name) if image else None
+        return warp_sounds.finish(files, source)
+
     def _recover_project_overlays(self, exe_path):
         """Older projects saved only SOP; recover the omitted native files."""
         self._recovered_overlays = {}
@@ -362,6 +376,7 @@ class DiscMixin:
                 # the same way MAIN.EXE's text does - as a whole file.
                 if self.snd_edits.needs_export():
                     replacements["TOMBA2.SND"] = self.snd_edits.rebuild()
+                replacements = self._with_door_sounds(replacements, source)
             except Exception as exc:
                 QMessageBox.critical(self, _tr("Save failed"),
                                      _tr('Could not rebuild the files: {0}').format(exc))
@@ -614,6 +629,23 @@ class DiscMixin:
                 QMessageBox.critical(self, _tr("Export failed"), _tr('Failed to rebuild SOP.BIN: {0}').format(e))
                 return
             output_paths.append(output_sop)
+
+        try:
+            files = {}
+            for path in output_paths:
+                with open(path, "rb") as f:
+                    files[os.path.basename(path)] = f.read()
+            for name, payload in self._with_door_sounds(files, self.current_iso_path).items():
+                if files.get(name) is not payload:
+                    path = next((p for p in output_paths if os.path.basename(p) == name), os.path.join(out_dir, name))
+                    with open(path, "wb") as f:
+                        f.write(payload)
+                    if path not in output_paths:
+                        output_paths.append(path)
+                        snd_edited = True
+        except (OSError, ValueError) as e:
+            QMessageBox.critical(self, _tr("Export failed"), _tr('Failed to rebuild TOMBA2.SND: {0}').format(e))
+            return
 
         extras = []
         if mainexe_edits:
@@ -1012,6 +1044,7 @@ class DiscMixin:
             img = self._edited_img()
             if img is not None:
                 replacements["TOMBA2.IMG"] = img
+            replacements = self._with_door_sounds(replacements, self.current_iso_path)
             build_iso(self.current_iso_path, replacements, output_path)
         except Exception as e:
             QMessageBox.critical(self, _tr("Export failed"), _tr('Failed to rebuild ISO:\n\n{0}').format(e))
