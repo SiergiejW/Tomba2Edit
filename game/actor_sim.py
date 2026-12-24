@@ -3170,8 +3170,15 @@ def simulate(exe_path, overlay_path, dat_path, idx_path, chunk, area_number,
         for record in records:
             if world.spawns(record):
                 world.place(record, units)
+        # Only Tomba's own code stands such an area up: the trolley and its seeds.
+        ridden = False
         if spawner:
             world.enter_scene(spawner, area_number, 0)
+        elif not records:
+            with open(overlay_path, "rb") as f:
+                ridden = find_scene_controller(f.read()) is None
+            if ridden:
+                world.add_player()
         world.spawn_area_effects()
         world.run(frames, workers=False)
         for pickup in world.tag_chests(chests):
@@ -3183,6 +3190,10 @@ def simulate(exe_path, overlay_path, dat_path, idx_path, chunk, area_number,
         if spawner:
             if publish: publish(world, _tr('Static actors ready; loading interiors'))
             world.run_rooms(spawner, area_number, frames, record=False)
+        if ridden:
+            world.static_edit = False
+            world.record_clips()
+            world.static_edit = True
         say(_tr('Static NPCs and interiors ready; no animation recording'), world.actors)
         return world
     world.start_workers()

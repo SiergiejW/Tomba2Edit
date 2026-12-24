@@ -340,6 +340,20 @@ def item_names(exe_path):
     return out
 
 
+UNUSED_ITEMS = (13, 85)     # "(empty)" and "(not use1)" in the item table of every full release
+
+
+def item_choices(exe_path):
+    """item_names() to pick from, numbered where the names can't be read (the Chinese translation)."""
+    return item_names(exe_path) or {i: _tr('item {0}').format(i) for i in range(ITEM_COUNT)}
+
+
+def unused_items(exe_path):
+    """The items the game never gives, named in brackets in its own table."""
+    return {i for i, name in item_names(exe_path).items()
+            if name.strip()[:1] in ('(', '\uff08')} or set(UNUSED_ITEMS)
+
+
 def chest_offsets(exe_path):
     """((x, y, z), ...) for a chest's parts, in the game's own axes.
 

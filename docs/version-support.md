@@ -105,6 +105,14 @@ release from `decomp/builds/*.json`.
   on the disc yet, so those lines have no voice in the game either.
 - **Test runs** use DuckStation at 4x CD reads. At 10x the Japanese game rereads
   one sector for ever.
+- **A Test run's suit** is written twice: the item Tomba wears, and the low byte
+  of `src_StoredAppearanceAndPhysics` (`BASE + 0x2E`). The area loader picks the
+  costume's model from the second before the game works it out from the first.
+- **The Chinese translation's item names** are drawn with its own glyphs, so items
+  are listed by number there.
+- **Unused items** 13 "(empty)" and 85 "(not use1)" can be picked like any other,
+  but "100% complete" leaves them out. The game's table calls 13 pants, and there
+  are colours for three pairs only, so a Test run can't start with it worn.
 - **Object lists of areas 4, 6 and 8** (all releases, US included) are named in
   the spawner's code, one per section of the area, and the scene table is read
   for rooms only. `new_npc.append_record` adds to every section's list and

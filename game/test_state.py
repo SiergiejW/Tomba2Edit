@@ -30,6 +30,9 @@ FRESH_EVENTS = {1: 1}           # Find Tabby! is started, not done
 EQUIPPED = BASE + 0x1C
 SLOT_NAMES = (N_('Weapons'), N_('Pants'), N_('Suits'))
 DEFAULT_EQUIPMENT = (0, 10, 0)  # Blackjack, Green Pants, no suit
+# The area loader reads the model of src_StoredAppearanceAndPhysics (BASE + 0x2E),
+# which the game only works out once Tomba is there: suit item -> costume slot.
+SUIT_MODEL = {0: 0, 14: 2, 15: 1, 16: 3, 17: 10, 18: 4, 19: 5, 20: 6, 21: 7, 22: 8}
 
 # GAME loads SOP before calling the intro controller. The first area overlay
 # then replaces SOP, so no extra RAM has to stay reserved during gameplay.
@@ -65,15 +68,17 @@ STATUSES = ((0, N_('Normal')), (0x01, N_('Laughing')), (0x02, N_('Crying')),
             (0x10, N_('Taboo state')), (0x08, N_('Invisible')))
 
 
-def catalogue(exe_path):
+def catalogue(exe_path, unused=True):
     """[(item id, name, stackable)] from MAIN.EXE's item table. Stackable:
-    a consumable or story item with the table's quantity flag clear."""
-    names = pickup_art.item_names(exe_path)
+    a consumable or story item with the table's quantity flag clear.
+    `unused`: with the items the game never gives."""
+    names = pickup_art.item_choices(exe_path)
+    left_out = () if unused else pickup_art.unused_items(exe_path)
     data, base = pickup_art._image(exe_path)
     out = []
     for item in range(pickup_art.ITEM_COUNT):
         name = names.get(item, '')
-        if not name or name.startswith('('):
+        if not name or item in left_out:
             continue
         at = pickup_art._at(data, base, pickup_art.ITEM_TABLE + item * pickup_art.ITEM.size,
                             pickup_art.ITEM.size)
@@ -89,14 +94,16 @@ def event_titles(exe):
 
 
 def equipment_slots(exe_path):
-    """{item id: slot} for every wearable item: 0 weapon, 1 pants, 2 suit."""
+    """{item id: slot} for every wearable item: 0 weapon, 1 pants, 2 suit. The unused item 13 is
+    down as pants, but there are colours for three pairs only."""
     data, base = pickup_art._image(exe_path)
+    unused = pickup_art.unused_items(exe_path)
     out = {}
     for item in range(pickup_art.ITEM_COUNT):
         at = pickup_art._at(data, base, pickup_art.ITEM_TABLE + item * pickup_art.ITEM.size,
                             pickup_art.ITEM.size)
         category, slot = pickup_art.ITEM.unpack_from(data, at)[:2]
-        if category == 0 and slot in (0, 1, 2):
+        if category == 0 and slot in (0, 1, 2) and item not in unused:
             out[item] = slot
     return out
 
@@ -193,6 +200,7 @@ def _routine():
         'finish:',
         'lbu t0,32(s1)', 'nop', 'sb t0,28(s0)', 'lbu t0,33(s1)', 'nop', 'sb t0,29(s0)',
         'lbu t0,34(s1)', 'nop', 'sb t0,30(s0)', 'lbu t0,35(s1)', 'nop', 'sb t0,31(s0)',
+        'lbu t0,3(s1)', 'nop', 'sh t0,46(s0)',
         'lw v1,12(sp)', 'lw s4,16(sp)', 'lw s3,20(sp)', 'lw s2,24(sp)', 'lw s1,28(sp)',
         'lw s0,32(sp)', 'lw ra,36(sp)', 'nop', 'jr ra', 'addiu sp,sp,40']
     code = _asm(rows, HELPER)
@@ -208,7 +216,7 @@ def _data(pairs, events, status, life=DEFAULT_LIFE, equipment=DEFAULT_EQUIPMENT)
     weapon, pants, suit = equipment
     worn = bytes((weapon, pants - 10, 0, suit))
     table = b''.join(bytes((item, min(quantity, MAX_QUANTITY))) for item, quantity in pairs)
-    return bytes((status, life, max(8, life), 0)) + bytes(mask) + worn + table + b'\xff\xff'
+    return bytes((status, life, max(8, life), SUIT_MODEL[suit])) + bytes(mask) + worn + table + b'\xff\xff'
 
 
 def _valid_equipment(equipment):

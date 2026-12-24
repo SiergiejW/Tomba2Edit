@@ -450,8 +450,8 @@ def reward_catalog(exe_path, overlay_path=None, area=None):
     data = Path(exe_path).read_bytes()
     supported = custom_rewards_supported(data)
     represented = {c.item for c in result if c.available}
-    for item, name in pickup_art.item_names(exe_path).items():
-        if item in represented or name.strip() == "(empty)":
+    for item, name in pickup_art.item_choices(exe_path).items():
+        if item in represented:
             continue
         item_type, weapon = types.get(item, ("Unknown", False))
         available = supported and item not in SCRIPTED_ITEM_GRANTS

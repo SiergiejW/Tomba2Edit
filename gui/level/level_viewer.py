@@ -242,7 +242,7 @@ class LevelViewer(SMSTViewer):
             "items, NPCs, enemies, signposts and warps from the palette. Geometry, music "
             "and weather are under Level settings."))
         self.test_action = QAction(_tr("Test run"), self)
-        self._colour_run_icon()
+        self.test_action.setIcon(transport_icons.icon("step_forward", QColor("#ffffff")))
         for action in (self.edit_action, self.test_action, self.preview_action):
             self.mode_bar.addAction(action)
         for action in (self.edit_action, self.preview_action):
@@ -251,6 +251,7 @@ class LevelViewer(SMSTViewer):
             self.mode_bar.widgetForAction(action).setProperty("mode", True)     # gui/theme.py: brighter when on
         self.mode_bar.setIconSize(QSize(12, 12))        # no taller than the text: all three line up
         self.edit_action.setChecked(True)
+        self.mode_bar.widgetForAction(self.test_action).setProperty("run", True)       # gui/theme.py: green
         self.mode_bar.widgetForAction(self.test_action).setToolButtonStyle(
             Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         from gui.level.view_layout import ViewLayout
@@ -425,6 +426,7 @@ class LevelViewer(SMSTViewer):
         # What the panel's Show box is on: None the area, a scene number one
         # room, "all" both. Collision and the background follow it.
         self.view = None
+        self.part = None                # the part of the area shown, of scene.area_parts
         self.code_line_vao = QOpenGLVertexArrayObject()
         self.code_line_vbo = QOpenGLBuffer()
         self.code_line_cbo = QOpenGLBuffer()
@@ -802,10 +804,10 @@ class LevelViewer(SMSTViewer):
         if self.show_collider_ids:
             style = replace(style, numbers=True)
         # The load worker built the default style's lines; any other is built here.
-        lines = (getattr(self.scene, "_prepared_collision", {}).get(self.view)
+        lines = (getattr(self.scene, "_prepared_collision", {}).get(self.view if self.part is None else ('part', self.part))
                  if style == collision_overlay.CollisionStyle() else None)
         if lines is None:
-            lines = self.scene.collision(self.view, self._room_bounds(), style)
+            lines = self.scene.collision(self.view, self._room_bounds(), style, self.part)
         self.collision.set(lines, UNIT_SCALE)
         self._collision_lines = lines
 
@@ -863,9 +865,9 @@ class LevelViewer(SMSTViewer):
         self._rebuild_collision()
         self.update()
 
-    def set_view(self, view):
-        """Follow the panel's Show box - see self.view."""
-        self.view = view
+    def set_view(self, view, part=None):
+        """Follow the panel's Show box - see self.view and self.part."""
+        self.view, self.part = view, part
         self._rebuild_collision()
         self.rebuild_code_lines()
         self.update()
@@ -1737,18 +1739,6 @@ class LevelViewer(SMSTViewer):
         right, up = self._camera_axes()
         return self._plane_point(x, y, anchor, np.cross(right, up))
 
-    def _colour_run_icon(self):
-        """Test run's triangle in the colour of the text beside it."""
-        colour = theme.colours()["text"] if theme.is_modern() else "#000000"
-        if colour != getattr(self, "_run_colour", None):
-            self._run_colour = colour
-            self.test_action.setIcon(transport_icons.icon("step_forward", QColor(colour)))
-
-    def changeEvent(self, event):
-        if event.type() == QEvent.Type.StyleChange and hasattr(self, "test_action"):
-            self._colour_run_icon()
-        super().changeEvent(event)
-
     def _set_edit_mode(self, on):
         self.edit_mode = on
         self.mode_changed.emit(on)
@@ -2234,7 +2224,7 @@ class LevelViewer(SMSTViewer):
         out.extend(self._export_lines())
         if self.show_collision and self.scene is not None:
             lines = self.scene.collision(self.view, self._room_bounds(),
-                                         self.collision_options.style)
+                                         self.collision_options.style, self.part)
             for layer, points, colors in (
                     ("surface", lines.surface, lines.surface_colors),
                     ("vertical", lines.vertical, lines.vertical_colors)):

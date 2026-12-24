@@ -1584,7 +1584,7 @@ class LevelEditorPanel(QWidget):
         # A recorded effect's later frames have no row of their own.
         self._view_hidden = filtered
         self._apply_folds()
-        self.viewer.set_view(None if isinstance(view, tuple) else view)
+        self.viewer.set_view(*((None, view[1]) if isinstance(view, tuple) else (view,)))
         self.viewer.set_hidden_groups(filtered | unchecked)
         self._sync_hidden_parts()
         # Only an interior is framed: it is somewhere else entirely. The area,

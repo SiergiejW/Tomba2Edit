@@ -239,6 +239,8 @@ def main(argv):
             bounds[instance.scene] = (low, high)
         scene._prepared_collision = {view: scene.collision(view, bounds)
                                      for view in (None, "all", *bounds)}
+        for part in range(len(scene.area_parts)):
+            scene._prepared_collision['part', part] = scene.collision(None, bounds, part=part)
         if phases is None:
             phases = background(scene, vram, args[3], fast)
         atlas = sprites(scene, vram)

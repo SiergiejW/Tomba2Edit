@@ -747,6 +747,10 @@ PICKUP_MATCH = 100.0
 
 
 MOUSE_AREA = 20                 # A0K, the Tiny Mouses' Berry Nuts minigame
+# FUN_A0K__8010c674 holds Tomba between these on the field, x and z alike; the
+# overlay's planes are the mouse house's (both of its datasets are the same one).
+FIELD_EDGE = (6000, 26000)
+FIELD_FLOOR, FIELD_WALL = -1472, 600        # the MDAT's ground; how tall the edge is drawn
 
 
 def _mostly_outside(box, main):
@@ -959,7 +963,7 @@ def scene_name(dat_path, idx_path, chunk_index, overlay_path, exe_path, progress
     return scene_cache.key(dat_path, idx_path, chunk_index, overlay_path or "",
                            exe_path or "", progress, i18n.language, "run-states-v2",
                            os.path.join(os.path.dirname(dat_path), "tombadict.json"),
-                           *(("fast-static-v3",) if fast else ()))
+                           *(("fast-static-v4",) if fast else ()))
 
 
 def _start_run(dat_path, idx_path, chunk_index, overlay_path, exe_path, progress, fast):
@@ -1231,7 +1235,7 @@ class LevelScene:
             return typical_state.typical(self.area_index, int(self.native_chunk in PURIFIED_CHUNKS))
         if progress == COMPLETE:
             state = test_state.State()
-            state.complete(test_state.catalogue(self.exe_path))
+            state.complete(test_state.catalogue(self.exe_path, unused=False))
             return state
         return None
 
@@ -1260,6 +1264,8 @@ class LevelScene:
             if instance.flip_frames or instance.flip is not None:
                 # A recorded effect's particles are random: it is its name.
                 return ("flip", instance.label.replace("⧖ ", ""), instance.scene)
+            if _tr("Tomba (the player)") in instance.label:
+                return ("player", instance.scene)       # one Tomba, wherever the ride has him
             frames = tuple(f.frame for f in getattr(instance.art, "frames", None) or ())
             return (instance.role, instance.label.replace("⧖ ", ""),
                     tuple(tuple(s) for s in instance.sources
@@ -3686,7 +3692,27 @@ class LevelScene:
                 instance.x, instance.y, instance.z = view_point(
                     sprites[number].position)
 
-    def collision(self, view=None, rooms=None, style=None):
+    def _field_edge(self, lines, style):
+        """The Berry Nuts field's collision: a square Tomba can't leave."""
+        from gui.widgets import collision_overlay as overlay
+        style = style or overlay.CollisionStyle()
+        low, high = FIELD_EDGE
+        ground = [(low, low), (high, low), (high, high), (low, high)]
+        for k, a in enumerate(ground):
+            b = ground[(k + 1) % 4]
+            feet = [view_point((x, FIELD_FLOOR, z)) for x, z in (a, b)]
+            heads = [view_point((x, FIELD_FLOOR - FIELD_WALL, z)) for x, z in (b, a)]
+            if style.floors:
+                lines.line(*feet, overlay.PLAIN_SURFACE)
+            if style.walls:
+                corners = feet + heads
+                for n, corner in enumerate(corners):
+                    lines.line(corner, corners[(n + 1) % 4], overlay.PLAIN_WALL, vertical=True)
+                if style.fill:
+                    lines.fills.extend(corners[n] for n in (0, 1, 2, 0, 2, 3))
+                    lines.fill_colors.extend((overlay.PLAIN_WALL,) * 6)
+
+    def collision(self, view=None, rooms=None, style=None, part=None):
         """gui.widgets.collision_overlay.Lines for what `view` shows: None the area,
         a scene number that room, "all" everything - drawn as `style` says
         (collision_overlay.CollisionStyle; the default when None).
@@ -3698,9 +3724,14 @@ class LevelScene:
         space, looked up by where Tomba stands. So each of those planes goes
         to the room whose box holds its middle, `rooms` being
         {scene: (low, high)} round its instances in world units; a plane no
-        box holds shows only under "all"."""
+        box holds shows only under "all". `part` is the part of the area
+        shown (area_parts), None for all of them."""
         from gui.widgets import collision_overlay as overlay
         lines = overlay.Lines()
+        if self.area_index == MOUSE_AREA and self.area_parts and part != 1 and view in (None, "all"):
+            self._field_edge(lines, style)
+            if part == 0:
+                return lines
         if view in (None, "all"):
             overlay.add_scld(lines, self.planes, style=style)
         elif rooms and view in rooms:

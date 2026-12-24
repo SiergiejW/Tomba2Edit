@@ -118,6 +118,20 @@ QLabel#panelTitle {
 }
 """
 
+# Test run: green in every theme, grey only while it can't be used.
+_RUN_QSS = """
+QToolBar#viewerToolbar QToolButton[run="true"]:enabled {
+    background-color: #2e8b45;
+    color: #ffffff;
+}
+QToolBar#viewerToolbar QToolButton[run="true"]:enabled:hover {
+    background-color: #37a553;
+}
+QToolBar#viewerToolbar QToolButton[run="true"]:enabled:pressed {
+    background-color: #256f37;
+}
+"""
+
 # Windows' native style draws QMenu popups and item-view selection off the
 # OS's own light/dark mode rather than QPalette; these colour-only overrides
 # make "bright" follow its palette.
@@ -1321,16 +1335,16 @@ def apply_theme(app: QApplication, name: str):
     app.setFont(QFont(*_GREY_FONT) if is_grey() else _native_font)
     if is_grey():
         app.setPalette(_grey_palette())
-        app.setStyleSheet(_GREY_QSS)
+        app.setStyleSheet(_GREY_QSS + _RUN_QSS)
     elif is_modern():
         app.setPalette(_modern_palette(_current_theme))
-        app.setStyleSheet(_modern_qss(_current_theme))
+        app.setStyleSheet(_modern_qss(_current_theme) + _RUN_QSS)
     elif _current_theme == "bright":
         app.setPalette(_bright_palette())
-        app.setStyleSheet(_BRIGHT_MENU_QSS)
+        app.setStyleSheet(_BRIGHT_MENU_QSS + _RUN_QSS)
     else:
         app.setPalette(_native_palette)
-        app.setStyleSheet(_BASE_QSS)
+        app.setStyleSheet(_BASE_QSS + _RUN_QSS)
     _grey_toolbars(app, is_grey())
     if is_grey():
         # A style switch under a stylesheet stamps a palette onto existing

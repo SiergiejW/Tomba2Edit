@@ -2,10 +2,12 @@
 
 **Mods → Play as Another Character…** puts another body on Tomba's costume slots. He keeps every animation, ability and physics rule; only the body, its bone lengths and its art change. Code: `game/character_swap.py`, dialog `gui/widgets/character_swap_dialog.py`.
 
-## How the game builds Tomba (US retail)
+## How the game builds Tomba
+
+Addresses are US retail; `game_build.here()` gives the open release's.
 
 - `appearance & 0xF` (player +0x17E, set from the equipped clothes) picks a start/end pair in chunk 1's IDX trailer. 0 Tomba, 1 Squirrel Suit, 2 Wing Suit, 3 Pig Suit, 4–8 the five Pig Robes, 9 Invisible Clothes, 10 Water Pig Suit.
-- That SMST is read into file slot 47 (`0x8017C800`). The next live buffer starts at `0x80182000`, so a costume can be at most `0x5800` bytes. The largest on the retail disc is `0x4FD4`.
+- That SMST is read into file slot 47 (`0x8017C800`). The next live buffer starts at `0x80182000`, so a costume can be at most `0x5800` bytes. The largest on the retail disc is `0x4FD4`. In the Japanese and European retail games the system chunk is 0x800 longer, so the slot holds only `0x5000` bytes (it is at `0x8017D000` in the Japanese game, `0x8017B000` in the European ones); `max_model(idx)` works out the room for the open release.
 - `f_RebuildTombaAppearanceModelParts` attaches group *i* to part *i*. The bone tables are 8-byte records in MAIN.EXE: `0x800A3FA8` (0), `0x800A4030` (1), `0x800A40C8` (2, 19 bones), `0x800A4160` (3 and 10), `0x800A41E8` (4–8), `0x800A4270` (9). Slots that share a table can only change together.
 - Groups 17/18 are spare heads (they stand in for bone 1), 19 and 20 are open hands (bones 4 and 7). The Wing Suit's wing bones 17/18 draw groups 21/22.
 - Tomba's TANP only rotates limbs, so a body whose rig has his topology and axes plays every clip once its bone lengths are in the table.
