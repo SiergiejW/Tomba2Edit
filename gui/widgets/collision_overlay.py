@@ -35,6 +35,7 @@ from gui.i18n import N_, tr as _tr
 TICK = 12.0                 # half a sample's cross, world units
 SURFACE_ALPHA = 1.0
 VERTICAL_ALPHA = 0.6
+FAINT_ALPHA = 0.35          # a town's floors: a net of outlines over every street
 # A town wall or door is also filled in, see-through, so what it covers
 # reads at a glance; floors keep their outline only, over the level.
 FILL_ALPHA = 0.3
@@ -201,6 +202,7 @@ class Lines:
         self.vertical, self.vertical_colors = [], []
         self.fills, self.fill_colors = [], []       # triangles
         self.arrows, self.arrow_colors = [], []     # native solid-colour models
+        self.faint, self.faint_colors = [], []      # line pairs at FAINT_ALPHA
         self.samples = []           # (x, y, z, entry, record) per pickable point - see pick_sample
         self.ranges = {}            # entry index -> (first vertex, count) in surface
         self.vranges = {}           # the same in vertical
@@ -214,7 +216,7 @@ class Lines:
         colors.extend((rgb, rgb))
 
     def __len__(self):
-        return (len(self.surface) + len(self.vertical)) // 2
+        return (len(self.surface) + len(self.vertical) + len(self.faint)) // 2
 
     def arrays(self, scale=1.0):
         """((surface positions, colours), (vertical positions, colours)) as
@@ -225,7 +227,8 @@ class Lines:
         return (pack(self.surface, self.surface_colors),
                 pack(self.vertical, self.vertical_colors),
                 pack(getattr(self, "fills", ()), getattr(self, "fill_colors", ())),
-                pack(getattr(self, "arrows", ()), getattr(self, "arrow_colors", ())))
+                pack(getattr(self, "arrows", ()), getattr(self, "arrow_colors", ())),
+                pack(getattr(self, "faint", ()), getattr(self, "faint_colors", ())))
 
 
 def _cross(lines, x, y, z, rgb):
@@ -464,7 +467,11 @@ def add_town(lines, planes, transform=lambda p: p, plain=False):
                else TOWN_COLORS["door"] if plane.kind == "door" else PLAIN_SURFACE)
         corners = [transform(p) for p in plane.outline()]
         for k, corner in enumerate(corners):
-            lines.line(corner, corners[(k + 1) % len(corners)], rgb)
+            if plain and rgb == PLAIN_SURFACE:
+                lines.faint.extend((corner, corners[(k + 1) % len(corners)]))
+                lines.faint_colors.extend((rgb, rgb))
+            else:
+                lines.line(corner, corners[(k + 1) % len(corners)], rgb)
         if plane.kind in FILLED and len(corners) >= 3:
             for k in range(1, len(corners) - 1):
                 lines.fills.extend((corners[0], corners[k], corners[k + 1]))
@@ -479,7 +486,7 @@ class Overlay:
         self._layers = [[QOpenGLVertexArrayObject(),
                          QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer),
                          QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer), 0]
-                        for _ in range(4)]
+                        for _ in range(5)]
         self._pending = None
 
     def set(self, lines, scale):
@@ -519,7 +526,8 @@ class Overlay:
         self.sync()
         wanted = ((self._layers[0], SURFACE_ALPHA, surface, GL.GL_LINES),
                   (self._layers[1], VERTICAL_ALPHA, vertical, GL.GL_LINES),
-                  (self._layers[2], FILL_ALPHA, surface, GL.GL_TRIANGLES))
+                  (self._layers[2], FILL_ALPHA, surface, GL.GL_TRIANGLES),
+                  (self._layers[4], FAINT_ALPHA, surface, GL.GL_LINES))
         if not any(layer[3] and on for layer, _a, on, _m in wanted) and not (surface and self._layers[3][3]):
             return
         GL.glDepthMask(GL.GL_FALSE)

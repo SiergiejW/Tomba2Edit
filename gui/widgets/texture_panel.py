@@ -65,7 +65,7 @@ class UVCanvas(PixelCanvas):
 
     def set_rings(self, rings):
         """Several outlines at once - a sprite is a few pieces of one page."""
-        self.rings = tuple(tuple(r) for r in rings if len(r) >= 2)
+        self.rings = tuple(tuple(outline(r)) for r in rings if len(r) >= 2)
         self.update()
 
     def paint_overlays(self, painter, area):
@@ -77,6 +77,26 @@ class UVCanvas(PixelCanvas):
                 for i, (x, y) in enumerate(points):
                     nx, ny = points[(i + 1) % len(points)]
                     painter.drawLine(x, y, nx, ny)
+
+
+def outline(ring):
+    """`ring` going round its face: a PlayStation quad lists its corners in a Z, which draws an hourglass."""
+    ring = [tuple(p) for p in ring]
+    if len(ring) != 4:
+        return ring
+
+    def side(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    def cross(p, q, r, s):
+        return side(p, q, r) * side(p, q, s) < 0 and side(r, s, p) * side(r, s, q) < 0
+
+    a, b, c, d = ring
+    if cross(b, c, d, a):
+        return [a, b, d, c]
+    if cross(a, b, c, d):
+        return [a, c, b, d]
+    return ring
 
 
 def swatch(palette, height):
@@ -123,8 +143,8 @@ class TexturePanel(QGroupBox):
         self._page_scroll.setMinimumHeight(60 if compact else 120)
         self._page_scroll.viewport().installEventFilter(self)
         self.uv_canvas.user_zoomed.connect(self._manual_zoom)
-        self.zoom_buttons = ZoomButtons(self._page_scroll.viewport(),
-            lambda: self.step_zoom(1), lambda: self.step_zoom(-1), self.fit_view)
+        self.zoom_buttons = ZoomButtons(self if compact else self._page_scroll.viewport(),
+            lambda: self.step_zoom(1), lambda: self.step_zoom(-1), self.fit_view, floating=not compact)
 
         self.png_button = QPushButton(_tr("Save PNG..."), self)
         self.png_button.setToolTip(
@@ -141,19 +161,25 @@ class TexturePanel(QGroupBox):
         # compact: a short, wide slot - the buttons go beside the page
         buttons = QVBoxLayout() if compact else QHBoxLayout()
         buttons.setContentsMargins(0, 0, 0, 0)
+        if compact:
+            buttons.addWidget(self.zoom_buttons)
         buttons.addWidget(self.png_button)
         buttons.addWidget(self.gif_button)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
-        layout.addWidget(self.clut_strip)
         if compact:
             buttons.addStretch(1)
+            self.clut_strip.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            page = QVBoxLayout()
+            page.addWidget(self.clut_strip)
+            page.addWidget(self._page_scroll, 1)
             row = QHBoxLayout()
-            row.addWidget(self._page_scroll, 1)
+            row.addLayout(page, 1)
             row.addLayout(buttons)
             layout.addLayout(row)
         else:
+            layout.addWidget(self.clut_strip)
             layout.addWidget(self._page_scroll, 1)
             layout.addLayout(buttons)
 
@@ -448,7 +474,7 @@ class TexturePanel(QGroupBox):
             draw = ImageDraw.Draw(image)
             # The steps move their outline, not the pixels under it: draw it, as the panel does.
             for ring in sub.get("rings") or [sub["texels"]]:
-                points = [((u - u0) * GIF_SCALE, (v - v0) * GIF_SCALE) for u, v in ring]
+                points = [((u - u0) * GIF_SCALE, (v - v0) * GIF_SCALE) for u, v in outline(ring)]
                 draw.line(points + points[:1], fill=(255, 235, 40), width=2)
             frames.append((image, max(20, round(max(ticks, 1) * 1000 / TICK_HZ))))
         return frames

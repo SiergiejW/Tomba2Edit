@@ -5,7 +5,14 @@ from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QGridLayout, QHBoxLayout, 
                              QPushButton, QRadioButton, QScrollArea, QSpinBox, QTabWidget,
                              QVBoxLayout, QWidget)
 from game import test_state
-from gui.i18n import tr as _tr
+from gui.i18n import tr as _tr, N_
+
+_STATUS_ABOUT = {
+    0x08: N_('Covered in oil. A Steak Sandwich or the Toradako Oil Remover cures it.'),
+    0x10: N_('What the Taboo Fruit does: Tomba flashes and always runs at full speed.'),
+    0x04: N_('The small Tomba.'),
+    test_state.INVISIBLE: N_('What the Clear Fruit does. The Dried Fish Sandwich ends it.'),
+}
 
 
 def _scroll(inner):
@@ -31,7 +38,7 @@ class StatePanel(QWidget):
         super().__init__(parent)
         self.states = {'fresh': test_state.State(), 'typical': typical or test_state.State(),
                        'full': test_state.State()}
-        self.states['full'].complete(test_state.catalogue(str(exe_path)))
+        self.states['full'].complete(test_state.catalogue(str(exe_path), unused=False))
         exe_path = str(exe_path)
         items = test_state.catalogue(exe_path)
         slots = test_state.equipment_slots(exe_path)
@@ -107,6 +114,7 @@ class StatePanel(QWidget):
         self.radios = {}
         for flag, label in test_state.STATUSES:
             radio = QRadioButton(_tr(label))
+            radio.setToolTip(_tr(_STATUS_ABOUT.get(flag, '')))
             group.addButton(radio)
             status_layout.addWidget(radio)
             self.radios[flag] = radio

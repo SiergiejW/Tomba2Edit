@@ -41,7 +41,7 @@ from formats.sprites import pickup_art, sprt_render          # noqa: E402
 from formats.sprites.sprt_parser import load_sprt            # noqa: E402
 from gui.level.level_scene import LevelScene, view_offset    # noqa: E402
 from psx.vram_viewer import decode_vram_bytes                # noqa: E402
-import retail_icon_render                                    # noqa: E402
+from formats.models import retail_icon_render                 # noqa: E402
 
 SIZE = (176, 144)
 RESIDENT, FISHERMEN = 1, 4
@@ -55,6 +55,7 @@ SPIKER_AREA, SPIKER_FILE = 12, 21
 # the bones move them below the body.
 SPIKER_BONES = ("A08.BIN", 0x38850, 5)
 SIGN_HANDLER = 0x80073CD8
+DOOR_YAW = 90.0
 DOOR = 7     # the Fishermen scene's house door with the fish on it
 
 
@@ -118,6 +119,25 @@ def _signpost(scene, built, vram):
 def _door(built, vram):
     return retail_icon_render.render_model(
         built, vram, groups=[DOOR], size=SIZE, yaw=45.0, elevation=15.0, margin=6)
+
+
+def _doors(retail):
+    """The Laughing and the Crying Door of Donglin Forest, side by side."""
+    from game import doors
+    cd, chunk = os.path.join(retail, "CD"), doors.AREA + FISHERMEN
+    scene = LevelScene()
+    scene.load(os.path.join(cd, "TOMBA2.DAT"), os.path.join(cd, "TOMBA2.IDX"), chunk,
+               overlay_path=os.path.join(retail, "BIN", "A06.BIN"),
+               exe_path=os.path.join(retail, "MAIN.EXE"), fast=True)
+    built, vram = scene.build(), _vram(cd, chunk)
+    canvas = Image.new("RGBA", SIZE, (0, 0, 0, 0))
+    for face, left in ((1, 0), (2, SIZE[0] // 2)):
+        number = next(n for n, i in enumerate(scene.instances) if i.face_count and i.placement is not None
+                      and i.placement.handler == doors.HANDLER and i.placement.slot >> 4 == face)
+        icon = retail_icon_render.render_model(built, vram, groups=[number], size=(SIZE[0] // 2, SIZE[1]),
+                                               yaw=DOOR_YAW, elevation=10.0, margin=4)
+        canvas.alpha_composite(icon, (left, 0))
+    return canvas
 
 
 def _copy(chest):
@@ -210,6 +230,7 @@ def build(retail, out_dir):
     made["sign"] = _signpost(scene, built, area_vram)
     made["copy"] = _copy(made["chest"])
     made["warp"] = _warp(_door(built, area_vram))
+    made["door"] = _doors(retail)
 
     for kind, image in made.items():
         path = os.path.join(out_dir, f"{kind}.png")

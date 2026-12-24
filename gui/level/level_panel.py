@@ -148,8 +148,10 @@ class LevelEditorPanel(QWidget):
         self.idx_path = None
         self.chunk = None
         self._warp_first = None
+        self._warp_post = None
         self.overlay_for_area = lambda _chunk: None
         self.vram_for_area = lambda _chunk: None
+        self._select_when_loaded = None     # (handler, slot) of an object just added
         # MAIN.EXE, where the routines that decide what each object is
         # drawn with live - see game/handler_models.py.
         self.exe_path = None
@@ -175,6 +177,7 @@ class LevelEditorPanel(QWidget):
         self._sprite_timer = QTimer(self)
         self._sprite_timer.timeout.connect(self._next_sprite_tick)
 
+        from gui.level import clipboard
         self.viewer = LevelViewer(self)
         self.viewer.sign_resolver = self.sign_for_instance     # signposts get the "!" badge
         self.viewer.animate_action.setToolTip(
@@ -186,8 +189,11 @@ class LevelEditorPanel(QWidget):
         self.viewer.test_action.triggered.connect(self._test_run)
         self.viewer.test_action.setToolTip(_tr("Configure Test run. F5 repeats the last run with current edits."))
         self.viewer.edit_available = self._events_available
-        self.viewer.can_duplicate = self._copyable
+        self.viewer.can_duplicate = lambda instance: clipboard.why_not(instance) is None
         self.viewer.duplicate_requested.connect(self._duplicate)
+        self.viewer.copy_requested.connect(self._copy)
+        self.viewer.paste_requested.connect(self._paste)
+        self._clip = None
         self.viewer.instance_moved.connect(self._on_instance_moved)
         self.viewer.part_changed.connect(self._on_part_selected)
         self.viewer.pickup_dropped.connect(self._add_pickup)
@@ -308,6 +314,21 @@ class LevelEditorPanel(QWidget):
             self.boxes[name] = box
             form.addRow(_tr(name) if name == "Angle" else name, box)
 
+        # A prop's record is the editor's own, so it has what the game's records do not.
+        self.selected_form = form
+        for name, limits, step in ((N_("Turn X"), (-360, 360), 5.0), (N_("Turn Z"), (-360, 360), 5.0), (N_("Size"), (1, 799), 5.0)):
+            box = QDoubleSpinBox(self)
+            box.setRange(*limits)
+            box.setDecimals(0)
+            box.setSingleStep(step)
+            if name == "Size":
+                box.setValue(100)
+                box.setSuffix(" %")
+            box.valueChanged.connect(self._on_box_changed)
+            self.boxes[name] = box
+            form.addRow(_tr(name), box)
+            form.setRowVisible(box, False)
+
         edit = QGroupBox(_tr("Selected"), self)
         edit_layout = QVBoxLayout(edit)
         edit_layout.setContentsMargins(6, 6, 6, 6)
@@ -408,8 +429,14 @@ class LevelEditorPanel(QWidget):
             shortcut = QShortcut(QKeySequence(keys), self)
             shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             shortcut.activated.connect(slot)
+        for keys, slot in ((QKeySequence.StandardKey.Copy, self._copy), (QKeySequence.StandardKey.Paste, self._paste)):
+            for widget in (self.viewer, self.table):
+                shortcut = QShortcut(QKeySequence(keys), widget)
+                shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+                shortcut.activated.connect(slot)
         self.undo.changed = self._undo_changed
         self._undo_changed()
+        self.viewer.geometry_requested.connect(self._add_geometry)
         self.viewer.edit_starting.connect(lambda: self.undo.remember())
         self.viewer.edit_cancelled.connect(self.undo.forget_last)
         self.apply_button = QPushButton(_tr("Apply changes"), self)
@@ -457,6 +484,10 @@ class LevelEditorPanel(QWidget):
         self.clone_action = settings.addAction(_tr("Clone level and link exits…"), self._clone_town)
         settings.addAction(_tr("Export level template…"), self._export_level_template)
         self.geometry_action = settings.addAction(_tr("Edit level geometry…"), self._open_geometry)
+        self.added_geometry = []            # what gui/level/add_geometry.py can take back
+        self.add_geometry_action = settings.addAction(_tr("Add geometry from a file…"), self._add_geometry)
+        self.undo_geometry_action = settings.addAction(_tr("Undo added geometry"), self._undo_geometry)
+        self.undo_geometry_action.setEnabled(False)
         self.music_action = settings.addAction(_tr("Background music…"), self._choose_area_music)
         self.weather_action = settings.addAction(_tr("Outdoor weather…"), self._choose_area_weather)
         self.weather_action.setVisible(False)
@@ -613,10 +644,29 @@ class LevelEditorPanel(QWidget):
     def native_chunk(self):
         return self.donor(self.chunk)
 
-    def can_copy(self, chunk, version):
+    def _area_of(self, chunk):
+        """The resident area level `chunk` runs as."""
+        donor = self.donor(chunk)
+        return donor - level_scene.FIRST_AREA_CHUNK - level_scene.PURIFIED_OFFSET * (donor in level_scene.PURIFIED_CHUNKS)
+
+    def shown_as(self, chunk, version):
+        """The game's own chunk whose tile stands for this level: stopped time goes by the cursed one."""
+        donor = self.donor(chunk)
+        return (donor - level_scene.PURIFIED_OFFSET if version == 2 and donor in level_scene.PURIFIED_CHUNKS
+                else donor)
+
+    def copy_source(self, chunk, version):
+        """The page a new level made from this version is copied from, or None."""
         from game import new_levels
-        return (new_levels.available() and version == int(self.donor(chunk) in level_scene.PURIFIED_CHUNKS)
-                and (chunk in self.new_levels or new_levels.supported(chunk)))
+        if not new_levels.available() or (chunk, version) not in self.levels:
+            return None
+        if chunk in self.new_levels:
+            return chunk if chunk != self.linked_clone or version == 0 else None
+        source = level_scene.stopped_chunk(chunk) if version == 2 else chunk
+        return source if new_levels.supported(source) else None
+
+    def can_copy(self, chunk, version):
+        return self.copy_source(chunk, version) is not None
 
     def _find_new_levels(self):
         from game import new_levels, town_clone
@@ -771,7 +821,8 @@ class LevelEditorPanel(QWidget):
                                  "Open the disc or project again, then pick the area."))
             return
         if version is None:
-            version = int(self.donor(chunk) in level_scene.PURIFIED_CHUNKS)
+            made = self.new_levels.get(chunk)
+            version = 2 if made and made.stopped else int(self.donor(chunk) in level_scene.PURIFIED_CHUNKS)
             # Following a warp must never silently opt into an experimental state.
             carry = self.level_version == 2 and chunk-4 in NATIVE_STOPPED
             if (self.chunk == chunk or carry) and (chunk, self.level_version) in self.levels:
@@ -810,7 +861,7 @@ class LevelEditorPanel(QWidget):
         self._show_level_name()
         self.progress_box.setVisible(version != 2)
         self.progress_label.setVisible(version != 2)
-        if self._warp_first and self._warp_first[0] != chunk:
+        if self._warp_first and not self._warp_first.far and self._warp_first.chunk != chunk:
             self._warp_first = None
         self._loading = True
         self._stage_seen = self._hold_stages
@@ -828,6 +879,7 @@ class LevelEditorPanel(QWidget):
         # starts once the authoritative result arrives, so a later stage can
         # never overwrite a user's model/position change.
         self.viewer.loading = True
+        self.viewer.busy_ring.set_busy(True)
         self.palette.setEnabled(False)
         self.apply_button.setEnabled(False)
         for button in (self.keep_button, self.name_button, self.save_button,
@@ -878,6 +930,7 @@ class LevelEditorPanel(QWidget):
             return
         self._loading = False
         self.viewer.loading = False
+        self.viewer.busy_ring.set_busy(False, done=False)
         self.summary.setText(_tr("Level loading failed. The last completed stage is still "
                              "available for viewing.\n") + error)
         self.viewer.show_status(_tr('AREA_{0:02X}: loading failed').format(self.chunk), done=True)
@@ -937,6 +990,11 @@ class LevelEditorPanel(QWidget):
         if not self._stage_seen:
             self.viewer.set_vram(vram, vram_index_image(vram) if vram else None)
             self.viewer.export_name = f"AREA_{self.chunk:02X}"
+        target = getattr(self, '_warp_arrival', None)
+        level = self.new_levels.get(self.chunk)
+        self.viewer.opening = ((target[2], True) if target is not None and target[0] == self.chunk
+                               and target[1] == scene.area_index and target[2] >= 0
+                               else (min(level.arrivals) if level is not None and level.arrivals else 0, False))
         self.viewer.load_scene(scene,
             frame=not self._stage_seen and not self._stage_keep_camera,
             prepared=prepared[:4])
@@ -961,6 +1019,7 @@ class LevelEditorPanel(QWidget):
         marks.append(("animations+sprites", time.perf_counter()))
         self._loading = not complete
         self.viewer.loading = not complete
+        self.viewer.busy_ring.set_busy(not complete)
         self._keep_view = getattr(self, "_requested_view", self._keep_view)
         self._populate()
         self._filling = True
@@ -1002,6 +1061,20 @@ class LevelEditorPanel(QWidget):
             self.apply_button.setEnabled(True)
             self.viewer.show_status(
                 _tr('AREA_{0:02X} loaded in {1:.1f}s').format(self.chunk, time.perf_counter() - self._stage_started), done=True)
+            post, self._warp_post = self._warp_post, None
+            if post is not None and post[0] == self.chunk:
+                other = next((i for i in scene.instances if i.placement is not None and i.follow is None
+                              and i.placement.handler == post[1]), None)
+                if other is not None:
+                    self.viewer.select(other.index)
+                    self._fly((other.x, other.y, other.z), self._shot_at(other.game_position))
+            wanted, self._select_when_loaded = self._select_when_loaded, None
+            made = next((i for i in scene.instances if wanted and i.placement is not None
+                         and (i.placement.handler, i.placement.slot) == wanted), None)
+            if made is not None:
+                self.viewer.select(made.index)
+            if self._warp_first and self._warp_first.far and self._warp_first.chunk != self.chunk:
+                self.viewer.show_status(_tr("Now drop Warp pair where the other post should stand."), done=True)
             self._remember(self._scene_memory_cache,
                            (self._stage_chunk, self._stage_progress, self._stage_fast, i18n.language),
                            payload, keep=6)
@@ -1590,7 +1663,63 @@ class LevelEditorPanel(QWidget):
         # Only an interior is framed: it is somewhere else entirely. The area,
         # alone or with its rooms, keeps the shot the user had.
         if frame and view not in (None, "all"):
-            self.viewer.frame_visible()
+            from gui.widgets.camera_controls import LEVEL_HEADING
+            shot = self._room_shot(view) if isinstance(view, int) else None
+            self.viewer.frame_visible(shot[1] if shot else LEVEL_HEADING)
+
+    def _shot_at(self, point, room=None):
+        """The game's camera with Tomba on the floor nearest `point` (game units), or None."""
+        from game import entry_camera, level_run
+        from gui.level import playtest
+        try:
+            rows = level_run.arrivals_for(Path(self.exe_path).read_bytes(), self.scene.area_index)
+            arrival, start, plane, flags = playtest.custom_start(
+                self.scene, rows, tuple(round(v) for v in point), room)
+        except (OSError, TypeError, ValueError):
+            return None
+        if flags is None:
+            flags = (rows[arrival][4] & 0x780) | (plane or 0)
+        elif room is not None:
+            flags |= 0x800 | (room - 1) << 12
+        return entry_camera.shot(self.scene, arrival, (*start, flags))
+
+    def _room_shot(self, room, door=None):
+        """The same just inside `room`: at `door`, the one outside, or where a test run starts."""
+        from game import level_run
+        from gui.level import playtest
+        if door is not None:
+            here = np.array([door.x, door.y, door.z])
+            inside = [i for i in self.scene.instances if i.scene == room and i.warp_return_position is not None]
+            entry = min(inside, key=lambda i: np.linalg.norm(np.array(i.warp_return_position) - here), default=door)
+            shot = self._shot_at(entry.game_position, room)
+            if self._in_room(shot, room):
+                return shot
+        try:
+            rows = level_run.arrivals_for(Path(self.exe_path).read_bytes(), self.scene.area_index)
+            point, _flags = playtest.interior_start(self.scene, room, rows)
+        except (OSError, TypeError, ValueError):
+            return None
+        shot = None if point is None else self._shot_at(point, room)
+        return shot if self._in_room(shot, room) else None
+
+    def _in_room(self, shot, room):
+        """Whether the shot looks at the room itself, not at a doorway far from it."""
+        if shot is None:
+            return False
+        verts = self.viewer._positions()
+        walls = [verts[i.first_vertex:i.first_vertex + i.vertex_count]
+                 for i in self.viewer.instances if i.scene == room and i.vertex_count]
+        if not walls:
+            return False
+        walls = np.concatenate(walls)
+        return bool(np.all(shot[0] >= walls.min(axis=0) - 0.5) and np.all(shot[0] <= walls.max(axis=0) + 0.5))
+
+    def _fly(self, point, shot):
+        """To `shot`, or without one close to `point` (view units) from the angle the camera has."""
+        if shot is not None:
+            self.viewer.fly_to_shot(shot)
+        else:
+            self.viewer.camera_controls.glide_to(tuple(v / 1000.0 for v in point), 2.0)
 
     def _sync_part_row(self, index, part):
         """Highlight the row of the part picked in the view."""
@@ -1960,6 +2089,23 @@ class LevelEditorPanel(QWidget):
         except (ValueError, OSError) as exc:
             QMessageBox.warning(self, _tr("Level template export failed"), str(exc))
 
+    def can_add_geometry(self):
+        from game import game_build
+        return bool(self.scene and not game_build.current().demo
+                    and room_entries(self.idx_path, self.dat_path, self.scene.chunk_index))
+
+    def _add_geometry(self, point=None):
+        from gui.level import add_geometry
+        add_geometry.add(self, point)
+
+    def _undo_geometry(self):
+        from gui.level import add_geometry
+        if self.added_geometry:
+            add_geometry.undo(self)
+
+    def refresh_geometry_actions(self):
+        self.undo_geometry_action.setEnabled(bool(self.added_geometry))
+
     def _open_geometry(self):
         if self.scene is None or self._loading:
             return
@@ -2182,6 +2328,9 @@ class LevelEditorPanel(QWidget):
         instance = self._instance(index)
         if instance is None or self._loading:
             return
+        if instance.warp_destinations and instance.warp_destinations[0][0] == 'level':
+            return self.viewer.show_status(_tr('Drag the post to move it. Its other end is in {0}.').format(
+                instance.warp_destinations[0][3]), done=True)
         if instance.editable_town_exit:
             return self._redirect_town_exit()
         if instance.linked_clone_exit:
@@ -2281,7 +2430,8 @@ class LevelEditorPanel(QWidget):
         if row >= 0 and row != self.view_box.currentIndex():
             self.view_box.setCurrentIndex(row)
             self._apply_view(frame=False)
-        self.viewer.camera_controls.glide_to(tuple(v / 1000.0 for v in position), 2.0)
+        from game import entry_camera
+        self._fly(position, entry_camera.shot(self.scene, arrival) if area == self.scene.area_index else None)
         self.summary.setText(_tr('Arrival {0}: {1}.').format(arrival, rows[arrival][5] or "area"))
 
     def _go_through(self, door, area, arrival):
@@ -2296,10 +2446,10 @@ class LevelEditorPanel(QWidget):
         if length:
             here += ahead / length * THROUGH
         from gui.level.level_scene import view_point
-        self.viewer.camera_controls.glide_to(tuple(v / 1000.0 for v in view_point(here)), 2.0)
+        self._fly(view_point(here), self._shot_at(here))
 
     def _go_to_warp(self, destination=None):
-        from game import warps
+        from game import new_levels, warps
         instance = self._instance(self.viewer.selected)
         if instance is None or not instance.warp_destinations:
             return
@@ -2319,13 +2469,16 @@ class LevelEditorPanel(QWidget):
             other = self._instance(number)
             if other is not None:
                 self.viewer.select(number)
-                self.viewer.camera_controls.glide_to(tuple(v / 1000.0 for v in (other.x, other.y, other.z)), 2.0)
+                self._fly((other.x, other.y, other.z), self._shot_at(other.game_position))
             return
         if kind == 'interior':
             row = self.view_box.findData(number + 1)
             if row >= 0:
+                shot = self._room_shot(number + 1, instance)
                 self.view_box.setCurrentIndex(row)
-                self._apply_view()
+                self._apply_view(frame=shot is None)
+                if shot is not None:
+                    self.viewer.fly_to_shot(shot)
             else:
                 self.summary.setText(_tr('Room {0} is not available in this scene.').format(number))
             return
@@ -2341,7 +2494,16 @@ class LevelEditorPanel(QWidget):
             self.view_box.setCurrentIndex(max(row, 0))
             self._apply_view(frame=False)
             if target is not None:
-                self.viewer.camera_controls.glide_to(tuple(v / 1000.0 for v in target), 2.0)
+                self._fly(target, self._shot_at((target[2], -target[1], target[0])))
+            return
+        if kind == 'level':
+            chunk = number if number in self.new_levels else warps.destination_chunk(
+                number - level_scene.FIRST_AREA_CHUNK, self.native_chunk, {key[0] for key in self.levels})
+            if chunk is None or number >= new_levels.FIRST and number not in self.new_levels:
+                self.summary.setText(_tr('The level of the other post is no longer in the project.'))
+                return
+            self._warp_post = (chunk, arrival)
+            self.load_area(chunk, keep_view=None)
             return
         if kind == 'part':
             self._frame_arrival(number, arrival)
@@ -2443,6 +2605,14 @@ class LevelEditorPanel(QWidget):
         for name, value in zip(("X", "Y", "Z"), instance.game_position):
             self.boxes[name].setValue(value)
         self.boxes["Angle"].setValue(instance.angle)
+        prop = instance.prop
+        for name in ("Turn X", "Turn Z", "Size"):
+            self.selected_form.setRowVisible(self.boxes[name], prop is not None)
+        self.selected_form.labelForField(self.boxes["Angle"]).setText(_tr("Turn Y") if prop is not None else _tr("Angle"))
+        if prop is not None:
+            self.boxes["Turn X"].setValue(prop.turns[0])
+            self.boxes["Turn Z"].setValue(prop.turns[2])
+            self.boxes["Size"].setValue(prop.scale * 100)
 
     def _events_available(self):
         """Whether the Events window can open on an instance right now -
@@ -2544,6 +2714,10 @@ class LevelEditorPanel(QWidget):
             else:
                 instance.game_position = tuple(self.boxes[n].value() for n in ("X", "Y", "Z"))
                 instance.angle = self.boxes["Angle"].value()
+                if instance.prop is not None:
+                    instance.prop = instance.prop._replace(
+                        turns=tuple(self.boxes[n].value() for n in ("Turn X", "Angle", "Turn Z")),
+                        scale=self.boxes["Size"].value() / 100)
                 instance.to_record()
         except ValueError as exc:
             self._filling = True
@@ -2573,8 +2747,15 @@ class LevelEditorPanel(QWidget):
         source = self.model_box.currentData()
         if source == instance.source:
             return
+        if instance.prop is not None and source is None:
+            return
         self.undo.remember()
         instance.source = source
+        if instance.prop is not None:
+            instance.prop = instance.prop._replace(file=source[0], group=source[1])
+            self._placement_dirty = True
+            self._rebuild()
+            return
         key = instance_key(instance)
         if key is not None:
             self.scene.bindings[key] = source
@@ -2868,9 +3049,9 @@ class LevelEditorPanel(QWidget):
             _tr('NPC added (variant {0}); select it and open Events to edit its talk.').format(variant), done=True)
 
     def _copyable(self, instance):
-        """Whether the area's own lists hold a record to copy for `instance`."""
+        """Whether the area's own lists hold a record to copy for `instance`, pickups aside."""
         return (instance is not None and instance.scene is None and instance.flip is None
-                and not (instance.warp_destinations and instance.warp_destinations[0][0] == 'post')
+                and not (instance.warp_destinations and instance.warp_destinations[0][0] in ('post', 'level'))
                 and (instance.placement is not None
                      or getattr(instance, "native_scene_offset", None) is not None))
 
@@ -2919,9 +3100,51 @@ class LevelEditorPanel(QWidget):
 
     def _duplicate(self, index, point):
         """Right-click Duplicate: a copy of that object beside it."""
-        source = self._instance(index)
-        if self.scene is not None and self.viewer.edit_mode and self._copyable(source):
-            self._add_copy("copy", point, source)
+        kept = self._clip
+        self._copy(index)
+        self._paste(point)
+        self._clip = kept
+
+    def _copy(self, index=None):
+        """Ctrl+C: the selected object, to paste here or in another level."""
+        from gui.level import clipboard
+        if self.scene is None:
+            return
+        self._clip = None
+        try:
+            if getattr(self, "_loading", False):
+                raise ValueError(_tr("Wait until the level has finished loading."))
+            self._clip = clipboard.take(self, self._instance(self.viewer.selected if index is None else index))
+        except (ValueError, OSError) as exc:
+            QMessageBox.information(self, _tr("Couldn't copy this"), str(exc))
+            return
+        self.viewer.show_status(_tr('Copied {0}. Ctrl+V puts it under the cursor.').format(self._clip.label), done=True)
+
+    def _paste(self, point=None):
+        """Ctrl+V: what was copied, under the cursor or in the middle of the view."""
+        from PyQt6.QtGui import QCursor
+        from gui.level import clipboard
+        if self.scene is None:
+            return
+        try:
+            if self._clip is None:
+                raise ValueError(_tr("Nothing has been copied yet. Select an object and press Ctrl+C."))
+            if getattr(self, "_loading", False):
+                raise ValueError(_tr("Wait until the level has finished loading."))
+            if not self.viewer.edit_mode:
+                raise ValueError(_tr("Turn on Edit mode first."))
+            if point is None:
+                at = self.viewer.mapFromGlobal(QCursor.pos())
+                at = at if self.viewer.rect().contains(at) else self.viewer.rect().center()
+                point = self.viewer.placement_point(at.x(), at.y())
+            if point is None:
+                raise ValueError(_tr("There is no place for it there."))
+            done = clipboard.put(self, self._clip, tuple(point))
+        except (ValueError, OSError) as exc:
+            QMessageBox.information(self, _tr("Couldn't paste this"), str(exc))
+            return
+        if done:
+            self.viewer.show_status(_tr('Pasted {0}.').format(self._clip.label), done=True)
 
     def _add_copy(self, category, point, source=None):
         """Drop another of one of the area's objects - see game/object_copy.py."""
@@ -3007,55 +3230,200 @@ class LevelEditorPanel(QWidget):
         self.load_area(self.chunk, keep_camera=True, keep_view=None)
         self.viewer.show_status(_tr("Signpost text saved."), done=True)
 
+    def _add_door(self, point):
+        """Drop a Laughing or Crying Door - see game/doors.py."""
+        from game import doors, object_copy
+        from gui.level import clipboard
+        try:
+            if self._outside_area_view():
+                raise ValueError(_tr("New objects go in the Area view, not inside a room."))
+            if self.scene.area_index != doors.AREA:
+                raise ValueError(_tr("The Laughing and Crying Doors belong to the program of Donglin Forest. They can be "
+                                     "placed there and in new levels made from it."))
+            if not self.scene.overlay_path or not self.apply_changes():
+                return
+            scene = self.scene
+            source, data = next(((p.offset, None) for p in scene.placements if p.handler == doors.HANDLER), None) or next(
+                ((table, data) for record, data, table in self._template_objects() if record.handler == doors.HANDLER),
+                (None, None))
+            if source is None:
+                raise ValueError(_tr("These doors were not found in this version of the game."))
+            labels = [_tr(label) for _face, _rope, label in doors.KINDS]
+            label, ok = QInputDialog.getItem(self, _tr("Laughing and Crying Doors"), _tr("Door:"), labels, 0, False)
+            if not ok:
+                return
+            face, rope, _label = doors.KINDS[labels.index(label)]
+            overlay = Path(scene.overlay_path).read_bytes()
+            position = clipboard.ground(scene, point, doors.LIFT if rope else 0)
+            overlay, exe = object_copy.copy_placement(overlay, Path(self.exe_path).read_bytes(), source, position, record=data,
+                                                      slot=doors.slot(overlay, face, rope, position[1]))
+            self._placement_files.update(self._write_placement_files({scene.overlay_path: overlay, self.exe_path: exe}))
+            self._scene_memory_cache.clear()
+        except (ValueError, OSError) as exc:
+            QMessageBox.information(self, _tr("Couldn't add the object"), str(exc))
+            return
+        self.load_area(self.chunk, keep_camera=True, keep_view=None)
+        self.viewer.show_status(_tr('Added another {0}.').format(label), done=True)
+
+    def _add_prop(self, point):
+        """Stand any model of the area there - see game/props.py."""
+        from game import props
+        from gui.level import clipboard
+        from gui.level.prop_dialog import PropDialog
+        try:
+            if self._outside_area_view():
+                raise ValueError(_tr("New objects go in the Area view, not inside a room."))
+            if not self.scene.overlay_path:
+                raise ValueError(_tr("This area has no overlay."))
+            dialog = PropDialog(self.scene, self.viewer.vram_raw_bytes, self)
+            if not dialog.exec() or not self.apply_changes():
+                return
+            scene = self.scene
+            position = clipboard.ground(scene, point)
+            overlay, exe, handler, slot = props.add(
+                Path(scene.overlay_path).read_bytes(), Path(self.exe_path).read_bytes(), clipboard.table_near(self, position),
+                position, props.Prop(*dialog.source(), 1.0, (0.0, 0.0, 0.0)))
+            self._placement_files.update(self._write_placement_files({scene.overlay_path: overlay, self.exe_path: exe}))
+            self._scene_memory_cache.clear()
+        except (ValueError, OSError) as exc:
+            QMessageBox.information(self, _tr("Couldn't add the object"), str(exc))
+            return
+        self._select_when_loaded = (handler, slot)
+        self.load_area(self.chunk, keep_camera=True, keep_view=None)
+        self.viewer.show_status(_tr('Prop added. Turn it, resize it or change its model in Selected.'), done=True)
+
+    def _sign_source(self, scene):
+        """(offset, record bytes or None) of a signpost to model a warp post on."""
+        from game import signs
+        source = next(((p.offset, None) for p in scene.placements if p.handler == signs.HANDLER), None)
+        source = source or next(((table, data) for record, data, table in self._template_objects()
+                                 if record.handler == signs.HANDLER), None)
+        if source is None:
+            raise ValueError(_tr("This area has no signpost to model a warp post on."))
+        return source
+
+    def _warp_levels(self):
+        """[(name, (chunk, version)), ...] a post in this level can lead to."""
+        from game import warp_posts
+        own = self.scene.overlay_path
+        return [(name.replace('\n', ' · '), key) for key, name in self.levels.items()
+                if self._area_of(key[0]) in range(warp_posts.AREAS)
+                and key[0] != self.linked_clone and self.overlay_for_area(key[0]) not in (None, own)]
+
     def _add_warp(self, point):
         """Two drops make a pair of linked warp posts - see game/warp_posts.py."""
-        from game import signs, warp_posts
+        from game import warp_posts
+        from gui.level import warp_editor
         try:
             if self._outside_area_view():
                 raise ValueError(_tr("New objects go in the Area view, not inside a room."))
             if not self.scene.overlay_path or not self.apply_changes():
                 return
             scene = self.scene
-            if scene.area_index > 8:
+            if scene.area_index >= warp_posts.AREAS:
                 raise ValueError(_tr("Warp posts work in the nine main areas only."))
-            source, data = next(((p.offset, None) for p in scene.placements if p.handler == signs.HANDLER), (None, None))
-            if source is None:
-                source, data = next(((table, data) for record, data, table in self._template_objects()
-                                     if record.handler == signs.HANDLER), (None, None))
-            if source is None:
-                raise ValueError(_tr("This area has no signpost to model a warp post on."))
+            source, data = self._sign_source(scene)
             position, plane = scene.pickup_position(point, 0, snap_ground=True, view=None)
             spot = (level_scene.view_point(position), plane)
-            first = getattr(self, "_warp_first", None)
-            if first is None or first[0] != self.chunk:
-                self._warp_first = (self.chunk, spot)
+            first = self._warp_first
+            if first is not None and first.far and first.chunk != self.chunk:
+                self._link_levels(first, spot, source, data)
+                self._warp_first = None
+            elif first is None or first.far:
+                kind = warp_editor.ask_kind(self, self._warp_levels())
+                if kind is None:
+                    self._warp_first = None
+                    return
+                self._warp_first = SimpleNamespace(chunk=self.chunk, version=self.level_version, spot=spot,
+                                                   source=source, data=data, far=kind != 'here')
+                if kind != 'here':
+                    self.load_area(kind[0], version=kind[1], keep_view=None)
+                    return
                 self.viewer.show_status(_tr("First warp post set - now drop Warp pair where it should lead."),
                                         done=True)
                 return
-            from gui.level import warp_editor
-            self._warp_first = None
-            spots = warp_editor.posts(self, scene, (first[1][0], spot[0]))
-            if not spots:
-                return
-            original = Path(scene.overlay_path).read_bytes()
-            previous = Path(self.exe_path).read_bytes()
-            overlay, exe = warp_posts.add_pair(original, previous, source, *spots, record=data)
-            files = {scene.overlay_path: overlay, self.exe_path: exe}
-            from game import town_clone
-            if (previous != exe and town_clone.side(original) is not None
-                    and scene.area_index == town_clone.template_area(original)):
-                sibling = self.overlay_for_area(4 + scene.area_index if town_clone.side(original)
-                                                else town_clone.CHUNK)
-                if not sibling:
-                    raise ValueError(_tr('The linked clone could not be loaded.'))
-                files[sibling] = warp_posts.mirror_table_move(Path(sibling).read_bytes(), previous, exe)
-            self._placement_files.update(self._write_placement_files(files))
+            else:
+                self._warp_first = None
+                spots = warp_editor.posts(self, scene, (first.spot[0], spot[0]))
+                if not spots:
+                    return
+                original = Path(scene.overlay_path).read_bytes()
+                previous = Path(self.exe_path).read_bytes()
+                overlay, exe = warp_posts.add_pair(original, previous, source, *spots, record=data)
+                files = {scene.overlay_path: overlay, self.exe_path: exe}
+                from game import town_clone
+                if (previous != exe and town_clone.side(original) is not None
+                        and scene.area_index == town_clone.template_area(original)):
+                    sibling = self.overlay_for_area(4 + scene.area_index if town_clone.side(original)
+                                                    else town_clone.CHUNK)
+                    if not sibling:
+                        raise ValueError(_tr('The linked clone could not be loaded.'))
+                    files[sibling] = warp_posts.mirror_table_move(Path(sibling).read_bytes(), previous, exe)
+                self._placement_files.update(self._write_placement_files(files))
             self._scene_memory_cache.clear()
         except (ValueError, OSError) as exc:
             QMessageBox.information(self, _tr("Couldn't add the warp posts"), str(exc))
             return
         self.load_area(self.chunk, keep_camera=True, keep_view=None)
         self.viewer.show_status(_tr("Added a pair of warp posts."), done=True)
+
+    def _landing(self, overlay_path, area, spot):
+        """The arrival whose section a post at `spot` (position, plane) stands in."""
+        from game import level_files, warps
+        from game.level_run import outdoor_arrival
+        exe = Path(level_files.exe_for(self.main_path, overlay_path)).read_bytes()
+        return outdoor_arrival(warps.spawns(exe, area), area, spot[0], spot[1])
+
+    def _link_levels(self, first, spot, source, data):
+        """One post in each of two levels, each leading to the other."""
+        from game import level_files, new_levels, placement, signs, town_clone, warp_posts
+        far, near = self.overlay_for_area(first.chunk), self.scene.overlay_path
+        if far is None or far == near:
+            raise ValueError(_tr("Both levels share the same objects. Choose a different one."))
+        main = self.main_path
+        before = {path: Path(path).read_bytes() for path in (far, near, main)}
+        if any(town_clone.side(before[path]) is not None for path in (far, near)):
+            raise ValueError(_tr("The linked clone's levels can't hold posts to other levels."))
+        # The first level may have changed since its post was set.
+        found = next((r.offset for r in placement.records(before[far]) if r.handler == signs.HANDLER), None)
+        ends = [(far, first.spot, *((found, None) if found is not None else (first.source, first.data)),
+                 first.chunk), (near, spot, source, data, self.chunk)]
+        links = []
+        for path, at, _source, _data, chunk in ends:
+            area = self._area_of(chunk)
+            links.append(warp_posts.Link(area, self._landing(path, area, at), chunk if chunk in self.new_levels else 0,
+                                         warp_posts.free_handler(before[path])))
+        try:
+            if new_levels.installed(before[main]):
+                self._placement_files.update(self._write_placement_files({main: new_levels.install(before[main])}))
+            for n, (path, at, like, record, _chunk) in enumerate(ends):
+                exe = level_files.exe_for(main, path)
+                overlay, changed = warp_posts.add_link(Path(path).read_bytes(), Path(exe).read_bytes(), like, at[0],
+                                                       links[1 - n], ends[1 - n][1], record)
+                self._placement_files.update(self._write_placement_files({path: overlay, exe: changed}))
+        except (ValueError, OSError):
+            self._placement_files.update(self._write_placement_files(before))
+            raise
+
+    def _aim_far_posts(self, overlay, plane_of):
+        """{path: bytes} of other levels whose posts lead to one that moved here."""
+        from game import warp_posts
+        files = {}
+        for record in self.scene.placements:
+            far = warp_posts.link(overlay, record.handler)
+            if far is None:
+                continue
+            path = self.overlay_for_area(far.page or far.area + level_scene.FIRST_AREA_CHUNK)
+            if path is None:
+                continue
+            old = files.get(path) or Path(path).read_bytes()
+            spot = record.position, plane_of(record.position)
+            here = warp_posts.Link(self.scene.area_index, self._landing(self.scene.overlay_path, self.scene.area_index, spot),
+                                   self.chunk if self.chunk in self.new_levels else 0, record.handler)
+            new = warp_posts.aim(old, far.handler, here, spot)
+            if new != old:
+                files[path] = new
+        return files
 
     def _add_pickup(self, category, point):
         if (self.scene is None or not self.viewer.edit_mode
@@ -3067,6 +3435,10 @@ class LevelEditorPanel(QWidget):
             return self._add_warp(point)
         if category == "sign":
             return self._add_sign(point)
+        if category == "door":
+            return self._add_door(point)
+        if category == "prop":
+            return self._add_prop(point)
         if category in ("enemy", "copy"):
             return self._add_copy(category, point)
         from game import pickup_edit
@@ -3260,13 +3632,15 @@ class LevelEditorPanel(QWidget):
                 struct.pack_into('<hhh',native,offset+4,*(int(round(v)) for v in instance.game_position))
             from game import new_npc
             native = self._stage_seeds(bytearray(new_npc.follow_sections(old_overlay, bytes(native))))
-            from game import warp_posts
-            overlay = warp_posts.refresh(
-                bytes(native), self.scene.placements,
-                lambda at: self.scene.pickup_position(level_scene.view_point(at), 0, view=None)[1])
+            from game import props, warp_posts
+            plane_of = lambda at: self.scene.pickup_position(level_scene.view_point(at), 0, view=None)[1]
+            overlay = warp_posts.refresh(bytes(native), self.scene.placements, plane_of)
+            overlay = props.refresh(overlay, self.scene.instances)
+            aimed = self._aim_far_posts(overlay, plane_of)
             overlay, exe, records = pickup_edit.stage_pickups(
                 overlay, old_exe, self.scene.pickups)
-            self._placement_files.update(self._write_placement_files({overlay_path: overlay, self.exe_path: exe}))
+            self._placement_files.update(self._write_placement_files(
+                {overlay_path: overlay, self.exe_path: exe, **aimed}))
             updated = {(r.table, r.index): r for r in records}
             for before in self.scene.pickups:
                 before.__dict__.update(updated[before.table, before.index].__dict__)

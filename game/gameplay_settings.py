@@ -1,5 +1,6 @@
 """Minigame and movement fields, as US retail offsets translated to the open build."""
 import hashlib
+import re
 import struct
 from dataclasses import dataclass
 
@@ -24,6 +25,7 @@ class Field:
     scale: int = 1
     fmt: str = '<h'
     about: str = ''
+    time: bool = False      # counted in frames: see time_text
 
     def read(self, files, build=game_build.US):
         data = files[self.file]
@@ -55,6 +57,24 @@ class LevelField:
     row: int
     column: int
     about: str = ''
+    time: bool = False
+
+
+FPS = 30
+
+
+def time_text(frames):
+    """A time the way the race shows it (f_DrawTrolleyRaceHud): 1'16"30, the last two hundredths."""
+    return f"{frames // (60 * FPS)}'{frames // FPS % 60:02}\"{frames % FPS * 100 // FPS:02}"
+
+
+def time_frames(text):
+    """The frames of 1'16"30, 1:16.30, 76.3 or 76; None for anything else."""
+    found = re.fullmatch(r"\s*(?:(\d+)\s*[':\u2019\u2032])?\s*(\d+)(?:\s*[\".,\u201d\u2033]\s*(\d{0,2}))?\s*", text)
+    if not found:
+        return None
+    minutes, seconds, rest = found.groups()
+    return (int(minutes or 0) * 60 + int(seconds)) * FPS + -(-int((rest or '').ljust(2, '0')) * FPS // 100)
 
 
 def _alike(found, guard, exact):
@@ -68,17 +88,22 @@ def _alike(found, guard, exact):
                == game_build._mask(struct.unpack_from('<I', guard, at)[0]) for at in (0, 6))
 
 
-def scalar(name, default, low, high, file, offset, guard, scale=1, about=''):
-    return Field(name, default, low, high, file, ((offset, 0, guard),), scale, about=about)
+def scalar(name, default, low, high, file, offset, guard, scale=1, about='', time=False):
+    return Field(name, default, low, high, file, ((offset, 0, guard),), scale, about=about, time=time)
+
+
+def clock(name, default, low, high, file, offset, guard, about):
+    """A time limit: seconds here, frames in the game and in the field."""
+    return scalar(name, default * FPS, low * FPS, high * FPS, file, offset, guard, about=about, time=True)
 
 
 # f_UpdateTrolleyMovementAndCamera takes the faster physics once "Make a Light Alloy!" and
 # "Quick! The Trolley!" are both done.
 TROLLEY = (
-    scalar(N_('First time to beat (s)'), 76, 10, 599, MAIN, 0x6a0c0, '620102a20224440300a2', 30, about=N_(
+    clock(N_('First time to beat'), 76, 10, 599, MAIN, 0x6a0c0, '620102a20224440300a2', about=N_(
         'Finish the race faster than this to win it for the first time. The number is stored when a new game '
         'starts, so existing saves keep the old one.')),
-    scalar(N_('Next time to beat (s)'), 70, 10, 599, MINE, 0x50c, '0300052402240ef8010c', 30, about=N_(
+    clock(N_('Next time to beat'), 70, 10, 599, MINE, 0x50c, '0300052402240ef8010c', about=N_(
         'After the first win the time to beat drops to this, until the event "Turbo Trolley" is done.')),
     Field(N_('Top speed at first'), 6784, 2256, 20000, MINE, (
         (0x532c, 1, 'd0080224822804004014'), (0x5338, 0, '0c80023c02240c0062a4'),
@@ -115,7 +140,7 @@ for i, (node, x, y) in enumerate(SEEDS):
 
 # The values the levels share, where they have none of their own.
 KUJARA = (
-    scalar(N_('Time limit (s)'), 90, 5, 599, SUMMIT, 0x19184, '1f004010022421202002', 30, about=N_(
+    clock(N_('Time limit'), 90, 5, 599, SUMMIT, 0x19184, '1f004010022421202002', about=N_(
         'How long the machine runs, the same on all ten levels.')),
     # FUN_A05__8012d0c8 uses (level index + bias) * 384 or 512.
     Field(N_('Extra hole speed'), 3, 0, 12, SUMMIT, (
@@ -123,7 +148,7 @@ KUJARA = (
         'Added to the level number to get how fast the holes move. On level 1 they stand still.')),
 )
 WASHING_COLUMNS = (
-    (N_('Time (s)'), 5, 599, N_('How long the machine runs on this level.')),
+    (N_('Time'), 5 * FPS, 599 * FPS, N_('How long the machine runs on this level.')),
     (N_('Hole speed'), 0, 20, N_('How fast the holes slide back and forth. 0 keeps them still, and then they never '
                                  'close. The game goes from 0 on level 1 to 12 on level 10.')),
     (N_('Time open'), 1, 20, N_('How long the holes that close stay open, counted in slides from one side to the other.')),
@@ -132,9 +157,9 @@ WASHING_COLUMNS = (
                                    '7 they sometimes dodge a jump, and from 17 they do not rest at all. '
                                    'The game uses the level number.')),
 )
-WASHING_DEFAULTS = tuple((90, speed, opened, shut, level + 1) for level, (speed, opened, shut) in enumerate((
+WASHING_DEFAULTS = tuple((90 * FPS, speed, opened, shut, level + 1) for level, (speed, opened, shut) in enumerate((
     (0, 4, 1), (4, 4, 1), (5, 3, 1), (6, 3, 2), (7, 2, 1), (8, 1, 1), (9, 1, 1), (10, 1, 1), (11, 1, 1), (12, 1, 1))))
-KUJARA_LEVELS = tuple(LevelField(name, WASHING_DEFAULTS[row][column], low, high, SUMMIT, 'washing', row, column, about)
+KUJARA_LEVELS = tuple(LevelField(name, WASHING_DEFAULTS[row][column], low, high, SUMMIT, 'washing', row, column, about, time=column == 0)
                       for row in range(minigame_levels.LEVELS)
                       for column, (name, low, high, about) in enumerate(WASHING_COLUMNS))
 
@@ -144,16 +169,16 @@ _RECORD = Field(N_('Harvest record'), 200, 1, 999, HARVEST, (
     (0xbc94, 0, '00000000422c12004010'), (0xbcd8, 0, '00000000422c04004014')), about=N_(
     'The best score "Berry Nuts Harvest" asks for. This stage always runs until the time is up.'))
 BERRY = (
-    scalar(N_('Time limit (s)'), 60, 5, 599, HARVEST, 0xbbec, '0c80023c032458f843ac', 30, about=N_(
+    clock(N_('Time limit'), 60, 5, 599, HARVEST, 0xbbec, '0c80023c032458f843ac', about=N_(
         'How long one game lasts, the same for both stages.')),
     _QUEST, _RECORD,
 )
 BERRY_STAGES = (
-    LevelField(N_("Tiny Mouse's time (s)"), 60, 5, 599, HARVEST, 'berries', 0, 0, N_(
-        'Time for the first stage, "Tiny Mouse\'s Berry Nuts".')),
+    LevelField(N_("Tiny Mouse's time"), 60 * FPS, 5 * FPS, 599 * FPS, HARVEST, 'berries', 0, 0, N_(
+        'Time for the first stage, "Tiny Mouse\'s Berry Nuts".'), time=True),
     _QUEST,
-    LevelField(N_('Harvest time (s)'), 60, 5, 599, HARVEST, 'berries', 1, 0, N_(
-        'Time for every game after that, "Berry Nuts Harvest" included.')),
+    LevelField(N_('Harvest time'), 60 * FPS, 5 * FPS, 599 * FPS, HARVEST, 'berries', 1, 0, N_(
+        'Time for every game after that, "Berry Nuts Harvest" included.'), time=True),
     _RECORD,
 )
 PROFILES = (N_('Green Pants'), N_('Fast Pants'), N_('Turbo Pants'), N_('Taboo state'))

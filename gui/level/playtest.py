@@ -6,9 +6,10 @@ import tempfile
 import threading
 from pathlib import Path
 
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox,
+from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                              QFileDialog, QFormLayout, QHBoxLayout, QLabel,
-                             QLineEdit, QMessageBox, QPushButton, QSpinBox,
+                             QLineEdit, QMessageBox, QPushButton, QRadioButton, QSpinBox,
                              QVBoxLayout, QWidget)
 from game import test_state, town_clone
 from game.run_layouts import SERIALS
@@ -19,6 +20,57 @@ from gui.i18n import tr as _tr
 from gui.level import playtest_state
 
 _LAST = [test_state.State()]     # the last choice, kept for the session
+
+
+class Choices(QWidget):
+    """A few options in sight at once: radio buttons in a row, used the way a combo box is."""
+    currentIndexChanged = pyqtSignal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._data = []
+        self._group = QButtonGroup(self)
+        self._group.idToggled.connect(lambda index, on: on and self.currentIndexChanged.emit(index))
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 2, 0, 2)
+        layout.setSpacing(14)
+        layout.addStretch()
+
+    def addItem(self, text, data=None, about=''):
+        button = QRadioButton(text.replace('&', '&&'), self)
+        button.setToolTip(about)
+        self._group.addButton(button, len(self._data))
+        self._data.append(data)
+        self.layout().insertWidget(len(self._data) - 1, button)
+        if len(self._data) == 1:
+            button.setChecked(True)
+
+    def clear(self):
+        for button in self._group.buttons():
+            self._group.removeButton(button)
+            button.setParent(None)
+            button.deleteLater()
+        self._data = []
+
+    def currentIndex(self):
+        return self._group.checkedId()
+
+    def currentData(self):
+        return self._data[self.currentIndex()] if self.currentIndex() >= 0 else None
+
+    def currentText(self):
+        button = self._group.checkedButton()
+        return button.text().replace('&&', '&') if button else ''
+
+    def setCurrentIndex(self, index):
+        if self._group.button(index):
+            self._group.button(index).setChecked(True)
+
+    def findData(self, data):
+        return self._data.index(data) if data in self._data else -1
+
+    def count(self):
+        return len(self._data)
 
 
 def collision_plane(scene, point):
@@ -218,7 +270,7 @@ def options(panel):
     arrival.setCurrentIndex(saved if 0 <= saved < arrival.count() else default)
     original = arrival.currentIndex()
     selected = panel._instance(panel.viewer.selected)
-    mode = QComboBox()
+    mode = Choices()
     mode.addItem(_tr('Arrival point'), 'entry')
     room_point, room_flags = (interior_start(scene, room, entries)
                               if room is not None else (None, 0))
@@ -231,7 +283,7 @@ def options(panel):
     if (selected and selected.role != 'room' and entries and
             ((room is None and selected.scene is None and any(not r[4] & 0x800 for r in entries))
              or (room is not None and selected.scene == room))):
-        mode.addItem(_tr('Selected object • {0}').format(selected.label), 'object')
+        mode.addItem(_tr('Selected object'), 'object', selected.label)
     if entries:
         mode.addItem(_tr('Custom coordinates'), 'manual')
         form.addRow(_tr('Start at'), mode)

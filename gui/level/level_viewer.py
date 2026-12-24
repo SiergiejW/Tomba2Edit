@@ -36,7 +36,7 @@ from game import game_build, depth_cue, walks
 from formats.audio import transport_icons
 from formats.models import gltf_export
 from gui.widgets.camera_controls import (
-    CONTROLS_HINT, LEVEL_HEADING, LEVEL_PITCH, navigating, scene_of,
+    CONTROLS_HINT, GLIDE_FRAMES, LEVEL_HEADING, LEVEL_PITCH, navigating, scene_of,
 )
 from formats.models.smst_viewer import SMSTViewer, WEIGHTS
 from gui import gl_profile, gl_draw
@@ -53,6 +53,8 @@ from gui.i18n import N_
 # gets the level scale formats/collision/scld_render.py uses rather than the
 # SMST viewer's character-sized one.
 UNIT_SCALE = 1000.0
+# How a level opens: this far from where Tomba arrives, and this many degrees above him.
+OPENING_DISTANCE, OPENING_RISE = 5.2, 7.0
 
 # The selected instance's box, and the marker an unbound object gets.
 SELECTION_WIDTH = 2.0
@@ -168,8 +170,9 @@ def clamped_background_pitch(camera_pitch, vertical_span,
     return max(-limit, min(limit, float(camera_pitch)))
 
 def controls_text():
-    return (_tr("Left-click: select | click it again: the part under the cursor | F: frame it")
-            + "\n" + _tr(CONTROLS_HINT) + " | " + _tr("Num 0-9: change the view"))
+    *rows, last = _tr(CONTROLS_HINT).split("\n")
+    return "\n".join((_tr("Left-click: select | click it again: the part under the cursor | F: frame it"),
+                      *rows, _tr("Num 0-9: change the view") + " | " + last))
 
 
 class LevelViewer(SMSTViewer):
@@ -190,6 +193,9 @@ class LevelViewer(SMSTViewer):
     face_changed = pyqtSignal(object)           # the selected triangle or quad, or None
     pickup_dropped = pyqtSignal(str, object)
     duplicate_requested = pyqtSignal(int, object)      # (instance index, drop point)
+    copy_requested = pyqtSignal(int)
+    paste_requested = pyqtSignal(object)               # (drop point)
+    geometry_requested = pyqtSignal(object)            # (point)
     # Around a drag, so the panel's undo takes one step per drag.
     edit_starting = pyqtSignal()
     edit_cancelled = pyqtSignal()
@@ -200,6 +206,7 @@ class LevelViewer(SMSTViewer):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.scene = None
+        self.opening = (0, False)       # arrival, whether to go right up to it: see open_level
         self._wire_rooms = set()
         self._area_clear, self._sky_anchors = None, ()
         from gui.level.translation_gizmo import TranslationGizmo
@@ -223,6 +230,8 @@ class LevelViewer(SMSTViewer):
         # What a load is doing, and what an edit just did.
         from gui.level.status_stack import StatusStack
         self.status = StatusStack(self)
+        from gui.widgets.busy_ring import BusyRing
+        self.busy_ring = BusyRing(self)
 
         # Simulation: the area as the game runs it. Edit: a fast load - no actor
         # code run, nothing recorded - and the only mode that takes new pickups.
@@ -545,7 +554,7 @@ class LevelViewer(SMSTViewer):
         self._rebuild_collision()
         self._build_selection()
         if frame:
-            self.frame_level()
+            self.open_level()
         self.update()
 
     def _configure_drawmap(self):
@@ -1021,7 +1030,7 @@ class LevelViewer(SMSTViewer):
         self.views.frame(centre, radius * 1.25)
         self.camera_controls.glide_to(centre, radius)
 
-    def frame_visible(self):
+    def frame_visible(self, heading=LEVEL_HEADING):
         """Put the camera over what is showing - a room rather than the
         area around it."""
         if not self.model_data:
@@ -1044,7 +1053,7 @@ class LevelViewer(SMSTViewer):
         centre, radius = found
         self.scene_radius = radius
         self.views.frame(centre, radius)
-        self.camera_controls.glide_frame(centre, radius, LEVEL_HEADING, LEVEL_PITCH)
+        self.camera_controls.glide_frame(centre, radius, heading, LEVEL_PITCH)
         self.update()
 
     def rebuild_markers(self):
@@ -1097,6 +1106,29 @@ class LevelViewer(SMSTViewer):
         self._face_instance = None
         self._room_rows = None
         self._sprite_dirty = True
+        self.update()
+
+    def open_level(self):
+        """The first look at a level: low over the ground where Tomba arrives, the way the game's
+        camera faces there. `opening` = (arrival, whether to go right up to him)."""
+        self.frame_level()
+        from game import entry_camera
+        arrival, close = self.opening
+        shot = entry_camera.shot(self.scene, arrival) if self.scene is not None else None
+        if shot is None:
+            return
+        if close:
+            self.fly_to_shot(shot, frames=0)
+            return
+        aim, heading, _pitch, distance = shot
+        self.camera_controls.glide_shot(aim, heading, OPENING_RISE, max(OPENING_DISTANCE, distance * 1.5),
+                                        frames=0, look=0.0)
+
+    def fly_to_shot(self, shot, frames=GLIDE_FRAMES):
+        """The game's camera (entry_camera.shot), a little further back and higher up."""
+        aim, heading, pitch, distance = shot
+        self.camera_controls.glide_shot(aim, heading, min(max(pitch + 10.0, 15.0), 40.0),
+                                        min(max(distance * 1.3, 2.0), 4.0), frames=frames)
         self.update()
 
     def frame_level(self):
@@ -1908,6 +1940,13 @@ class LevelViewer(SMSTViewer):
                 action = menu.addAction(_tr('Edit'))
                 action.triggered.connect(lambda checked=False, i=index: self.edit_requested.emit(i))
                 menu.addSeparator()
+            if not getattr(self, "loading", False) and self.edit_mode:
+                menu.addAction(_tr("Copy") + "\tCtrl+C", lambda i=index: self.copy_requested.emit(i))
+                here = self.placement_point(point.x(), point.y())
+                menu.addAction(_tr("Paste") + "\tCtrl+V", lambda: self.paste_requested.emit(here))
+                if here is not None:
+                    menu.addAction(_tr("Add geometry here…"), lambda: self.geometry_requested.emit(tuple(here)))
+                menu.addSeparator()
             if self._duplicable(instance) and not getattr(self, "loading", False) and self.edit_mode:
                 action = menu.addAction(_tr("Duplicate"))
                 # The copy lands beside the original, not on top of it.
@@ -2226,7 +2265,7 @@ class LevelViewer(SMSTViewer):
             lines = self.scene.collision(self.view, self._room_bounds(),
                                          self.collision_options.style, self.part)
             for layer, points, colors in (
-                    ("surface", lines.surface, lines.surface_colors),
+                    ("surface", lines.surface + lines.faint, lines.surface_colors + lines.faint_colors),
                     ("vertical", lines.vertical, lines.vertical_colors)):
                 if points:
                     out.append({"name": _tr('collision {0}').format(layer), "group": _tr("Collision"),
@@ -3273,6 +3312,8 @@ class LevelViewer(SMSTViewer):
         super()._place_labels()
         if getattr(self, "status", None) is not None:
             self.status.place()
+        if getattr(self, "busy_ring", None) is not None:
+            self.busy_ring.place()
 
     def _update_stats_label(self):
         """The SMST viewer counts parts; a level counts what stands in

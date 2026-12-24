@@ -130,17 +130,17 @@ def _immediate(data, address, line, build):
 
 
 def read_washing(data, build=game_build.US):
-    """[(seconds, speed, open, shut, skill)] of levels 1-10."""
+    """[(frames, speed, open, shut, skill)] of levels 1-10."""
     words, code, _ = _washing_code(build)
     table = code - LEVELS * RECORD.size - build.overlay_base
     if _is(data, words, build):
         rows = [RECORD.unpack_from(data, table + n * RECORD.size) for n in range(LEVELS)]
-        return [(frames // 30, speed, opened, shut, skill + 1) for frames, speed, skill, opened, shut in rows]
+        return [(frames, speed, opened, shut, skill + 1) for frames, speed, skill, opened, shut in rows]
     if not _is(data, _washing_retail(build), build):
         raise ValueError('The Kujara Washing code has been modified.')
-    seconds, over = divmod(_immediate(data, _at(TIME_AT, build), 'addiu v0,zero,{0}', build), 30)
+    frames = _immediate(data, _at(TIME_AT, build), 'addiu v0,zero,{0}', build)
     bonus = {_immediate(data, _at(at, build), line, build) for at, line in SPEED_SITES}
-    if over or len(bonus) != 1:
+    if len(bonus) != 1:
         raise ValueError('The Kujara Washing values do not agree.')
     bonus = bonus.pop()
     old_rows = _at(OLD_ROWS, build) - build.overlay_base
@@ -148,7 +148,7 @@ def read_washing(data, build=game_build.US):
     for level in range(LEVELS):
         # Level 1's row is blank: its targets stand still. It is shown level 2's.
         opened, shut = struct.unpack_from('<2h', data, old_rows + 4 * min(max(level, 1), 5))
-        out.append((seconds, level + bonus if level else 0, opened, shut, level + 1))
+        out.append((frames, level + bonus if level else 0, opened, shut, level + 1))
     return out
 
 
@@ -160,8 +160,8 @@ def patch_washing(data, rows, build=game_build.US):
     table = code - LEVELS * RECORD.size - build.overlay_base
     for address, word in words.items():
         struct.pack_into('<I', out, address - build.overlay_base, word)
-    for n, (seconds, speed, opened, shut, skill) in enumerate(rows):
-        RECORD.pack_into(out, table + n * RECORD.size, seconds * 30, speed, skill - 1, opened, shut)
+    for n, (frames, speed, opened, shut, skill) in enumerate(rows):
+        RECORD.pack_into(out, table + n * RECORD.size, frames, speed, skill - 1, opened, shut)
     return bytes(out)
 
 
@@ -182,7 +182,7 @@ def _berry_code(quest, harvest, build):
 
 
 def read_berry_times(data, build=game_build.US):
-    """(quest seconds, harvest and free play seconds)."""
+    """(quest frames, harvest and free play frames)."""
     place, at = _berry_places(build)
     try:
         frames = (_immediate(data, place + 16, 'addiu v1,zero,{0}', build),
@@ -195,15 +195,13 @@ def read_berry_times(data, build=game_build.US):
                               at + 4: _berry_store(build)}, build) for end in (0x70, 0x68, 0xA0)):
             raise ValueError('The Berry Nuts code has been modified.') from None
         frames = (_immediate(data, at, 'addiu v1,zero,{0}', build),) * 2
-    if any(f % 30 for f in frames):
-        raise ValueError('The Berry Nuts time limit is not a whole number of seconds.')
-    return tuple(f // 30 for f in frames)
+    return frames
 
 
 def patch_berry_times(data, quest, harvest, build=game_build.US):
     if (quest, harvest) == read_berry_times(data, build):
         return bytes(data)
     out = bytearray(data)
-    for address, word in _berry_code(quest * 30, harvest * 30, build).items():
+    for address, word in _berry_code(quest, harvest, build).items():
         struct.pack_into('<I', out, address - build.overlay_base, word)
     return bytes(out)

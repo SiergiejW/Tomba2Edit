@@ -339,10 +339,10 @@ def _block_index(handler):
 def is_generated(overlay, handler):
     """Whether `handler` is one of this area's editor-created NPCs."""
     index = _block_index(handler)
-    from game import signs, warp_posts
+    from game import props, signs, warp_posts
     return (index is not None and index in used_blocks(overlay)
             and signs.custom_text(overlay, handler) is None
-            and warp_posts.partner(overlay, handler) is None)
+            and not warp_posts.is_post(overlay, handler) and not props.is_prop(overlay, handler))
 
 
 def allocation_pool(model):

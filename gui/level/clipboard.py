@@ -1,0 +1,177 @@
+"""Ctrl+C and Ctrl+V on what stands in a level."""
+import struct
+from pathlib import Path
+from types import SimpleNamespace
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QApplication
+
+from game import new_levels, new_npc, object_copy, pickup_edit, placement, props, signs, warp_posts
+from gui.i18n import tr as _tr
+from gui.level.level_scene import view_point
+
+CODE = 64                           # bytes of a handler compared between two programs
+
+
+def _code(overlay, handler):
+    at = handler - placement.OVERLAY_BASE
+    return bytes(overlay[at:at + CODE]) if at >= 0 else b""
+
+
+def _table_of(exe, area, offset, overlay):
+    """Which of the area's object tables the record at `offset` is in."""
+    size = placement.RECORD_SIZE
+    for number, (address, _sites) in enumerate(new_levels.object_tables(exe, area)):
+        start = address - placement.OVERLAY_BASE
+        if 0 <= start <= offset and not (offset - start) % size and all(
+                overlay[at] != placement.END for at in range(start, offset, size)):
+            return number
+    raise ValueError(_tr("The game's pointer to this object's table was not found."))
+
+
+def why_not(instance):
+    """Why `instance` can't be copied, or None."""
+    if instance is None:
+        return _tr("Select an object first.")
+    if instance.pickup is not None:
+        return None
+    if instance.role == "room":
+        return _tr("This is the level's terrain, not an object.")
+    if instance.warp_destinations and instance.warp_destinations[0][0] in ('post', 'level'):
+        return _tr("Warp posts come in pairs: drag Warp pair from the palette to make another.")
+    if instance.scene is not None:
+        return _tr("This stands inside a room. What a room holds is set by its own code, so there is no record to copy.")
+    if instance.flip is not None or instance.placement is None and instance.native_scene_offset is None:
+        return _tr("The game's code makes this one while the level runs, so there is no record of it to copy.")
+
+
+def take(panel, instance):
+    """A copy of `instance` to paste, or ValueError saying why there can't be one."""
+    reason = why_not(instance)
+    if reason:
+        raise ValueError(reason)
+    scene = panel.scene
+    clip = SimpleNamespace(label=instance.label, area=scene.area_index, chunk=panel.chunk, lift=lift(scene, instance))
+    if instance.pickup is not None:
+        clip.kind, clip.record = 'pickup', SimpleNamespace(**vars(instance.pickup), chest=instance.pickup.chest,
+                                                           apple=instance.pickup.apple)
+        return clip
+    if not scene.overlay_path:
+        raise ValueError(_tr("This area has no overlay."))
+    overlay = Path(scene.overlay_path).read_bytes()
+    record = instance.placement
+    if record is not None and (text := signs.custom_text(overlay, record.handler)) is not None:
+        clip.kind, clip.text = 'sign', text
+        return clip
+    if instance.prop is not None:
+        clip.kind, clip.prop = 'prop', instance.prop
+        return clip
+    if record is not None:
+        clip.kind, clip.handler = 'object', record.handler
+        clip.data = bytes(overlay[record.offset:record.offset + placement.RECORD_SIZE])
+        clip.table = _table_of(Path(panel.exe_path).read_bytes(), clip.area, record.offset, overlay)
+    else:
+        at = instance.native_scene_offset
+        clip.kind, clip.data = 'scene', bytes(overlay[at:at + new_npc.RECORD])
+        clip.handler = struct.unpack_from("<I", clip.data, 12)[0]
+    clip.code = _code(overlay, clip.handler)
+    clip.own = new_npc.is_generated(overlay, clip.handler)
+    return clip
+
+
+def lift(scene, instance):
+    """How far above the floor `instance` stands."""
+    try:
+        ground = view_point(scene.pickup_position(view_point(instance.game_position), 0, snap_ground=True, view=None)[0])
+    except ValueError:
+        return 0
+    height = ground[1] - instance.game_position[1]
+    return height if 0 < height < 2500 else 0
+
+
+def ground(scene, point, up=0):
+    """The game position `up` above the floor under view `point`."""
+    x, y, z = view_point(scene.pickup_position(point, 0, snap_ground=True, view=None)[0])
+    return x, y - up, z
+
+
+def table_near(panel, position):
+    """Overlay offset of (a record in) the object table in force at `position`: each section of an area has its own."""
+    scene = panel.scene
+    if scene.placements:
+        return min(scene.placements, key=lambda r: sum((a - b) ** 2 for a, b in zip(r.position, position))).offset
+    tables = new_levels.object_tables(Path(panel.exe_path).read_bytes(), scene.area_index)
+    if not tables:
+        raise ValueError(_tr("The game's pointer to this object's table was not found."))
+    return tables[0][0] - placement.OVERLAY_BASE
+
+
+def put(panel, clip, point):
+    """Paste `clip` at view `point`. ValueError says why it can't be."""
+    if panel._outside_area_view() and not (clip.kind == 'pickup' and clip.record.chest):
+        raise ValueError(_tr("New objects go in the Area view, not inside a room."))
+    if clip.kind == 'pickup':
+        return _put_pickup(panel, clip, point)
+    if clip.kind != 'sign' and panel.scene.area_index != clip.area:
+        from game import warps
+        raise ValueError(_tr('{0} runs on the program of {1}, which this level does not load. It can be pasted there and '
+                             'in new levels made from it.').format(clip.label, warps.area_name(clip.area)))
+    if not panel.scene.overlay_path or not panel.apply_changes():
+        return False
+    scene = panel.scene
+    path = scene.overlay_path
+    overlay, exe = Path(path).read_bytes(), Path(panel.exe_path).read_bytes()
+    position = ground(scene, point, clip.lift)
+    if clip.kind == 'sign':
+        source, data = panel._sign_source(scene)
+        overlay, exe = signs.add_sign(overlay, exe, source, position, clip.text, data)
+    elif clip.kind == 'prop':
+        overlay, exe, _handler, _slot = props.add(overlay, exe, table_near(panel, position), position, clip.prop)
+    elif clip.code != _code(overlay, clip.handler) or (clip.own and clip.chunk != panel.chunk):
+        raise ValueError(_tr('{0} was made in the editor and its code is in the other level only.').format(clip.label))
+    elif clip.kind == 'object':
+        address = new_levels.object_tables(exe, clip.area)[clip.table][0]
+        overlay, exe = object_copy.copy_placement(overlay, exe, address - placement.OVERLAY_BASE, position,
+                                                  record=clip.data)
+    else:
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            _handlers, table, _pointer = new_npc.probe(scene, scene._scene_spawner())
+        finally:
+            QApplication.restoreOverrideCursor()
+        if table is None:
+            raise ValueError(_tr("This area's scene record lists were not found."))
+        overlay = object_copy.add_scene_record(overlay, table - new_npc.BASE, clip.data, position)
+    panel._placement_files.update(panel._write_placement_files({path: overlay, panel.exe_path: exe}))
+    panel._scene_memory_cache.clear()
+    panel.load_area(panel.chunk, keep_camera=True, keep_view=None)
+    return True
+
+
+def _put_pickup(panel, clip, point):
+    scene, old = panel.scene, clip.record
+    view = panel.view_box.currentData()
+    category = 'chest' if old.chest else 'apple' if old.apple else 'crystal'
+    record = pickup_edit.new_pickup(category, scene.pickups, panel.exe_path, overlay_paths=panel._all_overlay_paths(),
+                                    table=scene.pickup_table_for_view(view), overlay_path=scene.overlay_path,
+                                    area=scene.area_index, reward=4)
+    for field in ('reward', 'config', 'alloc'):
+        setattr(record, field, getattr(old, field))
+    record.type = old.type & placement.TYPE_MASK
+    if old.chest and clip.area == scene.area_index:
+        record.behaviour = old.behaviour
+    if not old.chest and not old.apple:
+        x, y, z = ground(scene, point, clip.lift)
+        point = view_point((x, y, z))
+    panel.undo.remember()
+    count = len(scene.instances)
+    try:
+        instance = scene.add_pickup(record, point=point, view=view)
+    except (ValueError, OSError):
+        scene.pickups[:] = [r for r in scene.pickups if r is not record]
+        del scene.instances[count:]
+        panel.undo.forget_last()
+        raise
+    panel._placement_dirty = True
+    panel._refresh_edited_scene(instance.index)
+    return True

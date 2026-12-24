@@ -112,6 +112,8 @@ LUI, ADDIU, ORI, SW, JR_RA = 0x0F, 0x09, 0x0D, 0x2B, 0x03E00008
 PROLOGUE_REACH = 4
 # An event's actor further than this from the origin in x or z placed itself.
 UNPLACED = 256
+# A spawner of one kind of actor is short, and its second argument picks where.
+SPAWNER_WORDS, SPAWN_MODES = 96, 4
 
 # A room's enter routine (ENTER_INTERIOR) starts a cooperative worker with
 # the room's resource index and waits for it: the worker loads that IDX
@@ -2559,22 +2561,26 @@ class World:
         in the area as it opened, into `events` when what it built stands
         `reach` or more from the origin in x or z - an event's actor, placed
         by its own code (A0F FUN_A0F__80117fa4: petrified Tabby, stood up as
-        the Evil Pig falls). The world is left as it was."""
+        the Evil Pig falls). The world is left as it was.
+
+        `handlers` may be {handler: its spawners} (installed_handlers): a
+        spawner that places what it makes (f_SpawnTreasureHouseGuardQuestActor)
+        is called for each of its modes instead of the bare record."""
+        spawners = handlers if isinstance(handlers, dict) else {}
         seen = set()
         for actors in (self.actors, *self.rooms.values()):
             seen |= {a.handler for a in actors} | {a.born[0] for a in actors if a.born}
         base = self.snapshot()
         events = []
-        for handler in sorted(set(handlers) - seen):
-            self.restore(base)
-            self.actors, self.by_address, self.running = [], {}, None
-            self.pool_used = collections.Counter()
-            address = self._alloc(ACTOR_SIZE + MAX_PARTS * 4)
-            self.mem.load(address, bytes(ACTOR_SIZE + MAX_PARTS * 4))
-            self.mem.write(address + CALLBACK, 4, handler)
-            root = Actor(address, handler)
-            self.actors.append(root)
-            self.by_address[address] = root
+        for handler, spawner, mode in self._event_starts(sorted(set(handlers) - seen), spawners, base, budget):
+            address = self._bare_world(base)
+            if spawner is None:
+                self.mem.write(address + CALLBACK, 4, handler)
+                root = Actor(address, handler)
+                self.actors.append(root)
+                self.by_address[address] = root
+            else:
+                root = self._call_spawner(spawner, address, mode, handler, budget)
             self.run(frames, budget=budget, only=lambda a, r=root: a is r, workers=False)
             # One whose code faults keeps what it built, as in run().
             tree = [a for a in subtree(self, root) if not a.discarded]
@@ -2587,6 +2593,41 @@ class World:
                 events.append((handler, tree))
         self.restore(base)
         self.events = events
+
+    def _bare_world(self, base):
+        """The area as `base` with no actors in it, and room for one: its address."""
+        self.restore(base)
+        self.actors, self.by_address, self.running = [], {}, None
+        self.pool_used = collections.Counter()
+        address = self._alloc(ACTOR_SIZE + MAX_PARTS * 4)
+        self.mem.load(address, bytes(ACTOR_SIZE + MAX_PARTS * 4))
+        return address
+
+    def _call_spawner(self, spawner, source, mode, handler, budget):
+        """The actor `spawner` (source actor, mode) makes for `handler`, or None."""
+        try:
+            self.cpu.call(spawner, (source, mode), budget=budget, sp=STACK)
+        except EmuError:
+            return None
+        return next((a for a in self.actors if self.mem.read(a.address + CALLBACK, 4) == handler), None)
+
+    def _event_starts(self, handlers, spawners, base, budget):
+        """(handler, spawner or None, mode) of every event actor to stand up:
+        one per place its spawners put it, else its bare record."""
+        out = []
+        for handler in handlers:
+            places = set()
+            for spawner in spawners.get(handler, ()) if isinstance(spawners, dict) else ():
+                for mode in range(SPAWN_MODES):
+                    root = self._call_spawner(spawner, self._bare_world(base), mode, handler, budget)
+                    at = None if root is None else tuple(
+                        self.mem.read(root.address + POSITION + n, 4) >> 16 for n in (0, 4, 8))
+                    if at and at[0] and at[2] and at not in places:
+                        places.add(at)
+                        out.append((handler, spawner, mode))
+            if not places:
+                out.append((handler, None, 0))
+        return out
 
     def capture_lines(self, actors=None, budget=BUDGET, keep_draws=False, counter=0,
                       quiet_after=QUIET_CAPTURES):
@@ -3384,13 +3425,28 @@ def _looped(clip):
 
 
 def installed_handlers(overlay):
-    """Every routine of `overlay` its own code writes into an actor's
-    callback (+0x1C): a lui/addiu or lui/ori constant, stored there."""
+    """{routine: its spawners} for every routine of `overlay` its own code
+    writes into an actor's callback (+0x1C): a lui/addiu or lui/ori constant,
+    stored there. A spawner is a short routine that allocates the actor,
+    installs the callback and stores a whole position."""
     count = len(overlay) // 4
     words = struct.unpack(f"<{count}I", overlay[:count * 4])
     end = OVERLAY_BASE + count * 4
-    consts, found = {}, set()
-    for w in words:
+    consts, found = {}, {}
+    start, stores, allocates, installs = None, set(), False, set()
+    allocate = 0x0C000000 | (ALLOCATE_ACTOR >> 2 & 0x03FFFFFF)
+    for n, w in enumerate(words):
+        if w >> 16 == PROLOGUE and w & 0x8000:
+            start, stores, allocates, installs = n, set(), False, set()
+        allocates |= w == allocate
+        if w >> 26 == 0x29:
+            stores.add(w & 0xFFFF)
+        if w >> 16 == PROLOGUE and not w & 0x8000 and start is not None:
+            if (allocates and len(installs) == 1 and n - start <= SPAWNER_WORDS
+                    and {POSITION + 2, POSITION + 6, POSITION + 10} <= stores):
+                for value in installs:
+                    found[value].append(OVERLAY_BASE + start * 4)
+            start = None
         op, rs, rt, imm = w >> 26, (w >> 21) & 31, (w >> 16) & 31, w & 0xFFFF
         if w == JR_RA:
             consts = {}
@@ -3404,7 +3460,8 @@ def installed_handlers(overlay):
             at = (value - OVERLAY_BASE) // 4 if value is not None else -1
             if (imm == CALLBACK and OVERLAY_BASE <= (value or 0) < end and not value & 3
                     and any(w2 >> 16 == PROLOGUE for w2 in words[at:at + PROLOGUE_REACH])):
-                found.add(value)
+                found.setdefault(value, [])
+                installs.add(value)
         elif op == 0:
             consts.pop((w >> 11) & 31, None)
         elif 0x08 <= op <= 0x0E or 0x20 <= op <= 0x26:

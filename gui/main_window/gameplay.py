@@ -3,7 +3,7 @@ from pathlib import Path
 import struct
 
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QColor
+from PyQt6.QtGui import QColor, QValidator
 from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
     QGridLayout, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton,
     QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
@@ -32,10 +32,29 @@ def _note(text):
     label.setWordWrap(True)
     palette = label.palette()
     ink, paper = palette.windowText().color(), palette.window().color()
-    palette.setColor(palette.ColorRole.WindowText, QColor(*(
-        round(0.7 * a + 0.3 * b) for a, b in zip(ink.getRgb()[:3], paper.getRgb()[:3]))))
-    label.setPalette(palette)
+    # A style sheet: the themes' own one would win over a palette.
+    label.setStyleSheet('color: %s' % QColor(*(
+        round(0.62 * a + 0.38 * b) for a, b in zip(ink.getRgb()[:3], paper.getRgb()[:3]))).name())
     return label
+
+
+class TimeBox(QSpinBox):
+    """A time in frames, written the way the game's clock shows it."""
+    def __init__(self):
+        super().__init__()
+        self.setSingleStep(settings.FPS)
+
+    def textFromValue(self, value):
+        return settings.time_text(value)
+
+    def valueFromText(self, text):
+        frames = settings.time_frames(text)
+        return self.value() if frames is None else frames
+
+    def validate(self, text, at):
+        frames = settings.time_frames(text)
+        good = frames is not None and self.minimum() <= frames <= self.maximum()
+        return QValidator.State.Acceptable if good else QValidator.State.Intermediate, text, at
 
 
 def settings_dialog(parent, spec, values):
@@ -48,12 +67,13 @@ def settings_dialog(parent, spec, values):
     layout.addWidget(label)
     boxes = []
     for field, value in zip(fields, values):
-        box = QSpinBox()
+        box = TimeBox() if field.time else QSpinBox()
         box.setRange(field.low, field.high)
         box.setValue(value)
         box.setAccessibleName(_tr(field.name))
         about = f'{_tr(field.about)}\n' if field.about else ''
-        box.setToolTip(about + _tr('Default {0}, from {1} to {2}').format(field.default, field.low, field.high))
+        box.setToolTip(about + _tr('Default {0}, from {1} to {2}').format(*(
+            settings.time_text(n) if field.time else n for n in (field.default, field.low, field.high))))
         boxes.append(box)
 
     def form(container, count):

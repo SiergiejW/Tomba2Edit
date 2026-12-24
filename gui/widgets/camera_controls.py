@@ -498,6 +498,28 @@ class CameraControls:
             self._glide_timer.timeout.connect(self._glide_step)
         self._glide_timer.start(GLIDE_INTERVAL_MS)
 
+    def glide_shot(self, aim, heading, pitch, distance, frames=GLIDE_FRAMES, look=None):
+        """Ease to `distance` from `aim`, seen from `heading` and `pitch`; `frames` 0 goes there at
+        once. `look` is the pitch the camera itself has, when that is not the one it stands at."""
+        h, v = math.radians(heading), math.radians(pitch)
+        end = (distance * math.cos(v) * math.sin(h) - aim[0], -distance * math.sin(v) - aim[1],
+               -distance * math.cos(v) * math.cos(h) - aim[2], heading, pitch if look is None else look)
+        self.stop_glide()
+        self._framed_on = None
+        self.orbit_distance = distance
+        if not frames or not getattr(self, "_framed", False):
+            self._framed = True
+            self.camera_x, self.camera_y, self.camera_z, self.camera_angle_h, self.camera_angle_v = end
+            return
+        # The short way round.
+        turned = end[3] - ((end[3] - self.camera_angle_h + 180.0) % 360.0 - 180.0)
+        start = (self.camera_x, self.camera_y, self.camera_z, turned, self.camera_angle_v)
+        self._glide = [start, end, 0, max(int(frames), 1)]
+        if getattr(self, "_glide_timer", None) is None:
+            self._glide_timer = QTimer()
+            self._glide_timer.timeout.connect(self._glide_step)
+        self._glide_timer.start(GLIDE_INTERVAL_MS)
+
     def _glide_step(self):
         start, target, step, frames = self._glide
         step += 1
@@ -1011,8 +1033,8 @@ def _put(label, given, lines, order):
     label.arranged = given, shown, order
 
 
-def _longest_first(label, slack=0):
-    """The label's lines from the longest to the shortest. Within `slack` pixels a line keeps the
+def _longest_last(label, slack=0):
+    """The label's lines from the shortest to the longest. Within `slack` pixels a line keeps the
     place it had, so camera numbers gaining a digit do not make two lines trade places."""
     label.ensurePolished()
     given, shown, order = getattr(label, "arranged", (None, None, ()))
@@ -1020,11 +1042,11 @@ def _longest_first(label, slack=0):
         given = label.text()
     lines, metrics = given.split("\n"), label.fontMetrics()
     wide = [metrics.horizontalAdvance(line) for line in lines]
-    by_width = sorted(range(len(lines)), key=lambda k: -wide[k])
+    by_width = sorted(range(len(lines)), key=lambda k: wide[k])
     if slack and len(order) == len(lines):
         order = list(order)
         for k in range(1, len(order)):
-            while k and wide[order[k]] > wide[order[k - 1]] + slack:
+            while k and wide[order[k]] < wide[order[k - 1]] - slack:
                 order[k - 1:k + 1] = order[k], order[k - 1]
                 k -= 1
     else:
@@ -1033,7 +1055,7 @@ def _longest_first(label, slack=0):
 
 
 def _split_hint(label, width):
-    """Lines too wide for `width` broken at their | into lines of their own, longest first."""
+    """Lines too wide for `width` broken at their | into lines of their own, longest last."""
     given, shown, order = label.arranged
     metrics = label.fontMetrics()
     room = width - (label.width() - max(map(metrics.horizontalAdvance, shown.split("\n"))))
@@ -1047,7 +1069,7 @@ def _split_hint(label, width):
                 lines[-1] = joined
             else:
                 lines.append(part)
-    _put(label, given, sorted(lines, key=metrics.horizontalAdvance, reverse=True), order)
+    _put(label, given, sorted(lines, key=metrics.horizontalAdvance), order)
     label.adjustSize()
 
 
@@ -1065,13 +1087,13 @@ def _wrap_info(label, width):
 
 def place_info(stats, hint, width, height):
     """`stats` in the bottom left corner, `hint` in the bottom right, never over each other, both with
-    their longest line on top: without room for both they wrap to share the width, and in a narrow
+    their longest line at the bottom: without room for both they wrap to share the width, and in a narrow
     view they stack."""
     edge, gap, narrow = 6, 8, 260
     shown = [label for label in (stats, hint) if not label.isHidden()]
     for label in (stats, hint):
         label.setWordWrap(False)
-        _longest_first(label, label.fontMetrics().horizontalAdvance("000") if label is stats else 0)
+        _longest_last(label, label.fontMetrics().horizontalAdvance("000") if label is stats else 0)
         label.adjustSize()
     room = width - 2 * edge
     wants = [label.width() for label in shown]

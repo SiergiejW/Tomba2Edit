@@ -1,5 +1,5 @@
 """Dialogs shared by creating and editing reciprocal exits."""
-from PyQt6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout,
+from PyQt6.QtWidgets import (QComboBox, QDialog, QRadioButton, QDialogButtonBox, QFormLayout,
                              QHBoxLayout, QLabel, QMessageBox, QSpinBox)
 
 from game import area_settings, town_clone, warp_posts
@@ -34,6 +34,29 @@ def arrivals(parent, exe, template, outbound, inbound):
     form.addRow(buttons)
     if dialog.exec():
         return tuple(box.currentData() for box in choices)
+
+
+def ask_kind(parent, levels):
+    """Where the other post goes: 'here', the data of one of `levels` ([(name, data)]), or None."""
+    dialog, form, buttons = _dialog(parent, _tr('Add warp pair'))
+    form.addRow(QLabel(_tr('Where should the other post stand?')))
+    here = QRadioButton(_tr('In this level'))
+    far = QRadioButton(_tr('In another level:'))
+    here.setChecked(True)
+    far.setEnabled(bool(levels))
+    box = QComboBox()
+    for name, data in levels:
+        box.addItem(name, data)
+    box.setEnabled(False)
+    far.toggled.connect(box.setEnabled)
+    form.addRow(here)
+    form.addRow(far, box)
+    hint = QLabel(_tr('After choosing another level it opens, and you drop Warp pair there where the other post should stand.'))
+    hint.setWordWrap(True)
+    form.addRow(hint)
+    form.addRow(buttons)
+    if dialog.exec():
+        return box.currentData() if far.isChecked() else 'here'
 
 
 def posts(parent, scene, positions):

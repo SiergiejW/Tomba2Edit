@@ -151,6 +151,11 @@ class Thumbnails:
         return shot.convertToFormat(QImage.Format.Format_Grayscale8) if stopped else shot
 
 
+def made_version(level):
+    """The game version a level the project adds stands in."""
+    return 2 if level.stopped else int(level.purified)
+
+
 def level_choices(areas, build, made=None, linked=None):
     """The gallery, level loader and test run use the same (DAT chunk, game version).
 
@@ -165,7 +170,7 @@ def level_choices(areas, build, made=None, linked=None):
     for chunk in sorted(areas, key=order):
         name = areas[chunk]
         if chunk in made and chunk != linked:
-            levels[chunk, int(made[chunk].purified)] = name
+            levels[chunk, made_version(made[chunk])] = name
             continue
         if chunk in PURIFIED_CHUNKS:
             levels[chunk, 1] = name

@@ -174,7 +174,7 @@ class LevelGallery(QWidget):
         grid.clear()
         for key, name in levels.items():
             chunk, version = key
-            item = QListWidgetItem(QIcon(thumbnail(self.panel.donor(chunk), version) or self._blank), name, grid)
+            item = QListWidgetItem(QIcon(thumbnail(self.panel.shown_as(chunk, version), version) or self._blank), name, grid)
             item.setToolTip(f"AREA_{chunk:02X} · {name.replace(chr(10), ' · ')}")
             item.setData(Qt.ItemDataRole.UserRole, key)
         self._filter(self.search.text())
@@ -215,7 +215,7 @@ class LevelGallery(QWidget):
             return
         chunk, version = item.data(Qt.ItemDataRole.UserRole)
         menu = QMenu(self)
-        menu.addAction(_tr("Duplicate level…"), lambda: self._add(chunk)).setEnabled(panel.can_copy(chunk, version))
+        menu.addAction(_tr("Duplicate level…"), lambda: self._add((chunk, version))).setEnabled(panel.can_copy(chunk, version))
         if chunk in panel.new_levels and chunk != panel.linked_clone:
             menu.addAction(_tr("Level properties…"), lambda: new_level.properties(panel, chunk))
             menu.addAction(_tr("Remove level…"), lambda: new_level.remove(panel, chunk))

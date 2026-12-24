@@ -672,7 +672,7 @@ def destination_label(destination):
         return _tr('warp: post {0}').format(arrival)
     if kind == 'door':
         return _tr('warp: through to door {0}').format(arrival) + (f' ({name})' if name else '')
-    if kind in ('part', 'through'):
+    if kind in ('part', 'through', 'level'):
         return _tr('warp: {0}').format(name)
     if kind == 'interior':
         return _tr('warp: room {0}').format(number) + (f' ({name})' if name else '')

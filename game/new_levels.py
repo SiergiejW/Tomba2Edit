@@ -28,7 +28,8 @@ FIRST_AREA_CHUNK = 4
 EXE_BASE = 0x8000F800
 TABLE_SIZE, CODE_SIZE = 0x404, 0x310
 MARK = b'T2LEVELS'                  # at the end of CODE
-# page, area | purified << 7, template page, 0x80 if both states open it, arrivals 0-31, arrivals 32-63, name
+# page, area | purified << 7, template page, 0x80 if both states open it | 0x40 if time stands still in it,
+# arrivals 0-31, arrivals 32-63, name
 ROW = struct.Struct('<BBBBII52s')
 CAPACITY = 16
 HOOK = 0x800453F0                   # the area loader's `jal INDEX`
@@ -66,6 +67,11 @@ TOWN_EXIT = 0x0102                  # Coal Mining Town's walking exit: area 1, a
 # Which new level Tomba is in, 0 for none: the unused end of the apples' save bits, so it is saved
 # with the game and starts at 0.
 INSIDE = 0x800BFE33
+# src_CurrentArea's fourth byte: the story writes 1 once time stops, the game only asks if it is 0. A level
+# with stopped time writes 2, which the loader takes back.
+TIME = 0x800BF873
+STOPPED = 2
+FORCED = 0x80                   # in INSIDE: open exactly that page, whoever the arrival belongs to
 
 # What a level may have of its own.
 PRIVATE = ((0x800A3EE0, 0x800A3EE0 + 4 * placement.PICKUP_TABLE_COUNT),    # placement.PICKUP_TABLES
@@ -83,6 +89,7 @@ class Level:
     arrivals: frozenset
     name: str
     always: bool = True             # opens whether the area is cursed or not
+    stopped: bool = False           # time stands still in it
 
 
 def _code(address, rows):
@@ -120,21 +127,23 @@ def _loader():
             f'lui t4,{keep[0]}', f'addiu t4,t4,{keep[1]}', 'lw t5,0(t4)', 'sw zero,0(t4)',
             'back:', 'beq t5,zero,@find', 'addiu t5,t5,-1', 'lw t6,4(t4)', 'lw t7,8(t4)', 'addiu t4,t4,8',
             'beq zero,zero,@back', 'sw t7,0(t6)',
-            # Which page does this arrival open?
+            # Which page does this arrival open? A warp post names its page itself: FORCED | page.
             'find:', 'lui t0,0x800c', 'lbu t1,at@800BF870(t0)', 'lbu t2,at@800BF871(t0)', 'lhu t3,at@800BFE56(t0)',
-            f'lbu t8,{game_build.reach(INSIDE)}(t0)', 'srlv t3,t1,t3', 'andi t3,t3,1', 'sll t3,t3,7', 'or t1,t1,t3',
+            f'lbu a1,at@{TIME:X}(t0)', f'addiu a2,zero,{STOPPED}', 'bne a1,a2,@time', f'lbu t8,{game_build.reach(INSIDE)}(t0)',
+            f'sb zero,at@{TIME:X}(t0)', 'time:', 'srlv t3,t1,t3', 'srl v0,t8,7', 'xori v0,v0,1', 'andi t8,t8,127', 'andi t3,t3,1', 'sll t3,t3,7', 'or t1,t1,t3',
             f'lui t4,{table[0]}', f'addiu t4,t4,{table[1]}', 'addu t9,zero,zero',
             'row:', 'lbu t5,0(t4)', 'lbu t6,1(t4)', 'beq t5,zero,@none', 'srl t7,t2,5',
-            'lbu a0,3(t4)', 'nop', 'or a1,t1,a0', 'or t6,t6,a0', 'bne t6,a1,@next', 'sll t7,t7,2', 'bne t5,t8,@opens', 'addu t7,t7,t4', 'addu t9,t5,zero',
+            'lbu a0,3(t4)', 'nop', 'or a1,t1,a0', 'or t6,t6,a0', 'bne t6,a1,@next', 'sll t7,t7,2', 'bne t5,t8,@opens', 'addu t7,t7,t4', 'addu t9,t5,zero', 'addu v1,a0,zero',
             'opens:', 'lw t7,4(t7)', 'nop', 'srlv t7,t2,t7',
-            'andi t7,t7,1', 'bne t7,zero,@load', 'next:', 'nop',
+            'and t7,t7,v0', 'bne t7,zero,@load', 'next:', 'nop',
             'beq zero,zero,@row', f'addiu t4,t4,{ROW.size}',
             # None: a warp within the area, or a saved game, stays in the level it was in.
-            'none:', 'bne t9,zero,@load', 'addu t5,t9,zero', f'sb zero,{game_build.reach(INSIDE)}(t0)',
+            'none:', 'addu a0,v1,zero', 'bne t9,zero,@load', 'addu t5,t9,zero', 'addu a0,zero,zero', f'sb zero,{game_build.reach(INSIDE)}(t0)',
             # The older single clone is asked for by its exit.
             f'lui t4,{request[0]}', f'lw t5,{request[1]}(t4)', 'addiu t6,zero,1',
             'bne t5,t6,@plain', 'lw ra,20(sp)', f'sw zero,{request[1]}(t4)', f'addiu t5,zero,{FIRST}',
-            'load:', 'lui t0,0x800c', f'sb t5,{game_build.reach(INSIDE)}(t0)', 'lui a3,0x1f80', 'lw a3,312(a3)', 'addiu t3,zero,1', 'lbu t1,110(a3)', 'lbu t2,109(a3)',
+            'load:', 'lui t0,0x800c', f'lbu a1,at@{TIME:X}(t0)', 'andi a0,a0,64', 'beq a0,zero,@runs', f'addiu a2,zero,{STOPPED}',
+            'bne a1,zero,@runs', 'nop', f'sb a2,at@{TIME:X}(t0)', 'runs:', f'sb t5,{game_build.reach(INSIDE)}(t0)', 'lui a3,0x1f80', 'lw a3,312(a3)', 'addiu t3,zero,1', 'lbu t1,110(a3)', 'lbu t2,109(a3)',
             'sb t5,110(a3)', 'sb t3,109(a3)', 'sb t1,16(sp)', f'jal {hex(town_clone.INDEX)}', 'sb t2,17(sp)',
             'lui a3,0x1f80', 'lw a3,312(a3)', 'lbu t1,16(sp)', 'lbu t2,17(sp)', 'sb t1,110(a3)', 'sb t2,109(a3)',
             # The overlay is the page's last trail file.
@@ -167,8 +176,11 @@ def installed(exe):
 
 def install(exe):
     """MAIN.EXE with an empty level table and the loader hooked up."""
+    code, _saved = _loader()
     if installed(exe):
-        return bytes(exe)
+        out = bytearray(exe)                            # an older project's loader, brought up to date
+        out[_at(CODE):_at(CODE_END) - len(MARK)] = code.ljust(CODE_END - CODE - len(MARK), b'\0')
+        return bytes(out)
     spare = build_layouts.SPARE_CODE.get(game_build.current().name)
     if not spare or game_build.identify_bytes(exe) is not game_build.current():
         raise ValueError(_tr('New levels are not supported in this version of the game.'))
@@ -181,7 +193,6 @@ def install(exe):
         if hashlib.sha256(exe[_at(start):_at(end)]).hexdigest() != digest:
             raise ValueError(_tr('The space for new levels in MAIN.EXE is used by another edit.'))
     out = bytearray(exe)
-    code, _saved = _loader()
     out[_at(TABLE):_at(TABLE_END)] = bytes(TABLE_END - TABLE)
     out[_at(CODE):_at(CODE_END)] = code.ljust(CODE_END - CODE - len(MARK), b'\0') + MARK
     out[_at(HOOK):_at(HOOK) + 4] = _code(HOOK, [f'jal {hex(CODE)}'])
@@ -199,7 +210,7 @@ def levels(exe):
             mask = low | high << 32
             out[page] = Level(page, key & 0x7F, bool(key & 0x80), source,
                               frozenset(n for n in range(64) if mask >> n & 1),
-                              name.rstrip(b'\0').decode('utf-8', 'replace'), bool(always))
+                              name.rstrip(b'\0').decode('utf-8', 'replace'), bool(always & 0x80), bool(always & 0x40))
     return out
 
 
@@ -236,7 +247,7 @@ def write(exe, rows):
             raise ValueError(_tr('Give the level a name.'))
         mask = sum(1 << arrival for arrival in level.arrivals)
         ROW.pack_into(out, _at(TABLE) + n * ROW.size, level.chunk, level.area | level.purified << 7, level.source,
-                      0x80 * level.always, mask & 0xFFFFFFFF, mask >> 32, _name(level.name).encode('utf-8'))
+                      0x80 * level.always | 0x40 * level.stopped, mask & 0xFFFFFFFF, mask >> 32, _name(level.name).encode('utf-8'))
     return bytes(out)
 
 
@@ -631,7 +642,7 @@ def supported(chunk):
     return FIRST_AREA_CHUNK <= chunk < FIRST_AREA_CHUNK + placement.AREA_COUNT + PURIFIED_OFFSET
 
 
-def add(dat, idx, img, exe, overlays, source, name, arrivals=(), bare=False, always=True):
+def add(dat, idx, img, exe, overlays, source, name, arrivals=(), bare=False, always=True, stopped=False):
     """{file name: bytes} with a new level made from page `source`.
 
     `overlays` are the game's own, {'A00.BIN': bytes, ...}."""
@@ -662,7 +673,7 @@ def add(dat, idx, img, exe, overlays, source, name, arrivals=(), bare=False, alw
         others.append((view(main, data), data))
     made = make_overlay(main, overlay, area, bare, others)
     data, index, textures = _repack(dat, idx, img, source, made)
-    main = write(main, [*known.values(), Level(pages, area, purified, base_page, frozenset(arrivals), name, always)])
+    main = write(main, [*known.values(), Level(pages, area, purified, base_page, frozenset(arrivals), name, always, stopped)])
     return {'TOMBA2.DAT': data, 'TOMBA2.IDX': index, 'TOMBA2.IMG': textures, 'MAIN.EXE': main}
 
 

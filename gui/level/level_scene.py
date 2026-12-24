@@ -59,7 +59,7 @@ from game import environment_meshes
 from formats.sprites import object_sprites
 from formats.sprites import pickup_art
 from psx import vram as psx_vram
-from game import new_npc, scene_cache, test_state, typical_state
+from game import new_npc, props, scene_cache, test_state, typical_state
 from game import placement as placement_module
 from formats.models.smst_parser import parse_smst
 from gui import i18n
@@ -425,6 +425,7 @@ class Instance:
     # Which runs (FRESH, TYPICAL...) stand this up; None: there in all of them.
     states: frozenset = None
     gone: bool = False              # its own code removed it in the run this is from
+    prop: tuple = None              # game/props.py: Prop, for one made in the editor
     # (seed number, track node) of a trolley Seed of Strength (game/trolley_seeds.py).
     seed: tuple = None
 
@@ -521,6 +522,9 @@ class Instance:
         packet's three coordinates are read back to front and Y negated
         (see formats/geometry/mdat.py and view_position below), and swapping X
         with Z reverses which way a turn about Y goes."""
+        if self.prop is not None:
+            turn = [actor_assembly.degrees_to_units(t) for t in self.prop.turns]
+            return VIEW_AXES @ actor_assembly.rot_xyz(turn) @ VIEW_AXES * self.prop.scale
         radians = math.radians(self.angle)
         cos, sin = math.cos(radians), math.sin(radians)
         return np.array([[cos, 0.0, -sin],
@@ -2585,6 +2589,9 @@ class LevelScene:
             hidden = hidden or skipped
             if skipped:
                 art = None
+            prop = props.read(self.overlay_data, record.handler, record.slot)
+            if prop is not None:            # as its row says, so the turns can be edited in place
+                actor, art = None, None
             # The sprite tables go by handler, and one handler can give a
             # slot a model instead (f_UpdateDonglinInteriorQuestObjectActor,
             # slot 10) - what the code attached decides.
@@ -2606,7 +2613,7 @@ class LevelScene:
                 # A sprite's own spawns - 52.0's two clouds - stand apart.
                 loose.extend((_tr('{0}.{1} spawned: {2}').format(record.kind, record.slot, self._actor_name(a)), [a])
                              for a in actor_sim.subtree(world, actor) if a is not actor)
-            if assembly is None and not art and not hidden:
+            if assembly is None and not art and not hidden and prop is None:
                 assembly = actor_assembly.assemble(self.overlay_data, record)
                 if assembly is not None and not self._loads(assembly.sources):
                     assembly = None
@@ -2642,6 +2649,8 @@ class LevelScene:
                 sources = assembly.sources
             elif invisible:
                 sources = ()
+            elif prop is not None:
+                sources = ((prop.file, prop.group),)
             elif not art:
                 built = self.built_actor(record.handler)
                 if built is not None:
@@ -2679,9 +2688,9 @@ class LevelScene:
                 sources=tuple(sources), offsets=offsets, x=x, y=y, z=z,
                 name=(assembly.name if assembly is not None
                       else self.named(sources)),
-                angle=float(record.angle), placement=record,
+                angle=prop.turns[1] if prop is not None else float(record.angle), placement=record, prop=prop,
                 art=art, assembly=assembly, note=note, gone=gone,
-                authored=bool(assembly is None and group is not None
+                authored=bool(assembly is None and group is not None and prop is None
                               and world_placed(group, room_box))))
             head = instances[-1]
             self._append_pose_loop(instances, head, actor, assembly)
@@ -3151,7 +3160,7 @@ class LevelScene:
         # Departure labels come from native transition writes, independently of
         # the arrival markers above. Never infer a departure from proximity.
         if self.world is not None:
-            from game import warps, warp_posts, town_clone
+            from game import doors, new_levels, warps, warp_posts, town_clone
             try:
                 from pathlib import Path
                 exe = Path(self.exe_path).read_bytes()
@@ -3233,12 +3242,24 @@ class LevelScene:
                          if item.placement is not None and item.follow is None
                          and warp_posts.partner(overlay, item.placement.handler) is not None}
                 numbers = {handler: number for number, handler in enumerate(sorted(posts), 1)}
+                made = new_levels.levels(exe)
                 for instance in list(instances):
                     if instance.pickup is not None or instance.follow is not None:
                         continue
                     handler = (instance.placement.handler if instance.placement is not None
                                else self.event_handlers.get(instance.index))
                     if not handler:
+                        continue
+                    if handler == doors.HANDLER and instance.placement is not None and self.area_index == doors.AREA:
+                        instance.label = doors.name(instance.placement.slot) or instance.label
+                    far = warp_posts.link(overlay, handler)
+                    if far is not None:
+                        level = made.get(far.page)
+                        name = level.name if level is not None else warps.area_name(far.area)
+                        destination = ('level', far.page or far.area + FIRST_AREA_CHUNK, far.handler, name)
+                        instance.label = _tr('Warp post to {0}').format(name)
+                        instance.warp_destinations = (destination,)
+                        instance.warp_labels = (warps.destination_label(destination),)
                         continue
                     if handler in posts:
                         other = warp_posts.partner(overlay, handler)
@@ -3253,7 +3274,8 @@ class LevelScene:
                                and np.linalg.norm(np.asarray(a.position) - instance.game_position) < 1]
                     interior = (matches[0].reward if len(matches) == 1 else
                                 instance.placement.slot if instance.placement is not None else None)
-                    slot = instance.placement.slot if instance.placement is not None else None
+                    # Actor +3: one controller runs several kinds of prop, and only some of them lead anywhere.
+                    slot = instance.placement.slot if instance.placement is not None else interior
                     # What the door's own fields hold, for one that keeps its destination there.
                     own = matches if len(matches) == 1 else [
                         a for a in self.world.actors if instance.placement is not None and a.record is not None

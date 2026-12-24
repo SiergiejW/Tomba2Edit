@@ -766,6 +766,17 @@ QToolButton:checked {{
     border-color: {c["line"]};
     border-bottom: 2px solid {c["accent"]};
 }}
+/* zoom controls stand on a picture or in a group box: neither shows a see-through button */
+QWidget#zoomButtons QToolButton {{
+    background-color: {c["raised"]};
+    border: 1px solid {c["line"]};
+    padding: 0px;
+    font-weight: 600;
+}}
+QWidget#zoomButtons QToolButton:hover {{
+    background-color: {c["hover"]};
+    border-color: {c["line_strong"]};
+}}
 QToolButton:disabled {{
     color: {c["faint"]};
 }}

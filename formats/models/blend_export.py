@@ -172,26 +172,26 @@ def _picture_files(blend, pictures, folder):
 
 def find_blender():
     """Newest blender.exe in the usual places, or BLENDER in the environment."""
-    found = os.environ.get("BLENDER")
-    if found and Path(found).is_file():
-        return found
-    on_path = shutil.which("blender")
-    if on_path:
-        return on_path
+    return blenders()[0]
+
+
+def blenders():
+    """Every Blender to be found, the one to use first."""
+    given = [p for p in (os.environ.get("BLENDER"), shutil.which("blender")) if p and Path(p).is_file()]
     candidates = []
     for root in (os.environ.get("ProgramFiles", r"C:\Program Files"),
                  os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")):
         base = Path(root) / "Blender Foundation"
         if base.is_dir():
             candidates += [p for p in base.glob("*/blender.exe")]
-    if not candidates:
+    if not given and not candidates:
         raise BlenderMissing(_tr("Blender was not found. Install it, or set BLENDER to blender.exe, "
                              "or export a .glb from Blender yourself."))
 
     def version(path):
         digits = [int(x) for x in path.parent.name.replace("Blender", "").strip().split(".") if x.isdigit()]
         return digits or [0]
-    return str(max(candidates, key=version))
+    return given + [str(p) for p in sorted(candidates, key=version, reverse=True)]
 
 
 def blend_to_glb(blend, out=None, blender=None, timeout=300, pictures=(), allow_missing=False):

@@ -64,8 +64,10 @@ def supported():
     return not game_build.current().demo and all((BASE, INVENTORY, ADD_ITEM, REMOVE_ITEM, EVENT_AP, HELPER))
 
 # Status flag bits of src_Travelling byte 1 (f_ApplyTombaStatusCommand).
-STATUSES = ((0, N_('Normal')), (0x01, N_('Laughing')), (0x02, N_('Crying')),
-            (0x10, N_('Taboo state')), (0x08, N_('Invisible')))
+INVISIBLE = 0x100               # not a flag: the game puts the Clear Fruit on him as a suit
+CLEAR_FRUIT, CLEAR_MODEL = 108, 9
+STATUSES = ((0, N_('Normal')), (0x01, N_('Laughing')), (0x02, N_('Crying')), (0x08, N_('Oily Smear')),
+            (0x10, N_('Taboo state')), (0x04, N_('Mini')), (INVISIBLE, N_('Invisible')))
 
 
 def catalogue(exe_path, unused=True):
@@ -214,9 +216,12 @@ def _data(pairs, events, status, life=DEFAULT_LIFE, equipment=DEFAULT_EQUIPMENT)
     for event in events:
         mask[event >> 3] |= 1 << (event & 7)
     weapon, pants, suit = equipment
+    model = SUIT_MODEL[suit]
+    if status == INVISIBLE:
+        status, suit, model = 0, CLEAR_FRUIT, CLEAR_MODEL
     worn = bytes((weapon, pants - 10, 0, suit))
     table = b''.join(bytes((item, min(quantity, MAX_QUANTITY))) for item, quantity in pairs)
-    return bytes((status, life, max(8, life), SUIT_MODEL[suit])) + bytes(mask) + worn + table + b'\xff\xff'
+    return bytes((status, life, max(8, life), model)) + bytes(mask) + worn + table + b'\xff\xff'
 
 
 def _valid_equipment(equipment):

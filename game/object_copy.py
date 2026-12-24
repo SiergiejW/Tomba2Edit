@@ -176,7 +176,12 @@ def copy_placement(overlay, exe, source, position, slot=None, handler=None, reco
 def copy_scene_record(overlay, table_at, source, position):
     """The overlay with a copy of the scene record at offset `source` standing
     at `position`, appended to the area's own list (scene 0)."""
-    record = bytearray(overlay[source:source + new_npc.RECORD])
+    return add_scene_record(overlay, table_at, overlay[source:source + new_npc.RECORD], position)
+
+
+def add_scene_record(overlay, table_at, record, position):
+    """The overlay with the 16-byte scene `record` standing at `position` in the area's own list."""
+    record = bytearray(record)
     struct.pack_into("<3h", record, 4, *(int(round(v)) for v in position))
     out = new_npc._editable_overlay(overlay)
     new_npc.append_record(out, table_at, 0, bytes(record))

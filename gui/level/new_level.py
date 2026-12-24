@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, Q
                              QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QRadioButton, QVBoxLayout)
 
 from formats.archive import project_file
-from game import new_levels
+from game import new_levels, warp_posts
 from game.level_run import arrivals_for
 from gui.i18n import tr as _tr
 
@@ -37,7 +37,7 @@ class LevelDialog(QDialog):
         self.template = QComboBox(self)
         for (chunk, version), name in panel.levels.items():
             if panel.can_copy(chunk, version):
-                self.template.addItem(name.replace('\n', ' · '), chunk)
+                self.template.addItem(name.replace('\n', ' · '), (chunk, version))
         self.name = QLineEdit(self)
         self.name.setMaxLength(51)
         if level is None:
@@ -75,7 +75,7 @@ class LevelDialog(QDialog):
         form.addRow(self.buttons)
         self._named = ''
         if level is None:
-            row = self.template.findData(template)
+            row = next((n for n in range(self.template.count()) if self.template.itemData(n) == template), 0)
             self.template.setCurrentIndex(max(row, 0))
             self.template.currentIndexChanged.connect(self._fill)
         else:
@@ -86,7 +86,10 @@ class LevelDialog(QDialog):
         self._fill()
 
     def source(self):
-        return self.level.chunk if self.level else self.template.currentData()
+        return self.level.chunk if self.level else self.panel.copy_source(*self.template.currentData())
+
+    def stopped(self):
+        return self.template.currentData()[1] == 2
 
     def _area(self):
         """(area, uncursed) the level runs as."""
@@ -98,7 +101,7 @@ class LevelDialog(QDialog):
         return chunk - new_levels.native_chunk(0, purified), purified
 
     def _fill(self, *_):
-        if self.source() is None:
+        if not self.level and not self.template.currentData():
             return
         area, purified = self._area()
         if self.level is None and self.name.text() == self._named:
@@ -170,7 +173,7 @@ def _swap(where, before, changed):
             path.unlink(missing_ok=True)
 
 
-def _rewrite(panel, change, show):
+def _rewrite(panel, change, show, title=None):
     """Save the work into the open working copy, let `change(files)` rewrite the archives, and reopen it
     with page `show` on screen. True when it was done."""
     from gui.main_window.npcs import remap_project_state
@@ -208,7 +211,7 @@ def _rewrite(panel, change, show):
     finally:
         QApplication.restoreOverrideCursor()
     if error is not None:
-        QMessageBox.warning(window, _tr('Add new level'), str(error))
+        QMessageBox.warning(window, title or _tr('Add new level'), str(error))
     return error is None
 
 
@@ -219,16 +222,16 @@ def add(panel, template=None):
         return
     if panel._loading:
         return
-    dialog = LevelDialog(panel, template if template is not None else panel.chunk)
+    dialog = LevelDialog(panel, template or (panel.chunk, panel.level_version))
     if not dialog.exec():
         return
     source, name, arrivals = dialog.source(), dialog.name.text().strip(), dialog.chosen()
-    bare, always = dialog.bare.isChecked(), dialog.always.isChecked()
+    bare, always, stopped = dialog.bare.isChecked(), dialog.always.isChecked(), dialog.stopped()
 
     def change(files):
         overlays = {n: data for n, data in files.items() if n.endswith('.BIN')}
         return new_levels.add(files['TOMBA2.DAT'], files['TOMBA2.IDX'], files['TOMBA2.IMG'], files['MAIN.EXE'], overlays,
-                              source, name, arrivals, bare, always)
+                              source, name, arrivals, bare, always, stopped)
 
     page = os.path.getsize(panel.idx_path) // 0x800
     if _rewrite(panel, change, page):
@@ -259,9 +262,18 @@ def remove(panel, chunk):
         return
 
     def change(files):
-        return new_levels.remove(files['TOMBA2.DAT'], files['TOMBA2.IDX'], files['TOMBA2.IMG'], files['MAIN.EXE'], chunk)
+        # Warp posts name the page they lead to.
+        dat, idx, out = bytearray(files['TOMBA2.DAT']), files['TOMBA2.IDX'], {}
+        for page in new_levels.levels(files['MAIN.EXE']):
+            start, end = new_levels.overlay_range(idx, page)
+            dat[start:end] = warp_posts.renumber(bytes(dat[start:end]), chunk)
+        for name, data in files.items():
+            if name.endswith('.BIN') and (fixed := warp_posts.renumber(data, chunk)) != data:
+                out[name] = fixed
+        return {**out, **new_levels.remove(bytes(dat), idx, files['TOMBA2.IMG'], files['MAIN.EXE'], chunk)}
 
     active = panel.chunk
     show = level.source if active == chunk else active - (active > chunk)
+    panel.added_geometry.clear()                            # the pages it names may move
     if _rewrite(panel, change, show):
         panel.viewer.show_status(_tr('{0} removed.').format(level.name), done=True)
