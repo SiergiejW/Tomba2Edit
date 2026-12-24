@@ -18,7 +18,7 @@ import hashlib
 import struct
 
 from formats.archive import repacker
-from game import area_settings, build_layouts, clone_environment, game_build, pickup_edit, placement, town_clone
+from game import area_settings, build_layouts, clone_environment, game_build, pickup_edit, placement, town_clone, warps
 from gui.i18n import tr as _tr
 from psx import mips
 
@@ -77,7 +77,8 @@ FORCED = 0x80                   # in INSIDE: open exactly that page, whoever the
 PRIVATE = ((0x800A3EE0, 0x800A3EE0 + 4 * placement.PICKUP_TABLE_COUNT),    # placement.PICKUP_TABLES
            (0x800A4C28, 0x800A4C28 + 4 * placement.AREA_COUNT),            # placement.AREA_TABLES
            (0x80072A78, 0x80072C60),                    # section tables, as immediates
-           (0x800A4F50, 0x800A4F80))                    # music
+           (0x800A4F50, 0x800A4F80),                    # music
+           (0x800A54A8 - 153 * 8, 0x800A54A8))          # where arrivals stand: the records before warps.POINTERS
 
 
 @dataclass(frozen=True)
@@ -303,6 +304,21 @@ def split(edited, exe, overlay):
                 own[address], = struct.unpack_from('<I', edited, at)
             out[at:at + 4] = exe[at:at + 4]
     return bytes(out), with_words(overlay, own)
+
+
+def with_start(overlay, exe, numbers, point, plane):
+    """The level's overlay with these arrivals standing at `point` on collision plane `plane`."""
+    area, base = template_area(overlay), _at(0)
+    before = view(exe, overlay)
+    first, end = (at + base for at in struct.unpack_from('<II', before, warps.POINTERS + 4 * area + base))
+    edited = bytearray(before)
+    for number in numbers:
+        at = first + warps.RECORD * number
+        if not first <= at < end:
+            raise ValueError(_tr('This entrance is not in the level.'))
+        flags, = struct.unpack_from('<H', edited, at + 6)
+        struct.pack_into('<3hH', edited, at, *point, flags & 0x780 | plane)
+    return split(bytes(edited), exe, overlay)[1]
 
 
 def own_tables(overlay):

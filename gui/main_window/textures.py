@@ -29,6 +29,10 @@ class TextureMigrationMixin:
             raise ValueError(_tr('Select a model from the loaded disc first.'))
         cd = os.path.dirname(self.dat_file)
         edits = self._pack_pending_file_edits()
+        if entry['kind'] == 'trail':
+            pages = self._pages_of(entry)
+            if len(pages) == 1:                 # nobody else's textures to break
+                entry = dict(entry, area=pages[0], trail_slot=self._place_of(entry)[2])
         overlay = self.overlay_for_area(entry['area']) if entry.get('area') is not None else None
         return run_import(lambda progress,cancelled: prepare(cd, entry, edits, source, vram,
                                          part=part, overlay=overlay, kept=kept,

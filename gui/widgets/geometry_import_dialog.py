@@ -52,6 +52,7 @@ def edges(faces):
 
 class PlacementPreview(CameraEventMixin, QWidget):
     """The import and what it replaces as lines, driven by the camera every 3D view has."""
+    adding=False
     VIEWS=((-40.0,25.0),(0.0,89.0),(0.0,0.0))          # overview, top, front: heading and pitch
 
     def __init__(self, target, parent=None):
@@ -109,15 +110,20 @@ class PlacementPreview(CameraEventMixin, QWidget):
             painter.setPen(QPen(QColor(color),width))
             painter.drawLines([QLineF(*line) for line in self.project(lines)])
         painter.setPen(QColor('#e6edf3'))
-        painter.drawText(12,22,_tr('Gray: original target   Cyan: import   Orange: selected Blender object'))
+        painter.drawText(12,22,_tr('Gray: the level   Cyan: new geometry   Orange: selected object') if self.adding else _tr('Gray: original target   Cyan: import   Orange: selected Blender object'))
         painter.drawText(self.rect().adjusted(12,0,-12,-8),Qt.AlignmentFlag.AlignBottom|Qt.AlignmentFlag.AlignRight,
                          _tr('Middle-drag: orbit | Shift + middle: pan | Scroll: zoom'))
 
 
 class GeometryImportDialog(QDialog):
-    def __init__(self, path, target, kind, part, prepare, parent=None, cell_size=640, probe=None):
+    def __init__(self, path, target, kind, part, prepare, parent=None, cell_size=640, probe=None, at=None,
+                 room=None):
+        """`room`: the faces join the target instead of replacing it, with this many bytes to spare,
+        and stand at `at` to begin with."""
         super().__init__(parent)
-        self.setWindowTitle(_tr('Import model - choose objects, placement and textures'))
+        self.at,self.room=at,room
+        self.setWindowTitle(_tr('Import model - choose objects, placement and textures') if room is None else
+                            _tr('Add geometry - choose objects, placement and textures'))
         self.resize(1100,820)
         self.path=Path(path);self.target=target;self.prepare=prepare;self.prepared=None
         # probe(faces) -> game.frame_budget.Forecast: what these faces would
@@ -135,7 +141,7 @@ class GeometryImportDialog(QDialog):
             row.setData(Qt.ItemDataRole.UserRole,name)
             row.setFlags(row.flags()|Qt.ItemFlag.ItemIsUserCheckable)
             row.setCheckState(Qt.CheckState.Checked);self.objects.addItem(row)
-        self.preview=PlacementPreview(target)
+        self.preview=PlacementPreview(target);self.preview.adding=room is not None
         self.summary=QLabel();self.summary.setWordWrap(True)
         self.summary.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.scale=self.number(.000001,1000000,100,6)
@@ -143,7 +149,8 @@ class GeometryImportDialog(QDialog):
         self.offset=[self.number(-65536,65536,0,3) for _ in range(3)]
         form=QFormLayout();form.addRow(_tr('Scale (game units per file unit)'),self.scale);form.addRow(_tr('Turn around vertical axis'),self.yaw)
         for a,spin in zip('XYZ',self.offset):form.addRow(_tr('Move {0}').format(a),spin)
-        fit_button=QPushButton(_tr('Fit selected objects to target'));fit_button.clicked.connect(self.fit_target)
+        fit_button=QPushButton(_tr('Fit selected objects to target') if room is None else _tr('Stand it where the view was looking'))
+        fit_button.clicked.connect(self.fit_target if room is None else self.stand);fit_button.setVisible(room is None or at is not None)
         reset=QPushButton(_tr('Keep exported placement'));reset.clicked.connect(self.reset_placement)
         only=QPushButton(_tr('Only highlighted object'));only.clicked.connect(self.only_highlighted)
         all_button=QPushButton(_tr('All objects'));all_button.clicked.connect(lambda:self.set_checked(None))
@@ -164,14 +171,17 @@ class GeometryImportDialog(QDialog):
             right_layout.addWidget(check);right_layout.addWidget(self.frames_hint)
         splitter=QSplitter();splitter.addWidget(left);splitter.addWidget(right);splitter.setSizes([460,640])
         self.buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel)
-        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(_tr('Import selected objects'))
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(_tr('Import selected objects') if room is None else _tr('Add to the level'))
         self.buttons.accepted.connect(self.accept);self.buttons.rejected.connect(self.reject)
         layout=QVBoxLayout(self)
-        layout.addWidget(QLabel(_tr('Replaces the entire MDAT. Collision stays original.') if kind=='MDAT' else _tr('Replaces SMST part {0} only. Other parts stay unchanged.').format(part)))
+        layout.addWidget(QLabel(_tr('The level keeps everything it has. New geometry has no collision: Tomba passes through it. Room for about {0:,} more faces.').format(room//44) if room is not None else
+                                _tr('Replaces the entire MDAT. Collision stays original.') if kind=='MDAT' else _tr('Replaces SMST part {0} only. Other parts stay unchanged.').format(part)))
         layout.addWidget(splitter,1);layout.addWidget(self.buttons)
         self.objects.itemChanged.connect(self.refresh);self.objects.currentRowChanged.connect(self.refresh)
         for spin in [self.scale,self.yaw,*self.offset]:spin.valueChanged.connect(self.refresh)
-        self.objects.setCurrentRow(0);self.refresh();self.preview.show_view(0)
+        self.objects.setCurrentRow(0)
+        if at is not None:self.stand()
+        self.refresh();self.preview.show_view(0)
 
     @staticmethod
     def number(low,high,value,decimals):
@@ -211,6 +221,8 @@ class GeometryImportDialog(QDialog):
 
     def room_report(self):
         if not self.foreign:return ''
+        if self.room is not None:
+            return _tr('New textures go into the level’s free video memory. If they do not all fit at full size you are asked before anything is shrunk.')
         return (_tr('New textures go where the replaced model’s were. If they do not all fit at full size you are asked '
                 'before anything is shrunk.'))
 
@@ -327,6 +339,14 @@ class GeometryImportDialog(QDialog):
         try:scale,offset=fit(self.chosen(),self.target,self.yaw.value())
         except ExchangeError:return
         for spin,value in zip([self.scale,*self.offset],[scale,*offset]):
+            spin.blockSignals(True);spin.setValue(value);spin.blockSignals(False)
+        self.refresh()
+
+    def stand(self):
+        """The ticked objects with the middle of their underside at `at`."""
+        try:lo,hi=bounds(place(self.chosen(),self.scale.value(),self.yaw.value(),quantize=False))
+        except ExchangeError:return
+        for spin,value in zip(self.offset,[self.at[0]-(lo[0]+hi[0])/2,self.at[1]-lo[1],self.at[2]-(lo[2]+hi[2])/2]):
             spin.blockSignals(True);spin.setValue(value);spin.blockSignals(False)
         self.refresh()
 

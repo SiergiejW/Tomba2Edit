@@ -1,0 +1,72 @@
+"""Deleting what stands in a level."""
+from pathlib import Path
+
+from game import level_files, removal, warp_posts
+from gui.i18n import tr as _tr
+from gui.level import level_scene
+from gui.level.level_undo import FileStep
+
+
+def why_not(instance):
+    """Why `instance` can't be deleted, or None."""
+    if instance is None:
+        return _tr("Select an object first.")
+    if instance.pickup is not None or instance.placement is not None and instance.flip is None:
+        return None
+    if instance.role == "room":
+        return _tr("This is the level's terrain, not an object.")
+    if instance.scene is not None:
+        return _tr("This stands inside a room. What a room holds is set by its own code, so it can't be deleted.")
+    if instance.flip is not None or instance.native_scene_offset is None:
+        return _tr("The game's code makes this one while the level runs, so there is no record of it to delete.")
+
+
+def _without(panel, instance):
+    """({overlay path: bytes} without `instance`, whether a second warp post went with it)."""
+    scene, path = panel.scene, panel.scene.overlay_path
+    overlay, exe = Path(path).read_bytes(), Path(panel.exe_path).read_bytes()
+    if instance.pickup is not None:
+        return {path: removal.pickup(overlay, exe, instance.pickup)}, False
+    if instance.placement is None:
+        return {path: removal.scene_record(overlay, instance.native_scene_offset)}, False
+    record = instance.placement
+    other, far = warp_posts.partner(overlay, record.handler), warp_posts.link(overlay, record.handler)
+    files = {path: removal.placed(overlay, exe, record.offset, scene.area_index)}
+    if other is not None:
+        rest = removal.with_handler(files[path], exe, other)
+        if rest is not None:
+            files[path] = rest
+            return files, True
+    elif far is not None:
+        there = panel.overlay_for_area(far.page or far.area + level_scene.FIRST_AREA_CHUNK)
+        if there is not None and there != path:
+            theirs = Path(there).read_bytes()
+            back = warp_posts.link(theirs, far.handler)
+            if back is not None and (back.area, back.handler) == (scene.area_index, record.handler):
+                rest = removal.with_handler(theirs, Path(level_files.exe_for(panel.main_path, there)).read_bytes(),
+                                            far.handler)
+                if rest is not None:
+                    files[there] = rest
+                    return files, True
+    return files, False
+
+
+def delete(panel, instance):
+    """Delete `instance`; what to say about it, or None if nothing was done. ValueError says why it can't be."""
+    if instance is not None and instance.pickup_parent is not None:     # what a chest holds: the chest
+        instance = panel.scene.instances[instance.pickup_parent]
+    reason = why_not(instance)
+    if reason:
+        raise ValueError(reason)
+    label = instance.label
+    if not panel.scene.overlay_path or not panel.apply_changes():
+        return None
+    files, pair = _without(panel, instance)
+    before = {path: Path(path).read_bytes() for path in files}
+    steps = panel.undo.settled()
+    panel.write_files(files)
+    panel.reload_files()
+    panel.undo.keep(steps + [FileStep(before, files)])
+    if pair:
+        return _tr('Deleted {0} and the post it leads to. Ctrl+Z brings both back.').format(label)
+    return _tr('Deleted {0}. Ctrl+Z brings it back.').format(label)

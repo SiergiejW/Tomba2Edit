@@ -10,6 +10,7 @@ from game import new_levels, new_npc, object_copy, pickup_edit, placement, props
 from gui.i18n import tr as _tr
 from gui.level.level_scene import view_point
 
+REACH = 400                         # floor further to the side than this is some other floor
 CODE = 64                           # bytes of a handler compared between two programs
 
 
@@ -76,6 +77,9 @@ def take(panel, instance):
         clip.handler = struct.unpack_from("<I", clip.data, 12)[0]
     clip.code = _code(overlay, clip.handler)
     clip.own = new_npc.is_generated(overlay, clip.handler)
+    if clip.own:
+        at = clip.handler - new_npc.BASE
+        clip.block = bytes(overlay[at:at + new_npc.BLOCK])
     return clip
 
 
@@ -85,6 +89,8 @@ def lift(scene, instance):
         ground = view_point(scene.pickup_position(view_point(instance.game_position), 0, snap_ground=True, view=None)[0])
     except ValueError:
         return 0
+    if _aside(ground, instance.game_position):
+        return 0
     height = ground[1] - instance.game_position[1]
     return height if 0 < height < 2500 else 0
 
@@ -92,7 +98,13 @@ def lift(scene, instance):
 def ground(scene, point, up=0):
     """The game position `up` above the floor under view `point`."""
     x, y, z = view_point(scene.pickup_position(point, 0, snap_ground=True, view=None)[0])
+    if _aside((x, y, z), view_point(point)):
+        return tuple(view_point(point))
     return x, y - up, z
+
+
+def _aside(a, b):
+    return (a[0] - b[0]) ** 2 + (a[2] - b[2]) ** 2 > REACH ** 2
 
 
 def table_near(panel, position):
@@ -122,10 +134,17 @@ def put(panel, clip, point):
     path = scene.overlay_path
     overlay, exe = Path(path).read_bytes(), Path(panel.exe_path).read_bytes()
     position = ground(scene, point, clip.lift)
+    if getattr(clip, 'own', False) and clip.chunk == panel.chunk:       # deleted since it was copied
+        at = clip.handler - new_npc.BASE
+        if not any(overlay[at:at + new_npc.BLOCK]):
+            overlay = overlay[:at] + clip.block + overlay[at + new_npc.BLOCK:]
     if clip.kind == 'sign':
         source, data = panel._sign_source(scene)
         overlay, exe = signs.add_sign(overlay, exe, source, position, clip.text, data)
     elif clip.kind == 'prop':
+        if scene.group((clip.prop.file, clip.prop.group))[1] is None or (
+                clip.chunk != panel.chunk and scene.area_index != clip.area):
+            raise ValueError(_tr("This prop shows a model of another level, which is not loaded here."))
         overlay, exe, _handler, _slot = props.add(overlay, exe, table_near(panel, position), position, clip.prop)
     elif clip.code != _code(overlay, clip.handler) or (clip.own and clip.chunk != panel.chunk):
         raise ValueError(_tr('{0} was made in the editor and its code is in the other level only.').format(clip.label))

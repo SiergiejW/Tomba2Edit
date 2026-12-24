@@ -99,7 +99,7 @@ def add(panel, point=None):
     if _show(panel, title):
         panel.added_geometry.append((panel.chunk, before))
         panel.refresh_geometry_actions()
-        panel.viewer.show_status(_tr('{0:,} faces added. Tomba passes through them: new geometry has no collision.').format(faces),
+        panel.viewer.show_status(_tr('{0:,} faces added. Tomba passes through them until Edit collision… in Level settings gives them floors and walls.').format(faces),
                                  done=True)
 
 

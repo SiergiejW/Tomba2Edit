@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
 from formats.animation import game_rest, skeleton_tree
 from formats.archive import repacker
 from formats.models.blend_export import PicturesMissing
+from formats.models import foreign
 from game import character_swap as cs
 from gui.widgets.import_worker import run_import
 from gui.i18n import tr as _tr
@@ -725,14 +726,13 @@ class CharacterSwapDialog(QDialog):
     def _import_file(self):
         path, _ = QFileDialog.getOpenFileName(
             self, _tr("A whole character from Blender"), "",
-            _tr("Blender files (*.blend *.glb *.gltf *.obj);;Blender scene (*.blend);;"
-            "glTF 2.0 (*.glb *.gltf);;Wavefront OBJ (*.obj)"))
+            foreign.file_filter())
         if not path:
             return
         pictures = []
         try:
             def task(progress, cancelled):
-                progress(_tr("Reading the file") + (_tr(" through Blender…") if path.lower().endswith(".blend") else "…"))
+                progress(_tr("Reading the file") + (_tr(" through Blender…") if Path(path).suffix.lower() not in foreign.NATIVE else "…"))
                 faces, texture = cs.read_body(path, pictures=pictures)
                 if not self.skeletons:
                     raise cs.SwapError(_tr("No skeleton to fit it to."))

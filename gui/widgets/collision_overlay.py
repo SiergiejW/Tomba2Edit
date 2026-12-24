@@ -28,8 +28,8 @@ from OpenGL import GL
 from PyQt6.QtOpenGL import QOpenGLBuffer, QOpenGLVertexArrayObject
 
 from gui import gl_profile
-from formats.collision import scld_render
-from formats.collision.scld_geometry import geometry, view as game_to_view
+from formats.collision import scld_render, surfaces
+from formats.collision.scld_geometry import describe_kind, geometry, view as game_to_view
 from gui.i18n import N_, tr as _tr
 
 TICK = 12.0                 # half a sample's cross, world units
@@ -53,6 +53,8 @@ PLAIN_WALL = (1.0, 0.35, 0.3)
 CEILING_COLOR = (0.35, 0.65, 1.0)
 SLOPE_COLOR = (1.0, 0.6, 0.2)
 GRAPPLE_COLOR = (1.0, 0.85, 0.2)
+WATER_COLOR = (0.1, 0.8, 0.85)
+PIT_COLOR = (0.75, 0.3, 0.75)
 JUNCTION_UP = (0.3, 0.95, 1.0)
 JUNCTION_DOWN = (1.0, 0.5, 0.9)
 LINK_COLOR = (0.75, 0.55, 1.0)
@@ -110,8 +112,15 @@ def _color(style, entry, kind, info):
         return material_color(kind)
     if info.grapple:
         return GRAPPLE_COLOR
+    if surfaces.is_water(kind) or surfaces.is_pit(kind):
+        return WATER_COLOR if surfaces.is_water(kind) else PIT_COLOR
     return {"floor": PLAIN_SURFACE, "ceiling": CEILING_COLOR,
             "wall": PLAIN_WALL}.get(info.role, SLOPE_COLOR)
+
+
+def rgb_of(kind):
+    """The colour of a surface by what it is."""
+    return _color(CollisionStyle(), None, kind, describe_kind(kind))
 
 
 def legend_html(style=None):
@@ -126,7 +135,8 @@ def legend_html(style=None):
         rows += [(PLAIN_SURFACE, "floor"), (CEILING_COLOR, "ceiling"),
                  (PLAIN_WALL, N_("wall - blocks one way along the plane")),
                  (SLOPE_COLOR, N_("sloped face (kind bit 0x80, not a floor)")),
-                 (GRAPPLE_COLOR, N_("Grapple sticks (wall kind 0x100, ceiling 0x10 / 0x20)"))]
+                 (GRAPPLE_COLOR, N_("Grapple sticks (wall kind 0x100, ceiling 0x10 / 0x20)")),
+                 (WATER_COLOR, N_("water")), (PIT_COLOR, N_("pit - Tomba falls to his death"))]
     elif style.color == "plane":
         rows.append(((0.9, 0.5, 0.5), N_("each plane its own hue")))
     elif style.color == "material":

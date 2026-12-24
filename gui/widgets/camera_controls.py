@@ -498,12 +498,12 @@ class CameraControls:
             self._glide_timer.timeout.connect(self._glide_step)
         self._glide_timer.start(GLIDE_INTERVAL_MS)
 
-    def glide_shot(self, aim, heading, pitch, distance, frames=GLIDE_FRAMES, look=None):
+    def glide_shot(self, aim, heading, pitch, distance, frames=GLIDE_FRAMES):
         """Ease to `distance` from `aim`, seen from `heading` and `pitch`; `frames` 0 goes there at
-        once. `look` is the pitch the camera itself has, when that is not the one it stands at."""
+        once."""
         h, v = math.radians(heading), math.radians(pitch)
         end = (distance * math.cos(v) * math.sin(h) - aim[0], -distance * math.sin(v) - aim[1],
-               -distance * math.cos(v) * math.cos(h) - aim[2], heading, pitch if look is None else look)
+               -distance * math.cos(v) * math.cos(h) - aim[2], heading, pitch)
         self.stop_glide()
         self._framed_on = None
         self.orbit_distance = distance

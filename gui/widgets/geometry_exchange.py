@@ -2,9 +2,11 @@
 from dataclasses import replace
 from pathlib import Path
 
+from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QAction
-from PyQt6.QtWidgets import QFileDialog, QMessageBox
+from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
+from formats.models import foreign as model_files
 from formats.models.obj_exchange import MATERIAL, ExchangeError, export_obj, import_faces, records
 from gui.widgets.geometry_import_dialog import GeometryImportDialog
 from gui.i18n import tr as _tr
@@ -99,9 +101,14 @@ def install_exchange(panel, kind):
                 raise ExchangeError(_tr('Open this resource from a disc row before importing.'))
             path, _ = QFileDialog.getOpenFileName(
                 panel, _tr('Replace MDAT geometry') if part is None else _tr('Replace only SMST part {0}').format(part), '',
-                _tr('Blender exports (*.obj *.glb *.gltf);;Wavefront OBJ (*.obj);;glTF 2.0 (*.glb *.gltf)'))
+                model_files.file_filter())
             if not path:
                 return
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                path = model_files.as_native(path)
+            finally:
+                QApplication.restoreOverrideCursor()
             # MainWindow bounds growth by the known area's RAM pool, including
             # sector padding and every other staged edit. Other builds/areas
             # and stand-alone panels cannot enlarge the resource.
@@ -158,7 +165,7 @@ def install_exchange(panel, kind):
     panel.obj_import_action = QAction(_tr('Import from Blender'), panel)
     panel.obj_export_action.setToolTip(_tr('Export the whole MDAT') if kind == 'MDAT' else _tr('Export only the selected SMST part in its local coordinates'))
     panel.obj_import_action.setToolTip((_tr('Replace all MDAT geometry; collision stays original') if kind == 'MDAT' else _tr('Replace only the selected part; all other part bodies stay byte-identical'))
-                                       + _tr('. Takes an OBJ, or a glTF (.glb), which also carries a foreign model’s textures and vertex colours.'))
+                                       + _tr('. Takes glTF (.glb), OBJ, and through Blender also .blend, FBX, DAE, PLY, STL, USD and Alembic.'))
     panel.obj_export_action.triggered.connect(export)
     panel.obj_import_action.triggered.connect(import_)
     viewer.toolbar.addAction(panel.obj_export_action)

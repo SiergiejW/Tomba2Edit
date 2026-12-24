@@ -12,6 +12,10 @@ from PyQt6.QtWidgets import QFileDialog, QMessageBox
 from gui.widgets.entry_picker import EntryPicker
 from gui.i18n import tr as _tr
 
+WATER_TEMPLE = (0x0C, 0x22)         # its two pages, cursed and purified
+WATER_SECTION = 0x11000             # f_LoadCurrentAreaRuntimeWorker moves file 15 up by this
+INTERIOR_TRAIL = 13                 # trail files before this one are Tomba's own
+
 
 class FileEditsMixin:
     """Replacing, exporting and staging the bytes of one DAT entry.
@@ -22,6 +26,19 @@ class FileEditsMixin:
 
     # --- replacing a whole file's bytes ---------------------------------
 
+    def _native_chunk(self, chunk):
+        """The game's own page a level page was made from; itself for the game's own."""
+        return self.level_panel.donor(chunk)
+
+    def _pages_of(self, entry):
+        """The IDX pages that load this file."""
+        if entry['kind'] == 'sdat':
+            return [entry['area']]
+        from formats.archive.repacker import parse_idx
+        idx = os.path.join(os.path.dirname(self.dat_file), 'TOMBA2.IDX')
+        return [n for n, chunk in enumerate(parse_idx(idx))
+                if any(start == entry['trail'] for start, _end in chunk['trail_ranges'])]
+
     def _geometry_cell_size(self, item):
         """The culler uses 0x400 for AREA_07, 0x280 elsewhere.
 
@@ -31,34 +48,47 @@ class FileEditsMixin:
         """
         from game import game_build
         entry = self._entry_of(item)
-        if entry and entry['kind'] == 'sdat' and not game_build.current().demo:
-            return 1024 if entry['area'] == 7 else 640
-        return None
+        if not entry or game_build.current().demo:
+            return None
+        pages = self._pages_of(entry)
+        return (1024 if self._native_chunk(pages[0]) == 7 else 640) if pages else None
 
     def _geometry_growth_budget(self, item):
-        """Bound Town of Fishermen's pool below the 0x801FD000 scratch area.
+        """How many bytes this file may still grow before the game runs out of room for it.
 
-        The loader reads SDAT at the build's area base. The existing repacker adds
-        sector padding after EACH edit, so sum rounded deltas, not raw bytes.
-        Unknown layouts and trail allocations default to no growth.
+        A level's data is read to the build's area base and has everything up to the scratch area at
+        0x801FD000. An interior's extra models go over file 15 and past the end of it. The repacker
+        pads EACH edit to a sector, so sum rounded deltas, not raw bytes.
+
+        The Water Temple keeps its rooms elsewhere: one section at a time goes behind the level's data,
+        and file 15 is moved up by WATER_SECTION to make room for the largest.
         """
+        from formats.archive import format_detect
+        from formats.archive.repacker import parse_idx
         from game import game_build
         entry = self._entry_of(item)
-        if not entry or entry['kind'] != 'sdat' or entry['area'] != 4 or game_build.current().demo:
+        if not entry or game_build.current().demo:
             return 0
-        idx = os.path.join(os.path.dirname(self.dat_file), 'TOMBA2.IDX')
-        with open(idx, 'rb') as stream:
-            stream.seek(4 * 0x800 + 8)
-            start, end = struct.unpack('<II', stream.read(8))
-        available = 0x801FD000 - game_build.current().area_base - (end - start)
-        current_size = entry['size']
+        pages = self._pages_of(entry)
+        water = bool(pages) and all(self._native_chunk(page) in WATER_TEMPLE for page in pages)
+        staged = self.pending_file_edits.get(entry['key'])
+        current_size = len(staged['data']) if staged else entry['size']
+        if entry['kind'] == 'trail':
+            found = format_detect.identify_at(self.dat_file, entry['address'], entry['size']) if water else None
+            return max(0, WATER_SECTION - current_size) if found and found[0].kind == 'MDAT' else 0
+        if water:
+            return 0
+        area = entry['area']
+        chunk = parse_idx(os.path.join(os.path.dirname(self.dat_file), 'TOMBA2.IDX'))[area]
+        used = chunk['dat_end'] - chunk['dat_start']
+        extra = max((end - start for start, end in chunk['trail_ranges'][INTERIOR_TRAIL:]
+                     if start and (found := format_detect.identify_at(self.dat_file, start, end - start))
+                     and found[0].kind == 'SMST'), default=0)
+        room = next((offset for id_, offset in chunk['sdat_pointers'] if id_ == game_build.slot(15)), 0)
+        available = 0x801FD000 - game_build.current().area_base - max(used, room + extra)
         for edit in self.pending_file_edits.values():
-            if edit.get('area') == 4:
-                if edit['key'] == entry['key']:
-                    current_size = len(edit['data'])
-                    continue
-                delta = len(edit['data']) - edit['size']
-                available -= (delta + 0x7ff) // 0x800 * 0x800
+            if edit.get('area') == area and edit['key'] != entry['key']:
+                available -= (len(edit['data']) - edit['size'] + 0x7ff) // 0x800 * 0x800
         return max(0, entry['size'] + available // 0x800 * 0x800 - current_size)
 
     def _entry_of(self, item):
@@ -70,7 +100,10 @@ class FileEditsMixin:
         (area, file index). A file in its TRAIL folder is named by the
         DAT address it starts at - the trail sits past every chunk and
         is shared between areas, which is where Tomba's own models live.
-        Both go to formats/archive/repacker.py, which has a path for each."""
+        Both go to formats/archive/repacker.py, which has a path for each.
+        An entry already looked up passes through."""
+        if isinstance(item, dict):
+            return item
         data = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
         if not data:
             return None
@@ -108,16 +141,14 @@ class FileEditsMixin:
             return
         self._stage_entry_edit(entry, data, label)
 
-    def _town_mask(self, item):
-        """(entry, bytes) of the disc's own DRWB beside a Town MDAT,
-        or None - the one mask whose bits are decoded."""
+    def _drawmap_mask(self, item):
+        """(entry, bytes, native page) of the disc's own DRWB beside an MDAT, or None."""
         from formats.archive.format_detect import best
         from formats.archive.repacker import parse_idx
         from formats.drawmaps.drwb_parser import DISC_SIZE
         from game import game_build
         entry = self._entry_of(item)
-        if (not entry or entry["kind"] != "sdat" or entry["area"] != 4
-                or game_build.current().demo):
+        if not entry or entry["kind"] != "sdat" or game_build.current().demo:
             return None
         idx = os.path.join(os.path.dirname(self.dat_file), "TOMBA2.IDX")
         chunk = parse_idx(idx)[entry["area"]]
@@ -134,22 +165,28 @@ class FileEditsMixin:
                     continue
                 return ({"kind": "sdat", "area": entry["area"], "file_idx": slot,
                          "address": chunk["dat_start"] + offset, "size": DISC_SIZE,
-                         "key": (entry["area"], slot)}, original)
+                         "key": (entry["area"], slot)}, original, self._native_chunk(entry["area"]))
         return None
 
     def _stage_drawmap_mask(self, item, new_cells):
-        """Open Town's DRWB for the cells an imported MDAT added.
+        """Open the area's DRWB for the cells an imported MDAT added.
 
         The DRWB says which regions each drawmap cell is drawn from (see
         formats/drawmaps/drwb_parser.py). Geometry the level never had
         lands in cells it masks out, and vanishes depending on where
         Tomba stands. Rebuilt from the disc's own DRWB every time, so
-        importing the original back clears it. US Town only."""
+        importing the original back clears it."""
         from formats.drawmaps.drwb_parser import reveal
-        found = self._town_mask(item)
+        found = self._drawmap_mask(item)
         if found:
-            self._stage_entry_edit(found[0], reveal(found[1], new_cells),
+            self._stage_entry_edit(found[0], reveal(found[1], new_cells, found[2]),
                                    _tr("DRWB opened for the imported MDAT"))
+
+    def _forecasts_frames(self, item):
+        """Whether the frames of this MDAT's level are on record: only the Town's are."""
+        from game import frame_budget
+        found = self._drawmap_mask(item)
+        return bool(found and found[2] == 4 and frame_budget.VIEWS.is_file())
 
     def _geometry_frame_forecast(self, item, result):
         """What an imported Town MDAT needs of the frame's primitive
@@ -157,11 +194,43 @@ class FileEditsMixin:
         record."""
         from formats.drawmaps.drwb_parser import reveal
         from game import frame_budget
-        found = self._town_mask(item)
-        if not found or not frame_budget.VIEWS.is_file():
+        if not self._forecasts_frames(item):
             return None
-        return frame_budget.forecast_both(result.data, reveal(found[1], result.new_cells),
+        return frame_budget.forecast_both(result.data, reveal(self._drawmap_mask(item)[1], result.new_cells),
                                           objects=result.objects)
+
+    def stage_added_geometry(self, entry, result):
+        """Stage a level mesh with more in it; what restore_added_geometry() needs to take it out again."""
+        mask = self._drawmap_mask(entry)
+        before = [(self._place_of(e), self._entry_bytes(e)) for e in (entry, mask and mask[0]) if e]
+        self._stage_entry_edit(entry, result.data, _tr('Added geometry'))
+        self._stage_drawmap_mask(entry, result.new_cells)
+        return before
+
+    def restore_added_geometry(self, before):
+        from formats.archive.repacker import parse_idx
+        chunks = parse_idx(os.path.join(os.path.dirname(self.dat_file), 'TOMBA2.IDX'))
+        for (kind, page, slot), data in before:
+            chunk = chunks[page]
+            if kind == 'trail':
+                start, end = chunk['trail_ranges'][slot]
+                entry = {'kind': kind, 'trail': start, 'address': start, 'size': end - start, 'key': (kind, start)}
+            else:
+                pointers = chunk['sdat_pointers']
+                offset = pointers[slot][1]
+                end = pointers[slot + 1][1] if slot + 1 < len(pointers) else chunk['dat_end'] - chunk['dat_start']
+                entry = {'kind': kind, 'area': page, 'file_idx': slot, 'address': chunk['dat_start'] + offset,
+                         'size': end - offset, 'key': (page, slot)}
+            self._stage_entry_edit(entry, data, _tr('Added geometry'))
+
+    def _place_of(self, entry):
+        """(kind, page, slot): the same file after a repack has moved it."""
+        if entry['kind'] == 'sdat':
+            return 'sdat', entry['area'], entry['file_idx']
+        from formats.archive.repacker import parse_idx
+        page = self._pages_of(entry)[0]
+        ranges = parse_idx(os.path.join(os.path.dirname(self.dat_file), 'TOMBA2.IDX'))[page]['trail_ranges']
+        return 'trail', page, next(n for n, (start, _end) in enumerate(ranges) if start == entry['trail'])
 
     def _stage_entry_edit(self, entry, data, label):
         with open(self.dat_file, "rb") as f:

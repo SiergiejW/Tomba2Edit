@@ -45,6 +45,7 @@ from formats.models import retail_icon_render                 # noqa: E402
 
 SIZE = (176, 144)
 RESIDENT, FISHERMEN = 1, 4
+PROP = (18, 2)                      # file and group of a fishermen's hut
 SPRITES = {"crystal": (6, 4), "apple": (0, 0), "item": (9, None)}
 # The Red Key's ground sprite lives only in Fishermen's own sprite file.
 AREA_SPRITES = {"item": FISHERMEN}
@@ -140,6 +141,12 @@ def _doors(retail):
     return canvas
 
 
+def _prop(scene, built, vram):
+    """The hut with the windmill, for any model at all."""
+    model, _group = scene.group(PROP)
+    return retail_icon_render.render_model(model, vram, groups=[PROP[1]], size=SIZE, yaw=30.0, elevation=20.0, margin=6)
+
+
 def _copy(chest):
     small = chest.resize((chest.width * 3 // 4, chest.height * 3 // 4), Image.Resampling.LANCZOS)
     faded = small.copy()
@@ -231,6 +238,7 @@ def build(retail, out_dir):
     made["copy"] = _copy(made["chest"])
     made["warp"] = _warp(_door(built, area_vram))
     made["door"] = _doors(retail)
+    made["prop"] = _prop(scene, built, area_vram)
 
     for kind, image in made.items():
         path = os.path.join(out_dir, f"{kind}.png")

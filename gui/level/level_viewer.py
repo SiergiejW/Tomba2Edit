@@ -53,8 +53,6 @@ from gui.i18n import N_
 # gets the level scale formats/collision/scld_render.py uses rather than the
 # SMST viewer's character-sized one.
 UNIT_SCALE = 1000.0
-# How a level opens: this far from where Tomba arrives, and this many degrees above him.
-OPENING_DISTANCE, OPENING_RISE = 5.2, 7.0
 
 # The selected instance's box, and the marker an unbound object gets.
 SELECTION_WIDTH = 2.0
@@ -195,7 +193,9 @@ class LevelViewer(SMSTViewer):
     duplicate_requested = pyqtSignal(int, object)      # (instance index, drop point)
     copy_requested = pyqtSignal(int)
     paste_requested = pyqtSignal(object)               # (drop point)
+    delete_requested = pyqtSignal(int)
     geometry_requested = pyqtSignal(object)            # (point)
+    collision_edit_requested = pyqtSignal()
     # Around a drag, so the panel's undo takes one step per drag.
     edit_starting = pyqtSignal()
     edit_cancelled = pyqtSignal()
@@ -383,7 +383,11 @@ class LevelViewer(SMSTViewer):
         self.toolbar.insertAction(self.sprite_action, self.collision_action)
         self.collision_options = CollisionOptions.shared()
         self.collision_options.changed.connect(self._collision_style_changed)
-        add_menu_button(self.toolbar, self.collision_options.menu(self),
+        collision_menu = self.collision_options.menu(self)
+        self.collision_edit_action = QAction(_tr("Edit collision…"), self)
+        self.collision_edit_action.triggered.connect(lambda: self.collision_edit_requested.emit())
+        collision_menu.insertAction(collision_menu.actions()[0], self.collision_edit_action)
+        add_menu_button(self.toolbar, collision_menu,
                         self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogContentsView),
                         before=self.sprite_action)
 
@@ -510,6 +514,7 @@ class LevelViewer(SMSTViewer):
                        if getattr(i, "flip_frames", ())]
         self._walkers = {i.index: (i.x, i.y, i.z, i.angle) for i in scene.instances
                          if getattr(i, "walk", None) is not None}
+        self._stood = {i.index: (i.x, i.y, i.z, i.angle) for i in scene.instances}
         self._walk_kept, self.carries = {}, {}
         self._flip_rows = [(f[0], f, frozenset(f)) for f in self._flips]
         # Whether any code-drawn line is a frame of a recorded clip: then the
@@ -1095,9 +1100,32 @@ class LevelViewer(SMSTViewer):
         self._positions_dirty = True
         self.update()
 
+    def _bring_companions(self, index):
+        """Move the other rows of what `index` shows by as much as it moved since the last time."""
+        if index is None or not hasattr(self.scene, "companions") or not 0 <= index < len(self.instances):
+            return
+        place = lambda i: (i.x, i.y, i.z, i.angle)
+        instance = self.instances[index]
+        now, before = place(instance), self._stood.get(index)
+        self._stood[index] = now
+        if before is None or before == now:
+            return
+        for other in self.scene.companions(instance):
+            other.x, other.y, other.z, other.angle = (v + b - a for v, a, b in zip(place(other), before, now))
+            if other.pickup is not None:
+                self.scene._move_pickup_contents(other)
+            self._stood[other.index] = place(other)
+
+    def _corners(self, quad):
+        """A captured card's corners, GL units, where its row has them now."""
+        row = self.instances[quad.index] if 0 <= quad.index < len(self.instances) else None
+        corners = getattr(row, "quad", None) or quad.corners
+        return self._walked(np.asarray(corners, dtype=np.float64) / UNIT_SCALE, quad.index)
+
     def refresh_instance(self, index=None):
         """Rebuild after an instance has been moved - the cheap path, the
         same one a pose takes in the SMST viewer: same mesh, moved."""
+        self._bring_companions(index)
         self._moving_positions = None
         self.refresh_positions()
         self.rebuild_markers()
@@ -1109,20 +1137,21 @@ class LevelViewer(SMSTViewer):
         self.update()
 
     def open_level(self):
-        """The first look at a level: low over the ground where Tomba arrives, the way the game's
-        camera faces there. `opening` = (arrival, whether to go right up to him)."""
+        """The first look at a level: the game's own where Tomba arrives.
+        `opening` = (arrival, whether to look from a little further back, as after a warp)."""
         self.frame_level()
         from game import entry_camera
         arrival, close = self.opening
-        shot = entry_camera.shot(self.scene, arrival) if self.scene is not None else None
-        if shot is None:
+        if self.scene is None:
             return
         if close:
-            self.fly_to_shot(shot, frames=0)
+            shot = entry_camera.shot(self.scene, arrival)
+            if shot is not None:
+                self.fly_to_shot(shot, frames=0)
             return
-        aim, heading, _pitch, distance = shot
-        self.camera_controls.glide_shot(aim, heading, OPENING_RISE, max(OPENING_DISTANCE, distance * 1.5),
-                                        frames=0, look=0.0)
+        shot = entry_camera.opening(self.scene, arrival, FIELD_OF_VIEW)
+        if shot is not None:
+            self.camera_controls.glide_shot(*shot, frames=0)
 
     def fly_to_shot(self, shot, frames=GLIDE_FRAMES):
         """The game's camera (entry_camera.shot), a little further back and higher up."""
@@ -1658,7 +1687,7 @@ class LevelViewer(SMSTViewer):
             if placed is None:
                 continue
             if quad.corners is not None:
-                corners = list(self._walked(np.asarray(quad.corners) / UNIT_SCALE, quad.index))
+                corners = list(self._corners(quad))
             else:
                 at = (self.instances[quad.index]
                       if 0 <= quad.index < len(self.instances) else quad)
@@ -1733,8 +1762,8 @@ class LevelViewer(SMSTViewer):
             return None
         return (origin + direction * t) * UNIT_SCALE
 
-    def placement_point(self, x, y):
-        """A point on visible level geometry under a palette drop."""
+    def surface_point(self, x, y):
+        """The point on visible level geometry under the pointer, or None."""
         ray = self._ray(x, y)
         if ray is None or self.scene is None:
             return None
@@ -1762,6 +1791,13 @@ class LevelViewer(SMSTViewer):
                 hit &= ~np.isin(self._face_instance, list(hidden))
             if hit.any():
                 return (origin + direction * float(t[hit].min())) * UNIT_SCALE
+        return None
+
+    def placement_point(self, x, y):
+        """A point on visible level geometry under a palette drop."""
+        point = self.surface_point(x, y)
+        if point is not None or self.scene is None:
+            return point
         # Dropping into empty space requires a visible object/level anchor;
         # native collision projection then chooses a valid lane or floor.
         visible = [i for i in self.instances if i.index not in self.hidden_groups]
@@ -1944,8 +1980,10 @@ class LevelViewer(SMSTViewer):
                 menu.addAction(_tr("Copy") + "\tCtrl+C", lambda i=index: self.copy_requested.emit(i))
                 here = self.placement_point(point.x(), point.y())
                 menu.addAction(_tr("Paste") + "\tCtrl+V", lambda: self.paste_requested.emit(here))
+                menu.addAction(_tr("Delete") + "\tDel", lambda i=index: self.delete_requested.emit(i))
                 if here is not None:
                     menu.addAction(_tr("Add geometry here…"), lambda: self.geometry_requested.emit(tuple(here)))
+                menu.addAction(_tr("Edit collision…"), lambda: self.collision_edit_requested.emit())
                 menu.addSeparator()
             if self._duplicable(instance) and not getattr(self, "loading", False) and self.edit_mode:
                 action = menu.addAction(_tr("Duplicate"))
@@ -2593,7 +2631,7 @@ class LevelViewer(SMSTViewer):
                         by_blend[quad.blend].append((x, y, z, *corners[n]))
                 continue
             if quad.corners is not None:
-                corners = self._walked(np.asarray(quad.corners) / UNIT_SCALE, quad.index) * UNIT_SCALE
+                corners = self._corners(quad) * UNIT_SCALE
                 by_blend[quad.blend].extend(self._stretched(corners, placed))
                 continue
             # Live, so a dragged pickup - or an apple riding a seesaw -

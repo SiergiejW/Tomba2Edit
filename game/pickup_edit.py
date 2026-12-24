@@ -16,6 +16,8 @@ from gui.i18n import tr as _tr, N_
 # The native placement manager keeps one 32-bit visibility/allocated mask.
 MAX_TABLE_RECORDS = 32
 TABLE_CAPACITY = (MAX_TABLE_RECORDS + 1) * placement.PICKUP_SIZE
+# What a table holds once its last record was deleted: its end byte, then what it was for.
+EMPTIED = {"chest": b"\xffT2CHEST", "loose": b"\xffT2LOOSE"}
 # Both native collection banks are 128 bytes. Reserve the lower half for
 # shipped/scripted placements, including ones outside the persistent tables.
 NEW_BIT_START = 512
@@ -382,6 +384,21 @@ def table_kind(records):
     return None
 
 
+def emptied_tables(overlay, exe):
+    """{kind: table} of this overlay's pickup tables whose every record was deleted."""
+    try:
+        addresses = _exe_table(exe)[1]
+    except placement.PlacementError:
+        return {}
+    out = {}
+    for table, address in enumerate(addresses):
+        at = address - placement.OVERLAY_BASE
+        for kind, mark in EMPTIED.items():
+            if at > 0 and overlay[at:at + len(mark)] == mark:
+                out.setdefault(kind, table)
+    return out
+
+
 def table_for(category, pickups, preferred=None, given=None):
     """The table a new pickup of `category` joins: one of this area's own
     tables holding the same kind of record, with room left. `given` are the
@@ -513,7 +530,8 @@ def new_pickup(category, pickups, exe_path, overlay_paths=None, *, table=None,
         raise placement.PlacementError(
             _tr("Adding pickups needs free RAM measured for this version of the game, and it has not been."))
     from game import new_levels
-    given = new_levels.own_tables(Path(overlay_path).read_bytes()) if overlay_path else {}
+    data = Path(overlay_path).read_bytes() if overlay_path else b""
+    given = {**emptied_tables(data, Path(exe_path).read_bytes()), **new_levels.own_tables(data)}
     table = table_for(category, pickups, preferred=table, given=given)
     if interior is not None and category != "chest":
         raise placement.PlacementError(_tr("Native interior placement currently supports chests only."))
@@ -736,7 +754,8 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
             old.append(record)
             at += placement.PICKUP_SIZE
         empty = not old and overlay_bytes[old_at:old_at + 4] == b"\xff" * 4 and address == new_levels.EMPTY
-        if not (old or empty) or at >= len(overlay_bytes) or overlay_bytes[at] != placement.END:
+        emptied = overlay_bytes[old_at:old_at + 8] in EMPTIED.values()
+        if not (old or empty or emptied) or at >= len(overlay_bytes) or overlay_bytes[at] != placement.END:
             raise placement.PlacementError(_tr("The original native pickup table could not be verified."))
         if len(records) < len(old):
             raise placement.PlacementError(_tr("Removing native pickup records is not supported."))

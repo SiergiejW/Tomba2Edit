@@ -193,6 +193,7 @@ class LevelEditorPanel(QWidget):
         self.viewer.duplicate_requested.connect(self._duplicate)
         self.viewer.copy_requested.connect(self._copy)
         self.viewer.paste_requested.connect(self._paste)
+        self.viewer.delete_requested.connect(self._delete)
         self._clip = None
         self.viewer.instance_moved.connect(self._on_instance_moved)
         self.viewer.part_changed.connect(self._on_part_selected)
@@ -429,7 +430,8 @@ class LevelEditorPanel(QWidget):
             shortcut = QShortcut(QKeySequence(keys), self)
             shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             shortcut.activated.connect(slot)
-        for keys, slot in ((QKeySequence.StandardKey.Copy, self._copy), (QKeySequence.StandardKey.Paste, self._paste)):
+        for keys, slot in ((QKeySequence.StandardKey.Copy, self._copy), (QKeySequence.StandardKey.Paste, self._paste),
+                           (QKeySequence.StandardKey.Delete, self._delete)):
             for widget in (self.viewer, self.table):
                 shortcut = QShortcut(QKeySequence(keys), widget)
                 shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
@@ -437,6 +439,7 @@ class LevelEditorPanel(QWidget):
         self.undo.changed = self._undo_changed
         self._undo_changed()
         self.viewer.geometry_requested.connect(self._add_geometry)
+        self.viewer.collision_edit_requested.connect(self._edit_collision)
         self.viewer.edit_starting.connect(lambda: self.undo.remember())
         self.viewer.edit_cancelled.connect(self.undo.forget_last)
         self.apply_button = QPushButton(_tr("Apply changes"), self)
@@ -488,6 +491,7 @@ class LevelEditorPanel(QWidget):
         self.add_geometry_action = settings.addAction(_tr("Add geometry from a file…"), self._add_geometry)
         self.undo_geometry_action = settings.addAction(_tr("Undo added geometry"), self._undo_geometry)
         self.undo_geometry_action.setEnabled(False)
+        settings.addAction(_tr("Edit collision…"), self._edit_collision)
         self.music_action = settings.addAction(_tr("Background music…"), self._choose_area_music)
         self.weather_action = settings.addAction(_tr("Outdoor weather…"), self._choose_area_weather)
         self.weather_action.setVisible(False)
@@ -2098,6 +2102,10 @@ class LevelEditorPanel(QWidget):
         from gui.level import add_geometry
         add_geometry.add(self, point)
 
+    def _edit_collision(self):
+        from gui.level import collision_editor
+        collision_editor.open_editor(self)
+
     def _undo_geometry(self):
         from gui.level import add_geometry
         if self.added_geometry:
@@ -2592,6 +2600,14 @@ class LevelEditorPanel(QWidget):
             self.boxes['Angle'].setEnabled(False)
             self.boxes['Angle'].setToolTip(_tr('This NPC’s scene record stores position; rotation is controlled by its native actions.'))
             self.model_box.setEnabled(False)
+        if instance.placement is not None and instance.prop is None:
+            ignored = _tr("The game's own code for this object ignores this angle.")
+            used = placement_module.turns(os.path.basename(self.scene.overlay_path or ""), instance.placement)
+            for box, on in zip(("Angle", "Turn Z"), used):
+                self.boxes[box].setEnabled(self.boxes[box].isEnabled() and on)
+                self.boxes[box].setToolTip("" if on else ignored)
+        else:
+            self.boxes["Turn Z"].setToolTip("")
         if instance.seed is not None:
             self.boxes['Angle'].setEnabled(False)
             self.model_box.setEnabled(False)
@@ -2608,7 +2624,12 @@ class LevelEditorPanel(QWidget):
         prop = instance.prop
         for name in ("Turn X", "Turn Z", "Size"):
             self.selected_form.setRowVisible(self.boxes[name], prop is not None)
-        self.selected_form.labelForField(self.boxes["Angle"]).setText(_tr("Turn Y") if prop is not None else _tr("Angle"))
+        two = prop is None and instance.placement is not None and instance.pickup is None
+        if two:
+            self.selected_form.setRowVisible(self.boxes["Turn Z"], True)
+            self.boxes["Turn Z"].setValue(instance.placement.angle2)
+        self.selected_form.labelForField(self.boxes["Angle"]).setText(
+            _tr("Turn Y") if prop is not None or two else _tr("Angle"))
         if prop is not None:
             self.boxes["Turn X"].setValue(prop.turns[0])
             self.boxes["Turn Z"].setValue(prop.turns[2])
@@ -2718,6 +2739,8 @@ class LevelEditorPanel(QWidget):
                     instance.prop = instance.prop._replace(
                         turns=tuple(self.boxes[n].value() for n in ("Turn X", "Angle", "Turn Z")),
                         scale=self.boxes["Size"].value() / 100)
+                elif instance.placement is not None:
+                    instance.placement.angle2 = int(self.boxes["Turn Z"].value())
                 instance.to_record()
         except ValueError as exc:
             self._filling = True
@@ -3145,6 +3168,38 @@ class LevelEditorPanel(QWidget):
             return
         if done:
             self.viewer.show_status(_tr('Pasted {0}.').format(self._clip.label), done=True)
+
+    def _delete(self, index=None):
+        """Del: the selected object leaves the level - see gui/level/deletion.py."""
+        from gui.level import deletion
+        if self.scene is None:
+            return
+        try:
+            if getattr(self, "_loading", False):
+                self.viewer.show_status(_tr("Wait until the level has finished loading."))
+                return
+            if not self.viewer.edit_mode:
+                raise ValueError(_tr("Turn on Edit mode first."))
+            said = deletion.delete(self, self._instance(self.viewer.selected if index is None else index))
+        except (ValueError, OSError) as exc:
+            QMessageBox.information(self, _tr("Couldn't delete this"), str(exc))
+            return
+        if said:
+            self.viewer.show_status(said, done=True)
+
+    def working_files(self):
+        """{path: bytes} of the files this level's objects are in."""
+        from game import level_files
+        paths = [level_files.main_of(self.exe_path), self.scene.overlay_path]
+        return {path: Path(path).read_bytes() for path in paths if path and os.path.isfile(path)}
+
+    def write_files(self, files):
+        self._placement_files.update(self._write_placement_files(files))
+
+    def reload_files(self):
+        """Read the level again after its files changed, in the room it shows."""
+        self._scene_memory_cache.clear()
+        self.load_area(self.chunk, keep_camera=True, keep_view=self.view_box.currentData())
 
     def _add_copy(self, category, point, source=None):
         """Drop another of one of the area's objects - see game/object_copy.py."""
@@ -3629,7 +3684,7 @@ class LevelEditorPanel(QWidget):
                 expected=getattr(self.scene,'event_handlers',{}).get(instance.index)
                 if expected is not None and struct.unpack_from('<I',native,offset+12)[0]!=expected:
                     raise ValueError(_tr('The NPC scene binding changed. Reload the area before applying its position.'))
-                struct.pack_into('<hhh',native,offset+4,*(int(round(v)) for v in instance.game_position))
+                struct.pack_into('<hhh',native,offset+4,*(int(round(v))-s for v,s in zip(instance.game_position,instance.scene_shift)))
             from game import new_npc
             native = self._stage_seeds(bytearray(new_npc.follow_sections(old_overlay, bytes(native))))
             from game import props, warp_posts

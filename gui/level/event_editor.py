@@ -829,11 +829,13 @@ class ViewportPreview(QObject):
         static=copy(instance)
         static.label=instance.label+_tr(' (stays put)');static.placement=None;static.pickup=None;static.flip=None
         static.flip_frames=();static.follow=None;static.offsets=();static.parts=[];static.spans=[]
-        rest_posed=Posed(a.name,a.note,pick(rest),[],a.origin,a.yaw,owners=[owners[n] for n in rest])
+        rest_posed=Posed(a.name,a.note,pick(rest),[],a.origin,a.yaw,owners=[owners[n] for n in rest],roll=a.roll,turn=a.turn,pivot=a.pivot,
+                         still=tuple({rest.index(n):c for n,c in s.items() if n in rest} for s in a.still))
         static.assembly=rest_posed;static.sources=rest_posed.sources
         static.index=len(scene.instances);scene.instances.append(static)
         saved=dict(instance=static,assembly=a,sources=instance.sources)
-        own_posed=Posed(a.name,a.note,pick(own),a.riders,a.origin,a.yaw,owners=[owners[n] for n in own])
+        own_posed=Posed(a.name,a.note,pick(own),a.riders,a.origin,a.yaw,owners=[owners[n] for n in own],roll=a.roll,turn=a.turn,pivot=a.pivot,
+                        still=tuple({own.index(n):c for n,c in s.items() if n in own} for s in a.still))
         instance.assembly=own_posed;instance.sources=own_posed.sources
         self.scenery=saved
         self._rebuild(viewer)

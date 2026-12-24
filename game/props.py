@@ -73,7 +73,7 @@ def read(overlay, handler, slot):
     if at is None or not 0 <= slot < ROWS:
         return None
     file, group, scale, *turns, used = ROW.unpack_from(overlay, at + ROWS_AT + slot * ROW.size)
-    return Prop(file, group, scale / UNIT, tuple(turn * 360 / UNIT for turn in turns)) if used else None
+    return Prop(file, group, scale / UNIT, tuple(round(turn * 360 / UNIT, 1) for turn in turns)) if used else None
 
 
 def _pack(prop):

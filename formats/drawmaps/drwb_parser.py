@@ -156,18 +156,22 @@ def parse_drwb(data, address=0):
     return DRWBFile(side=side, cells=bytes(data), address=address)
 
 
-def reveal(data, cells):
+def reveal(data, cells, chunk=4):
     """`data` with the given level cells (x, z) drawn from every region.
 
     For geometry the level never had: a cell whose high nibble is clear
     is not drawn wherever Tomba stands, and a replaced cell keeps mask
     bits that described what used to be there. The low nibble - the
-    region a cell is, for Tomba standing in it - is left alone."""
+    region a cell is, for Tomba standing in it - is left alone. Donglin's
+    overlay has the same test (0x8013E090). The purified Coal Mine's
+    (AREA_1B, 0x8012F864) takes the whole byte, against a mask picked by
+    where Tomba is."""
+    bits = 0xFF if chunk == 0x1B else 0xF0
     side = math.isqrt(len(data))
     out = bytearray(data)
     for x, z in cells:
         if 0 <= x < side and 0 <= z < side:
-            out[x * side + z] |= 0xF0
+            out[x * side + z] |= bits
     return bytes(out)
 
 

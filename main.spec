@@ -224,6 +224,7 @@ a = Analysis(
     datas=resources + _icon_files() + [('labels', 'labels'), ('audio_names', 'audio_names'),
                            ('fonts', 'fonts'),
                            ('formats/text/zh_slots.json', 'formats/text'),
+                           ('game/object_turns.json', 'game'),
                            ('decomp/symbols_us.json', 'decomp'),
                            ('decomp/symbols_jp-demo.json', 'decomp'),
                            ('decomp/2Tombi2Decomp.zip', 'decomp'),

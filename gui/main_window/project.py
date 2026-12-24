@@ -460,6 +460,9 @@ class ProjectMixin:
 
     def _confirm_project_before_close(self, event):
         """Return False when the user cancels a close of temporary work."""
+        editor = getattr(self.level_panel, "_collision_editor", None)
+        if editor is not None and not editor.close():
+            return False
         if (self.current_iso_path and not self._project_snapshot_path
                 and not self._project_file_path) or self._project_is_scratch():
             from formats.text import translation

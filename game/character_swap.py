@@ -602,6 +602,9 @@ def read_body(path, pictures=()):
     if path.suffix.lower() == ".blend":
         from formats.models.blend_export import blend_to_glb
         path = blend_to_glb(path, pictures=pictures)
+    else:
+        from formats.models.foreign import as_native
+        path = as_native(path)
     raw = lambda rgb: rgb       # noqa: E731 - shaded per face below
     linear = path.suffix.lower() in (".glb", ".gltf")
     spans = {}

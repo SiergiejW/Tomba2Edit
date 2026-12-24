@@ -31,7 +31,7 @@ import collections
 import math
 import os
 import struct
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -474,6 +474,7 @@ class Actor:
     loops: bool = False
     reward: int = 0
     position: np.ndarray = None
+    turn: tuple = None              # its three angles then, 4096 to a turn
     error: str = ""
     dead: bool = False
     revived: int = 0                # how often its code tried to destroy it
@@ -2992,6 +2993,7 @@ class World:
     def _place(self, actor):
         read = self.mem.read
         actor.position = self._position(actor.address)
+        actor.turn = tuple(read(actor.address + TURN + 2 * n, 2) & 4095 for n in range(3))
         if actor.quad is not None and not actor.position.any():
             # Drawn only where its corners are.
             actor.position = np.mean(actor.quad, axis=0)
@@ -3132,11 +3134,15 @@ class Rider:
 class Posed:
     """What one actor and the children near it drew, as the simulation
     left them, moved rigidly with the actor from then on - turned about
-    its own position by however far the editor turns it."""
+    its own position by however far the editor turns it. `roll` is its
+    record's second turn, None for one whose record has none; `turn` and
+    `pivot` the angles and place its code had it at; `still` {piece that does
+    not turn with it: whether its own actor is carried round} for Y and Z."""
 
-    def __init__(self, name, note, pieces, riders, position, yaw, owners=None):
-        from game.actor_assembly import rot_y
-        self._rot_y = rot_y
+    def __init__(self, name, note, pieces, riders, position, yaw, owners=None, roll=None, turn=None,
+                 pivot=None, still=({}, {})):
+        from game.actor_assembly import rot_xyz, rot_y
+        self._rot_y, self._rot_xyz, self.roll, self.turn = rot_y, rot_xyz, roll, turn
         self.name, self.note = name, note
         self.pieces = list(pieces)
         self.riders = list(riders)
@@ -3144,6 +3150,8 @@ class Posed:
         # Per piece, its actor's render mode over the model's blending.
         self.blends = tuple(getattr(p, "blend", None) for p in self.pieces)
         self.origin = np.asarray(position, dtype=np.float64)
+        self.pivot = self.origin if pivot is None else np.asarray(pivot, dtype=np.float64)
+        self.still = still
         self.yaw = yaw
         # Per piece, who drew it: (actor number, handler name, position).
         self.owners = list(owners or ())
@@ -3151,24 +3159,44 @@ class Posed:
     def owner_position(self, state, number):
         """Where the actor that drew piece `number` stands, moved with the
         rest."""
-        turn, base = self._move(state)
-        return turn @ (np.asarray(self.owners[number][2], dtype=np.float64)
-                       - self.origin) + base
+        return self._placed(state, number, np.eye(3), self.owners[number][2])[1]
+
+    def _placed(self, state, number, matrix, position):
+        """(matrix, position) of piece `number`, one of `still`."""
+        kept = carried = state
+        for angle, still in zip(("yaw", "roll"), self.still):
+            if number in still:
+                kept = replace(kept, **{angle: getattr(self, angle)})
+                if not still[number]:
+                    carried = replace(carried, **{angle: getattr(self, angle)})
+        turn, _base = self._move(kept)
+        round_, base = self._move(carried)
+        at = np.asarray(self.owners[number][2] if self.owners else self.pivot, dtype=np.float64)
+        return turn @ matrix, turn @ (position - at) + round_ @ (at - self.pivot) + base
 
     def _move(self, state):
-        turn = self._rot_y(state.yaw - self.yaw)
-        base = np.asarray(state.position, dtype=np.float64)
+        if self.roll is not None and state.roll != self.roll:
+            x, y, z = self.turn or (0, self.yaw, self.roll)
+            turn = (self._rot_xyz((x, y + state.yaw - self.yaw, z + state.roll - self.roll))
+                    @ self._rot_xyz((x, y, z)).T)
+        else:
+            turn = self._rot_y(state.yaw - self.yaw)
+        base = np.asarray(state.position, dtype=np.float64) - self.origin + self.pivot
         return turn, base
 
     def pose(self, state):
         turn, base = self._move(state)
-        return [(turn @ p.matrix, turn @ (p.position - self.origin) + base)
-                for p in self.pieces]
+        out = [(turn @ p.matrix, turn @ (p.position - self.pivot) + base)
+               for p in self.pieces]
+        for n in {*self.still[0], *self.still[1]}:
+            if n < len(out):
+                out[n] = self._placed(state, n, self.pieces[n].matrix, self.pieces[n].position)
+        return out
 
     def sprites(self, state):
         turn, base = self._move(state)
-        return [Rider(r.label, r.reward, turn @ (r.position - self.origin) + base, r.art,
-                      tuple(turn @ (c - self.origin) + base for c in r.quad)
+        return [Rider(r.label, r.reward, turn @ (r.position - self.pivot) + base, r.art,
+                      tuple(turn @ (c - self.pivot) + base for c in r.quad)
                       if r.quad is not None else None)
                 for r in self.riders]
 

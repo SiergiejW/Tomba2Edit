@@ -19,7 +19,7 @@ def prepare(cd, entry, edits, source, source_vram, *, part=None, overlay=None, k
     from psx.vram_viewer import decode_vram_bytes
     from game import level_textures
 
-    if entry['kind'] != 'sdat':
+    if entry.get('area') is None:
         raise ExchangeError(_tr('New textures for shared TRAIL models are not supported here. Use existing target materials; their textures must work in every area sharing the model.'))
     cd = Path(cd)
     idx, dat, img = (cd / ('TOMBA2.' + ext) for ext in ('IDX', 'DAT', 'IMG'))
@@ -37,7 +37,8 @@ def prepare(cd, entry, edits, source, source_vram, *, part=None, overlay=None, k
             survey_idx, survey_dat = folder / 'survey.IDX', folder / 'survey.DAT'
             repacker.repack_files(dat, idx, edits, survey_dat, survey_idx)
         chunk = repacker.parse_idx(survey_idx)[area]
-        at = chunk['dat_start'] + chunk['sdat_pointers'][entry['file_idx']][1]
+        at = (chunk['trail_ranges'][entry['trail_slot']][0] if entry['kind'] == 'trail'
+              else chunk['dat_start'] + chunk['sdat_pointers'][entry['file_idx']][1])
         original_idx, original_img = idx.read_bytes(), img.read_bytes()
         cache = {}
         def chunk_vram(number):
@@ -46,7 +47,7 @@ def prepare(cd, entry, edits, source, source_vram, *, part=None, overlay=None, k
                 cache[number] = decode_vram_bytes(original_img[start:end]) if end > start else None
             return cache[number]
         usage = level_textures.usage(survey_idx, survey_dat, img, area, at, overlay=overlay)
-        if part is not None:
+        if part is not None and entry['kind'] == 'sdat':
             pointers = chunk['sdat_pointers']; slot = entry['file_idx']
             end = chunk['dat_start'] + pointers[slot+1][1] if slot+1 < len(pointers) else chunk['dat_end']
             with survey_dat.open('rb') as stream:

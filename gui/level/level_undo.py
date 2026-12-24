@@ -4,9 +4,17 @@ A snapshot holds exactly what those edits change: which instances and
 pickups exist, every instance's and record's fields, the model bindings.
 Records and instances are restored in place, so every reference to them
 (an instance's placement, a pickup's contents) stays valid. Restoring
-rebuilds the scene the way an added pickup does."""
+rebuilds the scene the way an added pickup does.
+
+A deleted object changes the level's files instead, and the level is read
+again. Such a step holds the files themselves (FileStep)."""
 import copy
+from pathlib import Path
 import time
+
+import numpy as np
+
+from gui.i18n import tr as _tr
 
 LIMIT = 100
 # Edits to one box within this long are one step, not one per keystroke.
@@ -28,15 +36,51 @@ def _put(obj, state):
             setattr(obj, name, value)
 
 
+class FileStep:
+    """What an edit changed in the working files: {path: bytes} before and after it."""
+
+    def __init__(self, before, after):
+        self.before, self.after = before, after
+
+    def flipped(self):
+        return FileStep(self.after, self.before)
+
+    def undone(self):
+        """{path: bytes} with the edit taken back and anything written elsewhere since kept."""
+        out = {}
+        for path, want in self.before.items():
+            have, now = self.after[path], Path(path).read_bytes()
+            if now != have:
+                if not len(want) == len(have) == len(now):
+                    raise ValueError(_tr("The level's files have changed since, so this step can't be taken back."))
+                old, new, live = (np.frombuffer(data, np.uint8) for data in (want, have, now))
+                touched = old != new
+                if (live[touched] != new[touched]).any():
+                    raise ValueError(_tr("The level's files have changed since, so this step can't be taken back."))
+                want = np.where(touched, old, live).tobytes()
+            out[path] = want
+        return out
+
+
+def _tail(stack):
+    """The file steps on top of `stack`. A snapshot under them belongs to a scene since reloaded."""
+    at = len(stack)
+    while at and isinstance(stack[at - 1], FileStep):
+        at -= 1
+    return stack[at:]
+
+
 class LevelUndo:
     def __init__(self, panel):
         self.panel = panel
         self.undo_stack, self.redo_stack = [], []
         self._last = (None, 0.0)
+        self._base = None            # the files before the oldest snapshot
         self.changed = None          # callable, told when the stacks change
 
     def clear(self):
         self.undo_stack.clear(); self.redo_stack.clear(); self._last = (None, 0.0)
+        self._base = None
         self._notify()
 
     def snapshot(self):
@@ -60,6 +104,8 @@ class LevelUndo:
             self._last = (key, now)
             return
         self._last = (key, now)
+        if self._base is None:
+            self._base = self.panel.working_files()
         self.undo_stack.append(self.snapshot())
         del self.undo_stack[:-LIMIT]
         self.redo_stack.clear()
@@ -78,9 +124,43 @@ class LevelUndo:
     def redo(self):
         self._step(self.redo_stack, self.undo_stack)
 
+    def settled(self):
+        """The steps that outlive a reload: the edits applied since the last file step become one."""
+        steps = [s for s in self.undo_stack if isinstance(s, FileStep)]
+        if len(steps) < len(self.undo_stack) and self._base:
+            now = {path: Path(path).read_bytes() for path in self._base}
+            if now != self._base:
+                steps.append(FileStep(self._base, now))
+        return steps
+
+    def keep(self, steps, redo=()):
+        """The stacks after a reload emptied them."""
+        self.undo_stack[:], self.redo_stack[:] = steps[-LIMIT:], redo
+        self._notify()
+
+    def _file_step(self, source, target):
+        panel = self.panel
+        if panel._loading:
+            panel.viewer.show_status(_tr("Wait until the level has finished loading."))
+            return
+        if not panel.apply_changes():
+            return
+        try:
+            files = source[-1].undone()
+            panel.write_files(files)
+        except (ValueError, OSError) as exc:
+            panel.viewer.show_status(str(exc))
+            return
+        target.append(source.pop().flipped())
+        undo, redo = _tail(self.undo_stack), _tail(self.redo_stack)
+        panel.reload_files()
+        self.keep(undo, redo)
+
     def _step(self, source, target):
         if not source or self.panel.scene is None:
             return
+        if isinstance(source[-1], FileStep):
+            return self._file_step(source, target)
         target.append(self.snapshot())
         self.restore(source.pop())
         self._last = (None, 0.0)

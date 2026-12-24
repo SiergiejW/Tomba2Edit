@@ -393,6 +393,8 @@ class Instance:
     follow: tuple = None
     note: str = ""
     native_scene_offset: int = None
+    # How far from that record its actor came to rest.
+    scene_shift: tuple = (0, 0, 0)
     # Which room it is in - the scene index its area's spawner filled it
     # from, interior scene - 1 - or None for the area itself.
     scene: int = None
@@ -517,7 +519,7 @@ class Instance:
     def matrix(self):
         """The rotation this instance is drawn with.
 
-        Only Y turns, which is all a record carries. The sine's sign is
+        A record turns it about Y and, a few, about Z. The sine's sign is
         flipped against the game's own matrix because the axes are: a
         packet's three coordinates are read back to front and Y negated
         (see formats/geometry/mdat.py and view_position below), and swapping X
@@ -525,6 +527,9 @@ class Instance:
         if self.prop is not None:
             turn = [actor_assembly.degrees_to_units(t) for t in self.prop.turns]
             return VIEW_AXES @ actor_assembly.rot_xyz(turn) @ VIEW_AXES * self.prop.scale
+        if self.placement is not None and self.placement.angle2:
+            turn = [actor_assembly.degrees_to_units(t) for t in (0, self.angle, self.placement.angle2)]
+            return VIEW_AXES @ actor_assembly.rot_xyz(turn) @ VIEW_AXES
         radians = math.radians(self.angle)
         cos, sin = math.cos(radians), math.sin(radians)
         return np.array([[cos, 0.0, -sin],
@@ -1144,7 +1149,7 @@ class LevelScene:
                     self.overlay_data = f.read()
             except OSError:
                 pass
-            self.placements = placement_module.load_placements(overlay_path)
+            self.placements = placement_module.load_placements(overlay_path, exe_path, self.area_index)
             if publish is not None and not fast:
                 self.instances = [Instance(index=n, role="room",
                     label=_tr('Area ({0})').format(where), room=n)
@@ -1311,12 +1316,12 @@ class LevelScene:
             mine[k] = i.index
             same.setdefault(k, []).append(i)
             if guessed(i):
-                guesses[i.placement.key()] = i.index
+                guesses[i.placement.offset] = i.index
             elif i.role == "object" and i.placement is not None and (i.sources or i.art):
-                stood[i.placement.key()] = i.index
+                stood[i.placement.offset] = i.index
         after = _tr(NOT_FRESH).format(_tr(RUN_NAMES[run])) if run in RUN_NAMES else _tr(AFTER_EVENTS)
-        records = {p.key(): p for p in self.placements}
-        pickups = {pickup_key(p): p for p in self.pickups}
+        records = {p.offset: p for p in self.placements}
+        pickups = {(p.table, p.index): p for p in self.pickups}
         index, added = {}, []
         taken = set()               # done's own indices of the rows added
         for instance in done.instances:
@@ -1333,7 +1338,7 @@ class LevelScene:
             if instance.role in ("room", "scenery") or k in mine or not plausible(instance):
                 index[instance.index] = mine.get(k)
                 continue
-            record = instance.placement.key() if instance.placement is not None else None
+            record = instance.placement.offset if instance.placement is not None else None
             if guessed(instance) and (record in stood or record in guesses):
                 index[instance.index] = stood.get(record, guesses.get(record))
                 continue
@@ -1372,10 +1377,12 @@ class LevelScene:
             if instance.follow is not None:
                 parent = index.get(instance.follow[0])
                 instance.follow = None if parent is None else (parent, instance.follow[1])
+            if instance.pickup_parent is not None:
+                instance.pickup_parent = index.get(instance.pickup_parent)
             if instance.placement is not None:
-                instance.placement = records.get(instance.placement.key(), instance.placement)
+                instance.placement = records.get(instance.placement.offset, instance.placement)
             if instance.pickup is not None:
-                instance.pickup = pickups.get(pickup_key(instance.pickup), instance.pickup)
+                instance.pickup = pickups.get((instance.pickup.table, instance.pickup.index), instance.pickup)
             if "⧖" not in instance.label:
                 instance.label = f"⧖ {instance.label}"
             instance.note = f"{instance.note}<br>{after}" if instance.note else after
@@ -1690,7 +1697,7 @@ class LevelScene:
         what = named or _tr('{0}, {1} parts').format(where, len(posed.sources))
         return f"{what} ({label})"
 
-    def _posed(self, actors, anchor, position, yaw, name):
+    def _posed(self, actors, anchor, position, yaw, name, roll=None):
         """A Posed out of a group of simulated actors, or None if they
         drew nothing this scene can show."""
         pieces, owners = [], []
@@ -1725,7 +1732,9 @@ class LevelScene:
         if discarded:
             note += (f"<br>{_tr(DISCARDED_NOTE)}: "
                      + ", ".join(sorted({self.handler_name(a.handler) for a in discarded})))
-        return actor_sim.Posed(name, note, pieces, riders, position, yaw, owners)
+        return actor_sim.Posed(name, note, pieces, riders, position, yaw, owners, roll, anchor.turn, anchor.position,
+                               placement_module.still(self.overlay_path, anchor.record, len(pieces))
+                               if roll is not None else ({}, {}))
 
     @staticmethod
     def _append_pose_loop(instances, head, actor, assembly):
@@ -1757,7 +1766,8 @@ class LevelScene:
                 full_pieces[at] = piece
             posed = actor_sim.Posed(
                 assembly.name, assembly.note, full_pieces, assembly.riders,
-                assembly.origin, assembly.yaw, assembly.owners)
+                assembly.origin, assembly.yaw, assembly.owners, assembly.roll, assembly.turn,
+                assembly.pivot, assembly.still)
             if frame_number == 0:
                 head.assembly = posed
                 head.sources = posed.sources
@@ -1920,9 +1930,13 @@ class LevelScene:
         return None if view in (None, "all", "area") else view
 
     def _given_tables(self):
-        """The pickup tables a level added in the editor got, empty or not."""
-        from game import new_levels
-        return sorted(new_levels.own_tables(self.overlay_data).values()) if self.overlay_data else []
+        """The pickup tables that may be empty: those a level added in the editor got, and emptied ones."""
+        from pathlib import Path
+        from game import new_levels, pickup_edit
+        if not self.overlay_data:
+            return []
+        emptied = pickup_edit.emptied_tables(self.overlay_data, Path(self.exe_path).read_bytes()) if self.exe_path else {}
+        return sorted({*new_levels.own_tables(self.overlay_data).values(), *emptied.values()})
 
     def pickup_table_for_view(self, view=None):
         """A native selector already called by this area's overlay.
@@ -2261,11 +2275,19 @@ class LevelScene:
         under = heights[heights <= base + sunk]
         return float(base - (under.max() if len(under) else heights.min()))
 
+    def companions(self, instance):
+        """The other rows of the same thing, which go where it goes: its idle loop's frames, a
+        sprite beside its model, and how it looks after other events - one record places them all."""
+        def same(other):
+            return (other.flip is not None and other.flip[0] == instance.index
+                    or instance.placement is not None and other.placement is instance.placement
+                    or instance.pickup is not None and other.pickup is instance.pickup
+                    or instance.native_scene_offset is not None
+                    and other.native_scene_offset == instance.native_scene_offset)
+        return [other for other in self.instances if other is not instance and other.follow is None and same(other)]
+
     def _move_pickup_contents(self, instance):
         for child in self.instances:
-            if (child.role == "spawned"
-                    and child.label == instance.label + ": contents"):
-                child.pickup_parent = instance.index
             if child.pickup_parent == instance.index:
                 child.x, child.y, child.z = (instance.x,
                                              instance.y + CHEST_CONTENTS_LIFT,
@@ -2277,7 +2299,6 @@ class LevelScene:
         record = instance.pickup
         if record is None:
             return instance
-        old_label = instance.label
         art = self.reward_art.get(record.contents if record.chest else record.art_reward)
         instance.art = art
         instance.label = record.name(art)
@@ -2297,20 +2318,17 @@ class LevelScene:
             if source and self.group(source)[1] is not None:
                 instance.sources = (source,)
                 instance.art = None
-        # Existing chest previews predate pickup_parent. Adopt them by the
-        # exact old label, keeping indices and other captures unchanged.
-        children = [i for i in self.instances
-                    if i.pickup_parent == instance.index
-                    or (i.role == "spawned" and i.label == old_label + ": contents")]
+        children = [i for i in self.instances if i.pickup_parent == instance.index]
+        contents = _tr('{0}: contents').format(instance.label)
         if record.chest and art is not None and not children:
             child = Instance(index=len(self.instances), role="spawned",
-                             label=instance.label + ": contents",
+                             label=contents,
                              pickup_parent=instance.index)
             self.instances.append(child)
             children.append(child)
         for child in children:
             child.pickup_parent = instance.index
-            child.label = instance.label + ": contents"
+            child.label = contents
             child.sources, child.art = (), None
             child.assembly = None
             child.tris = child.quads = 0
@@ -2514,7 +2532,7 @@ class LevelScene:
                 label=_tr('Area ({0})').format(where), room=number))
 
         # Before Tomba's tree takes them: the trolley spawned the seeds.
-        self._add_trolley_seeds(instances, drew)
+        clips = self._add_trolley_seeds(instances, drew, clips)
         room_box = self.room_bounds()
         used = set()
         assembled = []
@@ -2604,7 +2622,7 @@ class LevelScene:
                 assembly = self._posed(
                     near, actor, np.array(record.position, dtype=np.float64),
                     actor_assembly.degrees_to_units(record.angle),
-                    self.handler_name(record.handler))
+                    self.handler_name(record.handler), actor_assembly.degrees_to_units(record.angle2))
                 if assembly is not None and not assembly.sources:
                     assembly = None
                 if assembly is not None and art:
@@ -2773,6 +2791,7 @@ class LevelScene:
                 note=assembly.note if assembly is not None else "",
                 authored=bool(assembly is None and group is not None
                               and world_placed(group, room_box))))
+            chest = instances[-1].index
             if record.chest and art is not None:
                 # What it holds, over its lid - seen once it is opened.
                 # f_UpdatePersistentChestOpeningAndSpawnDrop hands the drop the
@@ -2791,13 +2810,13 @@ class LevelScene:
                 if model:
                     instances.append(Instance(
                         index=len(instances), role="spawned",
-                        label=_tr('{0}: contents').format(record.name(art)), sources=(drop,),
+                        label=_tr('{0}: contents').format(record.name(art)), sources=(drop,), pickup_parent=chest,
                         name=self.named((drop,)), x=cx, y=cy, z=cz, scene=scene,
                         note=_tr('reward {0}, what the chest gives when opened - a model, file and group from its reward entry').format(record.contents)))
                 elif art.frames:
                     instances.append(Instance(
                         index=len(instances), role="spawned",
-                        label=_tr('{0}: contents').format(record.name(art)), art=art,
+                        label=_tr('{0}: contents').format(record.name(art)), art=art, pickup_parent=chest,
                         x=cx, y=cy, z=cz, scene=scene,
                         note=_tr('reward {0}, what the chest gives when opened').format(record.contents)))
 
@@ -3152,10 +3171,11 @@ class LevelScene:
                             offset=pointer+n*actor_sim.SCENE_RECORD-actor_sim.OVERLAY_BASE
                             if offset in used:continue
                             distance=np.linalg.norm(np.array(instance.game_position)-np.array(row[4:7]))
-                            if distance<=128:candidates.append((distance,offset))
+                            if distance<=128:candidates.append((distance,offset,tuple(row[4:7])))
                     candidates=sorted(set(candidates))
                     if candidates and (len(candidates)==1 or candidates[1][0]-candidates[0][0]>1):
                         instance.native_scene_offset=candidates[0][1];used.add(candidates[0][1])
+                        instance.scene_shift=tuple(int(round(a))-b for a,b in zip(instance.game_position,candidates[0][2]))
 
         # Departure labels come from native transition writes, independently of
         # the arrival markers above. Never infer a departure from proximity.
@@ -3480,21 +3500,23 @@ class LevelScene:
             if floors:
                 self.room_floors[scene] = floors
 
-    def _add_trolley_seeds(self, instances, drew):
+    def _add_trolley_seeds(self, instances, drew, clips):
         """A03's five Seeds of Strength, a movable row each, drawn with the
-        picture their actor drew (game/trolley_seeds.py)."""
+        picture their actor drew (game/trolley_seeds.py). Returns `clips`,
+        the recorded effects, without them."""
         self.trolley_track = None
         if self.area_index != 3 or not self.overlay_data:
-            return
+            return clips
         try:
             track = trolley_seeds.nodes(self.overlay_data)
             seeds = trolley_seeds.read(self.overlay_data)
         except (ValueError, struct.error) as error:
             self.notes.append(_tr('Seeds of Strength: {0}').format(error))
-            return
+            return clips
         self.trolley_track = track
         actors = [a for a in (self.world.actors if self.world is not None else ())
                   if a.polys and a.position is not None and not (a.dead or a.discarded)]
+        own = set()
         for number, (node, offset) in enumerate(seeds):
             at = trolley_seeds.position(track, node, offset)
             actor = next((a for a in actors if id(a) not in drew
@@ -3511,10 +3533,14 @@ class LevelScene:
                 # Its own recorded loop; a still picture if none was kept.
                 clip = getattr(self.world, "member_clips", {}).get(actor.address)
                 frames = tuple(tuple(f) for f in clip) if clip else (tuple(actor.polys),)
+                own.update(repr(polygon) for frame in frames for polygon in frame)
                 self.captured_billboards[index] = frames
                 blend = captured_blend(frames)
                 if blend is not None:
                     self.captured_billboard_blends[index] = blend
+        # Others share their recording: left in it, a moved seed kept a picture where it was.
+        return {family: [tuple(p for p in frame if repr(p) not in own) for frame in clip]
+                for family, clip in clips.items()} if own else clips
 
     def _loads(self, sources):
         """Whether every file a set of sources names reads as a model."""
@@ -3713,6 +3739,9 @@ class LevelScene:
             if number < len(sprites):
                 instance.x, instance.y, instance.z = view_point(
                     sprites[number].position)
+                quad = getattr(sprites[number], "quad", None)
+                if quad is not None:
+                    instance.quad = tuple(view_point(c) for c in quad)
 
     def _field_edge(self, lines, style):
         """The Berry Nuts field's collision: a square Tomba can't leave."""

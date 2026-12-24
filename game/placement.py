@@ -81,7 +81,7 @@ RECORD_SIZE = RECORD.size          # 20
 
 # Where a record's own fields sit, for writing changed ones back.
 POSITION_AT = 2
-ANGLE_AT = 10
+ANGLE_AT, ANGLE2_AT = 10, 12
 
 # Where an overlay's own addresses can point - the same window
 # formats/animation/clut_anim.py uses, and for the same reason: the overlays
@@ -564,8 +564,9 @@ def tables_from_exe(exe_path, area):
     return [address - OVERLAY_BASE for address in addresses]
 
 
-def load_placements(overlay_path):
-    """Every object one area's overlay places, in table order.
+def load_placements(overlay_path, exe_path=None, area=None):
+    """Every object one area's overlay places, in table order. With MAIN.EXE and the area number,
+    also those of a table only one record is left in, which its shape does not tell.
 
     Returns [] rather than raising when there is nothing to find: a
     small area may have no table, and a disc opened somewhere without a
@@ -575,7 +576,21 @@ def load_placements(overlay_path):
             data = f.read()
     except OSError:
         return []
-    return records(data)
+    found = records(data)
+    from game import new_levels
+    if (exe_path and area is not None and AREA_TABLES and 0 <= area < AREA_COUNT
+            and not new_levels.is_level(data)):
+        with open(exe_path, "rb") as f:
+            exe = f.read()
+        known = {r.offset for r in found}
+        for address, _sites in new_levels.object_tables(exe, area):
+            at = address - OVERLAY_BASE
+            lone = _record(data, at) if address and at not in known else None
+            if lone is not None and data[at + RECORD_SIZE:at + RECORD_SIZE + 1] == bytes([END]):
+                lone.last, lone.table = True, max((r.table for r in found), default=-1) + 1
+                known.add(at)
+                found.append(lone)
+    return found
 
 
 def records(data):
@@ -597,7 +612,7 @@ def records(data):
 def patch(data, placements):
     """`data` with each placement's position and angle written back.
 
-    Only the six position bytes and the two angle bytes are touched -
+    Only the six position bytes and the four angle bytes are touched -
     everything else in a record is what the game runs the object with,
     and none of it is this editor's to change."""
     out = bytearray(data)
@@ -606,6 +621,7 @@ def patch(data, placements):
                          int(placement.x), int(placement.y), int(placement.z))
         struct.pack_into("<h", out, placement.offset + ANGLE_AT,
                          int(placement.angle))
+        struct.pack_into("<h", out, placement.offset + ANGLE2_AT, int(placement.angle2))
     return bytes(out)
 
 
@@ -674,6 +690,36 @@ def _us_handler(overlay_name, handler):
     image = (os.path.splitext(overlay_name)[0].upper()
              if build.overlay_base <= handler < build.area_base else game_build.MAIN)
     return build.us(handler, image) or handler
+
+
+_TURNS = {}
+
+
+def turns(overlay_name, record):
+    """(whether the game turns this object about Y, about Z) by its record's angles."""
+    used = _turns(overlay_name, record)[0]
+    return "y" in used, "z" in used
+
+
+def still(overlay_name, record, pieces):
+    """({piece that does not turn with it: whether it is carried round}, for Y and for Z)."""
+    _used, *rows = _turns(overlay_name, record)
+    return tuple({**dict.fromkeys(row[1], False), **dict.fromkeys(row[2], True)}
+                 if row and row[0] == pieces else {} for row in rows)
+
+
+def _turns(overlay_name, record):
+    """[angles used, [pieces, those that stay, those carried round] about Y, the same about Z]
+    out of object_turns.json.
+
+    Every area was run with each angle changed, and what its code then drew compared. An object
+    it does not list turns whole by both."""
+    if not _TURNS:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "object_turns.json"), encoding="utf-8") as f:
+            _TURNS.update(json.load(f))
+    name = os.path.splitext(os.path.basename(overlay_name or ""))[0].upper()
+    key = f"{record.kind}.{record.slot} {hex(_us_handler(overlay_name or '', record.handler))}"
+    return _TURNS.get(name, {}).get(key, ["yz", None, None])
 
 
 def load_bindings(overlay_name, path=None, section=None):

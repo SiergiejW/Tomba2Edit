@@ -124,16 +124,42 @@ def _free_slot(exe, size):
     return at
 
 
+def _rows(overlay, start):
+    out = []
+    while start >= 0 and (record := placement._record(overlay, start + len(out) * placement.RECORD_SIZE)) is not None:
+        out.append(record)
+    return out
+
+
+def section_table(overlay, exe, source, position):
+    """Overlay offset of the object table in force at `position`, for the area whose tables hold `source`.
+    An area has one per section and loads only that, so the game's nearest own object tells which."""
+    from game import new_levels
+    for area in range(placement.AREA_COUNT):
+        starts = [address - placement.OVERLAY_BASE for address, _sites in new_levels.object_tables(exe, area)]
+        tables = [(start, _rows(overlay, start)) for start in dict.fromkeys(starts)]
+        if len(tables) < 2 or not any(start <= source < start + max(len(rows), 1) * placement.RECORD_SIZE
+                                      for start, rows in tables):
+            continue
+        near = [(sum((a - b) ** 2 for a, b in zip(row.position, position)), start != source, start)
+                for start, rows in tables for row in rows]
+        return min(near)[2] if near else None
+    return None
+
+
 def copy_placement(overlay, exe, source, position, slot=None, handler=None, record=None):
     """(overlay, MAIN.EXE) with a copy of the placement record at overlay
-    offset `source` standing at `position`, in the same table. `slot` and
+    offset `source` standing at `position`, in the table its section of the area uses. `slot` and
     `handler` replace the original's. With `record` (bytes) that one is added
-    instead, to the table at or around `source`, which may be empty."""
+    instead; `source` may then be a table's start, and the table empty."""
     if not pickup_edit.window_supported():
         raise placement.PlacementError(_tr("Adding objects needs free RAM measured for this version of the game, "
                                        "and it has not been."))
-    out, exe = bytearray(overlay), bytearray(exe)
     size = placement.RECORD_SIZE
+    table = section_table(overlay, exe, source, position)
+    if table is not None:
+        record, source = record or overlay[source:source + size], table
+    out, exe = bytearray(overlay), bytearray(exe)
     references = _references(exe)
 
     def length(start):

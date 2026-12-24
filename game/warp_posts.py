@@ -192,10 +192,9 @@ def mirror_table_move(sibling, previous, edited):
     moves = {(old - new_npc.BASE, new - new_npc.BASE): number
              for number, ((old, _), (new, _)) in enumerate(zip(before, after)) if old != new}
     for (source, target), number in moves.items():
-        table = next((records for records in placement.find_tables(sibling)
-                      if records[0].offset == source), None)
+        table = object_copy._rows(sibling, source)
         end = target + object_copy.slot_bytes(number)
-        if not table or end > len(out) or any(out[target:end]) or len(table) > object_copy.capacity(number):
+        if sibling[source + len(table) * placement.RECORD_SIZE] != placement.END or end > len(out) or any(out[target:end]) or len(table) > object_copy.capacity(number):
             raise ValueError(_tr("The linked level has no space for its object table."))
         size = len(table) * placement.RECORD_SIZE + 1
         out[target:target+size] = sibling[source:source+size]

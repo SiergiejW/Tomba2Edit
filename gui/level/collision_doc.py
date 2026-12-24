@@ -1,0 +1,615 @@
+"""The collision editor's work: the paths being edited, what is picked, undo, and the level's ground.
+
+No widgets here. The two views of gui/level/collision_views.py draw this and send it what the mouse does,
+both in the terms of formats/collision/scld_edit.py: a path, how far along it (s) and a height (y down).
+"""
+from dataclasses import dataclass
+import math
+
+import numpy as np
+from PyQt6.QtCore import QObject, pyqtSignal
+
+from formats.collision import surfaces
+from formats.collision.scld_edit import Collision, CollisionError, Plane, Strip, Switch, Wall, _bends, _height
+from formats.collision.scld_geometry import CEILING, FLOOR
+from gui.i18n import tr as _tr
+
+UNDO = 100
+STEP = 160              # a rise the ground may take between two points and still be the same ground
+FLAT = 6                # how far off a straight line the ground may be before it gets a point of its own
+WALL = 400              # a wall made out of a floor
+DEEP = 400              # under a pit or a sea with no bottom: a floor closer than this is in the way
+BLOCK = 192             # a wall for both sides is this thick: the game's walls are three cells deep
+
+
+@dataclass
+class Spot:
+    """A place an end of a new path can go: a free point, an `end` of path `number`, or its "middle"."""
+    x: float
+    y: float
+    z: float
+    number: int = 0
+    end: str = ""
+
+
+class Ground:
+    """The level's mesh, asked for heights."""
+
+    def __init__(self, vertices, faces):
+        """`vertices` in the viewer's axes (z, -y, x), in the game's units."""
+        v = np.asarray(vertices, dtype=np.float64).reshape(-1, 3)
+        self.points = np.stack([v[:, 2], -v[:, 1], v[:, 0]], axis=1)[np.asarray(faces, dtype=np.int64).reshape(-1, 3)]
+        flat = self.points[:, :, (0, 2)]
+        self.low, self.high = (flat.min(axis=1), flat.max(axis=1)) if len(flat) else (np.zeros((0, 2)), np.zeros((0, 2)))
+
+    def near(self, x0, z0, x1, z1):
+        """Only what is over or under this box."""
+        out = Ground.__new__(Ground)
+        keep = ((self.high >= (min(x0, x1), min(z0, z1))) & (self.low <= (max(x0, x1), max(z0, z1)))).all(axis=1)
+        out.points, out.low, out.high = self.points[keep], self.low[keep], self.high[keep]
+        return out
+
+    def heights(self, x, z):
+        """Every y of the mesh at a map point, from the highest."""
+        found = self.points[((self.low <= (x, z)) & (self.high >= (x, z))).all(axis=1)]
+        if not len(found):
+            return []
+        a, b, c = found[:, 0], found[:, 1], found[:, 2]
+        d = (b[:, 2] - c[:, 2]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 2] - c[:, 2])
+        with np.errstate(divide="ignore", invalid="ignore"):
+            u = ((b[:, 2] - c[:, 2]) * (x - c[:, 0]) + (c[:, 0] - b[:, 0]) * (z - c[:, 2])) / d
+            v = ((c[:, 2] - a[:, 2]) * (x - c[:, 0]) + (a[:, 0] - c[:, 0]) * (z - c[:, 2])) / d
+        on = (np.abs(d) > 1e-6) & (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6)
+        y = u * a[:, 1] + v * b[:, 1] + (1 - u - v) * c[:, 1]
+        return sorted(float(h) for h in y[on])
+
+    def at(self, x, z, near, reach=STEP):
+        """The height of the ground closest to `near`, or None."""
+        found = min(self.heights(x, z), key=lambda y: abs(y - near), default=None)
+        return found if found is not None and abs(found - near) <= reach else None
+
+    def follow(self, places, first, last=None):
+        """[(s, y)] along `places` [(s, x, z)], keeping to the ground walked on; straight over what has none."""
+        if not places:
+            return []
+        area = self.near(min(p[1] for p in places), min(p[2] for p in places),
+                         max(p[1] for p in places), max(p[2] for p in places))
+        length, now, out = places[-1][0] - places[0][0] or 1, first, []
+        for s, x, z in places:
+            line = first if last is None else first + (last - first) * (s - places[0][0]) / length
+            found = area.heights(x, z)
+            best = min(found, key=lambda y: min(abs(y - now), abs(y - line) + STEP / 2), default=None)
+            if best is None or abs(best - now) > STEP and abs(best - line) > STEP:
+                best = now if last is None else line
+            out.append((s, best))
+            now = best
+        return out
+
+    def slice(self, x1, z1, x2, z2):
+        """[((s, y), (s, y))] where the mesh meets the upright plane over a line."""
+        length = math.hypot(x2 - x1, z2 - z1)
+        if not length or not len(self.points):
+            return []
+        hx, hz = (x2 - x1) / length, (z2 - z1) / length
+        p = self.near(x1, z1, x2, z2).points
+        if not len(p):
+            return []
+        s = (p[:, :, 0] - x1) * hx + (p[:, :, 2] - z1) * hz
+        off = (p[:, :, 0] - x1) * -hz + (p[:, :, 2] - z1) * hx
+        out = []
+        for sides, along, high in zip(off, s, p[:, :, 1]):
+            cut = []
+            for i, j in ((0, 1), (1, 2), (2, 0)):
+                if (sides[i] > 0) != (sides[j] > 0):
+                    t = sides[i] / (sides[i] - sides[j])
+                    cut.append((float(along[i] + (along[j] - along[i]) * t), float(high[i] + (high[j] - high[i]) * t)))
+            if len(cut) == 2 and max(cut[0][0], cut[1][0]) >= 0 and min(cut[0][0], cut[1][0]) <= length:
+                out.append((cut[0], cut[1]))
+        return out
+
+
+class Doc(QObject):
+    changed = pyqtSignal()          # the paths
+    picked = pyqtSignal()           # what is picked, the tool, or a line being drawn
+    said = pyqtSignal(str)          # something for the status line
+
+    def __init__(self, blob, area, ground, new_level=False):
+        super().__init__()
+        self.collision, self.area, self.ground, self.new_level = Collision(blob), area, ground, new_level
+        self.saved = self.collision.data() if self.collision.planes else b""
+        self.number, self.thing, self.knot = 0, None, None
+        self.tool = "select"
+        self.snap, self.parts = True, 0         # points per new segment; 0 as many as the ground needs
+        self.surface = next(iter(surfaces.known(area)))
+        self.layer = next((s for s in surfaces.known(area) if surfaces.passes(s.top | FLOOR)), None)
+        self.wall_side, self.how = 0, "walk"    # 0 is a wall for both sides
+        self.start = None                       # (path, s) where a new level begins
+        self.start_changed = False
+        self.draft = None                       # the first Spot of a path, or [(s, y), ...] on the picked one
+        self.live = None                        # what is being dragged, drawn in place of what it was
+        self.undone, self.done, self._things = [], [], {}
+
+    # --- looking ----------------------------------------------------------
+
+    @property
+    def plane(self):
+        planes = self.collision.planes
+        return planes[self.number - 1] if 0 < self.number <= len(planes) and planes[self.number - 1] in [p for _n, p in self.collision.shown()] else None
+
+    def things(self, number=None):
+        """(strips, walls, switches) of a path."""
+        number = number or self.number
+        if number not in self._things:
+            plane = self.collision.planes[number - 1]
+            self._things[number] = plane.strips(), plane.walls(), plane.switch_list()
+        return self._things[number]
+
+    @property
+    def dirty(self):
+        return self.start_changed or bool(self.done) and (self.collision.data() if self.collision.planes else b"") != self.saved
+
+    def common_ground(self):
+        """The kind bits most floors of the level have."""
+        count = {}
+        for number, _plane in self.collision.shown():
+            for strip in self.things(number)[0]:
+                if strip.role == "floor" and not surfaces.passes(strip.kind) and surfaces.find(self.area, strip.kind):
+                    top = strip.kind & surfaces.TOP
+                    count[top] = count.get(top, 0) + len(strip.parts)
+        return max(count, key=count.get, default=0) if count else 0
+
+    def y_at(self, number, s, near=None):
+        """The floor of a path at `s`: the one closest to `near`, else the highest."""
+        found = [_height(f.knots, s) for f in self.things(number)[0]
+                 if f.role == "floor" and not surfaces.passes(f.kind) and f.knots[0][0] - 2 <= s <= f.knots[-1][0] + 2]
+        return min(found, key=lambda y: abs(y - near) if near is not None else y, default=None)
+
+    def end_spot(self, number, end, near=None):
+        plane = self.collision.planes[number - 1]
+        s = 0.0 if end == "start" else plane.length
+        x, z = (plane.x1, plane.z1) if end == "start" else (plane.x2, plane.z2)
+        y = self.y_at(number, s, near)
+        if y is None:
+            y = min((k[1] for t in self.things(number)[0] for k in t.knots), default=0)
+        return Spot(x, y, z, number, end)
+
+    def joint(self, number, end):
+        """[(path, end)] of the ends that meet at this one and are linked."""
+        plane, out = self.collision.planes[number - 1], [(number, end)]
+        other = getattr(plane, end)
+        if 0 < other <= len(self.collision.planes):
+            back = "end" if end == "start" else "start"
+            neighbour, here, there = self.collision.planes[other - 1], self.end_spot(number, end), self.end_spot(other, back)
+            if getattr(neighbour, back) == number and math.dist((here.x, here.z), (there.x, there.z)) <= 4:
+                out.append((other, back))
+        return out
+
+    def chain(self, number):
+        """Every path linked end to end with this one."""
+        found, todo = [], [number]
+        while todo:
+            n = todo.pop()
+            if n in found or not 0 < n <= len(self.collision.planes):
+                continue
+            found.append(n)
+            todo += [other for end in ("start", "end") for other, _e in self.joint(n, end)]
+        return found
+
+    # --- picking ----------------------------------------------------------
+
+    def pick(self, number, thing=None, knot=None):
+        self.number, self.thing, self.knot, self.live = number, thing, knot, None
+        self.picked.emit()
+
+    def use(self, tool):
+        self.tool, self.draft, self.live = tool, None, None
+        self.picked.emit()
+
+    def _nearest(self, like):
+        """What the changed path has where `like` was."""
+        if like is None or self.plane is None:
+            return None
+        strips, walls, switches = self.things()
+        if isinstance(like, Strip):
+            middle = (like.knots[0][0] + like.knots[-1][0]) / 2
+            y = _height(like.knots, middle)
+            same = [t for t in strips if t.role == like.role and t.knots[0][0] - 2 <= middle <= t.knots[-1][0] + 2]
+            return min(same, key=lambda t: abs(_height(t.knots, middle) - y) + (t.kind != like.kind) * 64, default=None)
+        if isinstance(like, Wall):
+            return min(walls, key=lambda t: abs(t.s - like.s) + abs(t.low - like.low) + abs(t.high - like.high)
+                       + 1000 * (t.against != like.against), default=None)
+        return min(switches, key=lambda t: abs(t.s - like.s) + 1000 * (t.way != like.way), default=None)
+
+    # --- changing ---------------------------------------------------------
+
+    def change(self, work):
+        """Run `work()` as one step to undo. It returns what should be picked, or None for what was."""
+        before = self.collision.copy(), self.number, self.start, self.start_changed
+        spot = self.thing.knots[self.knot] if self.knot is not None and isinstance(self.thing, Strip) else None
+        try:
+            made = work()
+            if self.collision.planes:
+                self.collision.data()
+        except CollisionError as exc:
+            self.collision, self.number, self.start, self.start_changed = before
+            self._things.clear()
+            self.thing, self.live = self._nearest(self.thing), None
+            self.changed.emit()
+            self.said.emit(str(exc))
+            return False
+        self.done = (self.done + [before])[-UNDO:]
+        self.undone.clear()
+        self._refresh(made, spot)
+        return True
+
+    def _refresh(self, like=None, spot=None):
+        self._things.clear()
+        self.live = None
+        self.thing = self._nearest(like if like is not None else self.thing)
+        self.knot = None
+        if spot is not None and isinstance(self.thing, Strip):
+            self.knot = min(range(len(self.thing.knots)), key=lambda n: math.dist(self.thing.knots[n], spot))
+        if self.plane is None:
+            self.number = 0
+        self.changed.emit()
+        self.picked.emit()
+
+    def _swap(self, out, back):
+        if not out:
+            return
+        back.append((self.collision, self.number, self.start, self.start_changed))
+        self.collision, self.number, self.start, self.start_changed = out.pop()
+        self.draft = None
+        self._refresh()
+
+    def undo(self):
+        self._swap(self.done, self.undone)
+
+    def redo(self):
+        self._swap(self.undone, self.done)
+
+    # --- a new path -------------------------------------------------------
+
+    def heights_for(self, plane, first, last):
+        """The points of a new floor from height `first` to `last`, as many as asked for."""
+        stops = plane.stops()
+        places = [(s, *plane.at(s)) for s in stops]
+        line = self.ground.follow(places, first, last) if self.snap else [
+            (s, first + (last - first) * s / (plane.length or 1)) for s in stops]
+        line[0], line[-1] = (0.0, first), (plane.length, last)
+        if not self.parts:
+            return _bends(line, FLAT)
+        wanted = [plane.length * n / self.parts for n in range(self.parts + 1)]
+        taken = sorted({min(range(len(line)), key=lambda n: abs(line[n][0] - s)) for s in wanted})
+        return [(line[n][0], int(round(line[n][1]))) for n in taken]
+
+    def plan(self, a, b, eye=None):
+        """(plane, whether it runs from `a`, its floor's points) of a path between two spots.
+
+        A path is seen from its right, so one that continues another keeps to its direction, and a new one
+        turns its right side to `eye`, the (x, z) of the camera."""
+        forward = True
+        if a.end in ("start", "end"):
+            forward = a.end == "end"
+        elif b.end in ("start", "end"):
+            forward = b.end == "start"
+        elif eye is not None:
+            forward = (b.x - a.x) * (eye[1] - a.z) - (b.z - a.z) * (eye[0] - a.x) <= 0
+        one, two = (a, b) if forward else (b, a)
+        plane = Plane.new(*(int(round(v)) for v in (one.x, one.z, two.x, two.z)))
+        return plane, forward, self.heights_for(plane, one.y, two.y)
+
+    def add_path(self, a, b, eye=None):
+        """The path from Spot `a` to `b`, joined to what they are on. Returns the Spot to go on from, or None."""
+        made = []
+
+        def work():
+            first = not self.collision.planes
+            plane, forward, knots = self.plan(a, b, eye)
+            strip = plane.add_strip(self.surface.top | FLOOR, knots)
+            number = self.collision.add(plane)
+            self._things.clear()
+            for spot, end in ((a, "start" if forward else "end"), (b, "end" if forward else "start")):
+                self._attach(number, end, spot)
+            if self.new_level and (first or self.start is None):
+                self.start, self.start_changed = (number, 30.0 if forward else plane.length - 30), True
+            made.append((number, "end" if forward else "start"))
+            self.number = number
+            return strip
+        if not self.change(work):
+            return None
+        return self.end_spot(*made[0], near=b.y)
+
+    def _attach(self, number, end, spot):
+        """Join one end of a path to the spot it was drawn on."""
+        if not spot.number:
+            return
+        plane, other = self.collision.planes[number - 1], self.collision.planes[spot.number - 1]
+        if spot.end != "middle" and spot.end != end and not getattr(other, spot.end):
+            Collision.set_link(plane, end, spot.number)
+            Collision.set_link(other, spot.end, number)
+        else:
+            self.collision.join(number, end, spot.number, how=self.how)
+
+    # --- on the picked path -----------------------------------------------
+
+    def fit(self, s, y, reach=STEP):
+        """A point of the picked path, on the ground if that is close."""
+        plane = self.plane
+        s = max(0.0, min(plane.length, s))
+        if self.snap:
+            found = self.ground.at(*plane.at(s), y, reach)
+            y = y if found is None else found
+        return s, int(round(y))
+
+    def draw_strip(self, knots, kind):
+        def work():
+            if kind & FLOOR and self.snap and len(knots) == 2 and not surfaces.passes(kind) and self.parts != 1:
+                return self.plane.add_strip(kind, self._between(*sorted(knots)))
+            return self.plane.add_strip(kind, knots)
+        return self.change(work)
+
+    def _between(self, a, b):
+        stops = [a[0]] + [s for s in self.plane.stops() if a[0] + 1 < s < b[0] - 1] + [b[0]]
+        line = self.ground.follow([(s, *self.plane.at(s)) for s in stops], a[1], b[1]) if self.snap else [
+            (s, a[1] + (b[1] - a[1]) * (s - a[0]) / ((b[0] - a[0]) or 1)) for s in stops]
+        line[0], line[-1] = a, b
+        if not self.parts:
+            return _bends(line, FLAT)
+        taken = sorted({min(range(len(line)), key=lambda n: abs(line[n][0] - a[0] - (b[0] - a[0]) * k / self.parts))
+                        for k in range(self.parts + 1)})
+        return [(line[n][0], int(round(line[n][1]))) for n in taken]
+
+    def draw_wall(self, s, low, high):
+        def work():
+            walls = [self.plane.add_wall(s, low, high, against) for against in ((1, -1) if not self.wall_side else (self.wall_side,))]
+            if len(walls) > 1:                      # a block: the other side of the same cells
+                far = min(self.plane.length, walls[0].s + BLOCK)
+                walls[1] = self.plane.change_wall(walls[1], s=far)
+            return walls[0]
+        return self.change(work)
+
+    def draw_layer(self, a, b, layer=None):
+        """Water, snow or a pit between two places, level at the first one's height."""
+        layer = layer or self.layer
+        (s0, y), (s1, _y) = a, b
+
+        def work():
+            dug = surfaces.falls_in(layer) and self._dig(min(s0, s1), max(s0, s1), y, layer)
+            strip = self.plane.add_strip(layer.top | FLOOR, [(s0, y), (s1, y)])
+            if layer.bed is not None and not dug:
+                self._beds(strip, layer.bed)
+            return strip
+        return self.change(work)
+
+    def _dig(self, s0, s1, y, layer):
+        """Take away the floor that would keep him from falling into `layer`; water gets a bottom and sides."""
+        plane, cut = self.plane, False
+        for strip in plane.strips():
+            if strip.role != "floor" or surfaces.passes(strip.kind):
+                continue
+            a, b = max(s0, strip.knots[0][0]), min(s1, strip.knots[-1][0])
+            if b - a < 1 or not y - 100 <= _height(strip.knots, (a + b) / 2) < y + (layer.depth or DEEP):
+                continue
+            knots, kind, cut = strip.knots, strip.kind, True
+            plane.remove(strip)
+            for lo, hi in ((knots[0][0], a), (b, knots[-1][0])):
+                if hi - lo >= 64:
+                    inside = [k for k in knots if lo < k[0] < hi]
+                    plane.add_strip(kind, [(lo, _height(knots, lo)), *inside, (hi, _height(knots, hi))])
+        if not cut:
+            return False
+        if layer.bed is not None:
+            plane.add_strip(layer.bed | FLOOR, [(s0, y + layer.depth), (s1, y + layer.depth)])
+            for s, against in ((s0, -1), (s1, 1)):
+                if 64 < s < plane.length - 64:
+                    plane.add_wall(s, y + layer.depth, y, against)
+        self.said.emit(_tr("The floor there made way for it. Undo brings it back."))
+        return True
+
+    def _beds(self, strip, top, only=None):
+        """Give the floor right under a layer its kind."""
+        for cell, rec in strip.parts:
+            under = [r for r in cell.records if r.kind & FLOOR and r is not rec and not surfaces.passes(r.kind)
+                     and r.pos + r.rise / 2 >= rec.pos]
+            if under:
+                bed = min(under, key=lambda r: r.pos)
+                if only is None or bed.kind & surfaces.TOP == only:
+                    bed.kind = bed.kind & ~surfaces.TOP | top
+        self.plane.touch()
+
+    def remove(self):
+        """Delete what is picked: a point, a surface, wall or switch, else the whole path."""
+        plane, thing = self.plane, self.thing
+        if plane is None:
+            return False
+        if self.knot is not None and isinstance(thing, Strip) and len(thing.knots) > 2:
+            knots = [k for n, k in enumerate(thing.knots) if n != self.knot]
+            self.knot = None
+            return self.change(lambda: plane.change_strip(thing, knots=knots))
+
+        def work():
+            if isinstance(thing, Switch):
+                plane.no_turn("end" if thing.s > plane.length / 2 else "start") if thing.way == "auto" else plane.drop_switch(thing)
+            elif thing is not None:
+                layer = surfaces.find(self.area, thing.kind) if isinstance(thing, Strip) else None
+                if layer and layer.bed is not None:
+                    self._beds(thing, self.common_ground(), layer.bed)
+                plane.remove(thing)
+            else:
+                self.collision.remove(self.number)
+                if self.start and self.start[0] == self.number:
+                    self.start = None
+                self.number = 0
+            self.thing = self.knot = None
+        return self.change(work)
+
+    def clear(self):
+        def work():
+            self.collision, self.start, self.number, self.thing, self.knot = Collision(), None, 0, None, None
+        return self.change(work)
+
+    def set_knot(self, strip, n, s, y):
+        """Knot `n` moved. Its neighbours stay, so it cannot pass them."""
+        knots = list(strip.knots)
+        low = knots[n - 1][0] + 1 if n else 0.0
+        high = knots[n + 1][0] - 1 if n + 1 < len(knots) else self.plane.length
+        s = max(low, min(high, self.plane.stop_near(s)))
+        knots[n] = s, int(round(y))
+        return knots
+
+    def add_knot(self, strip, s):
+        s = self.plane.stop_near(s)
+        if any(abs(k[0] - s) < 2 for k in strip.knots):
+            return False
+        knots = sorted(strip.knots + [(s, _height(strip.knots, s))])
+        if self.snap and strip.role == "floor":
+            s, y = self.fit(*next(k for k in knots if k[0] == s))
+            knots = [(s, y) if k[0] == s else k for k in knots]
+        self.thing, self.knot = Strip(strip.kind, knots, strip.parts), next(n for n, k in enumerate(knots) if k[0] == s)
+        self.picked.emit()              # a point on a straight line lasts until it is moved or something else is picked
+        return True
+
+    def reshape(self, strip, knots):
+        return self.change(lambda: self.plane.change_strip(strip, knots=knots))
+
+    def subdivide(self, strip, parts):
+        """Even points along a surface, heights as they are."""
+        a, b = strip.knots[0][0], strip.knots[-1][0]
+        places = sorted({a, b, *(self.plane.stop_near(a + (b - a) * n / parts) for n in range(1, parts))})
+        knots = [(s, _height(strip.knots, s)) for s in places if a <= s <= b]
+        self.thing, self.knot = Strip(strip.kind, knots, strip.parts), None
+        self.picked.emit()
+
+    def to_ground(self, strips):
+        """Put floors on the level's mesh."""
+        plane = self.plane
+
+        def work():
+            last = None
+            for strip in strips:
+                stops = [strip.knots[0][0]] + [s for s in plane.stops() if strip.knots[0][0] + 1 < s < strip.knots[-1][0] - 1] + [strip.knots[-1][0]]
+                line = []
+                for s in stops:
+                    y = _height(strip.knots, s)
+                    found = self.ground.at(*plane.at(s), y, 2 * STEP)
+                    line.append((s, y if found is None else found))
+                last = plane.change_strip(strip, knots=_bends(line, FLAT))
+            return last
+        return self.change(work)
+
+    def turn_into(self, role):
+        """The picked surface or wall as something else."""
+        plane, thing = self.plane, self.thing
+        bit = {"floor": FLOOR, "ceiling": CEILING}.get(role)
+
+        def work():
+            if isinstance(thing, Strip) and bit:
+                top = self.common_ground() if role == "floor" else 0
+                return plane.change_strip(thing, kind=bit | top)
+            if isinstance(thing, Strip):
+                s, y = thing.knots[0]
+                plane.remove(thing)
+                return plane.add_wall(s, y, y - WALL, 1)
+            plane.remove(thing)
+            far = max(0.0, min(plane.length, thing.s + thing.against * BLOCK))
+            y = thing.high if role == "floor" else thing.low
+            return plane.add_strip(bit | (self.common_ground() if role == "floor" else 0), sorted([(thing.s, y), (far, y)]))
+        return self.change(work)
+
+    # --- paths and each other ----------------------------------------------
+
+    def move_end(self, number, end, x, z):
+        """Take an end somewhere else, with the end linked to it."""
+        def work():
+            planes = self.collision.planes
+            for n, e in self.joint(number, end):
+                p = planes[n - 1]
+                line = (x, z, p.x2, p.z2) if e == "start" else (p.x1, p.z1, x, z)
+                planes[n - 1] = p.moved(*(int(round(v)) for v in line), planes)
+        return self.change(work)
+
+    def reverse(self, number):
+        """Look at a path, and all it goes on to, from the other side."""
+        def work():
+            planes = self.collision.planes
+            for n in self.chain(number):
+                planes[n - 1] = planes[n - 1].reversed(planes)
+                if self.start and self.start[0] == n:
+                    self.start = n, planes[n - 1].length - self.start[1]
+            self.thing = self.knot = None
+        return self.change(work)
+
+    def set_link(self, number, end, other):
+        """What is past an end, both ways."""
+        def work():
+            planes, back = self.collision.planes, "end" if end == "start" else "start"
+            old = getattr(planes[number - 1], end)
+            if 0 < old <= len(planes) and getattr(planes[old - 1], back) == number:
+                Collision.set_link(planes[old - 1], back, 0)
+            Collision.set_link(planes[number - 1], end, other)
+            if other and not getattr(planes[other - 1], back):
+                Collision.set_link(planes[other - 1], back, number)
+        return self.change(work)
+
+    def connect(self, a, b):
+        """Join two places, each (path, s), the way they meet: end to end, an end on a path, or crossing."""
+        planes = self.collision.planes
+        if a[0] == b[0]:
+            self.said.emit(_tr("Pick a place on another path."))
+            return False
+
+        def end_of(number, s):
+            length = planes[number - 1].length
+            return "start" if s < min(100, length / 4) else "end" if s > length - min(100, length / 4) else ""
+
+        def work():
+            (one, s1), (two, s2) = a, b
+            e1, e2 = end_of(one, s1), end_of(two, s2)
+            if e1 and e2:
+                there = self.end_spot(two, e2)
+                here = self.end_spot(one, e1)
+                if math.dist((here.x, here.z), (there.x, there.z)) > 600:
+                    raise CollisionError(_tr("These ends are too far apart. Drag one onto the other first."))
+                if getattr(planes[one - 1], e1) or getattr(planes[two - 1], e2):
+                    raise CollisionError(_tr("One of these ends already goes on to another path."))
+                if e1 == e2:                        # they face each other: turn the one that leads nowhere else
+                    n = min((one, two), key=lambda n: len(self.chain(n)))
+                    for m in self.chain(n):
+                        planes[m - 1] = planes[m - 1].reversed(planes)
+                    self._things.clear()
+                    flip = {"start": "end", "end": "start"}
+                    e1, e2 = (flip[e1], e2) if n == one else (e1, flip[e2])
+                p = planes[one - 1]
+                if (here.x, here.z) != (there.x, there.z):
+                    planes[one - 1] = p.moved(*((there.x, there.z, p.x2, p.z2) if e1 == "start" else (p.x1, p.z1, there.x, there.z)), planes)
+                Collision.set_link(planes[one - 1], e1, two)
+                Collision.set_link(planes[two - 1], e2, one)
+            elif e1 or e2:
+                (n, e), (main, s) = ((one, e1), (two, s2)) if e1 else ((two, e2), (one, s1))
+                self.collision.join(n, e, main, how=self.how)
+            else:
+                here, there = planes[one - 1].at(s1), planes[two - 1].at(s2)
+                if math.dist(here, there) > 200:
+                    raise CollisionError(_tr("The two paths don't meet there."))
+                for n, s, other in ((one, s1, two), (two, s2, one)):
+                    p, q = planes[n - 1], planes[other - 1]
+                    far = q.at(0 if q.s_of(*p.at(s)) > q.length / 2 else q.length)
+                    p.add_switch(s, p.side_of(*far), other, q, self.how)
+        return self.change(work)
+
+    def set_switch(self, switch, way=None, dest=None, how=None):
+        """The same switch with something about it changed."""
+        way, dest, how = way or switch.way, dest or switch.dest, how or switch.how
+        planes, plane = self.collision.planes, self.plane
+
+        def work():
+            if switch.way == "auto":
+                plane.no_turn("end" if switch.s > plane.length / 2 else "start")
+            else:
+                plane.drop_switch(switch)
+            if way == "auto":
+                plane.turn("end" if switch.s > plane.length / 2 else "start", dest, planes[dest - 1], hop=how != "walk")
+                return next(s for s in plane.switch_list() if s.way == "auto")
+            return plane.add_switch(switch.s, way, dest, planes[dest - 1], how, switch.height, max(2, len(switch.cells)))
+        return self.change(work)

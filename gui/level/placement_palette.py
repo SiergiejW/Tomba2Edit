@@ -13,7 +13,7 @@ PRESETS = (("chest", N_("Chest"), N_("Red chest")),
            ("npc", N_("NPC"), N_("New NPC (model chosen on drop)")),
            ("enemy", N_("Enemy"), N_("Another of one of the area's creatures (chosen on drop)")),
            ("sign", N_("Signpost"), N_("New signpost with your text (edits a selected custom one)")),
-           ("door", N_("Laughing and Crying Doors"), N_("A door that makes Tomba laugh or cry (Donglin Forest)")),
+           ("door", N_("Laughing / Crying Door"), N_("A door that makes Tomba laugh or cry (Donglin Forest)")),
            ("prop", N_("Prop / model"), N_("Any model of the area, just to look at (chosen on drop)")),
            ("warp", N_("Warp pair"), N_("Two linked warp posts: drop one, then drop the other")))
 

@@ -87,6 +87,8 @@ object, every animation.
 
 * **MDAT** level geometry, textured, with per-polygon inspection
 * **SCLD** collision planes, walls and paths
+* A collision editor: draw paths, floors, ceilings, walls and water, and join
+  paths. See [collision editing](docs/collision-editing.md).
 * **DRWA / DRWB** drawmaps
 * **BGMP** background maps
 * A level editor that assembles a whole area - objects, pickups, chests,
