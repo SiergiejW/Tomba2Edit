@@ -60,6 +60,7 @@ def coding(byte):
 RAW = (SECTOR, PAYLOAD, True)
 FLAT = (FORM2_LEN, 0, False)
 CHANNELS = 32
+READ_AT_ONCE = 512
 
 
 def framing(path):
@@ -83,12 +84,15 @@ def sectors(image, lba, count):
     """Yield (index, subheader, payload) for a run of raw sectors.
 
     `image` is an open file on a 2352-byte-per-sector track."""
-    image.seek(lba * SECTOR)
-    for i in range(count):
-        raw = image.read(SECTOR)
-        if len(raw) < SECTOR:
+    for first in range(0, count, READ_AT_ONCE):
+        want = min(READ_AT_ONCE, count - first)
+        image.seek((lba + first) * SECTOR)
+        run = image.read(want * SECTOR)
+        for n in range(len(run) // SECTOR):
+            raw = run[n * SECTOR:(n + 1) * SECTOR]
+            yield first + n, raw[SUBHEADER:SUBHEADER + 8], raw[PAYLOAD:PAYLOAD + FORM2_LEN]
+        if len(run) < want * SECTOR:
             return
-        yield i, raw[SUBHEADER:SUBHEADER + 8], raw[PAYLOAD:PAYLOAD + FORM2_LEN]
 
 
 def channel_map(image, lba, count, frame=RAW):

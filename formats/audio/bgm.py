@@ -35,6 +35,8 @@ quiet.
 """
 import struct
 
+import numpy as np
+
 from formats.audio import xa
 from gui.i18n import tr as _tr
 
@@ -115,6 +117,15 @@ def parse_fixed(exe, counts):
     return out if sum(map(len, out)) > len(out) else None
 
 
+def _starts(exe, counts):
+    """The offsets a table can be at: its first track starts at 0 and is no longer than its channel."""
+    if not counts:
+        return range(0, len(exe) - PAIR, 2)
+    words = np.frombuffer(exe, "<u2", len(exe) // 2)
+    fits = (words[:-1] == 0) & (words[1:] >= 1) & (words[1:] <= counts[0])
+    return [int(n) * 2 for n in np.flatnonzero(fits) if n * 2 < len(exe) - PAIR]
+
+
 def find_table(exe, counts):
     """(offset, tracks) for the first place the whole table parses -
     exactly if anywhere does, else as an edited one."""
@@ -122,7 +133,7 @@ def find_table(exe, counts):
     if fixed is not None:
         return FIXED, fixed
     for reader in (parse, parse_loose):
-        for offset in range(0, len(exe) - PAIR, 2):
+        for offset in _starts(exe, counts):
             tracks = reader(exe, offset, counts)
             if tracks is not None:
                 return offset, tracks

@@ -1,4 +1,5 @@
 """On-demand previews driven by the selected entity's native resources."""
+import functools
 import struct
 from pathlib import Path
 import numpy as np
@@ -483,6 +484,14 @@ def native_code_at(exe,overlay,callback,count=64,tag=None,with_c=True):
     head=(_tr('As C, {0}; a routine like this runs every tick until it returns 1:').format(source)+chr(10)+c+chr(10)+chr(10)) if c else ''
     return _tr('Callback 0x{0:08X}\n\n').format(callback)+head+'\n'.join(lines)
 
+@functools.lru_cache(2)
+def _waves(snd):
+    """(the banks of a sound file, {(bank, waveform): (offset, size)})."""
+    from formats.audio import sfx
+    waves={}
+    for bank,index,offset,size in sfx.samples(snd):waves.setdefault((bank,index),(offset,size))
+    return sfx.find_banks(snd),waves
+
 def sound_definition(exe,overlay,snd,area,sound_id,pitch_offset=0):
     """What a sound-command ID keys on; ValueError if nothing."""
     from game import game_build
@@ -508,14 +517,14 @@ def sound_definition(exe,overlay,snd,area,sound_id,pitch_offset=0):
     partition,_,program,tone,note,fine,volume,spare=entry
     if spare:raise ValueError(_tr('Sound definition is not verified.'))
     if number&0x80 or tone&sfx.AREA_TONE:bank=sfx.AREA_BANK_BASE+area;tone&=0x0F
-    banks=sfx.find_banks(snd)
+    banks,waves=_waves(bytes(snd))
     if bank>=len(banks):raise ValueError(_tr('The required sound bank is unavailable.'))
     start=banks[bank]['offset'];programs=start+sfx.HEADER
     used=[p for p in range(128) if snd[programs+p*16]]
     if program not in used or tone>=snd[programs+program*16]:raise ValueError(_tr('Sound program/tone is unavailable.'))
     at=programs+sfx.PROGRAM_TABLE+used.index(program)*sfx.TONE_TABLE+tone*32
     center,shift=snd[at+4],snd[at+5];adsr1,adsr2=struct.unpack_from('<HH',snd,at+16);vag=struct.unpack_from('<h',snd,at+22)[0]
-    sample=next(((o,n) for b,i,o,n in sfx.samples(snd) if b==bank and i==vag),None)
+    sample=waves.get((bank,vag))
     if sample is None:raise ValueError(_tr('The sound’s waveform is unresolved.'))
     return {'bank':bank,'vag':vag,'sample':sample,'partition':partition,'volume':volume,
             'pitch':sfx.pitch_register((note+pitch_offset)&0xFF,fine,center,shift),

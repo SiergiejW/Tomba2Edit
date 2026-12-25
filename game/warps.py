@@ -10,6 +10,7 @@ in the pipe area read area 1, spawn 31, and Tomba stood exactly on record 31.
 The tables are laid end to end, so a table's length is the distance to the
 next one's start.
 """
+import functools
 import struct
 from typing import NamedTuple
 
@@ -182,12 +183,17 @@ def _field_destinations(flow, image, at, store):
     return sorted(found)
 
 
+@functools.lru_cache(2)
+def _bin_names(folder):
+    import json
+    from pathlib import Path
+    return json.loads((Path(folder) / 'us-retail.json').read_text(encoding='utf-8'))['bins']
+
+
 def area_name(number):
     """The printed name of area `number`, or ''."""
     from game import labels
-    import json
-    from pathlib import Path
-    names = json.loads((Path(labels.labels_dir()) / 'us-retail.json').read_text(encoding='utf-8'))['bins']
+    names = _bin_names(labels.labels_dir())
     tag = 'A0' + '0123456789ABCDEFGHIJKL'[number] + '.BIN' if 0 <= number < 22 else ''
     return names.get(tag, '')
 

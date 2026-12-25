@@ -53,6 +53,9 @@ class StrError(Exception):
     """Raised when a file cannot be read as an STR."""
 
 
+READ_AT_ONCE = 512
+
+
 class Movie:
     """One STR, indexed but not yet decoded.
 
@@ -83,6 +86,16 @@ class Movie:
         """Whether this copy has whole CD sectors, and so any audio."""
         return self.stride == xa.SECTOR
 
+    def _sectors(self, handle):
+        """(index, sector) for every whole one, read a few hundred at a time."""
+        for first in range(0, self.count, READ_AT_ONCE):
+            handle.seek((self.lba + first) * self.stride)
+            run = handle.read(min(READ_AT_ONCE, self.count - first) * self.stride)
+            for n in range(len(run) // self.stride):
+                yield first + n, run[n * self.stride:(n + 1) * self.stride]
+            if len(run) < min(READ_AT_ONCE, self.count - first) * self.stride:
+                return
+
     def _sector(self, handle, index):
         handle.seek((self.lba + index) * self.stride)
         return handle.read(self.stride)
@@ -101,10 +114,7 @@ class Movie:
         frames = {}
         order = []
         with open(self.path, "rb") as f:
-            for index in range(self.count):
-                sector = self._sector(f, index)
-                if len(sector) < self.stride:
-                    break
+            for index, sector in self._sectors(f):
                 if self.raw:
                     submode = sector[xa.SUBHEADER + 2]
                     if submode & 0x24 == 0x24:          # Form 2 audio

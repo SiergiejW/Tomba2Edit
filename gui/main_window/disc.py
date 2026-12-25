@@ -9,6 +9,7 @@ import os
 import shutil
 import tempfile
 
+from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
 from disc import source_disc
 from disc.iso_handler import ISOHandler
@@ -766,15 +767,21 @@ class DiscMixin:
         # opening the disc is enough - it should not have to be opened a
         # second time over there. A 2048-byte ISO simply has no voice in
         # it, and the panel says so itself.
-        self.voice_panel.set_image(iso_path)
-        self.music_panel.set_image(iso_path)
-        self.sfx_panel.set_image(iso_path)
-        self.movie_panel.set_source(iso_path)
         self._load_level_editor()
         self._load_img_browser()
+        self._fill_media_tabs(iso_path, [self.voice_panel.set_image, self.music_panel.set_image,
+                                         self.sfx_panel.set_image, self.movie_panel.set_source])
         # If Translation is already the tab in front, it has been
         # waiting for a disc rather than for a click.
         self._tab_changed()
+
+    def _fill_media_tabs(self, path, steps):
+        """Read the sound and movies of the disc one tab at a time, so the window answers in between."""
+        def go_on():
+            if steps and self.current_iso_path == path:
+                steps.pop(0)(path)
+                QTimer.singleShot(0, go_on)
+        QTimer.singleShot(0, go_on)
 
     def open_folder_dialog(self, folder=None):
         """Open a project folder or an extracted game-files folder.

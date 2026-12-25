@@ -6,7 +6,8 @@ from PyQt6.QtCore import Qt
 
 from formats.geometry import mdat
 from formats.models import foreign
-from formats.models.obj_exchange import ExchangeError, records
+from formats.models.obj_exchange import ExchangeError, _cell_size, records
+from formats.drawmaps.drwa_parser import parse_drwa
 from gui.i18n import tr as _tr
 from gui.widgets.geometry_exchange import prepare_import, probe_import
 from gui.widgets.geometry_import_dialog import GeometryImportDialog
@@ -42,6 +43,16 @@ def spot(viewer, point=None):
     return tuple(float(round(v)) for v in point) if point is not None else None
 
 
+def within(blob, cell, faces, point):
+    """`point`, or the nearest corner of the mesh to it when the game's grid of the mesh does not reach that far."""
+    grid = parse_drwa(blob)
+    cell = cell or _cell_size(grid)
+    if 0 <= point[0] < grid.width * cell and 0 <= point[2] < grid.height * cell:
+        return point
+    corners = (v for f in faces for v in f.vertices if 0 <= v[0] < grid.width * cell and 0 <= v[2] < grid.height * cell)
+    return tuple(map(float, min(corners, key=lambda v: sum((a - b) ** 2 for a, b in zip(v, point)), default=point)))
+
+
 def add(panel, point=None):
     """Ask for a model and put it in the level."""
     window, scene = panel.window(), panel.scene
@@ -70,6 +81,7 @@ def add(panel, point=None):
         else:
             entry, blob, there = min(found, key=lambda f: _distance(f[2], point))
         growth, cell = window._geometry_growth_budget(entry), window._geometry_cell_size(entry)
+        point = point and within(blob, cell, there, point)
         if growth <= 0:
             raise ExchangeError(_tr('The game has no memory left for more geometry in this level.'))
 
