@@ -5620,7 +5620,7 @@ STRINGS = {
     'Speed lost every frame after letting go or turning back. Lower slides further.': 'ছেড়ে দেওয়ার বা ফিরে আসার পরে প্রতি ফ্রেমে হারানো গতি। কম স্লাইড আরও বেশি দূরে যায়।',
     'Speed lost every frame while a brake button (attack, dash or jump) is held, before both events are done. Higher stops sooner.': 'ব্রেক বোতাম (আক্রমণ, ড্যাশ বা লাফ) ধরে রাখার পরে প্রতি ফ্রেমে হারানো গতি, উভয় ঘটনা ঘটার আগে। উচ্চতর হলে দ্রুত থামবে।',
     'Start with': 'শুরু করুন',
-    "Terrain, collision, textures and background. The lists of objects, crystals and chests start empty. What the level's own program places, such as townspeople and doors, stays.": 'ভূখণ্ড, সংঘর্ষ, টেক্সচার এবং পটভূমি। বস্তু, স্ফটিক এবং সিন্দুковের তালিকা খালি শুরু হয়। লেভেলের নিজস্ব প্রোগ্রাম যা রাখে, যেমন শহরবাসী এবং দরজা, সেগুলি রয়ে যায়।',
+    "Terrain, collision, textures and background, with every door, passage and room. Townspeople, creatures, items and other objects are left out.": "ভূখণ্ড, সংঘর্ষ, টেক্সচার এবং পটভূমি, সঙ্গে প্রতিটি দরজা, পথ ও ঘর। শহরবাসী, প্রাণী, আইটেম এবং অন্যান্য বস্তু বাদ থাকে।",
     'The best score "Berry Nuts Harvest" asks for. This stage always runs until the time is up.': 'সেরা স্কোর "বেরি নাটস হার্ভেস্ট" এর জন্য প্রয়োজন। এই পর্যায়টি সবসময় সময় শেষ হওয়া পর্যন্ত চলবে।',
     'The ending is one scripted scene: it can only be copied whole.': 'শেষ দৃশ্যটি একটি স্ক্রিপ্টেড দৃশ্য: এটি সম্পূর্ণভাবে কপি করা যেতে পারে।',
     'The fastest Tomba runs. Dashing adds about a fifth.': 'সবচেয়ে দ্রুত টোম্বার দৌড়। ড্যাশিং প্রায় এক পঞ্চমাংশ যোগ করে।',

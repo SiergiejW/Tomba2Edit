@@ -2273,6 +2273,7 @@ class LevelScene:
         self.pickups.append(record)
         instance = Instance(index=len(self.instances), role="pickup", label="",
                             pickup=record, x=pos[0], y=pos[1], z=pos[2])
+        instance.area_part = self._part_at(pos)
         self.instances.append(instance)
         self.refresh_pickup(instance)
         return instance
@@ -2374,7 +2375,7 @@ class LevelScene:
                 child.x, child.y, child.z = (instance.x,
                                              instance.y + CHEST_CONTENTS_LIFT,
                                              instance.z)
-                child.scene = instance.scene
+                child.scene, child.area_part = instance.scene, instance.area_part
 
     def refresh_pickup(self, instance):
         """Refresh one editable pickup after changing its native fields."""
@@ -3539,6 +3540,17 @@ class LevelScene:
                 near = sorted({warps.temple_part(n) for n in range(instance.came[0], min(instance.came[1], 40) + 1)})
             instance.area_part = min(near, key=lambda n: float(
                 np.min(np.sum((meshes[parts[n]] - point) ** 2, axis=1))))
+
+    def _part_at(self, point):
+        """Which part of the Area view view-space `point` is in, as _area_parts sorts it; None if it is not split."""
+        if not self.area_parts:
+            return None
+        if self.area_index == MOUSE_AREA:
+            return 1
+        meshes = [np.asarray(room.get("vertices") or (), dtype=float) for _w, room in self.rooms]
+        rooms = {i.area_part: i.room for i in reversed(self.instances) if i.role == "room" and i.area_part is not None}
+        near = {part: np.min(np.sum((meshes[n] - point) ** 2, axis=1)) for part, n in rooms.items() if len(meshes[n])}
+        return min(near, key=near.get, default=0)
 
     def arrival_part(self, arrival, point):
         """Which part of the Area view arrival `arrival`, at view `point`, is in; None if it is not split."""

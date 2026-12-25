@@ -5624,7 +5624,7 @@ STRINGS = {
     'Speed lost every frame after letting go or turning back. Lower slides further.': 'Bırakıldıktan veya geri dönüldükten sonra kaybedilen hız. Daha düşük kaymalar daha da ileri gider.',
     'Speed lost every frame while a brake button (attack, dash or jump) is held, before both events are done. Higher stops sooner.': 'Hem olaylar tamamlanmadan önce bir fren düğmesi (saldırı, sürat veya zıplama) basılı tutulduğu her karede kaybedilen hız. Daha yüksek duruşlar daha çabuk biter.',
     'Start with': 'Şu şekilde başla',
-    "Terrain, collision, textures and background. The lists of objects, crystals and chests start empty. What the level's own program places, such as townspeople and doors, stays.": 'Arazi, çarpışma, dokular ve arka plan. Nesneler, kristaller ve sandıkların listeleri boş olarak başlar. Kasaba halkı ve kapılar gibi seviyenin kendi programı tarafından yerleştirilenler kalır.',
+    "Terrain, collision, textures and background, with every door, passage and room. Townspeople, creatures, items and other objects are left out.": "Arazi, çarpışma, dokular ve arka plan, tüm kapılar, geçitler ve odalarla birlikte. Kasaba halkı, yaratıklar, eşyalar ve diğer nesneler dahil edilmez.",
     'The best score "Berry Nuts Harvest" asks for. This stage always runs until the time is up.': 'En iyi skor "Meyve Fındık Hasadı" için gereklidir. Bu bölüm her zaman süre dolana kadar çalışır.',
     'The ending is one scripted scene: it can only be copied whole.': 'Son, tek bir betimsel sahnedir: yalnızca bütün olarak kopyalanabilir.',
     'The fastest Tomba runs. Dashing adds about a fifth.': 'En hızlı Tomba koşuları. Sıçrama yaklaşık bir beşinci kadar ekler.',

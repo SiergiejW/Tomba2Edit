@@ -5624,7 +5624,7 @@ STRINGS = {
     'Speed lost every frame after letting go or turning back. Lower slides further.': 'Igal kaadris kaotatud kiirus pärast vabanemist või tagasi keeramist. Madalamad libistamised lähevad kaugemale.',
     'Speed lost every frame while a brake button (attack, dash or jump) is held, before both events are done. Higher stops sooner.': 'Igal kaadris kaotatud kiirus, kui pidurikett (rünnak, dash või hüpe) on hoitud, enne kui mõlemad sündmused on tehtud. Kõrgem peatub varem.',
     'Start with': 'Alusta koos',
-    "Terrain, collision, textures and background. The lists of objects, crystals and chests start empty. What the level's own program places, such as townspeople and doors, stays.": 'Maastik, kokkupõrge, tekstuurid ja taust. Objektide, kristallide ja aardete nimekirjad algavad tühjadena. Taseme enda programm paikneb, näiteks linnarahvas ja uksed, jääb.',
+    "Terrain, collision, textures and background, with every door, passage and room. Townspeople, creatures, items and other objects are left out.": "Maastik, kokkupõrge, tekstuurid ja taust koos kõigi uste, läbipääsude ja tubadega. Linnaelanikud, olendid, esemed ja muud objektid jäetakse välja.",
     'The best score "Berry Nuts Harvest" asks for. This stage always runs until the time is up.': 'Parima tulemuse "Marja Pähklite Saak" nõuab. See etapp käib alati lõpuni, kuni aeg saab otsa.',
     'The ending is one scripted scene: it can only be copied whole.': 'Lõpp on üks fikseeritud stseen: seda saab kopeerida ainult tervikuna.',
     'The fastest Tomba runs. Dashing adds about a fifth.': 'Kõige kiirem Tomba jookseb. Välgatus lisab umbes viiendiku.',

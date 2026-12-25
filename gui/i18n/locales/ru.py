@@ -5624,7 +5624,7 @@ STRINGS = {
     'Speed lost every frame after letting go or turning back. Lower slides further.': 'Скорость, теряемая каждый кадр после отпускания или разворота. Более низкие скольжения - дальше.',
     'Speed lost every frame while a brake button (attack, dash or jump) is held, before both events are done. Higher stops sooner.': 'Скорость, теряемая каждый кадр при удержании кнопки торможения (атака, рывок или прыжок) до завершения события. Более высокие торможения - быстрее.',
     'Start with': 'Начать с',
-    "Terrain, collision, textures and background. The lists of objects, crystals and chests start empty. What the level's own program places, such as townspeople and doors, stays.": 'Рельеф, столкновения, текстуры и фон. Списки объектов, кристаллов и сундуков начинаются пустыми. То, что размещено в программе уровня, например, горожане и двери, остаётся.',
+    "Terrain, collision, textures and background, with every door, passage and room. Townspeople, creatures, items and other objects are left out.": "Рельеф, столкновения, текстуры и фон, а также все двери, проходы и комнаты. Горожане, существа, предметы и прочие объекты не включаются.",
     'The best score "Berry Nuts Harvest" asks for. This stage always runs until the time is up.': 'Лучший результат "Сбор Ягод и Орехов" требует. Этот этап всегда продолжается до истечения времени.',
     'The ending is one scripted scene: it can only be copied whole.': 'Концовка - это одна заготовленная сцена: её можно копировать только целиком.',
     'The fastest Tomba runs. Dashing adds about a fifth.': 'Самые быстрые забеги Тоба. Рывок добавляет примерно одну пятую.',

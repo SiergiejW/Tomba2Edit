@@ -5624,7 +5624,7 @@ STRINGS = {
     'Speed lost every frame after letting go or turning back. Lower slides further.': 'Ātrums, ko zaudē katru kadru pēc atbrīvošanas vai pagrieziena atpakaļ. Zemāki slīdieni tālāk.',
     'Speed lost every frame while a brake button (attack, dash or jump) is held, before both events are done. Higher stops sooner.': 'Ātrums, ko zaudē katru kadru, kamēr tiek turēta bremžu poga (uzbrukums, skrējiens vai lēciens), pirms abi notikumi ir pabeigti. Augstākas bremzes ātrāk apstājās.',
     'Start with': 'Sākt ar',
-    "Terrain, collision, textures and background. The lists of objects, crystals and chests start empty. What the level's own program places, such as townspeople and doors, stays.": 'Reljefs, sadursmes, tekstūras un fons. Objektu, kristālu un lādes saraksti sākas tukši. Tas, ko līmeņa pašu programma ievieto, piemēram, iedzīvotāji un durvis, paliek.',
+    "Terrain, collision, textures and background, with every door, passage and room. Townspeople, creatures, items and other objects are left out.": "Reljefs, sadursmes, tekstūras un fons ar visām durvīm, ejām un telpām. Iedzīvotāji, radības, priekšmeti un citi objekti tiek izlaisti.",
     'The best score "Berry Nuts Harvest" asks for. This stage always runs until the time is up.': 'Labākais rezultāts "Berry Nuts Harvest" pieprasa. Šis etaps vienmēr beidzas, kad laiks ir beidzies.',
     'The ending is one scripted scene: it can only be copied whole.': 'Noslēgums ir viens no skripta scenārijiem: to var kopēt tikai veselu.',
     'The fastest Tomba runs. Dashing adds about a fifth.': 'Ātrākais Tomba skrējiens. Ātri skrējiens pievieno aptuveni piekto daļu.',

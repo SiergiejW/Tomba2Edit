@@ -5624,7 +5624,7 @@ STRINGS = {
     'Speed lost every frame after letting go or turning back. Lower slides further.': 'Rychlost ztracená každý snímek po uvolnění nebo otočení. Nižší skluz, větší ztráta.',
     'Speed lost every frame while a brake button (attack, dash or jump) is held, before both events are done. Higher stops sooner.': 'Rychlost ztracená každý snímek, pokud je drženo tlačítko brzdy (útok, běh nebo skok), než se obě akce dokončí. Vyšší brzda, rychlejší zastavení.',
     'Start with': 'Začít s',
-    "Terrain, collision, textures and background. The lists of objects, crystals and chests start empty. What the level's own program places, such as townspeople and doors, stays.": 'Terén, kolize, textury a pozadí. Seznamy objektů, krystalů a pokladů začínají prázdné. Co do úrovně umístí vlastní program, například obyvatelé a dveře, zůstává.',
+    "Terrain, collision, textures and background, with every door, passage and room. Townspeople, creatures, items and other objects are left out.": "Terén, kolize, textury a pozadí, se všemi dveřmi, průchody a místnostmi. Obyvatelé, tvorové, předměty a ostatní objekty se vynechají.",
     'The best score "Berry Nuts Harvest" asks for. This stage always runs until the time is up.': 'Nejlepší skóre "Sběr Oříšků" vyžaduje. Tato fáze vždy běží, dokud neskončí čas.',
     'The ending is one scripted scene: it can only be copied whole.': 'Konec je jedna předem napsaná scéna: lze ji kopírovat pouze celou.',
     'The fastest Tomba runs. Dashing adds about a fifth.': 'Nejrychlejší průběhy s Tombou. Sprint přidává přibližně pětinu.',

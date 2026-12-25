@@ -5624,7 +5624,7 @@ STRINGS = {
     'Speed lost every frame after letting go or turning back. Lower slides further.': 'Snelheid die elk frame verloren gaat nadat je loslaat of terugdraait. Lagere slides verder.',
     'Speed lost every frame while a brake button (attack, dash or jump) is held, before both events are done. Higher stops sooner.': 'Snelheid die elk frame verloren gaat terwijl een remknop (aanval, dash of sprong) wordt ingedrukt, voordat beide gebeurtenissen zijn voltooid. Hogere stops eerder.',
     'Start with': 'Begin met',
-    "Terrain, collision, textures and background. The lists of objects, crystals and chests start empty. What the level's own program places, such as townspeople and doors, stays.": 'Terrein, botsing, texturen en achtergrond. De lijsten met objecten, kristallen en kisten beginnen leeg. Wat het eigen programma van het level plaatst, zoals stadsbewoners en deuren, blijft.',
+    "Terrain, collision, textures and background, with every door, passage and room. Townspeople, creatures, items and other objects are left out.": "Terrein, botsing, texturen en achtergrond, met alle deuren, doorgangen en kamers. Stadsbewoners, wezens, items en andere objecten worden weggelaten.",
     'The best score "Berry Nuts Harvest" asks for. This stage always runs until the time is up.': 'De hoogste score "Berry Nuts Harvest" vraagt om. Deze fase loopt altijd door tot de tijd op is.',
     'The ending is one scripted scene: it can only be copied whole.': 'Het einde is één gescripte scène: deze kan alleen in zijn geheel gekopieerd worden.',
     'The fastest Tomba runs. Dashing adds about a fifth.': 'De snelste Tomba runs. Sprinten voegt ongeveer een vijfde toe.',

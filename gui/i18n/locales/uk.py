@@ -5624,7 +5624,7 @@ STRINGS = {
     'Speed lost every frame after letting go or turning back. Lower slides further.': 'Швидкість, що втрачається що кадру після відпускання або розвороту. Менший спуск призводить до більшої втрати.',
     'Speed lost every frame while a brake button (attack, dash or jump) is held, before both events are done. Higher stops sooner.': 'Швидкість, що втрачається що кадру, поки утримується кнопка гальмування (атака, спринт або стрибок), до завершення обох подій. Більше гальмування швидше зупиняє.',
     'Start with': 'Почати з',
-    "Terrain, collision, textures and background. The lists of objects, crystals and chests start empty. What the level's own program places, such as townspeople and doors, stays.": "Місцевість, зіткнення, текстури та фон. Списки об'єктів, кристалів і скарбів починаються порожніми. Те, що розміщено у власному коді рівню, наприклад, містяни та двері, залишається.",
+    "Terrain, collision, textures and background, with every door, passage and room. Townspeople, creatures, items and other objects are left out.": "Місцевість, зіткнення, текстури та фон, а також усі двері, проходи й кімнати. Містяни, істоти, предмети та інші об'єкти не включаються.",
     'The best score "Berry Nuts Harvest" asks for. This stage always runs until the time is up.': 'Найкращий результат "Збір Ягід та Горіхів" вимагає. Цей етап завжди триває до закінчення часу.',
     'The ending is one scripted scene: it can only be copied whole.': 'Кінець – це одна заздалегідь записана сцена: її можна копіювати тільки цілком.',
     'The fastest Tomba runs. Dashing adds about a fifth.': 'Найшвидші пробіги Томби. Спринт додає приблизно п’ятої частини.',

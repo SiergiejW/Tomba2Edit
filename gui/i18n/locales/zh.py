@@ -5624,7 +5624,7 @@ STRINGS = {
     'Speed lost every frame after letting go or turning back. Lower slides further.': '松开或反向时每帧损失的移动速度。滑行越低，损失越大。',
     'Speed lost every frame while a brake button (attack, dash or jump) is held, before both events are done. Higher stops sooner.': '在释放或完成事件之前，按住刹车按钮（攻击、冲刺或跳跃）时每帧损失的移动速度。停止越高，速度越快。',
     'Start with': '开始于',
-    "Terrain, collision, textures and background. The lists of objects, crystals and chests start empty. What the level's own program places, such as townspeople and doors, stays.": '地形、碰撞、纹理和背景。物品、水晶和宝箱的列表从空开始。关卡自己的程序放置的内容，例如城镇居民和门，会保留下来。',
+    "Terrain, collision, textures and background, with every door, passage and room. Townspeople, creatures, items and other objects are left out.": "地形、碰撞、纹理和背景，以及所有的门、通道和房间。不包括城镇居民、生物、物品和其他对象。",
     'The best score "Berry Nuts Harvest" asks for. This stage always runs until the time is up.': '最佳“浆果坚果收获”要求。这个阶段总是运行直到时间耗尽。',
     'The ending is one scripted scene: it can only be copied whole.': '结局是一个脚本场景：只能完整复制。',
     'The fastest Tomba runs. Dashing adds about a fifth.': '最快的汤姆巴速度。冲刺大约增加五分之一。',

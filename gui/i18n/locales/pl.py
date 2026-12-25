@@ -5647,7 +5647,7 @@ STRINGS = {
     "Speed lost every frame after letting go or turning back. Lower slides further.": "Prędkość tracona co klatkę po puszczeniu kierunku lub zawróceniu. Mniej to dłuższy poślizg.",
     "Speed lost every frame while a brake button (attack, dash or jump) is held, before both events are done. Higher stops sooner.": "Prędkość tracona co klatkę, gdy trzymasz przycisk hamulca (atak, sprint lub skok), przed ukończeniem obu zdarzeń. Więcej to szybsze zatrzymanie.",
     "Start with": "Zacznij od",
-    "Terrain, collision, textures and background. The lists of objects, crystals and chests start empty. What the level's own program places, such as townspeople and doors, stays.": "Teren, kolizje, tekstury i tło. Listy obiektów, kryształów i skrzyń są na początku puste. To, co umieszcza sam program poziomu, np. mieszkańcy i drzwi, zostaje.",
+    "Terrain, collision, textures and background, with every door, passage and room. Townspeople, creatures, items and other objects are left out.": "Teren, kolizje, tekstury i tło oraz wszystkie drzwi, przejścia i pokoje. Bez mieszkańców, stworzeń, przedmiotów i pozostałych obiektów.",
     "Texture detail: {0}.": "Szczegółowość tekstur: {0}.",
     "The best score \"Berry Nuts Harvest\" asks for. This stage always runs until the time is up.": "Wynik do pobicia w \"Berry Nuts Harvest\". Ten etap zawsze trwa do końca czasu.",
     "The ending is one scripted scene: it can only be copied whole.": "Zakończenie to jedna wyreżyserowana scena: można je skopiować tylko w całości.",

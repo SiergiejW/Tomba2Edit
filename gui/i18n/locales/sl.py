@@ -5624,7 +5624,7 @@ STRINGS = {
     'Speed lost every frame after letting go or turning back. Lower slides further.': 'Hitrost izgubljena vsak okvir po spuščanju ali obračanju nazaj. Nižji drs potuje dlje.',
     'Speed lost every frame while a brake button (attack, dash or jump) is held, before both events are done. Higher stops sooner.': 'Hitrost izgubljena vsak okvir, ko je pritisnjen gumb za zavoro (napad, ropotanje ali skok), preden se dogodita oba dogodka. Višji zavori prej.',
     'Start with': 'Začni z',
-    "Terrain, collision, textures and background. The lists of objects, crystals and chests start empty. What the level's own program places, such as townspeople and doors, stays.": 'Tereni, trčenja, teksture in ozadje. Seznami predmetov, kristalov in skrinj so prazni. Karkoli postavi lastna programska oprema ravni, kot so vaščani in vrata, ostane.',
+    "Terrain, collision, textures and background, with every door, passage and room. Townspeople, creatures, items and other objects are left out.": "Teren, trčenja, teksture in ozadje, z vsemi vrati, prehodi in sobami. Vaščani, bitja, predmeti in drugi objekti so izpuščeni.",
     'The best score "Berry Nuts Harvest" asks for. This stage always runs until the time is up.': 'Najboljša izida "Dober izkoristek oreškov" zahteva. Ta odsek vedno teče, dokler ne poteče čas.',
     'The ending is one scripted scene: it can only be copied whole.': 'Prekinitev je eno skrbno napisano prizorišče: ga je mogoče kopirati samo v celoti.',
     'The fastest Tomba runs. Dashing adds about a fifth.': 'Najhitrejši Tomba teki. Hitrenje doda približno petino.',

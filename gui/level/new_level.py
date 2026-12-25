@@ -52,9 +52,8 @@ class LevelDialog(QDialog):
             for button, text in (
                     (self.full, _tr('Everything the level has. Its crystals and chests are collected separately '
                                     "from the original's.")),
-                    (self.bare, _tr('Terrain, collision, textures and background. The lists of objects, crystals and '
-                                    'chests start empty. What the level\'s own program places, such as townspeople '
-                                    'and doors, stays.'))):
+                    (self.bare, _tr('Terrain, collision, textures and background, with every door, passage and room. '
+                                    'Townspeople, creatures, items and other objects are left out.'))):
                 group.addButton(button)
                 column.addWidget(button)
                 column.addWidget(_note(text))

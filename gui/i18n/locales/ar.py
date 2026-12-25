@@ -5624,7 +5624,7 @@ STRINGS = {
     'Speed lost every frame after letting go or turning back. Lower slides further.': 'السرعة المفقودة كل إطار بعد التخلي عنه أو العودة.',
     'Speed lost every frame while a brake button (attack, dash or jump) is held, before both events are done. Higher stops sooner.': 'السرعة المفقودة كل إطار أثناء الضغط على زر الفرملة (هجوم، اندفاع أو قفز) قبل انتهاء كلا الحدثين. التوقف الأعلى ينتهي بسرعة أكبر.',
     'Start with': 'ابدأ بـ',
-    "Terrain, collision, textures and background. The lists of objects, crystals and chests start empty. What the level's own program places, such as townspeople and doors, stays.": 'التضاريس، الاصطدام، القوام والخلفية. تبدأ قوائم الكائنات والبلورات والصناديق فارغة. يبقى ما يضعه برنامج المستوى الخاص، مثل سكان المدينة والأبواب.',
+    "Terrain, collision, textures and background, with every door, passage and room. Townspeople, creatures, items and other objects are left out.": "التضاريس والاصطدام والقوام والخلفية، مع كل باب وممر وغرفة. يُستبعد سكان المدينة والمخلوقات والعناصر والكائنات الأخرى.",
     'The best score "Berry Nuts Harvest" asks for. This stage always runs until the time is up.': 'أفضل نتيجة لـ "حصاد جوز التوت". هذه المرحلة تعمل دائماً حتى ينتهي الوقت.',
     'The ending is one scripted scene: it can only be copied whole.': 'النهاية هي مشهد مكتوب: يمكن نسخه بالكامل فقط.',
     'The fastest Tomba runs. Dashing adds about a fifth.': 'أسرع عمليات تومبا. الركض السريع يضيف حوالي خُمس.',

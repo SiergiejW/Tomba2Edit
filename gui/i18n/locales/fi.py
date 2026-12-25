@@ -5624,7 +5624,7 @@ STRINGS = {
     'Speed lost every frame after letting go or turning back. Lower slides further.': 'Kehysnopeuden menetys, kun päästää irti tai kääntyy takaisin. Alemmat liukulumet pidemmälle.',
     'Speed lost every frame while a brake button (attack, dash or jump) is held, before both events are done. Higher stops sooner.': 'Kehysnopeuden menetys, kun jarrupainiketta (hyökkäys, dash tai hyppy) pidetään, ennen kuin molemmat tapahtumat ovat valmiit. Korkeammat pysähtyy nopeammin.',
     'Start with': 'Aloita',
-    "Terrain, collision, textures and background. The lists of objects, crystals and chests start empty. What the level's own program places, such as townspeople and doors, stays.": 'Maasto, törmäykset, tekstuurit ja tausta. Objektien, kristallien ja aarteiden luettelot alkavat tyhjänä. Mitä tason oma ohjelma sijoittaa, kuten kaupunkilaiset ja ovet, pysyy.',
+    "Terrain, collision, textures and background, with every door, passage and room. Townspeople, creatures, items and other objects are left out.": "Maasto, törmäykset, tekstuurit ja tausta sekä kaikki ovet, kulkureitit ja huoneet. Kaupunkilaiset, olennot, esineet ja muut objektit jätetään pois.",
     'The best score "Berry Nuts Harvest" asks for. This stage always runs until the time is up.': 'Paras "Marjojen Sadonkorjuu" -tulostus vaatii. Tämä kenttä pyörii aina aikarajan loppuun asti.',
     'The ending is one scripted scene: it can only be copied whole.': 'Loppu on yksi ennalta määritetty kohtaus: se voidaan kopioida vain kokonaisena.',
     'The fastest Tomba runs. Dashing adds about a fifth.': 'Nopeimmat Tomba-suoritukset. Dash lisää noin viidesosan.',

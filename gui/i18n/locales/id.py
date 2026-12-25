@@ -5626,7 +5626,7 @@ STRINGS = {
     'Speed lost every frame after letting go or turning back. Lower slides further.': 'Kecepatan yang hilang setiap frame setelah dilepas atau berbalik. Seluncur lebih rendah lebih jauh.',
     'Speed lost every frame while a brake button (attack, dash or jump) is held, before both events are done. Higher stops sooner.': 'Kecepatan yang hilang setiap frame saat tombol rem (serang, dash atau lompat) ditahan, sebelum kedua kejadian selesai. Berhenti lebih tinggi lebih cepat.',
     'Start with': 'Mulai dengan',
-    "Terrain, collision, textures and background. The lists of objects, crystals and chests start empty. What the level's own program places, such as townspeople and doors, stays.": 'Topografi, tabrakan, tekstur dan latar belakang. Daftar objek, kristal dan peti dimulai kosong. Apa yang ditempatkan oleh program level itu sendiri, seperti penduduk kota dan pintu, tetap.',
+    "Terrain, collision, textures and background, with every door, passage and room. Townspeople, creatures, items and other objects are left out.": "Topografi, tabrakan, tekstur dan latar belakang, beserta semua pintu, jalan tembus dan ruangan. Penduduk kota, makhluk, item dan objek lain tidak disertakan.",
     'The best score "Berry Nuts Harvest" asks for. This stage always runs until the time is up.': 'Skor terbaik yang diminta "Panen Kacang Berry". Tahap ini selalu berjalan sampai waktunya habis.',
     'The ending is one scripted scene: it can only be copied whole.': 'Akhir adalah satu adegan yang diprogram: hanya bisa disalin utuh.',
     'The fastest Tomba runs. Dashing adds about a fifth.': 'Tomba berlari tercepat. Dash menambahkan sekitar seperlima.',

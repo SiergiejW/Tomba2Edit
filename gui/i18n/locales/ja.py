@@ -5623,7 +5623,7 @@ STRINGS = {
     'Speed lost every frame after letting go or turning back. Lower slides further.': '方向キーを離したり、向きを変えたりした後、フレームごとに減少する速度。滑るほど減少します。',
     'Speed lost every frame while a brake button (attack, dash or jump) is held, before both events are done. Higher stops sooner.': 'ブレーキボタン (攻撃、ダッシュ、ジャンプ) を押している間、イベントが完了するまでフレームごとに減少する速度。高くすると早く停止します。',
     'Start with': '開始地点',
-    "Terrain, collision, textures and background. The lists of objects, crystals and chests start empty. What the level's own program places, such as townspeople and doors, stays.": '地形、衝突判定、テクスチャ、背景。オブジェクト、クリスタル、チェストのリストは空で始まります。町の人々やドアなど、レベル独自のプログラムが配置したものはそのまま残ります。',
+    "Terrain, collision, textures and background, with every door, passage and room. Townspeople, creatures, items and other objects are left out.": "地形、衝突判定、テクスチャ、背景と、すべてのドア、通路、部屋。町の人々、生き物、アイテム、その他のオブジェクトは含まれません。",
     'The best score "Berry Nuts Harvest" asks for. This stage always runs until the time is up.': '最高のスコア「ベリーナッツハーベスト」が要求するもの。このステージは常にタイムアップになるまで実行されます。',
     'The ending is one scripted scene: it can only be copied whole.': 'エンディングはスクリプトされたシーン一つのみです。丸ごとコピーするしかできません。',
     'The fastest Tomba runs. Dashing adds about a fifth.': '最も速いとんばの走法。ダッシュを加えると約5分の一速くなります。',

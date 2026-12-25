@@ -433,12 +433,12 @@ def _built_addresses(words, first):
     return out
 
 
-def direct_lists(overlay):
+def direct_lists(overlay, spawner=None):
     """{list address: [(lui offset, addiu offset)]} of the scene 0 lists the
     area's spawner names in its code. The ranch, Donglin and the icy mountain
     pick one by the section Tomba arrives in and never read the table for it."""
     from game import actor_sim
-    spawner = actor_sim.find_scene_spawner(overlay)
+    spawner = spawner or actor_sim.find_scene_spawner(overlay)
     if spawner is None:
         return {}
     words = struct.unpack_from(f"<{len(overlay) // 4}I", overlay)

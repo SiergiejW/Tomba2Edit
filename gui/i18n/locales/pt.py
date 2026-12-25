@@ -5624,7 +5624,7 @@ STRINGS = {
     'Speed lost every frame after letting go or turning back. Lower slides further.': 'Velocidade perdida a cada quadro depois de soltar ou virar de volta. Deslizes menores perdem mais.',
     'Speed lost every frame while a brake button (attack, dash or jump) is held, before both events are done. Higher stops sooner.': 'Velocidade perdida a cada quadro enquanto um botão de freio (ataque, correr ou pular) é mantido, antes que ambos os eventos sejam feitos. Paradas mais rápidas terminam mais cedo.',
     'Start with': 'Começar com',
-    "Terrain, collision, textures and background. The lists of objects, crystals and chests start empty. What the level's own program places, such as townspeople and doors, stays.": 'Terreno, colisão, texturas e fundo. As listas de objetos, cristais e baús começam vazias. O que o programa próprio do nível coloca, como aldeões e portas, permanece.',
+    "Terrain, collision, textures and background, with every door, passage and room. Townspeople, creatures, items and other objects are left out.": "Terreno, colisão, texturas e fundo, com todas as portas, passagens e salas. Aldeões, criaturas, itens e outros objetos ficam de fora.",
     'The best score "Berry Nuts Harvest" asks for. This stage always runs until the time is up.': 'A melhor pontuação "Colheita de Castanhas" exige. Este estágio sempre roda até o tempo acabar.',
     'The ending is one scripted scene: it can only be copied whole.': 'O final é uma cena roteirizada: só pode ser copiada por inteiro.',
     'The fastest Tomba runs. Dashing adds about a fifth.': 'As corridas mais rápidas de Tomba. Correr adiciona cerca de um quinto.',

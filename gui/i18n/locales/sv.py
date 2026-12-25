@@ -5624,7 +5624,7 @@ STRINGS = {
     'Speed lost every frame after letting go or turning back. Lower slides further.': 'Hastighet som förlust varje frame efter att ha släppt eller vänt.',
     'Speed lost every frame while a brake button (attack, dash or jump) is held, before both events are done. Higher stops sooner.': 'Hastighet som förlust varje frame medan en bromsknapp (attack, dash eller hopp) hålls, innan båda händelserna är klara. Högre stopp ger snabbare stopp.',
     'Start with': 'Börja med',
-    "Terrain, collision, textures and background. The lists of objects, crystals and chests start empty. What the level's own program places, such as townspeople and doors, stays.": 'Terräng, kollision, texturer och bakgrund. Listorna över objekt, kristaller och kistor börjar tomma. Det som nivåns eget program placerar, som bybor och dörrar, stannar kvar.',
+    "Terrain, collision, textures and background, with every door, passage and room. Townspeople, creatures, items and other objects are left out.": "Terräng, kollision, texturer och bakgrund, med alla dörrar, passager och rum. Bybor, varelser, föremål och andra objekt utelämnas.",
     'The best score "Berry Nuts Harvest" asks for. This stage always runs until the time is up.': 'Den bästa poängen "Berry Nuts Harvest" kräver. Denna bana körs alltid tills tiden tar slut.',
     'The ending is one scripted scene: it can only be copied whole.': 'Slutet är en förskriven scen: den kan bara kopieras hel.',
     'The fastest Tomba runs. Dashing adds about a fifth.': 'Den snabbaste Tomba-tiden. Snabbhet lägger till ungefär en femtedel.',

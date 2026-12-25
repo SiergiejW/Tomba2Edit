@@ -88,8 +88,23 @@ def _icon_files():
         if os.path.exists(path):
             files.append((path, os.path.dirname(relative)))
         else:
-            print(f"spec: icons.py names {relative}, which isn't there")
+            # Otherwise a blank picture in the built app and nothing else.
+            raise SystemExit(f"spec: {relative} is not there")
     return files
+
+
+def _check_python():
+    """What the app needs has to be in the Python that builds it."""
+    from importlib.util import find_spec
+    missing = [m for m in ("PyQt6.QtMultimedia", "PyQt6.QtNetwork", "PyQt6.QtOpenGLWidgets",
+                           "OpenGL", "numpy", "PIL") if find_spec(m) is None]
+    if missing:
+        raise SystemExit("spec: this Python lacks " + ", ".join(missing))
+    if find_spec("lameenc") is None:
+        print("spec: lameenc not installed - no MP3 export in this build")
+
+
+_check_python()
 
 
 # Matched against the name each binary is bundled under, lowercased.
@@ -113,6 +128,12 @@ EXCLUDED_MODULES = [
     # Pillow draws geometry here. Text is rendered by Qt or the game font.
     "PIL._imagingft",
     "matplotlib", "scipy", "pandas",
+    # Only there when the building Python has them: numpy, Pillow and packaging
+    # ask for these if they can be found, and nothing here does.
+    "pkg_resources", "jinja2", "markupsafe", "yaml", "cffi", "pycparser",
+    "psutil", "pyparsing",
+    # PyOpenGL's optional C half. The editor is run and tested without it.
+    "OpenGL_accelerate",
     "PyQt6.QtQml", "PyQt6.QtQuick", "PyQt6.QtPdf",
     "PyQt6.QtWebEngineCore", "PyQt6.QtWebEngineWidgets",
 ]
@@ -233,7 +254,8 @@ a = Analysis(
     # QtMultimedia is imported inside the functions that play audio, so
     # the analysis does not always see it; naming it here is what gets
     # its DLLs collected.
-    hiddenimports=['gui', 'PyQt6.QtMultimedia', 'lameenc', 'gui.level.done_worker']
+    # secrets: numpy.random's compiled part imports it, out of the analysis' sight.
+    hiddenimports=['secrets', 'gui', 'PyQt6.QtMultimedia', 'lameenc', 'gui.level.done_worker']
                   + ['gui.level.load_worker', 'gui.level.playtest', 'gui.main_window.gameplay'],
     hookspath=[],
     hooksconfig={},

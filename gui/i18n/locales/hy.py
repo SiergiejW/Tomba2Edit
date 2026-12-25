@@ -5622,7 +5622,7 @@ STRINGS = {
     'Speed lost every frame after letting go or turning back. Lower slides further.': 'Արագությունը կորչում է ամեն կադրում, երբ թողնում ես կամ հետ եկող ճանապարհը։ Ցածր սայլը ավելի է կորչում։',
     'Speed lost every frame while a brake button (attack, dash or jump) is held, before both events are done. Higher stops sooner.': 'Արագությունը կորչում է ամեն կադրում, երբ բացակայում է արգելքի կոճակը (հարձակում, շպինտ կամ ցատկում), մինչև երկու իրադարձություններն ավարտված լինեն։ Բարձրը շուտ էվ դադարում է։',
     'Start with': 'Սկսել',
-    "Terrain, collision, textures and background. The lists of objects, crystals and chests start empty. What the level's own program places, such as townspeople and doors, stays.": 'Ռելիեֆ, բախման գոտի, տեքստուրաներ և ֆոն։ Բացառությունների, կոճակների և գրավճարների ցանկերը սկսում են դատարկ։ Ինչը մակարդակի սեփական ծրագիրը տեղադրում է, օրինակ՝ քաղաքացիներն ու դռները, այնպես էլ էլ մնում։',
+    "Terrain, collision, textures and background, with every door, passage and room. Townspeople, creatures, items and other objects are left out.": "Ռելիեֆ, բախումներ, տեքստուրաներ և ֆոն՝ բոլոր դռներով, անցումներով և սենյակներով։ Քաղաքացիները, արարածները, իրերը և մյուս օբյեկտները չեն ներառվում։",
     'The best score "Berry Nuts Harvest" asks for. This stage always runs until the time is up.': 'Ամենաբարձր միավորաշեն "Բերդերի Բերքահավաք"-ը պահանջում է։ Այս փուլը միշտ շարունակվում է ժամանակը լրանալուց մինչև վերջ։',
     'The ending is one scripted scene: it can only be copied whole.': 'Վերջվողությունը մի սցենարային տեսարան է. այն կարող է միայն ամբողջությամբ պատճենվել։',
     'The fastest Tomba runs. Dashing adds about a fifth.': 'Ամենաարագ Տոմբայի վազքերը։ Շրջվող թռչելը ավելացնում է մոտավորապես հինգերորդ մասը։',

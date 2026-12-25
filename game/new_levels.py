@@ -62,6 +62,7 @@ GROUND = (3, 3, 9)                 # type, pool and kind of an object that draws
 FLUSH = (0x80080890, 0x800858F0, 0x800808A0)    # enter critical section, FlushCache, leave
 SELECTOR = 8                        # selector 0 is the pointer array's ninth entry
 OUTRO = 21
+DOOR_TIME = 120                     # ticks; the longest door takes about 50
 TOWN_EXIT = 0x0102                  # Coal Mining Town's walking exit: area 1, arrival 2
 
 # Which new level Tomba is in, 0 for none: the unused end of the apples' save bits, so it is saved
@@ -509,17 +510,25 @@ def make_overlay(exe, overlay, area, bare, others=()):
             struct.pack_into('<h', out, record.offset + 10, bit)
 
     # A table of each kind it has none of, for the ones added in the editor.
-    starts = b''
+    starts, stays, doors = b'', set(), False
+    if bare:
+        from game import bare_level
+        placed = [row for address, _sites in object_tables(exe, area) if address
+                  for row in _placed(overlay, address - BASE)]
+        lists, stays, doors = bare_level.strip(exe, overlay, area, placed, MANAGER)
+        out[:HEADER - BASE] = lists[:HEADER - BASE].ljust(HEADER - BASE, b'\0')
+        out[size:] = lists[size:]
     if given:
         out[CHESTS - BASE:size] = stub
     if bare:
         # Tomba arrives at a boss or through a door in state 4, action 0 or 0x21, which that object
-        # ends. A walk-in (other actions) ends by itself.
+        # ends. A walk-in (other actions) ends by itself. A door that is still there gets its time first.
         code = _code(RELEASE, [
             'lui v0,hi@800E7E80', 'lbu v1,lo@800E7E80+4(v0)', 'addiu a1,zero,4', 'beq v1,zero,@later', 'addiu a2,zero,1',
-            'bne v1,a1,@done', 'lbu v1,lo@800E7E80+5(v0)', 'lui a3,0x1f80', 'beq v1,zero,@free', 'addiu a1,zero,33',
-            'bne v1,a1,@later', 'nop', 'free:', 'sw a2,lo@800E7E80+4(v0)', 'sb a2,lo@800E7E80(v0)', 'sb zero,311(a3)',
-            'lui v0,0x800c', 'sb zero,at@800BF80E(v0)', 'done:', f'j {hex(DESTROY)}', 'nop', 'later:', 'jr ra', 'nop'])
+            'bne v1,a1,@done', 'lbu v1,lo@800E7E80+5(v0)', 'lhu t0,80(a0)', 'beq v1,zero,@free', 'addiu a1,zero,33',
+            'bne v1,a1,@later', 'nop', 'free:', 'addiu t0,t0,1', 'sh t0,80(a0)',
+            f'slti v1,t0,{DOOR_TIME if doors else 1}', 'bne v1,zero,@later', 'lui a3,0x1f80',
+            'sw a2,lo@800E7E80+4(v0)', 'sb a2,lo@800E7E80(v0)', 'sb zero,311(a3)', 'lui v0,0x800c', 'sb zero,at@800BF80E(v0)', 'done:', f'j {hex(DESTROY)}', 'nop', 'later:', 'jr ra', 'nop'])
         assert RELEASE + len(code) <= HEADER_END
         out[RELEASE - BASE:RELEASE - BASE + len(code)] = code
         starts = _record(0, RELEASE)
@@ -559,7 +568,7 @@ def make_overlay(exe, overlay, area, bare, others=()):
             row = overlay[at:at + placement.RECORD_SIZE]
             rows += row
             record = placement._record(overlay, at)
-            if record is not None and (record.type, record.alloc, record.kind) == GROUND:
+            if record is not None and ((record.type, record.alloc, record.kind) == GROUND or at in stays):
                 ground += row
             at += placement.RECORD_SIZE
         room = len(rows)
@@ -592,6 +601,14 @@ def make_overlay(exe, overlay, area, bare, others=()):
     return with_words(made, own)
 
 
+def _placed(overlay, at):
+    out = []
+    while (record := placement._record(overlay, at)) is not None:
+        out.append(record)
+        at += placement.RECORD_SIZE
+    return out
+
+
 def _start(kind, table):
     """The object record that brings up one of the level's own pickup tables."""
     return _record(table - SELECTOR, MANAGER if kind == 'loose' else CHESTS)
@@ -601,7 +618,20 @@ def _record(slot, handler):
     return placement.RECORD.pack(0, 5, 0, 0, 0, 6, slot, 0, 0, 0, handler)
 
 
-def _repack(dat, idx, img, page, overlay):
+def _without_poles(geometry, idx, page):
+    from game import bare_level
+    at = page * repacker.CHUNK_SIZE
+    count, = struct.unpack_from('<I', idx, at + 16)
+    entries = [(v >> 24, v & 0xFFFFFF) for v in struct.unpack_from(f'<{count}I', idx, at + 20)]
+    room = next((n for n, (number, _at) in enumerate(entries) if number == game_build.slot(8)), None)
+    if room is None:
+        return geometry
+    start = entries[room][1]
+    end = min((where for _n, where in entries if where > start), default=len(geometry))
+    return geometry[:start] + bare_level.without_poles(geometry[start:end]) + geometry[end:]
+
+
+def _repack(dat, idx, img, page, overlay, poles=True):
     """The three archives with page `page` copied to a new last page."""
     chunks = repacker._idx_chunks_from_bytes(idx, len(dat))
     source = chunks[page]
@@ -611,6 +641,8 @@ def _repack(dat, idx, img, page, overlay):
         raise ValueError(_tr('The game archives do not have the expected sector layout.'))
     # The new SDAT goes before the trail files, where a repack expects every SDAT.
     geometry = dat[source['dat_start']:source['dat_end']]
+    if not poles:
+        geometry = _without_poles(geometry, idx, page)
     data = bytearray(dat[:split_at] + geometry + dat[split_at:])
     data = bytearray(repacker.pad_to_sector(data))
     move = lambda pair: (pair[0] + len(geometry), pair[1] + len(geometry)) if pair[0] else (0, 0)
@@ -697,8 +729,9 @@ def add(dat, idx, img, exe, overlays, source, name, arrivals=(), bare=False, alw
     for chunk in known:
         data = stored_overlay(dat, idx, chunk)
         others.append((view(main, data), data))
+    from game import bare_level
     made = make_overlay(main, overlay, area, bare, others)
-    data, index, textures = _repack(dat, idx, img, source, made)
+    data, index, textures = _repack(dat, idx, img, source, made, not bare or area != bare_level.RANCH)
     main = write(main, [*known.values(), Level(pages, area, purified, base_page, frozenset(arrivals), name, always, stopped)])
     return {'TOMBA2.DAT': data, 'TOMBA2.IDX': index, 'TOMBA2.IMG': textures, 'MAIN.EXE': main}
 
