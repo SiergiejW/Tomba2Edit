@@ -197,8 +197,9 @@ def main(argv):
     i18n.use(os.environ.get("TOMBA2EDIT_LANGUAGE") or i18n.saved_language())
     with open(manifest, encoding="utf-8") as f:
         args = json.load(f)
-    # (dat, idx, chunk, overlay, exe, progress[, fast])
+    # (dat, idx, chunk, overlay, exe, progress[, fast[, the name of the scene it grew from]])
     fast = bool(args[6]) if len(args) > 6 else False
+    after = args[7] if len(args) > 7 else None
     args = args[:6]
     from game import scene_cache
     kept = _prepared_name(args, fast)
@@ -250,14 +251,24 @@ def main(argv):
         with open(path + ".part", "wb") as f:
             pickle.dump((state, vram, phases, atlas, prepared, title, complete), f,
                         protocol=pickle.HIGHEST_PROTOCOL)
-        if complete:
+        if complete and not scene.grows:
             scene_cache.copy_in(kept, path + ".part")
         os.replace(path + ".part", path)
         print(os.path.basename(path), file=protocol, flush=True)
 
     # stdout is the snapshot protocol; normal diagnostics stay on stderr.
     with contextlib.redirect_stdout(_StatusTee(sys.stderr, protocol)):
-        scene = LevelScene().load(*args, publish=publish, fast=fast)
+        scene = None
+        if fast and after:
+            try:
+                from gui.level import scene_growth
+                scene = scene_growth.grown(args, after)
+            except Exception as error:      # a whole load is always right
+                print(f"growing the scene: {error!r}", file=sys.stderr)
+        if scene is not None:
+            scene.grows = True
+        else:
+            scene = LevelScene().load(*args, publish=publish, fast=fast)
         publish(scene, N_("Ready"), complete=True)
     return 0
 

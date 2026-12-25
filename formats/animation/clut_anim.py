@@ -328,8 +328,8 @@ def folder_base(folder):
     the same for every area on the disc."""
     if folder in _folder_bases:
         return _folder_bases[folder]
-    from game import new_levels
-    votes = {}
+    from game import game_build, new_levels
+    votes, known = {}, game_build.current().overlay_base
     try:
         names = sorted(n for n in os.listdir(folder) if n.upper().endswith(".BIN"))
     except OSError:
@@ -343,6 +343,9 @@ def folder_base(folder):
         found = overlay_base(data)
         if found is None and new_levels.is_level(data):     # alone in its folder, with no sibling to ask
             found = new_levels.BASE
+        if found == known:          # one that says what the build's own map does settles it
+            _folder_bases[folder] = found
+            return found
         if found is not None:
             votes[found] = votes.get(found, 0) + 1
     base = max(votes, key=votes.get) if votes else None

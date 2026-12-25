@@ -43,7 +43,15 @@ native table of the right kind needs its spawn code implemented first.
   | Water Pig boss (A0E) | bouncing drum |
 
   AP chests and magic flowers are in several levels; one that has its own uses
-  it, the others take a guest. A save point is a copy of one of the level's own.
+  it, the others take a guest.
+
+- A **red plus** at the upper right of a palette picture marks what the open
+  level doesn't have yet: its model, and for an object its program, is taken
+  from another level first. Once one stands there, the plus is gone.
+- **Enemies** each have their own picture in the palette. Others of a level's own
+  creatures are copied with Ctrl+C or Duplicate.
+- **Save point**: a copy of one of the level's own. Its look (wooden, metal,
+  snowy or mossy) is chosen in Selected.
 
 - **In another level** an object is a guest: its routines, models and textures
   are taken along and go into the memory behind that level's program. What
@@ -76,6 +84,9 @@ native table of the right kind needs its spawn code implemented first.
   had to be changed; the rest is used where the level has it.
 - Five objects share a block of the NPC region, ten when they are water plants.
   The demos have none of this.
+
+- After an object is added the level is not simulated anew: what was on screen
+  stays, and only the new object is run (`gui/level/scene_growth.py`).
 
 `game/warp_doors.py`, `game/door_models.py` and `game/machines.py` have the
 code they run on; `game/transplant.py` takes routines out of a level's program,

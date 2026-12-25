@@ -155,6 +155,8 @@ class LevelEditorPanel(QWidget):
         self.overlay_for_area = lambda _chunk: None
         self.vram_for_area = lambda _chunk: None
         self._select_when_loaded = None     # (handler, slot) of an object just added
+        self._shown_vram = None
+        self._come_back = None              # ((chunk, version), its scene, its view): what set_disc opens, not the first level
         # MAIN.EXE, where the routines that decide what each object is
         # drawn with live - see game/handler_models.py.
         self.exe_path = None
@@ -385,6 +387,9 @@ class LevelEditorPanel(QWidget):
         from gui.level.machine_editor import MachineBox
         self.machine_options = MachineBox(self)
         edit_layout.addWidget(self.machine_options)
+        from gui.level.save_look import SaveBox
+        self.save_options = SaveBox(self)
+        edit_layout.addWidget(self.save_options)
 
         # A03's Seeds of Strength: a position relative to one track node.
         self.seed_options = QGroupBox(_tr("Seed of Strength"), self)
@@ -716,6 +721,7 @@ class LevelEditorPanel(QWidget):
         self._cancel_load()
         self._warp_first = self._door_first = None
         self.scene = None
+        back, self._come_back = self._come_back, None
         self.dat_path = dat_path
         self.idx_path = idx_path
         self.overlay_for_area = overlay_for_area
@@ -743,7 +749,10 @@ class LevelEditorPanel(QWidget):
         self._level_names = areas
         self._refresh_levels()
         self._enable(bool(self.levels))
-        if self.levels:
+        if back is not None and back[0] in self.levels:
+            _key, self.scene, view = back
+            self.load_area(*back[0], keep_camera=self.scene is not None, keep_view=view)
+        elif self.levels:
             self.load_area(*next((key for key in self.levels if key[0] not in self.new_levels), next(iter(self.levels))))
         else:
             self.summary.setText(_tr("This disc holds no areas with a level in them."))
@@ -919,7 +928,8 @@ class LevelEditorPanel(QWidget):
             return
         loader = LevelLoad((self.dat_path, self.idx_path, data_chunk,
                             self._stage_overlay, self.exe_path,
-                            self._stage_progress, self._stage_fast), self)
+                            self._stage_progress, self._stage_fast,
+                            getattr(self.scene, 'kept_as', None) if same else None), self)
         if not hasattr(self, "_loaders"):
             self._loaders = []
         self._loaders.append(loader)
@@ -1011,7 +1021,8 @@ class LevelEditorPanel(QWidget):
         from psx import vram_preview
         vram_preview.publish_level(self.chunk, vram_preview.scene_regions(scene))
         from psx.vram_viewer import vram_index_image
-        if not self._stage_seen:
+        if not self._stage_seen or vram != self._shown_vram:
+            self._shown_vram = vram
             self.viewer.set_vram(vram, vram_index_image(vram) if vram else None)
             self.viewer.export_name = f"AREA_{self.chunk:02X}"
         target = getattr(self, '_warp_arrival', None)
@@ -1083,7 +1094,7 @@ class LevelEditorPanel(QWidget):
                 self._frame_arrival(target[1], target[2])
             self.palette.setEnabled(self.viewer.edit_mode)
             from gui.level import machine_editor
-            self.palette.set_area(scene.area_index, machine_editor.welcome(self))
+            self.palette.set_area(scene.area_index, machine_editor.welcome(self), machine_editor.outside(self))
             self.apply_button.setEnabled(True)
             self.viewer.show_status(
                 _tr('AREA_{0:02X} loaded in {1:.1f}s').format(self.chunk, time.perf_counter() - self._stage_started), done=True)
@@ -2583,6 +2594,7 @@ class LevelEditorPanel(QWidget):
         self._print_selection(instance)
         self.door_options.fill(instance)
         self.machine_options.fill(instance)
+        self.save_options.fill(instance)
         if instance is None:
             self.details.setText(_tr("Click something in the view, or pick a row."))
             for box in self.boxes.values():
@@ -3138,16 +3150,14 @@ class LevelEditorPanel(QWidget):
                 continue
             record = instance.placement
             if record is not None:
-                creature, key = record.type == 3, (record.handler, record.kind, record.slot)
+                key = record.handler, record.kind, record.slot
             else:
                 at = instance.native_scene_offset
-                creature, key = overlay[at + 1] == 2, overlay[at:at + 4] + overlay[at + 12:at + 16]
-            if category == "enemy" and not creature:
-                continue
+                key = overlay[at:at + 4] + overlay[at + 12:at + 16]
             choices.setdefault(key, [instance, 0])[1] += 1
         for record, data, table in self._template_objects():
             key = record.handler, record.kind, record.slot
-            if key not in choices and (category != "enemy" or record.type == 3):
+            if key not in choices:
                 called = self.scene.file_named(self.scene.bindings.get(record.key()))
                 record.offset = table
                 choices[key] = [SimpleNamespace(label=f"{record.name()} {called}".strip(), placement=record,
@@ -3156,7 +3166,7 @@ class LevelEditorPanel(QWidget):
             raise ValueError(_tr("This area has nothing of that sort to copy."))
         names = {f"{n}. {i.label}" + (f"   (x{count})" if count > 1 else ""): i
                  for n, (i, count) in enumerate(sorted(choices.values(), key=lambda c: c[0].label), 1)}
-        name, ok = QInputDialog.getItem(self, _tr("Add an enemy") if category == "enemy" else _tr("Copy an object"),
+        name, ok = QInputDialog.getItem(self, _tr("Copy an object"),
                                         _tr("Another one of:"), list(names), 0, False)
         return names[name] if ok else None
 
@@ -3344,20 +3354,20 @@ class LevelEditorPanel(QWidget):
 
     def _add_save(self, point):
         """Another of the area's save points. The game keeps where Tomba stands when it saves, not where the point is."""
-        from game import object_copy
+        from game import object_copy, save_points
         from gui.level import clipboard
-        from gui.level.level_viewer import SAVE_POINT_HANDLER as ours
         try:
             if self._outside_area_view():
                 raise ValueError(_tr("New objects go in the Area view, not inside a room."))
             if not self.scene.overlay_path or not self.apply_changes():
                 return
             scene = self.scene
-            points = [p for p in scene.placements if ours and p.handler == ours]
+            points = [p for p in scene.placements if save_points.is_save(scene.overlay_data, p.handler)]
             near = min(points, key=lambda p: sum((a - b) ** 2 for a, b in zip(p.position, level_scene.view_point(point))), default=None)
             data = None if near is None else bytearray(
                 Path(scene.overlay_path).read_bytes()[near.offset:near.offset + placement_module.RECORD_SIZE])
-            data = data or next((bytearray(data) for record, data, _table in self._template_objects() if ours and record.handler == ours), None)
+            data = data or next((bytearray(data) for record, data, _table in self._template_objects()
+                                 if save_points.HANDLER and record.handler == save_points.HANDLER), None)
             if data is None:
                 raise ValueError(_tr("This area has no save point to make another one of."))
             position = scene.beside(point, level_scene.SIGN_ASIDE)
@@ -3600,7 +3610,7 @@ class LevelEditorPanel(QWidget):
             return self._add_house(category, point)
         if category == "prop":
             return self._add_prop(point)
-        if category in ("enemy", "copy"):
+        if category == "copy":
             return self._add_copy(category, point)
 
     def _add_pickup(self, category, point):
@@ -3608,7 +3618,7 @@ class LevelEditorPanel(QWidget):
                 or getattr(self, "_loading", False)):
             return
         from game import machines
-        if (category in ("npc", "warp", "sign", "save", "prop", "enemy", "copy", "tunnel") or category in machines.KEYS
+        if (category in ("npc", "warp", "sign", "save", "prop", "copy", "tunnel") or category in machines.KEYS
                 or category.endswith("_door")):
             with self.undo.files():
                 return self._add_to_files(category, point)

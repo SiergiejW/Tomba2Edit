@@ -138,22 +138,24 @@ class Shelf:
                                       if len(points) else None)
         return self._wares[model.key]
 
-    def source(self, model, chunk):
-        """The (file, group) that shows `model` in level `chunk`, whichever state it is in; None if it has none."""
+    def source(self, model, chunk, paints=()):
+        """The (file, group) that shows `model` in level `chunk`, whichever state it is in; None if it has none. `paints`: the models that share its
+        shape."""
         if self.ware(model) is None:
             return None
+        others = [ware[1] for ware in (self.ware(other) for other in paints if other is not model) if ware]
         found = None
         for page in _pages(self.panel, chunk):
-            groups = set(door_models.find(self.pack(page)[2], self.vram(page), *self.ware(model)))
+            groups = set(door_models.find(self.pack(page)[2], self.vram(page), *self.ware(model), others))
             found = groups if found is None else found & groups
         return (PACK, min(found)) if found else None
 
-    def bring(self, model, chunks):
+    def bring(self, model, chunks, paints=()):
         """Put `model` into the levels `chunks` that lack it. The files on disk change and the project has to be
         reloaded: see gui/level/new_level._rewrite. Whether anything was."""
         changed = False
         for chunk in chunks:
-            if self.source(model, chunk) is not None:
+            if self.source(model, chunk, paints) is not None:
                 continue
             pages = _pages(self.panel, chunk)
             if not pages or self.ware(model) is None:

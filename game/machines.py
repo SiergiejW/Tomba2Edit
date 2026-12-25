@@ -28,6 +28,7 @@ ITEM, SPAWN_ITEM, ITEM_TABLES = 0x8004C238, 0x8004C0E4, 0x800A3EDC
 LOOK = 0x8004A828                           # dresses an actor as the pickup its slot names
 SWUNG_TOWN, SWUNG_FOREST, SWAYED_TOWN = 0x8010AD68, 0x80113ACC, 0x8010B600
 CLUNG_TOWN, CLUNG_MINE, CLUNG_SUMMIT = 0x8010C290, 0x8010ACB8, 0x80110F78
+CLIMBED_SUMMIT = 0x80110CB8
 FRUIT, SPIKE = doors.HANDLER, 0x80124198
 SNOWBALL, SNOWBALL_GIVES, EGG, EGG_GIVES, PLANK, ICICLE = 0x8011FD54, 0x8011F700, 0x80135698, 0x8013AA98, 0x8011D5BC, 0x8011C784
 FLOWER_TOWN, FLOWER_MINE, FLOWER_SUMMIT, FLOWER_CIRCUS, FLOWER_TEMPLE = 0x8013B2E4, 0x8012C8C0, 0x8012BFA8, 0x8011C02C, 0x801205F8
@@ -90,7 +91,7 @@ _BUILD = game_build.Addresses(globals(), main=(
     "PLANT": "A00", "PLANT_SPOTS": "A00", "PLANT_RANCH": "A04", "PLANT_FOREST": "A06", "PLANT_TEMPLE": "A08",
     **dict.fromkeys(("BARRELS", "SWING", "PLATFORM", "ROPE", "BOARD", "BARREL_KINDS", "SWING_HEIGHTS", "SEESAW_PLANT",
                       "SWUNG_TOWN", "SWAYED_TOWN", "CLUNG_TOWN", "NO_BARREL", "NO_PLANT"), "A00"), "NO_BLOCK": "A05", "NO_CRAB": "A08", "NO_GEYSER": "A08", "NO_BALL": "A04",
-    **dict.fromkeys(("CHAIN", "CHAIN_DRAWN", "CLUNG_MINE", "NO_CHAIN", "FIRE_ANEMONE", "FIRE_ANEMONE_GIVES", "FLAME_DRAWN", "FLAMES"), "A01"), **dict.fromkeys(("LIFT", "SWUNG_FOREST"), "A06"), "CLUNG_SUMMIT": "A05"})
+    **dict.fromkeys(("CHAIN", "CHAIN_DRAWN", "CLUNG_MINE", "NO_CHAIN", "FIRE_ANEMONE", "FIRE_ANEMONE_GIVES", "FLAME_DRAWN", "FLAMES"), "A01"), **dict.fromkeys(("LIFT", "SWUNG_FOREST"), "A06"), "CLUNG_SUMMIT": "A05", "CLIMBED_SUMMIT": "A05"})
 
 # ahead of each block of a guest: its routine; what it gives, or the word SEESAW_PLANT names; HELD; the height its slot
 # has; then guests.CALLS, what its level does while Tomba holds on to it
@@ -100,7 +101,8 @@ LEFT = {"barrel": "NO_BARREL", "barrel_swing": "NO_BARREL", "seesaw": "NO_BARREL
 # by the resident routine that asks for it (guests.CALLS), and the area's answer: how Tomba moves with what he holds
 RIDES = {"swing": ("carry", "SWUNG_TOWN"), "lift": ("carry", "SWUNG_FOREST"), "rope": ("cling", "CLUNG_TOWN"),
          "barrel": ("cling", "CLUNG_TOWN"), "barrel_swing": ("cling", "CLUNG_TOWN"), "seesaw": ("cling", "CLUNG_TOWN"), "board": ("sway", "SWAYED_TOWN"),
-         "platform": ("sway", "SWAYED_TOWN"), "chain": ("cling", "CLUNG_MINE"), "bundle": ("cling", "CLUNG_SUMMIT")}
+         "platform": ("sway", "SWAYED_TOWN"), "chain": ("cling", "CLUNG_MINE"), "bundle": ("cling", "CLUNG_SUMMIT"),
+         "stone": ("climb", "CLIMBED_SUMMIT"), "ice": ("climb", "CLIMBED_SUMMIT")}
 TOUCHED = {"geyser": (0x53,), "swing": (2, 7), "bundle": (0x37,), "fire_anemone": (0x21,)}      # what else its own level treats as one
 MARK, GUEST = b"T2MACHN", guests.MARK       # and which FAMILY the block is of
 MARK_AT = new_npc.BLOCK - 8
@@ -1056,6 +1058,11 @@ def _hosts(overlay, machine):
     """The guest blocks whose package runs that machine's routine."""
     return [at for p in guests.packages(overlay) if p.kind < len(ALL) and (p.area, ALL[p.kind].routine) == (machine.area, machine.routine)
             and not guests.deaf(overlay, p) for at in _guest_blocks(p)]
+
+
+def there(overlay, machine):
+    """Whether that level has been given the machine of another one."""
+    return bool(_hosts(overlay, machine))
 
 
 def settles(overlay, machine):

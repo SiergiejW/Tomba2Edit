@@ -36,6 +36,9 @@ PLAIN = (
 # palette item: (condition, its models)
 KINDS = {"laugh_door": (LAUGHING, (LAUGH,)), "cry_door": (CRYING, (CRY,)), "tiny_door": (TINY, TINY_DOORS),
          "warp_door": (0, PLAIN)}
+# ... and the areas whose own pack has one of them
+HOMES = {"laugh_door": (1, 6, 7, 16), "cry_door": (5, 6, 8, 16), "tiny_door": (1, 4, 6, 7, 8),
+         "warp_door": (0, 1, 2, 4, 5, 6, 7, 8), "tunnel": (8,)}
 ALL = (LAUGH, CRY, *TINY_DOORS, *PLAIN, TUNNEL)
 SIZE, ALIKE = 48, 9.0               # the picture two models are told apart by; mean difference per channel
 
@@ -51,18 +54,23 @@ def picture(model, group, vram, size=SIZE):
     return retail_icon_render.render_model(model, vram, groups=[group], size=size, yaw=-35.0, elevation=12.0, margin=3)
 
 
-def same(a, b):
-    """Whether two pictures show one thing."""
-    return np.abs(np.asarray(a, float) - np.asarray(b, float)).mean() < ALIKE
+def apart(a, b):
+    return np.abs(np.asarray(a, float) - np.asarray(b, float)).mean()
 
 
-def find(model, vram, shape, look):
-    """Numbers of the groups of `model` that are the model with the corners `shape` and the picture `look`."""
+def same(a, b, others=()):
+    """Whether two pictures show one thing, and none of `others` rather."""
+    return apart(a, b) < min((ALIKE, *(apart(a, other) for other in others)))
+
+
+def find(model, vram, shape, look, others=()):
+    """Numbers of the groups of `model` that are the model with the corners `shape` and the picture `look`; `others` are
+    pictures of that shape in other paints."""
     out, order = [], np.unique(shape, axis=0)
     for group in {p["group"] for p in model["polygons"]}:
         points = corners(model, group)
         if len(points) == len(shape) and np.array_equal(np.unique(points, axis=0), order) and same(
-                picture(model, group, vram), look):
+                picture(model, group, vram), look, others):
             out.append(group)
     return sorted(out)
 

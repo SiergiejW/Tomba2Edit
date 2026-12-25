@@ -810,8 +810,8 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
                 raise NoRoom(guests.no_room(overlay_bytes, lambda left: slot(reserved + left) is not None), table)
             if len(overlay) < target + TABLE_CAPACITY:
                 overlay.extend(bytes(target + TABLE_CAPACITY - len(overlay)))
-            slot = payload + bytes([placement.END])
-            overlay[target:target + TABLE_CAPACITY] = slot + bytes(TABLE_CAPACITY - len(slot))
+            table_bytes = payload + bytes([placement.END])
+            overlay[target:target + TABLE_CAPACITY] = table_bytes + bytes(TABLE_CAPACITY - len(table_bytes))
             reserved.append((target, target + TABLE_CAPACITY))
             for alias, original in enumerate(addresses):
                 if alias == table or original == address and not empty:

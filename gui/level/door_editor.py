@@ -200,9 +200,9 @@ def add_tunnel(panel, point):
             _tr('Added the tunnel. Tomba shrinks going one way and grows going back; turn it in Selected.'))
 
 
-def _finish(panel, shelf, model, chunks, build, before, said):
+def _finish(panel, shelf, model, chunks, build, before, said, paints=()):
     """Give the levels the model, write what `build` makes and show it."""
-    brought = shelf.bring(model, chunks)
+    brought = shelf.bring(model, chunks, paints)
     try:
         files, wanted = build()
         if files:

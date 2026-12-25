@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication
 
-from game import machines, new_levels, new_npc, object_copy, pickup_edit, placement, props, signs, warp_doors, warp_posts
+from game import machines, new_levels, new_npc, object_copy, pickup_edit, placement, props, save_points, signs, warp_doors, warp_posts
 from gui.i18n import tr as _tr
 from gui.level.level_scene import view_point
 
@@ -87,7 +87,7 @@ def take(panel, instance):
         clip.kind, clip.data = 'scene', bytes(overlay[at:at + new_npc.RECORD])
         clip.handler = struct.unpack_from("<I", clip.data, 12)[0]
     clip.code = _code(overlay, clip.handler)
-    clip.own = new_npc.is_generated(overlay, clip.handler)
+    clip.own = new_npc.is_generated(overlay, clip.handler) or save_points.look(overlay, clip.handler) is not None
     if clip.own:
         at = clip.handler - new_npc.BASE
         clip.block = bytes(overlay[at:at + new_npc.BLOCK])

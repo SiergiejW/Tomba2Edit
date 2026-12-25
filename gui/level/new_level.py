@@ -207,7 +207,11 @@ def _rewritten(panel, change, show, title):
             error, show = exc, active
         state = remap_project_state(state, before, where['TOMBA2.IDX'].read_bytes())
         manifest = window._npc_write_manifest(root, state)
+        version = panel.level_version if show == active else 0
+        same = show == active and not panel._loading
+        panel._come_back = ((show, version), panel.scene if same else None, panel.view_box.currentData() if same else None)
         window._npc_reload_project(root, manifest, state)
+        panel._come_back = None
         panel.load_level(show)
         if window._project_file_path or window._project_is_scratch():
             # Not in the user's project until it is saved.

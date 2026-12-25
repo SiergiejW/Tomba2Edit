@@ -1097,6 +1097,8 @@ class LevelScene:
         self.area_parts = []
         # A03's track nodes, for its Seeds of Strength - see game/trolley_seeds.py.
         self.trolley_track = None
+        # For gui/level/scene_growth.py: what it was made of, its name in the cache, and whether it is a part of a load.
+        self.made, self.kept_as, self.grows = None, None, False
 
     # --- loading ------------------------------------------------------
 
@@ -1251,6 +1253,9 @@ class LevelScene:
             for other in others:
                 self._merge(LevelScene().load(*made_of, other, fast=fast), other)
             self.held_states = (FRESH, TYPICAL, COMPLETE) if fast else (FRESH,)
+            if fast:
+                from gui.level import scene_growth
+                self.made, self.kept_as = scene_growth.made_of(dat_path, idx_path, chunk_index, exe_path), name
         if time.perf_counter() - started > CACHE_WORTH:
             scene_cache.write(name, {k: v for k, v in self.__dict__.items()
                                      if k != "world"})
@@ -1277,7 +1282,8 @@ class LevelScene:
 
     def _merge(self, done, run=EVENTS_DONE):
         """Add what `done` - this area run from another save - stands and
-        this does not: whatever appeared, moved or changed, marked ⧖."""
+        this does not: whatever appeared, moved or changed, marked ⧖. With no
+        `run`, rows new to the level: all of them, unmarked."""
         self._built_model = None
         def centre(instance):
             pieces = getattr(instance.assembly, "pieces", None) or ()
@@ -1353,11 +1359,11 @@ class LevelScene:
             for i in same.get(k, ()):
                 if i.states is not None and instance.states and guessed(i) == guessed(instance):
                     i.states |= instance.states
-            if instance.role in ("room", "scenery") or k in mine or not plausible(instance):
+            if instance.role in ("room", "scenery") or run is not None and (k in mine or not plausible(instance)):
                 index[instance.index] = mine.get(k)
                 continue
             record = instance.placement.offset if instance.placement is not None else None
-            if guessed(instance) and (record in stood or record in guesses):
+            if run is not None and guessed(instance) and (record in stood or record in guesses):
                 index[instance.index] = stood.get(record, guesses.get(record))
                 continue
             taken.add(instance.index)
@@ -1404,6 +1410,8 @@ class LevelScene:
                 instance.placement = records.get(instance.placement.offset, instance.placement)
             if instance.pickup is not None:
                 instance.pickup = pickups.get((instance.pickup.table, instance.pickup.index), instance.pickup)
+            if run is None:
+                continue
             if "⧖" not in instance.label:
                 instance.label = f"⧖ {instance.label}"
             instance.note = f"{instance.note}<br>{after}" if instance.note else after
@@ -1438,6 +1446,8 @@ class LevelScene:
                 blend = getattr(done, "captured_billboard_blends", {}).get(old)
                 if blend is not None:
                     self.captured_billboard_blends[new_index] = blend
+        if run is None:
+            return
         self.notes.append(_tr('{0}: {1} more row(s), marked ⧖').format(
             _tr(RUN_NAMES.get(run, N_("every event done"))), len(added)))
 
@@ -3278,7 +3288,7 @@ class LevelScene:
                 # A02's walking exit is tested by the area update, rather than
                 # represented by an actor. The native boundary is x > 10000,
                 # depth < 2800 (FUN_A02__801122a4 and its actor equivalents).
-                if self.area_index == 2:
+                if self.area_index == 2 and not self.grows:
                     from game.area_settings import town_exit
                     target = town_exit(overlay)
                     editable_exit = target is not None
@@ -3301,7 +3311,7 @@ class LevelScene:
                             note=_tr('Native walking boundary: game x > 10000 and depth < 2800. Marker shows a point in that region, at arrival #0 height; the trigger is a region, not a single point. Destination arrival #{0}.').format(target[1])))
                 # Ways out that are a region of the map: no door, no actor.
                 # Every run finds the same ones; one that only feeds All leaves them to the first.
-                merged_away = self.fast and self.progress in (TYPICAL, COMPLETE, EVENTS_DONE)
+                merged_away = self.grows or self.fast and self.progress in (TYPICAL, COMPLETE, EVENTS_DONE)
                 shown = {d[:3] for i in instances for d in (i.warp_destinations or ())
                          if i.name == 'walking area exit'}
                 for way in warps.boundary_exits(

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PyQt6.QtWidgets import QCheckBox, QComboBox, QFormLayout, QGroupBox, QSpinBox
 
-from game import doors, guests, machines, pickup_edit, warps
+from game import door_models, doors, guests, machines, pickup_edit, warps
 from gui.i18n import tr as _tr
 from gui.level import clipboard, level_scene
 from gui.level.bring_model import Shelf
@@ -47,6 +47,18 @@ def not_here(key):
     """Why this level can't have the machine `key`."""
     names = ", ".join(dict.fromkeys(warps.area_name(area) for area in homes(key)))
     return _tr("From {0}. This level has nothing Tomba grabs or hits, so it cannot work here.").format(names)
+
+
+def outside(panel):
+    """The palette's kinds the open level has to be given first: another level's machines, doors it has no model of."""
+    area = panel.scene.area_index
+    overlay = Path(panel.scene.overlay_path).read_bytes()
+    kinds = {key for key in machines.KEYS if area not in homes(key) and not machines.there(overlay, machine_for(area, key))}
+    stand = {i.door.condition for i in panel.scene.instances if i.door is not None}
+    has = {kind for kind, (condition, _models) in door_models.KINDS.items() if condition in stand}
+    if any(i.tunnel is not None for i in panel.scene.instances):
+        has.add("tunnel")
+    return kinds | {kind for kind, areas in door_models.HOMES.items() if area not in areas and kind not in has}
 
 
 def welcome(panel):

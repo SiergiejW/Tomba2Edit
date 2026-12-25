@@ -30,6 +30,7 @@ randomness and the best attempt kept. What still has no room is shrunk
 by the least that fits, and reported: for the Village into Town that
 was 5 rectangles of 61.
 """
+import hashlib
 import math
 import random
 import struct
@@ -61,6 +62,10 @@ def cells(patches):
     return texture, palette
 
 
+_READ = {}          # {a file's hash: what it samples, packed}: adding one thing after another reads the same files
+READ_KEEP = 128
+
+
 def readers(idx_path, dat_path, area):
     """{DAT address: (kind, texture map, palette map)} for every file of
     the area, trail included, that samples VRAM."""
@@ -87,6 +92,12 @@ def readers(idx_path, dat_path, area):
         for address, size in entries:
             dat.seek(address)
             blob = dat.read(size)
+            name = hashlib.sha1(blob).digest()
+            if name in _READ:
+                kind, shape, *maps = _READ[name]
+                if kind:
+                    out[address] = (kind,) + tuple(np.unpackbits(m).reshape(shape).astype(bool) for m in maps)
+                continue
             match = format_detect.best(blob)
             kind = match.kind if match else None
             try:
@@ -100,10 +111,15 @@ def readers(idx_path, dat_path, area):
                 elif kind == "BGMP":
                     patches = regions_from_bgmp(parse_bgmp(blob))
                 else:
+                    _READ[name] = (None, None)
                     continue
             except (ValueError, struct.error, IndexError):
                 continue
-            out[address] = (kind,) + cells(patches)
+            maps = cells(patches)
+            out[address] = (kind,) + maps
+            while len(_READ) >= READ_KEEP:
+                _READ.pop(next(iter(_READ)), None)
+            _READ[name] = (kind, maps[0].shape, *(np.packbits(m) for m in maps))
     return out
 
 

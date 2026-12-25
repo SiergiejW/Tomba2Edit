@@ -32,7 +32,7 @@ from PyQt6.QtOpenGL import (
 from PyQt6.QtWidgets import (QFileDialog, QGraphicsOpacityEffect, QLabel,
                              QMenu, QMessageBox, QStyle, QToolBar)
 
-from game import game_build, depth_cue, walks
+from game import game_build, depth_cue, save_points, walks
 from formats.audio import transport_icons
 from formats.models import gltf_export
 from gui.widgets.camera_controls import (
@@ -82,8 +82,6 @@ BADGE_REACH = 0.4
 BADGE_COLOR = (1.0, 0.84, 0.0)
 BADGE_OUTLINE = (0.0, 0.0, 0.0)
 # The resident handler of the winged save-point sign (writes the save spot, unlocks the warp destination).
-SAVE_POINT_HANDLER = 0x800739AC
-_BUILD = game_build.Addresses(globals(), main=("SAVE_POINT_HANDLER",))
 
 
 def hourglass(x, y):
@@ -3163,7 +3161,7 @@ class LevelViewer(SMSTViewer):
                 kind = "timed" if instance.timed else None
                 handler = (instance.placement.handler if getattr(instance, "placement", None) is not None
                            else getattr(self.scene, "event_handlers", {}).get(instance.index))
-                if kind is None and handler == SAVE_POINT_HANDLER:
+                if kind is None and handler and save_points.is_save(getattr(self.scene, "overlay_data", None) or b"", handler):
                     kind = "save"
                 if kind is None and resolver is not None:
                     try:

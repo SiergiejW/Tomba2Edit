@@ -31,17 +31,18 @@ CONTACT_6 = (0x8010F91C, 0x8010FECC, 0x801102A4, 0x8011065C, 0x80110B7C)
 CONTACT_8 = (0x8010E4CC, 0x8010E7C0, 0x8010EA88, 0x8010ED98, 0x8010F8D4)
 # What the resident program asks the level: how Tomba moves with what he clings to, stands swaying on, swings from.
 CLINGS, SWAYS, CARRIES = 0x800633D0, 0x80064C94, 0x800642DC
+CLIMBS = 0x80065374                         # how he climbs what he holds, the whole routine
 # Whether what an item is used on is near: a rule per item and area, and a routine per area that finds it.
 FINDS_TARGET, OVERLAPS, FLOWER = 0x80035640, 0x8002300C, 0x32
 AREA = 0x800BF870
-CALLS = ("cling", "sway", "carry")
+CALLS = ("cling", "sway", "carry", "climb")
 HELD = "lw t8, tomba@158(s0)"                # what he holds
 ANSWERS = {1, 4, 10, 15}                    # the areas whose answer to the first the game heeds
 MARK, MARK_AT = b"T2GUEST", 0x1F8           # in a block whose handlers' CALLS stand CALLS_AT before it
 CALLS_AT = 0x10
 _BUILD = game_build.Addresses(globals(), main=(
     "TOUCHES", "GRABS", "TOMBA", "WEAPONS", "SET_MODEL", "SET_ONLY_MODEL", "PLAY_SOUND", "DESTROY", "SPAWN_EFFECT", "SPAWN_LOOSE", "SPAWN_NEAR", "SPAWN_FLAGGED", "SPAWN_FLYING", "SPAWN_HIT", "FILES_AT",
-    "CLINGS", "SWAYS", "CARRIES", "AREA", "FINDS_TARGET", "OVERLAPS"),
+    "CLINGS", "SWAYS", "CARRIES", "CLIMBS", "AREA", "FINDS_TARGET", "OVERLAPS"),
     overlay={f"CONTACT_{area}": f"A0{area}" for area in (0, 1, 4, 5, 6, 8)})
 
 MAGIC = b"T2HOSTED"
@@ -93,7 +94,7 @@ def contacts(source, area, kinds, classes=(4,)):
 
 def rides(exe, area, ride, address):
     """The four words of CALLS for an object of area `area`."""
-    words = [address if ride == name else 0 for name in CALLS] + [0]
+    words = [address if ride == name else 0 for name in CALLS]
     if words[0] and area in ANSWERS:
         words[0] |= 1
     return words
@@ -101,7 +102,38 @@ def rides(exe, area, ride, address):
 
 def ready(exe):
     """MAIN.EXE that asks what Tomba holds on to before it asks the level, and waters a flower in every level."""
-    return _waters(_holds(exe))
+    return _waters(_climbs(_holds(exe)))
+
+
+def _climbs(exe):
+    """The same for the climb. It is only the level's number the game goes by: on another level's block Tomba would
+    be moved by what the level climbs itself, to a place that is none."""
+    from game.machines import _assemble, _halves
+    base = struct.unpack_from("<I", exe, placement.EXE_BASE_AT)[0]
+    at = CLIMBS - base + placement.EXE_TEXT
+    old = struct.unpack_from("<32I", exe, at)
+    if old[2] >> 16 == 0x8C98:                                          # done before: lw t8
+        return exe
+    if old[0] != 0x27BDFFE8 or old[3] != 0x24020005 or any(old[n] >> 26 != 3 for n in (18, 22, 26)):
+        raise ValueError(_tr("This version of the game cannot take objects to other levels."))
+    halves = [_halves((old[n] & 0x3FFFFFF) << 2 | 0x80000000) for n in (18, 22, 26)]
+    if len({high for high, _low in halves}) > 1:
+        raise ValueError(_tr("This version of the game cannot take objects to other levels."))
+    (high, a), (_h, b), (_h, c) = halves
+    area = _halves(AREA)
+    code = _assemble([
+        "addiu sp, sp, -0x18", "sw ra, 0x10(sp)", "lw t8, 0x158(a0)", f"jal {CLINGS + 4 * 16:#x}", "addu t9, zero, zero",
+        "beq t9, zero, LEVEL", f"lui v0, {area[0]:#x}", f"lw t9, {4 * CALLS.index('climb') - CALLS_AT}(t9)", "addiu v0, zero, 2",
+        "bne t9, zero, GO", "addiu v1, zero, 1",
+        "sb v0, 5(a0)", "sb v1, 6(a0)", "sb zero, 0x164(a0)", "beq zero, zero, END", "sw zero, 0x158(a0)",     # no answer: he falls
+        "LEVEL:", f"lbu v1, {area[1]}(v0)", f"lui t0, {high:#x}", "beq v1, zero, GO", f"addiu t9, t0, {a}",
+        "addiu v0, zero, 5", "beq v1, v0, GO", f"addiu t9, t0, {b}", "addiu v0, zero, 6", "bne v1, v0, END", f"addiu t9, t0, {c}",
+        "GO:", "jalr ra, t9", "nop", "END:", "lw ra, 0x10(sp)", "nop", "jr ra", "addiu sp, sp, 0x18"], CLIMBS)
+    if len(code) > 4 * 32:
+        raise AssertionError(hex(len(code)))
+    out = bytearray(exe)
+    out[at:at + 4 * 32] = code.ljust(4 * 32, b"\0")
+    return bytes(out)
 
 
 def _waters(exe):
@@ -442,7 +474,7 @@ def own(overlay, exe, area):
 
 def welcome(overlay, exe, area):
     """Whether objects of other levels can work in that level, room aside."""
-    known = game_build.current().name in build_layouts.OVERLAY_SIZES and all((TOUCHES, GRABS, CLINGS, SWAYS, CARRIES))
+    known = game_build.current().name in build_layouts.OVERLAY_SIZES and all((TOUCHES, GRABS, CLINGS, SWAYS, CARRIES, CLIMBS))
     return known and (find_host(overlay) is not None or all(own(overlay, exe, area)[1]))
 
 
