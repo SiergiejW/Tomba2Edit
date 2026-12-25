@@ -119,6 +119,7 @@ class Doc(QObject):
         self.collision, self.area, self.ground, self.new_level = Collision(blob), area, ground, new_level
         self.saved = self.collision.data() if self.collision.planes else b""
         self.number, self.thing, self.knot = 0, None, None
+        self.end = None                         # "start" or "end" when that is what is picked of the path
         self.tool = "select"
         self.snap, self.parts = True, 0         # points per new segment; 0 as many as the ground needs
         self.surface = next(iter(surfaces.known(area)))
@@ -198,8 +199,8 @@ class Doc(QObject):
 
     # --- picking ----------------------------------------------------------
 
-    def pick(self, number, thing=None, knot=None):
-        self.number, self.thing, self.knot, self.live = number, thing, knot, None
+    def pick(self, number, thing=None, knot=None, end=None):
+        self.number, self.thing, self.knot, self.end, self.live = number, thing, knot, end, None
         self.picked.emit()
 
     def use(self, tool):
@@ -459,6 +460,34 @@ class Doc(QObject):
         knots[n] = s, int(round(y))
         return knots
 
+    def carried(self, dx, dy, dz, snap=False):
+        """What `live` is when the picked point, surface or wall goes that far. They keep to the path, so all of
+        a surface as long as the path takes the path with it sideways."""
+        thing, plane, (hx, hz) = self.thing, self.plane, self.plane.heading
+        # the point of the path that is that far along the one axis pulled
+        along = dx / hx if dx and not dz and abs(hx) > .1 else dz / hz if dz and not dx and abs(hz) > .1 else dx * hx + dz * hz
+        if isinstance(thing, Wall):
+            low, high = thing.low, thing.high
+            if self.knot in (None, 0):
+                low = int(round(low + dy))
+            if self.knot in (None, 1):
+                high = int(round(high + dy))
+            if low - high < 8:
+                return None
+            return "wall", thing, {"s": plane.stop_near(max(0.0, min(plane.length, thing.s + along))), "low": low, "high": high}
+        if self.knot is not None:
+            s, y = thing.knots[self.knot][0] + along, thing.knots[self.knot][1] + dy
+            if snap and thing.role == "floor" and not surfaces.passes(thing.kind):
+                found = self.ground.at(*plane.at(max(0.0, min(plane.length, s))), y)
+                y = y if found is None else found
+            return "strip", thing, self.set_knot(thing, self.knot, s, y)
+        first, last = thing.knots[0][0], thing.knots[-1][0]
+        if (dx or dz) and first < 2 and last > plane.length - 2:
+            middle = self.middle(self.number)
+            return "handle", (self.number, "middle"), (middle.x + dx, middle.y + dy, middle.z + dz)
+        along = max(-first, min(plane.length - last, along))
+        return "strip", thing, [(plane.stop_near(s + along) if along else s, int(round(y + dy))) for s, y in thing.knots]
+
     def add_knot(self, strip, s):
         s = self.plane.stop_near(s)
         if any(abs(k[0] - s) < 2 for k in strip.knots):
@@ -579,7 +608,9 @@ class Doc(QObject):
                 old, planes[n - 1] = planes[n - 1], planes[n - 1].moved(*line, planes, lift, floor)
                 if self.start and self.start[0] == n:
                     self.start, self.start_changed = (n, self.start[1] * planes[n - 1].length / (old.length or 1)), True
-            self.thing = self.knot = None
+            if end != "middle":
+                self.thing = self.knot = None
+        self.end = None if end == "middle" else end
         return self.change(work)
 
     def move_end(self, number, end, x, z):

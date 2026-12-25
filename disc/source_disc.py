@@ -53,7 +53,8 @@ FILTER = ("Disc image (*.cue *.bin *.img *.iso *.car);;"
 
 _FILE_RE = re.compile(r'^\s*FILE\s+"([^"]+)"|^\s*FILE\s+(\S+)', re.I)
 _TRACK_RE = re.compile(r"^\s*TRACK\s+\d+\s+(\S+)", re.I)
-_INDEX_RE = re.compile(r"^\s*INDEX\s+01\s+(\d+):(\d+):(\d+)", re.I)
+_INDEX_RE = re.compile(r"^\s*INDEX\s+0?1\s+(\d+):(\d+):(\d+)", re.I)
+_ANY_INDEX_RE = re.compile(r"^(\s*INDEX\s+\d+\s+)(\d+):(\d+):(\d+)", re.I)
 
 
 class SourceDiscError(Exception):
@@ -140,19 +141,45 @@ def data_track(path):
         "it should name is missing.")
 
 
+def audio_start(track_path):
+    """The sector where the music starts, when a cue has it in the same file as the data; None when it does not."""
+    cue = None if os.path.splitext(track_path)[1].lower() == ".car" else cue_beside(track_path)
+    if not cue:
+        return None
+    folder, target = os.path.dirname(os.path.abspath(cue)), os.path.normcase(os.path.abspath(track_path))
+    inside = audio = False
+    with open(cue, "r", encoding="utf-8-sig", errors="replace") as f:
+        for line in f:
+            match = _FILE_RE.match(line)
+            if match:
+                listed = os.path.join(folder, match.group(1) or match.group(2))
+                inside, audio = os.path.normcase(os.path.abspath(listed)) == target, False
+                continue
+            match = _TRACK_RE.match(line)
+            if match:
+                audio = inside and match.group(1).upper().startswith("AUDIO")
+                continue
+            match = _ANY_INDEX_RE.match(line)
+            if match and audio:
+                minute, second, frame = map(int, match.groups()[1:])
+                start = (minute * 60 + second) * 75 + frame
+                return start if 0 < start * 2352 < os.path.getsize(track_path) else None
+    return None
+
+
 def cue_beside(track_path):
     """The cue sheet naming this track, if one sits beside it."""
     folder = os.path.dirname(os.path.abspath(track_path))
     if not os.path.isdir(folder):
         return None
-    target = os.path.abspath(track_path)
+    target = os.path.normcase(os.path.abspath(track_path))
     for name in sorted(os.listdir(folder)):
         if not name.lower().endswith(".cue"):
             continue
         candidate = os.path.join(folder, name)
         try:
             for listed, _kind in cue_tracks(candidate):
-                if os.path.abspath(listed) == target:
+                if os.path.normcase(os.path.abspath(listed)) == target:
                     return candidate
         except (OSError, SourceDiscError):
             continue

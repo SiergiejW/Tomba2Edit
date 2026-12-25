@@ -24,6 +24,8 @@ from gui.widgets.collision_overlay import rgb_of
 NEAR = 10               # pixels round what a click still means
 ARROW, INNER, OUTER = 74, 20, 36    # pixels: a handle's arrows, and the square between two of them
 ALONG, UP, ACROSS = QColor("#ef6262"), QColor("#6fcf78"), QColor("#64a7ff")
+AXES = {"x": (1.0, 0.0, 0.0), "y": (0.0, -1.0, 0.0), "z": (0.0, 0.0, 1.0)}      # the game's own; its y runs down
+ARROWS = (("along", ALONG), ("across", ACROSS), ("up", UP), ("x", ALONG), ("z", ACROSS), ("y", UP))
 PICKED, KNOT, DRAFT = QColor(255, 255, 255), QColor(255, 214, 64), QColor(120, 220, 255)
 START = QColor(120, 255, 140)
 ON_PATH = ("floor", "ceiling", "wall", "layer")     # tools that draw on the picked path
@@ -338,6 +340,11 @@ class Board(LevelViewer):
             if part == "free":
                 color.setAlpha(150)
                 out.append(("area", points, color.rgba(), 0))
+            elif part in AXES:
+                out.append(("arrow", points, color.rgba(), 4 if over else 3))
+                (x0, y0), (x1, y1) = points
+                far = math.dist(*points)
+                out.append(("text", [(x1 + (x1 - x0) / far * 12, y1 + (y1 - y0) / far * 12)], color.rgba(), 12, part.upper()))
             elif part in ("whole", "add"):
                 out.append(("plus" if part == "add" else "dot", points, color.rgba(), extra))
             else:
@@ -346,7 +353,7 @@ class Board(LevelViewer):
     def _directions(self, along):
         """{part: unit vector in the game's axes}."""
         hx, hz = along
-        return {"along": (hx, 0.0, hz), "up": (0.0, -1.0, 0.0), "across": (hz, 0.0, -hx)}
+        return {"along": (hx, 0.0, hz), "up": (0.0, -1.0, 0.0), "across": (hz, 0.0, -hx), **AXES}
 
     def _handles(self):
         """[(key, part, points on the screen, colour, size)], what is drawn last being on top."""
@@ -369,17 +376,22 @@ class Board(LevelViewer):
                 if "add" in parts:
                     out.append((key, "add", [(here[0], here[1] - 24)], KNOT, 8))
                 continue
+            sides = ("x", "z") if "x" in parts else ("along", "across")
             corner = lambda a, b: self._pixels(*(
-                p + q * a * unit + r * b * unit for p, q, r in zip(at, ways["along"], ways["across"])))
+                p + q * a * unit + r * b * unit for p, q, r in zip(at, ways[sides[0]], ways[sides[1]])))
             square = [corner(a, b) for a, b in ((INNER, INNER), (OUTER, INNER), (OUTER, OUTER), (INNER, OUTER))]
             if all(square) and "free" in parts:
                 out.append((key, "free", square, UP, 0))
-            for part, color in (("along", ALONG), ("across", ACROSS), ("up", UP)):
+            for part, color in ARROWS:
                 tip = self._pixels(*step(ways[part], ARROW * unit)) if part in parts else None
                 if tip and math.dist(here, tip) > 12:
                     out.append((key, part, [here, tip], color, 3))
-            if "add" in parts:
-                tip = self._pixels(*step(ways["along"], (ARROW + 20) * unit))
+            if "add" in parts and key[1] == "middle":
+                tips = [points[1] for k, _part, points, _c, _s in out if k == key and len(points) == 2]
+                around = [(here[0] + 38 * math.cos(n * math.pi / 8), here[1] + 38 * math.sin(n * math.pi / 8)) for n in range(16)]
+                out.append((key, "add", [max(around, key=lambda p: min((_off(p, here, t) for t in tips), default=0))], KNOT, 8))
+            elif "add" in parts:
+                tip = self._pixels(*step(ways["along"], (ARROW + (36 if "x" in parts else 20)) * unit))
                 if tip:
                     if math.dist(here, tip) < 34:           # it points at the viewer
                         tip = here[0] + 40, here[1] - 40
@@ -498,24 +510,54 @@ class CollisionView(Tools, Board):
 
     # --- handles -----------------------------------------------------------
     #
-    # A picked path has arrows at both ends: along it they stretch it, up and down they tilt it, across they turn it.
-    # The square between them does two at once on the ground, the dot in the middle takes the whole path, and a + goes
-    # on from there. The first point of a new path has the same arrows.
+    # What is picked - a point, a surface, a wall, an end or the whole path - has the three axes to pull it along and a
+    # square between two of them. The ends of the path that are not picked have an arrow to stretch it by, and a + to go
+    # on from there. The first point of a new path has all the arrows.
 
     def _held(self):
-        doc, arrows = self.doc, ("along", "across", "up", "free")
+        doc, arrows, axes = self.doc, ("along", "across", "up", "free"), ("x", "y", "z", "free")
         if doc.tool == "path" and isinstance(doc.draft, Spot):
             spot = doc.draft
             if spot.end in ("start", "end") and spot.number == doc.number and doc.plane is not None:
                 hx, hz = doc.plane.heading
                 return [((spot.number, spot.end), self._now(spot), (hx, hz) if spot.end == "end" else (-hx, -hz), arrows)]
-            return [((0, "draft"), self._now(spot), (1.0, 0.0), arrows)] if not spot.number else []
+            return [((0, "draft"), self._now(spot), (1.0, 0.0), axes)] if not spot.number else []
         if doc.tool != "select" or doc.plane is None or self._drag is not None:
             return []
         hx, hz = doc.plane.heading
-        return [((doc.number, "start"), self._now(doc.end_spot(doc.number, "start")), (-hx, -hz), (*arrows, "add")),
-                ((doc.number, "end"), self._now(doc.end_spot(doc.number, "end")), (hx, hz), (*arrows, "add")),
-                ((doc.number, "middle"), self._now(doc.middle(doc.number)), (hx, hz), ("whole", "add"))]
+        out = [((doc.number, end), self._now(doc.end_spot(doc.number, end)), (hx * side, hz * side),
+                (*(axes if doc.end == end else ("along",)), "add")) for end, side in (("start", -1), ("end", 1))]
+        whole = doc.thing is None and doc.end is None
+        out.append(((doc.number, "middle"), self._now(doc.middle(doc.number)), (hx, hz), (*axes, "add") if whole else ("whole", "add")))
+        at = self._thing_at()
+        if at is not None:
+            # along an axis the path does not run it cannot go, unless it takes the path with it
+            free = isinstance(doc.thing, Strip) and doc.knot is None and doc.thing.knots[0][0] < 2 and (
+                doc.thing.knots[-1][0] > doc.plane.length - 2)
+            ways = [w for w, h in (("x", hx), ("z", hz)) if free or abs(h) > .1]
+            out.append(((0, "thing"), at, (hx, hz), (*ways, "y", *(("free",) if len(ways) == 2 else ()))))
+        return out
+
+    def _thing_at(self):
+        """Where the picked point, surface or wall is, as it is dragged; None when it is none of these."""
+        doc, thing, live = self.doc, self.doc.thing, self.doc.live
+        if isinstance(thing, Strip):
+            knots = live[2] if live and live[0] == "strip" else thing.knots
+            if doc.knot is not None and doc.knot < len(knots):
+                s, y = knots[doc.knot]
+            else:
+                s = (knots[0][0] + knots[-1][0]) / 2
+                y = _height(knots, s)
+        elif isinstance(thing, Wall):
+            wall = live[2] if live and live[0] == "wall" else {"s": thing.s, "low": thing.low, "high": thing.high}
+            s, y = wall["s"], (wall["low"] + wall["high"]) / 2 if doc.knot is None else wall["high" if doc.knot else "low"]
+        else:
+            return None
+        x, z = doc.plane.at(s)
+        if live and live[0] == "handle":
+            middle = doc.middle(doc.number)
+            return x + live[2][0] - middle.x, y + live[2][1] - middle.y, z + live[2][2] - middle.z
+        return x, y, z
 
     def _now(self, spot):
         """Where a spot is on the screen: what is in hand is where the pointer took it."""
@@ -536,8 +578,8 @@ class CollisionView(Tools, Board):
         """Where the handle in hand goes with the pointer here: (x, y, z), or None."""
         (number, end), part, at, (way, grip) = self._pull
         doc, snap = self.doc, self.doc.snap
-        if part == "up" or part == "whole" and self._straight:
-            way, grip = (0.0, -1.0, 0.0), grip if part == "up" else None
+        if part in ("up", "y") or part == "whole" and self._straight:
+            way, grip = (0.0, -1.0, 0.0), None if part == "whole" else grip
             far = self._along_axis(x, y, at, way)
             if grip is None:
                 held = self._along_axis(*self._pressed, at, way)
@@ -559,7 +601,7 @@ class CollisionView(Tools, Board):
             turn = round(math.atan2(dz, dx) / (math.pi / 4)) * math.pi / 4
             far = dx * math.cos(turn) + dz * math.sin(turn)
             gx, gz = other.x + far * math.cos(turn), other.z + far * math.sin(turn)
-        found = doc.ground.at(gx, gz, at[1], REACH / 2) if snap else None
+        found = doc.ground.at(gx, gz, at[1], REACH / 2) if snap and end != "thing" else None
         return gx, at[1] if found is None else found, gz
 
     def _go_on(self, key, at):
@@ -842,7 +884,8 @@ class CollisionView(Tools, Board):
             for end in ("start", "end"):
                 spot = doc.end_spot(doc.number, end)
                 at = self._pixels(spot.x, spot.y, spot.z)
-                if at and max(abs(at[0] - x), abs(at[1] - y)) <= 7:
+                if at and max(abs(at[0] - x), abs(at[1] - y)) <= 9:
+                    doc.pick(doc.number, end=end)
                     self._take((doc.number, end), "free", x, y)
                     return
             found = self.hit_path((x, y))
@@ -865,7 +908,10 @@ class CollisionView(Tools, Board):
             key = self._pull[0]
             to = self._pulled(*self._pointer) if doc.live or math.dist(self._pointer, self._pressed) > 3 else None
             if to is not None and all(abs(v) < 32000 for v in to):
-                if key[0]:
+                if key[1] == "thing":
+                    away = [round(b - a, 3) for a, b in zip(self._pull[2], to)]
+                    doc.live = doc.carried(*away, snap=doc.snap and self._pull[1] != "y") or doc.live
+                elif key[0]:
                     doc.live = "handle", key, to
                 else:
                     doc.draft = Spot(*to)

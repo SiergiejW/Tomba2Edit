@@ -225,6 +225,7 @@ a = Analysis(
                            ('fonts', 'fonts'),
                            ('formats/text/zh_slots.json', 'formats/text'),
                            ('game/object_turns.json', 'game'),
+                           ('game/town_views.json', 'game'),
                            ('decomp/symbols_us.json', 'decomp'),
                            ('decomp/symbols_jp-demo.json', 'decomp'),
                            ('decomp/2Tombi2Decomp.zip', 'decomp'),

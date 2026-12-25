@@ -12,7 +12,9 @@ import zipfile
 
 _PATH = Path(__file__).resolve().parents[1] / 'decomp/2Tombi2Decomp.zip'
 _NON_CODE = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', re.S)
-_FUNCTION = re.compile(r'^[A-Za-z_][^;{}=]*?\b([A-Za-z_]\w*)\s*\([^;{}]*\)\s*\{', re.M)
+# The declarations between ")" and "{" are K&R parameters; a ":" before the name is a goto label.
+_FUNCTION = re.compile(r'^[A-Za-z_][^;:{}=]*?\b([A-Za-z_]\w*)\s*\([^;{}]*\)\s*'
+                       r'(?:[A-Za-z_][^;{}()=]*;\s*)*\{', re.M)
 _SYMBOL = re.compile(r'^\s*(\w+)\s*=\s*(0x[0-9a-fA-F]+)\s*;', re.M)
 _ADDRESS_NAME = re.compile(r'(?:func_|FUN_(?:[A-Za-z0-9]+__)?)((?:80)[0-9a-fA-F]{6})$')
 
@@ -69,6 +71,15 @@ def _image(tag):
 def function_text(tag, address):
     entry = _image(tag.upper())[0].get(address)
     return entry[1] if entry else None
+
+
+def handler_text(tag, address):
+    """The matching C of a routine of the open build, in overlay `tag` or MAIN.EXE, or None."""
+    from game import game_build
+    build = game_build.current()
+    image = 'MAIN' if address < build.overlay_base else tag.upper()
+    us = build.us(address, image)
+    return None if us is None else function_text(image, us)
 
 
 def function_name(tag, address):

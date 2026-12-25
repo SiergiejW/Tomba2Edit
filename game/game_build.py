@@ -518,6 +518,11 @@ def here(address, image=None):
     return there
 
 
+def tomba_field(offset):
+    """Where the field US keeps at `offset` of Tomba's record is in the open build's."""
+    return here(TOMBA + offset) - here(TOMBA)
+
+
 def halves(address):
     """(high, signed low) of an address, as a lui and a load or addiu take it."""
     low = (address & 0xFFFF) - (0x10000 if address & 0x8000 else 0)
@@ -532,13 +537,16 @@ def reach(address, high=0x800C):
     return low
 
 
+TOMBA = 0x800E7E80                  # US; the Japanese record is 0x20 shorter from 0x140 on
+_TOMBA_FIELD = re.compile(r'\btomba@([0-9A-Fa-f]+)')
 _US_LITERAL = re.compile(r'(hi|lo|at)?@([0-9A-Fa-f]{8})(?:\+(\d+))?(?::(\w+))?')
 
 
 def localize(asm):
     """Assembly written with US addresses, for the open build: `@800519E0` is
     that address here, `hi@`/`lo@` its halves (`lo@800E7E80+4` four past it),
-    `at@` its offset from 0x800C0000, `@8010944C:SOP` one in an overlay."""
+    `at@` its offset from 0x800C0000, `@8010944C:SOP` one in an overlay,
+    `tomba@174` the offset of that field of Tomba's record."""
     def here_is(match):
         half, address, further, image = match.groups()
         there, further = here(int(address, 16), image), int(further or 0)
@@ -548,6 +556,7 @@ def localize(asm):
             high, low = halves(there)
             return str(low + further if half == 'lo' else high)
         return f'0x{there + further:08X}'
+    asm = _TOMBA_FIELD.sub(lambda m: f'{tomba_field(int(m.group(1), 16)):#x}', asm)
     return _US_LITERAL.sub(here_is, asm)
 
 

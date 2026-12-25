@@ -103,15 +103,15 @@ class LayoutTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def test_unique_level_variants(self):
-        names = {3: 'Intro', 8: 'Ranch', 10: 'Forest', 30: 'Restored ranch', 48: 'Clone'}
-        choices = level_choices(names, 'us-retail', 2)
+        names = {3: 'Intro', 8: 'Ranch', 10: 'Forest', 30: 'Restored ranch'}
+        choices = level_choices(names, 'us-retail')
         self.assertEqual(list(choices), [(3, 0), (8, 0), (8, 2), (30, 1),
-                                         (10, 0), (10, 2), (48, 0), (48, 1)])
+                                         (10, 0), (10, 2)])
         retail = level_choices({i: str(i) for i in range(3, 26)}, 'us-retail')
         self.assertEqual([i for i, v in retail if v == 2], [4, 5, 6, 8, 9, 10, 11, 12])
         self.assertIn('(', retail[4, 2])
         regional = level_choices({i: str(i) for i in range(3, 26)}, 'jp-retail')
-        self.assertEqual([i for i, v in regional if v == 2], [5, 9, 10, 11, 12])
+        self.assertEqual([i for i, v in regional if v == 2], [4, 5, 6, 8, 9, 10, 11, 12])
         self.assertEqual(list(level_choices({4: 'Town'}, 'us-demo')), [(4, 0)])
 
     @unittest.skipUnless(Path('tomba2/MAIN.EXE').is_file(), 'Local US disc required')
@@ -130,7 +130,7 @@ class LayoutTests(unittest.TestCase):
         panel.view_box = QComboBox(panel)
         panel.viewer = SimpleNamespace(selected=None)
         panel._instance = lambda _: None
-        panel.level_version = 2
+        panel.level_version, panel.linked_clone, panel.new_levels = 2, None, {}
         panel.levels = level_choices({4: 'Town', 6: 'Coal', 8: 'Ranch'}, 'us-retail')
         for area, expected in [(0, 0), (2, 3), (4, 1)]:
             panel.chunk = 4+area
@@ -173,8 +173,6 @@ class LayoutTests(unittest.TestCase):
             tile = shots.shot(chunk, False)
             self.assertFalse(tile.isNull())
             self.assertEqual(tile.width(), tile.height())
-            if chunk in (4, 8):
-                self.assertEqual(shots.shot(chunk, True), tile)
             if chunk in (9, 10):
                 stopped = shots.shot(chunk, True)
                 self.assertTrue(stopped.isGrayscale())

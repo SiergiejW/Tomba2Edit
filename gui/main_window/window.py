@@ -8,7 +8,7 @@ import os
 import re
 import shutil
 
-from PyQt6.QtCore import QSettings, Qt
+from PyQt6.QtCore import QSettings, Qt, QTimer
 from PyQt6.QtGui import QAction, QActionGroup, QIcon
 from PyQt6.QtWidgets import (
     QApplication,
@@ -142,6 +142,8 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
     TEXT_FILTER = (N_("JSON (*.json);;Plain text (*.txt);;All files (*)"))
 
     WORK_PREFIX = "tomba2project-"
+    # Other leftovers that can be made again. Not the unpacked discs: those can hold edits of a session that crashed.
+    TEMP_PREFIXES = ("tomba2bin_", "Tomba2Test-", "tomba-blend-", "tomba-level-load-")
 
     def _choose_language(self, code):
         i18n.set_language(code)
@@ -395,6 +397,9 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         self.music_panel.edits_changed.connect(self._refresh_edit_status)
         self.sfx_panel.edits_changed.connect(self._refresh_edit_status)
         self._sweep_stale_work_dirs()
+        self._work_dirs_timer = QTimer(self)
+        self._work_dirs_timer.timeout.connect(self._keep_work_dirs)
+        self._work_dirs_timer.start(30 * 60 * 1000)
 
         # The names on the tree's file rows, and where they came from.
         # `labels` is whichever labels file is in force; `labels_override`
@@ -443,13 +448,13 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
             _tr("Resume a project saved as a folder, or open an already-extracted "
             "game-files folder directly. 'Save ISO' is unavailable for folders.")
         )
-        open_folder_action.triggered.connect(self.open_folder_dialog)
+        open_folder_action.triggered.connect(lambda: self.open_folder_dialog())
 
         export_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton), _tr("Export raw binary"), self)
         export_action.setToolTip(
             _tr("Write the selected row's bytes out as they sit in the DAT - "
             "one file, unpacked and unchanged"))
-        export_action.triggered.connect(self.export_selected_bytes)
+        export_action.triggered.connect(lambda: self.export_selected_bytes())
         export_files_action = QAction(self.style().standardIcon(QStyle.StandardPixmap.SP_DriveFDIcon), _tr("Save IDX/DAT"), self)
         export_files_action.setToolTip(_tr("Rebuild TOMBA2.DAT and TOMBA2.IDX with all pending TXTD/TXT2 edits applied"))
         export_files_action.triggered.connect(self.export_all_files)

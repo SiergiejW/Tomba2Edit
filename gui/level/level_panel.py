@@ -11,10 +11,12 @@ gui/level/level_scene.py). What everything is drawn with comes off the
 disc - the objects' own code, run - and a model picked by hand here can
 be kept in labels/placements.json.
 """
+import functools
 import json
 import os
 from pathlib import Path
 import re
+import struct
 import time
 from math import gcd
 from types import SimpleNamespace
@@ -33,6 +35,7 @@ from PyQt6.QtWidgets import (
 from formats.animation import clut_anim
 from game import placement as placement_module, trolley_seeds
 from formats.background import bgmp_render
+from formats.geometry import mdat
 from formats.background.bgmp_parser import PALETTE_STRIDE, load_bgmp
 from formats.animation.clut_animation import TICK_HZ
 from gui.level import level_scene
@@ -494,7 +497,7 @@ class LevelEditorPanel(QWidget):
         settings.addAction(_tr("Export level template…"), self._export_level_template)
         self.geometry_action = settings.addAction(_tr("Edit level geometry…"), self._open_geometry)
         self.added_geometry = []            # what gui/level/add_geometry.py can take back
-        self.add_geometry_action = settings.addAction(_tr("Add geometry from a file…"), self._add_geometry)
+        self.add_geometry_action = settings.addAction(_tr("Add geometry from a file…"), lambda: self._add_geometry())
         self.undo_geometry_action = settings.addAction(_tr("Undo added geometry"), self._undo_geometry)
         self.undo_geometry_action.setEnabled(False)
         settings.addAction(_tr("Edit collision…"), self._edit_collision)
@@ -763,9 +766,18 @@ class LevelEditorPanel(QWidget):
                 continue
             pack = any(file_id == level_scene.ASSET_PACK_ID and size > 0
                        for _i, file_id, _o, size in files)
-            if pack or room_entries(self.idx_path, self.dat_path, chunk):
+            if pack or self._has_mesh(chunk):
                 out.append(chunk)
         return out
+
+    def _has_mesh(self, chunk):
+        """Whether room_entries finds any; its own meshes are the quick ones to look for."""
+        try:
+            if mdat.area_mdat_entries(self.idx_path, self.dat_path, chunk):
+                return True
+        except (OSError, ValueError, struct.error):
+            return False
+        return bool(room_entries(self.idx_path, self.dat_path, chunk))
 
     def _test_run(self, *, repeat=False):
         from gui.level.playtest import launch
@@ -1070,7 +1082,8 @@ class LevelEditorPanel(QWidget):
                 self._warp_arrival = None
                 self._frame_arrival(target[1], target[2])
             self.palette.setEnabled(self.viewer.edit_mode)
-            self.palette.set_area(scene.area_index)
+            from gui.level import machine_editor
+            self.palette.set_area(scene.area_index, machine_editor.welcome(self))
             self.apply_button.setEnabled(True)
             self.viewer.show_status(
                 _tr('AREA_{0:02X} loaded in {1:.1f}s').format(self.chunk, time.perf_counter() - self._stage_started), done=True)
@@ -3188,7 +3201,11 @@ class LevelEditorPanel(QWidget):
                 point = self.viewer.placement_point(at.x(), at.y())
             if point is None:
                 raise ValueError(_tr("There is no place for it there."))
-            done = clipboard.put(self, self._clip, tuple(point))
+            if self._clip.kind == 'pickup':
+                done = clipboard.put(self, self._clip, tuple(point))
+            else:
+                with self.undo.files():
+                    done = clipboard.put(self, self._clip, tuple(point))
         except (ValueError, OSError) as exc:
             QMessageBox.information(self, _tr("Couldn't paste this"), str(exc))
             return
@@ -3325,67 +3342,93 @@ class LevelEditorPanel(QWidget):
             self._door_first = None
             QMessageBox.information(self, _tr("Couldn't add the object"), str(exc))
 
-    def _add_fruit(self, point):
-        """Drop a Laughing or Crying Fruit - see game/doors.py."""
-        from game import doors, object_copy
+    def _add_save(self, point):
+        """Another of the area's save points. The game keeps where Tomba stands when it saves, not where the point is."""
+        from game import object_copy
         from gui.level import clipboard
+        from gui.level.level_viewer import SAVE_POINT_HANDLER as ours
         try:
             if self._outside_area_view():
                 raise ValueError(_tr("New objects go in the Area view, not inside a room."))
-            if self.scene.area_index != doors.AREA:
-                raise ValueError(_tr("The Laughing and Crying Fruits belong to the program of Donglin Forest. They can be "
-                                     "placed there and in new levels made from it."))
             if not self.scene.overlay_path or not self.apply_changes():
                 return
             scene = self.scene
-            source, data = next(((p.offset, None) for p in scene.placements if p.handler == doors.HANDLER), None) or next(
-                ((table, data) for record, data, table in self._template_objects() if record.handler == doors.HANDLER),
-                (None, None))
-            if source is None:
-                raise ValueError(_tr("These fruits were not found in this version of the game."))
-            labels = [_tr(label) for _face, _rope, label in doors.KINDS]
-            label, ok = QInputDialog.getItem(self, _tr("Laughing and Crying Fruits"), _tr("Fruit:"), labels, 0, False)
-            if not ok:
-                return
-            face, rope, _label = doors.KINDS[labels.index(label)]
-            overlay = Path(scene.overlay_path).read_bytes()
-            position = clipboard.ground(scene, point, doors.LIFT if rope else 0)
-            overlay, exe = object_copy.copy_placement(overlay, Path(self.exe_path).read_bytes(), source, position, record=data,
-                                                      slot=doors.slot(overlay, face, rope, position[1]))
+            points = [p for p in scene.placements if ours and p.handler == ours]
+            near = min(points, key=lambda p: sum((a - b) ** 2 for a, b in zip(p.position, level_scene.view_point(point))), default=None)
+            data = None if near is None else bytearray(
+                Path(scene.overlay_path).read_bytes()[near.offset:near.offset + placement_module.RECORD_SIZE])
+            data = data or next((bytearray(data) for record, data, _table in self._template_objects() if ours and record.handler == ours), None)
+            if data is None:
+                raise ValueError(_tr("This area has no save point to make another one of."))
+            position = scene.beside(point, level_scene.SIGN_ASIDE)
+            if scene.planes:
+                struct.pack_into("<h", data, 10, round((scene.path_at(point)[2] + 180) % 360 - 180))
+            overlay, exe = object_copy.copy_placement(
+                Path(scene.overlay_path).read_bytes(), Path(self.exe_path).read_bytes(),
+                clipboard.table_near(self, position), position, record=bytes(data))
             self._placement_files.update(self._write_placement_files({scene.overlay_path: overlay, self.exe_path: exe}))
             self._scene_memory_cache.clear()
         except (ValueError, OSError) as exc:
             QMessageBox.information(self, _tr("Couldn't add the object"), str(exc))
             return
         self.load_area(self.chunk, keep_camera=True, keep_view=None)
-        self.viewer.show_status(_tr('Added another {0}.').format(label), done=True)
+        self.viewer.show_status(_tr("Save point added."), done=True)
 
     def _add_prop(self, point):
         """Stand any model of the area there - see game/props.py."""
         from game import props
-        from gui.level import clipboard
+        from gui.level import clipboard, own_prop
         from gui.level.prop_dialog import PropDialog
         try:
             if self._outside_area_view():
                 raise ValueError(_tr("New objects go in the Area view, not inside a room."))
             if not self.scene.overlay_path:
                 raise ValueError(_tr("This area has no overlay."))
-            dialog = PropDialog(self.scene, self.viewer.vram_raw_bytes, self)
+            shelf, levels = self._model_shelf()
+            dialog = PropDialog(self.scene, self.viewer.vram_raw_bytes, self, shelf, levels)
             if not dialog.exec() or not self.apply_changes():
                 return
             scene = self.scene
             position = clipboard.ground(scene, point)
-            overlay, exe, handler, slot = props.add(
+            place = lambda source: props.add(
                 Path(scene.overlay_path).read_bytes(), Path(self.exe_path).read_bytes(), clipboard.table_near(self, position),
-                position, props.Prop(*dialog.source(), 1.0, (0.0, 0.0, 0.0)))
+                position, props.Prop(*source, 1.0, (0.0, 0.0, 0.0)))
+            place((0, 0))                               # is there room for one more?
+            staged = dict(self.window().pending_file_edits)
+            if dialog.file:
+                source = own_prop.from_file(self, dialog.file, level_scene.view_point(position))
+                if source is None:
+                    return
+            else:
+                source = dialog.source() if dialog.page() is None else own_prop.of_level(self, dialog.page(), dialog.source()[1])
+            brought = self.window().pending_file_edits != staged
+            overlay, exe, handler, slot = place(source)
             self._placement_files.update(self._write_placement_files({scene.overlay_path: overlay, self.exe_path: exe}))
             self._scene_memory_cache.clear()
         except (ValueError, OSError) as exc:
             QMessageBox.information(self, _tr("Couldn't add the object"), str(exc))
             return
         self._select_when_loaded = (handler, slot)
-        self.load_area(self.chunk, keep_camera=True, keep_view=None)
+        if brought:
+            from gui.level import new_level
+            new_level._rewrite(self, lambda _files: {}, self.chunk, _tr("Couldn't add the object"))
+        else:
+            self.load_area(self.chunk, keep_camera=True, keep_view=None)
         self.viewer.show_status(_tr('Prop added. Turn it, resize it or change its model in Selected.'), done=True)
+
+    def _model_shelf(self):
+        """(bring_model.Shelf, [(name, page), ...] of the levels with models to take); (None, []) where none can be added."""
+        from game import game_build
+        from gui.level.bring_model import Shelf
+        if game_build.current().demo:
+            return None, []
+        shelf = Shelf(self)
+        try:
+            own = shelf.pages(self.chunk)
+        except ValueError:
+            return None, []
+        return shelf, [(name.replace('\n', ' · '), chunk) for (chunk, version), name in self.levels.items()
+                       if version != 2 and chunk not in own and shelf.pack(chunk)[1]]
 
     def _sign_source(self, scene):
         """(offset, record bytes or None) of a signpost to model a warp post on."""
@@ -3542,25 +3585,33 @@ class LevelEditorPanel(QWidget):
         if new != old:
             files[path] = new
 
-    def _add_pickup(self, category, point):
-        if (self.scene is None or not self.viewer.edit_mode
-                or getattr(self, "_loading", False)):
-            return
+    def _add_to_files(self, category, point):
+        """What is written into the level's files, and read again from there."""
+        from game import machines
         if category == "npc":
             return self._add_npc(point)
         if category == "warp":
             return self._add_warp(point)
         if category == "sign":
             return self._add_sign(point)
-        if category == "fruit":
-            return self._add_fruit(point)
-        from game import machines
+        if category == "save":
+            return self._add_save(point)
         if category in machines.KEYS or category == "tunnel" or category.endswith("_door"):
             return self._add_house(category, point)
         if category == "prop":
             return self._add_prop(point)
         if category in ("enemy", "copy"):
             return self._add_copy(category, point)
+
+    def _add_pickup(self, category, point):
+        if (self.scene is None or not self.viewer.edit_mode
+                or getattr(self, "_loading", False)):
+            return
+        from game import machines
+        if (category in ("npc", "warp", "sign", "save", "prop", "enemy", "copy", "tunnel") or category in machines.KEYS
+                or category.endswith("_door")):
+            with self.undo.files():
+                return self._add_to_files(category, point)
         from game import pickup_edit
         try:
             overlays = self._all_overlay_paths()
@@ -3623,9 +3674,9 @@ class LevelEditorPanel(QWidget):
         if not self.exe_path or not os.path.isfile(self.exe_path):
             return
         from game import pickup_edit
-        overlays = self._all_overlay_paths()
+        overlays, read = self._all_overlay_paths(), functools.lru_cache(None)(Path.read_bytes)
         try:
-            files = pickup_edit.repair_legacy_layout(self.exe_path, overlays)
+            files = pickup_edit.repair_legacy_layout(self.exe_path, overlays, read)
             if files:
                 self._placement_files.update(self._write_placement_files(files))
         except (ValueError, OSError) as exc:
@@ -3637,7 +3688,7 @@ class LevelEditorPanel(QWidget):
             # Older custom tables drew every added item with the shared icon;
             # give it the area's own ground sprite where the area has one.
             try:
-                art = pickup_edit.refresh_custom_presentation(self.exe_path, overlays)
+                art = pickup_edit.refresh_custom_presentation(self.exe_path, overlays, read)
                 if art:
                     self._placement_files.update(self._write_placement_files(art))
             except (ValueError, OSError):

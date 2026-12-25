@@ -683,7 +683,7 @@ class SCLDViewer(CameraEventMixin, QOpenGLWidget):
         if self.show_origin:
             self.shader_program.setUniformValue("alpha", 1.0)
             self.shader_program.setUniformValue("useOverrideColor", False)
-            self.origin_axes.draw(radius)
+            self.origin_axes.draw(self.scene_radius or 5.0)
 
         self.shader_program.release()
 

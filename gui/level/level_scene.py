@@ -990,7 +990,7 @@ def scene_name(dat_path, idx_path, chunk_index, overlay_path, exe_path, progress
     return scene_cache.key(dat_path, idx_path, chunk_index, overlay_path or "",
                            exe_path or "", progress, i18n.language, "run-states-v2",
                            os.path.join(os.path.dirname(dat_path), "tombadict.json"),
-                           *(("fast-static-v4",) if fast else ()))
+                           *(("fast-static-v5",) if fast else ()))
 
 
 def _start_run(dat_path, idx_path, chunk_index, overlay_path, exe_path, progress, fast):

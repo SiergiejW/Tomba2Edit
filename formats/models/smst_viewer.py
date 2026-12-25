@@ -291,7 +291,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         frame_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogContentsView),
             _tr("Frame Model"), self)
-        frame_action.triggered.connect(self.frame_model)
+        frame_action.triggered.connect(lambda: self.frame_model())
         self.toolbar.addAction(frame_action)
 
         self.origin_action = QAction(

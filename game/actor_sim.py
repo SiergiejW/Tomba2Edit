@@ -2352,10 +2352,10 @@ class World:
             after = self._standing()
             if after != before:
                 self.room_entry[scene] = after
-                shift = 0x20 if game_build.current().name == 'jp-demo' else 0
+                field = game_build.tomba_field
                 self.room_entry_flags[scene] = ((read(PLAYER+0x2A, 1) & 127)
-                    | ((read(PLAYER+0x15C-shift, 1) & 1) << 7)
-                    | ((read(PLAYER+0x147-shift, 1) & 1) << 8))
+                    | ((read(PLAYER+field(0x15C), 1) & 1) << 7)
+                    | ((read(PLAYER+field(0x147), 1) & 1) << 8))
         controller = self._alloc(ACTOR_SIZE + MAX_PARTS * 4)
         first = len(self.actors)
         self.running, self.running_scene = None, scene or None
@@ -2557,7 +2557,7 @@ class World:
         last = max((s for s, n in tables.items() if n is not None), default=0)
         self.room_tables = {s: n for s, n in tables.items() if s <= last}
 
-    def spawn_events(self, handlers, frames=FRAMES, budget=BUDGET, reach=UNPLACED):
+    def spawn_events(self, handlers, frames=FRAMES, budget=BUDGET, reach=UNPLACED, placed=False):
         """Each of `handlers` no run reached, stood up alone on a bare record
         in the area as it opened, into `events` when what it built stands
         `reach` or more from the origin in x or z - an event's actor, placed
@@ -2566,7 +2566,8 @@ class World:
 
         `handlers` may be {handler: its spawners} (installed_handlers): a
         spawner that places what it makes (f_SpawnTreasureHouseGuardQuestActor)
-        is called for each of its modes instead of the bare record."""
+        is called for each of its modes instead of the bare record; `placed`
+        leaves out all others, and records no idle loop."""
         spawners = handlers if isinstance(handlers, dict) else {}
         seen = set()
         for actors in (self.actors, *self.rooms.values()):
@@ -2574,6 +2575,8 @@ class World:
         base = self.snapshot()
         events = []
         for handler, spawner, mode in self._event_starts(sorted(set(handlers) - seen), spawners, base, budget):
+            if placed and spawner is None:
+                continue
             address = self._bare_world(base)
             if spawner is None:
                 self.mem.write(address + CALLBACK, 4, handler)
@@ -2588,7 +2591,8 @@ class World:
             if any((a.parts or a.frames) and a.position is not None
                    and max(abs(a.position[0]), abs(a.position[2])) >= max(reach, 1)
                    for a in tree):
-                self.record_pose_clips(tree)
+                if not placed:
+                    self.record_pose_clips(tree)
                 tree = [self.by_address[a.address] for a in tree
                         if a.address in self.by_address]
                 events.append((handler, tree))
@@ -3232,7 +3236,7 @@ def simulate(exe_path, overlay_path, dat_path, idx_path, chunk, area_number,
                   purified=purified, finished=finished, time_stopped=time_stopped, save=save)
     if fast:
         # Initialise native actors and every room without playing or recording
-        # cutscenes, skeletal loops, particles, lines or speculative events.
+        # cutscenes, skeletal loops, particles, lines or events placed by guess.
         frames = max(frames, 16)
         world.static_edit = True
         world.start_workers()
@@ -3259,6 +3263,8 @@ def simulate(exe_path, overlay_path, dat_path, idx_path, chunk, area_number,
         if spawner:
             if publish: publish(world, _tr('Static actors ready; loading interiors'))
             world.run_rooms(spawner, area_number, frames, record=False)
+            with open(overlay_path, "rb") as f:
+                world.spawn_events(installed_handlers(f.read()), frames, placed=True)
         if ridden:
             world.static_edit = False
             world.record_clips()

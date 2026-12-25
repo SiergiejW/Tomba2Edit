@@ -12,10 +12,15 @@ version = "0.5.1"
 
 def _install_crash_report():
     import os
+    import tempfile
     import traceback
 
-    log = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                       "crash.log")
+    # A built exe unpacks into a folder that is wiped on exit: the log goes beside the exe.
+    beside = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
+    if not os.access(beside, os.W_OK):
+        beside = tempfile.gettempdir()
+    log = os.path.join(beside, "crash.log")
+    showing = []
 
     def hook(kind, value, tb):
         text = "".join(traceback.format_exception(kind, value, tb))
@@ -25,6 +30,9 @@ def _install_crash_report():
                 f.write(text + "\n")
         except Exception:
             pass
+        if showing:             # an error in every repaint must not stack up windows
+            return
+        showing.append(True)
         try:
             from PyQt6.QtWidgets import QMessageBox
             QMessageBox.critical(
@@ -32,6 +40,8 @@ def _install_crash_report():
                 _tr('{0}: {1}\n\nThe full traceback is in:\n{2}\n\nThe program has to close now. Anything already written to disc is fine; unsaved edits are not.').format(kind.__name__, value, log))
         except Exception:
             pass
+        finally:
+            showing.clear()
 
     sys.excepthook = hook
     # Native crashes (driver, Qt) skip the hook; faulthandler still writes

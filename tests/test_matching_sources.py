@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from game import decomp_view, matching_sources
+from game import decomp_view, game_build, matching_sources
 
 
 class MatchingSourceTests(unittest.TestCase):
@@ -10,7 +10,7 @@ class MatchingSourceTests(unittest.TestCase):
         self.assertIn('void f_UpdateEvilPigBattleActor(u8 *a)', text)
         self.assertIn('switch (a[4])', text)
         self.assertIn('src/a0f/a0f.c', text)
-        self.assertIn('aaf637b37f0e655aa67bc652c9388f86cbf8c8b4', text)
+        self.assertIn('283a67e30e5dae0a128ee81fec9af2d278990480', text)
         self.assertTrue(text.endswith('}'))
         self.assertEqual(decomp_view.function_name('A0F', 0x801123F0),
                          'f_UpdateEvilPigBattleActor')
@@ -22,7 +22,7 @@ class MatchingSourceTests(unittest.TestCase):
 
     def test_address_named_main_function_and_asm_only_function(self):
         self.assertIn('func_8001CAC0(', matching_sources.function_text('MAIN', 0x8001CAC0))
-        self.assertIsNone(matching_sources.function_text('A0F', 0x80109ED8))
+        self.assertIsNone(matching_sources.function_text('A0A', 0x80109AE0))
 
     def test_existing_ghidra_definition_keeps_precedence(self):
         text = decomp_view.function_text('A02', 0x80122030)
@@ -56,6 +56,38 @@ void next(void) { return; }
         found = dict(matching_sources.definitions(text))
         self.assertEqual(set(found), {'real', 'next'})
         self.assertTrue(found['real'].endswith('// }\n}'))
+
+    def test_parser_reads_old_style_parameters_and_skips_labels(self):
+        text = '''s32 prototype();
+s32 near(a, b) u8 *a; u8 *b; { return 0; }
+void below(a)
+    u8 *a;
+{
+again:
+    if (a) { goto again; }
+done:
+    if (a) { return; }
+}
+void after(void) { return; }
+'''
+        self.assertEqual([name for name, _ in matching_sources.definitions(text)],
+                         ['near', 'below', 'after'])
+        self.assertIn('func_801169D8(a)', matching_sources.function_text('A02', 0x801169D8))
+
+    def test_handler_text_ignores_ghidra_precedence_and_finds_main(self):
+        text = matching_sources.handler_text('A02', 0x80122030)
+        self.assertIn('// 2Tombi2Decomp', text)
+        self.assertIn('src/a02/a02.c', text)
+        self.assertIn('func_8001CAC0(', matching_sources.handler_text('A02', 0x8001CAC0))
+        self.assertIsNone(matching_sources.handler_text('A0A', 0x80109AE0))
+
+    def test_handler_text_translates_another_build(self):
+        build = game_build.Build.__new__(game_build.Build)
+        build.overlay_base = 0x80109D84
+        with patch.object(game_build.Build, 'us', lambda self, at, image: at - 0x100), \
+                patch.object(game_build, 'current', return_value=build):
+            self.assertEqual(matching_sources.handler_text('A02', 0x80122130),
+                             matching_sources.function_text('A02', 0x80122030))
 
     def test_absent_snapshot_preserves_ghidra_fallback(self):
         matching_sources._image.cache_clear()

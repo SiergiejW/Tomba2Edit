@@ -355,12 +355,13 @@ class SCLDFile:
 
 def parse_scld(blob: bytes) -> SCLDFile:
     count = _u16(blob, 0)
-    ptrs = [_u16(blob, 2 + 2 * i) for i in range(count + 1)]
+    ptrs = [_u16(blob, 2 + 2 * i) for i in range(count + 1)]        # nothing points past the last entry
+    starts = [p * 2 for p in ptrs[:count] if p]
 
     entries = []
     for i in range(count):
         base = ptrs[i] * 2
-        next_base = ptrs[i + 1] * 2
+        next_base = min((s for s in starts if s > base), default=len(blob))
         if base == 0:
             continue
 

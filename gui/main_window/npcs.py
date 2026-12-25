@@ -81,6 +81,7 @@ class NpcMixin:
 
     def _npc_reload_project(self, root, manifest, state, active_chunk=None):
         """Rebase every address cache after already-materialized DAT edits."""
+        self.level_panel.undo.rebuilt += 1
         root = Path(root)
         cd = root / (manifest.get('cd_folder') or '')
         self.level_panel._cancel_load()
@@ -124,6 +125,10 @@ class NpcMixin:
         edit history is rebased by file identity, so a resized translation
         cannot leave later resource markers at old DAT addresses.
         """
+        with self.level_panel.undo.archives():
+            return self._npc_materialized()
+
+    def _npc_materialized(self):
         if not self.level_panel.apply_changes():
             return None
         root = self._npc_project_root()
@@ -179,6 +184,10 @@ class NpcMixin:
 
     def import_npc_recipe(self, recipe, destination, name=None, parent=None):
         """Prepare and install a complete character, retaining all other edits."""
+        with self.level_panel.undo.archives():
+            return self._npc_recipe_installed(recipe, destination, name, parent)
+
+    def _npc_recipe_installed(self, recipe, destination, name, parent):
         parent = parent or self
         exe, overlay, dat, idx, img = self._npc_paths(destination)
         state = self._translation_project_state()

@@ -551,9 +551,18 @@ class ProjectMixin:
                 _tr('{0} staged voice sector(s) restored.').format(loaded), 8000)
         self._refresh_edit_status()
 
+    def _keep_work_dirs(self):
+        """Mark this window's folders as used, so that no other window sweeps them."""
+        for path in (self._project_work, self.iso_handler and self.iso_handler.get_temp_dir()):
+            if path:
+                try:
+                    os.utime(path)
+                except OSError:
+                    pass
+
     @classmethod
     def _sweep_stale_work_dirs(cls, older_than_hours=12):
-        """Delete unpacked project copies left behind by earlier runs.
+        """Delete temporary copies left behind by earlier runs.
 
         A window cannot always remove its own on the way out, because
         the game's files are still open when it tries (see closeEvent),
@@ -567,12 +576,13 @@ class ProjectMixin:
         except OSError:
             return
         for name in names:
-            if not name.startswith(cls.WORK_PREFIX):
+            if not name.startswith((cls.WORK_PREFIX, *cls.TEMP_PREFIXES)):
                 continue
             path = os.path.join(root, name)
             try:
                 if os.path.isdir(path) and os.path.getmtime(path) < cutoff:
-                    shutil.rmtree(path, ignore_errors=True)
+                    os.rename(path, path + "-old")      # Windows refuses while a file in it is open
+                    shutil.rmtree(path + "-old", ignore_errors=True)
             except OSError:
                 continue
 

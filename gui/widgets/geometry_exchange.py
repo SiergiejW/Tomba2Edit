@@ -12,7 +12,7 @@ from gui.widgets.geometry_import_dialog import GeometryImportDialog
 from gui.i18n import tr as _tr
 
 
-def prepare_import(faces, source, blob, kind, part, *, library=(), growth=0, cell_size=None, install=None):
+def prepare_import(faces, source, blob, kind, part, *, library=(), growth=0, cell_size=None, install=None, **limits):
     """(ImportResult, prepared textures or None) for the dialog's faces.
 
     Faces on the target's own materials go in as they are. The rest are
@@ -21,7 +21,7 @@ def prepare_import(faces, source, blob, kind, part, *, library=(), growth=0, cel
     them in the level - without touching what the kept faces still read."""
     def build(mesh, materials):
         return import_faces(mesh, blob, kind, part, max_growth=growth, material_library=materials,
-                            cell_size=cell_size, growth_alignment=2048)
+                            cell_size=cell_size, growth_alignment=2048, **limits)
     kept = [f for f in faces if MATERIAL.fullmatch(f.material)]
     foreign = [f for f in faces if not MATERIAL.fullmatch(f.material)]
     if not foreign:

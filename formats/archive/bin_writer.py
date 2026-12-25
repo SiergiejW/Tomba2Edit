@@ -129,6 +129,18 @@ def _records(reader, data):
     return out
 
 
+def _copy_data(source, destination):
+    """Copy the data track alone. Music that shares its file goes to one of its own (copy_audio_track): what is
+    appended would come after it, inside the audio track, where the game cannot read it. Returns its sectors."""
+    from disc.source_disc import audio_start
+    sectors = audio_start(source)
+    shutil.copyfile(source, destination)
+    if sectors is None:
+        return os.path.getsize(destination) // SECTOR
+    os.truncate(destination, sectors * SECTOR)
+    return sectors
+
+
 def patch_track(source, destination, replacements, progress=None, *, quick_test=False):
     """Copy a data track and write new file contents into the copy.
 
@@ -149,9 +161,8 @@ def patch_track(source, destination, replacements, progress=None, *, quick_test=
         reader = ISO9660Reader(whole)
         if reader.sector_size == SECTOR and reader.data_offset == DATA_AT:
             records = _records(reader, whole)
-            total_sectors = len(whole) // SECTOR
         else:
-            records, total_sectors = None, 0
+            records = None
         if isinstance(whole, mmap.mmap):
             whole.close()
     if records is None:
@@ -162,11 +173,10 @@ def patch_track(source, destination, replacements, progress=None, *, quick_test=
     if missing:
         raise BinWriteError(_tr('Not on this disc: {0}').format(', '.join(missing)))
 
-    # Where a file may grow into: after the last sector of the image.
-    append_at = total_sectors
     if progress:
         progress(_tr("copying the track"), 0, 1)
-    shutil.copyfile(source, destination)
+    # Where a file may grow into: after the last sector of the track.
+    append_at = total_sectors = _copy_data(source, destination)
 
     notes = []
     with open(destination, "r+b") as out:
@@ -249,7 +259,7 @@ def patch_sectors(source, destination, sectors, progress=None):
                             "over the one being read."))
     if progress:
         progress(_tr("copying the track"), 0, 1)
-    shutil.copyfile(source, destination)
+    _copy_data(source, destination)
     return write_sectors(destination, sectors, progress)
 
 
@@ -314,13 +324,25 @@ def copy_audio_track(source, target):
     return (note + _tr(' Cue sheet: {0}').format(os.path.basename(cue))).strip()
 
 
+def _copy_music(source, destination, start):
+    """Everything from sector `start` of `source`, in a file of its own."""
+    if os.path.exists(destination) and os.path.samefile(source, destination):
+        raise BinWriteError(_tr("An output audio file aliases its source."))
+    with open(source, "rb") as f, open(destination, "wb") as out:
+        f.seek(start * SECTOR)
+        shutil.copyfileobj(f, out, 1 << 22)
+
+
 def _copy_cue_tracks(source_cue, source, target):
     """Copy every referenced file and retain track indices and pregaps.
 
-    A combined BIN may hold both data and audio tracks; its later TRACK
-    lines must keep referencing that same output file. Split dumps may
-    call their audio files anything, so the CUE is the source of truth.
+    The music of a combined BIN goes to a file of its own, its times
+    counted from there. Split dumps may call their audio files anything,
+    so the CUE is the source of truth.
     """
+    from disc.source_disc import _ANY_INDEX_RE, _TRACK_RE, audio_start
+    split = audio_start(source)
+    inside = moved = False
     file_line = re.compile(r'^(\s*FILE\s+)(?:"([^"]+)"|(\S+))(.*)$', re.I)
     folder = os.path.dirname(os.path.abspath(source_cue))
     out_dir = os.path.dirname(os.path.abspath(target))
@@ -341,7 +363,7 @@ def _copy_cue_tracks(source_cue, source, target):
                     if not os.path.isfile(listed):
                         raise BinWriteError(_tr("The cue's audio file is missing: {0}").format(listed))
                     suffix = os.path.splitext(listed)[1] or ".bin"
-                    name = f"{out_stem} (Track {len(mapped) + 1}){suffix}"
+                    name = f"{out_stem} (Track {len(mapped) + 1 + (split is not None)}){suffix}"
                     copied = os.path.join(out_dir, name)
                     if (os.path.normcase(copied) != key
                             and os.path.exists(copied) and os.path.samefile(copied, listed)):
@@ -349,6 +371,18 @@ def _copy_cue_tracks(source_cue, source, target):
                     copies.append((listed, copied))
                     mapped[key] = name
                 line = f'{match.group(1)}"{mapped[key]}"{match.group(4)}\n'
+                inside, moved = split is not None and mapped[key] == os.path.basename(target), False
+            match = _TRACK_RE.match(line)
+            if match and inside and not moved and match.group(1).upper().startswith("AUDIO"):
+                name = f"{out_stem} (Track 2){os.path.splitext(target)[1]}"
+                _copy_music(source, os.path.join(out_dir, name), split)
+                lines.append(f'FILE "{name}" BINARY\n')
+                moved = True
+            match = _ANY_INDEX_RE.match(line)
+            if match and moved:
+                minute, second, frame = map(int, match.groups()[1:])
+                at = (minute * 60 + second) * 75 + frame - split
+                line = f"{match.group(1)}{at // 4500:02d}:{at // 75 % 60:02d}:{at % 75:02d}\n"
             lines.append(line)
     for listed, copied in copies:
         if os.path.normcase(listed) != os.path.normcase(copied):

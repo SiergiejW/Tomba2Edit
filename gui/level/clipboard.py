@@ -142,7 +142,7 @@ def put(panel, clip, point):
         raise ValueError(_tr("New objects go in the Area view, not inside a room."))
     if clip.kind == 'pickup':
         return _put_pickup(panel, clip, point)
-    if clip.kind != 'sign' and panel.scene.area_index != clip.area:
+    if clip.kind not in ('sign', 'machine') and panel.scene.area_index != clip.area:
         from game import warps
         raise ValueError(_tr('{0} runs on the program of {1}, which this level does not load. It can be pasted there and '
                              'in new levels made from it.').format(clip.label, warps.area_name(clip.area)))
@@ -152,6 +152,7 @@ def put(panel, clip, point):
     if clip.kind == 'machine':
         from gui.level import machine_editor
         machine, chosen = clip.machine
+        machine = machine_editor.machine_for(scene.area_index, machine.key) or machine
         if chosen.gift:
             chosen = chosen._replace(gift=(chosen.gift[0], machine_editor.free_bit(panel)))
         x, y, z = scene.beside(point, clip.aside[0])

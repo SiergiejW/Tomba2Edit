@@ -271,7 +271,7 @@ def describe(idx_path, img_path):
     """A short report on what is claimed and what is not."""
     resident, level, free = claim_maps(idx_path, img_path)
     lines = [
-        _tr('resident (AREA_{0:02X}): {1} halfwords').format(RESIDENT_AREA, int(resident.sum())),
+        _tr('resident (AREA_{0:02X}): {1} halfwords').format(ALWAYS_RESIDENT[-1], int(resident.sum())),
         _tr('level chunks: {0} halfwords').format(int(level.sum())),
         _tr('claimed by both: {0} halfwords').format(int((resident & level).sum())),
         _tr('free: {0} halfwords').format(int(free.sum())),

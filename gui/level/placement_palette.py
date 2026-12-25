@@ -18,22 +18,57 @@ PRESETS = (("chest", N_("Chest"), N_("Red chest")),
            ("cry_door", N_("Crying door"), N_("A pair of doors only a crying Tomba gets through")),
            ("tiny_door", N_("Tiny door"), N_("A pair of small doors only a tiny Tomba gets through")),
            ("tunnel", N_("Minitta tunnel"), N_("Shrinks Tomba on the way in and brings him back to size on the way out")),
-           ("fruit", N_("Laughing / Crying Fruit"), N_("A fruit that makes Tomba laugh or cry (Donglin Forest)")),
+           ("fruit", N_("Laughing / Crying Fruit"), N_("A fruit with a face: laughing, crying or plain, standing or on a rope")),
            ("prop", N_("Prop / model"), N_("Any model of the area, just to look at (chosen on drop)")),
            ("warp", N_("Warp pair"), N_("Two linked warp posts: drop one, then drop the other")),
            ("swing", N_("Swing"), N_("Tomba grabs it and swings")),
            ("barrel", N_("Wooden barrel"), N_("Tomba grabs it and swings round to its other side")),
            ("barrel_swing", N_("Tipping wooden barrel"), N_("A barrel on a beam that tips under Tomba's weight")),
            ("seesaw", N_("Seesaw"), N_("A beam between two barrels that tips when Tomba stands on it")),
-           ("rope", N_("Rope"), N_("A rope to climb and swing on")),
-           ("board", N_("Springboard"), N_("Throws Tomba up")),
-           ("platform", N_("Swinging platform"), N_("A platform that swings into and out of the picture")),
+           ("rope", N_("Pole"), N_("A pole to climb and swing on")),
+           ("board", N_("Springboard"), N_("A board that bends under Tomba")),
+           ("platform", N_("Swinging platform"), N_("A platform that swings along the path and carries Tomba")),
            ("chain", N_("Hanging chain"), N_("A chain to climb and swing on")),
            ("lift", N_("Climbing swing"), N_("Swinging one way lifts it, swinging the other way lowers it")),
            ("plant", N_("Water plant"), N_("Tomba bounces off it and can grab it")),
            ("stone", N_("Stone block"), N_("Breaks when hit; an item can be hidden inside")),
            ("ice", N_("Ice block"), N_("Can be pushed and broken; an item can be frozen inside")),
-           ("bundle", N_("Hanging bundle"), N_("Burning it hurts, not burning Tomba can hang on it and change sides")))
+           ("bundle", N_("Hanging grab point"), N_("Burning it hurts, not burning Tomba can hang on it and change sides")),
+           ("snowball", N_("Snowball"), N_("A ball of snow, small or big, or a dome of it; an item can be hidden inside")),
+           ("egg", N_("Egg"), N_("An egg to throw or break; an item can be hidden inside")),
+           ("spike", N_("Spiked chestnut"), N_("Its spike hurts and holds Tomba")),
+           ("plank", N_("Tilting plank"), N_("A plank that tilts under Tomba")),
+           ("icicle", N_("Ice pillar"), N_("A pillar of ice to climb")),
+           ("ap_chest", N_("AP chest"), N_("Opens for a Tomba with enough AP and gives him an item")),
+           ("flower", N_("Magic flower"), N_("Blooms when watered and gives an item")),
+           ("anemone", N_("Sucking anemone"), N_("A sea anemone that sucks Tomba in and spits him out")),
+           ("fire_anemone", N_("Fire anemone"), N_("A sea anemone that spits fire")),
+           ("ice_pig", N_("Big ice pig"), N_("Throws balls of ice; an item can be hidden inside")),
+           ("bar", N_("Bar to swing on"), N_("Tomba hangs on it and swings; short, medium or long")),
+           ("antler", N_("Horn to swing on"), N_("A horn that sticks out: Tomba hangs on it and swings")),
+           ("pull_rope", N_("Rope to pull"), N_("Gives way when Tomba hangs on it; an item can be hidden inside")),
+           ("peg", N_("Peg to hammer in"), N_("A hammer drives it into the ground; an item can be hidden inside")),
+           ("vine", N_("Vine ladder"), N_("A long ladder of vines Tomba climbs up and down")),
+           ("mushroom", N_("Mushroom to hit"), N_("Shakes when hit with a hammer; an item can be hidden inside")),
+           ("hive", N_("Swinging cocoon"), N_("Swings by itself and takes along a Tomba who hangs on it")),
+           ("scales", N_("Basket balance"), N_("Two baskets on an arm: one sinks under Tomba, the other rises")),
+           ("armadillo", N_("Armadillo"), N_("Rolls into a ball and charges at Tomba")),
+           ("spiker", N_("Flying spiker"), N_("Flies about and hurts with its spike; Tomba can grab it")),
+           ("banshee", N_("Banshee"), N_("Flies round its place and dives at Tomba")),
+           ("lava_blob", N_("Lava blob"), N_("Hops along; Tomba can jump on it")),
+           ("koma_pig", N_("Koma pig"), N_("Flies about and throws its weapon at Tomba")),
+           ("toradako", N_("Toradako"), N_("A striped octopus that hops about and jumps at Tomba")),
+           ("red_bird", N_("Red Kokka bird"), N_("Perches and swoops down at Tomba")),
+           ("blue_bird", N_("Blue Kokka bird"), N_("Flies to and fro over its place")),
+           ("geyser", N_("Geyser with a platform"), N_("Lifts Tomba on its platform and throws him up")),
+           ("flame", N_("Wandering flame"), N_("Flies round its place and burns")),
+           ("hammer", N_("Turning hammer"), N_("Turns when hit; an item can be hidden inside")),
+           ("ball", N_("Snowball to roll in"), N_("Tomba can push it, or get inside and roll along")),
+           ("crab", N_("Crab"), N_("Walks sideways and snaps at Tomba")),
+           ("sea_pig", N_("Swimming Koma pig"), N_("Swims at the height it was put at and attacks Tomba")),
+           ("bridge", N_("Bridge that falls apart"), N_("Its boards fall under Tomba, and are back once he has gone far away")),
+           ("drum", N_("Bouncing drum"), N_("Throws up a Tomba who lands on it")),
+           ("save", N_("Save point"), N_("A sign where the game can be saved")))
 
 
 def preset_icon(kind):
@@ -68,23 +103,25 @@ class PlacementPalette(QListWidget):
             item.setData(Qt.ItemDataRole.UserRole, kind)
             item.setToolTip(_tr('{0} - drag into the viewport').format(_tr(default)))
 
-    def set_area(self, area):
-        """Grey out, at the end of the list, what the open level's program can't run."""
+    def set_area(self, area, welcome=False):
+        """Grey out, at the end of the list, what the open level can't have. welcome: whether it takes objects of
+        other levels (game/guests.py)."""
         from game import machines
         from gui.level import machine_editor
         here = {m.key for m in machines.of_area(area)}
         items = [self.takeItem(0) for _ in range(self.count())]
         order = {kind: n for n, (kind, _label, _default) in enumerate(PRESETS)}
         texts = {kind: default for kind, _label, default in PRESETS}
-        there = lambda item: item.data(Qt.ItemDataRole.UserRole) in machines.KEYS and item.data(Qt.ItemDataRole.UserRole) not in here
+        there = lambda item: not welcome and item.data(Qt.ItemDataRole.UserRole) in machines.KEYS and item.data(Qt.ItemDataRole.UserRole) not in here
         for item in sorted(items, key=lambda i: (there(i), order[i.data(Qt.ItemDataRole.UserRole)])):
             kind = item.data(Qt.ItemDataRole.UserRole)
             if kind in machines.KEYS:
                 off = there(item)
                 item.setFlags(Qt.ItemFlag.NoItemFlags if off else Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
                               | Qt.ItemFlag.ItemIsDragEnabled)
-                item.setToolTip(f"{_tr(texts[kind])}. {machine_editor.only_in(kind)}" if off
-                                else _tr('{0} - drag into the viewport').format(_tr(texts[kind])))
+                source = machine_editor.comes_from(area, kind)
+                item.setToolTip(f"{_tr(texts[kind])}. {machine_editor.not_here(kind)}" if off else "\n".join(filter(None, (
+                    _tr('{0} - drag into the viewport').format(_tr(texts[kind])), source))))
             self.addItem(item)
 
     def startDrag(self, actions):

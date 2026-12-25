@@ -156,8 +156,8 @@ class TownView(Board):
             return []
         what, k = doc.part
         if what == "side":
-            return [(doc.part, doc.at(), doc.outward(k), ("along", "up") + (("add",) if doc.shape.stands else ()))]
-        return [(doc.part, doc.at(), (1.0, 0.0), ("along", "across", "free") + (("up",) if what == "whole" else ()))]
+            return [(doc.part, doc.at(), doc.outward(k), ("along", "y") + (("add",) if doc.shape.stands else ()))]
+        return [(doc.part, doc.at(), (1.0, 0.0), ("x", "z", "free") + (("y",) if what == "whole" else ()))]
 
     def _pulled(self, x, y):
         """Where the handle in hand goes with the pointer here."""
@@ -176,7 +176,7 @@ class TownView(Board):
         if doc.snap and part[0] == "corner":
             x_, z_ = doc.near_corner(to[0], to[2], to[1])
             to = x_, to[1], z_
-        if self._straight and what in ("along", "across", "up", "free"):
+        if self._straight and what in ("along", "x", "y", "z", "free"):
             to = tuple(round(v / 64) * 64 if abs(v - a) > 1e-6 else v for v, a in zip(to, at))
         return to
 

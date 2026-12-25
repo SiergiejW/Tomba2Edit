@@ -14,11 +14,8 @@ HANGS, HEIGHTS = 0x80148034, 0x80148044
 _BUILD = game_build.Addresses(globals(), overlay={"HANDLER": "A06", "HANGS": "A06", "HEIGHTS": "A06"})
 
 FACES = (N_("Fruit with a face"), N_("Laughing Fruit"), N_("Crying Fruit"))
-# (face, on a rope, label)
-KINDS = ((1, False, N_("Laughing Fruit, standing")), (1, True, N_("Laughing Fruit on a rope")),
-         (2, False, N_("Crying Fruit, standing")), (2, True, N_("Crying Fruit on a rope")))
 ROPE = 700                          # how far above a hanging door its rope starts
-LIFT = 256                          # how high above the floor a new one hangs
+LIFT = 256                          # how high above the floor one hangs
 
 
 def name(slot):
@@ -26,12 +23,18 @@ def name(slot):
     return _tr(FACES[face]) if face < len(FACES) else None
 
 
-def slot(overlay, face, rope, height):
+def hangs(overlay, slot, tables=None):
+    """Whether that one is on a rope. tables: where HANGS is, when it is not where Donglin Forest has it."""
+    return bool(overlay[(tables or HANGS) - placement.OVERLAY_BASE + (slot & 15)])
+
+
+def slot(overlay, face, rope, height, tables=None):
     """The slot of such a door standing at `height`."""
     if not HANGS or not HEIGHTS:
         raise ValueError(_tr("These fruits were not found in this version of the game."))
-    hangs = overlay[HANGS - placement.OVERLAY_BASE:][:16]
-    heights = struct.unpack_from("<16h", overlay, HEIGHTS - placement.OVERLAY_BASE)
+    at = (tables or HANGS) - placement.OVERLAY_BASE
+    hangs = overlay[at:at + 16]
+    heights = struct.unpack_from("<16h", overlay, at + HEIGHTS - HANGS)
     fits = [n for n in range(16) if bool(hangs[n]) == rope and (not rope or heights[n] != -1)]
     if not fits:
         raise ValueError(_tr("These fruits were not found in this version of the game."))

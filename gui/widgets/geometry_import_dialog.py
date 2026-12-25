@@ -117,13 +117,13 @@ class PlacementPreview(CameraEventMixin, QWidget):
 
 class GeometryImportDialog(QDialog):
     def __init__(self, path, target, kind, part, prepare, parent=None, cell_size=640, probe=None, at=None,
-                 room=None):
+                 room=None, title=None):
         """`room`: the faces join the target instead of replacing it, with this many bytes to spare,
         and stand at `at` to begin with."""
         super().__init__(parent)
         self.at,self.room=at,room
         self.setWindowTitle(_tr('Import model - choose objects, placement and textures') if room is None else
-                            _tr('Add geometry - choose objects, placement and textures'))
+                            title or _tr('Add geometry - choose objects, placement and textures'))
         self.resize(1100,820)
         self.path=Path(path);self.target=target;self.prepare=prepare;self.prepared=None
         # probe(faces) -> game.frame_budget.Forecast: what these faces would

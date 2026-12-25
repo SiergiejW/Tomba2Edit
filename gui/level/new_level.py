@@ -176,6 +176,11 @@ def _swap(where, before, changed):
 def _rewrite(panel, change, show, title=None):
     """Save the work into the open working copy, let `change(files)` rewrite the archives, and reopen it
     with page `show` on screen. True when it was done."""
+    with panel.undo.archives():
+        return _rewritten(panel, change, show, title)
+
+
+def _rewritten(panel, change, show, title):
     from gui.main_window.npcs import remap_project_state
     window = panel.window()
     if not panel.apply_changes():

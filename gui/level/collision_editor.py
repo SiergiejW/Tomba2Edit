@@ -20,9 +20,9 @@ from gui.level.level_viewer import UNIT_SCALE
 
 PURIFIED = new_levels.PURIFIED_OFFSET
 TOOLS = (       # key, name, what to do
-    ("select", N_("Select"), N_("Click a path. The arrows at its ends stretch, tilt and turn it, + goes on with another segment or a "
-                                "fork, the white dot moves all of it (Shift: up and down). Click a surface, wall or switch on it to "
-                                "edit that: drag its points, double-click a line for a new one, Delete removes.")),
+    ("select", N_("Select"), N_("Click a path, an end of it, or a surface, wall or point on it: the X, Y and Z arrows move what is picked. "
+                                "The arrow at an end stretches the path, + goes on with another segment or a fork. Double-click a "
+                                "line for a new point, Delete removes.")),
     ("path", N_("New path"), N_("Click where the path starts; its arrows move that point. Then click where the segment ends, and go on "
                                 "with the next one. Right-click stops. Ends and other paths join on their own; Shift keeps to 45° steps.")),
     ("floor", N_("Floor"), N_("Click the points of another floor on the picked path: a platform, a step or a bridge. Right-click stops.")),
@@ -575,7 +575,7 @@ class CollisionEditor(QDialog):
                 for end, spot in (("start", (plane.x1, plane.z1)), ("end", (plane.x2, plane.z2))):
                     for box, value in zip(self.ends[end], spot):
                         box.setValue(value)
-                    self._paths(self.links[end], _tr("Nothing, he stops"), getattr(plane, end))
+                    self._paths(self.links[end], _tr("Stop"), getattr(plane, end))
             self.strip_group.setVisible(isinstance(thing, Strip))
             self.wall_group.setVisible(isinstance(thing, Wall))
             self.switch_group.setVisible(isinstance(thing, Switch))

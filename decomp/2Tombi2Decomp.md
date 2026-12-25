@@ -2,7 +2,7 @@
 
 `2Tombi2Decomp.zip` is an offline source snapshot from
 [afsenovilla/2Tombi2Decomp](https://github.com/afsenovilla/2Tombi2Decomp),
-commit `aaf637b37f0e655aa67bc652c9388f86cbf8c8b4`.
+commit `283a67e30e5dae0a128ee81fec9af2d278990480` (2026-12-24, 95.0 % of the code bytes matched).
 
 It contains C sources, headers, US symbol maps, the upstream README and
 third-party notices. No game binaries, assets or generated assembly are included.
@@ -15,7 +15,9 @@ address** in this snapshot. Named functions use `config/symbol_addrs_*.txt`;
 `func_80xxxxxx` names encode their own addresses. An `INCLUDE_ASM` declaration
 is not treated as an available C definition. Each displayed additional function
 includes its upstream path and commit. This does not change disc export or
-execute the added sources. The addresses describe the US retail build only.
+execute the added sources.
+The event editor's Handler code window also shows this C, whenever there is any, in
+its own Matching C tab next to Ghidra's. The addresses describe the US retail build only.
 
 To reproduce or refresh the snapshot, download a GitHub source tarball at the
 desired commit, then run:

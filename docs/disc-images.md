@@ -17,7 +17,9 @@ Edition installation under the expected filename when testing; keep the
 original image as a backup. The editor does not overwrite the open image.
 
 BIN export copies the audio files named in the source CUE and retains
-their track indices and pregaps. CAR output keeps the image's existing
+their track indices and pregaps. When the source has data and music in one
+file, the music gets a file of its own, "(Track 2)": a grown file goes after
+the data, and the game cannot read data from inside an audio track. CAR output keeps the image's existing
 audio sectors and does not create an auxiliary CUE. All unedited sectors
 are preserved. Grown files are appended, their directory entries updated,
 and the ISO volume length extended when necessary.

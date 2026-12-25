@@ -6,9 +6,10 @@ Records and instances are restored in place, so every reference to them
 (an instance's placement, a pickup's contents) stays valid. Restoring
 rebuilds the scene the way an added pickup does.
 
-A deleted object changes the level's files instead, and the level is read
-again. Such a step holds the files themselves (FileStep)."""
+A deleted object, and most new ones, change the level's files instead, and
+the level is read again. Such a step holds the files themselves (FileStep)."""
 import copy
+from contextlib import contextmanager
 from pathlib import Path
 import time
 
@@ -41,6 +42,10 @@ class FileStep:
 
     def __init__(self, before, after):
         self.before, self.after = before, after
+
+    def at(self, moved):
+        """The same step where the files are now: {old path: new path}."""
+        return FileStep(*({moved.get(path, path): data for path, data in files.items()} for files in (self.before, self.after)))
 
     def flipped(self):
         return FileStep(self.after, self.before)
@@ -76,6 +81,8 @@ class LevelUndo:
         self.undo_stack, self.redo_stack = [], []
         self._last = (None, 0.0)
         self._base = None            # the files before the oldest snapshot
+        self.rebuilt = 0             # how often the project was read anew
+        self._edit = None            # [the steps so far, the files after them] while files() runs
         self.changed = None          # callable, told when the stacks change
 
     def clear(self):
@@ -132,6 +139,61 @@ class LevelUndo:
             if now != self._base:
                 steps.append(FileStep(self._base, now))
         return steps
+
+    @contextmanager
+    def files(self):
+        """Round an edit that writes the level's files and reads it again: it becomes one step, and those before it
+        stay."""
+        panel = self.panel
+        if (self._edit is not None or panel.scene is None or panel._loading or not panel.scene.overlay_path
+                or not panel.apply_changes()):
+            yield
+            return
+        self._edit, rebuilt, count = [self.settled(), self._read()], self.rebuilt, len(self.undo_stack)
+        settled = len(self._edit[0])
+        try:
+            yield
+            changed = self._note() or len(self._edit[0]) != settled or len(self.undo_stack) != count
+        finally:
+            (steps, _before), self._edit = self._edit, None
+        if changed and self.rebuilt == rebuilt:
+            self.keep(steps)
+
+    @contextmanager
+    def archives(self):
+        """Round a rewrite of the whole project inside files(): its files can be others after it, with other edits
+        worked into them. A project read anew outside of this leaves no steps."""
+        if self._edit is None:
+            yield
+            return
+        self._note()
+        old, rebuilt = self._paths(), self.rebuilt
+        yield
+        if self.rebuilt != rebuilt:
+            new = self._paths()
+            moved = {path: new[name] for name, path in old.items() if name in new}
+            self._edit[0] = [step.at(moved) for step in self._edit[0]]
+            self.rebuilt = rebuilt
+        self._edit[1] = self._read()
+
+    def _paths(self):
+        """{name: path} of MAIN.EXE and every level's overlay: a pair can stand in two levels."""
+        from game import level_files
+        panel = self.panel
+        found = {"main": level_files.main_of(panel.exe_path),
+                 **{chunk: panel.overlay_for_area(chunk) for chunk, _version in panel.levels}}
+        return {name: str(path) for name, path in found.items() if path and Path(path).is_file()}
+
+    def _read(self):
+        return {path: Path(path).read_bytes() for path in set(self._paths().values())}
+
+    def _note(self):
+        """Make a step of what the files have changed by. Whether they had."""
+        steps, before = self._edit
+        now = {path: data for path, data in self._read().items() if data != before.get(path, data)}
+        if now:
+            steps.append(FileStep({path: before[path] for path in now}, now))
+        return bool(now)
 
     def keep(self, steps, redo=()):
         """The stacks after a reload emptied them."""

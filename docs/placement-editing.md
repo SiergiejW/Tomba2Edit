@@ -28,25 +28,66 @@ native table of the right kind needs its spawn code implemented first.
   Tomba. Using one is Up and Circle on the near side of it. They work in the
   nine main areas; six share two blocks of the NPC region.
 - **Minitta tunnel** shrinks Tomba one way and gives his size back the other.
-- **Machines** are the levels' own objects, freed from their place. Tomba's
-  grip on them is part of that level's program, so each works only there and
-  in new levels made from it:
+- **Objects of the levels** are freed from their place. In their own level they
+  run the program that is there anyway:
 
-  | Level | Machines |
+  | Level | Objects |
   | --- | --- |
-  | Town of the Fishermen | swing, wooden and tipping barrel, seesaw, rope, springboard, swinging platform, water plant |
-  | Large Mine Underground | hanging chain |
-  | Donglin Forest | climbing swing, water plant |
-  | Kujara Ranch | water plant |
-  | Kujara Ranch Summit | stone and ice block, hanging bundle, water plant |
-  | Water Temple | water plant |
+  | Town of the Fishermen (A00) | swing, wooden and tipping barrel, seesaw, pole, springboard, swinging platform, water plants |
+  | Large Mine Underground (A01) | hanging chain, fire anemone, lava blob |
+  | Kujara Ranch (A04) | snowball, egg, tilting plank, ice pillar, sucking anemone, big ice pig, bar to swing on, rope to pull, snowball to roll in, armadillo, red and blue Kokka bird, water plant |
+  | Kujara Ranch Summit (A05) | stone and ice block, hanging grab point, Toradako, water plant |
+  | Donglin Forest (A06) | climbing swing, fruit with a face, spiked chestnut, horn to swing on, vine ladder, swinging cocoon, basket balance, peg, mushroom, wandering flame, banshee, Koma pig, water plant |
+  | Water Temple (A08) | geyser with a platform, turning hammer, crab, swimming Koma pig, flying spiker, water plant |
+  | Earth Pig boss (A0D) | bridge that falls apart |
+  | Water Pig boss (A0E) | bouncing drum |
 
-  The swinging platform needs a path that runs into the picture. A stone or
-  ice block can hide an item, once per saved game. Five machines share a block
-  of the NPC region, ten when they are water plants.
+  AP chests and magic flowers are in several levels; one that has its own uses
+  it, the others take a guest. A save point is a copy of one of the level's own.
+
+- **In another level** an object is a guest: its routines, models and textures
+  are taken along and go into the memory behind that level's program. What
+  that means:
+  - A00, A01, A04, A05, A06, A08 and A0A to A0F take guests. Nothing is grabbed or hit in
+    the towns (A02, A03, A07), so they refuse.
+  - The room left decides how many kinds fit, eight at most. A00, A05, A06
+    and A08 have about 20 KB, A04 has 54, A01 has 100. More of the same kind
+    costs next to nothing.
+  - Some are too big for some levels: the anemones fit in A01, A04 and A05
+    only, the barrels and the seesaw not in A06 and A08, the chain not in A00
+    and A06.
+  - Sounds and effects from the guest's own sound bank are left out or
+    replaced by common ones. Guest blocks do not stop one another.
+- The swinging platform swings along its path and carries Tomba. In A00, its
+  own level, it needs a path along the Z axis; so does the tilting plank
+  everywhere.
+- What can hide an item gives it once per saved game. The ice pig: two hits
+  with the Fire or Torch Hammer. The anemones: throw an enemy at one, then hit
+  it, the sucking one with the Fire or Torch Hammer, the burning one with the
+  Ice or Glacier Boomerang. The burning one can also be picked up and thrown
+  while it rests. The flower: use any bucket of water next to it. The rope:
+  hang on it. The peg: hammer it in. The mushroom: any hammer.
+- An added bridge gets its boards back once Tomba is far away.
+  The crab and the swimming pig belong in water; without any, the pig swims at
+  the height it was put at.
+- The vine ladder is left with a jump and a direction, as in Donglin Forest.
+  The arm of the basket balance runs along the path.
+- An object in its own level can need a package there too. It holds only what
+  had to be changed; the rest is used where the level has it.
+- Five objects share a block of the NPC region, ten when they are water plants.
+  The demos have none of this.
 
 `game/warp_doors.py`, `game/door_models.py` and `game/machines.py` have the
-code they run on.
+code they run on; `game/transplant.py` takes routines out of a level's program,
+`game/guests.py` puts them into another, `game/guest_look.py` brings the models.
+
+## Props with a model of your own
+
+Drop **Prop** and choose one of three sources: a model this level has, a model
+of another level (it is copied into this one with its textures), or a file (GLB,
+OBJ, FBX, Blender). It works in the game's levels and in added ones. Undo takes
+the object away again; the model stays in the level and can be used once more.
+`gui/level/own_prop.py` puts it in.
 
 ## Where added data lives in RAM
 
@@ -57,7 +98,7 @@ in every area, the only range nothing ever writes is **0x8014E944
 | RAM | contents |
 | --- | --- |
 | 0x80108F9C .. overlay end | the area overlay's code and data |
-| overlay end .. 0x8014E944 | that overlay's heap (starts right at its end) |
+| overlay end .. 0x8014E944 | free behind the smaller overlays; guests from other levels go here |
 | **0x8014E960 .. 0x80157000** | **free: editor extension window** |
 | 0x80157000 .. 0x80158000 | live 4 KB block |
 | 0x80158000 .. 0x8017C800 | resident System chunk: shared pickup sprites, chest models |

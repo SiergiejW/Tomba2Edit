@@ -2235,11 +2235,11 @@ class EventEditor(QDialog):
         self._fill_animations(who.currentIndex()==1)
 
     def show_handler_code(self):
-        """A window with this NPC's handler as decompiled C and as disassembly."""
+        """A window with this NPC's handler as Ghidra's C, as matching C and as disassembly."""
         handler=self.native_handler
         if not handler:
             QMessageBox.information(self,_tr('Handler code'),_tr('No native handler is associated with this entity.'));return
-        from game import decomp_view
+        from game import decomp_view,matching_sources
         from game.event_preview import native_code_at
         tag=Path(self.panel.scene.overlay_path).stem
         try:
@@ -2251,14 +2251,16 @@ class EventEditor(QDialog):
         name=name or decomp_view.function_name(tag,handler)
         from game import fun_names
         c=fun_names.rename(c,self.exe,self.overlay) if c else c
+        matching=matching_sources.handler_text(tag,handler)
         try:asm=native_code_at(self.exe,self.overlay,handler,400,with_c=False)
         except ValueError as exc:asm=str(exc)
         dialog=QDialog(self);dialog.setWindowTitle(_tr('Handler code - {0} (0x{1:08X}, {2})').format(name or hex(handler), handler, tag));dialog.resize(1000,720)
         layout=QVBoxLayout(dialog);tabs=QTabWidget();layout.addWidget(tabs)
         mono=QFont('Consolas',9)
-        for title,text in (('Decompiled C',c or _tr('The project’s decompiler export has no entry for this routine. The disassembly tab has its code.')),(_tr('Disassembly'),asm)):
+        for title,text in (('Decompiled C',c or _tr('The project’s decompiler export has no entry for this routine. The disassembly tab has its code.')),
+                           ('Matching C',matching or _tr('2Tombi2Decomp has no matching C for this routine yet.')),(_tr('Disassembly'),asm)):
             box=QPlainTextEdit();box.setReadOnly(True);box.setFont(mono);box.setPlainText(text);box.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap);tabs.addTab(box,title)
-            if title=='Decompiled C' and c:c_syntax.CHighlighter(box)
+            if (title=='Decompiled C' and c) or (title=='Matching C' and matching):c_syntax.CHighlighter(box)
         note=QLabel(self._item_summary() or '');note.setWordWrap(True);layout.addWidget(note)
         close=QPushButton(_tr('Close'));close.clicked.connect(dialog.accept);layout.addWidget(close)
         dialog.exec()

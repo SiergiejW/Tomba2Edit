@@ -108,12 +108,22 @@ def moved_slots(exe):
     return sorted(out)
 
 
+def free_from(exe, overlay):
+    """Overlay offset behind the last table any level has in the free memory."""
+    from formats.collision import town_collision
+    pickups = [a - placement.OVERLAY_BASE + pickup_edit.TABLE_CAPACITY for a in pickup_edit._exe_table(exe)[1] if a]
+    ends = [pickup_edit.TABLES_OFFSET, (town_collision.window(overlay) or (0, 0))[1], *(end for _start, end in moved_slots(exe))]
+    return max(ends + [e for e in pickups if e > pickup_edit.TABLES_OFFSET]) + 15 & ~15
+
+
 def _free_slot(exe, size, overlay=b""):
+    from game import guests
     from formats.collision import town_collision
     pickups = pickup_edit._exe_table(exe)[1]
     taken = [(a - placement.OVERLAY_BASE, a - placement.OVERLAY_BASE + pickup_edit.TABLE_CAPACITY)
              for a in pickups if a]
-    taken += [(pickup_edit.CUSTOM_OFFSET, pickup_edit.TABLES_OFFSET), town_collision.window(overlay) or (0, 0)] + moved_slots(exe)
+    taken += [(pickup_edit.CUSTOM_OFFSET, pickup_edit.TABLES_OFFSET), town_collision.window(overlay) or (0, 0),
+              guests.window(overlay) or (0, 0)] + moved_slots(exe)
     at = pickup_edit.TABLES_OFFSET
     while True:
         over = [end for start, end in taken if at < end and at + size > start]

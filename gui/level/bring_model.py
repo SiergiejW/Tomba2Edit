@@ -1,8 +1,12 @@
 """Giving a level a model that only another level of the game has: its faces go behind the level's own in the
 asset pack, its textures wherever the level's texture memory has room."""
+from contextlib import contextmanager
 from pathlib import Path
 
+import numpy as np
+
 from formats.archive import repacker
+from formats.archive.format_detect import smst_groups
 from formats.models import smst_edit
 from game import door_models, game_build
 from gui.i18n import tr as _tr
@@ -11,11 +15,11 @@ from gui.level import level_scene
 PACK = 12
 
 
-def _entry(panel, page):
-    """The page's asset pack as the main window stages files, or None."""
+def _entry(panel, page, file=PACK):
+    """That file of the page, its asset pack if not told, as the main window stages files; or None."""
     chunk = repacker.parse_idx(panel.idx_path)[page]
     pointers = chunk['sdat_pointers']
-    slot = next((n for n, (id_, _offset) in enumerate(pointers) if id_ == game_build.slot(PACK)), None)
+    slot = next((n for n, (id_, _offset) in enumerate(pointers) if id_ == game_build.slot(file)), None)
     if slot is None:
         return None
     offset = pointers[slot][1]
@@ -34,6 +38,15 @@ def _pages(panel, chunk):
             and panel.overlay_for_area(page) == own and _entry(panel, page) is not None]
 
 
+def extended(blob, number, more):
+    """The pack `blob` with the groups `more` from `number` on. What an earlier addition was padded with goes."""
+    bodies = smst_edit.bodies_of(blob)
+    _index, _start, _tris, _quads, extent = smst_groups(blob)[-1]
+    if len(bodies[-1]) > extent and not any(bodies[-1][extent:]):
+        bodies[-1] = bodies[-1][:extent]
+    return smst_edit.rebuild(blob, bodies + [smst_edit.empty_body()] * (number - len(bodies)) + list(more))
+
+
 class Shelf:
     """The models of game/door_models.py, and which of them the levels of `panel` have."""
 
@@ -47,6 +60,66 @@ class Shelf:
             blob = self.window._entry_bytes(entry) if entry else None
             self._packs[page] = (entry, blob, door_models.parsed(blob) if blob else None)
         return self._packs[page]
+
+    def content(self, page):
+        """What the names of the models in the page's pack go by."""
+        from game import labels
+        entry = self.pack(page)[0]
+        if not entry:
+            return None
+        with open(self.panel.dat_path, 'rb') as stream:         # named by what is on the disc, not by what is staged
+            stream.seek(entry['address'])
+            return labels.content_key(stream.read(entry['size']))
+
+    def pages(self, chunk):
+        """The pages of level `chunk` a new model has to go into."""
+        pages = [page for page in _pages(self.panel, chunk) if self.pack(page)[1]]
+        if not pages:
+            raise ValueError(_tr("This level has no models of its own to add one to."))
+        return pages
+
+    def room(self, chunk):
+        """(the number a new model of level `chunk` gets, the bytes there are for it)."""
+        pages = self.pages(chunk)
+        number = max(len(smst_edit.bodies_of(self.pack(page)[1])) for page in pages)
+        if number > 0xFF:
+            raise ValueError(_tr("This level has no room for another model."))
+        return number, min(self._limit(page) - len(extended(self.pack(page)[1], number, ())) for page in pages) - 0x20
+
+    def _limit(self, page):
+        entry, blob, _parsed = self.pack(page)
+        return len(blob) + max(self.window._geometry_growth_budget(entry), -len(blob) % 0x800)
+
+    def give(self, one, number, chunk):
+        """Put the only group of `one`, drawn as the first page of level `chunk` has its textures, into all its pages."""
+        first, *others = self.pages(chunk)
+        self._stage(first, number, one)
+        for page in others:
+            self._add(page, one, number, self.vram(first))
+
+    @contextmanager
+    def whole(self):
+        """All of what is done to the archives inside, or none of it."""
+        window, cd = self.window, Path(self.panel.idx_path).parent
+        before = {cd / name: (cd / name).read_bytes() for name in ('TOMBA2.IMG', 'TOMBA2.IDX')}
+        edits = dict(window.pending_file_edits)
+        try:
+            yield
+        except BaseException:
+            for path, data in before.items():
+                if path.read_bytes() != data:
+                    path.write_bytes(data)
+            window._chunk_vram_cache = {}
+            window.pending_file_edits.clear()
+            window.pending_file_edits.update(edits)
+            raise
+
+    def file(self, page, number):
+        """The bytes of that file of the page as the project has it."""
+        entry = _entry(self.panel, page, number)
+        if entry is None:
+            raise ValueError(_tr("This version of the game cannot take objects to other levels."))
+        return self.window._entry_bytes(entry)
 
     def vram(self, page):
         if page not in self._vram:
@@ -94,16 +167,52 @@ class Shelf:
             changed = True
         return changed
 
+    def worn(self, ware, home, chunk):
+        """The number the first group of a guest_look.Ware from page `home` has in level `chunk`; None if it isn't there."""
+        one = door_models.parsed(smst_edit.rebuild(b"", list(ware.groups)))
+        shapes = [door_models.corners(one, n) for n in range(len(ware.groups))]
+        models = len(ware.groups) - bool(ware.sheet or ware.skin)       # the last one is never drawn
+        found = None
+        for page in _pages(self.panel, chunk):
+            _entry_, blob, parsed = self.pack(page)
+            count, groups = len(smst_edit.bodies_of(blob)), {}
+            shape = lambda n: groups[n] if n in groups else groups.setdefault(n, door_models.corners(parsed, n))
+            fits = {first for first in range(count - len(shapes) + 1)
+                    if all(np.array_equal(shape(first + n), points) for n, points in enumerate(shapes))
+                    and all(not len(shapes[n]) or door_models.same(
+                        door_models.picture(parsed, first + n, self.vram(page)),
+                        door_models.picture(one, n, self.vram(home))) for n in range(models))}
+            found = fits if found is None else found & fits
+        return min(found) if found else None
+
+    def wear(self, ware, home, chunk):
+        """Put a Ware from page `home` into level `chunk`: the number its first group gets. The files on disk change,
+        see `bring`."""
+        pages = _pages(self.panel, chunk)
+        if not pages:
+            raise ValueError(_tr("This level has no models of its own to add one to."))
+        number = max(len(smst_edit.bodies_of(self.pack(page)[1])) for page in pages)
+        if number + len(ware.groups) > 0xFF:
+            raise ValueError(_tr("This level has no room for another model."))
+        for page in pages:
+            self._add(page, smst_edit.rebuild(b"", list(ware.groups)), number, self.vram(home))
+        return number
+
     def _add(self, page, one, number, vram):
         window = self.window
         entry, blob, _parsed = self.pack(page)
-        bodies = smst_edit.bodies_of(blob)
-        data = smst_edit.rebuild(blob, bodies + [smst_edit.empty_body()] * (number - len(bodies)) + smst_edit.bodies_of(one))
-        if len(data) - len(blob) > max(window._geometry_growth_budget(entry), -len(blob) % 0x800):
-            raise ValueError(_tr("The game has no memory left for another model in this level."))
+        self._fits(page, extended(blob, number, smst_edit.bodies_of(one)))
         textures = window._prepare_geometry_textures(entry, one, vram, None, blob)       # what is there keeps its own
         window._commit_geometry_textures(textures)
-        data = smst_edit.rebuild(blob, bodies + [smst_edit.empty_body()] * (number - len(bodies))
-                                 + smst_edit.bodies_of(textures['target']))
-        window._stage_entry_edit(entry, data, _tr('Added model'))
+        self._stage(page, number, textures['target'])
+
+    def _fits(self, page, data):
+        if len(data) > self._limit(page):
+            raise ValueError(_tr("The game has no memory left for another model in this level."))
+        return data
+
+    def _stage(self, page, number, one):
+        entry, blob, _parsed = self.pack(page)
+        data = self._fits(page, extended(blob, number, smst_edit.bodies_of(one)))
+        self.window._stage_entry_edit(entry, data, _tr('Added model'))
         self._packs.pop(page), self._vram.pop(page, None)

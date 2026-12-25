@@ -18,6 +18,7 @@ Every icon is the game's own art, not a drawing:
     copy     the chest twice, the one behind faded
     warp     two house doors with a double arrow between them
     fruit    the laughing and the crying Tomba fruit's doors, side by side
+    save     a save point of Kujara Ranch
     prop     a hut, an egg and a spinning top of the first level
     ..._door, tunnel    the models game/door_models.py offers
     swing, barrel, ... bundle    each of game/machines.py, added to its level and drawn as the editor draws it
@@ -53,11 +54,15 @@ RESIDENT, FISHERMEN = 1, 4
 # file and group, how tall, where its middle and its foot are
 PROPS = (((18, 0), 122, (78, 126)), ((12, 82), 78, (26, 140)), ((12, 80), 70, (142, 140)))
 # somewhere on a path with nothing beside it, in the game's own axes
-SPOTS = {0: (5500, -1300, 3968), 1: (1080, -6700, 9024), 5: (15744, -7300, 4600), 6: (26538, -2100, 19600)}
-LONG = {"chain": 9, "rope": 3}      # times its height is the icon's; the lower end is shown
+SPOTS = {0: (5500, -1300, 3968), 1: (1080, -6700, 9024), 4: (5568, -7296, 3300), 5: (15744, -7300, 4600), 6: (26538, -2100, 19600), 8: (16000, -5418, 4160),
+         13: (9440, -1536, 6848), 14: (9856, -2752, 11840)}
+LONG = {"chain": 9, "rope": 3, "icicle": 4, "vine": 5, "pull_rope": 3, "scales": -4}      # times its height is the icon's; the lower end is shown, of a negative one the upper
 # direction and height the camera looks from
 VIEWS = {"swing": (-35, 12), "barrel": (-60, 12), "barrel_swing": (-50, 12), "seesaw": (-20, 14), "platform": (-35, 24),
-         "board": (-35, 24), "chain": (-35, 8), "lift": (-75, 8), "stone": (-35, 24), "ice": (-35, 24)}
+         "board": (-35, 24), "chain": (-35, 8), "lift": (-75, 8), "stone": (-35, 24), "ice": (-35, 24), "plank": (-60, 14),
+         "ap_chest": (-125, 14), "scales": (-125, 12), "ice_pig": (-50, 10), "bridge": (-50, 24), "drum": (-35, 24),
+         "geyser": (-35, 24), "sea_pig": (-125, -30)}
+SAVE_AREA, SAVE_POINT = 4, 0x800739AC
 SPRITES = {"crystal": (6, 4), "apple": (0, 0), "item": (9, None)}
 # The Red Key's ground sprite lives only in Fishermen's own sprite file.
 AREA_SPRITES = {"item": FISHERMEN}
@@ -199,6 +204,7 @@ def _machines(retail):
     """{palette item: picture} of everything game/machines.py can add."""
     from game import machines, new_levels, placement
     cd, main, out = os.path.join(retail, "CD"), os.path.join(retail, "MAIN.EXE"), {}
+    step = lambda area: (0, 700) if area == 4 else (900, 0)         # along the path there
     for area in sorted({m.area for m in machines.ALL}):
         wanted = [m for m in machines.of_area(area) if m.key in machines.KEYS and m.key not in out]
         if not wanted:
@@ -206,36 +212,75 @@ def _machines(retail):
         name = f"A{area:02X}.BIN"
         with open(os.path.join(retail, "BIN", name), "rb") as a, open(main, "rb") as b:
             overlay, exe = a.read(), b.read()
-        x, y, z = SPOTS[area]
-        for number, machine in enumerate(wanted):
-            table = new_levels.object_tables(exe, area)[0][0] - placement.OVERLAY_BASE
-            overlay, exe, _handler = machines.add(overlay, exe, table, (x + 900 * number, y, z), 1, machine)
-        with tempfile.TemporaryDirectory() as folder:
-            paths = os.path.join(folder, name), os.path.join(folder, "MAIN.EXE")
-            for path, data in zip(paths, (overlay, exe)):
-                with open(path, "wb") as f:
-                    f.write(data)
-            scene = LevelScene()
-            scene.load(os.path.join(cd, "TOMBA2.DAT"), os.path.join(cd, "TOMBA2.IDX"), area + FISHERMEN,
-                       overlay_path=paths[0], exe_path=paths[1], fast=True)
-        built, vram = scene.build(), _vram(cd, area + FISHERMEN)
-        for number, instance in enumerate(scene.instances):
-            key = instance.machine and instance.machine[0].key
-            if not key:
+        own, first, (x, y, z), (dx, dz) = overlay, exe, SPOTS[area], step(area)
+        while wanted:           # as many at once as the level has memory for
+            overlay, exe, number = own, first, 0
+            while wanted:
+                machine, table = wanted[0], new_levels.object_tables(exe, area)[0][0] - placement.OVERLAY_BASE
+                try:
+                    overlay, exe, _handler = machines.add(
+                        overlay, exe, table, (x + dx * number, y, z + dz * number), 1, machine, chosen=machines.Choice(top=False),
+                        guest=(area, own, (machines.ware(machine, None), 0)) if machines.apart(machine) else None)
+                except ValueError:
+                    if number:
+                        break
+                    print(f"no room for {machine.key} in its own level: its icon stays as it is")
+                    wanted = wanted[1:]
+                    continue
+                wanted, number = wanted[1:], number + 1
+            _render_machines(cd, area, name, overlay, exe, out)
+    return out
+
+
+def _render_machines(cd, area, name, overlay, exe, out):
+    """Into `out`, the picture of each machine of that level."""
+    with tempfile.TemporaryDirectory() as folder:
+        paths = os.path.join(folder, name), os.path.join(folder, "MAIN.EXE")
+        for path, data in zip(paths, (overlay, exe)):
+            with open(path, "wb") as f:
+                f.write(data)
+        scene = LevelScene()
+        scene.load(os.path.join(cd, "TOMBA2.DAT"), os.path.join(cd, "TOMBA2.IDX"), area + FISHERMEN,
+                   overlay_path=paths[0], exe_path=paths[1], fast=True)
+    built, vram = scene.build(), _vram(cd, area + FISHERMEN)
+    for number, instance in enumerate(scene.instances):
+        key = instance.machine and instance.machine[0].key
+        if area == SAVE_AREA and instance.placement is not None and instance.placement.handler == SAVE_POINT:
+            key = "save"
+        if not key:
+            continue
+        yaw, elevation = VIEWS.get(key, (-35, 12))
+        shown = [n for n, i in enumerate(scene.instances)
+                 if i.face_count and (n == number or key != "geyser" and i.rides and i.rides[0] == number)]
+        art = instance.art
+        if art is not None and art.frames:
+            bank = _area_sprites(cd, area + FISHERMEN)
+            out[key] = _fit(sprt_render.render_sprite(bank.sprites[art.frames[len(art.frames) // 2].frame],
+                                                      sprt_render.VRAMTextures(vram, stp=True))[0])
+        else:
+            tall, cut = SIZE[1] * abs(LONG.get(key, 1)), 0 if LONG.get(key, 1) < 0 else SIZE[1] * (LONG.get(key, 1) - 1)
+            parts = _standing(scene, [scene.instances[n] for n in shown]) or [(built, n, None) for n in shown]
+            image = retail_icon_render.render_parts(parts, vram, size=(SIZE[0], tall), yaw=yaw, elevation=elevation,
+                                                    margin=6)
+            out[key] = _bright(image.crop((0, cut, SIZE[0], cut + SIZE[1])))
+
+
+def _standing(scene, instances):
+    """Every part of assembled `instances` where the game holds it, or None when one isn't assembled."""
+    if any(i.assembly is None for i in instances):
+        return None
+    axes, out = np.array(((0, 0, 1), (0, -1, 0), (1, 0, 0)), float), []
+    for instance in instances:
+        for piece in instance.assembly.pieces:
+            if piece is None:
                 continue
-            yaw, elevation = VIEWS.get(key, (-35, 12))
-            shown = [n for n, i in enumerate(scene.instances)
-                     if i.face_count and (n == number or i.rides and i.rides[0] == number)]
-            art = instance.art
-            if art is not None and art.frames:
-                bank = _area_sprites(cd, area + FISHERMEN)
-                out[key] = _fit(sprt_render.render_sprite(bank.sprites[art.frames[len(art.frames) // 2].frame],
-                                                          sprt_render.VRAMTextures(vram, stp=True))[0])
-            else:
-                tall = SIZE[1] * LONG.get(key, 1)
-                image = retail_icon_render.render_model(built, vram, groups=shown, size=(SIZE[0], tall), yaw=yaw,
-                                                        elevation=elevation, margin=6)
-                out[key] = _bright(image.crop((0, tall - SIZE[1], SIZE[0], tall)))
+            model, group = scene.group(piece.source)
+            if group is None:
+                continue
+            matrix = np.eye(4)
+            matrix[:3, :3] = axes @ np.asarray(piece.matrix, float) @ axes.T
+            matrix[:3, 3] = axes @ np.asarray(piece.position, float)
+            out.append((model, model["groups"].index(group), matrix))
     return out
 
 
@@ -338,7 +383,7 @@ def build(retail, out_dir):
     made["fruit"] = made["door"] = _doors(retail)
     made["prop"] = _prop(cd, idx, vram)
     made.update(_passages(cd, idx))
-    made.update(_machines(retail))
+    made.update({**_machines(retail), "fruit": made["fruit"]})
 
     for kind, image in made.items():
         path = os.path.join(out_dir, f"{kind}.png")

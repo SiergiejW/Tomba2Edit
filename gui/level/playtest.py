@@ -1,6 +1,7 @@
 """Launch the current level from a temporary build of the open project."""
 import os
 import configparser
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -420,6 +421,16 @@ def _cleanup(process, work, video=None):
         work.cleanup()
 
 
+class _Folder:
+    """A temporary folder. Python's own tries again and again while the emulator still has a file of it open."""
+
+    def __init__(self):
+        self.name = tempfile.mkdtemp(prefix='Tomba2Test-')
+
+    def cleanup(self):
+        shutil.rmtree(self.name, ignore_errors=True)
+
+
 def launch(panel, *, repeat=False):
     window = panel.window()
     work = None
@@ -447,7 +458,7 @@ def launch(panel, *, repeat=False):
             return
         executable, run = selection
         panel.viewer.test_action.setEnabled(False)
-        work = tempfile.TemporaryDirectory(prefix='Tomba2Test-', ignore_cleanup_errors=True)
+        work = _Folder()
         target = str(Path(work.name) / 'Playtest.bin')
         cue = window.export_bin(test_run=run, target=target)
         if not cue:

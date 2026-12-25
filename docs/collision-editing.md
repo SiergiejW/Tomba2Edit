@@ -18,7 +18,8 @@ collision in code and can't be edited.
   of it (Shift: up and down). Paths linked to an end come along.
 - **Join paths** connects end to end, an end to a path, or two paths that
   cross. Drawing from an end or a path joins by itself.
-- **Select**: drag points and ends, double-click a line for a new point,
+- **Select**: click a path, an end, or a surface or point on it, and move it
+  with the X, Y and Z arrows. Drag points and ends, double-click a line for a new point,
   Delete, change what a surface is. Ctrl+Z and Ctrl+Y work on every step.
 
 "Apply to level" puts the file in the level, Save Project keeps it. If the

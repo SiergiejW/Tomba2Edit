@@ -368,12 +368,13 @@ def import_obj(path, blob, kind, part=None, *, max_growth=0, material_library=()
 
 
 def import_faces(faces, blob, kind, part=None, *, max_growth=0, material_library=(), cell_size=None,
-                 growth_alignment=1):
+                 growth_alignment=1, density=SMST_PART_PACKET_BYTES):
     """Replace all MDAT geometry, or exactly one SMST body.
 
     Default memory budget is the selected resource's current byte size. An
     explicit larger budget is for callers that have verified the area's RAM
     allocation. Parsing success alone is not evidence that growth is safe.
+    `density` is how many packet bytes one SMST part may take.
     """
     originals = records(blob, kind, part)
     if growth_alignment not in (1, 2048):
@@ -489,7 +490,7 @@ def import_faces(faces, blob, kind, part=None, *, max_growth=0, material_library
     before = _packet_pressure(blob, kind, part)
     warning, new_cells = '', ()
     if kind == 'SMST':
-        limit = max(SMST_PART_PACKET_BYTES, before)
+        limit = max(density, before)
         if pressure > limit:
             raise ExchangeError(
                 _tr('Too much geometry is concentrated in one part: {0:,} potential render-packet bytes exceeds the {1:,}-byte density limit. Actors, effects and UI share the drawing buffer; widescreen can expose more faces. Simplify the mesh in Blender. The original resource has not been changed.').format(pressure, limit))

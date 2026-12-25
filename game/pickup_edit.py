@@ -182,14 +182,14 @@ def _native_and_new(overlay_paths):
             [p for p in paths if level_files.own(p) is not None])
 
 
-def refresh_custom_presentation(exe_path, overlay_paths):
+def refresh_custom_presentation(exe_path, overlay_paths, read=Path.read_bytes):
     """{path: bytes} re-drawing every custom reward with each area's own
     art (AREA_ITEM_ART), or {} when nothing changes."""
     exe = Path(exe_path).read_bytes()
     paths, extra = _native_and_new(overlay_paths)
     if not custom_rewards_supported(exe) or not set(US_OVERLAY_SIZES) <= set(paths):
         return {}
-    datas = {n: Path(paths[n]).read_bytes() for n in US_OVERLAY_SIZES}
+    datas = {n: read(Path(paths[n])) for n in US_OVERLAY_SIZES}
     if not all(d[CUSTOM_TAG_AT:CUSTOM_END] == CUSTOM_TAG for d in datas.values()):
         return {}
     items = [_custom_items(d[CUSTOM_OFFSET:CUSTOM_TAG_AT]) for d in datas.values()]
@@ -609,7 +609,7 @@ def _table_end(data, offset):
     return at + 1
 
 
-def repair_legacy_layout(exe_path, overlay_paths):
+def repair_legacy_layout(exe_path, overlay_paths, read=Path.read_bytes):
     """{path: bytes} moving a first-layout project into the free window,
     or {} when there is nothing to repair.
 
@@ -622,7 +622,7 @@ def repair_legacy_layout(exe_path, overlay_paths):
         return {}
     exe = bytearray(Path(exe_path).read_bytes())
     paths, _extra = _native_and_new(overlay_paths)
-    datas = {n: Path(p).read_bytes() for n, p in paths.items()
+    datas = {n: read(Path(p)) for n, p in paths.items()
              if n in US_OVERLAY_SIZES and Path(p).is_file()}
     pointer_at, addresses = _exe_table(exe)
     t_addr = struct.unpack_from("<I", exe, placement.EXE_BASE_AT)[0]
@@ -738,10 +738,9 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
                 for address in addresses if address]
     reserved.append((CUSTOM_OFFSET, TABLES_OFFSET))
     from formats.collision import town_collision
-    from game import new_levels, object_copy
+    from game import guests, new_levels, object_copy
     reserved.extend(object_copy.moved_slots(exe))
-    if town_collision.window(overlay_bytes):
-        reserved.append(town_collision.window(overlay_bytes))
+    reserved.extend(filter(None, (town_collision.window(overlay_bytes), guests.window(overlay_bytes))))
     groups = {}
     for record in pickups:
         if not 0 <= record.table < placement.PICKUP_TABLE_COUNT:

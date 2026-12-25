@@ -26,12 +26,13 @@ def event(kind,point,button=Qt.MouseButton.LeftButton):
 class FastEditTests(unittest.TestCase):
     def test_fast_initialises_every_room_without_recording(self):
         world=MagicMock();world.actors=[];world.tag_chests.return_value=[]
-        with patch.object(actor_sim,'World',return_value=world):
-            result=actor_sim.simulate('exe','overlay','dat','idx',4,0,[],lambda v:v,spawner=123,fast=True)
+        with patch.object(actor_sim,'World',return_value=world),patch.object(actor_sim,'installed_handlers',return_value={7:[8]}):
+            result=actor_sim.simulate('exe',__file__,'dat','idx',4,0,[],lambda v:v,spawner=123,fast=True)
         self.assertIs(result,world)
         world.enter_scene.assert_called_once_with(123,0,0)
         world.run_rooms.assert_called_once_with(123,0,16,record=False)
-        for name in ('record_pose_clips','record_clips','record_line_clips','spawn_events','record_firefly_flight'):
+        world.spawn_events.assert_called_once_with({7:[8]},16,placed=True)      # only those the game places itself
+        for name in ('record_pose_clips','record_clips','record_line_clips','record_firefly_flight'):
             getattr(world,name).assert_not_called()
 
 class GizmoTests(unittest.TestCase):
