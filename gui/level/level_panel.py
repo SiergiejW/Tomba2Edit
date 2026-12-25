@@ -3635,6 +3635,7 @@ class LevelEditorPanel(QWidget):
                 else:
                     record.reward = resolved
                 self.scene.refresh_pickup(instance)
+                self.pickups_fit()
             except (ValueError, OSError):
                 self.scene.pickups.remove(record)
                 del self.scene.instances[old_instances:]
@@ -3647,6 +3648,36 @@ class LevelEditorPanel(QWidget):
         self._placement_dirty = True
         self._refresh_edited_scene(instance.index)
         self.viewer.show_status(_tr("Placed. Change its type or contents in Selected."), done=True)
+
+    def pickups_fit(self):
+        """Whether the game has memory for all pickups of the scene; ValueError says what is in the way."""
+        from game import pickup_edit
+        pickup_edit.stage_pickups(Path(self.scene.overlay_path).read_bytes(), Path(self.exe_path).read_bytes(), self.scene.pickups)
+
+    def is_new(self, record):
+        """Whether the level's files don't have that pickup yet."""
+        from game import pickup_edit
+        return record.index >= pickup_edit.written(
+            Path(self.scene.overlay_path).read_bytes(), Path(self.exe_path).read_bytes(), record.table)
+
+    def take_off(self, record):
+        """Take a pickup out of the scene that no file has yet; its label."""
+        scene = self.scene
+        gone = next(i for i in scene.instances if i.pickup is record)
+        kept = [i for i in scene.instances if i is not gone and i.pickup_parent != gone.index]
+        number = {i.index: n for n, i in enumerate(kept)}
+        for n, instance in enumerate(kept):
+            instance.index = n
+            if instance.pickup_parent is not None:
+                instance.pickup_parent = number.get(instance.pickup_parent)
+        scene.instances[:] = kept
+        scene.pickups[:] = [r for r in scene.pickups if r is not record]
+        for other in scene.pickups:
+            if other.table == record.table and other.index > record.index:
+                other.index -= 1
+        scene.__dict__.pop("_built_model", None)
+        self._placement_dirty = True
+        return gone.label
 
     def has_unsaved_changes(self):
         """Level edits not yet in a saved project. Staged files stay in
@@ -3809,8 +3840,23 @@ class LevelEditorPanel(QWidget):
             overlay = machines.refresh(props.refresh(overlay, self.scene.instances), self.scene.instances, plane_of)
             overlay = warp_doors.refresh(overlay, self.scene.instances, self.scene.door_landing)
             aimed = self._aim_far_posts(overlay, plane_of)
-            overlay, exe, records = pickup_edit.stage_pickups(
-                overlay, old_exe, self.scene.pickups)
+            dropped = []
+            while True:
+                try:
+                    staged = pickup_edit.stage_pickups(overlay, old_exe, self.scene.pickups)
+                    break
+                except pickup_edit.NoRoom as exc:       # what doesn't fit must not keep the rest from being saved
+                    fresh = [r for r in self.scene.pickups if r.table == exc.table and self.is_new(r)]
+                    if not fresh:
+                        raise
+                    dropped += [self.take_off(r) for r in fresh]
+                    said = str(exc)
+            if dropped:
+                self.undo.clear()
+                self._refresh_edited_scene(None)
+                QMessageBox.warning(self, _tr("Couldn't place this object"), _tr(
+                    "These new items were taken out again, as there is no memory for them: {0}.").format(", ".join(dropped)) + "\n\n" + said)
+            overlay, exe, records = staged
             self._placement_files.update(self._write_placement_files(
                 {overlay_path: overlay, self.exe_path: exe, **aimed}))
             updated = {(r.table, r.index): r for r in records}

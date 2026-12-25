@@ -33,6 +33,7 @@ SNOWBALL, SNOWBALL_GIVES, EGG, EGG_GIVES, PLANK, ICICLE = 0x8011FD54, 0x8011F700
 FLOWER_TOWN, FLOWER_MINE, FLOWER_SUMMIT, FLOWER_CIRCUS, FLOWER_TEMPLE = 0x8013B2E4, 0x8012C8C0, 0x8012BFA8, 0x8011C02C, 0x801205F8
 ANEMONE, ANEMONE_GIVES, ANEMONE_SEEN, WIND, WIND_DRAWN, WIND_SHAPE = 0x801280AC, 0x80119004, 0x80116B48, 0x8013BB98, 0x8013CB08, 0x801433FC
 CAPTIVE, CAPTIVE_SNOW = 0x801139F4, 0x8011B4F0      # what Tomba does while an anemone has him
+SHARDS, HELD_IN, HELD_MADE, HELD_OTHER = 0x80132418, 0x80133E8C, 0x80134000, (0x801128F0,)      # what flies off a block; what is frozen in one
 FIRE_ANEMONE, FIRE_ANEMONE_GIVES, FLAME_DRAWN, FLAMES = 0x8011C4D0, 0x80112DD8, 0x8012E974, 0x80137BEC
 ICE_PIG, ICE_PIG_BEGINS, ICE_PIG_PLACES, ICE_PIG_LEAVES, TIMES_HIT = 0x801337DC, 0x801324B0, 0x80141DE0, 0x80124394, 0x800BFA0A
 ALLOCATE = 0x80072DDC
@@ -85,7 +86,7 @@ _BUILD = game_build.Addresses(globals(), main=(
                       "ANEMONE", "ANEMONE_GIVES", "ANEMONE_SEEN", "WIND", "WIND_DRAWN", "WIND_SHAPE", "CAPTIVE", "CAPTIVE_SNOW",
                       "ICE_PIG", "ICE_PIG_BEGINS", "ICE_PIG_PLACES", "ICE_PIG_LEAVES"), "A04"), "FRUIT": "A06", "SPIKE": "A06",
     "FLOWER_TOWN": "A00", "FLOWER_MINE": "A01", "FLOWER_SUMMIT": "A05", "FLOWER_CIRCUS": "A07", "FLOWER_TEMPLE": "A08",
-    **dict.fromkeys(("PLANT_SUMMIT", "STONE", "ICE", "HELD", "BUNDLE", "GIVES", "POP"), "A05"),
+    **dict.fromkeys(("PLANT_SUMMIT", "STONE", "ICE", "HELD", "BUNDLE", "GIVES", "POP", "SHARDS", "HELD_IN", "HELD_MADE", "HELD_OTHER"), "A05"),
     "PLANT": "A00", "PLANT_SPOTS": "A00", "PLANT_RANCH": "A04", "PLANT_FOREST": "A06", "PLANT_TEMPLE": "A08",
     **dict.fromkeys(("BARRELS", "SWING", "PLATFORM", "ROPE", "BOARD", "BARREL_KINDS", "SWING_HEIGHTS", "SEESAW_PLANT",
                       "SWUNG_TOWN", "SWAYED_TOWN", "CLUNG_TOWN", "NO_BARREL", "NO_PLANT"), "A00"), "NO_BLOCK": "A05", "NO_CRAB": "A08", "NO_GEYSER": "A08", "NO_BALL": "A04",
@@ -570,6 +571,8 @@ def _settle(overlay, exe, area, machine, home, looks):
     resident, gives_by = not source.inside(routine), GIVES_BY.get(machine.key)
     roots = [*([] if resident else [routine]), *roots, *(root for root in (answer, draw, POP if giving else 0) if root)]
     turns, inner = len(_turned(0x80100000, 0x80100000)) if machine.key == "platform" else 0, {}
+    if giving:
+        keep.update({SHARDS: {3 if machine.key == "ice" else 5}, HELD_IN: {0x10}, HELD_MADE: {0x10}})
     around_it = {"anemone": _anemone, "fire_anemone": _anemone, "ice_pig": _ice_pig}.get(machine.key)
     if machine.key in AROUND:
         around_it, grabbed = functools.partial(BEFORE.get(machine.key, _around), exe=exe), AROUND[machine.key].grabbed
@@ -587,6 +590,7 @@ def _settle(overlay, exe, area, machine, home, looks):
         turns, inner = len(around_it(0x80100000, machine, lambda old: old, goods, first)[0]), around_it(0, machine, lambda old: 0, goods, first)[1]
     cut = globals()[LEFT[machine.key]] if machine.key in LEFT else NO_PLANT if machine.routine == "PLANT" else ()
     cut = (globals()[gives_by],) if gives_by else cut
+    cut += HELD_OTHER if giving else ()
     cut += (ANEMONE_SEEN, CAPTIVE_SNOW) if machine.key == "anemone" else (ANEMONE_SEEN, ICE_PIG_LEAVES) if machine.key == "ice_pig" else ()
     blocks = count * (HOME.size + new_npc.BLOCK)
     dressed = lambda address, to=0x80100000, drawn=0x80100000: guest_look.code(address, to, goods, first, drawn)
@@ -1051,7 +1055,7 @@ def _turned(address, routine):
 def _hosts(overlay, machine):
     """The guest blocks whose package runs that machine's routine."""
     return [at for p in guests.packages(overlay) if p.kind < len(ALL) and (p.area, ALL[p.kind].routine) == (machine.area, machine.routine)
-            for at in _guest_blocks(p)]
+            and not guests.deaf(overlay, p) for at in _guest_blocks(p)]
 
 
 def settles(overlay, machine):

@@ -62,6 +62,11 @@ def delete(panel, instance):
     if reason:
         raise ValueError(reason)
     label = instance.label
+    if instance.pickup is not None and panel.scene.overlay_path and panel.is_new(instance.pickup):
+        panel.undo.remember()
+        panel.take_off(instance.pickup)
+        panel._refresh_edited_scene(None)
+        return _tr('Deleted {0}. Ctrl+Z brings it back.').format(label)
     if not panel.scene.overlay_path or not panel.apply_changes():
         return None
     files, pair = _without(panel, instance)

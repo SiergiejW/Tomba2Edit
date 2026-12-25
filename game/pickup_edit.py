@@ -718,6 +718,22 @@ def repair_legacy_layout(exe_path, overlay_paths, read=Path.read_bytes):
     return files
 
 
+class NoRoom(placement.PlacementError):
+    """The pickup table `table` has to grow and there is no memory for it."""
+
+    def __init__(self, said, table):
+        super().__init__(said)
+        self.table = table
+
+
+def written(overlay, exe, table):
+    """How many pickups the files have in that table."""
+    at, count = _exe_table(bytearray(exe))[1][table] - placement.OVERLAY_BASE, 0
+    while at >= 0 and placement._pickup(overlay, at + count * placement.PICKUP_SIZE) is not None:
+        count += 1
+    return count
+
+
 def stage_pickups(overlay_bytes, exe_bytes, pickups):
     """Return (overlay, MAIN.EXE, records) ready to stage together.
 
@@ -740,7 +756,14 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
     from formats.collision import town_collision
     from game import guests, new_levels, object_copy
     reserved.extend(object_copy.moved_slots(exe))
-    reserved.extend(filter(None, (town_collision.window(overlay_bytes), guests.window(overlay_bytes))))
+    reserved.extend(filter(None, (town_collision.window(overlay_bytes),)))
+    hosted = guests.spans(overlay_bytes)
+
+    def slot(taken):
+        target = TABLES_OFFSET
+        while overlaps := [hi for lo, hi in taken if target < hi and target + TABLE_CAPACITY > lo]:
+            target = (max(overlaps) + 0xF) & ~0xF
+        return None if target + TABLE_CAPACITY > tables_limit(exe) else target
     groups = {}
     for record in pickups:
         if not 0 <= record.table < placement.PICKUP_TABLE_COUNT:
@@ -782,15 +805,9 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
             if not window_supported():
                 raise placement.PlacementError(
                     _tr("Adding pickups needs free RAM measured for this version of the game, and it has not been."))
-            target = TABLES_OFFSET
-            while True:
-                overlaps = [hi for lo, hi in reserved
-                            if target < hi and target + TABLE_CAPACITY > lo]
-                if not overlaps:
-                    break
-                target = (max(overlaps) + 0xF) & ~0xF
-            if target + TABLE_CAPACITY > tables_limit(exe):
-                raise placement.PlacementError(_tr("The free RAM window has no room for another pickup table."))
+            target = slot(reserved + hosted)
+            if target is None:
+                raise NoRoom(guests.no_room(overlay_bytes, lambda left: slot(reserved + left) is not None), table)
             if len(overlay) < target + TABLE_CAPACITY:
                 overlay.extend(bytes(target + TABLE_CAPACITY - len(overlay)))
             slot = payload + bytes([placement.END])

@@ -14,6 +14,7 @@ MOST = 0x4000
 
 Function = namedtuple("Function", "start end calls refs spans tables bytes")
 Table = namedtuple("Table", "at count low default")
+WEAPON_KINDS = 0, 11
 
 
 def _signed(value):
@@ -159,7 +160,7 @@ class Program:
                     table = self._table(at, address)
                     tables[at] = table
                     for n in range(table.count):
-                        if keep is None or len(tables) > 1 or n + table.low in keep:
+                        if keep is None or _whole(table) or n + table.low in keep:
                             merge(self.word(address + 4 * n), regs)
         end = max(state) + 4
         return Function(min(state), end, calls, refs, spans, tables, narrow - wide)
@@ -254,6 +255,11 @@ class Program:
         return Closure(self, functions, [tuple(b) for b in joined], tables, keep, cut, parts, stays)
 
 
+def _whole(table):
+    """Whether it is a switch on what a thing was hit with: whatever is left out for that thing, this stays."""
+    return (table.low, table.count) == WEAPON_KINDS
+
+
 class Closure:
     def __init__(self, program, functions, blocks, tables, keep, cut, parts, stays):
         self.program, self.functions, self.blocks, self.tables = program, functions, blocks, tables
@@ -311,7 +317,7 @@ class Closure:
             keep = self.keep.get(start)
             for n in range(table.count):
                 case = program.word(table.at + 4 * n)
-                if keep is not None and n + table.low not in keep:
+                if keep is not None and not _whole(table) and n + table.low not in keep:
                     case = table.default
                 put(table.at + 4 * n, moved(case))
         highs = {}

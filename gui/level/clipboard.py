@@ -214,6 +214,7 @@ def _put_pickup(panel, clip, point):
     count = len(scene.instances)
     try:
         instance = scene.add_pickup(record, point=point, view=view)
+        panel.pickups_fit()
     except (ValueError, OSError):
         scene.pickups[:] = [r for r in scene.pickups if r is not record]
         del scene.instances[count:]

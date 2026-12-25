@@ -79,7 +79,7 @@ def contacts(source, area, kinds, classes=(4,)):
     for name, address in zip(Contacts._fields, routines):
         wanted = 4 in classes if name in ("actors", "active", "grab") else bool({2, 9} & set(classes))
         if wanted and address:
-            tables = list(source.function(address).tables.values())
+            tables = [t for t in source.function(address).tables.values() if (t.low, t.count) != transplant.WEAPON_KINDS]
             if tables:
                 table = tables[0]
                 wanted = any(0 <= k - table.low < table.count and source.word(table.at + 4 * (k - table.low)) != table.default
@@ -361,16 +361,37 @@ def packages(overlay):
     return out
 
 
-def window(overlay):
-    """(start, end) of what guests take of the memory window grown tables share, or None."""
+def deaf(overlay, package):
+    """Whether it is one an earlier version of the editor made of what no weapon hits: none is added to that."""
+    from game import machines
+    entry = ENTRY.unpack_from(overlay, find_host(overlay) + len(MAGIC) + package.number * ENTRY.size)
+    return package.area == 5 and machines.ALL[package.kind].head[1] == 4 and not entry[2 + Contacts._fields.index("active")]
+
+
+def spans(overlay):
+    """[(start, end)] of what guests take of the memory window grown tables share."""
     layout = build_layouts.WINDOWS.get(game_build.current().name)
     host = find_host(overlay)
     if host is None or layout is None:
-        return None
+        return []
     from game import pickup_edit
-    spans = [(p.start, p.end) for p in packages(overlay)] + [(host, host + _host_size(overlay, host))]
-    spans = [s for s in spans if s[0] >= pickup_edit.TABLES_OFFSET]
-    return (min(s[0] for s in spans), max(s[1] for s in spans)) if spans else None
+    taken = [(p.start, p.end) for p in packages(overlay)] + [(host, host + _host_size(overlay, host))]
+    return [s for s in taken if s[0] >= pickup_edit.TABLES_OFFSET]
+
+
+def no_room(overlay, fits):
+    """What to say when a list of objects finds no room in that window. fits(spans): whether it would with only those
+    spans of guests taken."""
+    from game import machines
+    host, taken = find_host(overlay), spans(overlay)
+    known = [p for p in packages(overlay) if (p.start, p.end) in taken]
+    left = lambda gone: [s for s in taken if s != (gone.start, gone.end) and (len(packages(overlay)) > 1 or s[0] != host)]
+    enough = [p for p in known if fits(left(p))] or known
+    if not enough:
+        return _tr("The memory for lists of added items and objects, which all levels share, is full. Delete all that was "
+                   "added to one of the levels first.")
+    return _tr("This level has no memory left for another list of items or objects. Delete one of these kinds first, all of "
+               "it:") + "".join(f"\n- {name}" for name in dict.fromkeys(_tr(machines.ALL[p.kind].label) for p in enough))
 
 
 def _host_size(overlay, host):

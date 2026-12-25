@@ -122,16 +122,16 @@ def _free_slot(exe, size, overlay=b""):
     pickups = pickup_edit._exe_table(exe)[1]
     taken = [(a - placement.OVERLAY_BASE, a - placement.OVERLAY_BASE + pickup_edit.TABLE_CAPACITY)
              for a in pickups if a]
-    taken += [(pickup_edit.CUSTOM_OFFSET, pickup_edit.TABLES_OFFSET), town_collision.window(overlay) or (0, 0),
-              guests.window(overlay) or (0, 0)] + moved_slots(exe)
-    at = pickup_edit.TABLES_OFFSET
-    while True:
-        over = [end for start, end in taken if at < end and at + size > start]
-        if not over:
-            break
-        at = (max(over) + 0xF) & ~0xF
-    if at + size > pickup_edit.tables_limit(exe):
-        raise placement.PlacementError(_tr("The free RAM window has no room for another object table."))
+    taken += [(pickup_edit.CUSTOM_OFFSET, pickup_edit.TABLES_OFFSET), town_collision.window(overlay) or (0, 0)] + moved_slots(exe)
+
+    def slot(hosted):
+        at = pickup_edit.TABLES_OFFSET
+        while over := [end for start, end in taken + hosted if at < end and at + size > start]:
+            at = (max(over) + 0xF) & ~0xF
+        return None if at + size > pickup_edit.tables_limit(exe) else at
+    at = slot(guests.spans(overlay))
+    if at is None:
+        raise placement.PlacementError(guests.no_room(overlay, lambda left: slot(left) is not None))
     return at
 
 
