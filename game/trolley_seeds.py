@@ -36,7 +36,8 @@ NEXT, AGAIN, DONE = 0x8010BB5C, 0x8010BB64, 0x8010BB6C  # the next seed, the loo
 LAST = 0x8010BB90                       # sw of the node last frame; the frames on it are counted 12 bytes on
 START = 0x8010B498                      # before the start line: nothing more to do, or on to the test
 # The game puts Tomba back at his node's beginning and compares there. Ours takes how far the seed is
-# from his way, once he is as near along it as he goes in a frame. Halved, for the squares to fit.
+# from his way, once he is as near along it as he goes in a frame; in a jump, over a track that dives,
+# simply how far it is. Halved, for the squares to fit.
 FINDS = f"""
 STATE
 addu s1,zero,zero
@@ -76,15 +77,19 @@ lh t5,0x20(s3)
 mult t0,t3
 mflo a1
 lh v1,0xc(s2)
-nop
+lbu v0,0x12(s2)
 mult t1,t4
 mflo a2
 sra v1,v1,5
 addu a1,a1,a2
 mult t2,t5
+andi v0,v0,1
 mflo a2
 addu a1,a1,a2
+bne v0,zero,GROUND
 sra a1,a1,12
+addu a1,zero,zero
+ground:
 addu v0,a1,v1
 sll v1,v1,1
 sltu v0,v0,v1
@@ -222,8 +227,11 @@ def _tests(overlay):
             ours.append(state)
         elif line == 'loop:':
             loop = at
+        elif line == 'ground:':
+            continue
         else:
-            ours.append(mips.assemble(line, at))
+            ours.append(mips.assemble(line.replace('GROUND', hex(at + 12)), at))
+    assert len(ours) <= size
     ours += [0] * (size - len(ours))
     back = lambda axis: (0x86630000 | axis, 0x8642000A, 0, 0x00620018)
     game = (*back(0x14), 0x00003812, 0x00071303, 0x00822023, 0xA7A40010,
