@@ -62,6 +62,8 @@ VIEWS = {"swing": (-35, 12), "barrel": (-60, 12), "barrel_swing": (-50, 12), "se
          "geyser": (-35, 24), "sea_pig": (-125, -30),
          "koma_town": (145, 12), "koma_mine": (-85, 12), "koma_ranch": (-85, 12),
          "toradako": (145, 12), "red_bird": (145, 12), "spiker": (145, 12), "banshee": (55, 12), "lava_blob": (145, 12)}
+# who lies down as the level starts: (its routine that starts a clip, the clip it stands in, the one that poses it)
+STANDS = {"koma_town": (0x801402B8, 1, 0x800518FC)}
 SPRITES = {"crystal": (6, 4), "apple": (0, 0), "item": (9, None)}
 # The Red Key's ground sprite lives only in Fishermen's own sprite file.
 AREA_SPRITES = {"item": FISHERMEN}
@@ -240,10 +242,23 @@ def _render_machines(cd, area, name, overlay, exe, out):
                                                       sprt_render.VRAMTextures(vram, stp=True))[0])
         else:
             tall, cut = SIZE[1] * abs(LONG.get(key, 1)), 0 if LONG.get(key, 1) < 0 else SIZE[1] * (LONG.get(key, 1) - 1)
-            parts = _standing(scene, [scene.instances[n] for n in shown]) or [(built, n, None) for n in shown]
+            parts = _risen(scene, instance, *STANDS[key]) if key in STANDS else _standing(
+                scene, [scene.instances[n] for n in shown]) or [(built, n, None) for n in shown]
             image = retail_icon_render.render_parts(parts, vram, size=(SIZE[0], tall), yaw=yaw, elevation=elevation,
                                                     margin=6)
             out[key] = _bright(image.crop((0, cut, SIZE[0], cut + SIZE[1])))
+
+
+def _risen(scene, instance, start, clip, pose):
+    """_standing's parts of an actor in another of its clips."""
+    from types import SimpleNamespace
+    from game.actor_sim import BUDGET, STACK
+    world = scene.world
+    actor = next(a for a in world.actors if a.handler == instance.placement.handler)
+    for routine, rest in ((start, (clip, 0)), (pose, ())):
+        world.cpu.call(routine, (actor.address, *rest), budget=BUDGET, sp=STACK)
+    pieces = world._parts(actor, world._maps()[0])
+    return _standing(scene, [SimpleNamespace(assembly=SimpleNamespace(pieces=pieces))])
 
 
 def _standing(scene, instances):

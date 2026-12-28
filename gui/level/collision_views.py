@@ -295,6 +295,8 @@ class Board(LevelViewer):
     """The level with something drawn over it, and arrows on it to move that by. `_shapes` says what is drawn and
     `_held` where there are arrows; `_pull` is the one in hand."""
 
+    IDS_BY_VIEW = False                     # the editor has a tick of its own
+
     def __init__(self, doc, parent=None):
         super().__init__(parent)
         self.doc = doc
@@ -526,7 +528,7 @@ class CollisionView(Tools, Board):
         lines = collision_overlay.Lines()
         try:
             collision_overlay.add_scld(lines, self.doc.collision.entries(), area=self.doc.area, style=replace(
-                self.collision_options.style, numbers=self.show_collider_ids, kinds=self.show_collider_ids))
+                self.collision_options.style, numbers=True, kinds=True))
         except (CollisionError, ValueError, IndexError) as exc:
             self.doc.said.emit(str(exc))
         self.collision.set(lines, UNIT_SCALE)

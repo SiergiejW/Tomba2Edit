@@ -71,6 +71,59 @@ def _trolley(owners, cd):
     patch(9, 8, 64, 8, 8, 0x3bb3, True)
 
 
+def _duplicate(owners, texels, dst, src, width, height):
+    """Borrow the CLUT of an identical tile which still has model UVs."""
+    dx, dy = dst
+    sx, sy = src
+    target = np.s_[dy:dy+height, dx:dx+width]
+    source = np.s_[sy:sy+height, sx:sx+width]
+    if np.array_equal(texels[target], texels[source]):
+        missing = owners[target] == 0
+        owners[target][missing] = owners[source][missing]
+
+
+def _town(owners, texels):
+    # Kainen's house. A00's effect streams use 0x303f (fire) and
+    # 0x317f (smoke) on the same frames. Show the lit phase. The last
+    # eight rows overlap the sky's BGMP UV boxes but contain the fire.
+    owners[:72, 14*256:15*256] = vram.clut_address(0x303f) + 1
+    # The same net is also packed below it on page 12.
+    _duplicate(owners, texels, (3184, 56), (3072, 96), 64, 40)
+    # Keep whole strips together even where a frame is split by index 0.
+    # The last three are preview choices for art without a known draw.
+    for page, x, y, w, h, clut in (
+            (15, 64, 0, 64, 72, 0x377f),      # animated harbour water
+            (15, 192, 104, 48, 32, 0x3b7f),   # small fish
+            (15, 160, 136, 48, 48, 0x3b3f),   # four purple buds
+            (14, 96, 232, 32, 24, 0x3cbf)):   # beside the golden crab
+        box = owners[y:y+h, page*256+x:page*256+x+w]
+        box[box == 0] = vram.clut_address(clut) + 1
+
+
+def _mine(owners, texels, shards):
+    _duplicate(owners, texels, (2560, 136), (2880, 136), 64, 64)
+    # The three vent variants share one 64x48 panel. Their faces split
+    # at V=167/168 and stop at V=190/191. Use the majority variant across
+    # the rim and rivets too, without replacing an unrelated custom CLUT.
+    vent = owners[144:192, 10*256+64:10*256+128]
+    variants = [vram.clut_address(c) + 1 for c in (0x3473, 0x3633, 0x36f3)]
+    shared = np.isin(vent, variants)
+    if shared.all():
+        vent[:] = max(variants, key=lambda code: np.count_nonzero(vent == code))
+
+    # The mine and its purified copy include the same 24x24 items as
+    # AREA_06. Its SPRT labels each item. Matching the 16-word palettes
+    # places them one row lower in the mine, in a different bank in 1B.
+    for (x, y, w, h), (bx, by, bw, bh) in banks(shards):
+        if (x, y) != (576, 256) or not (by <= 500 and by+bh > 510):
+            continue
+        for i, row in enumerate((500, 500, 504, 504, 504, 501,
+                                 506, 508, 508, 509, 509, 510)):
+            u, v = 4*x + 96 + i % 6 * 24, y + i // 6 * 24
+            icon = owners[v:v+24, u:u+24]
+            icon[icon == 0] = row * vram.VRAM_STRIDE + bx * 2 + 1
+
+
 def _menu(owners, cd, chunk):
     from formats.text.font_page_view import FONT_PAGE, TITLE_PAGE, name_of, pieces_of
     from game import game_build
@@ -216,7 +269,7 @@ def _fill_sheet(owners, texels, raw, rect, bank):
         area[yy, xx] = np.where(need[yy, xx], addresses[score.argmax()] + 1, area[yy, xx])
 
 
-def reconstruct(raw, regions, source, shards):
+def reconstruct(raw, regions, source, shards, *, with_owners=False):
     """Return a painted RGBA layer and the actual palette strips for the IMG tab."""
     from psx.vram_viewer import vram_texels
 
@@ -249,6 +302,10 @@ def reconstruct(raw, regions, source, shards):
                 owners[y:y+h, left:left+640] = -((by+k)*2048 + bx*2 + 1)
     if chunk in (0, 2):
         _menu(owners, cd, chunk)
+    if chunk == 4 and any(bank == (1008, 191, 16, 65) for _, bank in banks(shards)):
+        _town(owners, texels)
+    if chunk in (5, 0x1b):
+        _mine(owners, texels, shards)
     if chunk == 7 and any(rect[:2] == (896, 0) for rect, _ in banks(shards)):
         _trolley(owners, cd)
     # Keep palette data out of the samples used to match animation tiles.
@@ -258,7 +315,8 @@ def reconstruct(raw, regions, source, shards):
         _fill_sheet(owners, texels, raw, rect, bank)
     if shards:
         owners[outside] = 0
-    return vram_preview.colour_map(raw, owners, palettes), spans
+    layer = vram_preview.colour_map(raw, owners, palettes)
+    return (layer, spans, owners) if with_owners else (layer, spans)
 
 
 def overview(path, chunks):
@@ -274,6 +332,8 @@ def overview(path, chunks):
     raw = np.zeros((512, 1024), '<u2')
     seen = np.zeros(raw.shape, bool)
     rgba = np.zeros((512, 4096, 4), np.uint8)
+    owners = np.zeros(rgba.shape[:2], np.int32)
+    chunks_at = np.full(raw.shape, -1, np.int32)
     outlines, spans = [], set()
     with open(path, 'rb') as img:
         for chunk in reversed(chunks):
@@ -299,10 +359,12 @@ def overview(path, chunks):
                 regions = vram_preview.area_regions(*source)
             except (OSError, struct.error):
                 regions = []
-            layer, banks_here = reconstruct(buf, regions, source, shards)
+            layer, banks_here, labels = reconstruct(buf, regions, source, shards, with_owners=True)
             raw[visible] = words[visible]
+            chunks_at[visible] = chunk['chunk']
             mask = visible.repeat(4, axis=1)
             rgba[mask] = layer[mask]
+            owners[mask] = labels[mask]
             for address, count in banks_here:
                 x, y = vram.clut_address_xy(address)
                 row = visible[y, x:x+count]
@@ -310,4 +372,4 @@ def overview(path, chunks):
                 for start, end in edges.reshape(-1, 2):
                     spans.add((address + 2 * int(start), int(end - start)))
             seen |= covered
-    return raw.tobytes(), outlines, (rgba, spans)
+    return raw.tobytes(), outlines, (rgba, spans, owners, chunks_at)

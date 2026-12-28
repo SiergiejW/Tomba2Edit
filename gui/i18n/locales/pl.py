@@ -1,5 +1,6 @@
 # English (the key) is shown wherever an entry is missing.
 STRINGS = {
+    'Show texture and CLUT in IDX': 'Pokaż teksturę i CLUT w IDX',
     'As in this level': 'Jak w tym poziomie',
     "Couldn't change the save point": 'Nie udało się zmienić punktu zapisu',
     'Look': 'Wygląd',
@@ -5528,6 +5529,8 @@ STRINGS = {
     'Perspective · edit': 'Perspektywa · edycja',
     'Perspective · vertex colours': 'Perspektywa · kolory wierzchołków',
     'Perspective · textures and wireframe': 'Perspektywa · tekstury i siatka',
+    'Vertex Colors': 'Kolory wierzchołków',
+    'Wireframe': 'Siatka',
     'Pose layout changed. Reopen the animation.': 'Układ poz został zmieniony. Ponownie otwórz animację.',
     'Quad · textured level': '4 widoki · poziom z teksturami',
     'Quad · textured perspective': '4 widoki · perspektywa z teksturami',

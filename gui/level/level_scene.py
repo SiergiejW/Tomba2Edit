@@ -259,14 +259,6 @@ def file_label(content, slot=None):
     return _label_text(re.sub(r"\s+Models?$", "", name))
 
 
-def _plane_kind(kind):
-    return {"wall": _tr("wall", "plane kind"), "door": _tr("door", "plane kind"),
-            "floor": _tr("floor", "plane kind"), "ladder": _tr("ladder", "plane kind"),
-            "net": _tr("net", "plane kind"), "camera": _tr("camera", "plane kind"),
-            "foothold": _tr("foothold", "plane kind"), "ball": _tr("ball", "plane kind"),
-            "other": _tr("other", "plane kind")}.get(kind, kind)
-
-
 def interior_name(scene):
     """A room by the game's own interior number (src_Interior), which is its
     scene index less one."""
@@ -3967,7 +3959,7 @@ class LevelScene:
                 if shown:
                     overlay.add_town(lines, (plane,), view_point, plain=True)
                     middle = np.array(plane.outline(), dtype=float).mean(axis=0)
-                    lines.labels.append((view_point(tuple(middle)), f"{_plane_kind(plane.kind)} {number}.{plane.index}",
+                    lines.labels.append((view_point(tuple(middle)), (f"{{0}} {number}.{plane.index}", plane.kind, True),
                                          overlay.TOWN_COLORS.get(plane.kind, overlay.TOWN_COLORS["other"])))
         return lines
 

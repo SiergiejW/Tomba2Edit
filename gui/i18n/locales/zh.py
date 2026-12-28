@@ -5479,6 +5479,8 @@ STRINGS = {
     'Perspective · edit': '透视 · 编辑',
     'Perspective · vertex colours': '透视 · 顶点颜色',
     'Perspective · textures and wireframe': '透视 · 纹理和线框',
+    'Vertex Colors': '顶点颜色',
+    'Wireframe': '线框',
     'Pose layout changed. Reopen the animation.': '姿势布局已更改。重新打开动画。',
     'Quad · textured level': '四边形 · 纹理级别',
     'Quad · textured perspective': '四边形 · 纹理透视',

@@ -5479,6 +5479,8 @@ STRINGS = {
     'Perspective · edit': 'Perspektif · düzenle',
     'Perspective · vertex colours': 'Perspektif · köşe renkleri',
     'Perspective · textures and wireframe': 'Perspektif · dokular ve tel kafes',
+    'Vertex Colors': 'Köşe Renkleri',
+    'Wireframe': 'Tel Kafes',
     'Pose layout changed. Reopen the animation.': 'Poz düzeni değişti. Animasyonu yeniden aç.',
     'Quad · textured level': 'Quad · dokulu seviye',
     'Quad · textured perspective': 'Quad · dokulu perspektif',

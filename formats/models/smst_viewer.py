@@ -1428,6 +1428,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                             fade /= 1.0 + pow(behind / buriedRange, 2.0);
                         }
                         outColor = vec4(mix(originalColor, fragColor, weatherOpacity), alpha * fade);
+                        if (plainTextures) outColor.rgb = vec3(0.7);
                     }
                 }
                 """):

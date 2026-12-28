@@ -3,6 +3,7 @@ drives whichever one is being worked in."""
 from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import QLineEdit, QPlainTextEdit, QTextEdit, QWidget
 from gui.i18n import tr as _tr
+from gui.widgets.open_menu import stay_open
 
 
 def _text_history(widget):
@@ -120,7 +121,7 @@ def add_view_menu(window):
     _add(menu, view.collision_menu_action)
     drawing = menu.addMenu(_tr("&Rendering"))
     drawing.setToolTipsVisible(True)
-    _add(drawing, view.texture_mode_action, view.culling_action, view.origin_action, view.drawmap_action)
+    _add(drawing, view.texture_mode_action, view.colours_action, view.wireframe_action, view.culling_action, view.origin_action, view.drawmap_action)
     menu.addSeparator()
     _add(menu, view.camera_action)
     layouts = menu.addMenu(_tr("View &Layout"))
@@ -136,4 +137,5 @@ def add_view_menu(window):
     full = _action(window, menu, _tr("&Full Screen"), lambda:
                    window.showNormal() if window.isFullScreen() else window.showFullScreen())
     full.setShortcut("F11")
+    stay_open(menu)
     return menu

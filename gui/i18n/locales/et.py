@@ -5479,6 +5479,8 @@ STRINGS = {
     'Perspective · edit': 'Perspektiiv · redigeeri',
     'Perspective · vertex colours': 'Perspektiiv · tippvärvid',
     'Perspective · textures and wireframe': 'Perspektiiv · tekstuurid ja traatvõre',
+    'Vertex Colors': 'Tipuvärvid',
+    'Wireframe': 'Traatraam',
     'Pose layout changed. Reopen the animation.': 'Tugipositsioonide paigutus on muutunud. Ava animatsioon uuesti.',
     'Quad · textured level': 'Kvadrant · tekstuuritud tase',
     'Quad · textured perspective': 'Kvadrant · tekstuuritud perspektiiv',

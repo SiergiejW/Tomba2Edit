@@ -5479,6 +5479,8 @@ STRINGS = {
     'Perspective · edit': 'Perspektīva · rediģēt',
     'Perspective · vertex colours': 'Perspektīva · virsmas krāsas',
     'Perspective · textures and wireframe': 'Perspektīva · tekstūras un vadsatrums',
+    'Vertex Colors': 'Virsotņu krāsas',
+    'Wireframe': 'Stiepļu karkass',
     'Pose layout changed. Reopen the animation.': 'Poza izkārtojums ir mainīts. Atvērt animāciju atkal.',
     'Quad · textured level': 'Kvadrāts · tekstūrēts līmenis',
     'Quad · textured perspective': 'Kvadrāts · tekstūrēta perspektīva',

@@ -5496,6 +5496,8 @@ STRINGS = {
     'Perspective · edit': 'Perspektive · bearbeiten',
     'Perspective · vertex colours': 'Perspektive · Vertex-Farben',
     'Perspective · textures and wireframe': 'Perspektive · Texturen und Drahtgitter',
+    'Vertex Colors': 'Vertex-Farben',
+    'Wireframe': 'Drahtgitter',
     'Pose layout changed. Reopen the animation.': 'Posenlayout geändert. Animation neu öffnen.',
     'Quad · textured level': 'Quad · texturiertes Level',
     'Quad · textured perspective': 'Quad · texturierte Perspektive',

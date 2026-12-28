@@ -42,7 +42,7 @@ FAINT_ALPHA = 0.35          # a town's floors: a net of outlines over every stre
 FILL_ALPHA = 0.3
 FILLED = ("wall", "door")
 HIDDEN = 0.5
-BURIED = 150.0              # this far behind the geometry a town's lines are half as strong again, world units
+BURIED = 220.0              # this far behind the geometry a town's lines are half as strong again, world units
 DEPTH_UNIT = 3
 LINE_WIDTH = 2.0
 FILL_DEPTH = 40.0           # how far a floor's curtain hangs below it, a ceiling's rises above
@@ -105,6 +105,9 @@ class CollisionStyle:
     kinds: bool = False         # what each surface is, next to its plane number
     color: str = "type"         # one of COLOR_MODES
     only_plane: object = None   # an entry index: draw only that plane
+
+
+IDS = CollisionStyle(numbers=True, kinds=True)      # what the level view builds: whether the names show is its own
 
 
 def _color(style, entry, kind, info):
@@ -220,7 +223,7 @@ class Lines:
         self.samples = []           # (x, y, z, entry, record) per pickable point - see pick_sample
         self.ranges = {}            # entry index -> (first vertex, count) in surface
         self.vranges = {}           # the same in vertical
-        self.labels = []            # (position, text, rgb): plane numbers
+        self.labels = []            # (position, text, rgb); text translated as it is drawn is (format, name, a town's)
         self.buried = False         # hidden lines fade by how far behind they are
         self.linked = set()         # plane ends already joined, so a link is drawn once
 
@@ -315,7 +318,7 @@ def _kind_labels(lines, g, area, wanted, walls, bounds):
     def put(point, kind, info, role):
         point = game_to_view(*point)
         if scld_render.contains(bounds, point):
-            lines.labels.append((point, f"P{g.number} {_tr(surfaces.title(area, kind, role))}",
+            lines.labels.append((point, (f"P{g.number} {{0}}", surfaces.title(area, kind, role), False),
                                  _color(CollisionStyle(), None, kind, info)))
     runs = []
     for seg in sorted((s for s in g.segments if wanted[s.role]), key=lambda s: min(g.s_of(s.a[0], s.a[2]), g.s_of(s.b[0], s.b[2]))):

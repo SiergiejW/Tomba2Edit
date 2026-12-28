@@ -5474,6 +5474,8 @@ STRINGS = {
     'Perspective · edit': 'দৃষ্টিভঙ্গি · সম্পাদনা',
     'Perspective · vertex colours': 'দৃষ্টিভঙ্গি · ভার্টেক্স রং',
     'Perspective · textures and wireframe': 'দৃষ্টিভঙ্গি · টেক্সচার ও তারের কাঠামো',
+    'Vertex Colors': 'ভার্টেক্স রং',
+    'Wireframe': 'ওয়্যারফ্রেম',
     'Pose layout changed. Reopen the animation.': 'ভঙ্গি বিন্যাস পরিবর্তিত হয়েছে। অ্যানিমেশনটি পুনরায় খোলো।',
     'Quad · textured level': 'চতুর্ভুজ · টেক্সচার্ড স্তর',
     'Quad · textured perspective': 'চতুর্ভুজ · টেক্সচার্ড দৃষ্টিকোণ',

@@ -18,6 +18,11 @@ AXES = {
     9: ((0, 0, -1), (0, 1, 0)),
 }
 
+# What each view turns on: textures, vertex colours, wireframe, collider IDs.
+LOOKS = {0: (True, True, False, False), 1: (True, False, True, False), 2: (False, True, False, False),
+         5: (True, True, False, True), **dict.fromkeys((4, 6), (True, True, False, False)),
+         **dict.fromkeys((3, 7, 8, 9), (False, False, True, False))}
+
 # How far a flat view sees each way, whatever its zoom: a level's coordinates are
 # 16-bit, so nothing in one is further off than this.
 DEPTH = 70.
@@ -77,6 +82,9 @@ class ViewLayout:
         v = self.viewer
         v.translation_gizmo._sync_key = None
         v._warp_depth_key = None
+        for action, on in zip((v.texture_mode_action, v.colours_action, v.wireframe_action, v.collider_ids_action), LOOKS[mode]):
+            if action is not v.collider_ids_action or v.IDS_BY_VIEW:
+                action.setChecked(on)
         self.show_info()
         for label in self.labels.values():
             label.adjustSize()
@@ -102,7 +110,10 @@ class ViewLayout:
 
     @property
     def wire(self):
-        return self.mode == 3 or (self.ortho and self.mode != 4)
+        """Whether the level is its lines alone."""
+        v = self.viewer
+        return (self.mode == 0 and self.ortho) or (v.wireframe_action.isChecked() and not v.texture_mode_action.isChecked()
+                                                   and not v.colours_action.isChecked())
 
     @property
     def weather(self):

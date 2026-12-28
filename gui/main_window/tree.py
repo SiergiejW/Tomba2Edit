@@ -98,7 +98,31 @@ class TreeMixin:
         if target is None or tree_model is None:
             return False
 
-        target_index = tree_model.indexFromItem(target)
+        return self._reveal_idx_item(target)
+
+    def reveal_texture_clut(self, chunk, x, y, address, colours):
+        """Select the actual .VRAM row, including when revisiting the same area."""
+        model = self.tree_view.model()
+        if model is None:
+            return
+        for i in range(model.rowCount()):
+            area = model.item(i)
+            for j in range(area.rowCount()):
+                item = area.child(j)
+                data = item.data(Qt.ItemDataRole.UserRole)
+                if not isinstance(data, (tuple, list)) or tuple(data[:2]) != ('vram_uncompressed', chunk):
+                    continue
+                already_selected = self.tree_view.selectionModel().isSelected(item.index())
+                if not self._reveal_idx_item(item):
+                    return
+                if already_selected:
+                    self.on_tree_selection_changed()
+                if self.widgets_area.currentWidget() == self.vram_viewer:
+                    self.vram_viewer.show_texture_clut(x, y, address, colours)
+                return
+
+    def _reveal_idx_item(self, target):
+        target_index = self.tree_view.model().indexFromItem(target)
         if not target_index.isValid():
             return False
 

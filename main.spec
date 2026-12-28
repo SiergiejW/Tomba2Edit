@@ -23,12 +23,11 @@ WHAT IS DELIBERATELY LEFT OUT
 
 The build leaves out resources the editor does not use.
 
-    icons/          6.9 MB and 3908 files, of which icons/icons.py
-                    names 16, totalling 23 KB - and the old datas list
-                    picked the whole folder up twice over. _icon_files()
-                    below reads icons.py for the ones it actually asks
-                    for, so adding an icon there is enough to get it
-                    bundled.
+    icons/          5.7 MB and 4019 files, of which icons/icons.py
+                    names 87, totalling 1189 KB. _icon_files() below
+                    reads icons.py for the ones it actually asks for, so
+                    adding an icon there (the palette's too) is enough
+                    to get it bundled.
     opengl32sw.dll  21 MB of software OpenGL. Qt falls back to it when
                     the machine has no usable GL driver, which for a
                     viewer built entirely out of GL 3.3 shaders is not

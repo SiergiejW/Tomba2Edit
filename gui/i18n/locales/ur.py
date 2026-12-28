@@ -5467,6 +5467,8 @@ STRINGS = {
     'Perspective · edit': 'پرسپیکٹیو · ترمیم',
     'Perspective · vertex colours': 'پرسپیکٹیو · ورٹیکس رنگ',
     'Perspective · textures and wireframe': 'پرسپیکٹیو · ٹیکسچر اور وائر فریم',
+    'Vertex Colors': 'ورٹیکس رنگ',
+    'Wireframe': 'وائر فریم',
     'Pose layout changed. Reopen the animation.': 'پوز لے آؤٹ تبدیل ہو گیا۔ اینیمیشن دوبارہ کھولیں۔',
     'Quad · textured level': 'Quad · ٹیکسچرڈ لیول',
     'Quad · textured perspective': 'Quad · ٹیکسچرڈ پرسپیکٹیو',

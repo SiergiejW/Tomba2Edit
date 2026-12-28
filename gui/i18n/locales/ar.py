@@ -5479,6 +5479,8 @@ STRINGS = {
     'Perspective · edit': 'منظور · تحرير',
     'Perspective · vertex colours': 'منظور · ألوان الرأس',
     'Perspective · textures and wireframe': 'منظور · خامات وهيكل سلكي',
+    'Vertex Colors': 'ألوان الرؤوس',
+    'Wireframe': 'الإطار السلكي',
     'Pose layout changed. Reopen the animation.': 'تم تغيير تخطيط الوضعية. أعد فتح الرسوم المتحركة.',
     'Quad · textured level': 'مربع · مستوى مزخرف',
     'Quad · textured perspective': 'مربع · منظور مزخرف',

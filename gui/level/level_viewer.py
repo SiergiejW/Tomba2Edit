@@ -175,6 +175,7 @@ class LevelViewer(SMSTViewer):
     """One area on screen, and what is picked out of it."""
 
     shared_palettes = True
+    IDS_BY_VIEW = True          # whether the Num views turn the collider IDs on and off
 
     # The index of the selected instance, or None.
     selection_changed = pyqtSignal(object)
@@ -323,6 +324,10 @@ class LevelViewer(SMSTViewer):
             "The camera pivot stands in for Tomba. Applies to level geometry only."))
         self.drawmap_action.toggled.connect(self._configure_drawmap)
         self.toolbar.insertAction(self.background_action, self.drawmap_action)
+        self.colours_action = QAction(_tr("Vertex Colors"), self, checkable=True, checked=True)
+        self.wireframe_action = QAction(_tr("Wireframe"), self, checkable=True)
+        for action in (self.colours_action, self.wireframe_action):
+            action.toggled.connect(lambda _on: self.update())
         self._drawmap = None
         self._drawmap_buffer = QOpenGLBuffer()
         self._drawmap_bound = False
@@ -381,6 +386,8 @@ class LevelViewer(SMSTViewer):
         self.collider_ids_action = QAction(_tr("Collider IDs"), self, checkable=True)
         self.collider_ids_action.setToolTip(_tr("Write on every surface the number of its path and what it is"))
         self.collider_ids_action.toggled.connect(self.set_collider_ids)
+        self.collider_ids_action.triggered.connect(lambda on: on and self.collision_action.setChecked(True))
+        self.collider_ids_action.setChecked(True)               # as in every Num 5 view
         self.collision_action.setIconVisibleInMenu(False)       # it would hide the tick
         collision_menu.insertActions(collision_menu.actions()[0], (
             self.collision_action, self.collider_ids_action, self.collision_edit_action))
@@ -812,12 +819,10 @@ class LevelViewer(SMSTViewer):
         if not self.show_collision or self.scene is None:
             self.collision.clear()
             return
-        style = self.collision_options.style
-        if self.show_collider_ids:
-            style = replace(style, numbers=True, kinds=True)
+        style = replace(self.collision_options.style, numbers=True, kinds=True)     # the names show or not on their own
         # The load worker built the default style's lines; any other is built here.
         lines = (getattr(self.scene, "_prepared_collision", {}).get(self.view if self.part is None else ('part', self.part))
-                 if style == collision_overlay.CollisionStyle() else None)
+                 if style == collision_overlay.IDS else None)
         if lines is None:
             lines = self.scene.collision(self.view, self._room_bounds(), style, self.part)
         self.collision.set(lines, UNIT_SCALE)
@@ -825,9 +830,6 @@ class LevelViewer(SMSTViewer):
 
     def set_collider_ids(self, checked):
         self.show_collider_ids = checked
-        if checked and not self.show_collision:
-            self.collision_action.setChecked(True)
-        self._rebuild_collision()
         self.update()
 
     def _sync_collider_ids(self):
@@ -841,7 +843,8 @@ class LevelViewer(SMSTViewer):
         if overlay is None:
             overlay = self._tag_overlay = TagOverlay(self)
         mvp = np.array(self._model_view_projection().data(), dtype=np.float64).reshape(4, 4).T
-        overlay.sync(lines.labels, UNIT_SCALE, mvp, max(self.width(), 1), max(self.height(), 1))
+        overlay.sync(lines.labels, UNIT_SCALE, mvp, max(self.width(), 1), max(self.height(), 1),
+                     self._visible_symbol_depth, collision_overlay.BURIED / UNIT_SCALE)
 
     def set_face_mode(self, checked):
         self.face_mode = checked
@@ -2742,7 +2745,7 @@ class LevelViewer(SMSTViewer):
         """The pickups, after the room's solid faces and before its blended
         ones: an apple inside AREA_09's ice is behind the ice, the way the
         game draws it, rather than floating in front of it."""
-        if self.views.mode == 1:
+        if self.wireframe_action.isChecked() and not self.views.wire:
             self._draw_wireframe()
         # Upload first: the count is only known once they are.
         self._sync_sprites()
@@ -3283,7 +3286,7 @@ class LevelViewer(SMSTViewer):
         program.setUniformValue('hazeScale', float(self.haze_scale))
         program.setUniformValue('weatherOpacity', float(self.weather_opacity))
         if program is self.shader_program:
-            program.setUniformValue('plainTextures', self.views.mode == 1)
+            program.setUniformValue('plainTextures', not self.colours_action.isChecked() and not self.views.wire)
             palette = profile.palette if profile else 0
             if palette == 4:
                 # The same zone branch that draws the gradient skips
@@ -3309,8 +3312,8 @@ class LevelViewer(SMSTViewer):
         self._sync_lines()
         self._upload_part_masks()
         textured = self.texture_mode_enabled
-        if self.views.mode == 2:
-            self.texture_mode_enabled = False
+        if self.views.wire:         # the models in it are drawn as ever
+            self.texture_mode_enabled = True
         try:
             super().paintGL()
         finally:
@@ -3333,6 +3336,7 @@ class LevelViewer(SMSTViewer):
         self.shader_program.setUniformValue("modelViewProjection", mvp)
         self.shader_program.setUniformValue("useTextures", False)
         # Editor annotations, collision and selection handles stay readable.
+        self.shader_program.setUniformValue('plainTextures', False)
         self.shader_program.setUniformValue('hazeMode', 0)
         self.shader_program.setUniformValue("alpha", 1.0)
         if collision:

@@ -5479,6 +5479,8 @@ STRINGS = {
     'Perspective · edit': 'Perspectief · bewerken',
     'Perspective · vertex colours': 'Perspectief · vertex kleuren',
     'Perspective · textures and wireframe': 'Perspectief · texturen en draadframe',
+    'Vertex Colors': 'Vertexkleuren',
+    'Wireframe': 'Draadmodel',
     'Pose layout changed. Reopen the animation.': 'Pose layout is veranderd. Open de animatie opnieuw.',
     'Quad · textured level': 'Quad · getextureerd level',
     'Quad · textured perspective': 'Quad · getextureerd perspectief',

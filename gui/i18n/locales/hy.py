@@ -5478,6 +5478,8 @@ STRINGS = {
     'Perspective · edit': 'Պատկերանմուշ · խմբագրել',
     'Perspective · vertex colours': 'Պատկերանմուշ · գագաթային գույներ',
     'Perspective · textures and wireframe': 'Պատկերանմուշ · տեքստուրաներ և լարային մոդել',
+    'Vertex Colors': 'Գագաթների գույներ',
+    'Wireframe': 'Լարակմախք',
     'Pose layout changed. Reopen the animation.': 'Դիրքի դասավորությունը փոխվել է։ Բացեք նորից անիմացիան։',
     'Quad · textured level': 'Քառակուսի · մակարդակի տեքստուրա',
     'Quad · textured perspective': 'Քառակուսի · պատկերանմուշի տեքստուրա',

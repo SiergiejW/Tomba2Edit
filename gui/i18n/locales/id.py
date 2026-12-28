@@ -5481,6 +5481,8 @@ STRINGS = {
     'Perspective · edit': 'Perspektif · edit',
     'Perspective · vertex colours': 'Perspektif · warna vertex',
     'Perspective · textures and wireframe': 'Perspektif · tekstur dan wireframe',
+    'Vertex Colors': 'Warna Vertex',
+    'Wireframe': 'Rangka Kawat',
     'Pose layout changed. Reopen the animation.': 'Tata letak pose berubah. Buka ulang animasi.',
     'Quad · textured level': 'Quad · level bertekstur',
     'Quad · textured perspective': 'Quad · perspektif bertekstur',

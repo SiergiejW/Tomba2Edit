@@ -5479,6 +5479,8 @@ STRINGS = {
     'Perspective · edit': 'Perspektiva · úprava',
     'Perspective · vertex colours': 'Perspektiva · barvy vrcholů',
     'Perspective · textures and wireframe': 'Perspektiva · textury a drátový rám',
+    'Vertex Colors': 'Barvy vrcholů',
+    'Wireframe': 'Drátový model',
     'Pose layout changed. Reopen the animation.': 'Rozložení póz se změnilo. Znovu otevřete animaci.',
     'Quad · textured level': 'Čtyřúhelník · texturovaná úroveň',
     'Quad · textured perspective': 'Čtyřúhelník · texturovaná perspektiva',

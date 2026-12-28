@@ -237,6 +237,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         self.main_tabs.addTab(self.splitter, _tr("Indexed View (IDX)"))
         self.main_tabs.addTab(dat_panel, _tr("Data View (DAT)"))
         self.img_browser = IMGBrowser()
+        self.img_browser.show_in_idx.connect(self.reveal_texture_clut)
         self.main_tabs.addTab(self.img_browser, _tr("Image View (IMG)"))
         self.main_tabs.addTab(self.mainexe_viewer, _tr("MAIN.EXE"))
         self.main_tabs.addTab(self.bins_viewer, _tr("BINs"))

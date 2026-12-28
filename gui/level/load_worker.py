@@ -185,6 +185,7 @@ def _prepared_name(args, fast):
     code = [os.path.join(here, n) for n in ("load_worker.py", "pickup_sprites.py", "level_viewer.py",
                                             "level_panel.py")]
     code.append(os.path.join(os.path.dirname(here), "widgets", "collision_overlay.py"))
+    code.append(os.path.join(here, "level_scene.py"))
     return scene_cache.key("prepared", *(a or "" for a in args), fast, i18n.language,
                            os.path.join(os.path.dirname(args[0]), "TOMBA2.IMG"),
                            translation.path_for(os.path.dirname(args[0])), *code)
@@ -238,10 +239,11 @@ def main(argv):
                 low = np.minimum(low, bounds[instance.scene][0])
                 high = np.maximum(high, bounds[instance.scene][1])
             bounds[instance.scene] = (low, high)
-        scene._prepared_collision = {view: scene.collision(view, bounds)
+        from gui.widgets.collision_overlay import IDS
+        scene._prepared_collision = {view: scene.collision(view, bounds, IDS)
                                      for view in (None, "all", *bounds)}
         for part in range(len(scene.area_parts)):
-            scene._prepared_collision['part', part] = scene.collision(None, bounds, part=part)
+            scene._prepared_collision['part', part] = scene.collision(None, bounds, IDS, part)
         if phases is None:
             phases = background(scene, vram, args[3], fast)
         atlas = sprites(scene, vram)

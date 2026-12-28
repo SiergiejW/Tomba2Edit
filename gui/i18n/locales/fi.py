@@ -5479,6 +5479,8 @@ STRINGS = {
     'Perspective · edit': 'Perspektiivi · muokkaa',
     'Perspective · vertex colours': 'Perspektiivi · nurkkavärit',
     'Perspective · textures and wireframe': 'Perspektiivi · tekstuurit ja lankamalli',
+    'Vertex Colors': 'Kärkipistevärit',
+    'Wireframe': 'Rautalankamalli',
     'Pose layout changed. Reopen the animation.': 'Asennon asettelu on muuttunut. Avaa animaatio uudelleen.',
     'Quad · textured level': 'Nelikulmio · teksturoitu taso',
     'Quad · textured perspective': 'Nelikulmio · teksturoitu perspektiivi',

@@ -5479,6 +5479,8 @@ STRINGS = {
     'Perspective · edit': 'दृष्टिकोण · संपादित करें',
     'Perspective · vertex colours': 'दृष्टिकोण · शीर्ष रंग',
     'Perspective · textures and wireframe': 'दृष्टिकोण · टेक्सचर और वायरफ्रेम',
+    'Vertex Colors': 'वर्टेक्स रंग',
+    'Wireframe': 'वायरफ़्रेम',
     'Pose layout changed. Reopen the animation.': 'मुद्रा लेआउट बदल गया है। एनिमेशन को फिर से खोलें।',
     'Quad · textured level': 'चतुर्भुज · बनावट स्तर',
     'Quad · textured perspective': 'चतुर्भुज · बनावट परिप्रेक्ष्य',

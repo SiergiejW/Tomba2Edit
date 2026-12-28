@@ -233,6 +233,7 @@ class CollisionEditor(QDialog):
         self.ids.setToolTip(_tr("Write on every surface the number of its path and what it is"))
         self.ids.toggled.connect(self.view.set_collider_ids)
         self.ids.setChecked(QSettings("Tomba2Edit", "Tomba2Edit").value("collisionEditor/ids", True, bool))
+        self.view.set_collider_ids(self.ids.isChecked())
         options.addWidget(self.ids)
         self.room = QLabel()
         options.addWidget(self.room)

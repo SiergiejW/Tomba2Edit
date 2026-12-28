@@ -324,6 +324,9 @@ class VRAMCanvas(QWidget):
     def mousePressEvent(self, event):
         self.setFocus()
         if event.button() == Qt.MouseButton.RightButton:
+            if self.contextMenuPolicy() == Qt.ContextMenuPolicy.CustomContextMenu:
+                # The IMG tab handles the context event, not a CLUT drag.
+                return
             self._picking = self._palette_at(event.position())
             if self._picking is not None:
                 self.picked_clut.emit(self._picking)
@@ -504,6 +507,7 @@ class VRAMViewer(QWidget):
         self._shards = ()
         self._region_cache = {}         # area_source -> [vram_preview.Patch]
         self._layer = None              # (key, RGBA array, palette spans)
+        self._owners = None             # signed CLUT address + 1 in IMG
         self._overview = None           # all chunks, each with its own palettes
         self._stale = False             # level regions came in while hidden
         self._choices = []              # CLUT addresses a loaded model named
@@ -657,6 +661,7 @@ class VRAMViewer(QWidget):
         if new_disc:
             self._region_cache.clear()
         self._area_source = self._layer = self._image = self.vram_bytes = None
+        self._owners = None
         self._overview = None
         self._shards = ()
         self.canvas.highlights = []
@@ -677,6 +682,8 @@ class VRAMViewer(QWidget):
         self.vram_bytes = bytearray(vram_bytes)
         self.source_name = name
         self._layer = None
+        self._owners = None
+        self.canvas.highlight = None
         self._overview = overview
         if overview is not None:
             self._area_source = None
@@ -735,6 +742,26 @@ class VRAMViewer(QWidget):
         self._read_through()
         print(f"selected: CLUT @ 0x{self.clut_address:X} "
               f"({self.source_name})")
+
+    def show_texture_clut(self, x, y, address, colours):
+        """One manual reading in IDX, framed on both the texel and its CLUT."""
+        self.depth_box.blockSignals(True)
+        self.depth_box.setCurrentIndex(1 if colours == 256 else 0)
+        self.depth_box.blockSignals(False)
+        self.mode_box.blockSignals(True)
+        self.mode_box.setCurrentIndex(self.mode_box.findData(MODE_PALETTE))
+        self.mode_box.blockSignals(False)
+        self.set_clut_address(address)
+        canvas = self.canvas
+        cx, cy = canvas.crosshair
+        palette = QRectF(cx * 4, cy, colours * 4, 1)
+        texture = QRectF(x - 40, y - 40, 81, 81)
+        frame = texture.united(palette).adjusted(-12, -12, 12, 12)
+        canvas.zoom = min(8.0, canvas.width() / frame.width(),
+                          canvas.height() / frame.height())
+        canvas.highlight = QRectF(x - 8, y - 8, 17, 17)
+        canvas.center_on(frame)
+        canvas.setFocus()
 
     def _place_clut(self, address):
         self.clut_address = address
@@ -890,7 +917,7 @@ class VRAMViewer(QWidget):
             spans = set()
             if textured:
                 if self._overview is not None:
-                    layer, spans = self._overview
+                    layer, spans = self._overview[:2]
                     spans = spans.copy()
                 else:
                     regions, note = self._regions()
@@ -947,12 +974,38 @@ class VRAMViewer(QWidget):
         if self._layer is None or self._layer[0] != key:
             if self._area_source and self._shards:
                 from formats.images.img_colours import reconstruct
-                layer, spans = reconstruct(self.vram_bytes, regions, self._area_source, self._shards)
+                layer, spans, self._owners = reconstruct(
+                    self.vram_bytes, regions, self._area_source, self._shards,
+                    with_owners=True)
             else:
                 layer = np.asarray(vram_preview.render_layer(self.vram_bytes, regions))
                 spans = clut_spans(regions)
             self._layer = (key, layer, spans)
         return self._layer[1], self._layer[2].copy()
+
+    def texture_at(self, position):
+        """IMG hit test using the exact same palette assignments as the PNG."""
+        if self.vram_bytes is None or not self._allow_textures:
+            return None
+        point = self.canvas._to_image(QPointF(position))
+        scale = 4 // self.canvas.texels_per_halfword
+        if not (0 <= point.x() * scale < TEXEL_WIDTH and 0 <= point.y() < TEXEL_HEIGHT):
+            return None
+        x, y = int(point.x()) * scale, int(point.y())
+        if self._overview is not None:
+            owners, chunks = self._overview[2:]
+            chunk = int(chunks[y, x // 4])
+        elif self._area_source and self._shards:
+            if self._layer is None:
+                self._painted(self._regions()[0])
+            owners = self._owners
+            chunk = self._area_source[2]
+        else:
+            return None
+        code = int(owners[y, x])
+        if not code or chunk < 0:
+            return None
+        return chunk, x, y, abs(code) - 1, 256 if code < 0 else 16
 
     def _on_hover(self, x, y):
         """Say where the cursor is in the terms the file formats use."""

@@ -28,7 +28,7 @@ cursed or purified twin has the same collision, the editor offers to change
 both.
 
 The Collider IDs box here, and View > Collision > Collider IDs in the Level
-Editor, outside the towns, write the path's number and
+Editor write the path's number and
 what it is on every surface: floor, ceiling, wall, slide, water, pit.
 
 ## What the game does with it

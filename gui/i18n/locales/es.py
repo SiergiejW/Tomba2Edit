@@ -5482,6 +5482,8 @@ STRINGS = {
     'Perspective · edit': 'Perspectiva · editar',
     'Perspective · vertex colours': 'Perspectiva · colores de vértice',
     'Perspective · textures and wireframe': 'Perspectiva · texturas y alambre',
+    'Vertex Colors': 'Colores de vértice',
+    'Wireframe': 'Malla de alambre',
     'Pose layout changed. Reopen the animation.': 'Disposición de poses modificada. Reabrir la animación.',
     'Quad · textured level': 'Cuad · nivel texturizado',
     'Quad · textured perspective': 'Cuad · perspectiva texturizada',

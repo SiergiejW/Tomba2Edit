@@ -5479,6 +5479,8 @@ STRINGS = {
     'Perspective · edit': 'Перспектива · редактировать',
     'Perspective · vertex colours': 'Перспектива · цвета вершин',
     'Perspective · textures and wireframe': 'Перспектива · текстуры и каркас',
+    'Vertex Colors': 'Цвета вершин',
+    'Wireframe': 'Каркас',
     'Pose layout changed. Reopen the animation.': 'Расположение поз изменено. Переоткройте анимацию.',
     'Quad · textured level': 'Quad · текстурированный уровень',
     'Quad · textured perspective': 'Quad · текстурированная перспектива',

@@ -22,11 +22,11 @@ Two kinds of slack get looked for, because they hide different things:
 import os
 import struct
 
-from PyQt6.QtCore import QRectF, Qt
+from PyQt6.QtCore import QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QAbstractItemView, QCheckBox, QHBoxLayout, QHeaderView, QLabel,
-    QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QMenu, QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout,
     QWidget,
 )
 
@@ -105,6 +105,8 @@ def scan(cd_folder):
 class IMGBrowser(QWidget):
     """Every chunk in TOMBA2.IMG, and one of them opened."""
 
+    show_in_idx = pyqtSignal(int, int, int, int, int)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.cd_folder = None
@@ -143,6 +145,9 @@ class IMGBrowser(QWidget):
         self.shards_box.toggled.connect(self._outline_shards)
 
         self.viewer = VRAMViewer(textured=True)
+        canvas = self.viewer.canvas
+        canvas.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        canvas.customContextMenuRequested.connect(self._texture_menu)
         self._shards = []
 
         left = QWidget(self)
@@ -164,6 +169,18 @@ class IMGBrowser(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(splitter)
+
+    def _texture_menu(self, position):
+        target = self.viewer.texture_at(position)
+        if target is None:
+            return
+        chunk, _, _, address, colours = target
+        menu = QMenu(self)
+        action = menu.addAction(_tr("Show texture and CLUT in IDX"))
+        action.setText(f"{action.text()}\t{chunk:02X}.VRAM · 0x{address:X} · {colours}")
+        if menu.exec(self.viewer.canvas.mapToGlobal(position)) == action:
+            self.show_in_idx.emit(*target)
+        menu.deleteLater()
 
     def load(self, cd_folder):
         """Point the browser at an open disc's CD folder."""

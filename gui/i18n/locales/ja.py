@@ -5479,6 +5479,8 @@ STRINGS = {
     'Perspective · edit': '透視 · 編集',
     'Perspective · vertex colours': '透視 · 頂点カラー',
     'Perspective · textures and wireframe': '透視 · テクスチャとワイヤーフレーム',
+    'Vertex Colors': '頂点カラー',
+    'Wireframe': 'ワイヤーフレーム',
     'Pose layout changed. Reopen the animation.': 'ポーズレイアウトが変更されました。アニメーションを再開してください。',
     'Quad · textured level': '四角形 · テクスチャレベル',
     'Quad · textured perspective': '四角形 · テクスチャ透視',

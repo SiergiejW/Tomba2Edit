@@ -5479,6 +5479,8 @@ STRINGS = {
     'Perspective · edit': 'Perspektiva · urejati',
     'Perspective · vertex colours': 'Perspektiva · barve vozlišč',
     'Perspective · textures and wireframe': 'Perspektiva · teksture in žični okvir',
+    'Vertex Colors': 'Barve oglišč',
+    'Wireframe': 'Žični model',
     'Pose layout changed. Reopen the animation.': 'Postavitve položaja so se spremenile. Ponovno odprite animacijo.',
     'Quad · textured level': 'Štirioglata · teksturna raven',
     'Quad · textured perspective': 'Štirioglata · teksturna perspektiva',
