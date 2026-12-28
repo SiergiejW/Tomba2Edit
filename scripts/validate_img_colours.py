@@ -8,6 +8,7 @@ import unittest
 import numpy as np
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+from PyQt6.QtCore import QPointF
 from PyQt6.QtWidgets import QApplication
 
 from formats.images import img_colours
@@ -85,6 +86,40 @@ class ImageColours(unittest.TestCase):
         self.assertTrue(np.array_equal(actual, plain._through_clut().ravel()))
         plain.mode_box.setCurrentIndex(plain.mode_box.findData(viewer.MODE_DIRECT))
         self.assertEqual(plain._image, viewer.vram_direct_image(self.raw))
+
+    def test_town_and_mine_strips_keep_their_palette(self):
+        labels = np.zeros((512, 4096), np.int32)
+        texels = np.zeros_like(labels, dtype=np.uint8)
+        img_colours._town(labels, texels)
+        self.assertTrue((labels[136:184, 4000:4048] == 0x767e0 + 1).all())
+        self.assertTrue((labels[:72, 3584:3840] == 0x303f * 32 + 1).all())
+        vent = labels[144:192, 2624:2688]
+        vent[:] = 0x3473 * 32 + 1
+        vent[-8:, :] = 0x3633 * 32 + 1
+        vent[:, -16:] = 0x36f3 * 32 + 1
+        img_colours._mine(labels, texels, [(576, 256, 60, 256), (624, 483, 16, 29)])
+        self.assertTrue((vent == 0x3473 * 32 + 1).all())
+        self.assertEqual(labels[280, 2472], 0x7f67 * 32 + 1)
+
+    def test_img_hit_preserves_clut_and_depth_in_idx(self):
+        src = viewer.VRAMViewer(textured=True)
+        dst = viewer.VRAMViewer()
+        src.set_area_source('test.idx', 'test.dat', 8, [(0, 0, 64, 256)])
+        src._region_cache[src._area_source] = [
+            preview.Patch(0, self.blue, 8, 24, 16, 8, eight_bit=True)]
+        self.raw[24 * 2048 + 8] = 1
+        src.set_vram_bytes(self.raw)
+        src.canvas.origin = QPointF(12, 20)
+        src.canvas.zoom = 3
+        hit = src.texture_at(QPointF(15, 12))
+        self.assertEqual(hit, (8, 17, 24, self.blue, 256))
+        self.assertIsNone(src.texture_at(QPointF(0, 0)))
+        dst.set_vram_bytes(self.raw)
+        dst.show_texture_clut(*hit[1:])
+        self.assertEqual(dst.canvas.crosshair, (16, 256))
+        self.assertEqual(dst.canvas.crosshair_colours, 256)
+        self.assertEqual(dst._image.pixelColor(17, 24), src._image.pixelColor(17, 24))
+        self.assertIsNone(dst._layer)
 
 
 if __name__ == '__main__':
