@@ -600,6 +600,8 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         file_menu.addAction(save_project_as_action)
         file_menu.addAction(export_bin_action)
         file_menu.addSeparator()
+        edit_menu._add(file_menu, self.level_panel.viewer.export_action, self.level_panel.viewer.gif_action)
+        file_menu.addSeparator()
         file_menu.addAction(import_labels_action)
         file_menu.addAction(export_labels_action)
         file_menu.addAction(builtin_labels_action)

@@ -21,7 +21,6 @@ from PyQt6.QtGui import (QAction, QImage, QMatrix4x4,
 from PyQt6.QtOpenGL import (
     QOpenGLBuffer,
     QOpenGLShader,
-    QOpenGLShaderProgram,
     QOpenGLVertexArrayObject,
 )
 from PyQt6.QtOpenGLWidgets import QOpenGLWidget
@@ -162,7 +161,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.window_buffer = QOpenGLBuffer()
         self.level_buffer = QOpenGLBuffer()
         self.index_buffer = QOpenGLBuffer()
-        self.shader_program = QOpenGLShaderProgram()
+        self.shader_program = gl_draw.ShaderProgram()
 
         self.index_texture = None
         self.vram_raw_bytes = bytearray()
@@ -1223,7 +1222,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         GL.glEnable(GL.GL_BLEND)
         GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
 
-        self.shader_program = QOpenGLShaderProgram()
+        self.shader_program = gl_draw.ShaderProgram()
         if not self.shader_program.addShaderFromSourceCode(
                 QOpenGLShader.ShaderTypeBit.Vertex,
                 """
@@ -1598,6 +1597,9 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         shifted = None
         mode = None
         GL.glActiveTexture(GL.GL_TEXTURE1)
+        # Every range in this pass treats the shared palette's STP bit alike.
+        if self.shared_palettes:
+            self.shader_program.setUniformValue("stpOpaque", not transparent)
         for (group_index, clut, offset, count, is_transparent,
              face_blend) in self.draw_ranges:
             if is_transparent != transparent or group_index in self.hidden_groups:
@@ -1609,8 +1611,6 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                     mode = face_blend
             elif blend is not None and face_blend != blend:
                 continue
-            if self.shared_palettes:
-                self.shader_program.setUniformValue("stpOpaque", not is_transparent)
             want = (DIMMED_ALPHA if self.highlighted_group not in (None, group_index)
                     else 1.0)
             if want != alpha:

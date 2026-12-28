@@ -7,6 +7,7 @@ collision the same way - a view only reacts to `changed` by rebuilding its lines
 """
 from dataclasses import fields
 
+from PyQt6 import sip
 from PyQt6.QtCore import QObject, QSettings, Qt, pyqtSignal
 from PyQt6.QtGui import QAction, QActionGroup
 from PyQt6.QtWidgets import QLabel, QMenu, QToolButton, QWidgetAction
@@ -162,6 +163,8 @@ class CollisionOptions(QObject):
     def _sync(self):
         """Every menu built shows the style as it stands."""
         html = overlay.legend_html(self.style)
+        # Shared options outlive individual viewports and their menu widgets.
+        self._menus = [bundle for bundle in self._menus if not sip.isdeleted(bundle[2])]
         for actions, modes, legend in self._menus:
             for name, action in actions.items():
                 action.blockSignals(True)

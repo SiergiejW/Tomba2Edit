@@ -15,7 +15,7 @@ PRESETS = (("chest", N_("Chest"), N_("Red chest")),
            ("armadillo", N_("Armadillo"), N_("Rolls into a ball and charges at Tomba")),
            ("spiker", N_("Flying spiker"), N_("Flies about and hurts with its spike; Tomba can grab it")),
            ("banshee", N_("Banshee"), N_("Flies round its place and dives at Tomba")),
-           ("lava_blob", N_("Lava blob"), N_("Hops along; Tomba can jump on it")),
+           ("lava_blob", N_("Capper"), N_("Hops along; Tomba can jump on it")),
            ("koma_pig", N_("Koma pig"), N_("Flies about and throws its weapon at Tomba")),
            ("sea_pig", N_("Swimming Koma pig"), N_("Swims at the height it was put at and attacks Tomba")),
            ("ice_pig", N_("Big ice pig"), N_("Throws balls of ice; an item can be hidden inside")),
@@ -67,7 +67,7 @@ PRESETS = (("chest", N_("Chest"), N_("Red chest")),
            ("hammer", N_("Turning hammer"), N_("Turns when hit; an item can be hidden inside")),
            ("ball", N_("Snowball to roll in"), N_("Tomba can push it, or get inside and roll along")),
            ("bridge", N_("Bridge that falls apart"), N_("Its boards fall under Tomba, and are back once he has gone far away")),
-           ("drum", N_("Bouncing drum"), N_("Throws up a Tomba who lands on it")),
+           ("drum", N_("Trampoline"), N_("Throws up a Tomba who lands on it")),
            ("save", N_("Save point"), N_("A sign where the game can be saved")))
 
 

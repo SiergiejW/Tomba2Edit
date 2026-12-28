@@ -78,6 +78,13 @@ def add_edit_menu(window):
              for name, text, keys in (("cut", "Cu&t", "Ctrl+X"), ("copy", "&Copy", "Ctrl+C"),
                                       ("paste", "&Paste", "Ctrl+V"),
                                       ("selectAll", _tr("Select &All"), "Ctrl+A"))]
+    menu.addSeparator()
+    view = window.level_panel.viewer
+    faces = QAction(_tr("Select &Triangles and Quads"), window, checkable=True)
+    faces.setToolTip(_tr("Level editor: a click selects one triangle or quad and names it"))
+    faces.setChecked(view.face_mode)
+    faces.toggled.connect(view.set_face_mode)
+    menu.addAction(faces)
 
     def refresh():
         found = history_for(window)
@@ -93,35 +100,29 @@ def add_edit_menu(window):
     return menu
 
 
+def _add(menu, *actions):
+    """The level view's own actions, so a tick in the menu is what the view does."""
+    for action in actions:
+        action.setIconVisibleInMenu(False)      # an icon would hide the tick
+        menu.addAction(action)
+
+
 def add_view_menu(window):
     menu = window.menuBar().addMenu(_tr("&View"))
-    action = _action(window, menu, _tr("&Full Screen"), lambda:
-                     window.showNormal() if window.isFullScreen() else window.showFullScreen())
-    action.setShortcut("F11")
     panel = window.level_panel
     view = panel.viewer
     show = menu.addMenu(_tr("&Show"))
     view.animate_action.setText(_tr("&Animations"))
-    # The toolbar's own actions, so button and menu tick stay in step.
-    for button in (view.background_action, view.sprite_action, view.marker_action,
-                   view.collision_action, view.animate_action):
-        button.setIconVisibleInMenu(False)      # an icon would hide the tick
-        show.addAction(button)
-    show.addSeparator()
-    for text, slot in ((_tr("&Weather Effects"), panel.set_weather), ("&Collider IDs", view.set_collider_ids)):
-        item = QAction(text, window, checkable=True)
-        item.setChecked(slot == panel.set_weather and view.show_weather)
-        item.toggled.connect(slot)
-        show.addAction(item)
-    view.camera_action.setIconVisibleInMenu(False)
-    menu.addAction(view.camera_action)
-    menu.addAction(panel.gallery_action)
-    menu.addAction(view.info_action)
-    faces = QAction(_tr("Select &Triangles and Quads"), window, checkable=True)
-    menu.addAction(faces)
-    faces.setToolTip(_tr("Level editor: a click selects one triangle or quad and names it"))
-    faces.setChecked(view.face_mode)
-    faces.toggled.connect(view.set_face_mode)
+    weather = QAction(_tr("&Weather Effects"), window, checkable=True)
+    weather.setChecked(view.show_weather)
+    weather.toggled.connect(panel.set_weather)
+    _add(show, view.background_action, view.sprite_action, view.marker_action, view.animate_action, weather)
+    _add(menu, view.collision_menu_action)
+    drawing = menu.addMenu(_tr("&Rendering"))
+    drawing.setToolTipsVisible(True)
+    _add(drawing, view.texture_mode_action, view.culling_action, view.origin_action, view.drawmap_action)
+    menu.addSeparator()
+    _add(menu, view.camera_action)
     layouts = menu.addMenu(_tr("View &Layout"))
     layouts.setToolTipsVisible(True)
     info = layouts.addAction(_tr("Press Num 0-9 on the numeric keypad to change the view"))
@@ -129,12 +130,10 @@ def add_view_menu(window):
     layouts.addSeparator()
     for action in view.views.actions:
         layouts.addAction(action)
-    # What the level view's own button row held.
+    _add(menu, view.frame_action)
     menu.addSeparator()
-    placed = set(show.actions()) | set(menu.actions())
-    for action in view.toolbar.actions():
-        if action.isSeparator() or action in placed:
-            continue
-        action.setIconVisibleInMenu(False)
-        menu.addAction(action)
+    _add(menu, panel.gallery_action, view.info_action)
+    full = _action(window, menu, _tr("&Full Screen"), lambda:
+                   window.showNormal() if window.isFullScreen() else window.showFullScreen())
+    full.setShortcut("F11")
     return menu

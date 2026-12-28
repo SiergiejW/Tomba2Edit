@@ -26,7 +26,7 @@ from PyQt6.QtCore import QEvent, QPoint, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import (
     QAction, QActionGroup, QColor, QIcon, QPainter, QMatrix4x4, QVector2D, QVector3D, QVector4D)
 from PyQt6.QtOpenGL import (
-    QOpenGLBuffer, QOpenGLShader, QOpenGLShaderProgram,
+    QOpenGLBuffer, QOpenGLShader,
     QOpenGLVertexArrayObject,
 )
 from PyQt6.QtWidgets import (QFileDialog, QGraphicsOpacityEffect, QLabel,
@@ -219,10 +219,12 @@ class LevelViewer(SMSTViewer):
         # parts go; a level says exactly where everything goes.
         self.spread = False
         self.spread_action.setVisible(False)
-        self.export_action.setText(_tr("Export level"))
+        self.export_action.setText(_tr("Export level as 3D model…"))
+        self.gif_action.setText(_tr("Save level view as GIF…"))
         for action in self.toolbar.actions():
             if action.text() == _tr("Frame Model"):
                 action.setText(_tr("Frame Level"))
+                self.frame_action = action
         self.controls_label.setText(controls_text())
 
         # What a load is doing, and what an edit just did.
@@ -352,7 +354,7 @@ class LevelViewer(SMSTViewer):
         self.badge_action.toggled.connect(self._toggle_badges)
         self.toolbar.insertAction(self.sprite_action, self.badge_action)
 
-        # View > Show and the face selection - see gui/main_window/edit_menu.py.
+        # View > Show and Edit > Select Triangles and Quads - see gui/main_window/edit_menu.py.
         self.show_weather = True
         self.haze_scale = depth_cue.PREVIEW_SCALE
         self.weather_opacity = 0.70
@@ -364,19 +366,11 @@ class LevelViewer(SMSTViewer):
         self.show_collision = True
         self.collision_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_DriveNetIcon),
-            _tr("Collision"), self)
+            _tr("Show collision"), self)
         self.collision_action.setCheckable(True)
         self.collision_action.setChecked(True)
         self.collision_action.setToolTip(
-            _tr("Draw the area's collision as lines. The Collision options button beside "
-            "this one chooses what it shows and how it is coloured.\n\n"
-            "A SCLD area is drawn as the game reads it: floors (ramps at their true "
-            "heights), ceilings, walls, and the lane switches between planes - "
-            "plus, on request, plane lines, links, the cell grid and more. Click a "
-            "line for what the record is. Coal Mining Town and Circus Village have "
-            "no SCLD: their streets and rooms are planes built into the overlay, "
-            "outlined here - green floor, red wall edge, yellow door - see "
-            "formats/collision/town_collision.py."))
+            _tr("Draw the area's collision as lines. Click a line for what the record is."))
         self.collision_action.toggled.connect(self._toggle_collision)
         self.toolbar.insertAction(self.sprite_action, self.collision_action)
         self.collision_options = CollisionOptions.shared()
@@ -384,10 +378,15 @@ class LevelViewer(SMSTViewer):
         collision_menu = self.collision_options.menu(self)
         self.collision_edit_action = QAction(_tr("Edit collision…"), self)
         self.collision_edit_action.triggered.connect(lambda: self.collision_edit_requested.emit())
-        collision_menu.insertAction(collision_menu.actions()[0], self.collision_edit_action)
-        add_menu_button(self.toolbar, collision_menu,
-                        self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogContentsView),
-                        before=self.sprite_action)
+        self.collider_ids_action = QAction(_tr("Collider IDs"), self, checkable=True)
+        self.collider_ids_action.setToolTip(_tr("Write on every surface the number of its path and what it is"))
+        self.collider_ids_action.toggled.connect(self.set_collider_ids)
+        self.collision_action.setIconVisibleInMenu(False)       # it would hide the tick
+        collision_menu.insertActions(collision_menu.actions()[0], (
+            self.collision_action, self.collider_ids_action, self.collision_edit_action))
+        self.collision_menu_action = add_menu_button(
+            self.toolbar, collision_menu, self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogContentsView),
+            before=self.sprite_action, text=N_("Collision"))
 
         self.show_lines = True
         self.lines_action = QAction(
@@ -424,6 +423,7 @@ class LevelViewer(SMSTViewer):
         self.marker_cbo = QOpenGLBuffer()
         self.marker_count = 0
         self._badge_cache = None            # [(instance index, box corners)]
+        self._warps = []
         self.badge_vao = QOpenGLVertexArrayObject()
         self.badge_vbo = QOpenGLBuffer()
         self.badge_cbo = QOpenGLBuffer()
@@ -831,17 +831,17 @@ class LevelViewer(SMSTViewer):
         self.update()
 
     def _sync_collider_ids(self):
-        tags = ()
-        if self.views.mode != 6 and not self.views.quad and self.show_collider_ids and self.show_collision and self.scene is not None:
-            tags = [(tuple(c / UNIT_SCALE for c in position), f"P{text}" if text.isdigit() else text, rgb)
-                    for position, text, rgb in getattr(getattr(self, "_collision_lines", None), "labels", ())]
+        lines = getattr(self, "_collision_lines", None)
         overlay = self.__dict__.get("_tag_overlay")
+        if (self.views.mode == 6 or self.views.quad or not self.show_collider_ids
+                or not self.show_collision or self.scene is None or not getattr(lines, 'labels', None)):
+            if overlay is not None:
+                overlay.hide()
+            return
         if overlay is None:
-            if not tags:
-                return
             overlay = self._tag_overlay = TagOverlay(self)
         mvp = np.array(self._model_view_projection().data(), dtype=np.float64).reshape(4, 4).T
-        overlay.sync(tags, mvp, max(self.width(), 1), max(self.height(), 1))
+        overlay.sync(lines.labels, UNIT_SCALE, mvp, max(self.width(), 1), max(self.height(), 1))
 
     def set_face_mode(self, checked):
         self.face_mode = checked
@@ -1060,6 +1060,9 @@ class LevelViewer(SMSTViewer):
         self.update()
 
     def rebuild_markers(self):
+        self._warps = [i for i in self.instances if getattr(i, 'warp_labels', ())]
+        if self._warps:
+            self._warp_points = np.array([(i.x, i.y, i.z, UNIT_SCALE) for i in self._warps]) / UNIT_SCALE
         self._marker_arrays = (self.scene.markers(self.hidden_groups)
                                if self.scene
                                else (np.zeros(0, np.float32),) * 2)
@@ -2436,7 +2439,7 @@ class LevelViewer(SMSTViewer):
         self.selection_vbo = QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer)
         self.selection_cbo = QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer)
 
-        self.background_program = QOpenGLShaderProgram()
+        self.background_program = gl_draw.ShaderProgram()
         self.background_program.addShaderFromSourceCode(
             QOpenGLShader.ShaderTypeBit.Vertex,
             """
@@ -2493,7 +2496,7 @@ class LevelViewer(SMSTViewer):
         GL.glVertexAttribPointer(0, 2, GL.GL_FLOAT, GL.GL_FALSE, 0, None)
         self.background_vao.release()
 
-        self.sprite_program = QOpenGLShaderProgram()
+        self.sprite_program = gl_draw.ShaderProgram()
         self.sprite_program.addShaderFromSourceCode(
             QOpenGLShader.ShaderTypeBit.Vertex,
             """
@@ -2971,15 +2974,16 @@ class LevelViewer(SMSTViewer):
         clouds=getattr(self,'native_clouds',None)
         if clouds is not None and self.views.weather is not None:
             self.views.draw_pane(5, clouds.draw_gl)
-        depth = None
-        annotations = not self.views.quad and self.views.mode != 6
-        if annotations and ((self.show_markers and any(getattr(i, 'warp_labels', ()) and i.index not in self.hidden_groups
-                                       for i in self.instances))
-                or (self.show_badges and self.scene is not None and self._badges())):
-            depth = self._read_warp_depth()
-        self._sync_badges(depth)
+        # Share one depth read, and only request it once a symbol is on screen.
+        self._symbol_depth = None
+        self._sync_badges()
         self._sync_collider_ids()
-        self._sync_warp_labels(depth)
+        self._sync_warp_labels()
+
+    def _visible_symbol_depth(self):
+        if self._symbol_depth is None:
+            self._symbol_depth = self._read_warp_depth()
+        return self._symbol_depth
 
     def _pick_warp_label(self, x, y):
         """Pick only the text/door pixels actually visible in the last frame."""
@@ -3037,26 +3041,26 @@ class LevelViewer(SMSTViewer):
         amount = min(1.0, max(0.0, (8.0 - distance) / 4.0))
         return amount * amount * (3.0 - 2.0 * amount)
 
-    def _sync_warp_labels(self, depth=None):
+    def _sync_warp_labels(self):
         """Small doors, solid nearby and faded as a whole behind distant geometry."""
         widgets = getattr(self, '_warp_text_widgets', [])
         used = 0
         self._warp_easing = False
-        if self.scene is not None and self.show_markers and depth is not None:
+        if (self._warps and self.show_markers and self.scene is not None
+                and not self.views.quad and self.views.mode != 6):
             mvp = np.array(self._model_view_projection().data(), dtype=np.float64).reshape(4, 4).T
             eye = np.asarray(self.camera_controls._eye())
             focal = np.linalg.norm(mvp[1, :3])
-            for instance in self.instances:
-                texts = getattr(instance, 'warp_labels', ())
-                if not texts or instance.index in self.hidden_groups:
+            clip = self._warp_points @ mvp.T
+            visible = (clip[:, 3] > 0) & (np.abs(clip[:, :3]) <= clip[:, 3:4]).all(axis=1)
+            for n in np.flatnonzero(visible):
+                instance = self._warps[n]
+                if instance.index in self.hidden_groups:
                     continue
-                origin = np.array([instance.x, instance.y, instance.z]) / UNIT_SCALE
-                point = mvp @ np.r_[origin, 1.0]
-                if point[3] <= 0:
-                    continue
+                texts = instance.warp_labels
+                origin = self._warp_points[n, :3]
+                point = clip[n]
                 ndc = point[:3] / point[3]
-                if np.any(np.abs(ndc) > 1):
-                    continue
                 # Compact symbols, capped at 32 pixels even at close range.
                 height = symbol_size(focal, self.height(), point[3], 0.14, 32)
                 if height < 3:
@@ -3084,7 +3088,8 @@ class LevelViewer(SMSTViewer):
                 label.warp_instance = instance.index
                 symbol = label.warp_symbol
                 fraction, opacity = symbol.place('warp', x - width // 2, y - height, width, height,
-                                                 ndc[2] * 0.5 + 0.5, distance, depth, bright=chosen)
+                                                 ndc[2] * 0.5 + 0.5, distance,
+                                                 self._visible_symbol_depth(), bright=chosen)
                 # Text follows the whole door's obstruction, rather than a
                 # single centre pixel that can peek around an obstacle.
                 if distance <= 8.0:
@@ -3112,26 +3117,29 @@ class LevelViewer(SMSTViewer):
                     # the door, and if neither side fits it is folded to the room there is.
                     room_right = self.width() - (x + width // 2 + 4) - 2
                     room_left = x - width // 2 - 4 - 2
-                    fit = (text, chosen, room_right, room_left)
-                    if getattr(label, 'warp_fit', None) != fit:
-                        label.warp_fit = fit
+                    # Measure once per text/style, not on every pixel of camera motion.
+                    if getattr(label, 'warp_content', None) != (text, chosen):
+                        label.warp_content = text, chosen
+                        label.warp_wrap = None
                         label.setWordWrap(False)
                         label.setMinimumSize(0, 0)
                         label.setMaximumSize(16777215, 16777215)
                         label.setText(text)
                         label.adjustSize()
-                        label.warp_side = 'right'
-                        if label.width() > room_right:
-                            if label.width() <= room_left:
-                                label.warp_side = 'left'
-                            else:
-                                label.warp_side = 'right' if room_right >= room_left else 'left'
-                                room = max(60, max(room_right, room_left))
-                                label.setWordWrap(True)
-                                label.setFixedWidth(room)
-                                label.setFixedHeight(label.heightForWidth(room))
+                        label.warp_size = label.size()
+                    natural = label.warp_size.width()
+                    room = max(room_right, room_left)
+                    wrap = max(60, room) if natural > room else None
+                    if wrap != label.warp_wrap:
+                        label.warp_wrap = wrap
+                        label.setWordWrap(wrap is not None)
+                        if wrap is None:
+                            label.setFixedSize(label.warp_size)
+                        else:
+                            label.setFixedWidth(wrap)
+                            label.setFixedHeight(label.heightForWidth(wrap))
                     left = x + width // 2 + 4
-                    if label.warp_side == 'left':
+                    if natural > room_right and room_left > room_right:
                         left = x - width // 2 - 4 - label.width()
                     label.move(left, y - height // 2 - label.height() // 2)
                     label.setVisible(alpha > 0)
@@ -3187,7 +3195,7 @@ class LevelViewer(SMSTViewer):
             self._badge_cache = out
         return self._badge_cache
 
-    def _sync_badges(self, depth=None):
+    def _sync_badges(self):
         """The pixel hourglass (timed), "!" (signpost) and floppy (save point) at the top right of
         each such instance, sized by distance and hidden behind geometry like the warp doors."""
         pool = self.__dict__.setdefault('_badge_symbols', [])
@@ -3201,7 +3209,11 @@ class LevelViewer(SMSTViewer):
             for index, corners, kind in badges:
                 if index in self.hidden_groups:
                     continue
-                clip = np.c_[self._walked(corners[:, :3], index), corners[:, 3]] @ mvp.T
+                points = corners
+                if self._walkers:
+                    points = corners.copy()
+                    points[:, :3] = self._walked(corners[:, :3], index)
+                clip = points @ mvp.T
                 front = clip[:, 3] > 1e-6
                 if not front.any():
                     continue
@@ -3221,7 +3233,8 @@ class LevelViewer(SMSTViewer):
                 pool[used].place(kind, min(max(x - size // 2, 0), width - size),
                                  min(max(y - size // 2, 0), height - size), size, size,
                                  ndc[:, 2].min() * 0.5 + 0.5,
-                                 float(np.linalg.norm(corners[:, :3].mean(axis=0) - eye)), depth)
+                                 float(np.linalg.norm(corners[:, :3].mean(axis=0) - eye)),
+                                 self._visible_symbol_depth())
                 used += 1
         for symbol in pool[used:]:
             symbol.hide()
@@ -3292,14 +3305,14 @@ class LevelViewer(SMSTViewer):
             return
         if not self.shader_program.bind():
             return
-        self.shader_program.setUniformValue("modelViewProjection",
-                                            self._model_view_projection())
+        mvp = self._model_view_projection()
+        self.shader_program.setUniformValue("modelViewProjection", mvp)
         self.shader_program.setUniformValue("useTextures", False)
         # Editor annotations, collision and selection handles stay readable.
         self.shader_program.setUniformValue('hazeMode', 0)
         self.shader_program.setUniformValue("alpha", 1.0)
         if collision:
-            self.collision.draw(self.shader_program)
+            self.collision.draw(self.shader_program, mvp=mvp)
         if lines:
             gl_profile.set_line_width(MARKER_WIDTH)
             if self.code_line_count:
@@ -3366,6 +3379,8 @@ class LevelViewer(SMSTViewer):
     def _update_stats_label(self):
         """The SMST viewer counts parts; a level counts what stands in
         it, and how much of that we can actually draw."""
+        if self.stats_label.isHidden():
+            return
         instances = self.instances
         objects = [i for i in instances if i.role in ("object", "pickup")]
         drawn = sum(1 for i in objects if i.face_count)
@@ -3384,6 +3399,9 @@ class LevelViewer(SMSTViewer):
                 line += _tr(', tick {0}').format(self.anim_tick)
         if self.face_mode:
             line += "\n" + (self.describe_face() or _tr("Click a triangle or quad to select it"))
-        self.stats_label.setText(line + "\n"
-                                 + self.camera_controls.status_text())
-        self._place_labels()
+        text = line + "\n" + self.camera_controls.status_text()
+        # place_info can reorder and wrap the lines. Compare its original
+        # input so animation-only repaints don't keep redoing the layout.
+        if text != getattr(self.stats_label, 'arranged', (None,))[0]:
+            self.stats_label.setText(text)
+            self._place_labels()

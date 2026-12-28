@@ -4,6 +4,7 @@ Both show gui/level/collision_doc.py's Doc and work on it alike: what is drawn o
 (s, height), which the 3D view gets from where the pointer meets the upright plane over the path.
 """
 import math
+from dataclasses import replace
 
 import numpy as np
 from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt
@@ -17,16 +18,22 @@ from formats.models.smst_viewer import SMSTViewer
 from gui.i18n import tr as _tr
 from gui.level.collision_doc import REACH, Doc, Spot
 from gui.level.level_viewer import UNIT_SCALE, LevelViewer
+from gui.level.translation_gizmo import SQUARE, TranslationGizmo, arrow_mesh, square_mesh
 from gui.widgets import collision_overlay
 from gui.widgets.camera_controls import CONTROLS_HINT, navigating
 from gui.widgets.collision_overlay import rgb_of
 
 NEAR = 10               # pixels round what a click still means
-ARROW, INNER, OUTER = 74, 20, 36    # pixels: a handle's arrows, and the square between two of them
+ARROW, (LOW, HIGH) = 72, SQUARE     # pixels: a handle's arrows; the squares between them, of their length
 ALONG, UP, ACROSS = QColor("#ef6262"), QColor("#6fcf78"), QColor("#64a7ff")
 AXES = {"x": (1.0, 0.0, 0.0), "y": (0.0, -1.0, 0.0), "z": (0.0, 0.0, 1.0)}      # the game's own; its y runs down
 ARROWS = (("along", ALONG), ("across", ACROSS), ("up", UP), ("x", ALONG), ("z", ACROSS), ("y", UP))
 PICKED, KNOT, DRAFT = QColor(255, 255, 255), QColor(255, 214, 64), QColor(120, 220, 255)
+# X runs along the path and Z crosses it, as in the level editor (gui/level/translation_gizmo.py).
+SQUARES = (("xy", (("along", "x"), ("up", "y")), ACROSS), ("free", (("along", "x"), ("across", "z")), UP),
+           ("zy", (("across", "z"), ("up", "y")), ALONG))
+SIDES = {"xy": ("along", "up"), "free": ("along", "across"), "zy": ("across", "up")}
+UPRIGHT = ("up", "y", "xy", "zy")          # what is pulled by these is not put on the ground
 START = QColor(120, 255, 140)
 ON_PATH = ("floor", "ceiling", "wall", "layer")     # tools that draw on the picked path
 
@@ -256,6 +263,10 @@ class _Sheet(QWidget):
                 painter.setPen(QPen(QColor(20, 24, 30), 2.4))
                 painter.drawLine(QPointF(x - size * .55, y), QPointF(x + size * .55, y))
                 painter.drawLine(QPointF(x, y - size * .55), QPointF(x, y + size * .55))
+            elif what == "letter":
+                painter.setFont(self.font())
+                painter.setPen(color)
+                painter.drawText(QPointF(*points[0]), shape[4])
             elif what == "switch":
                 _switch_mark(painter, points[0], shape[4], bool(size))
             elif what == "text":
@@ -269,6 +280,17 @@ class _Sheet(QWidget):
                 painter.drawText(box, Qt.AlignmentFlag.AlignCenter, shape[4])
 
 
+class _Arrows(TranslationGizmo):
+    """The handles' arrows and squares, drawn as the level editor's gizmo is; the board has the mouse."""
+
+    def sync(self):
+        board = self.viewer
+        board._clip = np.array(board._model_view_projection().data(), dtype=np.float64).reshape(4, 4).T
+        board._shown_handles = [] if board.views.quad else board._handles()
+        solid = [] if board.views.quad else board._solid
+        self.mesh = tuple(np.concatenate(part) for part in zip(*solid)) if solid else None
+
+
 class Board(LevelViewer):
     """The level with something drawn over it, and arrows on it to move that by. `_shapes` says what is drawn and
     `_held` where there are arrows; `_pull` is the one in hand."""
@@ -280,6 +302,9 @@ class Board(LevelViewer):
         self.loading = True                 # no object menu under the right button
         self.setAcceptDrops(False)
         self.sheet = _Sheet(self)
+        self.translation_gizmo.deleteLater()
+        self.translation_gizmo = _Arrows(self)
+        self._solid, self._shown_handles = [], []
         self.controls_label.setText(_tr(CONTROLS_HINT))
         self._pointer = None                # where the mouse is, for the line that follows it
         self._pull = None                   # (key, part, where it was, what is held) of a handle in hand
@@ -308,7 +333,6 @@ class Board(LevelViewer):
 
     def paintGL(self):
         super().paintGL()
-        self._clip = np.array(self._model_view_projection().data(), dtype=np.float64).reshape(4, 4).T
         self.sheet.sync(self._shapes() if not self.views.quad else [])
 
     def _pixels(self, x, y, z):
@@ -334,30 +358,26 @@ class Board(LevelViewer):
     # --- handles -----------------------------------------------------------
 
     def _handle_shapes(self, out):
-        for key, part, points, color, extra in self._handles():
-            over = (key, part) == self._over or self._pull is not None and (key, part) == self._pull[:2]
-            color = QColor(PICKED if over else color)
-            if part == "free":
-                color.setAlpha(150)
-                out.append(("area", points, color.rgba(), 0))
-            elif part in AXES:
-                out.append(("arrow", points, color.rgba(), 4 if over else 3))
+        shown = self._shown_handles
+        for key, part, points, color, extra in shown:
+            if part in ("whole", "add"):
+                over = (key, part) in (self._over, self._pull and self._pull[:2])
+                out.append(("plus" if part == "add" else "dot", points, (PICKED if over else color).rgba(), extra))
+            elif len(points) == 2 and sum(k == key and len(p) == 2 for k, _part, p, _c, _s in shown) > 1:
                 (x0, y0), (x1, y1) = points
-                far = math.dist(*points)
-                out.append(("text", [(x1 + (x1 - x0) / far * 12, y1 + (y1 - y0) / far * 12)], color.rgba(), 12, part.upper()))
-            elif part in ("whole", "add"):
-                out.append(("plus" if part == "add" else "dot", points, color.rgba(), extra))
-            else:
-                out.append(("arrow", points, color.rgba(), 4 if over else 3))
+                far = math.dist(*points) or 1
+                letter = {"along": "X", "up": "Y", "across": "Z"}.get(part, part.upper())
+                out.append(("letter", [(x1 - (y1 - y0) / far * 10, y1 + (x1 - x0) / far * 10)], color.rgba(), 0, letter))
 
     def _directions(self, along):
         """{part: unit vector in the game's axes}."""
         hx, hz = along
-        return {"along": (hx, 0.0, hz), "up": (0.0, -1.0, 0.0), "across": (hz, 0.0, -hx), **AXES}
+        return {"along": (hx, 0.0, hz), "up": (0.0, -1.0, 0.0), "across": (-hz, 0.0, hx), **AXES}
 
     def _handles(self):
-        """[(key, part, points on the screen, colour, size)], what is drawn last being on top."""
-        out = []
+        """[(key, part, points on the screen, colour, size)], what is drawn last being on top. The arrows and squares
+        are left in `_solid` too, the way the level editor's gizmo draws them."""
+        out, self._solid = [], []
         for key, at, along, parts in self._held():
             here = self._pixels(*at)
             if here is None:
@@ -376,22 +396,34 @@ class Board(LevelViewer):
                 if "add" in parts:
                     out.append((key, "add", [(here[0], here[1] - 24)], KNOT, 8))
                 continue
-            sides = ("x", "z") if "x" in parts else ("along", "across")
-            corner = lambda a, b: self._pixels(*(
-                p + q * a * unit + r * b * unit for p, q, r in zip(at, ways[sides[0]], ways[sides[1]])))
-            square = [corner(a, b) for a, b in ((INNER, INNER), (OUTER, INNER), (OUTER, OUTER), (INNER, OUTER))]
-            if all(square) and "free" in parts:
-                out.append((key, "free", square, UP, 0))
+            lit = lambda part, color: color.lighter(155) if (key, part) in (self._over, self._pull and self._pull[:2]) else color
+            view = lambda p: (p[2], -p[1], p[0])
             for part, color in ARROWS:
                 tip = self._pixels(*step(ways[part], ARROW * unit)) if part in parts else None
-                if tip and math.dist(here, tip) > 12:
+                if tip and math.dist(here, ends[part]) >= 1:
+                    color = lit(part, color)
+                    self._solid.append(arrow_mesh(view(at), view(ways[part]), ARROW * unit, color.name()))
                     out.append((key, part, [here, tip], color, 3))
+            for part, pair, color in SQUARES:
+                pair = [next((n for n in names if n in parts), None) for names in pair]
+                if not all(pair):
+                    continue
+                one, two = (ways[n] for n in pair)
+                spots = [step(tuple(p * a + q * b for p, q in zip(one, two)), ARROW * unit) for a, b in
+                         ((LOW, LOW), (HIGH, LOW), (HIGH, HIGH), (LOW, HIGH))]
+                corners = [self._pixels(*p) for p in spots]
+                if all(corners) and abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(corners, corners[1:] + corners[:1]))) >= 60:
+                    color = lit(part, color)
+                    self._solid.append(square_mesh([view(p) for p in spots], color.name()))
+                    out.append((key, part, corners, color, 0))
             if "add" in parts and key[1] == "middle":
                 tips = [points[1] for k, _part, points, _c, _s in out if k == key and len(points) == 2]
                 around = [(here[0] + 38 * math.cos(n * math.pi / 8), here[1] + 38 * math.sin(n * math.pi / 8)) for n in range(16)]
                 out.append((key, "add", [max(around, key=lambda p: min((_off(p, here, t) for t in tips), default=0))], KNOT, 8))
             elif "add" in parts:
-                tip = self._pixels(*step(ways["along"], (ARROW + (36 if "x" in parts else 20)) * unit))
+                full = "across" in parts
+                far = -40 if full and key[1] == "start" else ARROW + (36 if full else 20)
+                tip = self._pixels(*step(ways["along"], far * unit))
                 if tip:
                     if math.dist(here, tip) < 34:           # it points at the viewer
                         tip = here[0] + 40, here[1] - 40
@@ -405,13 +437,13 @@ class Board(LevelViewer):
             if part in ("whole", "add"):
                 off = math.dist(points[0], (x, y)) - size - 3
                 off = 0 if off < 0 else NEAR
-            elif part == "free":
+            elif part in SIDES:
                 area = QPolygonF([QPointF(*p) for p in points])
-                off = 3 if area.containsPoint(QPointF(x, y), Qt.FillRule.OddEvenFill) else NEAR
+                off = .5 if area.containsPoint(QPointF(x, y), Qt.FillRule.OddEvenFill) else NEAR
             else:
                 a, b = points
-                near = a[0] + (b[0] - a[0]) * .2, a[1] + (b[1] - a[1]) * .2
-                off = _off((x, y), near, b)
+                near = a[0] + (b[0] - a[0]) * .15, a[1] + (b[1] - a[1]) * .15
+                off = max(1, _off((x, y), near, b))
             if off < found[2] or off == found[2] == 0:
                 found = key, part, off
         return found[:2] if found[0] else None
@@ -432,14 +464,32 @@ class Board(LevelViewer):
     def _take(self, key, part, x, y):
         """Get hold of a part of a handle."""
         at, along = next((a, w) for k, a, w, _parts in self._held() if k == key)
-        way = self._directions(along).get(part)
+        ways = self._directions(along)
+        way, pair = ways.get(part), None
         if way is not None:
             grip = self._along_axis(x, y, at, way) or 0.0
         else:
-            point = self._plane_point(x, y, (at[2], -at[1], at[0]), (0.0, 1.0, 0.0))
-            grip = (point[2] - at[0], point[0] - at[2]) if point is not None and part == "free" else (0.0, 0.0)
-        self._pull = key, part, at, (way, grip)
+            one, two = SIDES.get(part, SIDES["free"])
+            pair = ways[one], ways[two]
+            point = self._on_square(x, y, at, pair)
+            grip = tuple(a - b for a, b in zip(point, at)) if point is not None and part in SIDES else (0.0, 0.0, 0.0)
+        self._pull = key, part, at, (way, grip, pair)
         self._pressed = x, y
+
+    def _on_square(self, x, y, at, pair):
+        """The point (x, y, z) under a pixel, in the plane of two directions through `at`."""
+        normal = np.cross(*[(w[2], -w[1], w[0]) for w in pair])
+        point = self._plane_point(x, y, (at[2], -at[1], at[0]), normal)
+        return None if point is None else (float(point[2]), -float(point[1]), float(point[0]))
+
+    def _pulled_to(self, x, y):
+        """Where what is in hand goes along its arrow, or in its square, with the pointer here."""
+        _key, _part, at, (way, grip, pair) = self._pull
+        if way is None:
+            point = self._on_square(x, y, at, pair)
+            return point and tuple(a - b for a, b in zip(point, grip))
+        far = self._along_axis(x, y, at, way)
+        return None if far is None else tuple(a + b * (far - grip) for a, b in zip(at, way))
 
     def _hover(self, buttons):
         """Light up the handle under the pointer."""
@@ -475,11 +525,16 @@ class CollisionView(Tools, Board):
             return
         lines = collision_overlay.Lines()
         try:
-            collision_overlay.add_scld(lines, self.doc.collision.entries(), style=self.collision_options.style)
+            collision_overlay.add_scld(lines, self.doc.collision.entries(), area=self.doc.area, style=replace(
+                self.collision_options.style, numbers=self.show_collider_ids, kinds=self.show_collider_ids))
         except (CollisionError, ValueError, IndexError) as exc:
             self.doc.said.emit(str(exc))
         self.collision.set(lines, UNIT_SCALE)
         self._collision_lines = lines
+
+    def _sync_collider_ids(self):
+        super()._sync_collider_ids()
+        self.sheet.raise_()                 # the handles stay over the names
 
     def on_screen(self, s, y, number=None):
         plane = self.doc.collision.planes[(number or self.doc.number) - 1]
@@ -511,31 +566,30 @@ class CollisionView(Tools, Board):
     # --- handles -----------------------------------------------------------
     #
     # What is picked - a point, a surface, a wall, an end or the whole path - has the three axes to pull it along and a
-    # square between two of them. The ends of the path that are not picked have an arrow to stretch it by, and a + to go
+    # squares between them. The ends of the path that are not picked have an arrow to stretch it by, and a + to go
     # on from there. The first point of a new path has all the arrows.
 
     def _held(self):
-        doc, arrows, axes = self.doc, ("along", "across", "up", "free"), ("x", "y", "z", "free")
+        doc, axes = self.doc, ("along", "across", "up")
         if doc.tool == "path" and isinstance(doc.draft, Spot):
             spot = doc.draft
             if spot.end in ("start", "end") and spot.number == doc.number and doc.plane is not None:
                 hx, hz = doc.plane.heading
-                return [((spot.number, spot.end), self._now(spot), (hx, hz) if spot.end == "end" else (-hx, -hz), arrows)]
+                return [((spot.number, spot.end), self._now(spot), (hx, hz), axes)]
             return [((0, "draft"), self._now(spot), (1.0, 0.0), axes)] if not spot.number else []
         if doc.tool != "select" or doc.plane is None or self._drag is not None:
             return []
         hx, hz = doc.plane.heading
-        out = [((doc.number, end), self._now(doc.end_spot(doc.number, end)), (hx * side, hz * side),
+        out = [((doc.number, end), self._now(doc.end_spot(doc.number, end)), (hx, hz) if doc.end == end else (hx * side, hz * side),
                 (*(axes if doc.end == end else ("along",)), "add")) for end, side in (("start", -1), ("end", 1))]
         whole = doc.thing is None and doc.end is None
         out.append(((doc.number, "middle"), self._now(doc.middle(doc.number)), (hx, hz), (*axes, "add") if whole else ("whole", "add")))
         at = self._thing_at()
         if at is not None:
-            # along an axis the path does not run it cannot go, unless it takes the path with it
+            # across the path it cannot go, unless it takes the path with it
             free = isinstance(doc.thing, Strip) and doc.knot is None and doc.thing.knots[0][0] < 2 and (
                 doc.thing.knots[-1][0] > doc.plane.length - 2)
-            ways = [w for w, h in (("x", hx), ("z", hz)) if free or abs(h) > .1]
-            out.append(((0, "thing"), at, (hx, hz), (*ways, "y", *(("free",) if len(ways) == 2 else ()))))
+            out.append(((0, "thing"), at, (hx, hz), axes if free else ("along", "up")))
         return out
 
     def _thing_at(self):
@@ -576,7 +630,7 @@ class CollisionView(Tools, Board):
 
     def _pulled(self, x, y):
         """Where the handle in hand goes with the pointer here: (x, y, z), or None."""
-        (number, end), part, at, (way, grip) = self._pull
+        (number, end), part, at, (way, grip, _pair) = self._pull
         doc, snap = self.doc, self.doc.snap
         if part in ("up", "y") or part == "whole" and self._straight:
             way, grip = (0.0, -1.0, 0.0), None if part == "whole" else grip
@@ -585,24 +639,18 @@ class CollisionView(Tools, Board):
                 held = self._along_axis(*self._pressed, at, way)
                 far, grip = far, held
             return None if far is None or grip is None else (at[0], at[1] - (far - grip), at[2])
-        if way is not None:
-            far = self._along_axis(x, y, at, way)
-            if far is None:
-                return None
-            gx, gz = at[0] + way[0] * (far - grip), at[2] + way[2] * (far - grip)
-        else:
-            point = self._plane_point(x, y, (at[2], -at[1], at[0]), (0.0, 1.0, 0.0))
-            if point is None:
-                return None
-            gx, gz = float(point[2]) - grip[0], float(point[0]) - grip[1]
+        to = self._pulled_to(x, y)
+        if to is None:
+            return None
+        gx, gy, gz = to
         if self._straight and number and end in ("start", "end"):
             other = doc.end_spot(number, "end" if end == "start" else "start")
             dx, dz = gx - other.x, gz - other.z
             turn = round(math.atan2(dz, dx) / (math.pi / 4)) * math.pi / 4
             far = dx * math.cos(turn) + dz * math.sin(turn)
             gx, gz = other.x + far * math.cos(turn), other.z + far * math.sin(turn)
-        found = doc.ground.at(gx, gz, at[1], REACH / 2) if snap and end != "thing" else None
-        return gx, at[1] if found is None else found, gz
+        found = doc.ground.at(gx, gz, at[1], REACH / 2) if snap and end != "thing" and part not in UPRIGHT else None
+        return gx, gy if found is None else found, gz
 
     def _go_on(self, key, at):
         """The menu of a +."""
@@ -910,7 +958,7 @@ class CollisionView(Tools, Board):
             if to is not None and all(abs(v) < 32000 for v in to):
                 if key[1] == "thing":
                     away = [round(b - a, 3) for a, b in zip(self._pull[2], to)]
-                    doc.live = doc.carried(*away, snap=doc.snap and self._pull[1] != "y") or doc.live
+                    doc.live = doc.carried(*away, snap=doc.snap and self._pull[1] not in UPRIGHT) or doc.live
                 elif key[0]:
                     doc.live = "handle", key, to
                 else:

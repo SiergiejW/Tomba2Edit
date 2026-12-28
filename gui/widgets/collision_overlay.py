@@ -542,6 +542,12 @@ class Overlay:
 
     def set(self, lines, scale):
         self._pending = lines.arrays(scale)
+        arrows = self._pending[3][0]
+        if len(arrows):
+            self._arrow_points = np.ones((len(arrows), 4), dtype=np.float32)
+            self._arrow_points[:, :3] = arrows
+        else:
+            self._arrow_points = None
 
     def clear(self):
         self.set(Lines(), 1.0)
@@ -571,7 +577,18 @@ class Overlay:
             layer[3] = len(positions)
         self._pending = None
 
-    def draw(self, program, surface=True, vertical=True):
+    def _arrows_visible(self, mvp):
+        """Skip the private depth pass if every triangle is outside a clip plane."""
+        if mvp is None:
+            return True
+        clip = self._arrow_points @ np.asarray(mvp.data(), np.float32).reshape(4, 4)
+        xyz, w = clip[:, :3], clip[:, 3:4]
+        # A triangle may cross the screen even if no vertex is inside it.
+        outside = ((xyz > w).reshape(-1, 3, 3).all(axis=1)
+                   | (xyz < -w).reshape(-1, 3, 3).all(axis=1))
+        return not outside.any(axis=1).all()
+
+    def draw(self, program, surface=True, vertical=True, mvp=None):
         """Draw with `program` bound, untextured, taking colour per vertex
         and opacity from its `alpha` uniform."""
         self.sync()
@@ -597,7 +614,7 @@ class Overlay:
                 vao.bind()
                 GL.glDrawArrays(mode, 0, count)
                 vao.release()
-        if surface and self._layers[3][3]:
+        if surface and self._layers[3][3] and self._arrows_visible(mvp):
             from gui.widgets.collision_models import NativeModelPass
             if not hasattr(self, '_model_pass'):
                 self._model_pass = NativeModelPass()

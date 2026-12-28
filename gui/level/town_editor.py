@@ -161,22 +161,15 @@ class TownView(Board):
 
     def _pulled(self, x, y):
         """Where the handle in hand goes with the pointer here."""
-        part, what, at, (way, grip) = self._pull
-        if way is not None:
-            far = self._along_axis(x, y, at, way)
-            if far is None:
-                return None
-            to = tuple(a + b * (far - grip) for a, b in zip(at, way))
-        else:
-            point = self._plane_point(x, y, (at[2], -at[1], at[0]), (0.0, 1.0, 0.0))
-            if point is None:
-                return None
-            to = float(point[2]) - grip[0], at[1], float(point[0]) - grip[1]
+        part, what, at, _held = self._pull
+        to = self._pulled_to(x, y)
+        if to is None:
+            return None
         doc = self.doc
         if doc.snap and part[0] == "corner":
             x_, z_ = doc.near_corner(to[0], to[2], to[1])
             to = x_, to[1], z_
-        if self._straight and what in ("along", "x", "y", "z", "free"):
+        if self._straight and what in ("along", "x", "y", "z", "free", "xy", "zy"):
             to = tuple(round(v / 64) * 64 if abs(v - a) > 1e-6 else v for v, a in zip(to, at))
         return to
 

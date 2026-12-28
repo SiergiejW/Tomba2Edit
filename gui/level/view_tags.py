@@ -12,28 +12,42 @@ class TagOverlay(QWidget):
         super().__init__(view)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.shown = []             # (x, y, text, rgb)
+        self._tags = None
 
-    def sync(self, tags, mvp, width, height):
-        """`tags` are (position in GL units, text, rgb)."""
+    def sync(self, tags, scale, mvp, width, height):
+        """A rebuild of the collision lines supplies a new list of labels."""
+        if tags is not self._tags:
+            self._tags = tags
+            self._points = np.array([(*p, scale) for p, _, _ in tags], dtype=np.float64) / scale
+            self._labels = [(f"P{t}" if t.isdigit() else t, rgb) for _, t, rgb in tags]
+            self._projection = None
+        projection = mvp.tobytes(), width, height
+        if self._projection == projection:
+            self.setVisible(bool(self.shown))
+            return
+        self._projection = projection
         shown = []
-        if tags:
-            points = np.array([(*p, 1.0) for p, _t, _c in tags], dtype=np.float64)
-            clip = points @ mvp.T
-            taken = []
-            for n in np.argsort(clip[:, 3]):
-                x, y, z, w = clip[n]
-                if w <= 1e-6 or abs(x) > w or abs(y) > w or z > w:
-                    continue
-                sx, sy = (x / w + 1) * 0.5 * width, (1 - y / w) * 0.5 * height
-                half = 4 + 3.5 * len(tags[n][1])
-                if any(abs(sx - ox) < half + oh and abs(sy - oy) < 15 for ox, oy, oh in taken):
-                    continue
-                taken.append((sx, sy, half))
-                shown.append((sx, sy, tags[n][1], tags[n][2]))
+        clip = self._points @ mvp.T
+        x, y, z, w = clip.T
+        visible = (w > 1e-6) & (np.abs(x) <= w) & (np.abs(y) <= w) & (z <= w)
+        order = np.argsort(w)
+        # A tag can only overlap another in the same 15px strip or its neighbours.
+        strips = [[] for _ in range(height // 15 + 3)]
+        for n in order[visible[order]]:
+            sx = (float(x[n] / w[n]) + 1) * 0.5 * width
+            sy = (1 - float(y[n] / w[n])) * 0.5 * height
+            text, rgb = self._labels[n]
+            half = 4 + 3.5 * len(text)
+            row = int(sy / 15) + 1
+            if any(abs(sx - ox) < half + oh and abs(sy - oy) < 15
+                   for strip in strips[row-1:row+2] for ox, oy, oh in strip):
+                continue
+            strips[row].append((sx, sy, half))
+            shown.append((sx, sy, text, rgb))
+        self.setVisible(bool(shown))
         if shown != self.shown or self.size() != self.parentWidget().size():
             self.shown = shown
             self.resize(self.parentWidget().size())
-            self.setVisible(bool(shown))
             self.update()
 
     def paintEvent(self, _event):

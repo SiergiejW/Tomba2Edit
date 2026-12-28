@@ -3,17 +3,22 @@ from dataclasses import replace
 import json
 from pathlib import Path
 import struct
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock
 
 import numpy as np
 from PyQt6.QtCore import QEvent, QPointF, Qt
-from PyQt6.QtGui import QKeyEvent
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtGui import QKeyEvent, QMatrix4x4
+from PyQt6.QtWidgets import QApplication, QWidget
 
 from formats.animation import clip_edit, sequences
 from formats.animation.anmp_parser import frame_size, parse_anmp
 from gui.level.level_browser import Thumbnails, level_choices
 from gui.level.level_viewer import LevelViewer
+from gui.level.map_symbols import obstruction_fraction
+from gui.level.view_tags import TagOverlay
+from gui.widgets.collision_overlay import Lines, Overlay
 
 
 class AnimationTests(unittest.TestCase):
@@ -177,6 +182,69 @@ class LayoutTests(unittest.TestCase):
                 stopped = shots.shot(chunk, True)
                 self.assertTrue(stopped.isGrayscale())
                 self.assertNotEqual(tile.convertToFormat(stopped.format()), stopped)
+
+
+class LevelOverlayTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_depth_samples_at_screen_edge(self):
+        depth = np.ones((4, 4), dtype=np.float32)
+        depth[-1, 0] = 0.25
+        # Two columns land on pixel 0 and one falls outside the view.
+        self.assertEqual(obstruction_fraction(depth, -1, 0, 2, 4, .5, 4, 4), 0.)
+        self.assertEqual(obstruction_fraction(depth, -1, -1, 2, 4, .5, 4, 4), 1 / 3)
+        self.assertEqual(obstruction_fraction(depth, -5, 0, 2, 4, .5, 4, 4), 0.)
+
+    def test_arrows_crossing_view_survive_culling(self):
+        overlay = Overlay()
+        lines = Lines()
+        lines.arrows = [(-2, -2, 0), (2, -2, 0), (0, 2, 0)]
+        overlay.set(lines, 1)
+        matrix = QMatrix4x4()
+        self.assertTrue(overlay._arrows_visible(matrix))
+        matrix.translate(4., 0., 0.)
+        self.assertFalse(overlay._arrows_visible(matrix))
+
+    def test_collider_labels_across_strips_and_view_changes(self):
+        parent = QWidget()
+        parent.resize(300, 300)
+        overlay = TagOverlay(parent)
+        colors = (1., 0., 0.)
+        tags = [((0, 10, 0), '1', colors), ((0, -10, 0), '2', colors),
+                ((0, 200, 0), 'wall', colors)]
+        matrix = np.eye(4)
+        matrix[3, 1] = -.1
+        overlay.sync(tags, 1000, matrix, 300, 300)
+        self.assertEqual([s[2] for s in overlay.shown], ['wall', 'P1'])
+        overlay.hide()
+        overlay.sync(tags, 1000, matrix, 300, 300)
+        self.assertFalse(overlay.isHidden())
+        overlay.sync(tags[1:2], 1000, matrix, 300, 300)
+        self.assertEqual([s[2] for s in overlay.shown], ['P2'])
+
+    def test_only_visible_warps_request_depth_and_remain_pickable(self):
+        v = LevelViewer()
+        self.addCleanup(v.close)
+        v.resize(800, 600)
+        v.scene = SimpleNamespace(markers=lambda hidden: (np.zeros(0), np.zeros(0)))
+        warp = SimpleNamespace(x=2000, y=0, z=0, index=0, warp_labels=('Door',))
+        v.model_data = {'groups': [warp]}
+        v._model_view_projection = QMatrix4x4
+        v._read_warp_depth = Mock(return_value=np.ones((4, 4), np.float32))
+        v._symbol_depth = None
+        v.rebuild_markers()
+        v._sync_warp_labels()
+        v._read_warp_depth.assert_not_called()
+        warp.x = 0
+        v.rebuild_markers()
+        v._sync_warp_labels()
+        v._read_warp_depth.assert_called_once()
+        self.assertEqual(v._pick_warp_label(400, 290), 0)
+        v.views.box.setCurrentIndex(6)
+        v._sync_warp_labels()
+        self.assertIsNone(v._pick_warp_label(400, 290))
 
 
 if __name__ == '__main__':

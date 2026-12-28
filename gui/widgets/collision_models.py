@@ -2,7 +2,8 @@
 import numpy as np
 from OpenGL import GL
 from PyQt6.QtGui import QImage
-from PyQt6.QtOpenGL import QOpenGLShader, QOpenGLShaderProgram, QOpenGLVertexArrayObject
+from PyQt6.QtOpenGL import QOpenGLShader, QOpenGLVertexArrayObject
+from gui import gl_draw
 from gui.i18n import tr as _tr
 
 
@@ -13,7 +14,7 @@ class NativeModelPass:
         self.color, self.depth, self.scene_depth = GL.glGenTextures(3)
         self.vao = QOpenGLVertexArrayObject()
         self.vao.create()
-        self.program = QOpenGLShaderProgram()
+        self.program = gl_draw.ShaderProgram()
         assert self.program.addShaderFromSourceCode(QOpenGLShader.ShaderTypeBit.Vertex, """
             #version 330 core
             void main() {
@@ -100,10 +101,11 @@ class NativeModelPass:
             GL.glDisable(GL.GL_SCISSOR_TEST)
             GL.glActiveTexture(GL.GL_TEXTURE0)
             GL.glBindFramebuffer(GL.GL_READ_FRAMEBUFFER, draw_fbo)
-            GL.glBindTexture(GL.GL_TEXTURE_2D, self.scene_depth)
-            GL.glCopyTexImage2D(GL.GL_TEXTURE_2D, 0, GL.GL_DEPTH_COMPONENT24, x, y, width, height, 0)
-            GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_NEAREST)
-            GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_NEAREST)
+            if self.size != (width, height):
+                self._texture(self.scene_depth, GL.GL_DEPTH_COMPONENT24, width, height, GL.GL_DEPTH_COMPONENT, GL.GL_FLOAT)
+            else:
+                GL.glBindTexture(GL.GL_TEXTURE_2D, self.scene_depth)
+            GL.glCopyTexSubImage2D(GL.GL_TEXTURE_2D, 0, 0, 0, x, y, width, height)
             GL.glBindFramebuffer(GL.GL_FRAMEBUFFER, self.fbo)
             if self.size != (width, height):
                 # Float colour retains source channels >1 until final texture

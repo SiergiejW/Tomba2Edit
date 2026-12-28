@@ -6,6 +6,27 @@ buffer offsets/IDs; resource upload and the rest of the app keep their checks.
 """
 import ctypes
 from OpenGL import GL, error, platform
+from PyQt6.QtOpenGL import QOpenGLShaderProgram
+
+
+class ShaderProgram(QOpenGLShaderProgram):
+    """Resolve each uniform name once per link, using Qt's fast integer overload."""
+
+    def __init__(self):
+        super().__init__()
+        self._locations = {}
+
+    def link(self):
+        self._locations.clear()
+        return super().link()
+
+    def setUniformValue(self, name, *values):
+        if isinstance(name, str):
+            location = self._locations.get(name)
+            if location is None:
+                location = self._locations[name] = self.uniformLocation(name)
+            name = location
+        super().setUniformValue(name, *values)
 
 
 def _entry(name, types):

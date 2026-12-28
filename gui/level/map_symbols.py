@@ -1,6 +1,8 @@
 """Pixel symbols drawn over a 3D view at a point in the world: solid where
 nothing is in front of them, faded where geometry is. The warp doors and the
 timed / sign / save badges all go through here."""
+from math import floor
+
 import numpy as np
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QPainter, QPixmap, QRegion
@@ -9,18 +11,29 @@ from PyQt6.QtWidgets import QLabel
 from gui.level import pixel_icons
 
 
+_DEPTH_BIAS = np.float32(0.000002)
+
+
 def obstruction_fraction(depth, x, y, width, height, z, screen_width, screen_height):
     """How much of a symbol's rectangle stands behind geometry, 0..1, from nine
     samples of a (small) copy of the depth buffer."""
     if depth is None:
         return 0.0
     dh, dw = depth.shape
-    px = np.floor((x + width * np.array([0.25, 0.5, 0.75])) * dw / screen_width).astype(int)
-    py = dh - 1 - np.floor((y + height * np.array([0.25, 0.5, 0.75])) * dh / screen_height).astype(int)
-    valid = ((px[None, :] >= 0) & (px[None, :] < dw) & (py[:, None] >= 0) & (py[:, None] < dh))
-    samples = depth[np.clip(py, 0, dh - 1)[:, None], np.clip(px, 0, dw - 1)[None, :]]
-    count = np.count_nonzero(valid)
-    return float(np.count_nonzero(valid & (z > samples + 0.000002)) / count) if count else 0.0
+    # Nine scalar probes cost less than allocating coordinate grids and masks
+    # for every icon. Keep repeated samples for small, distant symbols.
+    steps = (0.25, 0.5, 0.75)
+    columns = [floor((x + width * t) * dw / screen_width) for t in steps]
+    hidden = count = 0
+    for t in steps:
+        row = dh - 1 - floor((y + height * t) * dh / screen_height)
+        if 0 <= row < dh:
+            for col in columns:
+                if 0 <= col < dw:
+                    count += 1
+                    if z > depth[row, col] + _DEPTH_BIAS:
+                        hidden += 1
+    return hidden / count if count else 0.0
 
 
 def obstructed_opacity(distance):
@@ -63,7 +76,8 @@ class Symbol:
         fraction = obstruction_fraction(depth, left, top, width, height, z,
                                         parent.width(), parent.height())
         opacity = round(obstructed_opacity(distance) * 255) / 255
-        if self._faded != opacity:
+        hidden = fraction > 0.5
+        if hidden and self._faded != opacity:
             faded = QPixmap(width, height)
             faded.fill(Qt.GlobalColor.transparent)
             painter = QPainter(faded)
@@ -72,10 +86,11 @@ class Symbol:
             painter.end()
             self.ghost.setPixmap(faded)
             self._faded = opacity
-        hidden = fraction > 0.5
         for label, show in ((self.solid, not hidden), (self.ghost, hidden and opacity > 0)):
-            label.move(left, top)
-            label.setVisible(show)
+            if show:
+                label.move(left, top)
+            if show == label.isHidden():
+                label.setVisible(show)
         return fraction, opacity
 
     def raise_(self):

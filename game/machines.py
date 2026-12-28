@@ -114,6 +114,7 @@ ROW = struct.Struct("<IBBBBhBB")
 SIZE = STUB + ROW.size
 USED, FIXED, FORGETS, CLIMBS, BARE = 1, 2, 4, 8, 16
 STEP, REACH = 16, 1200
+LEVEL = 2                                   # of a tipping barrel, in the same place: its beam starts level, not at its lowest
 # rows of plants, blocks and bundles: the original routine; the pickup it gives as the game writes one (behaviour,
 # reward, save bit); its slot, which of the area's hidden things (a plant: its path);
 # which machine; flags
@@ -174,7 +175,7 @@ ALL = (
     Machine("armadillo", N_("Armadillo"), 4, "ARMADILLO", (3, 2, 0x29), 0, PATHED, 1, None, 0, 140),
     Machine("spiker", N_("Flying spiker"), 8, "SPIKER", (3, 2, 0x60), 0, PATHED, 2, None, 0, 700),
     Machine("banshee", N_("Banshee"), 6, "BANSHEE", (3, 2, 0x45), 0, PATHED, 0x80, None, 0, 200),
-    Machine("lava_blob", N_("Lava blob"), 1, "LAVA_BLOB", (1, 2, 25), 0, PATHED, 0, None, 0, 140),
+    Machine("lava_blob", N_("Capper"), 1, "LAVA_BLOB", (1, 2, 25), 0, PATHED, 0, None, 0, 140),
     Machine("koma_pig", N_("Koma pig"), 6, "KOMA_PIG", (3, 2, 65), 0, PATHED, 0, None, 0, 300),
     Machine("toradako", N_("Toradako"), 5, "TORADAKO", (3, 2, 0x2D), 0, PATHED, 0, None, 0, 450),
     Machine("red_bird", N_("Red Kokka bird"), 4, "RED_BIRD", (3, 2, 0x27), 0, PATHED, 1, None, 0, 900),
@@ -187,7 +188,7 @@ ALL = (
     Machine("crab", N_("Crab"), 8, "CRAB", (3, 2, 0x5F), 0, PATHED, 2, None, 0, 100),
     Machine("sea_pig", N_("Swimming Koma pig"), 8, "SEA_PIG", (3, 2, 0x5E), 0, PATHED, 1, None, 0, 0),
     Machine("bridge", N_("Bridge that falls apart"), 13, "BRIDGE", (3, 4, 0x46), 0, PATHED | TURNS, 0, None, 0, 200),
-    Machine("drum", N_("Bouncing drum"), 14, "DRUM", (2, 4, 0x48), 0, PATHED, 0, None, 0, 0),
+    Machine("drum", N_("Trampoline"), 14, "DRUM", (2, 4, 0x48), 0, PATHED, 0, None, 0, 0),
 )
 
 KEYS = tuple(dict.fromkeys(m.key for m in ALL if m.key != "small_plant"))       # as the palette has them
@@ -304,7 +305,9 @@ def _moves(plant, _held):
         "lhu v0, 0x62(s0)", "nop", "ori v0, v0, 0xff00", "sh v0, 0x62(s0)",
         "KEEPS:", "lw t6, 0x20(sp)", "lbu t3, 11(s1)", "bne t6, zero, STAYS", f"andi t5, t4, {CLIMBS}", "bne t5, zero, CLIMB",
         "lhu t0, 0x32(s0)", "beq t3, zero, STAYS", "lw t5, 0xc4(s0)", f"andi t0, t4, {BARE}", "bne t0, zero, LOW", "lhu v0, 0x66(s0)",
+        "addiu v0, t3, -%d" % LEVEL, "beq v0, zero, STRAIGHT", "nop",
         "beq zero, zero, STAYS", "sb t3, 8(s0)",        # so many of its parts are drawn
+        "STRAIGHT:", "beq zero, zero, STAYS", "sh zero, 8(t5)",
         "LOW:", "beq zero, zero, STAYS", "sh v0, 8(t5)",
         "CLIMB:", "sll t3, t3, 4", "subu v0, t0, t3", "sh v0, 0x60(s0)",
         "STAYS:", "beq v1, zero, END", "lbu v0, 6(s1)", "bne t6, zero, PLACED", "sb v0, 0x2a(s0)",
@@ -517,7 +520,8 @@ def _pack(overlay, machine, height, plane, chosen, home=None, slot=None):
         lift = round(height) - stands if machine.flags & FIXED else 0
         return ROW.pack(routine, machine.place, _slot(overlay, machine) if slot is None else slot, plane & 0x7F, USED | machine.flags, lift, number,
                         max(1, min(255, round(chosen.reach / STEP))) if machine.flags & CLIMBS else
-                        int(chosen.low) if machine.flags & BARE else int(machine.key == "rope" and not chosen.top))
+                        int(chosen.low) if machine.flags & BARE else LEVEL if machine.key == "barrel_swing" else
+                        int(machine.key == "rope" and not chosen.top))
     if family(machine) is THINGS:
         slot, over = machine.slot, [0]
         if machine.key == "fruit":
@@ -890,6 +894,28 @@ def _swims(address, machine, moved, goods, first, exe):
 GEYSER_LOOK = (5, 0), (2, 10), (2, 4)       # packets of its water, foot and top; where the corner of its texture is told
 
 
+def _capper(address, machine, moved, goods, first, exe):
+    """Around a Capper: only ice turns it blue. Its own code does so whenever it is grabbed or thrown away, for in its level
+    it was put out before that; and it waits for its flame to shrink, which is not there in another level."""
+    number = 4 * (first + goods.models.index((guest_look.FILES, 0x2D)) if goods.models else 0x2D)
+    high, low = _halves(guest_look.MODELS_AT)
+    lines = [
+        "addiu sp, sp, -0x20", "sw ra, 0x10(sp)", "sw s0, 0x14(sp)", "sw zero, 0x18(sp)", "lbu t0, 4(a0)", "addiu t1, zero, 2",
+        "bne t0, t1, CALL", "addu s0, a0, zero", "lbu t0, 0xbf(s0)", "lbu t1, 5(s0)", "bne t0, zero, CALL", "addiu t2, zero, 4",
+        "beq t1, t2, ICE", "addiu t2, zero, 7", "beq t1, t2, ICE", "lw t3, 0xc0(s0)", "nop", "lw t4, 0x40(t3)",
+        "beq zero, zero, CALL", "sw t4, 0x18(sp)",
+        "ICE:", "lbu t0, 6(s0)", "lw t1, 0x10(s0)", "bne t0, zero, CALL", "nop", "bne t1, zero, CALL",
+        f"lui t0, {high:#x}", f"lw t0, {low}(t0)", "lw t3, 0xc0(s0)", f"lw t1, {number + 4}(t0)", "addiu t2, zero, 1",
+        "addu t1, t1, t0", "sw t1, 0x40(t3)", "sb t2, 0xbf(s0)", "sb t2, 3(s0)", "sh zero, 0xe(s0)", "addiu t2, zero, 2", "sb t2, 6(s0)",
+        "addiu t2, zero, 3", "sb t2, 0(s0)"]
+    end = ["addu a0, s0, zero", "lw t4, 0x18(sp)", "nop", "beq t4, zero, END", "lw t3, 0xc0(s0)", "nop", "sw t4, 0x40(t3)",
+           "END:", "lw ra, 0x10(sp)", "lw s0, 0x14(sp)", "nop", "jr ra", "addiu sp, sp, 0x20"]
+    size = 4 * sum(not line.endswith(":") for line in (*lines, "jal", *end))
+    inside, inner = _around(address + size, machine, moved, goods, first, exe)
+    code = _assemble([*lines, "CALL:", f"jal {address + size | 0x80000000:#x}", *end], address)
+    return code + inside, {old: far + len(code) if far < 0x80000000 else far for old, far in inner.items()}
+
+
 def _plainer(source):
     """The geyser's level with one picture for all of the geyser's foot and one for all of its top."""
     image = bytearray(source.image)
@@ -991,7 +1017,7 @@ def _bridge(address, machine, moved, goods, first, exe):
     return code + _met(machine, moved)(address + len(code)), inner
 
 
-BEFORE = {"bridge": _bridge, "drum": _drum, "flame": _flame, "ball": _ball, "geyser": _geyser, "crab": _swims, "sea_pig": _swims}
+BEFORE = {"bridge": _bridge, "drum": _drum, "flame": _flame, "ball": _ball, "geyser": _geyser, "crab": _swims, "sea_pig": _swims, "lava_blob": _capper}
 
 
 def _holds_at(exe):
