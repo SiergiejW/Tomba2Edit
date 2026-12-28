@@ -310,6 +310,18 @@ class LevelRun:
         if self.chunk is not None:
             if self.chunk not in new_levels.levels(main):
                 raise ValueError(_tr('This level is not in the project any more.'))
+            # A generated level may restore private arrival words after MAIN
+            # has loaded. Honour an object/manual start in the test copy too.
+            if self.position is not None and 'TOMBA2.IDX' in files and 'TOMBA2.DAT' in files:
+                start, end = new_levels.overlay_range(files['TOMBA2.IDX'], self.chunk)
+                data = files['TOMBA2.DAT']
+                overlay = data[start:end]
+                own = new_levels.words(overlay)
+                for at in (offset, offset + 4):
+                    address = at + new_levels.EXE_BASE
+                    if address in own:
+                        own[address], = struct.unpack_from('<I', main, at)
+                files['TOMBA2.DAT'] = data[:start] + new_levels.with_words(overlay, own) + data[end:]
             files['MAIN.EXE'] = main = new_levels.for_test(bytes(main), self.chunk, arrival)
         if self.clone and (self.area not in town_clone.TEMPLATES or not new_levels.installed(main)
                            and not town_clone.linked(main)):

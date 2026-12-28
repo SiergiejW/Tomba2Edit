@@ -38,9 +38,9 @@ PIT_AREAS = (1, 4, 5, 6, 8, 0xB, 0xC, 0xE, 0xF)
 SURFACES = (
     Surface("ground", 0x0000, N_("Ground"), N_("An ordinary floor.")),
     Surface("dust", 0x0300, N_("Ground, second kind"), N_("An ordinary floor with the value most outdoor ground has.")),
-    Surface("slide", 0x2000, N_("Slippery slope"), N_("Tomba slows down on it.")),
-    # The sitting slides are actions of the area's own program: anywhere else they leave him sitting for good.
-    Surface("steep", 0x3000, N_("Steep slide"), N_("Tomba sits down and slides to the bottom. It has to slope."), (0x12,)),
+    Surface("slide", 0x2000, N_("Slippery slope"), N_("Going left, Tomba sits down and slides, and can jump off. Going right he climbs it slowly. Its left end has to be the lower one.")),
+    # Both sitting slides of class 0 work everywhere through game/slide.py, the snow one is area 4's own code.
+    Surface("steep", 0x3000, N_("Steep slide"), N_("Going either way, Tomba sits down and slides to the bottom, and can jump off. It has to slope by 21 degrees or more.")),
     Surface("steep", 0x3500, N_("Snow slide"), N_("Tomba sits down and slides to the bottom. It has to slope."), (4,)),
     Surface("water", 0xD100, N_("Water"), _SWIM, (0,)),
     Surface("water", 0xD100, N_("Water"), _SWIM_PURE, (6,), 0x5200, 320),
@@ -76,13 +76,6 @@ def passes(kind):
     return bool(kind & FLOOR) and kind & 0xF00 in NOT_STOOD_ON
 
 
-def freezes(area, kind):
-    """Would Tomba sit down on this floor and never get up? The game starts its slide by the kind alone."""
-    if not kind & FLOOR or kind >> 12 != 3:
-        return False
-    return kind & 0xF00 == 0 and area != 0x12
-
-
 def falls_in(surface):
     """Is this something he has to fall into, with no floor close under it?"""
     return passes(surface.top | FLOOR) and surface.top & HAZARD != 0
@@ -98,3 +91,12 @@ def is_pit(kind):
 
 def role(kind):
     return "floor" if kind & FLOOR else "ceiling" if kind & CEILING else "slope"
+
+
+ROLES = {"floor": N_("Floor"), "ceiling": N_("Ceiling"), "wall": N_("Wall"), "slope": N_("Steep face")}
+
+
+def title(area, kind, what):
+    """What to call a surface (`what`: floor, ceiling, wall or slope) of this kind in that area."""
+    found = find(area, kind) if what == "floor" else None
+    return found.name if found and found.key not in ("ground", "dust") else ROLES.get(what, what)

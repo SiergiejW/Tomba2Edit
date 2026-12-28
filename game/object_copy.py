@@ -111,7 +111,10 @@ def moved_slots(exe):
 def free_from(exe, overlay):
     """Overlay offset behind the last table any level has in the free memory."""
     from formats.collision import town_collision
-    pickups = [a - placement.OVERLAY_BASE + pickup_edit.TABLE_CAPACITY for a in pickup_edit._exe_table(exe)[1] if a]
+    from game import new_levels
+    # A bare level's sentinel is in its header, outside the table window.
+    pickups = [a - placement.OVERLAY_BASE + pickup_edit.TABLE_CAPACITY for a in pickup_edit._exe_table(exe)[1]
+               if a and a != new_levels.EMPTY]
     ends = [pickup_edit.TABLES_OFFSET, (town_collision.window(overlay) or (0, 0))[1], *(end for _start, end in moved_slots(exe))]
     return max(ends + [e for e in pickups if e > pickup_edit.TABLES_OFFSET]) + 15 & ~15
 

@@ -219,6 +219,7 @@ class ProjectMixin:
         sop_path = self.bins_viewer.sop_viewer.sop_path
         sop_edits = self.bins_viewer.all_edits()
         project_state = self._translation_project_state()
+        window_state = self._window_state()
         overlay_sources = {}                    # {name: path}: each file goes in once
         for path in (*(self.overlay_for_area(chunk) for chunk in range(4, 26)),
                      *self.mod_overlay_files()):        # files a boot mod patched (gui/main_window/skip_intro.py)
@@ -376,6 +377,7 @@ class ProjectMixin:
                     # dialogue with it - see disc/source_disc.
                     "source_disc": self.source_disc,
                     "editor_state": project_state,
+                    "window": window_state,
                 }
                 stage_manifest = os.path.join(stage, "tomba2project.json")
                 with open(stage_manifest, "w", encoding="utf-8") as f:
@@ -437,6 +439,7 @@ class ProjectMixin:
                      "size": os.path.getsize(os.path.join(project_dir, relative))}
                     for _, relative in stage_overlays], output_sop)
             self._restore_translation_project_state(project_state)
+            self._restore_trees(window_state["trees"])
             self.load_translation_tab(cd_dir)
             self.mainexe_viewer.reload_preview_font(
                 cd_dir, self.preview_glyph_top())

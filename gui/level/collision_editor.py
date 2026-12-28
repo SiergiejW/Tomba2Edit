@@ -12,7 +12,7 @@ from formats.archive import repacker
 from formats.collision import scld_parser, surfaces, town_collision
 from formats.collision.scld_edit import HOPS, CollisionError, Strip, Switch, Wall
 from formats.collision.scld_geometry import CEILING, FLOOR
-from game import game_build, new_levels
+from game import game_build, new_levels, slide
 from gui.i18n import N_, tr as _tr
 from gui.level.collision_doc import Doc, Ground
 from gui.level.collision_views import CollisionView, ProfileView
@@ -498,10 +498,6 @@ class CollisionEditor(QDialog):
         else:
             kind |= thing.kind & 0x8F | (surfaces.GRIP if self.grip.isChecked() else 0) | (
                 surfaces.HANG_LOW if self.grip.isChecked() and self.low.isChecked() else 0)
-        if surfaces.freezes(self.area, kind):
-            self.say(_tr("Tomba would sit down on this and never get up: only one level's program has this slide."))
-            self._picked()
-            return
         self.doc.change(lambda: self.doc.plane.change_strip(thing, kind=kind))
 
     def _knot_height(self, value):
@@ -663,9 +659,13 @@ class CollisionEditor(QDialog):
             window._stage_entry_edit(e, data, _tr("Collision"))
         start = doc.start if self.level is not None and doc.start_changed and doc.start else None
 
+        slides = self.area not in (slide.AREA, slide.OWN) and any(
+            slide.slides(r.kind) for plane in doc.collision.planes for cell in plane.cells for r in cell.records)
+
         def change(files):
+            out = {'MAIN.EXE': slide.install(files['MAIN.EXE'], files['A05.BIN'])} if slides else {}
             if start is None:
-                return {}
+                return out
             number, s = start
             x, z = doc.collision.planes[number - 1].at(s)
             y = doc.y_at(number, s)
@@ -675,7 +675,7 @@ class CollisionEditor(QDialog):
             first, last = new_levels.overlay_range(files['TOMBA2.IDX'], self.chunk)
             numbers = sorted(self.level.arrivals) or [self._first_arrival(exe)]
             dat[first:last] = new_levels.with_start(bytes(dat[first:last]), exe, numbers, (round(x), round(y) - 140, round(z)), number)
-            return {'TOMBA2.DAT': bytes(dat)}
+            return {**out, 'TOMBA2.DAT': bytes(dat)}
         if not new_level._rewrite(panel, change, self.chunk, title):
             window.pending_file_edits.clear()
             window.pending_file_edits.update(before)

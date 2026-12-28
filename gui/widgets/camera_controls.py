@@ -520,6 +520,22 @@ class CameraControls:
             self._glide_timer.timeout.connect(self._glide_step)
         self._glide_timer.start(GLIDE_INTERVAL_MS)
 
+    def place(self):
+        """Where the camera stands, or is gliding to, for put()."""
+        timer = getattr(self, "_glide_timer", None)
+        at = (self.camera_x, self.camera_y, self.camera_z, self.camera_angle_h, self.camera_angle_v)
+        if timer is not None and timer.isActive():
+            at = (*self._glide[1], *at[len(self._glide[1]):])
+        return [float(v) for v in (*at, self.orbit_distance or 0.0)]
+
+    def put(self, place):
+        self.stop_glide()
+        self._framed_on = None
+        self._framed = True
+        (self.camera_x, self.camera_y, self.camera_z, self.camera_angle_h, self.camera_angle_v, distance) = place
+        self.orbit_distance = distance or self.orbit_distance
+        self.widget.update()
+
     def _glide_step(self):
         start, target, step, frames = self._glide
         step += 1

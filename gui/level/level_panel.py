@@ -156,6 +156,7 @@ class LevelEditorPanel(QWidget):
         self.vram_for_area = lambda _chunk: None
         self._select_when_loaded = None     # (handler, slot) of an object just added
         self._shown_vram = None
+        self._camera_back = None            # ((chunk, version), camera): where its first stage puts the camera
         self._come_back = None              # ((chunk, version), its scene, its view): what set_disc opens, not the first level
         # MAIN.EXE, where the routines that decide what each object is
         # drawn with live - see game/handler_models.py.
@@ -757,6 +758,36 @@ class LevelEditorPanel(QWidget):
         else:
             self.summary.setText(_tr("This disc holds no areas with a level in them."))
 
+    def place(self):
+        """What is on screen, JSON-safe, for come_back_to()."""
+        if self.chunk is None:
+            return None
+        waiting = self._camera_back
+        camera = waiting[1] if waiting and waiting[0] == (self.chunk, self.level_version) else self.viewer.camera_controls.place()
+        view = self._requested_view if self._loading else self.view_box.currentData()
+        return {"chunk": self.chunk, "version": self.level_version, "edit": self.viewer.edit_mode,
+                "progress": self.progress_box.currentIndex(), "view": view, "camera": camera}
+
+    def come_back_to(self, place):
+        """Have the next set_disc open what place() described; anything unreadable opens the first level."""
+        self._come_back = self._camera_back = None
+        try:
+            key = int(place["chunk"]), int(place["version"])
+            view, camera = place.get("view"), [float(v) for v in place.get("camera") or ()]
+            progress, edit = int(place.get("progress", 0)), bool(place.get("edit", True))
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return
+        self._cancel_load()
+        self.chunk = None                   # so that the switches below load nothing
+        (self.viewer.edit_action if edit else self.viewer.preview_action).setChecked(True)
+        if 0 <= progress < self.progress_box.count():
+            self.progress_box.blockSignals(True)
+            self.progress_box.setCurrentIndex(progress)
+            self.progress_box.blockSignals(False)
+        self._come_back = key, None, tuple(view) if isinstance(view, list) else view
+        if len(camera) == 6:
+            self._camera_back = key, camera
+
     def _areas_with_rooms(self):
         """Which chunks are worth opening.
 
@@ -1033,6 +1064,9 @@ class LevelEditorPanel(QWidget):
         self.viewer.load_scene(scene,
             frame=not self._stage_seen and not self._stage_keep_camera,
             prepared=prepared[:4])
+        back, self._camera_back = self._camera_back, None
+        if back is not None and back[0] == (self.chunk, self.level_version):
+            self.viewer.camera_controls.put(back[1])
         marks.append(("scene", time.perf_counter()))
         stopped = getattr(scene, "progress", None) == TIME_STOPPED and scene.area_index in NATIVE_STOPPED
         animations = prepared[4]
@@ -2819,8 +2853,8 @@ class LevelEditorPanel(QWidget):
         if instance.door is not None:
             from gui.level.door_editor import restyled
             instance.door = restyled(self.scene, instance.door, source)
-            instance.angle, hinge = instance.door.turn, instance.door.hinge
-            instance.offsets = (level_scene.view_offset((hinge[0], 0, hinge[1])),)
+            instance.angle = instance.door.turn
+            instance.offsets = (level_scene.door_offset(instance.door),)
         elif instance.tunnel is not None:
             instance.tunnel = instance.tunnel._replace(file=source[0], group=source[1])
         instance.source = source

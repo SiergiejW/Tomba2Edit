@@ -126,3 +126,16 @@ WEATHER_CODE = {
         "b37d177c1bd02c2f7be5add5b3ab38ac7acfec8bad861d376c79d322510679c2",
         "bea5b2961b3a766c861ea6172b80e34be16873b235039f2c53041f6cf98a5cb4"),
 }
+
+# What the four library routines game/slide.py writes over hold, as shipped.
+SLIDE_CODE = {
+    "us-retail": "6e2e81636223a8f1848b7461f31133ab2904dc50fe10f12e5283c2620172d1e3",
+    "jp-retail": "0234c992017e93cd69caef720bf15b7055ac1e3c2a6a32cdbaa70b92cde1241e",
+    "eu-retail": "2b362a3df168490a86bfeeda60f85ed7c80263538a9251f1e567c145f7dc451f",
+    "fr-retail": "a6cb2dbe9b87f789d4d3f65fdb02098a8931f0240bc168d81208b1fbe249c9c7",
+    "de-retail": "f436796e5f7efd44675d5a36f1f5671894b6735152c07a01719848427f7d9b7b",
+    "it-retail": "e7ba0197b082084da5d51a67b9b86fc426a743439ca4d18714b76e728d6f19e7",
+    "es-retail": "54fe56e30e6ad6557a7c35bbb8bea9d04015d5aba9ee2a8ad1219df5ff5d5539",
+    "proto-0928": "220f081ec272ba1138574b758605ca4289f4d4ce5be009915141b38308309bb5",
+    "proto-1111": "310c5d97ec24062d6c05b2198315547b210ddee6232f3a0922bbf7213c564005",
+}

@@ -746,6 +746,11 @@ def view_offset(offset):
     return (z, -y, x)
 
 
+def door_offset(door):
+    """How far a door's model is from the place the door stands at."""
+    return view_offset((door.hinge[0], -door.lift, door.hinge[1]))
+
+
 # Game axes to view axes and back - its own inverse.
 VIEW_AXES = np.array([[0.0, 0.0, 1.0], [0.0, -1.0, 0.0], [1.0, 0.0, 0.0]])
 
@@ -2763,7 +2768,7 @@ class LevelScene:
             elif shown is not None:
                 sources = ((shown.file, shown.group),)
                 if door is not None:
-                    offsets = (view_offset((door.hinge[0], 0, door.hinge[1])),)
+                    offsets = (door_offset(door),)
             elif not art:
                 built = self.built_actor(record.handler)
                 if built is not None:
@@ -3913,14 +3918,14 @@ class LevelScene:
             if part == 0:
                 return lines
         if view in (None, "all"):
-            overlay.add_scld(lines, self.planes, style=style)
+            overlay.add_scld(lines, self.planes, style=style, area=self.area_index)
         elif rooms and view in rooms:
             # A room loads no collision of its own (its enter routine only
             # fills slot 15), so what it stands on is the area's SCLD where
             # the room is.
             chosen = self._room_planes(view, rooms[view])
             low, high = rooms[view]
-            overlay.add_scld(lines, chosen, style=style, all_entries=self.planes, bounds=(
+            overlay.add_scld(lines, chosen, style=style, all_entries=self.planes, area=self.area_index, bounds=(
                 low[0] - ROOM_REACH, high[0] + ROOM_REACH,
                 low[2] - ROOM_REACH, high[2] + ROOM_REACH))
         datasets = town_collision.find(self.overlay_data) if self.overlay_data else ()

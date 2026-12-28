@@ -87,11 +87,12 @@ from gui.main_window.text import TextMixin
 from gui.main_window.vram import VramMixin
 from gui.main_window.disc import DiscMixin
 from gui.main_window.project import ProjectMixin
+from gui.main_window.last_view import LastViewMixin
 from gui import i18n
 from gui.i18n import tr as _tr, N_
 
 
-class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMixin, CharacterSwapMixin, SkipIntroMixin, FileEditsMixin, TextureMigrationMixin, TextMixin, VramMixin, DiscMixin, ProjectMixin, QMainWindow):
+class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMixin, CharacterSwapMixin, SkipIntroMixin, FileEditsMixin, TextureMigrationMixin, TextMixin, VramMixin, DiscMixin, ProjectMixin, LastViewMixin, QMainWindow):
     # Overlay ids run six ahead of the IDX chunk they belong to: chunk 0
     # is START.BIN's id 6, so chunk 4 is id 10, which is A00.BIN. Every
     # one of the 22 chunks carrying a TXTD lines up with an Axx.BIN this

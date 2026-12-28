@@ -814,7 +814,7 @@ class LevelViewer(SMSTViewer):
             return
         style = self.collision_options.style
         if self.show_collider_ids:
-            style = replace(style, numbers=True)
+            style = replace(style, numbers=True, kinds=True)
         # The load worker built the default style's lines; any other is built here.
         lines = (getattr(self.scene, "_prepared_collision", {}).get(self.view if self.part is None else ('part', self.part))
                  if style == collision_overlay.CollisionStyle() else None)

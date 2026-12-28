@@ -99,6 +99,7 @@ class CollisionStyle:
     samples: bool = False       # a cross at every record
     fill: bool = True           # translucent curtains under floors and over ceilings
     numbers: bool = False       # plane numbers (views that can draw text)
+    kinds: bool = False         # what each surface is, next to its plane number
     color: str = "type"         # one of COLOR_MODES
     only_plane: object = None   # an entry index: draw only that plane
 
@@ -301,7 +302,44 @@ def _native_arrow(lines, model, group_index, origin, toward):
     return True
 
 
-def add_scld(lines, entries, bounds=None, style=None, all_entries=None, arrow_model=None):
+LABEL_EVERY = 1500.0        # a long surface says again what it is
+WALL_DEPTH = 200.0          # a wall is a few cells thick: one label
+
+
+def _kind_labels(lines, g, area, wanted, walls, bounds):
+    """What every surface of a plane is, once for each that goes on without a break."""
+    def put(point, kind, info, role):
+        point = game_to_view(*point)
+        if scld_render.contains(bounds, point):
+            lines.labels.append((point, f"P{g.number} {_tr(surfaces.title(area, kind, role))}",
+                                 _color(CollisionStyle(), None, kind, info)))
+    runs = []
+    for seg in sorted((s for s in g.segments if wanted[s.role]), key=lambda s: min(g.s_of(s.a[0], s.a[2]), g.s_of(s.b[0], s.b[2]))):
+        ends = sorted((g.s_of(p[0], p[2]), p[1]) for p in (seg.a, seg.b))
+        name = surfaces.title(area, seg.kind, seg.role)
+        run = next((r for r in runs if r[0] == name and abs(r[1][0] - ends[0][0]) <= 4 and abs(r[1][1] - ends[0][1]) <= 4), None)
+        if run is None:
+            run = [name, None, []]
+            runs.append(run)
+        run[1] = ends[1]
+        run[2].append((ends[0][0], seg))
+    for _name, (last, _y), found in runs:
+        first = found[0][0]
+        count = max(1, round((last - first) / LABEL_EVERY))
+        for n in range(count):
+            middle = first + (last - first) * (n + 0.5) / count
+            _s, seg = min(found, key=lambda f: abs(f[0] - middle))
+            put(seg.mid, seg.kind, seg.info, seg.role)
+    shown = []
+    for wall in g.walls if walls else ():
+        s = g.s_of(wall.x, wall.z)
+        key = wall.y_bottom, wall.y_top, wall.kind & 0x0C
+        if not any(key == other and abs(s - at) <= WALL_DEPTH for other, at in shown):
+            put(wall.mid, wall.kind, wall.info, "wall")
+        shown.append((key, s))
+
+
+def add_scld(lines, entries, bounds=None, style=None, all_entries=None, arrow_model=None, area=None):
     """Each entry's collision as `style` says. `bounds` (x0, x1, z0, z1) keeps
     only what stands inside it; `all_entries` are the planes a lane switch or
     link may lead to (default: `entries`, which a view may have cut down)."""
@@ -392,7 +430,10 @@ def add_scld(lines, entries, bounds=None, style=None, all_entries=None, arrow_mo
                     continue
                 for k in range(4):
                     lines.line(corners[k], corners[(k + 1) % 4], CELL_COLOR)
-        if style.numbers:
+        labels = len(lines.labels)
+        if style.kinds:
+            _kind_labels(lines, g, area, wanted, style.walls, bounds)
+        if style.numbers and len(lines.labels) == labels:
             mx, mz = (g.x1 + g.x2) / 2, (g.z1 + g.z2) / 2
             lines.labels.append((game_to_view(mx, g.baseline_y, mz), str(g.number),
                                  scld_render.entry_color(entry.index)))

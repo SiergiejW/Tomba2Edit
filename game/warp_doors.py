@@ -31,6 +31,7 @@ MARK_AT = SPAN - 8                          # the rows end here
 ROW = struct.Struct("<4B3h3hB2B3B")
 ROWS = 6
 USED, BACKWARDS, FAR = 1, 2, 4
+LIFT = 0xF8                                 # the rest of the flags: how far up the model goes, a multiple of 8
 # file, group, used, -; turn; its x and z axis; a step along it
 TUNNEL_ROW = struct.Struct("<4B5h")
 TUNNEL_ROWS = 2
@@ -38,8 +39,8 @@ LANDING, STEP = 140, 12
 TURN = 0x1000
 RECORD = bytes((1, 4)) + bytes(6) + bytes((15,)) + bytes(11)        # what a signpost's record starts from
 
-# hinge: from the middle of the door to its origin, in the model's own x and z
-Door = namedtuple("Door", "file group condition hinge turn backwards", defaults=(0, (0, 0), 0.0, False))
+# hinge: from the middle of the door to its origin, in the model's own x and z; lift: from its foot up to it
+Door = namedtuple("Door", "file group condition hinge turn backwards lift", defaults=(0, (0, 0), 0.0, False, 0))
 Tunnel = namedtuple("Tunnel", "file group turn", defaults=(0.0,))
 # Where a door leads: page 0 is the game's own level, area None this very level.
 Link = namedtuple("Link", "handler slot area arrival page", defaults=(None, 0, 0))
@@ -96,16 +97,19 @@ def _model():
 
 def _door_code(address, sounds=0):
     from game import new_levels
-    inside = ("lbu v1, 21(s1)", f"sb v1, {game_build.reach(new_levels.INSIDE)}(t1)") if new_levels.available() else ()
+    inside = ("lbu v1, 21(s1)", f"sb v1, {game_build.reach(new_levels.INSIDE)}(t1)",
+              # A forced page can use the current area's program. Invalidate
+              # the cached area id so the disc loader reads the new page.
+              "sb v1, 511(t2)") if new_levels.available() else ()
 
     def near(at, reach, below):         # Tomba's coordinate within `reach` of the door's, else AWAY
         return (f"lh v1, {at}(s0)", "nop", "subu v0, v0, v1", f"addiu v0, v0, {reach}", f"sltiu v0, v0, {reach + below}",
                 "beq v0, zero, AWAY")
     return _assemble(address, ROW, ROWS, (
         *_FRAME, *_row_of(address, ROW, ROWS), *(line.format(turn=8) for line in _model()),
-        "lw a0, 0xc0(s0)", "lhu v0, 4(s1)", "lhu v1, 6(s1)", "sh v0, 0(a0)", "sh v1, 4(a0)",
-        "sh zero, 0x50(s0)", "addiu v1, zero, 0xa0", "sh v1, 0x80(s0)", "sll v1, v1, 1",
-        "sh v1, 0x82(s0)", "addiu v1, zero, 0xed", "sh v1, 0x84(s0)", "sh v1, 0x86(s0)",
+        "lw a0, 0xc0(s0)", "lhu v0, 4(s1)", "lhu v1, 6(s1)", "sh v0, 0(a0)", "lbu v0, 3(s1)", "sh v1, 4(a0)",
+        f"andi v0, v0, {LIFT}", "subu v0, zero, v0", "sh v0, 2(a0)",
+        "sh zero, 0x50(s0)", "lui v1, 0x140", "ori v1, v1, 0xa0", "sw v1, 0x80(s0)", "addiu v1, zero, 0xed", "sh v1, 0x84(s0)", "sh v1, 0x86(s0)",
         "RUN:", "jal @8007778C", "addu a0, s0, zero", *(line.format("t0") for line in _TOMBA),
         "lui t1, 0x800c", "lbu v0, 0x2b(s0)", "lui t2, 0x1f80", "beq v0, zero, NOBODY", "addiu v1, zero, 0x45",
         "sb v1, at@800BF840(t1)",                               # the hint says "to look inside", not "to read signs"
@@ -140,7 +144,7 @@ def _door_code(address, sounds=0):
         "addiu v0, zero, 1", "sb v0, 0x134(t2)", "sb v0, at@800BF839(t1)", "addiu v0, zero, 2", "sb v0, at@800BF80F(t1)",
         "lbu a0, at@800BF870(t1)", "lbu v0, 3(s1)", "lbu a1, at@800BF871(t1)", f"andi v0, v0, {FAR}", "beq v0, zero, GO", "nop",
         *inside[:1], "lbu a0, 20(s1)", "lbu a1, 19(s1)", *inside[1:],
-        "GO:", "sll a0, a0, 8", "or a0, a0, a1", "sh a0, at@800BF83A(t1)", "beq zero, zero, STATE", "addiu v0, zero, 4",
+        "GO:", "sb a1, at@800BF83A(t1)", "sb a0, at@800BF83A+1(t1)", "beq zero, zero, STATE", "addiu v0, zero, 4",
         *_GONE, "SOUND:", "sb v0, 5(s0)", "addu a1, zero, zero", "jal @80074590", "addu a2, zero, zero", "beq zero, zero, POSE", "nop",
         "STATE:", "sb v0, 5(s0)",
         "POSE:", "lw a0, 0xc0(s0)", "lbu v0, 3(s1)", "lhu v1, 0x50(s0)", f"andi v0, v0, {BACKWARDS}", "beq v0, zero, TURNED",
@@ -240,7 +244,7 @@ def read(overlay, handler, slot):
     if at is None or not overlay[at + 3] & USED:
         return None
     file, group, condition, flags, x, z, turn = ROW.unpack_from(overlay, at)[:7]
-    return Door(file, group, condition, (x, z), _degrees(turn), bool(flags & BACKWARDS))
+    return Door(file, group, condition, (x, z), _degrees(turn), bool(flags & BACKWARDS), flags & LIFT)
 
 
 def tunnel(overlay, handler, slot):
@@ -270,7 +274,7 @@ def _pack(door, target, landing):
         raise ValueError(_tr("The warp landing is outside the playable coordinate range."))
     if target.page >= new_levels.FORCED:
         raise ValueError(_tr("The project has too many levels for a door to lead to this one."))
-    flags = USED | BACKWARDS * bool(door.backwards) | FAR * (target.area is not None)
+    flags = USED | BACKWARDS * bool(door.backwards) | FAR * (target.area is not None) | door.lift & LIFT
     return ROW.pack(door.file, door.group, door.condition, flags, *(int(round(v)) for v in door.hinge), _units(door.turn),
                     x, y, z, plane & 0x7F, target.slot, new_npc._block_index(target.handler), target.arrival,
                     target.area or 0, new_levels.FORCED | target.page if target.area is not None else 0)
@@ -287,7 +291,7 @@ def _reserve(overlay, count, code, mark, at_of, rows, needs):
     """(overlay with the shared code in it, [(handler, slot)] of `count` free rows)."""
     if not all(needs):
         raise ValueError(_tr("Doors are not supported in this version of the game."))
-    out = new_npc._editable_overlay(overlay)
+    out = bytearray(renew(new_npc._editable_overlay(overlay)))      # a block made earlier may not know lifts
     spots = []
     taken = lambda handler, slot: out[at_of(out, handler, slot) + (3 if mark == MARK else 2)]
     for block in range(new_npc.MAX_NPCS - 1):

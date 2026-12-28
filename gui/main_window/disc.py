@@ -935,6 +935,10 @@ class DiscMixin:
             self.sfx_panel.set_project_bank(mainexe_path, bin_dir,
                                             track if track and os.path.isfile(track) else None)
         self._load_bins(overlays, sop_path)
+        window_state = manifest.get("window")
+        if not isinstance(window_state, dict):
+            window_state = {}
+        self.level_panel.come_back_to(window_state.get("level"))
         self._load_level_editor()
         self._load_img_browser()
         # MOVIE sits where MAIN.EXE and BIN do - beside the CD folder,
@@ -962,6 +966,7 @@ class DiscMixin:
         selected = self.tree_view.selectionModel().selectedIndexes()
         if selected:
             self.on_tree_selection_changed()
+        self._restore_window_state(window_state)
 
     def export_iso(self):
         """Rebuild the currently opened disc as a new .iso, applying any

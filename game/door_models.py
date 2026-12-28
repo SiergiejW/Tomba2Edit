@@ -90,6 +90,11 @@ def is_across(points):
     return bool(high[0] - low[0] > high[2] - low[2])
 
 
+def lift(points):
+    """How far a model has to go up to stand on its lowest corner; some have their origin in the middle."""
+    return min(max(0, round(-points[:, 1].min() / 8) * 8), warp_doors.LIFT)
+
+
 def door(points, source, condition=0, along=0.0, away=True):
     """A Door showing the model whose corners are `points`, standing along a path that runs at `along`
     degrees, opening away from the camera or towards it."""
@@ -100,7 +105,7 @@ def door(points, source, condition=0, along=0.0, away=True):
     turn = along + (90.0 if across else 0.0)
     reach = -hinge[1] if across else -hinge[0]              # which way along the path it runs from its hinge
     backwards = (reach > 0) == bool(away)
-    return warp_doors.Door(*source, condition, (round(hinge[0]), round(hinge[1])), (turn + 180) % 360 - 180, backwards)
+    return warp_doors.Door(*source, condition, (round(hinge[0]), round(hinge[1])), (turn + 180) % 360 - 180, backwards, lift(points))
 
 
 def angle(direction):
