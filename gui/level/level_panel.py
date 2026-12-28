@@ -392,26 +392,6 @@ class LevelEditorPanel(QWidget):
         self.save_options = SaveBox(self)
         edit_layout.addWidget(self.save_options)
 
-        # A03's Seeds of Strength: a position relative to one track node.
-        self.seed_options = QGroupBox(_tr("Seed of Strength"), self)
-        seed_form = QFormLayout(self.seed_options)
-        self.seed_node = QSpinBox(self)
-        self.seed_node.setToolTip(_tr('The game tests this seed only while the trolley is on '
-                                      'this track node. Changing it keeps the seed where it is.'))
-        self.seed_node.valueChanged.connect(self._on_seed_node)
-        nearest = QPushButton(_tr("Nearest node"), self)
-        nearest.setToolTip(_tr('Use the track node passing closest to the seed. A seed hung '
-                               'over a jump may need a node further along.'))
-        nearest.clicked.connect(self._seed_nearest_node)
-        node_row = QHBoxLayout()
-        node_row.addWidget(self.seed_node, 1)
-        node_row.addWidget(nearest)
-        seed_form.addRow(_tr("Track node"), node_row)
-        self.seed_offset = QLabel(self)
-        seed_form.addRow(_tr("Offset"), self.seed_offset)
-        edit_layout.addWidget(self.seed_options)
-        self.seed_options.hide()
-
         self.keep_button = QPushButton(_tr("Keep models"), self)
         self.keep_button.setToolTip(
             _tr("Write the models picked by hand into labels/placements.json, "
@@ -741,6 +721,7 @@ class LevelEditorPanel(QWidget):
         self._saved_files = {}
         self._find_new_levels()
         self._repair_legacy_pickups()
+        self._repair_moved_seeds()
         areas = {}
         for chunk in self._areas_with_rooms():
             name = (area_names or {}).get(chunk)
@@ -1050,7 +1031,7 @@ class LevelEditorPanel(QWidget):
         self._update_area_scripts()
         # Textured VRAM colours what this stage saw drawn.
         from psx import vram_preview
-        vram_preview.publish_level(self.chunk, vram_preview.scene_regions(scene))
+        vram_preview.publish_level(self.chunk, vram_preview.scene_regions(scene), self.dat_path)
         from psx.vram_viewer import vram_index_image
         if not self._stage_seen or vram != self._shown_vram:
             self._shown_vram = vram
@@ -1989,7 +1970,6 @@ class LevelEditorPanel(QWidget):
         self._filling = True
         self._fill_row(row, instance)
         self._fill_boxes(instance)
-        self._fill_seed_options(instance)
         self._filling = False
 
     # --- the selected instance ----------------------------------------
@@ -2015,7 +1995,6 @@ class LevelEditorPanel(QWidget):
         model it draws with is named by the DAT ids it comes from."""
         if instance is None:
             self.pickup_options.hide()
-            self.seed_options.hide()
             print("selected: nothing")
             return
         area = f"AREA_{self.chunk:02X}" if self.chunk is not None else "level"
@@ -2688,7 +2667,6 @@ class LevelEditorPanel(QWidget):
             self.boxes['Angle'].setEnabled(False)
             self.model_box.setEnabled(False)
         self._fill_pickup_options(instance)
-        self._fill_seed_options(instance)
         self._filling = False
 
     def _fill_boxes(self, instance):
@@ -2830,7 +2808,6 @@ class LevelEditorPanel(QWidget):
         self._filling = True
         try:
             self._fill_boxes(instance)
-            self._fill_seed_options(instance)
             if row is not None:
                 self._fill_row(row, instance)
         finally:
@@ -2938,50 +2915,6 @@ class LevelEditorPanel(QWidget):
         entry = next((e for e in self._catalog() if e.reward == selected), None)
         self.pickup_category.addItem(entry.item_type if entry else _tr("Native pickup"))
         self.pickup_reward.setEnabled(not getattr(self, "_loading", False))
-
-    def _fill_seed_options(self, instance):
-        track = getattr(self.scene, "trolley_track", None)
-        shown = instance.seed is not None and bool(track)
-        self.seed_options.setVisible(shown)
-        if not shown:
-            return
-        was = self.seed_node.blockSignals(True)
-        self.seed_node.setRange(0, len(track) - 1)
-        self.seed_node.setValue(instance.seed[1])
-        self.seed_node.blockSignals(was)
-        self.seed_node.setEnabled(not getattr(self, "_loading", False))
-        at = tuple(int(round(v)) for v in instance.game_position)
-        try:
-            node, offset = trolley_seeds.read(self.scene.overlay_data)[instance.seed[0]]
-        except (ValueError, IndexError):
-            node = offset = None
-        if node != instance.seed[1] or trolley_seeds.position(track, node, offset) != at:
-            _node, offset = trolley_seeds.solve(track, at, instance.seed[1])
-        self.seed_offset.setText(", ".join(map(str, offset)))
-
-    def _set_seed_node(self, node):
-        instance = self._instance(self.viewer.selected)
-        if instance is None or instance.seed is None or node == instance.seed[1]:
-            return
-        self.undo.remember(("seed node", instance.index))
-        instance.seed = (instance.seed[0], node)
-        self._scene_memory_cache.clear()
-        self._placement_dirty = True
-        self._filling = True
-        try:
-            self._fill_seed_options(instance)
-        finally:
-            self._filling = False
-
-    def _on_seed_node(self, node):
-        if not self._filling:
-            self._set_seed_node(node)
-
-    def _seed_nearest_node(self):
-        instance = self._instance(self.viewer.selected)
-        track = getattr(self.scene, "trolley_track", None)
-        if instance is not None and instance.seed is not None and track:
-            self._set_seed_node(trolley_seeds.nearest_node(track, instance.game_position))
 
     def _pickup_category(self, record):
         if record.chest:
@@ -3743,6 +3676,22 @@ class LevelEditorPanel(QWidget):
             return _tr("unapplied changes to the current level")
         return _tr('{0} edited level file(s) ({1}{2})').format(len(names), ', '.join(names[:4]), '...' if len(names) > 4 else '')
 
+    def _repair_moved_seeds(self):
+        """Have the game look for the trolley race's seeds a project moved before it could."""
+        path = next((p for p in self._all_overlay_paths()
+                     if Path(p).name.upper() == trolley_seeds.IMAGE + ".BIN"), None)
+        if path is None or not self.exe_path or not os.path.isfile(self.exe_path):
+            return
+        from game import game_build
+        try:
+            game_build.use(self.exe_path)
+            before = Path(path).read_bytes()
+            after = trolley_seeds.refresh(before)
+            if after != before:
+                self._placement_files.update(self._write_placement_files({path: after}))
+        except (ValueError, OSError, struct.error):
+            return
+
     def _repair_legacy_pickups(self):
         """Move a project saved with the first, crashing item layout into
         the free RAM window (game/pickup_edit.py)."""
@@ -3917,8 +3866,8 @@ class LevelEditorPanel(QWidget):
         return True
 
     def _stage_seeds(self, overlay):
-        """A03's seed table with every moved Seed of Strength solved onto its
-        node; an untouched seed keeps its record byte for byte."""
+        """A03's seed table with every moved Seed of Strength solved onto the
+        track; an untouched seed keeps its record byte for byte."""
         track = getattr(self.scene, "trolley_track", None)
         seeds = {i.seed[0]: i for i in self.scene.instances if i.seed is not None}
         if not seeds or not track:
@@ -3927,9 +3876,8 @@ class LevelEditorPanel(QWidget):
         for number, instance in seeds.items():
             node, offset = records[number]
             at = tuple(int(round(v)) for v in instance.game_position)
-            if node != instance.seed[1] or trolley_seeds.position(track, node, offset) != at:
-                records[number] = trolley_seeds.solve(track, at, instance.seed[1])
-            instance.note = level_scene.seed_note(*records[number])
+            if trolley_seeds.position(track, node, offset) != at:
+                records[number] = trolley_seeds.solve(track, at)
         return bytearray(trolley_seeds.write(overlay, records))
 
     def _keep_models(self):

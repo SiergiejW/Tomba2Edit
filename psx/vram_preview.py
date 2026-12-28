@@ -12,41 +12,24 @@ very palette that asset draws it through, which is the closest a
 static VRAM view can get to "how it actually looks" without running
 the game.
 
-WHAT THIS CANNOT KNOW
-
-Only what the area's own SDAT and trailer name, and nothing any other
-area's chunk contributes on top (see psx/vram_map). A texel two
-different assets both sample with two different CLUTs is coloured by
-whichever region is discovered last - there is no way to show both in
-one static image. And, same as texture migration's own preview, this
-knows nothing about what the game uploads into VRAM itself while
-running.
+A texel may be drawn with multiple palettes. The preview resolves those
+locally, keeping the palettes of neighbouring textures independent.
+The IMG browser adds the sprite tables and palette banks from its disc.
 """
-import copy
+import os
 import struct
 
 from formats.archive import format_detect
 from psx import vram as psx_vram
 
-# The cell every region's colour is spread to - see render().
-CELL = 16
+# Alignment of the packed model textures.
+CELL = 8
 
-# Which formats a plain SDAT scan bothers to survey - MDAT is gathered
-# separately, through area_mdat_entries()/exportMDAT() rather than
-# format_detect, since an MDAT entry's own drawmap header is what tells
-# it apart and format_detect already reads that the same way (see
-# formats/archive/format_detect.py's own MDAT detector). The order is what a
-# texel a LATER kind also claims wins - sprites and backgrounds last,
-# since a recoloured effect (a status flash, a palette-swapped enemy)
-# is more often the interesting one to end up seeing.
-_KINDS = ("SMST", "BGMP", "SPRT")
+_KINDS = ("SMST", "BGMP", "SPRT", "MDAT")
 
 
 class Patch:
-    """One rectangle of a texture page, and the CLUT it is read through -
-    shaped to match what formats.sprites.sprt_render.VRAMTextures.piece_image
-    needs, so that (already correct, already tested) sampler is what
-    actually draws every kind of region here, not a second copy of it."""
+    """Source rectangle and CLUT, in the same units as an SPRT piece."""
 
     __slots__ = ("u0", "v0", "ww", "hh", "hflip", "vflip",
                 "page_byte_x", "page_row0", "clut_address", "clut_index",
@@ -179,6 +162,7 @@ def area_regions(idx_path, dat_path, chunk_index):
 
     regions = []
 
+    rooms = set()
     # MDAT first, so a room's own floor and walls are what a texture
     # actually placed there overrides, not the other way round.
     try:
@@ -187,6 +171,7 @@ def area_regions(idx_path, dat_path, chunk_index):
             try:
                 model = exportMDAT(dat_start + offset, dat_path)
                 regions += regions_from_polygons(model.get("polygons"))
+                rooms.add(dat_start + offset)
             except (OSError, ValueError, struct.error, IndexError):
                 continue
     except (OSError, struct.error):
@@ -198,22 +183,28 @@ def area_regions(idx_path, dat_path, chunk_index):
     except (OSError, struct.error):
         pass
 
+    # Water Temple and some secondary rooms live in TRAIL, outside SDAT.
     with open(dat_path, "rb") as dat:
-        for address, size in entries:
+        for address, size in dict.fromkeys(entries):
+            if address in rooms:
+                continue
             dat.seek(address)
             blob = dat.read(size)
             match = format_detect.best(blob)
             if not match or match.kind not in _KINDS:
                 continue
             try:
-                if match.kind == "SMST":
+                if match.kind == "MDAT":
+                    model = exportMDAT(address, dat_path)
+                    regions += regions_from_polygons(model.get("polygons"))
+                elif match.kind == "SMST":
                     model = parse_smst(blob, address=address)
                     regions += regions_from_polygons(model.get("polygons"))
                 elif match.kind == "SPRT":
                     regions += regions_from_sprt(parse_sprt(blob))
                 elif match.kind == "BGMP":
                     regions += regions_from_bgmp(parse_bgmp(blob))
-            except (FormatError, ValueError, struct.error, IndexError):
+            except (FormatError, ValueError, struct.error, IndexError, OSError):
                 continue
     return regions
 
@@ -261,14 +252,27 @@ _level_regions = {}
 _listeners = []
 
 
-def publish_level(chunk_index, regions):
-    _level_regions[chunk_index] = regions
+def _disc_key(dat_path):
+    if not dat_path:
+        return None
+    try:
+        stamp = os.stat(dat_path).st_mtime_ns
+    except OSError:
+        stamp = None
+    return os.path.normcase(os.path.abspath(dat_path)), stamp
+
+
+def publish_level(chunk_index, regions, dat_path=None):
+    _level_regions[chunk_index] = (_disc_key(dat_path), regions)
     for listener in list(_listeners):
         listener(chunk_index)
 
 
-def level_regions(chunk_index):
-    return _level_regions.get(chunk_index, [])
+def level_regions(chunk_index, dat_path=None):
+    source, regions = _level_regions.get(chunk_index, (None, []))
+    if source and dat_path and source != _disc_key(dat_path):
+        return []
+    return regions
 
 
 def on_level_regions(listener):
@@ -324,62 +328,89 @@ def render(vram_bytes, regions):
     return base
 
 
-def render_layer(vram_bytes, regions, cells=True):
-    """Just the painted regions, transparent everywhere else - so a
-    caller can put them over any reading of the rest without redoing
-    this (a CLUT crosshair steps far faster than this paints)."""
+def _runs(start, size):
+    """UV runs, split at the hardware wrap before placing them on the atlas."""
+    end = start + min(size, 256)
+    yield start, min(end, 256)
+    if end > 256:
+        yield 0, end - 256
+
+
+def texture_map(palettes, regions, cells=True):
+    """Signed palette byte address + 1 per texel (negative for 8bpp).
+
+    SMST often stops one texel short of a boundary, e.g. a 23x16 UV
+    box inside a 24x16 tile. Count the union of each palette's UVs in
+    each 8x8 cell. Repeated faces and single-texel samples elsewhere on
+    the page must not be able to steal the last column of that tile.
+    """
     import numpy as np
+
+    groups = {}
+    for p in regions:
+        if p.ww <= 0 or p.hh <= 0 or not 0 <= p.clut_address < psx_vram.VRAM_SIZE:
+            continue
+        key = (p.page_byte_x * 2, p.page_row0, p.clut_address, p.is_8bpp)
+        groups.setdefault(key, set()).add((p.u0, p.v0, p.ww, p.hh))
+
+    shape = psx_vram.ATLAS_HEIGHT, psx_vram.ATLAS_WIDTH
+    owners = np.zeros(shape, np.int32)
+    scores = np.zeros(shape, np.uint8)
+    for (x, y, address, eight), boxes in groups.items():
+        if not any(palettes[address:address + (512 if eight else 32)]):
+            continue
+        scale = 2 if eight else 1
+        mask = np.zeros((256, 256 * scale), bool)
+        for u, v, w, h in boxes:
+            for left, right in _runs(u, w):
+                for top, bottom in _runs(v, h):
+                    mask[top:bottom, left * scale:right * scale] = True
+        mask = mask[:, :shape[1] - x]
+        rows, cols = mask.shape
+        # Work only on occupied cells. An exact claim always beats padding.
+        blocks = mask.reshape(rows // CELL, CELL, cols // CELL, CELL)
+        cover = blocks.sum(axis=(1, 3), dtype=np.uint8)
+        by, bx = np.nonzero(cover)
+        if not len(by):
+            continue
+        yy = by[:, None, None] * CELL + np.arange(CELL)[None, :, None]
+        xx = bx[:, None, None] * CELL + np.arange(CELL)[None, None, :]
+        exact = mask[yy, xx]
+        strength = cover[by, bx, None, None] + exact * np.uint8(65)
+        if not cells:
+            strength[~exact] = 0
+        yy, xx = y + yy, x + xx
+        old = scores[yy, xx]
+        take = (strength >= old) & (strength != 0)
+        scores[yy, xx] = np.maximum(old, strength)
+        code = -(address + 1) if eight else address + 1
+        owners[yy, xx] = np.where(take, code, owners[yy, xx])
+    return owners
+
+
+def colour_map(vram_bytes, owners, palettes):
+    """Read each assigned texel once, including both halves of 8-bit pixels."""
+    import numpy as np
+    from psx.vram_viewer import vram_texels
+
+    indices = vram_texels(vram_bytes)
+    if owners.min() < 0:
+        y, x = np.nonzero(owners < 0)
+        indices[y, x] = np.frombuffer(vram_bytes, np.uint8).reshape(psx_vram.VRAM_ROWS, -1)[y, x // 2]
+    words = np.frombuffer(palettes, dtype='<u2')
+    offsets = (np.abs(owners) - 1) // 2 + indices
+    colours = np.pad(words, (0, 256))[offsets]
+    colours[owners == 0] = 0
+    rgba = np.zeros((*owners.shape, 4), np.uint8)
+    for channel, shift in enumerate((0, 5, 10)):
+        rgba[..., channel] = ((colours >> shift) & 31) * 8
+    rgba[..., 3] = (owners != 0) * 255
+    return rgba
+
+
+def render_layer(vram_bytes, regions, cells=True):
+    """The painted patches, transparent elsewhere."""
     from PIL import Image
 
-    from formats.sprites.sprt_render import VRAMTextures
-    from psx.vram_viewer import TEXEL_HEIGHT, TEXEL_WIDTH
-
-    base = Image.new("RGBA", (TEXEL_WIDTH, TEXEL_HEIGHT), (0, 0, 0, 0))
-    textures = VRAMTextures(vram_bytes)
-    # Every 16x16 cell a region touches, whole, first: a face paints only
-    # its own UV box, and the texels between faces stayed grey outlines.
-    # The exact boxes go on top after. A cell takes the CLUT covering most
-    # of it - the first one to touch it could be a neighbour's, which put
-    # the town's grass through a water palette.
-    cover = {}                      # cell key -> {CLUT address: (texels, region)}
-    for region in regions if cells else ():
-        for cu in range(region.u0 // CELL * CELL, region.u0 + region.ww, CELL):
-            for cv in range(region.v0 // CELL * CELL, region.v0 + region.hh, CELL):
-                if cu >= psx_vram.UV_WRAP or cv >= psx_vram.UV_WRAP:
-                    continue
-                area = ((min(cu + CELL, region.u0 + region.ww) - max(cu, region.u0))
-                        * (min(cv + CELL, region.v0 + region.hh) - max(cv, region.v0)))
-                key = (region.page_byte_x, region.page_row0, region.is_8bpp, cu, cv)
-                by_clut = cover.setdefault(key, {})
-                total, first = by_clut.get(region.clut_address, (0, region))
-                by_clut[region.clut_address] = (total + area, first)
-    fills = []
-    for (_x, _y, _eight, cu, cv), by_clut in cover.items():
-        _area, region = max(by_clut.values(), key=lambda found: found[0])
-        cell = copy.copy(region)
-        cell.u0, cell.v0, cell.ww, cell.hh = cu, cv, CELL, CELL
-        fills.append(cell)
-    # Where palettes compete for the same texels (one texture drawn as
-    # grass, dirt and rock), the one covering most of the page goes last.
-    weight = {}
-    for region in regions:
-        key = (region.page_byte_x, region.page_row0, region.clut_address)
-        weight[key] = weight.get(key, 0) + region.ww * region.hh
-    exact = sorted(regions, key=lambda r: weight[(r.page_byte_x, r.page_row0,
-                                                  r.clut_address)])
-    for region in fills + exact:
-        try:
-            patch = np.array(textures.piece_image(region).convert("RGBA"))
-        except (IndexError, ValueError):
-            continue
-        # Opaque, colour 0 as the black it holds: a transparent texel let
-        # the palette painted under it show through as speckles.
-        clear = patch[..., 3] == 0
-        patch[clear, :3] = 0
-        patch[..., 3] = 255
-        patch = Image.fromarray(patch, "RGBA")
-        if region.is_8bpp:
-            patch = patch.resize((patch.width * 2, patch.height), Image.Resampling.NEAREST)
-        # paste clips a patch running off the canvas's edge.
-        base.paste(patch, region.dest)
-    return base
+    owners = texture_map(vram_bytes, regions, cells)
+    return Image.fromarray(colour_map(vram_bytes, owners, vram_bytes))

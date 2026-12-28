@@ -87,11 +87,6 @@ class ModelsMixin:
         choices = [(_tr('page {0}').format(', '.join(str(p) for p in sorted(used))), clut)
                    for clut, used in sorted(pages.items())]
         self.vram_viewer.set_clut_choices(choices)
-        # For the VRAM view's Textured mode - see psx/vram_preview.
-        if chunk_index is not None and self.dat_file:
-            self.vram_viewer.set_area_source(
-                os.path.join(os.path.dirname(self.dat_file), "TOMBA2.IDX"),
-                self.dat_file, chunk_index)
         if vram_bytes is not None:
             self.vram_viewer.set_vram_bytes(
                 vram_bytes, name or self.vram_viewer.source_name)

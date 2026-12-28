@@ -25,6 +25,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from OpenGL import GL
+from PyQt6.QtGui import QVector2D
 from PyQt6.QtOpenGL import QOpenGLBuffer, QOpenGLVertexArrayObject
 
 from gui import gl_profile
@@ -41,6 +42,8 @@ FAINT_ALPHA = 0.35          # a town's floors: a net of outlines over every stre
 FILL_ALPHA = 0.3
 FILLED = ("wall", "door")
 HIDDEN = 0.5
+BURIED = 150.0              # this far behind the geometry a town's lines are half as strong again, world units
+DEPTH_UNIT = 3
 LINE_WIDTH = 2.0
 FILL_DEPTH = 40.0           # how far a floor's curtain hangs below it, a ceiling's rises above
 ARROW_HEAD = 90.0           # a lane-switch arrow's head, world units
@@ -218,6 +221,7 @@ class Lines:
         self.ranges = {}            # entry index -> (first vertex, count) in surface
         self.vranges = {}           # the same in vertical
         self.labels = []            # (position, text, rgb): plane numbers
+        self.buried = False         # hidden lines fade by how far behind they are
         self.linked = set()         # plane ends already joined, so a link is drawn once
 
     def line(self, a, b, rgb, vertical=False):
@@ -539,9 +543,11 @@ class Overlay:
                          QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer), 0]
                         for _ in range(5)]
         self._pending = None
+        self._buried, self._depth, self._depth_size = 0.0, None, None
 
     def set(self, lines, scale):
         self._pending = lines.arrays(scale)
+        self._buried = BURIED / scale if getattr(lines, "buried", False) else 0.0
         arrows = self._pending[3][0]
         if len(arrows):
             self._arrow_points = np.ones((len(arrows), 4), dtype=np.float32)
@@ -588,6 +594,30 @@ class Overlay:
                    | (xyz < -w).reshape(-1, 3, 3).all(axis=1))
         return not outside.any(axis=1).all()
 
+    def _scene_depth(self, program, mvp):
+        """Hand the program the depth drawn so far. False in a flat view, where nothing is nearer by perspective."""
+        rows = np.array(mvp.data(), dtype=np.float64).reshape(4, 4).T
+        length = float(rows[3, :3] @ rows[3, :3])
+        if length < 1e-12:
+            return False
+        ratio = float(rows[2, :3] @ rows[3, :3]) / length           # z = ratio * w + rest
+        x, y, width, height = (int(v) for v in GL.glGetIntegerv(GL.GL_VIEWPORT))
+        GL.glActiveTexture(GL.GL_TEXTURE0 + DEPTH_UNIT)
+        if self._depth is None:
+            self._depth = GL.glGenTextures(1)
+        GL.glBindTexture(GL.GL_TEXTURE_2D, self._depth)
+        if self._depth_size != (width, height):
+            GL.glTexImage2D(GL.GL_TEXTURE_2D, 0, GL.GL_DEPTH_COMPONENT24, width, height, 0, GL.GL_DEPTH_COMPONENT, GL.GL_FLOAT, None)
+            GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_NEAREST)
+            GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_NEAREST)
+            self._depth_size = width, height
+        GL.glCopyTexSubImage2D(GL.GL_TEXTURE_2D, 0, 0, 0, x, y, width, height)
+        GL.glActiveTexture(GL.GL_TEXTURE0)
+        program.setUniformValue("sceneDepth", DEPTH_UNIT)
+        program.setUniformValue("sceneDepthOrigin", QVector2D(x, y))
+        program.setUniformValue("depthTerms", QVector2D(ratio, float(rows[2, 3] - ratio * rows[3, 3])))
+        return True
+
     def draw(self, program, surface=True, vertical=True, mvp=None):
         """Draw with `program` bound, untextured, taking colour per vertex
         and opacity from its `alpha` uniform."""
@@ -604,8 +634,10 @@ class Overlay:
         GL.glEnable(GL.GL_BLEND)
         GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
         GL.glDisable(GL.GL_CULL_FACE)
+        buried = self._buried if self._buried and mvp is not None and self._scene_depth(program, mvp) else 0.0
         for func, scale in ((GL.GL_LESS, 1.0), (GL.GL_GREATER, HIDDEN)):
             GL.glDepthFunc(func)
+            program.setUniformValue("buriedRange", buried if func == GL.GL_GREATER else 0.0)
             program.setUniformValue("hiddenFadeRange", 12.0 if func == GL.GL_GREATER else 0.0)
             for (vao, _vbo, _cbo, count), alpha, on, mode in wanted:
                 if not (on and count):
@@ -614,6 +646,7 @@ class Overlay:
                 vao.bind()
                 GL.glDrawArrays(mode, 0, count)
                 vao.release()
+        program.setUniformValue("buriedRange", 0.0)
         if surface and self._layers[3][3] and self._arrows_visible(mvp):
             from gui.widgets.collision_models import NativeModelPass
             if not hasattr(self, '_model_pass'):

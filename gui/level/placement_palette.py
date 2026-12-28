@@ -16,7 +16,10 @@ PRESETS = (("chest", N_("Chest"), N_("Red chest")),
            ("spiker", N_("Flying spiker"), N_("Flies about and hurts with its spike; Tomba can grab it")),
            ("banshee", N_("Banshee"), N_("Flies round its place and dives at Tomba")),
            ("lava_blob", N_("Capper"), N_("Hops along; Tomba can jump on it")),
-           ("koma_pig", N_("Koma pig"), N_("Flies about and throws its weapon at Tomba")),
+           ("koma_town", N_("Koma pig (town)"), N_("Attacks Tomba when he comes near")),
+           ("koma_mine", N_("Koma pig (mine)"), N_("Attacks Tomba when he comes near")),
+           ("koma_ranch", N_("Koma pig (ranch)"), N_("Attacks Tomba when he comes near")),
+           ("koma_pig", N_("Koma pig (forest)"), N_("Flies about and throws its weapon at Tomba")),
            ("sea_pig", N_("Swimming Koma pig"), N_("Swims at the height it was put at and attacks Tomba")),
            ("ice_pig", N_("Big ice pig"), N_("Throws balls of ice; an item can be hidden inside")),
            ("toradako", N_("Toradako"), N_("A striped octopus that hops about and jumps at Tomba")),
@@ -125,6 +128,9 @@ class PlacementPalette(QListWidget):
         here = {m.key for m in machines.of_area(area)}
         items = [self.takeItem(0) for _ in range(self.count())]
         order = {kind: n for n, (kind, _label, _default) in enumerate(PRESETS)}
+        # the open level's own kind of Koma pig ahead of the others
+        pigs = sorted(machines.KOMA_PIGS, key=lambda kind: (kind not in here, order[kind]))
+        order.update(zip(pigs, sorted(order[kind] for kind in pigs)))
         texts = {kind: default for kind, _label, default in PRESETS}
         there = lambda item: not welcome and item.data(Qt.ItemDataRole.UserRole) in machines.KEYS and item.data(Qt.ItemDataRole.UserRole) not in here
         for item in sorted(items, key=lambda i: (there(i), order[i.data(Qt.ItemDataRole.UserRole)])):

@@ -34,7 +34,7 @@ class ViewLayout:
         self.box = QComboBox(viewer)
         self.box.hide()
         self.box.setAccessibleName(_tr("View layout"))
-        names = (_tr("Quad · textured perspective"), _tr("Perspective · wireframe"),
+        names = (_tr("Quad · textured perspective"), _tr("Perspective · textures and wireframe"),
                  _tr("Perspective · vertex colours"), _tr("Quad · wireframe level"),
                  _tr("Quad · textured level"), _tr("Perspective · edit"),
                  _tr("Perspective · clean"), _tr("Top"), _tr("Front"), _tr("Side"))
@@ -102,7 +102,7 @@ class ViewLayout:
 
     @property
     def wire(self):
-        return self.mode in (1, 3) or (self.ortho and self.mode != 4)
+        return self.mode == 3 or (self.ortho and self.mode != 4)
 
     @property
     def weather(self):

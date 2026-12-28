@@ -2742,6 +2742,8 @@ class LevelViewer(SMSTViewer):
         """The pickups, after the room's solid faces and before its blended
         ones: an apple inside AREA_09's ice is behind the ice, the way the
         game draws it, rather than floating in front of it."""
+        if self.views.mode == 1:
+            self._draw_wireframe()
         # Upload first: the count is only known once they are.
         self._sync_sprites()
         if not self.sprite_count:
@@ -2752,6 +2754,27 @@ class LevelViewer(SMSTViewer):
             GL.glActiveTexture(GL.GL_TEXTURE0)
             GL.glBindTexture(GL.GL_TEXTURE_2D, self.index_texture or 0)
             self.vao.bind()
+
+    def _draw_wireframe(self):
+        """The edges of everything drawn, in black over its own faces."""
+        program = self.shader_program
+        program.setUniformValue("useTextures", False)
+        program.setUniformValue("useFlat", True)
+        program.setUniformValue("flatColor", QVector3D(0., 0., 0.))
+        GL.glPolygonMode(GL.GL_FRONT_AND_BACK, GL.GL_LINE)
+        GL.glEnable(GL.GL_POLYGON_OFFSET_LINE)
+        GL.glPolygonOffset(-1., -1.)
+        GL.glDepthMask(GL.GL_FALSE)
+        try:
+            self._draw_pass(transparent=False)
+            self._draw_pass(transparent=True)
+        finally:
+            GL.glDepthMask(GL.GL_TRUE)
+            GL.glPolygonOffset(0., 0.)
+            GL.glDisable(GL.GL_POLYGON_OFFSET_LINE)
+            GL.glPolygonMode(GL.GL_FRONT_AND_BACK, GL.GL_FILL)
+            program.setUniformValue("useFlat", False)
+            program.setUniformValue("useTextures", self.texture_mode_enabled and bool(self.vram_raw_bytes))
 
     def draw_sprites(self):
         """The pickups, after the room so they sort against it."""
@@ -3260,6 +3283,7 @@ class LevelViewer(SMSTViewer):
         program.setUniformValue('hazeScale', float(self.haze_scale))
         program.setUniformValue('weatherOpacity', float(self.weather_opacity))
         if program is self.shader_program:
+            program.setUniformValue('plainTextures', self.views.mode == 1)
             palette = profile.palette if profile else 0
             if palette == 4:
                 # The same zone branch that draws the gradient skips

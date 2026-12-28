@@ -161,7 +161,7 @@ class ViewerDispatchMixin:
                         self.img_viewer.load_chunk(chunk, item_name, start)
                     return
 
-                # An area's VRAM: Textured, plain and CVRAM views.
+                # The indexed tree exposes the original VRAM bytes.
                 data = selected_item.data(Qt.ItemDataRole.UserRole) or ()
                 if item_name.endswith('.VRAM') and len(data) == 5                         and data[0] == "vram_uncompressed":
                     _kind, chunk_index, img_start, size, img_path = data
@@ -174,9 +174,6 @@ class ViewerDispatchMixin:
                                              _tr("Couldn't read TOMBA2.IMG:\n\n{0}").format(e))
                         return
                     self.widgets_area.setCurrentWidget(self.widgets["VRAM"])
-                    self.vram_viewer.set_area_source(
-                        os.path.join(os.path.dirname(self.dat_file), "TOMBA2.IDX"),
-                        self.dat_file, chunk_index)
                     self.vram_viewer.load_area(imgdata, item_name, img_start)
                     return
 

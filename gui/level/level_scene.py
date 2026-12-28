@@ -267,12 +267,6 @@ def _plane_kind(kind):
             "other": _tr("other", "plane kind")}.get(kind, kind)
 
 
-def seed_note(node, offset):
-    return _tr('track node {0}, offset {1}; collected within {2} units while the '
-               'trolley is on that node').format(node, ", ".join(map(str, offset)),
-                                                 trolley_seeds.REACH)
-
-
 def interior_name(scene):
     """A room by the game's own interior number (src_Interior), which is its
     scene index less one."""
@@ -782,6 +776,8 @@ MOUSE_AREA = 20                 # A0K, the Tiny Mouses' Berry Nuts minigame
 # FUN_A0K__8010c674 holds Tomba between these on the field, x and z alike; the
 # overlay's planes are the mouse house's (both of its datasets are the same one).
 FIELD_EDGE = (6000, 26000)
+FIELD_NET = 2000                # its ground is drawn as a net this wide
+TROLLEY_AREA, TRACK_NAMED = 3, 10       # A03; every how many of the track's points say their number
 FIELD_FLOOR, FIELD_WALL = -1472, 600        # the MDAT's ground; how tall the edge is drawn
 
 
@@ -3652,8 +3648,7 @@ class LevelScene:
             label = _tr('Seed of Strength {0}').format(number + 1)
             instances.append(Instance(
                 index=index, role="spawned", label=label, name=label,
-                x=x, y=y, z=z, seed=(number, node), marker=actor is None,
-                note=seed_note(node, offset)))
+                x=x, y=y, z=z, seed=(number, node), marker=actor is None))
             if actor is not None:
                 drew.add(id(actor))
                 # Its own recorded loop; a still picture if none was kept.
@@ -3889,6 +3884,10 @@ class LevelScene:
             heads = [view_point((x, FIELD_FLOOR - FIELD_WALL, z)) for x, z in (b, a)]
             if style.floors:
                 lines.line(*feet, overlay.PLAIN_SURFACE)
+                for at in range(low + FIELD_NET, high, FIELD_NET) if k < 2 else ():
+                    ends = ((at, low), (at, high)) if k else ((low, at), (high, at))
+                    lines.faint.extend(view_point((x, FIELD_FLOOR, z)) for x, z in ends)
+                    lines.faint_colors.extend((overlay.PLAIN_SURFACE,) * 2)
             if style.walls:
                 corners = feet + heads
                 for n, corner in enumerate(corners):
@@ -3896,6 +3895,28 @@ class LevelScene:
                 if style.fill:
                     lines.fills.extend(corners[n] for n in (0, 1, 2, 0, 2, 3))
                     lines.fill_colors.extend((overlay.PLAIN_WALL,) * 6)
+
+    def _trolley_track(self, lines, style):
+        """All the trolley race has for collision: the points its trolley goes through, and how each is banked."""
+        from game import trolley_seeds
+        from gui.widgets import collision_overlay as overlay
+        if style is not None and not style.floors:
+            return
+        try:
+            track = trolley_seeds.nodes(self.overlay_data)
+        except (ValueError, struct.error):
+            return
+        last = None
+        for n, (at, turn) in enumerate(track):
+            ends = [view_point(tuple(at[k] + side * turn[k][0] / 4096 for k in range(3)))
+                    for side in (-trolley_seeds.REACH, trolley_seeds.REACH)]
+            point = view_point(at)
+            lines.line(*ends, overlay.PLAIN_SURFACE)
+            if last is not None:
+                lines.line(last, point, overlay.PLAIN_SURFACE)
+            if n % TRACK_NAMED == 0:
+                lines.labels.append((point, f"T{n}", overlay.PLAIN_SURFACE))
+            last = point
 
     def collision(self, view=None, rooms=None, style=None, part=None):
         """gui.widgets.collision_overlay.Lines for what `view` shows: None the area,
@@ -3917,6 +3938,8 @@ class LevelScene:
             self._field_edge(lines, style)
             if part == 0:
                 return lines
+        if self.area_index == TROLLEY_AREA and view in (None, "all") and self.overlay_data:
+            self._trolley_track(lines, style)
         if view in (None, "all"):
             overlay.add_scld(lines, self.planes, style=style, area=self.area_index)
         elif rooms and view in rooms:
@@ -3934,6 +3957,7 @@ class LevelScene:
             number = town_collision.room_dataset(self.area_index, view - 1)
             if number < len(datasets):
                 inside = self._room_town_planes(view, datasets[number].planes)
+        lines.buried = bool(datasets)
         for number, dataset in enumerate(datasets):
             for plane in dataset.planes:
                 if number == 0:
@@ -3944,7 +3968,7 @@ class LevelScene:
                     overlay.add_town(lines, (plane,), view_point, plain=True)
                     middle = np.array(plane.outline(), dtype=float).mean(axis=0)
                     lines.labels.append((view_point(tuple(middle)), f"{_plane_kind(plane.kind)} {number}.{plane.index}",
-                                         (1.0, 1.0, 1.0)))
+                                         overlay.TOWN_COLORS.get(plane.kind, overlay.TOWN_COLORS["other"])))
         return lines
 
     def _other_doorways(self, markers):

@@ -31,7 +31,6 @@ from PyQt6.QtWidgets import (
 )
 
 from formats.images import img_codec
-from psx import vram as psx_vram
 from gui.widgets import panel_title
 from psx.vram_viewer import VRAMViewer, decode_vram_bytes
 from gui.i18n import tr as _tr, N_
@@ -143,9 +142,7 @@ class IMGBrowser(QWidget):
             "the rectangles the IMG stores separately compressed."))
         self.shards_box.toggled.connect(self._outline_shards)
 
-        # One big view: the same VRAM viewer the tree's .VRAM rows open -
-        # Textured, every reading, the CLUT crosshair.
-        self.viewer = VRAMViewer()
+        self.viewer = VRAMViewer(textured=True)
         self._shards = []
 
         left = QWidget(self)
@@ -171,6 +168,9 @@ class IMGBrowser(QWidget):
     def load(self, cd_folder):
         """Point the browser at an open disc's CD folder."""
         self.cd_folder = cd_folder
+        self._shards = []
+        self.table.clearSelection()
+        self.viewer.clear_image(new_disc=True)
         if not cd_folder:
             self.table.setRowCount(0)
             self.summary.setText(_tr("No disc open"))
@@ -229,6 +229,8 @@ class IMGBrowser(QWidget):
             self._show_all(path)
             return
         if not c["size"]:
+            self._shards = []
+            self.viewer.clear_image()
             self.viewer.info_label.setText(_tr('AREA_{0:02X} has no IMG chunk.').format(c['chunk']))
             return
         with open(path, "rb") as img:
@@ -241,37 +243,19 @@ class IMGBrowser(QWidget):
         # What Textured needs to find this area's own art.
         self.viewer.set_area_source(os.path.join(self.cd_folder, "TOMBA2.IDX"),
                                     os.path.join(self.cd_folder, "TOMBA2.DAT"),
-                                    c["chunk"])
+                                    c["chunk"], self._shards)
         self.viewer.set_vram_bytes(decode_vram_bytes(data), f"AREA_{c['chunk']:02X}.IMG")
         self._outline_shards(self.shards_box.isChecked())
         print(f"selected: AREA_{c['chunk']:02X}.IMG  chunk @ 0x{c['start']:X}  "
               f"{len(self._shards)} shard(s)")
 
     def _show_all(self, path):
-        """Every chunk decoded into one VRAM, later areas over earlier."""
-        vram = bytearray(psx_vram.VRAM_SIZE)
-        shards = []
-        with open(path, "rb") as img:
-            for c in self._chunks[1:]:
-                if not c["size"]:
-                    continue
-                img.seek(c["start"])
-                data = img.read(c["size"])
-                try:
-                    decoded = img_codec.decompress_chunk(data)
-                except Exception:
-                    continue
-                for (x, y, w, h, _packed), pixels in decoded:
-                    shards.append((x, y, w, h))
-                    row_bytes = w * 2
-                    for row in range(h):
-                        at = (y + row) * psx_vram.VRAM_STRIDE + x * 2
-                        vram[at:at + row_bytes] = pixels[row * row_bytes:(row + 1) * row_bytes]
-        self._shards = shards
-        self.viewer._area_source = None          # no one area's art to look for
-        self.viewer.set_vram_bytes(vram, _tr("TOMBA2.IMG (all chunks)"))
+        from formats.images.img_colours import overview
+
+        raw, self._shards, layer = overview(path, self._chunks[1:])
+        self.viewer.set_vram_bytes(raw, _tr("TOMBA2.IMG (all chunks)"), overview=layer)
         self._outline_shards(self.shards_box.isChecked())
-        print(f"selected: TOMBA2.IMG  all chunks  {len(shards)} shard(s)")
+        print(f"selected: TOMBA2.IMG  all chunks  {len(self._shards)} shard(s)")
 
     def _outline_shards(self, on):
         canvas = self.viewer.canvas

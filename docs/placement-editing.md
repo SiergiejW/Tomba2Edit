@@ -33,17 +33,22 @@ native table of the right kind needs its spawn code implemented first.
 
   | Level | Objects |
   | --- | --- |
-  | Town of the Fishermen (A00) | swing, wooden and tipping barrel, seesaw, pole, springboard, swinging platform, water plants |
-  | Large Mine Underground (A01) | hanging chain, fire anemone, lava blob |
-  | Kujara Ranch (A04) | snowball, egg, tilting plank, ice pillar, sucking anemone, big ice pig, bar to swing on, rope to pull, snowball to roll in, armadillo, red and blue Kokka bird, water plant |
+  | Town of the Fishermen (A00) | swing, wooden and tipping barrel, seesaw, pole, springboard, swinging platform, Koma pig, water plants |
+  | Large Mine Underground (A01) | hanging chain, fire anemone, Capper, Koma pig |
+  | Kujara Ranch (A04) | snowball, egg, tilting plank, ice pillar, sucking anemone, big ice pig, bar to swing on, rope to pull, snowball to roll in, armadillo, red and blue Kokka bird, Koma pig, water plant |
   | Kujara Ranch Summit (A05) | stone and ice block, hanging grab point, Toradako, water plant |
   | Donglin Forest (A06) | climbing swing, fruit with a face, spiked chestnut, horn to swing on, vine ladder, swinging cocoon, basket balance, peg, mushroom, wandering flame, banshee, Koma pig, water plant |
   | Water Temple (A08) | geyser with a platform, turning hammer, crab, swimming Koma pig, flying spiker, water plant |
   | Earth Pig boss (A0D) | bridge that falls apart |
-  | Water Pig boss (A0E) | bouncing drum |
+  | Water Pig boss (A0E) | trampoline |
 
   AP chests and magic flowers are in several levels; one that has its own uses
   it, the others take a guest.
+
+  Each of the five levels with a Koma pig has a kind of its own; it comes first in
+  the palette. The others bring their models, moves and program along: the
+  town, mine, forest, ranch and temple ones do not fit in every level, and the
+  editor says so.
 
 - A **red plus** at the upper right of a palette picture marks what the open
   level doesn't have yet: its model, and for an object its program, is taken

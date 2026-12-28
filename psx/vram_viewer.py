@@ -18,9 +18,8 @@ and lets the eye pick.
                 psx/vram_preview.py for what that can and can't
                 know.
 
-The viewer shows these as two views: Textured VRAM (the default: known
-patches through their own CLUTs, over whichever reading is chosen) and
-VRAM (the reading alone).
+The IMG browser opts into texture reconstruction. A .VRAM row in the
+index always shows one reading of the whole buffer.
 
 A CLUT can be typed in, chosen from the list a loaded model supplies, or
 picked straight off the image - right-click any palette row and the
@@ -485,13 +484,13 @@ class VRAMCanvas(QWidget):
 
 
 class VRAMViewer(QWidget):
-    """One area's VRAM in two views: Textured (every patch through the
-    CLUT that draws it) and VRAM (the plain readings)."""
+    """Raw VRAM, optionally with a separate textured view for the IMG tab."""
 
-    def __init__(self):
+    def __init__(self, *, textured=False):
         super().__init__()
         from psx import vram_preview
 
+        self._allow_textures = textured
         self.vram_bytes = None
         self._image = None
         self.clut_address = 0
@@ -502,14 +501,19 @@ class VRAMViewer(QWidget):
         # Set by MainWindow when a chunk is loaded for a specific area -
         # what "Textured" needs to go looking for that area's own art.
         self._area_source = None        # (idx_path, dat_path, chunk_index)
+        self._shards = ()
         self._region_cache = {}         # area_source -> [vram_preview.Patch]
-        self._layer = None              # (key, RGBA array) of painted regions
+        self._layer = None              # (key, RGBA array, palette spans)
+        self._overview = None           # all chunks, each with its own palettes
         self._stale = False             # level regions came in while hidden
         self._choices = []              # CLUT addresses a loaded model named
 
         self.view_tabs = QTabBar()
         for view in VIEWS:
             self.view_tabs.addTab(view)
+        if not textured:
+            self.view_tabs.setCurrentIndex(VIEWS.index(VIEW_VRAM))
+            self.view_tabs.hide()
         self.view_tabs.setToolTip(
             _tr("Textured VRAM: this area's art, each patch through the CLUT "
             "its SMST/SPRT/BGMP file or the level editor's capture draws "
@@ -566,7 +570,10 @@ class VRAMViewer(QWidget):
             "texels no known asset draws, or the whole of VRAM."))
         self.reach_box.currentTextChanged.connect(self._rerender)
         self.cluts_box = QCheckBox(_tr("CLUTs in colour"))
-        self.cluts_box.setChecked(True)
+        self.cluts_box.setChecked(textured)
+        if not textured:
+            self.reach_box.hide()
+            self.cluts_box.hide()
         self.cluts_box.setToolTip(
             _tr("Draw every palette row a known asset draws through (and the "
             "crosshair's) in its own colours instead of as grey indices."))
@@ -640,24 +647,39 @@ class VRAMViewer(QWidget):
         layout.addLayout(bottom)
         self.setMinimumWidth(320)
 
-        vram_preview.on_level_regions(self._level_regions_changed)
+        if textured:
+            vram_preview.on_level_regions(self._level_regions_changed)
         self._view_changed(self.view_tabs.currentIndex())
 
     # --- loading ------------------------------------------------------
 
-    def set_area_source(self, idx_path, dat_path, chunk_index):
+    def clear_image(self, *, new_disc=False):
+        if new_disc:
+            self._region_cache.clear()
+        self._area_source = self._layer = self._image = self.vram_bytes = None
+        self._overview = None
+        self._shards = ()
+        self.canvas.highlights = []
+        self.canvas.set_image(None)
+        self.info_label.setText(_tr("No VRAM loaded"))
+
+    def set_area_source(self, idx_path, dat_path, chunk_index, shards=()):
         """Where "Textured" should go looking for this area's own art.
         Call this before handing over the VRAM itself, so a viewer
         already on Textured picks the new area up on its very next
         render rather than the one after."""
         self._area_source = (idx_path, dat_path, chunk_index)
+        self._shards = shards
         self._layer = None
 
-    def set_vram_bytes(self, vram_bytes, name="VRAM"):
+    def set_vram_bytes(self, vram_bytes, name="VRAM", *, overview=None):
         """Show a megabyte of VRAM that somebody else has decompressed."""
         self.vram_bytes = bytearray(vram_bytes)
         self.source_name = name
         self._layer = None
+        self._overview = overview
+        if overview is not None:
+            self._area_source = None
         self._rerender()
         self.canvas.fit()
         return True
@@ -753,9 +775,12 @@ class VRAMViewer(QWidget):
     # --- views --------------------------------------------------------
 
     def _view(self):
-        return VIEWS[self.view_tabs.currentIndex()]
+        return VIEWS[self.view_tabs.currentIndex()] if self._allow_textures else VIEW_VRAM
 
     def _view_changed(self, _index):
+        textured = self._view() == VIEW_TEXTURED
+        self.reach_box.setVisible(textured)
+        self.cluts_box.setVisible(textured)
         self._rerender()
 
     def _read_through(self):
@@ -864,13 +889,16 @@ class VRAMViewer(QWidget):
                 rgba[..., 3] = 255
             spans = set()
             if textured:
-                regions, note = self._regions()
+                if self._overview is not None:
+                    layer, spans = self._overview
+                    spans = spans.copy()
+                else:
+                    regions, note = self._regions()
+                    layer, spans = self._painted(regions)
                 if self.reach_box.currentData() != REACH_ALL:
-                    layer = self._painted(regions)
                     drawn = layer[..., 3] > 0
                     rgba[drawn] = layer[drawn]
-                spans = clut_spans(regions)
-            if self.cluts_box.isChecked():
+            if textured and self.cluts_box.isChecked():
                 if through:
                     spans.add((self.clut_address, self._colours()))
                 paint_cluts(rgba, self.vram_bytes, spans)
@@ -903,7 +931,7 @@ class VRAMViewer(QWidget):
             except (OSError, struct.error):
                 regions = []
             self._region_cache[self._area_source] = regions
-        level = vram_preview.level_regions(chunk_index)
+        level = vram_preview.level_regions(chunk_index, dat_path)
         note = (_tr(" - {0} patch(es) from AREA_{1:02X}'s own files").format(len(regions), chunk_index) if regions else
                 _tr(" - nothing found in AREA_{0:02X}'s own files").format(chunk_index))
         note += (_tr(', {0} from the level editor').format(len(level)) if level else
@@ -917,9 +945,14 @@ class VRAMViewer(QWidget):
 
         key = (id(self.vram_bytes), len(regions))
         if self._layer is None or self._layer[0] != key:
-            layer = vram_preview.render_layer(self.vram_bytes, regions)
-            self._layer = (key, np.asarray(layer, dtype=np.uint8))
-        return self._layer[1]
+            if self._area_source and self._shards:
+                from formats.images.img_colours import reconstruct
+                layer, spans = reconstruct(self.vram_bytes, regions, self._area_source, self._shards)
+            else:
+                layer = np.asarray(vram_preview.render_layer(self.vram_bytes, regions))
+                spans = clut_spans(regions)
+            self._layer = (key, layer, spans)
+        return self._layer[1], self._layer[2].copy()
 
     def _on_hover(self, x, y):
         """Say where the cursor is in the terms the file formats use."""

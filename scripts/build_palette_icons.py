@@ -17,7 +17,7 @@ Every icon is the game's own art, not a drawing:
     copy     the chest twice, the one behind faded
     warp     two house doors with a double arrow between them
     fruit    the laughing and the crying Tomba fruit's doors, side by side
-    save     a save point of Kujara Ranch
+    save     a save point of the first level
     prop     a hut, an egg and a spinning top of the first level
     ..._door, tunnel    the models game/door_models.py offers
     swing, barrel, ... bundle    each of game/machines.py, added to its level and drawn as the editor draws it
@@ -59,8 +59,9 @@ LONG = {"chain": 9, "rope": 3, "icicle": 4, "vine": 5, "pull_rope": 3, "scales":
 VIEWS = {"swing": (-35, 12), "barrel": (-60, 12), "barrel_swing": (-50, 12), "seesaw": (-20, 14), "platform": (-35, 24),
          "board": (-35, 24), "chain": (-35, 8), "lift": (-75, 8), "stone": (-35, 24), "ice": (-35, 24), "plank": (-60, 14),
          "ap_chest": (-125, 14), "scales": (-125, 12), "ice_pig": (-50, 10), "bridge": (-50, 24), "drum": (-35, 24),
-         "geyser": (-35, 24), "sea_pig": (-125, -30)}
-SAVE_AREA, SAVE_POINT = 4, 0x800739AC
+         "geyser": (-35, 24), "sea_pig": (-125, -30),
+         "koma_town": (145, 12), "koma_mine": (-85, 12), "koma_ranch": (-85, 12),
+         "toradako": (145, 12), "red_bird": (145, 12), "spiker": (145, 12), "banshee": (55, 12), "lava_blob": (145, 12)}
 SPRITES = {"crystal": (6, 4), "apple": (0, 0), "item": (9, None)}
 # The Red Key's ground sprite lives only in Fishermen's own sprite file.
 AREA_SPRITES = {"item": FISHERMEN}
@@ -182,13 +183,13 @@ def _bright(image):
     return bright
 
 
-def _machines(retail):
-    """{palette item: picture} of everything game/machines.py can add."""
+def _machines(retail, only=()):
+    """{palette item: picture} of everything game/machines.py can add, or of `only` those."""
     from game import machines, new_levels, placement
     cd, main, out = os.path.join(retail, "CD"), os.path.join(retail, "MAIN.EXE"), {}
     step = lambda area: (0, 700) if area == 4 else (900, 0)         # along the path there
     for area in sorted({m.area for m in machines.ALL}):
-        wanted = [m for m in machines.of_area(area) if m.key in machines.KEYS and m.key not in out]
+        wanted = [m for m in machines.of_area(area) if m.key in machines.KEYS and m.key not in out and (not only or m.key in only)]
         if not wanted:
             continue
         name = f"A{area:02X}.BIN"
@@ -227,8 +228,6 @@ def _render_machines(cd, area, name, overlay, exe, out):
     built, vram = scene.build(), _vram(cd, area + FISHERMEN)
     for number, instance in enumerate(scene.instances):
         key = instance.machine and instance.machine[0].key
-        if area == SAVE_AREA and instance.placement is not None and instance.placement.handler == SAVE_POINT:
-            key = "save"
         if not key:
             continue
         yaw, elevation = VIEWS.get(key, (-35, 12))
@@ -309,6 +308,7 @@ def _fit(image):
 
 
 def build(retail, out_dir):
+    from game import save_points
     cd = os.path.join(retail, "CD")
     exe = os.path.join(retail, "MAIN.EXE")
     idx = open(os.path.join(cd, "TOMBA2.IDX"), "rb").read()
@@ -359,6 +359,9 @@ def build(retail, out_dir):
 
     scene, built, area_vram = _fishermen(retail)
     made["sign"] = _signpost(scene, built, area_vram)
+    made["save"] = retail_icon_render.render_model(
+        _model(cd, idx, FISHERMEN, 12), vram, groups=[save_points.LOOKS[0].group], size=SIZE, yaw=-125.0,
+        elevation=12.0, margin=6)
     made["copy"] = _copy(made["chest"])
     made["warp"] = _warp(_door(built, area_vram))
     made["fruit"] = made["door"] = _doors(retail)

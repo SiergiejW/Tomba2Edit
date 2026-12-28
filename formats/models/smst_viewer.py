@@ -1310,6 +1310,12 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 uniform bool useTextures;
                 uniform float alpha;
                 uniform float hiddenFadeRange;
+                // Fades what is hidden by how far behind it is, too: the depth of
+                // the picture and how depth goes with distance; 0 leaves it out.
+                uniform float buriedRange;
+                uniform sampler2D sceneDepth;
+                uniform vec2 sceneDepthOrigin;
+                uniform vec2 depthTerms;
                 // Which texels this pass wants: 0 all, 1 only the ones
                 // the hardware draws opaque, 2 only the ones it blends.
                 // A semi-transparent face carries both - the palette
@@ -1320,6 +1326,8 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 // the PSX's blend mode that a blend function cannot say.
                 uniform float blendWeight;
                 uniform bool stpOpaque;
+                // The textures by themselves, without vertex colours or haze.
+                uniform bool plainTextures;
                 // Whole frames along the texture page, for the surfaces
                 // that animate by UV - see formats/animation/uv_anim.py.
                 uniform vec2 uvOffset;
@@ -1409,10 +1417,16 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                         if (texelClass == 2 && !blended) discard;
                         vec3 fogged = tintedPalette(clutColor, fragFlags) * fragColor;
                         outColor = vec4(mix(clutColor.rgb * originalColor, fogged, weatherOpacity), 1.0);
+                        if (plainTextures) outColor.rgb = clutColor.rgb;
                         outColor.a = (blended ? blendWeight : 1.0) * alpha;
                     } else {
                         float fade = hiddenFadeRange > 0.0
                             ? 1.0 / (1.0 + pow((1.0 / gl_FragCoord.w) / hiddenFadeRange, 2.0)) : 1.0;
+                        if (buriedRange > 0.0) {
+                            float front = texelFetch(sceneDepth, ivec2(gl_FragCoord.xy - sceneDepthOrigin), 0).r * 2.0 - 1.0;
+                            float behind = max(1.0 / gl_FragCoord.w - depthTerms.y / (front - depthTerms.x), 0.0);
+                            fade /= 1.0 + pow(behind / buriedRange, 2.0);
+                        }
                         outColor = vec4(mix(originalColor, fragColor, weatherOpacity), alpha * fade);
                     }
                 }

@@ -195,7 +195,12 @@ class IMGViewer(QWidget):
             except (OSError, struct.error):
                 regions = []
             self._region_cache[self._area_source] = regions
-        pil_image = vram_preview.render(self._vram, regions)
+        from formats.images.img_colours import reconstruct
+        from PIL import Image
+        layer, spans = reconstruct(self._vram, regions, self._area_source, self._shards)
+        vram_preview.paint_cluts(layer, self._vram, spans)
+        pil_image = Image.new("RGBA", (psx_vram.ATLAS_WIDTH, psx_vram.ATLAS_HEIGHT), "black")
+        pil_image.alpha_composite(Image.fromarray(layer))
         qimage = ImageQt(pil_image).copy()
         note = (_tr("  [Textured: {0} patch(es) from AREA_{1:02X}'s own MDAT/SMST/SPRT/BGMP]").format(len(regions), chunk_index) if regions
                 else _tr("  [Textured: nothing found in AREA_{0:02X}'s own files]").format(chunk_index))

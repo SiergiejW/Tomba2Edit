@@ -87,6 +87,10 @@ def _settings(executable, game_ini=GAME_INI):
     games = root / source.get('Folders', 'GameSettings', fallback='gamesettings')
     if source.getboolean('Main', 'ApplyGameSettings', fallback=True) and (games / game_ini).is_file():
         _apply(config, _graphics(_read(games / game_ini)))
+    # The disc speedup above is ours: no warning about it at every start.
+    if 'Display' not in config:
+        config['Display'] = {}
+    config['Display']['OSDWarningDuration'] = '0'
     return config
 
 

@@ -51,6 +51,7 @@ LOOKS = {
     "toradako": Look(parts=(25,), raw=(26,)), "red_bird": Look(parts=(20, 21), raw=(22,)), "blue_bird": Look(parts=(20,), raw=(22,)),
     "geyser": Look((0x5D,), frames=((0x0F, 0x367F, 0, 64, 64, 64), (0x1B, 0x7D2F, 0, 64, 64, 56), (0x1A, 0x7FAD, 0, 0, 80, 64))),
     "flame": Look(sprites=tuple(range(4, 11))), "hammer": Look((0x44,)), "ball": Look((0x0B,)),
+    "koma_town": Look(parts=(22,), raw=(23,)), "koma_mine": Look(parts=(27,), raw=(28,)), "koma_ranch": Look(parts=(36,), raw=(37,)),
     "bridge": Look(tuple(range(9))), "drum": Look((0, 1)),
     "crab": Look(parts=(23,), raw=(24,)), "sea_pig": Look(parts=(21, 25), raw=(26,)),
 }

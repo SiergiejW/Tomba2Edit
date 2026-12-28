@@ -51,6 +51,8 @@ RANCH_SEEN = 0x80116B48
 LAVA_BLOB, BLOB_PATHS, BLOB_SLEEPS, BLOB_KEPT, KOMA_PIG, ON_GROUND = 0x801222FC, 0x80137214, 0x80113CB4, 0x80120804, 0x80130F1C, 0x80041AC0
 CRAB, CRAB_PATHS, CRAB_SEEN = 0x801356F8, 0x80146E9C, 0x80137920
 SEA_PIG, SEA_PIG_PATHS, SEA_PIG_SEEN, SEA_LEVEL, WATER = 0x801327A8, 0x80146DDC, 0x80135354, 0x8012DE84, 0x1F8001A4
+KOMA_TOWN, KOMA_TOWN_SEEN, KOMA_MINE, KOMA_RANCH, KOMA_RANCH_LEAVES, KOMA_RANCH_STOPS = 0x80145230, 0x8014047C, 0x80119778, 0x80124394, 0x80127E14, 0x8012807C
+RCOS = 0x80083F50
 GEYSER, GEYSER_PATHS, GEYSER_SEEN, GEYSER_WATER, GEYSER_SHAPE = 0x8012EA68, 0x80146208, 0x8012E168, 0x8011731C, 0x80145000
 GEYSER_FOAM, GEYSER_SPRAY = 0x801098D8, 0x801098F0      # six and nine pictures of its foot and of its top
 FLAME, FLAME_PATHS, FLAME_SPOTS = 0x8013529C, 0x80148E70, 0x80148C80
@@ -74,7 +76,8 @@ _BUILD = game_build.Addresses(globals(), main=(
     "PLACE", "RESOLVE", "POSE", "SURFACE", "LOOK", "ITEM", "SPAWN_ITEM", "ITEM_TABLES", "PURIFIED", "TIME", "PLANTS", "PLANTS_BROKEN", "OTHER_BITS",
     "FLOWERS", "CHESTS", "CHEST", "GIVEN", "START_EVENT", "SPAWN_MOVING", "SEEN", "UPDATE_EVENT", "ALLOCATE", "TIMES_HIT", "HELD_ON", "DANGLES", "CLIMBS_IT", "ON_GROUND",
     "HIVE_GONE", "SCALES_MOVED", "BIRDS_FREED", "HAMMER_STATE", "HAMMER_SHOWN", "FREEZE",
-    "CAMERA_KEPT", "CAMERA_LOOKS", "CAMERA_MOVES", "CAMERA_THERE"), overlay={
+    "CAMERA_KEPT", "CAMERA_LOOKS", "CAMERA_MOVES", "CAMERA_THERE", "RCOS"), overlay={
+    "KOMA_TOWN": "A00", "KOMA_TOWN_SEEN": "A00", "KOMA_MINE": "A01", "KOMA_RANCH": "A04", "KOMA_RANCH_LEAVES": "A04", "KOMA_RANCH_STOPS": "A04",
     **dict.fromkeys(("CRAB", "CRAB_PATHS", "CRAB_SEEN", "SEA_PIG", "SEA_PIG_PATHS", "SEA_PIG_SEEN", "SEA_LEVEL",
                       "GEYSER", "GEYSER_PATHS", "GEYSER_SEEN", "GEYSER_WATER", "GEYSER_SHAPE", "GEYSER_FOAM", "GEYSER_SPRAY", "HAMMER"), "A08"),
     **dict.fromkeys(("FLAME", "FLAME_PATHS", "FLAME_SPOTS"), "A06"), "BALL": "A04", "BRIDGE": "A0D", "BRIDGE_MET": "A0D", "DRUM": "A0E", "DRUM_MET": "A0E",
@@ -114,7 +117,7 @@ ROW = struct.Struct("<IBBBBhBB")
 SIZE = STUB + ROW.size
 USED, FIXED, FORGETS, CLIMBS, BARE = 1, 2, 4, 8, 16
 STEP, REACH = 16, 1200
-LEVEL = 2                                   # of a tipping barrel, in the same place: its beam starts level, not at its lowest
+LEVEL = 3                                   # the same of a tipping barrel, all of its parts: its beam starts level, not at its lowest
 # rows of plants, blocks and bundles: the original routine; the pickup it gives as the game writes one (behaviour,
 # reward, save bit); its slot, which of the area's hidden things (a plant: its path);
 # which machine; flags
@@ -134,7 +137,8 @@ Machine = namedtuple("Machine", "key label area routine head place flags slot co
 ALL = (
     Machine("swing", N_("Swing"), 0, "SWING", (1, 4, 4), 0x22, FIXED, 0, None, 0, 450),
     Machine("barrel", N_("Wooden barrel"), 0, "BARRELS", (3, 4, 0), 0x0E, FORGETS, None, 7, 640, 350),
-    Machine("barrel_swing", N_("Tipping wooden barrel"), 0, "BARRELS", (3, 4, 0), 0x0E, FORGETS, None, 3, 650, 0),
+    # kind 3 is the same with its beam nailed on askew
+    Machine("barrel_swing", N_("Tipping wooden barrel"), 0, "BARRELS", (3, 4, 0), 0x0E, FORGETS, None, 4, 650, 0),
     Machine("seesaw", N_("Seesaw"), 0, "BARRELS", (3, 4, 0), 2, FORGETS | BARE, None, 1, 735, -380),
     Machine("rope", N_("Pole"), 0, "ROPE", (2, 4, 1), 0, 0, 0, None, 0, 0),
     Machine("board", N_("Springboard"), 0, "BOARD", (2, 4, 5), 0, 0, 0, None, 0, 300),
@@ -176,7 +180,7 @@ ALL = (
     Machine("spiker", N_("Flying spiker"), 8, "SPIKER", (3, 2, 0x60), 0, PATHED, 2, None, 0, 700),
     Machine("banshee", N_("Banshee"), 6, "BANSHEE", (3, 2, 0x45), 0, PATHED, 0x80, None, 0, 200),
     Machine("lava_blob", N_("Capper"), 1, "LAVA_BLOB", (1, 2, 25), 0, PATHED, 0, None, 0, 140),
-    Machine("koma_pig", N_("Koma pig"), 6, "KOMA_PIG", (3, 2, 65), 0, PATHED, 0, None, 0, 300),
+    Machine("koma_pig", N_("Koma pig (forest)"), 6, "KOMA_PIG", (3, 2, 65), 0, PATHED, 0, None, 0, 300),
     Machine("toradako", N_("Toradako"), 5, "TORADAKO", (3, 2, 0x2D), 0, PATHED, 0, None, 0, 450),
     Machine("red_bird", N_("Red Kokka bird"), 4, "RED_BIRD", (3, 2, 0x27), 0, PATHED, 1, None, 0, 900),
     Machine("blue_bird", N_("Blue Kokka bird"), 4, "BLUE_BIRD", (3, 2, 0x1C), 0, PATHED, 0, None, 0, 180),
@@ -189,6 +193,10 @@ ALL = (
     Machine("sea_pig", N_("Swimming Koma pig"), 8, "SEA_PIG", (3, 2, 0x5E), 0, PATHED, 1, None, 0, 0),
     Machine("bridge", N_("Bridge that falls apart"), 13, "BRIDGE", (3, 4, 0x46), 0, PATHED | TURNS, 0, None, 0, 200),
     Machine("drum", N_("Trampoline"), 14, "DRUM", (2, 4, 0x48), 0, PATHED, 0, None, 0, 0),
+    Machine("koma_town", N_("Koma pig (town)"), 0, "KOMA_TOWN", (3, 2, 3), 0, PATHED, 0, None, 0, 200),
+    # slot 5 and up: bound to no place of its level
+    Machine("koma_mine", N_("Koma pig (mine)"), 1, "KOMA_MINE", (3, 2, 0), 0, PATHED, 5, None, 0, 300),
+    Machine("koma_ranch", N_("Koma pig (ranch)"), 4, "KOMA_RANCH", (3, 2, 0x0D), 0, PATHED, 0, None, 0, 200),
 )
 
 KEYS = tuple(dict.fromkeys(m.key for m in ALL if m.key != "small_plant"))       # as the palette has them
@@ -207,14 +215,15 @@ HOLDERS = ("stone", "ice", "snowball", "egg", "ap_chest", "flower", "anemone", "
 EMPTY = ("stone", "ice", "snowball", "egg", "anemone", "fire_anemone", "ice_pig", "pull_rope", "peg", "mushroom", "hammer")   # ... or not
 LATER = frozenset(("fruit", "snowball", "egg", "spike", "plank", "icicle", "ap_chest", "flower", "anemone", "fire_anemone", "ice_pig",
                    "bar", "antler", "pull_rope", "peg", "vine", "mushroom", "hive", "scales", "armadillo", "spiker", "banshee",
-                   "toradako", "red_bird", "blue_bird", "lava_blob", "koma_pig", "geyser", "flame", "hammer", "ball", "crab", "sea_pig", "bridge", "drum"))      # of the family THINGS
+                   "toradako", "red_bird", "blue_bird", "lava_blob", "koma_pig", "geyser", "flame", "hammer", "ball", "crab", "sea_pig", "bridge", "drum",
+                   "koma_town", "koma_mine", "koma_ranch"))      # of the family THINGS
 GIVES_BY = {"snowball": "SNOWBALL_GIVES", "egg": "EGG_GIVES", "anemone": "ANEMONE_GIVES", "fire_anemone": "FIRE_ANEMONE_GIVES",
             "ice_pig": "ALLOCATE", "pull_rope": "SNOW_FALLS", "peg": "START_EVENT", "mushroom": "MUSHROOM_GIVES", "hammer": "FREEZE"}      # its routine that hands out what the level hid in it
 # What code around the routine of a machine does for it. told: places (a table, how far into it, the actor's field, its size)
 # that say where the game's own one is; held: bytes it finds with a value of their own (None: as they are) and leaves as
 # they were; seen: its own ways to tell whether it is on screen; inside: (a routine of its, the path it takes the actor to
 # be on; None: the one it was put on, from there on); hands: the register that has the actor when it gives its item, and it
-# gives it once; limits: numbers it compares places of its own level with; along: a bit of its slot for a path along Z;
+# gives it once; limits: numbers it compares places of its own level with, below 0 those it stops at from below; along: a bit of its slot for a path along Z;
 # grabbed: the action Tomba holds on to it with, which only its own level has, and the routine that does it (None: he
 # hangs from it as from anything); loose: a routine whose last two words of the X axis put its parts at places of its own
 # level; rise: how much higher its item appears; none: routines that do nothing here; quiet: it goes without the effects of
@@ -240,9 +249,15 @@ AROUND = {
     "crab": Around((("CRAB_PATHS", 2, 0x2A, 1),), seen=("CRAB_SEEN",), quiet=True),
     "sea_pig": Around((("SEA_PIG_PATHS", 1, 0x2A, 1),), seen=("SEA_PIG_SEEN",), quiet=True),
     "bridge": Around(), "drum": Around(),
+    "koma_town": Around(held=(("PLACE", 2),), none=("KOMA_TOWN_SEEN",), limits=(-0x31A9, 0x58C), quiet=True),
+    "koma_mine": Around(held=(("PLACE", None),), limits=(0x19C8, 0x1450, 0x237A), quiet=True),
+    "koma_ranch": Around(held=(("PURIFIED", 0),), seen=("RANCH_SEEN",), none=("KOMA_RANCH_LEAVES", "KOMA_RANCH_STOPS"), quiet=True),
     "blue_bird": Around(_spots("BIRD_SPOTS"), (("ROOM", 3), ("BIRDS_FREED", 1)), ("BLUE_BIRD_SEEN",)),
 }
 ARM_OUT = 320       # how far the arm of the scales is from its post
+# what a Koma pig is stopped at on single paths of its own level: right there, and left to its own routines
+AT_HOME = {key: AROUND[key].limits for key in ("koma_town", "koma_mine")} | {"koma_ranch": ("KOMA_RANCH_STOPS",)}
+KOMA_PIGS = ("koma_town", "koma_mine", "koma_ranch", "koma_pig", "sea_pig")
 RESIDENT = ("ON_GROUND",)
 STOPPED, ROOM = 0x1F800137, 0x1F800207      # whether everything stands still; which part of the level this is
 
@@ -305,9 +320,7 @@ def _moves(plant, _held):
         "lhu v0, 0x62(s0)", "nop", "ori v0, v0, 0xff00", "sh v0, 0x62(s0)",
         "KEEPS:", "lw t6, 0x20(sp)", "lbu t3, 11(s1)", "bne t6, zero, STAYS", f"andi t5, t4, {CLIMBS}", "bne t5, zero, CLIMB",
         "lhu t0, 0x32(s0)", "beq t3, zero, STAYS", "lw t5, 0xc4(s0)", f"andi t0, t4, {BARE}", "bne t0, zero, LOW", "lhu v0, 0x66(s0)",
-        "addiu v0, t3, -%d" % LEVEL, "beq v0, zero, STRAIGHT", "nop",
-        "beq zero, zero, STAYS", "sb t3, 8(s0)",        # so many of its parts are drawn
-        "STRAIGHT:", "beq zero, zero, STAYS", "sh zero, 8(t5)",
+        "sb t3, 8(s0)", "addu v0, zero, zero",          # so many of its parts are drawn, and the second one is level
         "LOW:", "beq zero, zero, STAYS", "sh v0, 8(t5)",
         "CLIMB:", "sll t3, t3, 4", "subu v0, t0, t3", "sh v0, 0x60(s0)",
         "STAYS:", "beq v1, zero, END", "lbu v0, 6(s1)", "bne t6, zero, PLACED", "sb v0, 0x2a(s0)",
@@ -628,7 +641,8 @@ def _settle(overlay, exe, area, machine, home, looks):
     code = _hands(0x80100000, *_giver(machine)) if gives_by else code
     gives, swaps = len(code), {ITEM: blocks, SPAWN_ITEM: blocks + second} if giving else {globals()[gives_by]: blocks + turns} if gives_by else {}
     if area == machine.area:        # its effects are loaded there
-        inner = {old: far for old, far in inner.items() if old not in (guests.SPAWN_EFFECT, guests.SPAWN_LOOSE, guests.SPAWN_FLYING)}
+        stops = {globals()[name] for name in AT_HOME.get(machine.key, ()) if isinstance(name, str)}
+        inner = {old: far for old, far in inner.items() if old not in (guests.SPAWN_EFFECT, guests.SPAWN_LOOSE, guests.SPAWN_FLYING, *stops)}
     swaps.update({old: far + blocks if far < 0x80000000 else far for old, far in inner.items()})
     size = blocks + turns + gives + len(dressed(0x80100000)[0])
     stand_ins = dressed(0x80100000)[1]
@@ -646,7 +660,7 @@ def _settle(overlay, exe, area, machine, home, looks):
         for at in _captures(source, source.closure(roots, keep, cut)):
             struct.pack_into("<H", overlay, moved(at) - placement.OVERLAY_BASE, CAPTURED)
         overlay = bytes(overlay)
-    for limit in AROUND[machine.key].limits if machine.key in AROUND else ():
+    for limit in AROUND[machine.key].limits if machine.key in AROUND and not (area == machine.area and machine.key in AT_HOME) else ():
         overlay = _unlimited(overlay, source.closure(roots, keep, cut), moved, limit)
     if machine.key in AROUND and AROUND[machine.key].loose:
         overlay = _loosened(overlay, source, moved, globals()[AROUND[machine.key].loose])
@@ -657,7 +671,7 @@ def _stays(source, closure, changed, machine):
     """The spans a machine in its own level can use where they are: nothing that is changed, or gets to what is."""
     around, own = AROUND.get(machine.key, Around()), {globals()[machine.routine]}
     own |= {globals()[name] for name, *_rest in around.told} | {globals()[name] for name in (around.loose,) if name}
-    own |= {f.start for f in closure.functions.values() for limit in around.limits if _limited(closure.program, f, limit)}
+    own |= {f.start for f in closure.functions.values() for limit in (() if machine.key in AT_HOME else around.limits) if _limited(closure.program, f, limit)}
     # one told its path as it stands on the ground needs that only where it is put on another
     lets = {globals()[name] for name, path in around.inside if path is None and name in RESIDENT}
     own |= {f.start for f in closure.functions.values() if lets & {*f.calls.values()} and any(
@@ -667,7 +681,7 @@ def _stays(source, closure, changed, machine):
 
 def _limited(program, function, limit):
     """Where a routine compares something with that number: `slti r, r, limit`."""
-    return [at for at in range(function.start, function.end, 4) if program.word(at) >> 26 == 10 and program.word(at) & 0xFFFF == limit]
+    return [at for at in range(function.start, function.end, 4) if program.word(at) >> 26 == 10 and program.word(at) & 0xFFFF == abs(limit)]
 
 
 def _loosened(overlay, source, moved, routine):
@@ -680,10 +694,10 @@ def _loosened(overlay, source, moved, routine):
 
 
 def _unlimited(overlay, closure, moved, limit):
-    """Where a routine compares a place with that one of its own level, nothing is less."""
+    """Where a routine compares a place with that one of its own level, nothing is less; of a limit below 0, all is."""
     out, found = bytearray(overlay), [at for f in closure.functions.values() for at in _limited(closure.program, f, limit)]
     for at in found:
-        struct.pack_into("<H", out, moved(at) - placement.OVERLAY_BASE, 0x8000)
+        struct.pack_into("<H", out, moved(at) - placement.OVERLAY_BASE, 0x8000 if limit >= 0 else 0x7FFF)
     if not found:
         raise ValueError(_tr("This version of the game cannot take objects to other levels."))
     return bytes(out)
@@ -912,8 +926,21 @@ def _capper(address, machine, moved, goods, first, exe):
            "END:", "lw ra, 0x10(sp)", "lw s0, 0x14(sp)", "nop", "jr ra", "addiu sp, sp, 0x20"]
     size = 4 * sum(not line.endswith(":") for line in (*lines, "jal", *end))
     inside, inner = _around(address + size, machine, moved, goods, first, exe)
-    code = _assemble([*lines, "CALL:", f"jal {address + size | 0x80000000:#x}", *end], address)
+    code = _assemble([*lines, "CALL:", f"jal {address + size | 0x80000000:#x}", *end], address | 0x80000000)
     return code + inside, {old: far + len(code) if far < 0x80000000 else far for old, far in inner.items()}
+
+
+def _hovers(address, machine, moved, goods, first, exe):
+    """Around the mine's Koma pig: one bound to no place of its level bobs about where it is, and climbs a little with every
+    frame. It is told the height it was put at instead, as the others are theirs."""
+    keep = ["lbu t0, 4(a0)", "lhu t1, 0x32(a0)", "bne t0, zero, KEPT", "nop", "sh t1, 0x7a(a0)", "KEPT:"]
+    code, inner = _before(keep, address, machine, moved, goods, first, exe)
+    inner[RCOS] = len(code)
+    (high, low), bobs = _halves(RCOS), 0x86640010       # lh a0, 0x10(s3), ahead of the call: s3 is its field 0x60
+    return code + _assemble([
+        "lw t0, -12(ra)", f"lui t1, {bobs >> 16:#x}", f"ori t1, t1, {bobs & 0xFFFF:#x}", f"lui t9, {high:#x}", "beq t0, t1, BOBS", f"addiu t9, t9, {low}",
+        "jr t9", "nop", "BOBS:", "addiu sp, sp, -0x18", "sw ra, 0x10(sp)", "jalr ra, t9", "nop", "lh t0, 0x1a(s3)", "lh t1, -0x2e(s3)",
+        "lw ra, 0x10(sp)", "subu t0, t0, t1", "sll t0, t0, 5", "addu v0, v0, t0", "jr ra", "addiu sp, sp, 0x18"], address + len(code)), inner
 
 
 def _plainer(source):
@@ -1017,7 +1044,7 @@ def _bridge(address, machine, moved, goods, first, exe):
     return code + _met(machine, moved)(address + len(code)), inner
 
 
-BEFORE = {"bridge": _bridge, "drum": _drum, "flame": _flame, "ball": _ball, "geyser": _geyser, "crab": _swims, "sea_pig": _swims, "lava_blob": _capper}
+BEFORE = {"bridge": _bridge, "drum": _drum, "flame": _flame, "ball": _ball, "geyser": _geyser, "crab": _swims, "sea_pig": _swims, "lava_blob": _capper, "koma_mine": _hovers}
 
 
 def _holds_at(exe):
