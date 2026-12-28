@@ -26,6 +26,9 @@ collision in code and can't be edited.
 cursed or purified twin has the same collision, the editor offers to change
 both.
 
+View > Show > Collider IDs, outside the towns, writes the path's number and
+what it is on every surface: floor, ceiling, wall, slide, water, pit.
+
 ## What the game does with it
 
 - A path is seen from its right side: walking right goes from its start to
@@ -36,8 +39,13 @@ both.
 - The effects are each level's own code. The list offers only the ones the
   level knows. A swim needs the Water Pig Suit, and in Donglin Forest a
   purified level.
-- The sitting slide freezes Tomba outside the levels whose program has it,
-  so it is refused elsewhere.
+- Slippery slope and Steep slide sit Tomba down and slide him; a jump takes him
+  off. On the first he slides only when he goes left, so its left end is the
+  lower one; the second works both ways from 21 degrees up. At the end he
+  slows down and stands up; only the Tower of Wisdom, which keeps its own code,
+  throws him up there. The game has the code for it in
+  two levels only: "Apply to level" adds it to MAIN.EXE for all the others
+  (`game/slide.py`). Snow slide stays in its own level.
 - Walls can be climbed, held at the top edge, grappled or slid down. Ladders
   and poles are objects, not collision.
 - Both map coordinates have to be from 0 to 32767, and a level has a fixed

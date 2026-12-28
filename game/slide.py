@@ -4,6 +4,9 @@ A floor of class 0 with high nibble 2 or 3 sits Tomba down and slides him (f_Try
 0x33), but the code of that action is only in the programs of areas 5 and 0x12: anywhere else he sits for good.
 `install` puts area 5's routine into MAIN.EXE, in library routines nothing on the disc calls, and both places
 that run a level's own actions call it there. Area 0x12 keeps its own.
+
+The original throws Tomba up where a slide ends at speed. That is seen in area 0x12; area 5's slide ends at a
+ledge he falls off. The copy never does it: he slows down on the ground and stands up.
 """
 import hashlib
 import struct
@@ -19,6 +22,7 @@ ANY, JAL = (0, 0), (0x0C000000, 0xFC000000)
 SITE = ((0x3C020000, 0xFFFF0000), (0x90430000, 0xFFFF0000), 0x24020000 | AREA, (0x14620005, 0xFFFFFFFF), 0x24020000 | OWN,
         JAL, 0x02002021, (0x08000000, 0xFC000000), 0, (0x14620000, 0xFFFF0000), 0, JAL)
 BEQ, NOP, JR_RA = 0x10620005, 0, 0x03E00008
+THROWN, NEVER = 0x28421500, 0x28427FFF      # slti v0, v0, speed: slower than this is not thrown up
 
 
 def slides(kind):
@@ -154,7 +158,11 @@ def install(exe, overlay):
     if digest(exe) != build_layouts.SLIDE_CODE.get(game_build.current().name):
         raise _unknown()
     start = routines.pop()
-    code = _scatter(start, *_routine(overlay, start), places)
+    body, table_at, rows = _routine(overlay, start)
+    if body.count(THROWN) != 1:
+        raise _unknown()
+    body = [NEVER if word == THROWN else word for word in body]
+    code = _scatter(start, body, table_at, rows, places)
     out = bytearray(exe)
     for address, word in code.items():
         struct.pack_into("<I", out, address - base + placement.EXE_TEXT, word)
