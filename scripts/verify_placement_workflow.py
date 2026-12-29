@@ -1,8 +1,9 @@
-"""Exercise real panel/default/edit/apply/reopen using an isolated retail copy.
+"""Test the real panel (default, edit, apply, reopen) with an isolated retail copy.
 
-No source game file is modified. Rendering is covered by the live UI smoke;
-this check runs offscreen and verifies native bytes and all area selectors.
+No source game file is modified. This check runs offscreen and verifies native bytes and all area
+selectors; rendering is covered by the live UI smoke test.
 """
+
 import json
 import os
 from pathlib import Path
@@ -15,18 +16,20 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from formats.sprites import pickup_art
-from game import game_build, placement
+from game.builds import game_build
+from game.objects import placement
 from gui.level.level_panel import LevelEditorPanel
-from gui.level.level_scene import LevelScene, area_files, view_offset, view_point
+from gui.level.level_scene import LevelScene
+from gui.level.scene.files import area_files
+from gui.level.scene.axes import view_offset, view_point
 
 
 def sparse_scene(root, dat, idx, area=4):
     scene = LevelScene()
-    scene.chunk_index = area + 4             # A04 / actual IDX chunk 8
+    scene.chunk_index = area + 4  # A04 / actual IDX chunk 8
     scene.overlay_path = str(root / "BIN" / f"A0{'0123456789ABCDEFGHIJKL'[area]}.BIN")
     scene.exe_path = str(root / "MAIN.EXE")
     scene.dat_path = str(dat)
@@ -34,7 +37,8 @@ def sparse_scene(root, dat, idx, area=4):
     scene.pickups = placement.load_pickups(scene.overlay_path, scene.exe_path)
     scene.planes = scene._load_planes(str(idx), str(dat), scene.chunk_index)
     scene.reward_art = pickup_art.reward_art(
-        scene.exe_path, overlay=scene.overlay_data, area=scene.area_index)
+        scene.exe_path, overlay=scene.overlay_data, area=scene.area_index
+    )
     scene.chest_models = pickup_art.chest_models(scene.exe_path)
     scene.chest_offsets = tuple(view_offset(o) for o in pickup_art.chest_offsets(scene.exe_path))
     scene.dat_start, files = area_files(str(idx), scene.chunk_index)
@@ -62,7 +66,8 @@ def main():
         panel.dat_path, panel.idx_path = str(dat), str(idx)
         panel.exe_path = str(root / "MAIN.EXE")
         panel.overlay_for_area = lambda chunk: (
-            str(root / "BIN" / native_names[chunk - 4]) if 4 <= chunk < 26 else None)
+            str(root / "BIN" / native_names[chunk - 4]) if 4 <= chunk < 26 else None
+        )
         panel.scene = sparse_scene(root, dat, idx)
         panel.viewer.scene = panel.scene
         panel.view_box.addItem("Area", None)
@@ -73,19 +78,24 @@ def main():
 
         panel._refresh_edited_scene = refreshed
         scene = panel.scene
-        before_counts = {name: [(table[0].table, len(table)) for table in
-                               placement.find_pickups(before_hash[name], panel.exe_path)]
-                         for name in native_names}
+        before_counts = {
+            name: [
+                (table[0].table, len(table))
+                for table in placement.find_pickups(before_hash[name], panel.exe_path)
+            ]
+            for name in native_names
+        }
         original = len(scene.pickups)
         anchor = next(r for r in scene.pickups if r.chest and not r.type & 0x80)
         added = []
         errors = []
-        with patch.object(QMessageBox, "information", side_effect=lambda *a: errors.append(a[-1])), \
-                patch.object(QMessageBox, "critical", side_effect=lambda *a: errors.append(a[-1])):
+        with (
+            patch.object(QMessageBox, "information", side_effect=lambda *a: errors.append(a[-1])),
+            patch.object(QMessageBox, "critical", side_effect=lambda *a: errors.append(a[-1])),
+        ):
             for index, category in enumerate(("chest", "crystal", "item", "apple", "weapon")):
                 count = len(scene.pickups)
-                panel._add_pickup(category, view_point((anchor.x + index * 64,
-                                                       anchor.y - 200, anchor.z)))
+                panel._add_pickup(category, view_point((anchor.x + index * 64, anchor.y - 200, anchor.z)))
                 assert len(scene.pickups) == count + 1, (category, errors)
                 added.append(scene.pickups[-1])
             # Choose another chest type and its contents through actual controls.
@@ -100,14 +110,14 @@ def main():
             assert added[0].reward == 2
             assert added[0].contents == red_key.reward
             # Finish a vertical move, preserving native X/Z and yaw.
-            scene.move_pickup(chest_instance, (chest_instance.x, chest_instance.y + 50,
-                                               chest_instance.z), axis="vertical")
+            scene.move_pickup(
+                chest_instance, (chest_instance.x, chest_instance.y + 50, chest_instance.z), axis="vertical"
+            )
             panel._placement_dirty = True
             assert panel.apply_changes(), errors
             first = (root / "BIN" / "A04.BIN").read_bytes(), (root / "MAIN.EXE").read_bytes()
             assert panel.apply_changes(), errors
-            assert first == ((root / "BIN" / "A04.BIN").read_bytes(),
-                             (root / "MAIN.EXE").read_bytes())
+            assert first == ((root / "BIN" / "A04.BIN").read_bytes(), (root / "MAIN.EXE").read_bytes())
         assert not errors, errors
         reopened = sparse_scene(root, dat, idx)
         assert len(reopened.pickups) == original + 5
@@ -115,19 +125,40 @@ def main():
         details = []
         for category, saved in zip(("chest", "crystal", "item", "apple", "weapon"), added):
             loaded = by_bit[saved.apple, saved.bit]
-            assert placement.PICKUP.pack(*placement.PICKUP.unpack_from(
-                (root / "BIN" / "A04.BIN").read_bytes(), loaded.offset)) == \
-                placement.PICKUP.pack(saved.type, saved.alloc, saved.persist, saved.reward,
-                                      saved.x, saved.y, saved.z, saved.bit, saved.plane,
-                                      saved.behaviour, saved.config)
+            assert placement.PICKUP.pack(
+                *placement.PICKUP.unpack_from((root / "BIN" / "A04.BIN").read_bytes(), loaded.offset)
+            ) == placement.PICKUP.pack(
+                saved.type,
+                saved.alloc,
+                saved.persist,
+                saved.reward,
+                saved.x,
+                saved.y,
+                saved.z,
+                saved.bit,
+                saved.plane,
+                saved.behaviour,
+                saved.config,
+            )
             art = reopened.reward_art[loaded.contents if loaded.chest else loaded.art_reward]
-            details.append(dict(category=category, reward=loaded.contents if loaded.chest else loaded.art_reward,
-                                item_id=art.item, grants=art.grants, position=loaded.position,
-                                plane=loaded.plane, bit=loaded.bit, table=loaded.table))
+            details.append(
+                dict(
+                    category=category,
+                    reward=loaded.contents if loaded.chest else loaded.art_reward,
+                    item_id=art.item,
+                    grants=art.grants,
+                    position=loaded.position,
+                    plane=loaded.plane,
+                    bit=loaded.bit,
+                    table=loaded.table,
+                )
+            )
         # Relocation must not invalidate any other area's selector.
         for name in native_names:
-            after = [(table[0].table, len(table)) for table in
-                     placement.find_pickups((root / "BIN" / name).read_bytes(), panel.exe_path)]
+            after = [
+                (table[0].table, len(table))
+                for table in placement.find_pickups((root / "BIN" / name).read_bytes(), panel.exe_path)
+            ]
             if name != "A04.BIN":
                 assert after == before_counts[name], (name, before_counts[name], after)
         assert next(d for d in details if d["category"] == "item")["item_id"] == 29
@@ -141,12 +172,16 @@ def main():
         panel.scene = town
         panel.viewer.scene = town
         town_rows = []
-        with patch.object(QMessageBox, "information", side_effect=lambda *a: errors.append(a[-1])), \
-                patch.object(QMessageBox, "critical", side_effect=lambda *a: errors.append(a[-1])):
-            for room in (None, 3):            # streets, then native interior 2
-                native = next(r for r in town.pickups
-                              if bool(r.type & 0x80) == (room is not None)
-                              and (room is None or r.persist == room - 1))
+        with (
+            patch.object(QMessageBox, "information", side_effect=lambda *a: errors.append(a[-1])),
+            patch.object(QMessageBox, "critical", side_effect=lambda *a: errors.append(a[-1])),
+        ):
+            for room in (None, 3):  # streets, then native interior 2
+                native = next(
+                    r
+                    for r in town.pickups
+                    if bool(r.type & 0x80) == (room is not None) and (room is None or r.persist == room - 1)
+                )
                 panel.view_box.blockSignals(True)
                 panel.view_box.clear()
                 panel.view_box.addItem("Selected view", room)
@@ -172,10 +207,18 @@ def main():
         panel._phase_timer.stop()
         panel._sprite_timer.stop()
         panel.close()
-        print(json.dumps(dict(status="passed", additions=details,
-                              other_overlays_preserved=21,
-                              town_chests_reopened=len(town_rows),
-                              built_vertices=len(model["vertices"])), indent=2))
+        print(
+            json.dumps(
+                dict(
+                    status="passed",
+                    additions=details,
+                    other_overlays_preserved=21,
+                    town_chests_reopened=len(town_rows),
+                    built_vertices=len(model["vertices"]),
+                ),
+                indent=2,
+            )
+        )
     assert (source / "MAIN.EXE").read_bytes() == original_exe
     assert all((source / "BIN" / name).read_bytes() == data for name, data in before_hash.items())
 

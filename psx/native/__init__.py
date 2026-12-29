@@ -1,5 +1,6 @@
 """The optional C core of psx/cpu.py. `library()` is None when it was not
 built (python -m psx.native.build) or TOMBA_PYTHON_CPU is set."""
+
 import ctypes
 import os
 import sys
@@ -12,14 +13,29 @@ Byte = ctypes.c_uint8
 
 
 class State(ctypes.Structure):
-    _fields_ = [("r", U32 * 32), ("hi", U32), ("lo", U32), ("cop0", U32 * 32),
-                ("d", U32 * 32), ("c", U32 * 32),
-                ("pc", U32), ("npc", U32), ("word", U32), ("cur", U32),
-                ("steps", ctypes.c_int64), ("budget", ctypes.c_int64),
-                ("unmapped", U32), ("skip_hook", U32), ("capture", U32),
-                ("watch", U32), ("watch_hit", U32), ("pad", U32),
-                ("ram", ctypes.POINTER(Byte)), ("scratch", ctypes.POINTER(Byte)),
-                ("hooked", ctypes.POINTER(Byte))]
+    _fields_ = [
+        ("r", U32 * 32),
+        ("hi", U32),
+        ("lo", U32),
+        ("cop0", U32 * 32),
+        ("d", U32 * 32),
+        ("c", U32 * 32),
+        ("pc", U32),
+        ("npc", U32),
+        ("word", U32),
+        ("cur", U32),
+        ("steps", ctypes.c_int64),
+        ("budget", ctypes.c_int64),
+        ("unmapped", U32),
+        ("skip_hook", U32),
+        ("capture", U32),
+        ("watch", U32),
+        ("watch_hit", U32),
+        ("pad", U32),
+        ("ram", ctypes.POINTER(Byte)),
+        ("scratch", ctypes.POINTER(Byte)),
+        ("hooked", ctypes.POINTER(Byte)),
+    ]
 
 
 _library = False
@@ -52,8 +68,13 @@ def spu_library():
         try:
             lib = ctypes.CDLL(SPU_PATH)
             if lib.spu_version() == 1:
-                lib.spu_reverb.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p,
-                                           ctypes.c_int, ctypes.c_void_p]
+                lib.spu_reverb.argtypes = [
+                    ctypes.c_void_p,
+                    ctypes.c_int,
+                    ctypes.c_void_p,
+                    ctypes.c_int,
+                    ctypes.c_void_p,
+                ]
                 _spu = lib
         except (OSError, AttributeError):
             pass

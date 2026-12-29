@@ -1,17 +1,15 @@
-"""Fan-translation releases that are not discs: turned into a plain BIN/CUE.
+"""Turns fan translations that are not discs into a plain BIN/CUE.
 
-Three shapes turn up: a PPF3 patch for a base disc (the Chinese SLPS-02350
-release), an xdelta/VCDIFF patch (the Indonesian one) and a PSP EBOOT.PBP
-holding a deflated PSone image (the RGR + Lis5131 Russian one). Each is
-converted once to an ordinary raw 2352-byte track, after which the rest of
-the program treats it like any other disc.
+Reads PPF3 patches, xdelta/VCDIFF patches and PSP EBOOT.PBP files, and writes an ordinary raw
+2352-byte track.
 
     python -m disc.variant_import ppf   patch.ppf     base.cue  out_folder
     python -m disc.variant_import xdelta patch.xdelta base.cue  out_folder
     python -m disc.variant_import pbp   EBOOT.PBP               out_folder
 
-`convert(path, base, out_dir, name)` picks by file name / magic.
+`convert(path, base, out_dir, name)` picks by file name and magic.
 """
+
 import os
 import shutil
 import struct
@@ -36,6 +34,7 @@ def _copy(src, dst):
 
 # --- PPF -----------------------------------------------------------------
 
+
 def apply_ppf(patch_path, image_path):
     """Apply a PPF2/PPF3 patch to `image_path` in place; returns bytes changed."""
     with open(patch_path, "rb") as f:
@@ -43,12 +42,12 @@ def apply_ppf(patch_path, image_path):
     magic = p[:5]
     if magic == b"PPF30":
         pos = 60
-        if p[57]:                       # block check, 1024 bytes
+        if p[57]:  # block check, 1024 bytes
             pos += 1024
         undo = bool(p[58])
         wide = True
     elif magic == b"PPF20":
-        pos = 56 + 4 + 1024             # header, size, block check
+        pos = 56 + 4 + 1024  # header, size, block check
         undo = False
         wide = False
     else:
@@ -64,9 +63,9 @@ def apply_ppf(patch_path, image_path):
                 pos += 4
             n = p[pos]
             pos += 1
-            data = p[pos:pos + n]
+            data = p[pos : pos + n]
             pos += n + (n if undo else 0)
-            if len(data) < n:           # trailing file-id block
+            if len(data) < n:  # trailing file-id block
                 break
             img.seek(off)
             img.write(data)
@@ -75,6 +74,7 @@ def apply_ppf(patch_path, image_path):
 
 
 # --- xdelta (VCDIFF, RFC 3284) ---------------------------------------------
+
 
 def _varint(b, i):
     v = 0
@@ -158,9 +158,9 @@ def apply_xdelta(patch_path, source_path, out_path):
             alen, i = _varint(d, i)
             if win & 4:
                 i += 4
-            data = d[i:i + dlen]
-            inst = d[i + dlen:i + dlen + ilen]
-            addr = d[i + dlen + ilen:i + dlen + ilen + alen]
+            data = d[i : i + dlen]
+            inst = d[i + dlen : i + dlen + ilen]
+            addr = d[i + dlen + ilen : i + dlen + ilen + alen]
             i = end
             target = bytearray()
             dp = ip = ap = 0
@@ -196,7 +196,7 @@ def apply_xdelta(patch_path, source_path, out_path):
                     if typ != 3 and size == 0 and typ in (1, 2):
                         size, ip = _varint(inst, ip)
                     if typ == 1:
-                        target += data[dp:dp + size]
+                        target += data[dp : dp + size]
                         dp += size
                     elif typ == 2:
                         target += bytes([data[dp]]) * size
@@ -206,13 +206,13 @@ def apply_xdelta(patch_path, source_path, out_path):
                             size, ip = _varint(inst, ip)
                         a = decode_addr(mode, seg_n + len(target))
                         if a < seg_n:
-                            chunk = segment[a:a + size]
+                            chunk = segment[a : a + size]
                             target += chunk
                             if len(chunk) < size:
                                 raise VariantError("Copy runs past the source.")
                         else:
                             s = a - seg_n
-                            for k in range(size):     # may overlap itself
+                            for k in range(size):  # may overlap itself
                                 target.append(target[s + k])
             if len(target) != tlen:
                 raise VariantError("Window decoded to the wrong length.")
@@ -224,6 +224,7 @@ def apply_xdelta(patch_path, source_path, out_path):
 
 
 # --- PSP EBOOT.PBP ---------------------------------------------------------
+
 
 def extract_pbp(pbp_path, out_bin):
     """Write the PSone image inside a PSISOIMG EBOOT as one raw track."""
@@ -239,7 +240,7 @@ def extract_pbp(pbp_path, out_bin):
         f.seek(psar + 0x800)
         toc = f.read(10 * 4)
         # a2 entry holds the lead-out as BCD minutes/seconds/frames
-        lead = next(toc[k:k + 10] for k in range(0, 40, 10) if toc[k + 2] == 0xA2)
+        lead = next(toc[k : k + 10] for k in range(0, 40, 10) if toc[k + 2] == 0xA2)
         bcd = lambda b: (b >> 4) * 10 + (b & 15)
         sectors = (bcd(lead[7]) * 60 + bcd(lead[8])) * 75 + bcd(lead[9])
         f.seek(psar + 0x4000)
@@ -269,10 +270,10 @@ def extract_pbp(pbp_path, out_bin):
 
 # --- driver ------------------------------------------------------------------
 
+
 def write_cue(cue_path, bin_name):
     with open(cue_path, "w", newline="\r\n") as f:
-        f.write('FILE "%s" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n'
-                % bin_name)
+        f.write('FILE "%s" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n' % bin_name)
 
 
 def convert(patch_path, base, out_dir, name=None):

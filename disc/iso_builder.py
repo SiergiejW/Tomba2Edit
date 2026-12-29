@@ -1,32 +1,16 @@
-"""
-Rebuilds a complete, plain ISO9660 disc image (2048 bytes/sector) from an
-already-opened Tomba! 2 disc image, with one or more files' contents
-replaced (typically the repacked TOMBA2.DAT and TOMBA2.IDX produced after
-editing TXTD text).
+"""Rebuilds a plain ISO9660 image (2048 bytes a sector) with some files replaced.
 
-Every other file and directory on the disc - including nested subfolders
-like a MOVIE directory - is carried over unchanged. Files that keep their
-original size stay put; anything whose size changes (a repacked TOMBA2.DAT
-almost always does) gets a fresh directory record pointing at newly
-allocated space, so nothing downstream has to shift around like it would
-on a real, contiguous CD-ROM. The PS1 finds files by walking this directory
-structure at run time rather than reading hardcoded sector numbers, so
-relocating a file this way is safe (this is also exactly what the existing
-"copy the modified TOMBA2.DAT/IDX back into the CD folder, then re-master"
-workflow relies on).
+Everything else is copied unchanged. A file that keeps its size stays where it was; one that changes
+size gets new space and an updated directory record. The game looks files up through the directory,
+so moving them is safe.
 
-Caveat: this always produces a single-track, data-only .iso. If the source
-was a multi-track BIN/CUE with CD-audio tracks, those tracks are not part
-of the ISO9660 filesystem and can't be carried over - the output plays
-correctly but without redbook audio. Anyone who needs the music should keep
-using their BIN/CUE for playback and only use the rebuilt ISO to check the
-TXTD edits landed correctly, or re-apply the same DAT/IDX replacement to
-their BIN's data track with other tools if they need audio + edits together.
+The result is a single data track. CD audio is not part of the filesystem and is lost; to keep it,
+patch the BIN track instead (formats/archive/bin_writer.py).
 """
 
 import struct
 
-from disc.iso9660 import ISO9660Reader, ISOFormatError, LOGICAL_SECTOR_SIZE
+from disc.iso9660 import ISO9660Reader, LOGICAL_SECTOR_SIZE
 
 SYSTEM_AREA_SECTORS = 16  # LBA 0-15, reserved/unused on ISO9660 discs.
 PVD_LBA = 16
@@ -74,10 +58,13 @@ def _build_tree(reader, replacements, lba, size, name="", flags=0x02, date_bytes
         if e.name in (".", ".."):
             continue
         if e.is_dir:
-            child = _build_tree(reader, replacements, e.lba, e.size, e.name, e.flags, e.date_bytes, parent=node)
+            child = _build_tree(
+                reader, replacements, e.lba, e.size, e.name, e.flags, e.date_bytes, parent=node
+            )
         else:
-            child = _FileNode(e.name, e.lba, e.size, e.flags, e.date_bytes,
-                               content=replacements.get(e.name.upper()))
+            child = _FileNode(
+                e.name, e.lba, e.size, e.flags, e.date_bytes, content=replacements.get(e.name.upper())
+            )
         node.children.append(child)
     return node
 
@@ -85,8 +72,7 @@ def _build_tree(reader, replacements, lba, size, name="", flags=0x02, date_bytes
 def _name_bytes_for_record(name, is_dir):
     if is_dir:
         return name.encode("ascii", errors="ignore")
-    # Files always carry an explicit version suffix on-disk; ';1' is what
-    # essentially every real PS1 disc (and every mastering tool) uses.
+    # Files on the disc always have a version suffix. PS1 discs use ';1'.
     return f"{name};1".encode("ascii", errors="ignore")
 
 
@@ -164,11 +150,11 @@ def _pack_path_table(dirs_in_order, big_endian):
 
 
 def build_iso(original_path, replacements, output_path):
-    """Rebuild `original_path` as a plain ISO9660 image at `output_path`,
-    substituting file contents from `replacements` ({FILENAME: bytes},
-    matched case-insensitively, version suffix ignored). Every other file
-    and directory is carried over byte-for-byte. Raises ISOFormatError /
-    OSError on failure."""
+    """Rebuild `original_path` as a plain ISO9660 image at `output_path`, substituting file contents
+    from `replacements` ({FILENAME: bytes}, matched case-insensitively, version suffix ignored).
+    Every other file and directory is copied unchanged. Raises ISOFormatError / OSError on
+    failure.
+    """
     replacements = {k.upper(): v for k, v in replacements.items()}
 
     with open(original_path, "rb") as f:
@@ -234,7 +220,7 @@ def build_iso(original_path, replacements, output_path):
     pvd[148:152] = struct.pack(">I", m_path_lba)
     pvd[152:156] = struct.pack(">I", 0)
     root_record = _pack_record(b"\x00", True, root.lba, root.size, root.flags, root.date_bytes)
-    pvd[156:156 + len(root_record)] = root_record
+    pvd[156 : 156 + len(root_record)] = root_record
 
     terminator = bytearray(LOGICAL_SECTOR_SIZE)
     terminator[0] = 255

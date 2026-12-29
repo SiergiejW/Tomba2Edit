@@ -4,7 +4,7 @@ US retail scenes display small red departure labels with the marker overlay:
 `warp: room N` or `warp: area N, area label`. Hidden entities hide their
 labels. Arrival markers are no longer added to the scene. Their native tables remain available for destination resolution and navigation.
 
-`game/warps.py` follows bounded native control flow and accepts constant halfword
+`game/objects/warps.py` follows bounded native control flow and accepts constant halfword
 writes to 0x800BF83A. The high byte is the destination area and the low byte its
 arrival index. Area labels come from the existing retail labels file; arrival
 indices appear in entity notes. Multiple reachable destinations are alternatives;

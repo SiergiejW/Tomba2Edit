@@ -12,6 +12,7 @@ JP_WINDOW = 0x2000
 def preview(DAT, datstart, verbose=True):
     say = print if verbose else lambda *_args, **_kwargs: None
     from formats.text import dicts
+
     japanese = dicts.japanese_disc()
     if japanese:
         from formats.text import jptext
@@ -83,7 +84,9 @@ def preview(DAT, datstart, verbose=True):
 
                 # Bound the number of entries read
                 if entry_amount > 1000:
-                    say(f"Warning: Entry amount seems unusually high ({entry_amount}). Limiting to 1000 entries.")
+                    say(
+                        f"Warning: Entry amount seems unusually high ({entry_amount}). Limiting to 1000 entries."
+                    )
                     entry_amount = 1000
 
                 entry_headers = {}
@@ -98,34 +101,35 @@ def preview(DAT, datstart, verbose=True):
                 for text in entry_headers:
                     # An entry pointer counts units on the Japanese disc
                     # and bytes everywhere else - see formats/text/jptext.
-                    real = entry_root + (entry_headers[text]["adr"]
-                                         << (1 if japanese else 0))
+                    real = entry_root + (entry_headers[text]["adr"] << (1 if japanese else 0))
                     ptr = entry_headers[text]["adr"]
                     who = entry_headers[text]["extra"]
                     text_content = prepareText(ptr, who, real)
                     say(f"ptr:0x{ptr:X}, who:0x{who:X}, real:0x{real:X}")
                     say(f"text:{text_content}")
-                    entries.append({
-                        "adr": entry_headers[text]["adr"],  # Store relative address
-                        "extra": entry_headers[text]["extra"],
-                        # Where the text itself sits in the DAT, and where
-                        # the pointer that reached it does. Kept so a
-                        # selection can be named by address rather than by
-                        # quoting the line back - see the viewer.
-                        "real": real,
-                        # The pointer table follows the 16-byte header at
-                        # `start`, four bytes per entry.
-                        "pointer_at": start + MHSIZE + text * 4,
-                        "text": text_content
-                    })
+                    entries.append(
+                        {
+                            "adr": entry_headers[text]["adr"],  # Store relative address
+                            "extra": entry_headers[text]["extra"],
+                            # DAT offsets of the text and of its pointer, shown when the line is
+                            # selected - see the viewer.
+                            "real": real,
+                            # The pointer table follows the 16-byte header at
+                            # `start`, four bytes per entry.
+                            "pointer_at": start + MHSIZE + text * 4,
+                            "text": text_content,
+                        }
+                    )
 
-                output["entries"].append({
-                    "master_adr": master_headers[entry]["adr"],  # Store relative address
-                    "entry_amount": entry_amount,
-                    "start": start,
-                    "entry_root": entry_root,
-                    "entries": entries
-                })
+                output["entries"].append(
+                    {
+                        "master_adr": master_headers[entry]["adr"],  # Store relative address
+                        "entry_amount": entry_amount,
+                        "start": start,
+                        "entry_root": entry_root,
+                        "entries": entries,
+                    }
+                )
 
             say("Finished processing TXTD data.")
             return output
@@ -133,4 +137,3 @@ def preview(DAT, datstart, verbose=True):
     except Exception as e:
         say(f"Error in preview function: {e}")
         raise e
-

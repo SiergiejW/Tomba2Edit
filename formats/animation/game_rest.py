@@ -1,34 +1,19 @@
-"""The rest pose, read out of the game instead of measured by hand.
+"""The rest pose of a character, from the game's own bone table.
 
-formats/animation/anmp_skeleton.py had to work out three things an animation frame
-does not carry - which group each limb turns, what hangs off what, and
-where the joints are - and got the first from measurement, the second
-from a Blender rig, and the third from an approximation off bounding
-boxes. All three are on the disc, in a table of 8-byte records
-(formats/animation/skeleton_tree.py):
+The table is an array of 8-byte records (see formats/animation/skeleton_tree.py):
 
-    s16 parent      the bone this one hangs off, -1 for a root
-    s16 x, y, z     where it sits relative to that parent, at rest
+    s16 parent      the bone this one hangs from, -1 for a root
+    s16 x, y, z its position relative to that parent, at rest
 
-which answers what hangs off what and where the joints are exactly. The
-first - which group - falls out of it too: bone i is group i, which is
-the order an SMST already packs its parts in.
+Bone i moves group i of the SMST. A group's vertices are relative to its own joint, so placing a
+part is only a translation.
 
-The player's table is in MAIN.EXE; every other character's is in the
-overlay for the area they appear in, which is why an NPC needs the area
-open before it can be stood up.
+Tomba's table is in MAIN.EXE. Every other character's is in the overlay of its area, so an NPC can
+only be posed when the area is known.
 
-Placing a part is a translation and nothing else. The game never
-unpacks an SMST: it draws group i with bone i's matrix, so a group's
-vertices are already relative to its own joint - which is why an SMST
-looks like a heap, all the arm pieces sitting within a unit or two of
-each other. That also shows in the hand-measured rest pose this
-replaces: every rotation in formats/animation/tomba_rest.py is within 0.007 of
-the identity, because there was never a rotation to find.
-
-The game's axes are not the viewer's. A bone's (x, y, z) becomes
-(z, -y, x): the game runs y downwards, and its x is the viewer's depth.
+The game's y points down and its x is the viewer's depth, so (x, y, z) becomes (z, -y, x).
 """
+
 import numpy as np
 
 from formats.animation import skeleton_tree as skeleton
@@ -38,32 +23,35 @@ from gui.i18n import tr as _tr
 # with the head and arms on it, a pelvis at 8 with the legs. Anything
 # past the legs is named by number - it differs per character, and is
 # the hair on Tomba but a pickaxe on the miner.
-COMMON = ("chest", "head",
-          "left_arm_upper", "left_arm_lower", "left_hand",
-          "right_arm_upper", "right_arm_lower", "right_hand",
-          "pelvis",
-          "left_leg_upper", "left_leg_lower", "left_foot",
-          "right_leg_upper", "right_leg_lower", "right_foot")
+COMMON = (
+    "chest",
+    "head",
+    "left_arm_upper",
+    "left_arm_lower",
+    "left_hand",
+    "right_arm_upper",
+    "right_arm_lower",
+    "right_hand",
+    "pelvis",
+    "left_leg_upper",
+    "left_leg_lower",
+    "left_foot",
+    "right_leg_upper",
+    "right_leg_lower",
+    "right_foot",
+)
 
-# The parent list those names describe. Only a skeleton actually shaped
-# like this gets them: they are a reading of one particular layout, not
-# a general truth about what bone 2 is. The Town of the Fishermen pig
-# hangs ears off its head at 2 and 3, puts its arms at 4 and 7 and its
-# pelvis at 10, so borrowing COMMON for it would confidently label an
-# ear "left_arm_upper". A skeleton that doesn't match is numbered
-# instead, which says less but nothing untrue.
+# The parent list those names describe. Only a skeleton with exactly this shape gets them. In
+# another one bone 2 can be an ear instead of an arm, so its bones are numbered instead.
 HUMANOID = (-1, 0, 0, 2, 3, 0, 5, 6, -1, 8, 9, 10, 8, 12, 13)
 
 # What Tomba's two spare bones are, so his hierarchy keeps the names the
 # rest of the viewer already uses for them.
 TOMBA_EXTRA = ("ponytail_start", "ponytail_end")
 
-# How much better one skeleton has to fit than another before the
-# difference is believed rather than treated as a tie - see best_for.
-# MARGIN covers a character's costume variants, which sit well apart
-# without being different skeletons; TIE is for scores close enough to
-# be the same measurement twice, as Mizuno's 0.09 and her neighbour's
-# 0.08 are.
+# How much better one skeleton has to fit than another to be preferred - see best_for. MARGIN is for
+# a character's costume variants. TIE is for scores that are practically equal, such as Mizuno's
+# 0.09 and the next table's 0.08.
 MARGIN = 0.10
 TIE = 0.03
 
@@ -72,11 +60,11 @@ MOST_CHOICES = 60
 
 
 def load_sources(exe_path, overlay_path, others=(), cache=None):
-    """[(label, bytes)] to look for skeletons in, nearest first.
+    """[(label, bytes)] to look for skeletons in, in order of priority.
 
-    This area's own overlay leads, then the player's table in MAIN.EXE.
-    `others` is offered for a caller that wants to search wider, but
-    MainWindow deliberately does not - see its _skeleton_sources."""
+    This area's own overlay is first, then the player's table in MAIN.EXE. `others` allows a wider
+    search; MainWindow does not use it - see its _skeleton_sources.
+    """
     out = []
     cache = {} if cache is None else cache
 
@@ -105,8 +93,7 @@ def candidates(sources, limbs):
     out = []
     for label, data in sources or ():
         for offset in skeleton.tables_of_size(data, limbs):
-            out.append((label, offset,
-                        skeleton.read_table(data, offset, limbs)))
+            out.append((label, offset, skeleton.read_table(data, offset, limbs)))
     return out
 
 
@@ -117,13 +104,9 @@ def pick(sources, limbs):
 
 
 def mesh_blocks(model):
-    """One vertex array per group, or None for a group with no mesh.
-
-    Built once and handed to fit() for every candidate: an area's
-    overlay can offer thousands of same-sized tables to score, and
-    rebuilding a model's several thousand vertices as an array inside
-    each of those calls is what turned scoring a busy area into a
-    visible hang."""
+    """One vertex array per group, or None for a group with no mesh. Built once and passed to fit()
+    for every candidate, because an area can have thousands.
+    """
     import numpy as np
 
     vertices = np.asarray(model.get("vertices") or (), dtype=float)
@@ -135,35 +118,21 @@ def mesh_blocks(model):
         if group.vertex_count < 3:
             blocks.append(None)
         else:
-            blocks.append(
-                vertices[group.first_vertex:group.first_vertex + group.vertex_count])
+            blocks.append(vertices[group.first_vertex : group.first_vertex + group.vertex_count])
     return blocks
 
 
 def fit(bones, model, blocks=None):
-    """How badly a skeleton fits a model - lower is better, or None if
-    there is nothing to measure against.
+    """How badly a skeleton fits a model: lower is better, None if there is nothing to measure.
 
-    Bone count alone does not identify a skeleton. An area's overlay
-    holds one per character and several of them are the same size, so
-    "the first table with the right number of bones" picks a different
-    character's proportions about as often as not - which is what a
-    posed model coming out subtly, or wildly, wrong looks like.
+    An overlay has several skeletons with the same number of bones, so the count alone does not say
+    whose it is. The model does: a part's mesh reaches about as far as the next joint, an upper
+    arm's to the elbow, a thigh's to the knee. This compares each bone's offset with how far its
+    parent's mesh reaches in that direction. The right skeleton scores clearly lower, for example
+    0.14 against 0.67 for the miner.
 
-    The model itself settles it. Its parts are stored in bone-local
-    space, so a part's own mesh says how far away the next joint down
-    the limb should be: an upper arm's mesh reaches about as far as the
-    elbow, a thigh's about as far as the knee. Scoring each bone's
-    offset from its parent against how far the parent's mesh actually
-    reaches in that direction separates the character's own skeleton
-    from a same-sized stranger's clearly - 0.14 against 0.67 and worse
-    for the pipe-area miner, 0.19 against 0.41 for the Town of the
-    Fishermen pig, both checked against the skeleton their savestate
-    proves is right.
-
-    The axes differ between the two: a bone offset is (x, y, z) in the
-    game's, a vertex is in the model's, and the one is (z, -y, x) of
-    the other."""
+    A bone offset (x, y, z) in the game's axes is (z, -y, x) in the model's.
+    """
     import numpy as np
 
     if blocks is None:
@@ -189,14 +158,12 @@ def fit(bones, model, blocks=None):
 
 
 def ranked(sources, model, limb_counts):
-    """Every skeleton that could be this model's, best fit first, as
-    [(label, offset, bones, limbs, grade)].
+    """Every skeleton that could be this model's, best fit first: [(label, offset, bones, limbs,
+    grade)].
 
-    What best_for chooses between, offered whole so the choice can be
-    overridden by eye. Fit is a measurement, not an oracle - it cannot
-    tell a character's costume variants apart, and the armadillo's own
-    table scores 0.79 where a stranger's scores 0.44 - so being able to
-    walk the list and look is worth more than another tie-break."""
+    The best fit is not always right (it cannot tell costume variants apart), so the whole list is
+    offered to choose from by eye.
+    """
     blocks = mesh_blocks(model)
     out = []
     seen = set()
@@ -208,8 +175,7 @@ def ranked(sources, model, limb_counts):
                 seen.add((label, offset, limbs))
                 bones = skeleton.read_table(data, offset, limbs)
                 grade = fit(bones, model, blocks)
-                out.append((label, offset, bones, limbs,
-                            grade if grade is not None else float("inf")))
+                out.append((label, offset, bones, limbs, grade if grade is not None else float("inf")))
     out.sort(key=lambda row: row[4])
     # A noisy overlay can still offer more tables than anyone will read.
     # The list is for walking past a wrong pick by eye, and the right
@@ -219,15 +185,11 @@ def ranked(sources, model, limb_counts):
 
 
 def best_for(sources, model, limb_counts):
-    """The skeleton that fits `model` best, as (label, offset, bones,
-    limbs, score) - or None.
+    """The skeleton that fits `model` best, as (label, offset, bones, limbs, score), or None.
 
-    Every limb count the animation actually uses is tried, not just the
-    commonest: a bone the frames rarely move is still part of the
-    skeleton, and which count is the real one is exactly what is not
-    known up front. Fit decides between them, so a wrong guess at the
-    count loses to the right one on its own merits rather than on the
-    order they were tried in."""
+    Every limb count the animation uses is tried, because a bone that rarely moves is still part of
+    the skeleton.
+    """
     blocks = mesh_blocks(model)
     scored = []
     for rank, (label, data) in enumerate(sources or ()):
@@ -235,65 +197,43 @@ def best_for(sources, model, limb_counts):
             for offset in skeleton.tables_of_size(data, limbs):
                 bones = skeleton.read_table(data, offset, limbs)
                 grade = fit(bones, model, blocks)
-                scored.append([grade if grade is not None else 9e9,
-                               rank, offset, label, bones, limbs])
+                scored.append([grade if grade is not None else 9e9, rank, offset, label, bones, limbs])
     if not scored:
         return None
 
-    # Fit tells one character's skeleton from another's easily - the
-    # miner's own scores 0.14 against 0.21 and worse for his
-    # neighbours', the pig's 0.19 against 0.41. Where it stops deciding
-    # anything, two different things are going on, and they want
-    # opposite answers.
-    #
-    # In MAIN.EXE the tables are one character in several outfits.
-    # Tomba has five 17-bone tables there, and against his default model
-    # they score 0.156 to 0.230 - noise, two of them byte-identical.
-    # Fit picks the pig suit's wider shoulders, which is exactly the
-    # arms-too-far-apart it produced, so there the earliest table wins
-    # instead: the order the game's own data is written in.
+    # When several fit equally well, it depends on where they come from. In MAIN.EXE they are one
+    # character in several outfits: Tomba has five 17-bone tables, all scoring about the same. The
+    # earliest is his normal one.
     best = min(row[0] for row in scored)
     winner = min(scored, key=lambda row: (row[0], row[1], row[2]))
     if winner[3] == "MAIN.EXE":
-        close = [row for row in scored
-                 if row[0] <= best + MARGIN and row[3] == "MAIN.EXE"]
-        grade, _rank, offset, label, bones, limbs = min(
-            close, key=lambda row: (row[1], row[2]))
+        close = [row for row in scored if row[0] <= best + MARGIN and row[3] == "MAIN.EXE"]
+        grade, _rank, offset, label, bones, limbs = min(close, key=lambda row: (row[1], row[2]))
         return label, offset, bones, limbs, grade, len(scored)
 
-    # An overlay's tables are different characters, and there position
-    # says nothing - Mizuno's is the second of four near-identical
-    # scorers, so taking the earliest picks a neighbour. What separates
-    # her is that her table has as many bones as her animation mostly
-    # moves. That only breaks a genuine tie: the miner's own table is
-    # 16 bones where his frames mostly use 15, and it wins anyway
-    # because 0.14 against 0.21 is fit actually deciding.
+    # In an overlay they are different characters and the order has no meaning. The one with as many
+    # bones as the animation mostly moves is taken. This is only used for ties.
     tied = [row for row in scored if row[0] <= best + TIE]
     usual = limb_counts[0] if limb_counts else None
     preferred = [row for row in tied if row[5] == usual]
-    grade, _rank, offset, label, bones, limbs = min(
-        preferred or tied, key=lambda row: row[0])
+    grade, _rank, offset, label, bones, limbs = min(preferred or tied, key=lambda row: row[0])
     return label, offset, bones, limbs, grade, len(scored)
 
 
 def signature(bones):
-    """What shape a skeleton is: its parent list and nothing else.
+    """The shape of a skeleton: its parent list.
 
-    Two tables with the same signature are the same rig with different
-    proportions - a character and its costume variant, or two NPCs built
-    from one template. It is the thing worth grouping a candidate list
-    by, because picking between tables that share a signature is a
-    question of size, while picking between signatures is a question of
-    what kind of creature it is."""
+    Two tables with the same signature are the same rig in different proportions, such as a
+    character and its costume variant.
+    """
     return tuple(int(b[0]) for b in bones)
 
 
 def describe(bones):
-    """A short read of a skeleton's build, for a chooser to show.
+    """A short description of a skeleton's structure, for the chooser.
 
-    Says what can be said from the tree alone. Nothing here is a
-    reading of what a bone IS - see COMMON on why that is only safe for
-    a skeleton shaped like the one those names describe."""
+    Uses only the tree. It does not identify the bones - see COMMON.
+    """
     if not bones:
         return "empty"
     parents = signature(bones)
@@ -315,7 +255,9 @@ def describe(bones):
             at = parents[at]
             run += 1
         depth = max(depth, run)
-    return (_tr('{0} root{1}, {2} tips, {3} fork{4}, {5} deep').format(roots, 's' if roots != 1 else '', ends, forks, 's' if forks != 1 else '', depth))
+    return _tr('{0} root{1}, {2} tips, {3} fork{4}, {5} deep').format(
+        roots, 's' if roots != 1 else '', ends, forks, 's' if forks != 1 else '', depth
+    )
 
 
 def _letters(n):
@@ -331,17 +273,10 @@ def _letters(n):
 def catalogue(sources, sizes=range(3, 25)):
     """{signature: "Type A"} for every skeleton shape on the disc.
 
-    A letter has to mean one shape and one shape only, or it is worse
-    than the offset it replaces - so the names are handed out from the
-    whole disc at once rather than per animation. Scanning MAIN.EXE and
-    every overlay for tables of 3 to 24 bones takes about a second and
-    turns up 419 tables in 99 distinct shapes.
-
-    Ordered by how widespread a shape is, so the letters early in the
-    alphabet are the rigs the game reuses - Type A is the eight-bone
-    upper body 69 characters share - with bone count and the signature
-    itself breaking ties, which keeps the naming identical from one run
-    to the next."""
+    Names are given for the whole disc at once, so a letter always means the same shape. The most
+    common shapes get the first letters (Type A is an eight-bone upper body 69 characters share).
+    Bone count and the signature break ties, so the names are the same every time.
+    """
     seen = {}
     for _label, data in sources or ():
         words = skeleton._shorts(data)
@@ -354,8 +289,8 @@ def catalogue(sources, sizes=range(3, 25)):
 
 
 def humanoid(bones):
-    """Whether COMMON's names really describe this skeleton - see it."""
-    return tuple(b[0] for b in bones[:len(HUMANOID)]) == HUMANOID
+    """Whether COMMON's names match this skeleton - see COMMON."""
+    return tuple(b[0] for b in bones[: len(HUMANOID)]) == HUMANOID
 
 
 def hierarchy(bones):
@@ -374,62 +309,35 @@ def hierarchy(bones):
 
 
 def joints(bones):
-    """Where every bone sits at rest, in the viewer's axes, as (n, 3).
+    """The position of every bone at rest, in the viewer's axes, as (n, 3).
 
-    The game's (x, y, z) is the viewer's (z, -y, x). That is not the
-    [x, -y, z] formats/models/smst_parser applies to a vertex, and the
-    difference is real rather than a slip: the meshes and the bone table
-    are a quarter turn apart on the disc itself.
+    The game's (x, y, z) becomes (z, -y, x). That differs from the [x, -y, z]
+    formats/models/smst_parser.py uses for vertices, because on the disc the meshes and the bone
+    table are a quarter turn apart. This was confirmed on the ghost guard's tongue, where only this
+    order places each segment along the chain.
 
-    Measured on the ghost guard's tongue, which settles it. The tongue is
-    nine segments chained 145 units apart along the table's x, and each
-    segment's own mesh sits ~97 units from its origin along the parser's
-    z. Under (z, -y, x) every segment's mesh lies along its own chain
-    step - 0.98 to 1.00 of it, so the segment spans the gap to the next
-    bone, which is what a tongue segment is for. Under [x, -y, z] it is
-    0.00: the mesh sticks out sideways and the tongue becomes a row of
-    blobs beside itself.
-
-    (z, -y, x) has determinant +1 - it is a half turn about (1, 0, 1),
-    a rotation and not a reflection - so skeleton._euler_matrix can
-    conjugate the game's rotation by it and keep the handedness."""
+    It is a rotation, not a reflection, so skeleton._euler_matrix can use it too.
+    """
     placed = skeleton.assemble(bones)
-    return np.array([(z, -y, x) for _matrix, (x, y, z) in placed],
-                    dtype=np.float64)
+    return np.array([(z, -y, x) for _matrix, (x, y, z) in placed], dtype=np.float64)
 
 
-# How different a spare's cross-section may be from the part it stands
-# in for before it is not the same part at all. The choice below is made
-# by which candidate is NEAREST rather than by which ones clear this, so
-# this only has to keep a wildly wrong group out.
+# The largest cross-section difference between a spare and the part it replaces. The nearest
+# candidate is chosen below, so this limit only excludes groups that are clearly different parts.
 CROSS_TOLERANCE = 0.10
 
 
 def spanning_groups(model, bones):
     """{bone: group} wherever the default group cannot reach its joint.
 
-    A model can carry the same part at more than one length, and which
-    one is drawn is decided by code rather than by anything beside the
-    mesh. The ghost guard is the clear case: its tongue exists twice
-    over, entries 7-15 and 16-24, and f_SetActorPartModel in A06.BIN
-    swaps between them - along with the bone offsets, from a second run
-    of records at 0x39274 - so the segments are 80 units apart with the
-    short meshes and 145 apart with the long ones.
+    A model can have the same part in two lengths, and the game's code picks one. The ghost guard's
+    tongue is in entries 7-15 and again in 16-24, and f_SetActorPartModel in A06.BIN swaps the
+    meshes together with the bone offsets (the second set is at 0x39274). With the wrong pair the
+    tongue comes apart.
 
-    Pair the wrong two and the tongue comes apart on screen, which is
-    what posing the short meshes on the table at 0x391BC does.
-
-    Nothing in the model says which, but the geometry gives it away: a
-    part is modelled around its own bone's origin and has to reach the
-    next bone, or the two visibly separate. So where the default group
-    falls short of its own child's offset, look for a spare that does
-    reach it, and among those take the one whose cross-section is
-    nearest the part it replaces - the same part at another length,
-    rather than a different part that happens to be long enough.
-
-    That recovers all eight of the ghost guard's tongue bindings exactly
-    as the game's own code sets them, and leaves Tomba, the ghost enemy
-    and the koma pig untouched."""
+    A part has to reach the next bone. When the default group is too short, a spare that does reach
+    is used, and of those the one with the most similar cross-section.
+    """
     blocks = mesh_blocks(model)
     if not blocks:
         return {}
@@ -451,7 +359,7 @@ def spanning_groups(model, bones):
             continue
         along = want / step
         if float((blocks[bone] @ along).max()) >= step:
-            continue                     # the default already reaches
+            continue  # the default already reaches
 
         def across(block):
             flat = block - np.outer(block @ along, along)
@@ -463,15 +371,14 @@ def spanning_groups(model, bones):
         for other in range(len(bones), len(blocks)):
             if blocks[other] is None:
                 continue
-            # The same part remodelled longer keeps its topology - every
-            # one of the ghost guard's eight pairs is 36 vertices to 36.
-            # Without this the koma pig's body, which is a little short
-            # of its own hip, picks up one of its spare HEADS.
+            # A longer version of the same part has the same vertex count, as in all eight pairs of
+            # the ghost guard (36 and 36). Without this check the koma pig's body, which ends a
+            # little before its hip, is matched with one of its spare heads.
             if len(blocks[other]) != len(blocks[bone]):
                 continue
             reach = float((blocks[other] @ along).max())
             if reach < step:
-                continue                 # would leave a gap of its own
+                continue  # would leave a gap too
             apart = float(np.linalg.norm(across(blocks[other]) - mine)) / scale
             if apart > CROSS_TOLERANCE:
                 continue
@@ -483,15 +390,12 @@ def spanning_groups(model, bones):
 
 
 def rest_pose(model, bones, spares=None, first=0):
-    """Stand a packed SMST up on its own skeleton: (vertices, pivots).
+    """Stand an SMST up on its own skeleton: (vertices, pivots).
 
-    Each group is moved to its bone's joint - no rotation, because the
-    game applies none either. A spare group, one past the animated
-    bones, is placed with the bone it stands in for so switching to it
-    puts it where its counterpart was.
-
-    `first` says which group bone 0 belongs to, for an animation that
-    drives part of an asset pack rather than a model of its own."""
+    Each group moves to its bone's joint without rotating, as in the game. A spare group goes where
+    the bone it can replace is. `first` is the group of bone 0, for an animation that drives only
+    part of an asset pack.
+    """
     pivots = joints(bones)
     vertices = np.array(model["vertices"], dtype=np.float64)
     groups = model["groups"]
@@ -503,8 +407,8 @@ def rest_pose(model, bones, spares=None, first=0):
         if not group.vertex_count:
             return
         first = group.first_vertex
-        block = vertices[first:first + group.vertex_count]
-        vertices[first:first + group.vertex_count] = block + at
+        block = vertices[first : first + group.vertex_count]
+        vertices[first : first + group.vertex_count] = block + at
 
     for i in range(len(bones)):
         place(first + i, pivots[i])

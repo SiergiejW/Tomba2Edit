@@ -1,28 +1,22 @@
-"""Turns SPRT pieces into images by sampling PSX VRAM.
+"""Draws SPRT pieces from VRAM, as PIL images. No Qt here.
 
-Every viewer that draws a sprite builds it here, so what they draw
-always comes from one place. Nothing in this module touches Qt - it
-returns PIL images and plain numbers, and the caller displays them.
-
-A piece's texels are 4- or 8-bit indices into a CLUT that lives in the
-same VRAM as the art, so both come out of one buffer - see
-psx.vram for how the two are addressed.
+A piece's texels are indices into a palette in the same VRAM; see psx.vram for how both are
+addressed.
 """
+
 import colorsys
 
 from PIL import Image, ImageDraw
 
 from psx.vram import UV_WRAP, VRAM_STRIDE, check_vram, read_palette
 
-# Spaces consecutive placeholder colours far apart on the wheel - same
-# trick, and the same reason, as scld_render.entry_color.
+# Makes consecutive placeholder colours clearly different, like scld_render.entry_color.
 GOLDEN_RATIO_CONJUGATE = 0.6180339887498949
 
 
 def piece_color(index, saturation=0.6, value=0.95):
     """A piece's stand-in colour, used when there's no VRAM to sample."""
-    r, g, b = colorsys.hsv_to_rgb((index * GOLDEN_RATIO_CONJUGATE) % 1.0,
-                                  saturation, value)
+    r, g, b = colorsys.hsv_to_rgb((index * GOLDEN_RATIO_CONJUGATE) % 1.0, saturation, value)
     return int(r * 255), int(g * 255), int(b * 255)
 
 
@@ -34,18 +28,17 @@ def _sample_row(vram, base, u0, count, eight_bit):
     while left > 0:
         run = min(left, UV_WRAP - u)
         if eight_bit:
-            out.extend(vram[base + u:base + u + run])
+            out.extend(vram[base + u : base + u + run])
         else:
             nibbles = []
-            for byte in vram[base + (u >> 1):base + ((u + run + 1) >> 1)]:
+            for byte in vram[base + (u >> 1) : base + ((u + run + 1) >> 1)]:
                 nibbles.append(byte & 0x0F)
                 nibbles.append(byte >> 4)
             start = u & 1
-            out.extend(nibbles[start:start + run])
+            out.extend(nibbles[start : start + run])
         u, left = 0, left - run
-    # An 8bpp piece against the far edge of VRAM can read past the end,
-    # which slicing quietly shortens rather than raising - pad it back
-    # so the row is always `count` wide.
+    # An 8bpp piece at the edge of VRAM can read past the end, and slicing then returns a shorter
+    # row. Pad it, so that the row is always `count` wide.
     if len(out) < count:
         out.extend([0] * (count - len(out)))
     return out
@@ -59,21 +52,19 @@ class VRAMTextures:
     def __init__(self, vram_bytes, stp=False):
         self.vram = check_vram(vram_bytes)
         self._palettes = {}
-        self.stp = stp          # see psx_vram.STP_ALPHA
+        self.stp = stp  # see psx_vram.STP_ALPHA
 
     def palette(self, piece):
-        """This piece's CLUT as RGBA tuples. A colour of 0x0000 is the
-        PSX's fully transparent one; everything else is opaque here,
-        since whether a piece blends at all is a property of the draw
-        call rather than of the palette (see
-        SpritePiece.semi_transparency)."""
+        """This piece's CLUT as RGBA tuples. 0x0000 is fully transparent on the PSX. All other
+        colours are opaque here, because blending is set by the draw call (see
+        SpritePiece.semi_transparency).
+        """
         key = (piece.clut_index, piece.is_8bpp)
         cached = self._palettes.get(key)
         if cached is not None:
             return cached
 
-        colors = read_palette(self.vram, piece.clut_address,
-                              256 if piece.is_8bpp else 16, stp=self.stp)
+        colors = read_palette(self.vram, piece.clut_address, 256 if piece.is_8bpp else 16, stp=self.stp)
         self._palettes[key] = colors
         return colors
 
@@ -84,7 +75,7 @@ class VRAMTextures:
 
         palette = self.palette(piece)
         pal_bytes = [bytes(c) for c in palette]
-        fallback = bytes((255, 0, 255, 255))  # index past the end of its own CLUT
+        fallback = bytes((255, 0, 255, 255))  # index outside its CLUT
         rows = bytearray()
         for y in range(piece.hh):
             v = (piece.v0 + (piece.hh - 1 - y if piece.vflip else y)) % UV_WRAP
@@ -102,37 +93,30 @@ def placeholder_piece_image(piece):
     piece's own colour, so the layout is still readable."""
     r, g, b = piece_color(piece.index)
     im = Image.new("RGBA", (max(piece.ww, 1), max(piece.hh, 1)), (r, g, b, 70))
-    ImageDraw.Draw(im).rectangle((0, 0, im.width - 1, im.height - 1),
-                                 outline=(r, g, b, 200))
+    ImageDraw.Draw(im).rectangle((0, 0, im.width - 1, im.height - 1), outline=(r, g, b, 200))
     return im
 
 
 def render_sprite(sprite, textures, margin=0):
-    """One sprite, drawn back to front.
+    """One sprite, drawn back to front: the pieces are listed front to back, so they are drawn in
+    reverse.
 
-    Pieces are listed front-to-back in the file, so this walks them in
-    reverse: the last piece lands first and the first piece ends up on
-    top. With flat, coplanar quads that order is the only thing deciding
-    what covers what.
-
-    `textures` may be None, which draws placeholder blocks instead.
-
-    Returns (image, ox, oy) - ox/oy being where the sprite's origin sits
-    inside the image."""
+    Without `textures` the pieces are plain blocks. Returns (image, ox, oy), where ox/oy is the
+    sprite's origin inside the image.
+    """
     x0, y0, x1, y1 = sprite.extent()
     x0, y0, x1, y1 = x0 - margin, y0 - margin, x1 + margin, y1 + margin
     canvas = Image.new("RGBA", (max(x1 - x0, 1), max(y1 - y0, 1)), (0, 0, 0, 0))
     for piece in reversed(sprite.pieces):
-        im = (textures.piece_image(piece) if textures is not None
-              else placeholder_piece_image(piece))
+        im = textures.piece_image(piece) if textures is not None else placeholder_piece_image(piece)
         canvas.alpha_composite(im, (piece.pX - x0, piece.pY - y0))
     return canvas, -x0, -y0
 
 
 def sheet_cell(sprites):
-    """(cell_w, cell_h, ox, oy) big enough to hold every sprite in the
-    bank with its origin at the same spot in each cell - so a bank reads
-    as one set of registered poses rather than a row of loose crops."""
+    """(cell_w, cell_h, ox, oy) large enough for every sprite in the bank, with the origin at the
+    same position in each cell, so that the poses are aligned.
+    """
     left = top = right = bottom = 1
     for sprite in sprites:
         x0, y0, x1, y1 = sprite.extent()
@@ -158,25 +142,15 @@ def render_sheet(sprites, textures, columns):
     return sheet, cell_w, cell_h, ox, oy
 
 
-# The cell border drawn into an exported sheet. Faint on purpose: it is
-# there to say where one sprite stops and the next starts, on artwork
-# that is often only a few pixels across, without being mistaken for
-# part of the art.
+# The cell border in an exported sheet. Low contrast, so that it separates the sprites without
+# looking like part of the art.
 SHEET_BORDER = (255, 255, 255, 64)
 
 
-def draw_cell_borders(sheet, cell_w, cell_h, columns, count,
-                      color=SHEET_BORDER):
-    """A copy of `sheet` with a line around every occupied cell.
-
-    The viewer draws its grid as a screen overlay, which is not in the
-    image the exporter saves - so a sheet written out has nothing
-    separating one card from the next. This puts the same lines into the
-    pixels.
-
-    Only cells that hold a sprite are boxed. The last row is usually
-    part empty, and ruling lines across the gap would suggest cards that
-    are not there."""
+def draw_cell_borders(sheet, cell_w, cell_h, columns, count, color=SHEET_BORDER):
+    """A copy of `sheet` with a line around every cell that holds a sprite. The viewer draws its
+    grid on the screen only, so an exported sheet needs the lines in its pixels.
+    """
     lined = sheet.copy()
     pen = ImageDraw.Draw(lined)
     columns = max(1, columns)

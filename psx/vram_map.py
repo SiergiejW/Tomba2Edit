@@ -1,41 +1,26 @@
-"""Who claims what in VRAM, and what is really spare.
+"""What is used in VRAM and what is really free.
 
-THE SHARD TABLES ARE NOT THE WHOLE ANSWER
+Three things use it at any moment:
 
-Every IMG chunk declares the rectangles it writes, so it is tempting to
-call the union of them "used" and everything else "free". That is wrong,
-and a savestate says so flatly. Checked against a PCSX state taken in
-Town of the Fishermen:
+    the display    x halfwords 0-319, all 512 rows (pages 0-4 and 16-20). No chunk
+                   declares it, but it is written every frame
+    the chunks     0 and 1, which always stay, and the area Tomba is in. AREA_02 is the
+                   title screen, there only until an area loads over it
+    the game       a few palettes it writes while running; RUNTIME below
 
-  - x halfwords 0-319, all 512 rows, are full of pixels no chunk
-    declares. That is the display - two 320x256 buffers stacked - and it
-    is written every frame. Pages 0-4 and 16-20 are exactly that region,
-    which is why nothing claims them and why they are the last place a
-    texture may go.
-  - The resident set is not AREA_01 alone: AREA_00 stays too. AREA_02
-    matched that state as well, but it is the title screen, there only
-    until an area loads over it - every halfword of it is some area's.
+Free space is what none of those touch, and there is little of it. free_for() takes the areas a
+texture has to work in: the fewer they are, the more room there is.
 
-So what is loaded at any moment is chunks 0 and 1 plus the area you are
-standing in, and the display region on top. The game also writes a few
-palettes itself while it runs - RUNTIME below, read from its code. Free
-space is what none of those touch, and it is scarce: 11,600 halfwords in
-AREA_04 beside the title screen's 62,720, and 3,300 in all in AREA_0C.
-
-That is why free_for() takes the areas a texture has to survive in. A
-model used in three levels needs space none of those three claims; a
-model used everywhere needs space no level claims at all.
-
-Coordinates here are HALFWORDS, which is what a shard header uses: x is
-0-1023, y is 0-511. A 4bpp texel is a quarter of a halfword, so a texel
-column is x * 4 - see texture_migrate for the conversion.
+Coordinates are in HALFWORDS, as in a shard header: x is 0-1023, y is 0-511. A halfword is four 4bpp
+texels, so a texel column is x * 4.
 """
+
 import os
 import struct
 
 import numpy as np
 
-from formats.images import img_codec
+from formats.textures import img_codec
 from psx import vram as psx_vram
 from gui.i18n import tr as _tr
 
@@ -51,32 +36,38 @@ ALWAYS_RESIDENT = (0, 1)
 # halfword columns. Nothing declares it and everything overwrites it.
 DISPLAY_COLUMNS = 320
 
-# What the game itself writes while it runs, as (x, y, w, h): every
-# LoadImage and MoveImage in MAIN.EXE and the overlays whose target is a
-# constant. The table-driven palettes (formats/animation/clut_anim.py) sit
-# inside their area's own art, as do the fades, which write back what they
-# read. Checked against 17 savestates: nothing else turned up.
-RUNTIME = tuple((496, y, 16, 1) for y in (0x1E2, 0x1E5, 0x1C9, 0x1D0, 0x1B3)) + (   # f_RedrawPants
-    (944, 256, 16, 1),)                                                             # in every state
-AREA_RUNTIME = {                        # by area, the same for its purified version
-    0: ((1008, 0xE7, 16, 1), (1008, 0xE5, 16, 1), (1008, 0xDE, 16, 1), (1008, 0xBE, 16, 1),
-        (816, 0xCD, 16, 1), (880, 0xD5, 16, 1)),
+# Areas written by the game while it runs, as (x, y, w, h): every LoadImage and MoveImage in
+# MAIN.EXE and the overlays with a constant target. The table-driven palettes
+# (formats/animation/clut_anim.py) and the fades stay inside their area's own art, so they are not
+# listed. Checked against 17 savestates, without any other writes.
+RUNTIME = tuple((496, y, 16, 1) for y in (0x1E2, 0x1E5, 0x1C9, 0x1D0, 0x1B3)) + (  # f_RedrawPants
+    (944, 256, 16, 1),
+)  # in every state
+AREA_RUNTIME = {  # by area, the same for its purified version
+    0: (
+        (1008, 0xE7, 16, 1),
+        (1008, 0xE5, 16, 1),
+        (1008, 0xDE, 16, 1),
+        (1008, 0xBE, 16, 1),
+        (816, 0xCD, 16, 1),
+        (880, 0xD5, 16, 1),
+    ),
     1: ((1008, 0xEB, 16, 1),),
     4: ((640, 0x100, 256, 0x4B), (640, 0x180, 256, 0x4F), (752, 0xB5, 16, 0x4B), (560, 0x1B1, 16, 0x4F)),
     5: ((640, 0x100, 256, 0x4E), (640, 0x180, 256, 0x4C), (752, 0xB2, 16, 0x4E), (560, 0x1B4, 16, 0x4C)),
     6: ((1008, 0xD0, 16, 1), (1008, 0xC0, 16, 1)),
     8: ((1008, 0xE7, 16, 1),),
 }
-FIRST_AREA, PURIFIED = 4, 22            # an area's chunk, and how far on its purified one is
+FIRST_AREA, PURIFIED = 4, 22  # an area's chunk, and how far on its purified one is
 
-# The texture pages that lie entirely inside the display region, and so
-# can never hold a texture.
-DISPLAY_PAGES = tuple(p for p in range(32)
-                      if (p % psx_vram.ATLAS_COLUMNS) * psx_vram.PAGE_HALFWORDS
-                      + psx_vram.PAGE_HALFWORDS <= DISPLAY_COLUMNS)
+# The texture pages that are completely inside the display region and cannot contain a texture.
+DISPLAY_PAGES = tuple(
+    p
+    for p in range(32)
+    if (p % psx_vram.ATLAS_COLUMNS) * psx_vram.PAGE_HALFWORDS + psx_vram.PAGE_HALFWORDS <= DISPLAY_COLUMNS
+)
 
-# The pages a texture can actually go in - everything the display does
-# not own.
+# The pages that can contain a texture: all pages outside the display.
 USABLE_PAGES = tuple(p for p in range(32) if p not in DISPLAY_PAGES)
 
 
@@ -115,7 +106,7 @@ def claims_of(shards, areas):
     out = empty_map()
     for area in areas:
         for x, y, w, h, _packed in shards.get(area, ()):
-            out[y:y + h, x:x + w] = True
+            out[y : y + h, x : x + w] = True
     return out
 
 
@@ -126,13 +117,10 @@ def loaded_for(shards, area):
 
 
 def loaded_vram(shards, chunk_vram, area):
-    """What VRAM holds while you stand in `area`.
-
-    The always-resident chunks laid down first, then that area's own on
-    top, each writing only the rectangles it declares - which is what
-    the console does and what makes this different from merging whole
-    decompressed buffers. `chunk_vram(area)` supplies one chunk's
-    decompressed megabyte, or None."""
+    """What VRAM holds while Tomba is in `area`: the always loaded chunks first and that area's on
+    top, each writing only its own rectangles, as on the console. `chunk_vram(area)` supplies one
+    chunk's unpacked megabyte, or None.
+    """
     out = bytearray(psx_vram.VRAM_SIZE)
     for chunk in tuple(ALWAYS_RESIDENT) + (area,):
         source = chunk_vram(chunk)
@@ -141,23 +129,17 @@ def loaded_vram(shards, chunk_vram, area):
         for x, y, w, h, _packed in shards.get(chunk, ()):
             for row in range(y, y + h):
                 at = row * psx_vram.VRAM_STRIDE + x * 2
-                out[at:at + w * 2] = source[at:at + w * 2]
+                out[at : at + w * 2] = source[at : at + w * 2]
     return out
 
 
 def owners_of(shards, rect, areas=None):
     """{area: halfwords} for every chunk that writes into `rect`.
 
-    Which matters more than it looks, because of load order. The
-    resident chunks go down first and the area's own chunk goes on top,
-    so a shard added to AREA_01 that lands where AREA_07 also writes is
-    not overwriting AREA_07 - AREA_07 overwrites IT, every time you walk
-    in there. Overwriting somebody else's art only works if your shard
-    is in the same chunk as theirs, where being added last is what
-    settles it.
-
-    Nothing here decides that; it just says whose space it is so the
-    caller can."""
+    An area's own chunk loads after the resident ones. So a shard added to AREA_01 where AREA_07
+    also writes is overwritten each time Tomba goes there. To replace art, the new shard has to be
+    in the same chunk.
+    """
     x0, y0, w, h = rect
     out = {}
     for area, rects in shards.items():
@@ -191,7 +173,7 @@ def runtime_map(chunks=()):
         rects += AREA_RUNTIME.get(area - PURIFIED if area >= PURIFIED else area, ())
     out = empty_map()
     for x, y, w, h in rects:
-        out[y:y + h, x:x + w] = True
+        out[y : y + h, x : x + w] = True
     return out
 
 
@@ -201,15 +183,10 @@ def loads_after(shards, chunk):
 
 
 def free_for(shards, areas, into=None):
-    """Halfwords nothing writes in ANY of `areas`.
-
-    A texture placed here survives in every one of them, which is the
-    only sense in which space is free: there is no such thing as free
-    VRAM in general, only VRAM that the areas you care about leave
-    alone.
-
-    `into` is the chunk the pixels are written to, when it is not each
-    area's own: a resident one needs space that no later chunk takes."""
+    """Halfwords nothing writes in ANY of `areas`, so a texture placed there works in all of them.
+    `into` is the chunk the pixels go to, when it is not each area's own: a resident one needs
+    space that no later chunk takes.
+    """
     areas = tuple(areas) + loads_after(shards, into)
     return ~(display_map() | claims_of(shards, tuple(ALWAYS_RESIDENT) + areas) | runtime_map(areas))
 
@@ -222,24 +199,16 @@ def claim_maps(idx_path, img_path):
     reading and the one a model meant for every level needs."""
     shards = chunk_shards(idx_path, img_path)
     resident = claims_of(shards, ALWAYS_RESIDENT)
-    level = claims_of(shards, [c for c in shards
-                               if c not in ALWAYS_RESIDENT])
+    level = claims_of(shards, [c for c in shards if c not in ALWAYS_RESIDENT])
     return resident, level, free_for(shards, list(shards))
 
 
 def free_rects(free, width, height, pages=None, limit=64, align=1):
-    """Where a `width` x `height` halfword block fits in `free`.
+    """Where a `width` x `height` halfword block fits in `free`: [(x, y, page), ...].
 
-    Returns [(x, y, page), ...]. `pages` limits the search to those
-    texture pages, which is how a caller keeps off the display buffers
-    without this module having to decide which those are.
-
-    A block must sit inside ONE page: a UV is a byte within its page, so
-    a texture spanning two pages cannot be addressed by a packet at all.
-
-    `align` constrains x to a multiple of it, measured from VRAM's own
-    left edge rather than from the page's. A palette needs align=16,
-    because its address packs x/16 and anything else is unaddressable.
+    `pages` limits the search to those texture pages. A block must lie inside ONE page, because a UV
+    is a byte within its page. `align` makes x a multiple of it, from VRAM's left edge; a palette
+    needs 16, because its address stores x/16.
     """
     out = []
     for page in sorted(pages if pages is not None else range(32)):
@@ -247,17 +216,16 @@ def free_rects(free, width, height, pages=None, limit=64, align=1):
         first_row = (page // psx_vram.ATLAS_COLUMNS) * psx_vram.PAGE_ROWS
         if width > psx_vram.PAGE_HALFWORDS or height > psx_vram.PAGE_ROWS:
             continue
-        block = free[first_row:first_row + psx_vram.PAGE_ROWS,
-                     column:column + psx_vram.PAGE_HALFWORDS]
+        block = free[first_row : first_row + psx_vram.PAGE_ROWS, column : column + psx_vram.PAGE_HALFWORDS]
         rows, columns = block.shape
         # The page's own left edge is a multiple of 64 halfwords, so an
         # x aligned within the page is aligned in VRAM too.
         step = max(1, align)
         for y in range(rows - height + 1):
-            band = block[y:y + height, :].all(axis=0)
+            band = block[y : y + height, :].all(axis=0)
             x = 0
             while x <= columns - width:
-                if x % step == 0 and band[x:x + width].all():
+                if x % step == 0 and band[x : x + width].all():
                     out.append((column + x, first_row + y, page))
                     if len(out) >= limit:
                         return out
@@ -273,14 +241,13 @@ def describe(idx_path, img_path):
     lines = [
         _tr('resident (AREA_{0:02X}): {1} halfwords').format(ALWAYS_RESIDENT[-1], int(resident.sum())),
         _tr('level chunks: {0} halfwords').format(int(level.sum())),
-        _tr('claimed by both: {0} halfwords').format(int((resident & level).sum())),
+        _tr("used by both: {0} halfwords").format(int((resident & level).sum())),
         _tr('free: {0} halfwords').format(int(free.sum())),
     ]
     for page in range(32):
         column = (page % psx_vram.ATLAS_COLUMNS) * psx_vram.PAGE_HALFWORDS
         row = (page // psx_vram.ATLAS_COLUMNS) * psx_vram.PAGE_ROWS
-        block = free[row:row + psx_vram.PAGE_ROWS,
-                     column:column + psx_vram.PAGE_HALFWORDS]
+        block = free[row : row + psx_vram.PAGE_ROWS, column : column + psx_vram.PAGE_HALFWORDS]
         if block.any():
             lines.append(_tr('  page {0}: {1} free of {2}').format(page, int(block.sum()), block.size))
     return "\n".join(lines)

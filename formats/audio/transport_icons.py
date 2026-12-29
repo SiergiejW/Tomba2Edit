@@ -1,15 +1,13 @@
-"""Player buttons as drawn glyphs instead of words: play, pause, stop, skip,
-step.
+"""Player buttons drawn as icons: play, pause, stop, skip, step.
 
-Painted with QPainter into a QIcon at the screen's pixel ratio, so they stay
-sharp at any scaling, and in the theme's colours - a button remembers its
-glyph in a property (theme.GLYPH_PROPERTY) and theme.apply_theme repaints it
-on a switch. The word it replaces becomes the tooltip.
+They are painted with QPainter in the theme's colours and at the screen's pixel ratio. A button
+keeps its glyph in a property (theme.GLYPH_PROPERTY), so theme.apply_theme can repaint it. The word
+it replaces becomes the tooltip.
 """
+
 from gui.i18n import tr as _tr
-from PyQt6.QtCore import QPointF, QRectF, QSize, Qt
-from PyQt6.QtGui import (QColor, QIcon, QPainter, QPainterPath,
-                         QPainterPathStroker, QPixmap)
+from PyQt6.QtCore import QRectF, QSize, Qt
+from PyQt6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPainterPathStroker, QPixmap
 from PyQt6.QtWidgets import QApplication
 
 from gui import theme
@@ -17,12 +15,20 @@ from gui.i18n import N_
 
 GLYPH_SIZE = 16
 BUTTON_SIZE = 32
-# The glyphs a button can wear, and what each says when hovered.
-NAMES = {"play": N_("Play"), "pause": N_("Pause"), "stop": N_("Stop"),
-         "previous": N_("Previous"), "next": N_("Next"),
-         "first": N_("First frame"), "last": N_("Last frame"),
-         "step_back": N_("Previous frame"), "step_forward": N_("Next frame"),
-         "undo": N_("Undo"), "redo": N_("Redo")}
+# The icons a button can have, with their tooltips.
+NAMES = {
+    "play": N_("Play"),
+    "pause": N_("Pause"),
+    "stop": N_("Stop"),
+    "previous": N_("Previous"),
+    "next": N_("Next"),
+    "first": N_("First frame"),
+    "last": N_("Last frame"),
+    "step_back": N_("Previous frame"),
+    "step_forward": N_("Next frame"),
+    "undo": N_("Undo"),
+    "redo": N_("Redo"),
+}
 
 
 def _colour(name):
@@ -115,8 +121,9 @@ def icon(name, colour=None):
 
 
 def set_glyph(button, name, tooltip=None):
-    """Make `button` show glyph `name` and no text. Call again to change it
-    - a play button turning into pause."""
+    """Make `button` show glyph `name` without text. Call again to change it, for example from play
+    to pause.
+    """
     button.setText("")
     button.setProperty(theme.GLYPH_PROPERTY, name)
     button.setIcon(icon(name))

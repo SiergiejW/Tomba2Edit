@@ -38,16 +38,15 @@ what it is on every surface: floor, ceiling, wall, slide, water, pit.
 - Water, snow and pits are floors Tomba goes through; their height is the
   water line. Deep water and pits only work when he falls into them, so the
   editor takes the floor there away.
-- The effects are each level's own code. The list offers only the ones the
-  level knows. A swim needs the Water Pig Suit, and in Donglin Forest a
+- The effects are part of each level's own code, so the list only contains the ones available in the
+  open level. Swimming needs the Water Pig Suit, and in Donglin Forest a
   purified level.
-- Slippery slope and Steep slide sit Tomba down and slide him; a jump takes him
-  off. On the first he slides only when he goes left, so its left end is the
+- On Slippery slope and Steep slide Tomba sits down and slides; a jump ends the slide. On the first he slides only when he goes left, so its left end is the
   lower one; the second works both ways from 21 degrees up. At the end he
   slows down and stands up; only the Tower of Wisdom, which keeps its own code,
   throws him up there. The game has the code for it in
   two levels only: "Apply to level" adds it to MAIN.EXE for all the others
-  (`game/slide.py`). Snow slide stays in its own level.
+  (`game/objects/slide.py`). Snow slide stays in its own level.
 - Walls can be climbed, held at the top edge, grappled or slid down. Ladders
   and poles are objects, not collision.
 - Both map coordinates have to be from 0 to 32767, and a level has a fixed
@@ -75,7 +74,7 @@ collision may grow past its own place by what is free over the level's code,
 which moved object tables share: about 350 more areas in the US version, about
 150 in the European ones. The counter shows it.
 
-`formats/collision/town_edit.py` has these rules.
+`formats/level_collision/town_edit.py` has these rules.
 
-`formats/collision/scld_edit.py` has the file rules,
-`formats/collision/surfaces.py` the surfaces per area.
+`formats/level_collision/scld_edit.py` has the file rules,
+`formats/level_collision/surfaces.py` the surfaces per area.

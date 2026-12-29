@@ -1,19 +1,17 @@
-"""Update check against the GitHub releases, DuckStation style.
+"""Checks GitHub for a new release and installs it.
 
-On start (unless turned off) and from Settings > Check for Updates, the
-releases list is fetched; every release newer than this build goes into
-one changelog. The dialog offers Download and Install, Skip This Update
-(remembered per version, startup check only) and Remind Me Later.
+It runs on start (unless turned off) and from Settings > Check for Updates. The changes of every
+newer release are shown together, with Download and Install, Skip This Update (remembered per
+version, for the start check only) and Remind Me Later.
 
-Installing replaces the running exe: Windows lets a running exe be
-renamed, not deleted, so it becomes <name>.old, the download takes its
-name, and the new one is started once this one has quit. The .old is
-removed on the next start. From source, or with no exe asset to fetch,
-the button opens the release page instead.
+Windows allows a running exe to be renamed but not deleted. So it becomes <name>.old, the download
+takes its name, and the new one starts when this one has closed. The .old is removed on the next
+start. When running from source, or with no exe to fetch, the button opens the release page.
 
-HTTPS goes through QtNetwork (schannel on Windows), not Python's ssl:
-the build leaves out libssl/libcrypto - see main.spec.
+HTTPS goes through QtNetwork (schannel on Windows) because the build leaves out libssl/libcrypto;
+see main.spec.
 """
+
 import os
 import re
 import sys
@@ -21,11 +19,19 @@ from pathlib import Path
 
 from PyQt6.QtCore import QObject, QSettings, Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices
-from PyQt6.QtNetwork import (QNetworkAccessManager, QNetworkReply,
-                             QNetworkRequest, QSslSocket)
-from PyQt6.QtWidgets import (QApplication, QCheckBox, QDialog, QHBoxLayout,
-                             QLabel, QMessageBox, QProgressBar, QPushButton,
-                             QTextBrowser, QVBoxLayout)
+from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest, QSslSocket
+from PyQt6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QDialog,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QProgressBar,
+    QPushButton,
+    QTextBrowser,
+    QVBoxLayout,
+)
 
 from gui.i18n import tr as _tr
 
@@ -88,12 +94,13 @@ def _installed_exe():
 
 def _request(url):
     request = QNetworkRequest(QUrl(url))
-    # GitHub refuses API calls without a User-Agent.
-    request.setHeader(QNetworkRequest.KnownHeaders.UserAgentHeader,
-                      "Tomba2Edit-updater")
+    # GitHub rejects API calls without a User-Agent.
+    request.setHeader(QNetworkRequest.KnownHeaders.UserAgentHeader, "Tomba2Edit-updater")
     request.setRawHeader(b"Accept", b"application/vnd.github+json")
-    request.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute,
-                         QNetworkRequest.RedirectPolicy.NoLessSafeRedirectPolicy)
+    request.setAttribute(
+        QNetworkRequest.Attribute.RedirectPolicyAttribute,
+        QNetworkRequest.RedirectPolicy.NoLessSafeRedirectPolicy,
+    )
     # Abort after this long with no data, instead of hanging forever.
     request.setTransferTimeout(30000)
     return request
@@ -107,7 +114,8 @@ def _prefer_system_tls():
 
 class UpdateChecker(QObject):
     """One fetch of the releases list."""
-    finished = pyqtSignal(list)   # newer releases, newest first
+
+    finished = pyqtSignal(list)  # newer releases, newest first
     failed = pyqtSignal(str)
 
     def __init__(self, current, parent=None):
@@ -122,6 +130,7 @@ class UpdateChecker(QObject):
 
     def _done(self, reply):
         import json
+
         reply.deleteLater()
         if reply.error() != QNetworkReply.NetworkError.NoError:
             self.failed.emit(reply.errorString())
@@ -132,7 +141,7 @@ class UpdateChecker(QObject):
             self.failed.emit(str(e))
             return
         if not isinstance(releases, list):
-            self.failed.emit(_tr("Unexpected answer from GitHub"))
+            self.failed.emit(_tr("Unexpected response from GitHub"))
             return
         self.finished.emit(newer_releases(releases, self.current))
 
@@ -173,14 +182,12 @@ class UpdateDialog(QDialog):
 
         date = (self.latest.get("published_at") or "")[:10]
         layout.addWidget(QLabel(_tr("Current Version: {0}").format(current)))
-        layout.addWidget(QLabel(_tr("New Version: {0} ({1})").format(
-            self.latest.get("tag_name", ""), date)))
+        layout.addWidget(QLabel(_tr("New Version: {0} ({1})").format(self.latest.get("tag_name", ""), date)))
         if self.asset:
             size = self.asset.get("size", 0) / (1024 * 1024)
             layout.addWidget(QLabel(_tr("Download Size: {0:.1f} MB").format(size)))
         if len(releases) > 1:
-            layout.addWidget(QLabel(_tr("{0} releases since your version").format(
-                len(releases))))
+            layout.addWidget(QLabel(_tr("{0} releases since your version").format(len(releases))))
 
         notes = QTextBrowser()
         notes.setOpenExternalLinks(True)
@@ -204,8 +211,8 @@ class UpdateDialog(QDialog):
 
         buttons = QHBoxLayout()
         self.install_button = QPushButton(
-            _tr("Download and Install...") if self.target
-            else _tr("Open Download Page"))
+            _tr("Download and Install...") if self.target else _tr("Open Download Page")
+        )
         self.install_button.setDefault(True)
         self.install_button.clicked.connect(self._install_clicked)
         self.skip_button = QPushButton(_tr("Skip This Update"))
@@ -269,8 +276,9 @@ class UpdateDialog(QDialog):
         if total > 0:
             self.progress.setRange(0, total)
             self.progress.setValue(received)
-            self.status.setText(_tr("Downloading update... {0:.1f} / {1:.1f} MB").format(
-                received / 1048576, total / 1048576))
+            self.status.setText(
+                _tr("Downloading update... {0:.1f} / {1:.1f} MB").format(received / 1048576, total / 1048576)
+            )
 
     def _cancel_download(self):
         if self._reply:
@@ -299,8 +307,7 @@ class UpdateDialog(QDialog):
         got = part.stat().st_size
         if expected and got != expected:
             part.unlink(missing_ok=True)
-            self._fail(_tr("The download is incomplete ({0} of {1} bytes).").format(
-                got, expected))
+            self._fail(_tr("The download is incomplete ({0} of {1} bytes).").format(got, expected))
             return
         self.status.setText(_tr("Installing update..."))
         self._install(part)
@@ -340,15 +347,15 @@ class UpdateDialog(QDialog):
 def _restart_into(exe, window):
     """Quit through the window (so unsaved work is asked about), then start exe."""
     import subprocess
+
     app = QApplication.instance()
 
     def launch():
-        # Without the reset the new onefile exe takes itself for a child of
-        # this one and reuses its unpack folder, which is about to be deleted.
+        # Without this reset the new onefile exe acts as a child of this process and uses its unpack
+        # folder, which is about to be deleted.
         env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
         flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-        subprocess.Popen([str(exe)], env=env, cwd=str(exe.parent),
-                         creationflags=flags, close_fds=True)
+        subprocess.Popen([str(exe)], env=env, cwd=str(exe.parent), creationflags=flags, close_fds=True)
 
     app.aboutToQuit.connect(launch)
     if window is None or window.close():
@@ -357,15 +364,22 @@ def _restart_into(exe, window):
     # Closing was cancelled: keep running; the new version starts next time.
     app.aboutToQuit.disconnect(launch)
     QMessageBox.information(
-        window, _tr("Automatic Updater"),
-        _tr("The update is installed. It will start the next time you open Tomba2Edit."))
+        window,
+        _tr("Automatic Updater"),
+        _tr("The update is installed. It will start the next time you open Tomba2Edit."),
+    )
 
 
 def _report_error(parent, message):
-    box = QMessageBox(QMessageBox.Icon.Critical, _tr("Updater Error"),
-                      _tr("Failed to check for or download the update:\n\n{0}\n\n"
-                          "You can download it by hand from the releases page.").format(message),
-                      parent=parent)
+    box = QMessageBox(
+        QMessageBox.Icon.Critical,
+        _tr("Updater Error"),
+        _tr(
+            "Failed to check for or download the update:\n\n{0}\n\nYou can also download it from the "
+            "releases page."
+        ).format(message),
+        parent=parent,
+    )
     box.setTextFormat(Qt.TextFormat.PlainText)
     page = box.addButton(_tr("Open Download Page"), QMessageBox.ButtonRole.ActionRole)
     box.addButton(QMessageBox.StandardButton.Close)
@@ -405,8 +419,11 @@ def check(window, current, manual):
         checker.deleteLater()
         if not releases:
             if manual:
-                QMessageBox.information(window, _tr("Automatic Updater"),
-                                        _tr("You are using the latest version ({0}).").format(current))
+                QMessageBox.information(
+                    window,
+                    _tr("Automatic Updater"),
+                    _tr("You are using the latest version ({0}).").format(current),
+                )
             return
         if not manual and releases[0].get("tag_name") == _settings().value(SKIPPED_KEY, "", str):
             return

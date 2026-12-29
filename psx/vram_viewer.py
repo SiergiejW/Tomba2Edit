@@ -1,51 +1,41 @@
-"""VRAM viewer - one megabyte of PSX video memory, looked at.
+"""VRAM viewer: shows the console's megabyte of video memory in one of four ways.
 
-VRAM has no format of its own. It is 1024x512 halfwords holding textures
-and palettes side by side (see psx/vram.py), and what a region
-of it means is settled entirely by what points at it. So this view does
-not try to decide: it offers the three readings that are actually useful
-and lets the eye pick.
+    indices     each byte as two 4-bit texels, in grey. Shows the shape of every 4bpp
+                texture without a palette
+    palette     the same texels through a chosen 16-colour CLUT
+    direct      each halfword as one BGR555 pixel, for 16bpp pictures and palette rows
+    textured    every patch the area's MDAT, SMST, SPRT and BGMP files use, through its
+                own CLUT (see psx/vram_preview.py). Only in the IMG browser
 
-    indices     each byte as two 4-bit texels, grey. The shape of every
-                4bpp texture, with no palette needed - which is what to
-                look at when hunting for where a texture lives.
-    palette     the same texels through a chosen 16-colour CLUT, which
-                is how the hardware would draw them.
-    direct      each halfword as one BGR555 pixel. What a 16bpp
-                background or a palette row really looks like.
-    textured    every patch this area's own MDAT room, SMST/SPRT/BGMP files are
-                known to sample, each through its own CLUT - see
-                psx/vram_preview.py for what that can and can't
-                know.
+A CLUT can be typed in, chosen from the list of a loaded model, or picked from the picture:
+right-click a palette row, then move with the arrow keys. Rows that known assets use are shown in
+their own colours.
 
-The IMG browser opts into texture reconstruction. A .VRAM row in the
-index always shows one reading of the whole buffer.
-
-A CLUT can be typed in, chosen from the list a loaded model supplies, or
-picked straight off the image - right-click any palette row and the
-crosshair lands on it; the arrow keys steer
-it from palette to palette. Palette rows known assets draw through are
-shown in their own colours.
-
-Zoom and pan are done by painting a source rectangle of the image into
-the widget rather than by scaling a pixmap into a scroll area. At 8x a
-4096x512 image is a 130-megapixel pixmap, which is what made the old
-view stutter; this way the cost does not depend on the zoom at all.
+When zoomed, only the visible part of the picture is painted, so the speed does not depend on the
+zoom.
 """
+
 import struct
 
 import numpy as np
 from PIL import Image
-from PIL.ImageQt import ImageQt
 from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import (
-    QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel,
-    QMessageBox, QPushButton, QSizePolicy, QTabBar,
-    QVBoxLayout, QWidget,
+    QCheckBox,
+    QComboBox,
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QSizePolicy,
+    QTabBar,
+    QVBoxLayout,
+    QWidget,
 )
 
-from formats.images import img_codec
+from formats.textures import img_codec
 from psx import vram as psx_vram
 from psx.vram_preview import clut_spans, paint_cluts
 from gui.i18n import tr as _tr
@@ -54,8 +44,8 @@ from gui.i18n import N_
 # How the two 4bpp readings lay VRAM out: two texels per byte and two
 # bytes per halfword, so the picture is FOUR times as wide as VRAM is in
 # halfwords - 4096 across against VRAM's own 1024.
-TEXEL_WIDTH = psx_vram.ATLAS_WIDTH        # 4096
-TEXEL_HEIGHT = psx_vram.VRAM_ROWS         # 512
+TEXEL_WIDTH = psx_vram.ATLAS_WIDTH  # 4096
+TEXEL_HEIGHT = psx_vram.VRAM_ROWS  # 512
 
 MODE_INDICES = N_("4bpp indices (grey)")
 MODE_FALSE = N_("4bpp indices (false colour)")
@@ -77,6 +67,7 @@ def _false_colours():
     """16 made-up colours, one per 4bpp index, far apart in hue so
     neighbouring indices read apart; index 0 stays black."""
     import colorsys
+
     out = np.zeros((16, 4), dtype=np.uint8)
     out[:, 3] = 255
     for i in range(1, 16):
@@ -94,21 +85,20 @@ def decode_vram_bytes(img_data):
     """Decompress one area's TOMBA2.IMG chunk into a raw 1024x512
     16-bit VRAM image - 0x800 bytes per row, 1MB in total.
 
-    The shards and their instruction stream are formats/images/img_codec.py's
+    The shards and their instruction stream are formats/textures/img_codec.py's
     business; this only lays the results out at the right stride."""
     vram_bytes = bytearray(psx_vram.VRAM_SIZE)
     for (x, y, w, h, _packed), pixels in img_codec.decompress_chunk(img_data):
         row_bytes = w * 2
         for row in range(h):
             at = (y + row) * psx_vram.VRAM_STRIDE + x * 2
-            vram_bytes[at:at + row_bytes] = \
-                pixels[row * row_bytes:(row + 1) * row_bytes]
+            vram_bytes[at : at + row_bytes] = pixels[row * row_bytes : (row + 1) * row_bytes]
     return vram_bytes
 
 
 def _rows(vram_bytes):
     """VRAM as a (512, 0x800) byte array, padded if it is short."""
-    raw = np.frombuffer(bytes(vram_bytes[:psx_vram.VRAM_SIZE]), dtype=np.uint8)
+    raw = np.frombuffer(bytes(vram_bytes[: psx_vram.VRAM_SIZE]), dtype=np.uint8)
     if raw.size < psx_vram.VRAM_SIZE:
         raw = np.pad(raw, (0, psx_vram.VRAM_SIZE - raw.size))
     return raw.reshape(psx_vram.VRAM_ROWS, psx_vram.VRAM_STRIDE)
@@ -128,19 +118,19 @@ def vram_texels(vram_bytes):
 
 
 def vram_index_image(vram_bytes):
-    """The 4096x512 image the 3D viewers sample as an index map.
+    """The 4096x512 image used as an index map by the 3D viewers.
 
-    Each texel's 4-bit index is spread over R, G and B as index * 17 -
-    which is what the fragment shaders' `texture(...).r * 15.0` reads
-    back out."""
+    Each texel's 4-bit index is written to R, G and B as index * 17. The fragment shaders read it
+    with `texture(...).r * 15.0`.
+    """
     grey = vram_texels(vram_bytes) * 17
     rgba = np.empty((TEXEL_HEIGHT, TEXEL_WIDTH, 4), dtype=np.uint8)
     rgba[..., 0] = rgba[..., 1] = rgba[..., 2] = grey
     rgba[..., 3] = 255
-    # QImage doesn't own the buffer it's handed, so copy() before the
-    # array goes out of scope.
-    return QImage(rgba.tobytes(), TEXEL_WIDTH, TEXEL_HEIGHT, TEXEL_WIDTH * 4,
-                  QImage.Format.Format_RGBA8888).copy()
+    # QImage doesn't copy its buffer, so copy() is needed before the array is freed.
+    return QImage(
+        rgba.tobytes(), TEXEL_WIDTH, TEXEL_HEIGHT, TEXEL_WIDTH * 4, QImage.Format.Format_RGBA8888
+    ).copy()
 
 
 def vram_palette_image(vram_bytes, clut_address, transparent_zero=False):
@@ -150,19 +140,20 @@ def vram_palette_image(vram_bytes, clut_address, transparent_zero=False):
     transparency is nothing to look at, so by default it is drawn as the
     black it holds and only marked out on request."""
     palette = np.array(
-        psx_vram.read_palette(vram_bytes, clut_address, 16,
-                              transparent_zero=transparent_zero),
-        dtype=np.uint8)
+        psx_vram.read_palette(vram_bytes, clut_address, 16, transparent_zero=transparent_zero), dtype=np.uint8
+    )
     rgba = palette[vram_texels(vram_bytes)]
-    return QImage(rgba.tobytes(), TEXEL_WIDTH, TEXEL_HEIGHT, TEXEL_WIDTH * 4,
-                  QImage.Format.Format_RGBA8888).copy()
+    return QImage(
+        rgba.tobytes(), TEXEL_WIDTH, TEXEL_HEIGHT, TEXEL_WIDTH * 4, QImage.Format.Format_RGBA8888
+    ).copy()
 
 
 def vram_direct_image(vram_bytes):
     """Every halfword as one BGR555 pixel - 1024x512.
 
-    Red is in the low five bits, and bit 15 is the semi-transparency
-    flag rather than part of the colour, so it is dropped."""
+    Red is in the low five bits. Bit 15 is the semi-transparency flag and not part of the colour, so
+    it is ignored.
+    """
     rows = _rows(vram_bytes)
     words = rows.view(np.uint16).reshape(psx_vram.VRAM_ROWS, -1)
     rgba = np.empty((psx_vram.VRAM_ROWS, words.shape[1], 4), dtype=np.uint8)
@@ -170,47 +161,46 @@ def vram_direct_image(vram_bytes):
     rgba[..., 1] = (((words >> 5) & 0x1F) * 255 // 31).astype(np.uint8)
     rgba[..., 2] = (((words >> 10) & 0x1F) * 255 // 31).astype(np.uint8)
     rgba[..., 3] = 255
-    return QImage(rgba.tobytes(), words.shape[1], psx_vram.VRAM_ROWS,
-                  words.shape[1] * 4, QImage.Format.Format_RGBA8888).copy()
+    return QImage(
+        rgba.tobytes(), words.shape[1], psx_vram.VRAM_ROWS, words.shape[1] * 4, QImage.Format.Format_RGBA8888
+    ).copy()
 
 
 class VRAMCanvas(QWidget):
     """The image, with zoom and pan that do not depend on its size.
 
-    The whole picture stays a single unscaled QPixmap; what moves is the
-    source rectangle drawn from. Panning is a drag with either button,
-    the wheel zooms about the cursor, and nothing is ever resampled
-    smoothly - a texel is meant to look like a texel."""
+    The whole picture is one unscaled QPixmap, and only the source rectangle changes. Dragging with
+    either button pans, the wheel zooms around the cursor, and there is no smooth resampling, so
+    texels stay sharp.
+    """
 
-    hovered = pyqtSignal(int, int)          # texel x, y under the cursor
-    picked_clut = pyqtSignal(int)           # byte address, from the menu
-    crosshair_moved = pyqtSignal(int)       # byte address, from the arrows
+    hovered = pyqtSignal(int, int)  # texel x, y under the cursor
+    navigated = pyqtSignal()  # defer speculative texture searches while moving
+    picked_clut = pyqtSignal(int)  # byte address, from the menu
+    crosshair_moved = pyqtSignal(int)  # byte address, from the arrows
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setMinimumSize(320, 200)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding,
-                           QSizePolicy.Policy.Expanding)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMouseTracking(True)
         # The right button puts the CLUT crosshair down and drags it.
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.PreventContextMenu)
-        self._picking = None            # address under a held right button
+        self._picking = None  # address under a held right button
 
         self.pixmap = None
         self.zoom = 1.0
         # Top-left of the view, in image pixels.
         self.origin = QPointF(0.0, 0.0)
         self.show_grid = False
-        # One rectangle in image coordinates to ring - what the IMG view
-        # marks the selected shard with. None draws nothing.
+        # One rectangle in image coordinates to outline, used for the selected shard in the IMG
+        # view. None draws nothing.
         self.highlight = None
         # Several more, as (rect, QColor, label): what the migration
         # preview marks a proposed texture placement with.
         self.highlights = []
-        # One of those rects, drawn again with a thick dashed white
-        # ring on top - which one the migration preview's own "Moving"
-        # list currently has picked, so it stands out among however
-        # many other boxes are on screen. None draws nothing extra.
+        # One of these rects gets an additional thick dashed white outline: the one selected in the
+        # migration preview's "Moving" list. None draws nothing extra.
         self.emphasis = None
         # How many image pixels one VRAM halfword column spans, so the
         # grid and the readout mean the same thing in every mode. At
@@ -219,7 +209,7 @@ class VRAMCanvas(QWidget):
         self.texels_per_halfword = 4
         # A palette row's (halfword x, row) the arrow keys steer, or None.
         self.crosshair = None
-        self.crosshair_colours = 16     # the palette's length in halfwords
+        self.crosshair_colours = 16  # the palette's length in halfwords
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._drag_from = None
         self._drag_origin = None
@@ -231,8 +221,7 @@ class VRAMCanvas(QWidget):
     def fit(self):
         if not self.pixmap or not self.pixmap.width():
             return
-        self.zoom = min(self.width() / self.pixmap.width(),
-                        self.height() / self.pixmap.height())
+        self.zoom = min(self.width() / self.pixmap.width(), self.height() / self.pixmap.height())
         self.zoom = max(MIN_ZOOM, min(MAX_ZOOM, self.zoom))
         self.origin = QPointF(0.0, 0.0)
         self.update()
@@ -249,25 +238,21 @@ class VRAMCanvas(QWidget):
         after = self._to_image(about)
         self.origin += before - after
         self._clamp()
+        self.navigated.emit()
         self.update()
 
     def _to_image(self, point):
-        return QPointF(self.origin.x() + point.x() / self.zoom,
-                       self.origin.y() + point.y() / self.zoom)
+        return QPointF(self.origin.x() + point.x() / self.zoom, self.origin.y() + point.y() / self.zoom)
 
     def _clamp(self):
-        """Keep at least a corner of the image in view.
-
-        Scrolling into empty space is what made the old view feel lost -
-        there was nothing to say which way back."""
+        """Keep at least a corner of the image in view, so it cannot be lost by scrolling."""
         if not self.pixmap:
             return
         span_x = self.width() / self.zoom
         span_y = self.height() / self.zoom
         max_x = max(0.0, self.pixmap.width() - span_x)
         max_y = max(0.0, self.pixmap.height() - span_y)
-        self.origin = QPointF(min(max(0.0, self.origin.x()), max_x),
-                              min(max(0.0, self.origin.y()), max_y))
+        self.origin = QPointF(min(max(0.0, self.origin.x()), max_x), min(max(0.0, self.origin.y()), max_y))
 
     # --- events -------------------------------------------------------
 
@@ -277,7 +262,7 @@ class VRAMCanvas(QWidget):
         steps = event.angleDelta().y() / 120.0
         if not steps:
             return
-        self.set_zoom(self.zoom * (1.25 ** steps), event.position())
+        self.set_zoom(self.zoom * (1.25**steps), event.position())
         event.accept()
 
     def keyPressEvent(self, event):
@@ -288,8 +273,12 @@ class VRAMCanvas(QWidget):
         big = event.modifiers() & Qt.KeyboardModifier.ShiftModifier
         across = psx_vram.PAGE_HALFWORDS if big else 16
         down = 16 if big else 1
-        moves = {Qt.Key.Key_Left: (-across, 0), Qt.Key.Key_Right: (across, 0),
-                 Qt.Key.Key_Up: (0, -down), Qt.Key.Key_Down: (0, down)}
+        moves = {
+            Qt.Key.Key_Left: (-across, 0),
+            Qt.Key.Key_Right: (across, 0),
+            Qt.Key.Key_Up: (0, -down),
+            Qt.Key.Key_Down: (0, down),
+        }
         move = moves.get(event.key())
         if move is None:
             return super().keyPressEvent(event)
@@ -303,7 +292,7 @@ class VRAMCanvas(QWidget):
         event.accept()
 
     def _keep_in_view(self, x, y):
-        """Pan just enough that the crosshair's row stays on screen."""
+        """Pan just enough to keep the crosshair's row visible."""
         if not self.pixmap:
             return
         left, top = x * self.texels_per_halfword, y
@@ -331,8 +320,7 @@ class VRAMCanvas(QWidget):
             if self._picking is not None:
                 self.picked_clut.emit(self._picking)
             return
-        if event.button() in (Qt.MouseButton.LeftButton,
-                              Qt.MouseButton.MiddleButton):
+        if event.button() in (Qt.MouseButton.LeftButton, Qt.MouseButton.MiddleButton):
             self._drag_from = event.position()
             self._drag_origin = QPointF(self.origin)
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
@@ -350,11 +338,11 @@ class VRAMCanvas(QWidget):
             delta = event.position() - self._drag_from
             self.origin = self._drag_origin - delta / self.zoom
             self._clamp()
+            self.navigated.emit()
             self.update()
             return
         at = self._to_image(event.position())
-        if self.pixmap and 0 <= at.x() < self.pixmap.width() \
-                and 0 <= at.y() < self.pixmap.height():
+        if self.pixmap and 0 <= at.x() < self.pixmap.width() and 0 <= at.y() < self.pixmap.height():
             self.hovered.emit(int(at.x()), int(at.y()))
 
     def mouseReleaseEvent(self, _event):
@@ -378,24 +366,23 @@ class VRAMCanvas(QWidget):
         painter.fillRect(self.rect(), QColor(24, 24, 24))
         if not self.pixmap:
             painter.setPen(QColor(160, 160, 160))
-            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter,
-                             _tr("No VRAM loaded"))
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, _tr("No VRAM loaded"))
             return
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         span_x = self.width() / self.zoom
         span_y = self.height() / self.zoom
         source = QRectF(self.origin.x(), self.origin.y(), span_x, span_y)
         target = QRectF(0, 0, self.width(), self.height())
-        # A source rectangle running past the image leaves the rest of
-        # the widget as background rather than stretching the edge.
-        clipped = source.intersected(QRectF(0, 0, self.pixmap.width(),
-                                            self.pixmap.height()))
+        # If the source rectangle is larger than the image, the rest of the widget stays background.
+        clipped = source.intersected(QRectF(0, 0, self.pixmap.width(), self.pixmap.height()))
         if clipped.isEmpty():
             return
-        target = QRectF((clipped.x() - source.x()) * self.zoom,
-                        (clipped.y() - source.y()) * self.zoom,
-                        clipped.width() * self.zoom,
-                        clipped.height() * self.zoom)
+        target = QRectF(
+            (clipped.x() - source.x()) * self.zoom,
+            (clipped.y() - source.y()) * self.zoom,
+            clipped.width() * self.zoom,
+            clipped.height() * self.zoom,
+        )
         painter.drawPixmap(target, self.pixmap, clipped)
         if self.show_grid:
             self._draw_grid(painter, source)
@@ -403,10 +390,12 @@ class VRAMCanvas(QWidget):
         if self.highlight is not None:
             rings.append((self.highlight, QColor(255, 220, 40), ""))
         for rect, color, label in rings:
-            where = QRectF((rect.x() - source.x()) * self.zoom,
-                           (rect.y() - source.y()) * self.zoom,
-                           rect.width() * self.zoom,
-                           rect.height() * self.zoom)
+            where = QRectF(
+                (rect.x() - source.x()) * self.zoom,
+                (rect.y() - source.y()) * self.zoom,
+                rect.width() * self.zoom,
+                rect.height() * self.zoom,
+            )
             painter.setPen(QPen(color, 2))
             painter.drawRect(where)
             if label:
@@ -414,21 +403,23 @@ class VRAMCanvas(QWidget):
         if self.crosshair is not None:
             self._draw_crosshair(painter, source)
         if self.emphasis is not None:
-            where = QRectF((self.emphasis.x() - source.x()) * self.zoom,
-                           (self.emphasis.y() - source.y()) * self.zoom,
-                           self.emphasis.width() * self.zoom,
-                           self.emphasis.height() * self.zoom)
-            # A couple of pixels bigger all round, so this ring sits
-            # outside the coloured one rather than fighting it for the
-            # same pixels - both stay legible at once.
+            where = QRectF(
+                (self.emphasis.x() - source.x()) * self.zoom,
+                (self.emphasis.y() - source.y()) * self.zoom,
+                self.emphasis.width() * self.zoom,
+                self.emphasis.height() * self.zoom,
+            )
+            # A few pixels larger on every side, so that this ring is outside the coloured one and
+            # both are visible.
             pen = QPen(QColor(255, 255, 255), 3)
             pen.setStyle(Qt.PenStyle.DashLine)
             painter.setPen(pen)
             painter.drawRect(where.adjusted(-3, -3, 3, 3))
 
     def _draw_crosshair(self, painter, source):
-        """Lines across the whole view through the crosshair's palette row,
-        and a ring round the row itself."""
+        """Lines across the whole view through the crosshair's palette row, and an outline of the
+        row.
+        """
         x, y = self.crosshair
         left = (x * self.texels_per_halfword - source.x()) * self.zoom
         right = left + self.crosshair_colours * self.texels_per_halfword * self.zoom
@@ -446,15 +437,16 @@ class VRAMCanvas(QWidget):
         painter.drawRect(QRectF(left - 2, top - 2, right - left + 4, bottom - top + 4))
 
     def center_on(self, rect):
-        """Pan - never zoom - so `rect`'s centre is in the middle of the
-        view. Leaves self.highlight and self.highlights alone, for a
-        caller (like the texture migration preview) whose own rings
-        already mark the spot and would rather not draw a second one."""
+        """Pan without zooming, so that `rect`'s centre is in the middle of the view. Does not
+        change self.highlight and self.highlights, because some callers (the texture migration
+        preview) have their own outlines.
+        """
         if rect is None or not self.pixmap:
             return
         self.origin = QPointF(
             max(0.0, rect.center().x() - self.width() / (2 * self.zoom)),
-            max(0.0, rect.center().y() - self.height() / (2 * self.zoom)))
+            max(0.0, rect.center().y() - self.height() / (2 * self.zoom)),
+        )
         self._clamp()
         self.update()
 
@@ -503,14 +495,14 @@ class VRAMViewer(QWidget):
         self.mdat_viewer = None
         # Set by MainWindow when a chunk is loaded for a specific area -
         # what "Textured" needs to go looking for that area's own art.
-        self._area_source = None        # (idx_path, dat_path, chunk_index)
+        self._area_source = None  # (idx_path, dat_path, chunk_index)
         self._shards = ()
-        self._region_cache = {}         # area_source -> [vram_preview.Patch]
-        self._layer = None              # (key, RGBA array, palette spans)
-        self._owners = None             # signed CLUT address + 1 in IMG
-        self._overview = None           # all chunks, each with its own palettes
-        self._stale = False             # level regions came in while hidden
-        self._choices = []              # CLUT addresses a loaded model named
+        self._region_cache = {}  # area_source -> [vram_preview.Patch]
+        self._layer = None  # (key, RGBA array, palette spans)
+        self._owners = None  # signed CLUT address + 1 in IMG
+        self._overview = None  # all chunks, each with its own palettes
+        self._stale = False  # level regions came in while hidden
+        self._choices = []  # CLUT addresses a loaded model named
 
         self.view_tabs = QTabBar()
         for view in VIEWS:
@@ -519,9 +511,12 @@ class VRAMViewer(QWidget):
             self.view_tabs.setCurrentIndex(VIEWS.index(VIEW_VRAM))
             self.view_tabs.hide()
         self.view_tabs.setToolTip(
-            _tr("Textured VRAM: this area's art, each patch through the CLUT "
-            "its SMST/SPRT/BGMP file or the level editor's capture draws "
-            "it with.\nVRAM: the plain readings."))
+            _tr(
+                "Textured VRAM: this area's art, each patch with the CLUT used by its "
+                "SMST/SPRT/BGMP file or by the level editor's capture.\nVRAM: the raw data in the "
+                "selected format."
+            )
+        )
         self.view_tabs.currentChanged.connect(self._view_changed)
 
         self.canvas = VRAMCanvas(self)
@@ -533,12 +528,13 @@ class VRAMViewer(QWidget):
         for text in (MODE_INDICES, MODE_FALSE, MODE_PALETTE, MODE_DIRECT):
             self.mode_box.addItem(_tr(text), text)
         self.mode_box.setToolTip(
-            _tr("How to read the bytes. VRAM holds textures and palettes "
-            "together with nothing marking which is which, so this is a "
-            "choice about what you are looking for, not about what the "
-            "data is.\n\nFalse colour gives each of the 16 indices its own "
-            "made-up colour - neighbouring indices stand apart where grey "
-            "blurs them."))
+            _tr(
+                "How to show the bytes. VRAM contains textures and palettes without marking "
+                "them, so choose the format of the data you are looking for.\n\nFalse colour gives "
+                "each of the 16 indices its own colour, so that neighbouring indices are easier "
+                "to tell apart than in grey."
+            )
+        )
         self.mode_box.currentTextChanged.connect(self._mode_changed)
         self.mode_label = QLabel(_tr("Read as:"))
 
@@ -546,32 +542,40 @@ class VRAMViewer(QWidget):
         self.clut_box.setEditable(True)
         self.clut_box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.clut_box.setToolTip(
-            _tr("Which palette to draw the texels through. The list is the "
-            "palettes the loaded model actually samples; anything else "
-            "can be typed as a hex byte address, or right-click a "
-            "palette row on the image."))
+            _tr(
+                "The palette for the texels. The list has the palettes used by the loaded model. "
+                "You can also type a hex byte address, or right-click a palette row in the image."
+            )
+        )
         self.clut_box.lineEdit().returnPressed.connect(self._clut_typed)
         self.clut_box.activated.connect(self._clut_chosen)
         self.depth_box = QComboBox()
         for text in (DEPTH_16, DEPTH_256):
             self.depth_box.addItem(_tr(text), text)
         self.depth_box.setToolTip(
-            _tr("The CLUT's length: 16 colours read VRAM as 4bpp texels, 256 "
-            "colours as 8bpp ones - the two lengths the hardware has."))
+            _tr(
+                "The CLUT's length: 16 colours for 4bpp texels, 256 colours for 8bpp texels."
+            )
+        )
         self.depth_box.currentTextChanged.connect(self._depth_changed)
 
         self.cross_box = QCheckBox(_tr("Crosshair"))
         self.cross_box.setToolTip(
-            _tr("A CLUT crosshair the arrow keys steer (Shift: a page across "
-            "or 16 rows). Steering it reads VRAM through the palette "
-            "under it."))
+            _tr(
+                "A CLUT crosshair moved with the arrow keys (Shift: one page sideways or 16 "
+                "rows). VRAM is shown with the palette under it."
+            )
+        )
         self.cross_box.toggled.connect(self._toggle_crosshair)
         self.reach_box = QComboBox()
         for text in (REACH_UNCOLOURED, REACH_ALL):
             self.reach_box.addItem(_tr(text), text)
         self.reach_box.setToolTip(
-            _tr("In Textured VRAM, what the 'Read as' reading covers: only "
-            "texels no known asset draws, or the whole of VRAM."))
+            _tr(
+                "In Textured VRAM, where the 'Read as' format is used: only for texels without a "
+                "known asset, or for the whole VRAM."
+            )
+        )
         self.reach_box.currentTextChanged.connect(self._rerender)
         self.cluts_box = QCheckBox(_tr("CLUTs in colour"))
         self.cluts_box.setChecked(textured)
@@ -579,15 +583,20 @@ class VRAMViewer(QWidget):
             self.reach_box.hide()
             self.cluts_box.hide()
         self.cluts_box.setToolTip(
-            _tr("Draw every palette row a known asset draws through (and the "
-            "crosshair's) in its own colours instead of as grey indices."))
+            _tr(
+                "Show every palette row used by a known asset (and the crosshair's row) in its "
+                "own colours instead of grey indices."
+            )
+        )
         self.cluts_box.toggled.connect(self._rerender)
 
         self.grid_btn = QPushButton(_tr("Page grid"))
         self.grid_btn.setCheckable(True)
         self.grid_btn.setToolTip(
-            _tr("Mark the texture pages - 64 halfwords across, 256 rows "
-            "down, which is the tile a face's draw code selects."))
+            _tr(
+                "Show the borders of the texture pages: 64 halfwords wide, 256 rows high."
+            )
+        )
         self.grid_btn.toggled.connect(self._toggle_grid)
 
         fit_btn = QPushButton(_tr("Fit"))
@@ -600,16 +609,18 @@ class VRAMViewer(QWidget):
         out_btn.clicked.connect(lambda: self.canvas.set_zoom(self.canvas.zoom / 2))
 
         export_btn = QPushButton(_tr("Export PNG"))
-        export_btn.setToolTip(_tr("Write what is on screen out at full size."))
+        export_btn.setToolTip(_tr("Save the current view at full size."))
         export_btn.clicked.connect(self.export_png)
         raw_btn = QPushButton(_tr("Export raw"))
         raw_btn.setToolTip(
-            _tr("Write the whole megabyte of decompressed VRAM out as it "
-            "stands, for a hex editor or another tool."))
+            _tr(
+                "Save the whole megabyte of decompressed VRAM as a raw file."
+            )
+        )
         raw_btn.clicked.connect(self.export_raw)
 
-        # Two short rows rather than one long one: a wide toolbar is a
-        # minimum width, and the splitter took it out of the tree.
+        # Two short rows, because one long row would increase the window's minimum width and make
+        # the tree narrower.
         top = QHBoxLayout()
         top.setContentsMargins(8, 4, 8, 0)
         top.addWidget(self.mode_label)
@@ -620,15 +631,13 @@ class VRAMViewer(QWidget):
         top.addStretch(1)
         options = QHBoxLayout()
         options.setContentsMargins(8, 2, 8, 4)
-        for widget in (self.cross_box, self.reach_box, self.cluts_box,
-                       self.grid_btn):
+        for widget in (self.cross_box, self.reach_box, self.cluts_box, self.grid_btn):
             options.addWidget(widget)
         options.addStretch(1)
 
         self.info_label = QLabel(_tr("No VRAM loaded"))
         # A long line clips instead of widening the viewer.
-        self.info_label.setSizePolicy(QSizePolicy.Policy.Ignored,
-                                      QSizePolicy.Policy.Preferred)
+        self.info_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         bottom = QHBoxLayout()
         bottom.setContentsMargins(8, 2, 8, 4)
         bottom.addWidget(self.info_label, 1)
@@ -637,8 +646,7 @@ class VRAMViewer(QWidget):
         # Combos as narrow as a few letters: their longest item is
         # otherwise a minimum width the tree pays for.
         for box in (self.mode_box, self.clut_box, self.depth_box, self.reach_box):
-            box.setSizeAdjustPolicy(
-                QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             box.setMinimumContentsLength(8)
 
         layout = QVBoxLayout(self)
@@ -669,10 +677,9 @@ class VRAMViewer(QWidget):
         self.info_label.setText(_tr("No VRAM loaded"))
 
     def set_area_source(self, idx_path, dat_path, chunk_index, shards=()):
-        """Where "Textured" should go looking for this area's own art.
-        Call this before handing over the VRAM itself, so a viewer
-        already on Textured picks the new area up on its very next
-        render rather than the one after."""
+        """Sets where "Textured" finds this area's art. Call it before setting the VRAM, so that the
+        next render already uses the new area.
+        """
         self._area_source = (idx_path, dat_path, chunk_index)
         self._shards = shards
         self._layer = None
@@ -709,8 +716,7 @@ class VRAMViewer(QWidget):
             self.info_label.setText(_tr('Error loading VRAM: {0}').format(e))
             return False
         if self.mdat_viewer:
-            self.mdat_viewer.set_vram_image(vram_index_image(self.vram_bytes),
-                                            self.vram_bytes)
+            self.mdat_viewer.set_vram_image(vram_index_image(self.vram_bytes), self.vram_bytes)
         return True
 
     def load_cvrm_data(self, img_data):
@@ -725,8 +731,7 @@ class VRAMViewer(QWidget):
         Kept for MainWindow, which hands the image straight to ImageQt."""
         vram_bytes = decode_vram_bytes(img_data)
         grey = vram_texels(vram_bytes) * 17
-        rgba = np.dstack([grey, grey, grey,
-                          np.full_like(grey, 255)])
+        rgba = np.dstack([grey, grey, grey, np.full_like(grey, 255)])
         return Image.fromarray(rgba, "RGBA"), vram_bytes
 
     def set_clut_choices(self, choices):
@@ -746,8 +751,7 @@ class VRAMViewer(QWidget):
         self.cross_box.blockSignals(False)
         self._place_clut(int(address))
         self._read_through()
-        print(f"selected: CLUT @ 0x{self.clut_address:X} "
-              f"({self.source_name})")
+        print(f"selected: CLUT @ 0x{self.clut_address:X} " f"({self.source_name})")
 
     def show_texture_clut(self, x, y, address, colours):
         """One manual reading in IDX, framed on both the texel and its CLUT."""
@@ -763,8 +767,7 @@ class VRAMViewer(QWidget):
         palette = QRectF(cx * 4, cy, colours * 4, 1)
         texture = QRectF(x - 40, y - 40, 81, 81)
         frame = texture.united(palette).adjusted(-12, -12, 12, 12)
-        canvas.zoom = min(8.0, canvas.width() / frame.width(),
-                          canvas.height() / frame.height())
+        canvas.zoom = min(8.0, canvas.width() / frame.width(), canvas.height() / frame.height())
         canvas.highlight = QRectF(x - 8, y - 8, 17, 17)
         canvas.center_on(frame)
         canvas.setFocus()
@@ -792,8 +795,7 @@ class VRAMViewer(QWidget):
 
         if not blank(self.clut_address):
             return
-        known = sorted(a for a, n in clut_spans(self._regions()[0])
-                       if n == colours) + list(self._choices)
+        known = sorted(a for a, n in clut_spans(self._regions()[0]) if n == colours) + list(self._choices)
         for address in known:
             if not blank(address):
                 self._place_clut(address)
@@ -817,7 +819,7 @@ class VRAMViewer(QWidget):
         self._rerender()
 
     def _read_through(self):
-        """Switch 'Read as' to the CLUT reading (re-renders either way)."""
+        """Switch 'Read as' to the CLUT mode (renders again in every case)."""
         if self.mode_box.currentData() != MODE_PALETTE:
             self.mode_box.setCurrentIndex(self.mode_box.findData(MODE_PALETTE))
         else:
@@ -851,8 +853,8 @@ class VRAMViewer(QWidget):
     # --- rendering ----------------------------------------------------
 
     def _clut_typed(self):
-        # A typed entry is a hex address; a chosen one is a label with
-        # the address on the end, so take the last word either way.
+        # A typed entry is a hex address and a chosen one is a label ending with the address, so the
+        # last word is used in both cases.
         words = self.clut_box.currentText().split()
         text = words[-1] if words else ""
         try:
@@ -885,12 +887,14 @@ class VRAMViewer(QWidget):
             self._rerender()
 
     def _through_clut(self):
-        """The whole of VRAM read through the chosen CLUT, at its length -
-        a 256-colour one reads bytes, each two pixels wide here."""
+        """The whole VRAM shown with the chosen CLUT and its length. With 256 colours each byte is
+        two pixels wide.
+        """
         colours = self._colours()
-        palette = np.array(psx_vram.read_palette(
-            self.vram_bytes, self.clut_address, colours,
-            transparent_zero=False), dtype=np.uint8)
+        palette = np.array(
+            psx_vram.read_palette(self.vram_bytes, self.clut_address, colours, transparent_zero=False),
+            dtype=np.uint8,
+        )
         if colours == 16:
             return palette[vram_texels(self.vram_bytes)]
         return np.repeat(palette[_rows(self.vram_bytes)], 2, axis=1)
@@ -907,7 +911,7 @@ class VRAMViewer(QWidget):
             image = vram_direct_image(self.vram_bytes)
             self.canvas.texels_per_halfword = 1
             if textured:
-                note = _tr(" - no patches over the 16-bit reading")
+                note = _tr(" - no patches in the 16-bit view")
         else:
             self.canvas.texels_per_halfword = 4
             through = mode == MODE_PALETTE
@@ -935,16 +939,26 @@ class VRAMViewer(QWidget):
                 if through:
                     spans.add((self.clut_address, self._colours()))
                 paint_cluts(rgba, self.vram_bytes, spans)
-            image = QImage(np.ascontiguousarray(rgba).tobytes(), TEXEL_WIDTH,
-                           TEXEL_HEIGHT, TEXEL_WIDTH * 4,
-                           QImage.Format.Format_RGBA8888).copy()
+            image = QImage(
+                np.ascontiguousarray(rgba).tobytes(),
+                TEXEL_WIDTH,
+                TEXEL_HEIGHT,
+                TEXEL_WIDTH * 4,
+                QImage.Format.Format_RGBA8888,
+            ).copy()
         self._image = image
         self.canvas.set_image(image)
         self.info_label.setText(
             f"{self.source_name}: {image.width()}x{image.height()}, "
-            + (_tr("textured over ") if textured else "") + mode
-            + (_tr(', CLUT 0x{0:X} ({1} colours)').format(self.clut_address, self._colours())
-               if mode == MODE_PALETTE else "") + note)
+            + (_tr("textured over ") if textured else "")
+            + mode
+            + (
+                _tr(', CLUT 0x{0:X} ({1} colours)').format(self.clut_address, self._colours())
+                if mode == MODE_PALETTE
+                else ""
+            )
+            + note
+        )
 
     def _regions(self):
         """([Patch], info-line suffix) for Textured: the area's own files
@@ -953,22 +967,26 @@ class VRAMViewer(QWidget):
         from psx import vram_preview
 
         if self._area_source is None:
-            return [], (_tr(" - no area to search (opened from somewhere that "
-                        "doesn't say which one)"))
+            return [], (_tr(" - no area to search (the source of this file is not known)"))
         idx_path, dat_path, chunk_index = self._area_source
         regions = self._region_cache.get(self._area_source)
         if regions is None:
             try:
-                regions = vram_preview.area_regions(
-                    idx_path, dat_path, chunk_index)
+                regions = vram_preview.area_regions(idx_path, dat_path, chunk_index)
             except (OSError, struct.error):
                 regions = []
             self._region_cache[self._area_source] = regions
         level = vram_preview.level_regions(chunk_index, dat_path)
-        note = (_tr(" - {0} patch(es) from AREA_{1:02X}'s own files").format(len(regions), chunk_index) if regions else
-                _tr(" - nothing found in AREA_{0:02X}'s own files").format(chunk_index))
-        note += (_tr(', {0} from the level editor').format(len(level)) if level else
-                 _tr(", load it in the level editor for what its code draws"))
+        note = (
+            _tr(" - {0} patch(es) from AREA_{1:02X}'s own files").format(len(regions), chunk_index)
+            if regions
+            else _tr(" - nothing found in AREA_{0:02X}'s own files").format(chunk_index)
+        )
+        note += (
+            _tr(', {0} from the level editor').format(len(level))
+            if level
+            else _tr(", open it in the level editor to include what its code draws")
+        )
         return regions + level, note
 
     def _painted(self, regions):
@@ -979,10 +997,11 @@ class VRAMViewer(QWidget):
         key = (id(self.vram_bytes), len(regions))
         if self._layer is None or self._layer[0] != key:
             if self._area_source and self._shards:
-                from formats.images.img_colours import reconstruct
+                from formats.textures.img_colours import reconstruct
+
                 layer, spans, self._owners = reconstruct(
-                    self.vram_bytes, regions, self._area_source, self._shards,
-                    with_owners=True)
+                    self.vram_bytes, regions, self._area_source, self._shards, with_owners=True
+                )
             else:
                 layer = np.asarray(vram_preview.render_layer(self.vram_bytes, regions))
                 spans = clut_spans(regions)
@@ -1014,16 +1033,16 @@ class VRAMViewer(QWidget):
         return chunk, x, y, abs(code) - 1, 256 if code < 0 else 16
 
     def _on_hover(self, x, y):
-        """Say where the cursor is in the terms the file formats use."""
+        """Show the cursor position in the units used by the file formats."""
         halfword = x // self.canvas.texels_per_halfword
-        # Two bytes per halfword spread over however many pixels this
-        # mode draws it as, which is the one formula both modes share.
-        address = (x * 2 // self.canvas.texels_per_halfword
-                   + y * psx_vram.VRAM_STRIDE)
-        page = (halfword // psx_vram.PAGE_HALFWORDS
-                + (y // psx_vram.PAGE_ROWS) * psx_vram.ATLAS_COLUMNS)
+        # Two bytes per halfword, divided by the number of pixels per halfword in this mode.
+        address = x * 2 // self.canvas.texels_per_halfword + y * psx_vram.VRAM_STRIDE
+        page = halfword // psx_vram.PAGE_HALFWORDS + (y // psx_vram.PAGE_ROWS) * psx_vram.ATLAS_COLUMNS
         self.info_label.setText(
-            _tr('{0}  x {1} y {2}  halfword ({3}, {4})  VRAM 0x{5:X}  page {6}  zoom {7:.2f}x').format(self.source_name, x, y, halfword, y, address, page, self.canvas.zoom))
+            _tr('{0}  x {1} y {2}  halfword ({3}, {4})  VRAM 0x{5:X}  page {6}  zoom {7:.2f}x').format(
+                self.source_name, x, y, halfword, y, address, page, self.canvas.zoom
+            )
+        )
 
     # --- export -------------------------------------------------------
 
@@ -1031,22 +1050,21 @@ class VRAMViewer(QWidget):
         if self._image is None:
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, _tr("Save the VRAM picture"),
-            '{0}.png'.format(self.source_name), "PNG (*.png)")
+            self, _tr("Save the VRAM picture"), '{0}.png'.format(self.source_name), "PNG (*.png)"
+        )
         if not path:
             return
         if self._image.save(path, "PNG"):
             print(f"wrote {path}")
         else:
-            QMessageBox.critical(self, _tr("Export failed"),
-                                 _tr("Couldn't write {0}").format(path))
+            QMessageBox.critical(self, _tr("Export failed"), _tr("Couldn't write {0}").format(path))
 
     def export_raw(self):
         if self.vram_bytes is None:
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, _tr("Save the raw VRAM"),
-            '{0}.vram'.format(self.source_name), "Raw VRAM (*.vram *.bin)")
+            self, _tr("Save the raw VRAM"), '{0}.vram'.format(self.source_name), "Raw VRAM (*.vram *.bin)"
+        )
         if not path:
             return
         try:

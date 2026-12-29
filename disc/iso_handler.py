@@ -1,11 +1,5 @@
-"""
-ISO Handler module for Tomba2Edit
-Extracts TOMBA2.DAT, TOMBA2.IDX and TOMBA2.IMG from a PlayStation disc image
-so they can be browsed/edited the same way as files picked from a folder.
-
-The actual ISO9660 parsing (sector-layout detection, PVD/directory
-decoding) lives in disc/iso9660.py, shared with iso_builder.py so both
-modules agree on how to read a disc.
+"""Takes TOMBA2.DAT, TOMBA2.IDX and TOMBA2.IMG out of a PlayStation disc image, so they can be
+edited like files from a folder. The ISO9660 reading itself is in disc/iso9660.py.
 """
 
 import os
@@ -18,11 +12,8 @@ from disc.source_disc import data_track
 
 REQUIRED_FILES = ("TOMBA2.DAT", "TOMBA2.IDX", "TOMBA2.IMG")
 
-# Not required to open the disc - extracted (and later, on export, patched
-# back in) when present, but their absence never blocks opening an ISO
-# that's otherwise a valid Tomba! 2 disc. SOP.BIN lives in a BIN/
-# subfolder, not at the root - find_files() searches subfolders too, so
-# no path is needed here.
+# These files are optional. They are extracted when present, and written back on export. SOP.BIN is
+# in the BIN/ subfolder; find_files() searches subfolders, so no path is needed here.
 OPTIONAL_FILES = ("MAIN.EXE", "SOP.BIN")
 
 __all__ = ["ISOHandler", "ISOFormatError", "REQUIRED_FILES", "OPTIONAL_FILES"]
@@ -34,9 +25,11 @@ def _game_folder(reader, lba=None, size=None, depth=0, max_depth=3):
         lba, size = reader.root_lba, reader.root_size
     entries = reader.list_directory(lba, size)
     for e in entries:
-        if e.is_dir and e.name.upper() == "CD" and any(
-                f.name.upper() == "TOMBA2.DAT"
-                for f in reader.list_directory(e.lba, e.size)):
+        if (
+            e.is_dir
+            and e.name.upper() == "CD"
+            and any(f.name.upper() == "TOMBA2.DAT" for f in reader.list_directory(e.lba, e.size))
+        ):
             return lba, size
     if depth < max_depth:
         for e in entries:
@@ -62,13 +55,12 @@ class ISOHandler:
         self.bin_overlays = []
 
     def extract_iso(self, iso_path):
-        """Extract TOMBA2.DAT, TOMBA2.IDX, TOMBA2.IMG (and MAIN.EXE, if
-        present - see OPTIONAL_FILES) from the disc image at `iso_path`
-        into a fresh temp directory, and return {filename: extracted_path}.
-        Raises ISOFormatError / FileNotFoundError on failure (only for
-        REQUIRED_FILES - a missing optional file is just absent from the
-        returned dict); the temp directory is cleaned up automatically if
-        it does."""
+        """Extract TOMBA2.DAT, TOMBA2.IDX, TOMBA2.IMG and the OPTIONAL_FILES the disc has into a new
+        temp folder, and return {filename: extracted_path}.
+
+        Raises ISOFormatError or FileNotFoundError when a required file is missing, and removes the
+        folder in that case.
+        """
         # A CUE is a descriptor, never an ISO byte stream. CAR files need
         # no conversion: the Special Edition stores raw Mode 2 sectors.
         iso_path = data_track(iso_path)
@@ -78,10 +70,8 @@ class ISOHandler:
         raw = None
         try:
             with open(iso_path, "rb") as f:
-                # Multiple disc switches used to retain a full 350-450 MB
-                # Python copy per open while other audio workers ran. Map
-                # the track instead; read_file still copies only extracted
-                # game files, and the mapping is closed before returning.
+                # The track is memory-mapped, because reading it whole would take 350-450 MB for
+                # every disc opened.
                 raw = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
 
             reader = ISO9660Reader(raw)
@@ -90,8 +80,7 @@ class ISOHandler:
             home = _game_folder(reader) or (reader.root_lba, reader.root_size)
             locations = reader.find_files(*home, wanted)
             if home != (reader.root_lba, reader.root_size):
-                for name, where in reader.find_files(
-                        reader.root_lba, reader.root_size, wanted).items():
+                for name, where in reader.find_files(reader.root_lba, reader.root_size, wanted).items():
                     locations.setdefault(name, where)
 
             missing = [name for name in REQUIRED_FILES if name not in locations]
@@ -115,22 +104,15 @@ class ISOHandler:
             self.extracted_files = files_found
 
             bin_dir = next(
-                (e for e in reader.list_directory(*home)
-                 if e.is_dir and e.name.upper() == "BIN"),
-                None,
+                (e for e in reader.list_directory(*home) if e.is_dir and e.name.upper() == "BIN"), None
             )
             if bin_dir is not None:
-                overlay_entries = [e for e in
-                                   reader.list_directory(bin_dir.lba, bin_dir.size)
-                                   if not e.is_dir]
-                self.bin_overlays = [
-                    {"name": e.name.upper(), "size": e.size}
-                    for e in overlay_entries
+                overlay_entries = [
+                    e for e in reader.list_directory(bin_dir.lba, bin_dir.size) if not e.is_dir
                 ]
-                # Written to disk, not just listed: an area's overlay is
-                # where voice dispatch and the level editor's own object
-                # handlers are read from, and an ISO carries no
-                # already-extracted BIN/ folder to point either at.
+                self.bin_overlays = [{"name": e.name.upper(), "size": e.size} for e in overlay_entries]
+                # Written to disk because voice dispatch and the level editor's object handlers are
+                # read from the area's overlay, and an ISO has no extracted BIN/ folder.
                 overlay_dir = os.path.join(self.temp_dir, "BIN")
                 os.makedirs(overlay_dir, exist_ok=True)
                 for e in overlay_entries:
@@ -138,8 +120,7 @@ class ISOHandler:
                         data = reader.read_file(e.lba, e.size)
                     except Exception:
                         continue
-                    with open(os.path.join(overlay_dir, e.name.upper()),
-                             "wb") as out:
+                    with open(os.path.join(overlay_dir, e.name.upper()), "wb") as out:
                         out.write(data)
 
             return files_found

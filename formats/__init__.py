@@ -1,22 +1,20 @@
-"""Tomba! 2's own file formats, one package per format.
+"""The file formats of Tomba! 2, one folder per type.
 
-Each package is a whole slice of the tool: the parser that reads the
-bytes, the renderer that turns them into something to look at, and the
-Qt viewer the main window drops into a tab. The format's four-letter
-code stays in every filename, so `scld_parser.py` is still what you
-search for - the folder just says what SCLD *is*.
+Each folder contains the parser, the renderer and the panel of the main window. File names contain the
+game's four-letter codes, such as "scld".
 
-    archive/     TOMBA2.DAT and its IDX index, and repacking them
-    animation/   ANMP frames, skeletons, UV and CLUT animation
-    audio/       SEQ/VAB music, XA streams, VAG samples, SFX, voice
-    background/  BGMP background maps
-    collision/   SCLD collision planes, and the town overlay's own
-    drawmaps/    DRWA and DRWB drawmaps
-    executable/  MAIN.EXE and the per-area overlay BINs (incl. SOP)
-    geometry/    MDAT level geometry
-    images/      IMG texture chunks and the image codecs
-    models/      SMST 3D assets, and glTF/GLB export
-    movie/       STR movies: MDEC video and CD-XA sound
-    sprites/     SPRT sprite banks, ripped sprites, pickup art
-    text/        TXTD/TXT2 dialogue, the font pages, translation I/O
+    archive/           TOMBA2.DAT and its index TOMBA2.IDX, and repacking them
+    level_geometry/    MDAT: the terrain and buildings of a level
+    level_collision/   SCLD: the paths, floors and walls
+    level_background/  BGMP: level backgrounds
+    level_drawmaps/    DRWA, DRWB: which parts of a level are drawn from which position
+    models/            SMST: characters, enemies, items and other separate models
+    animation/         ANMP: the animations of these models
+    textures/          IMG: texture chunks and their compression
+    sprites/           SPRT: sprites such as pickups and effects
+    text/              TXTD, TXT2: dialogue, the font and translation files
+    audio/             music, sound effects and voices
+    movies/            STR movies
+    executable/        MAIN.EXE, the area overlays and the intro text
+    blender/           import and export of models: Blender, glTF/GLB and OBJ
 """

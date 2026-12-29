@@ -1,5 +1,5 @@
-"""The PlayStation itself, with nothing of Tomba! 2 in it.
+"""PlayStation hardware, independent of Tomba! 2.
 
-A MIPS interpreter and the GPU/VRAM model the game's own code is run
-against (see game/actor_sim.py), plus the VRAM viewer built on top.
+A MIPS and GTE interpreter that runs the game's own code (see game/simulation/actor_sim.py), GPU
+packets, and video memory with its viewer.
 """

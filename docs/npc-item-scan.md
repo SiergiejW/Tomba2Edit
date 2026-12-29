@@ -1,6 +1,6 @@
 # NPC and object handlers that touch items
 
-Static scan of each handler's reachable code (see `game/item_scan.py`). "checks" is a read of the inventory table: a test or a display.
+Static scan of each handler's reachable code (see `game/native_code/item_scan.py`). "checks" is a read of the inventory table: a test or a display.
 
 ## A00
 

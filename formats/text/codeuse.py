@@ -1,22 +1,13 @@
-"""Which character codes a disc's own text actually uses.
+"""Finds which character codes the disc's text really uses.
 
-A translation has to put its letters somewhere, and the only cells it can
-safely take are the ones no string on the disc asks for. That cannot be
-read off the font page - a cell can hold a finished glyph and still be
-unreachable, which on the US disc is true of most of them - so it is
-measured from the text instead: every TXTD, TXT1 and TXT2 file on the
-disc is decoded and the codes they resolve to are counted.
+A translation can only take over codes that no text needs. A drawn glyph is not enough to tell,
+because most of them are never used, so every TXTD, TXT1 and TXT2 file is decoded and its codes
+counted. Bytes that only decode as {$XX} are not counted, since they are often not text at all.
 
-Raw-byte escapes are not counted. A text file's entries run into regions
-that are not text, and those bytes come back as {$XX}; counting them
-would mark nearly every code used and hide the room that is really
-there. Only bytes that decode to a character or a named token count.
-
-The answer is cached beside the disc, since the scan reads every text
-file on it.
+The result is saved next to the disc.
 """
+
 import contextlib
-import io
 import json
 import os
 import re
@@ -52,8 +43,7 @@ def text_files(dat_path):
             if len(raw) < count * 4:
                 continue
             # The pointer's top byte is an id; the rest is the offset.
-            offsets = [v & 0xFFFFFF
-                       for v in struct.unpack(f"<{count}I", raw)]
+            offsets = [v & 0xFFFFFF for v in struct.unpack(f"<{count}I", raw)]
             offsets.append(dat_end - dat_start)
             for i in range(count):
                 start = dat_start + offsets[i]
@@ -74,10 +64,10 @@ def text_files(dat_path):
 
 
 class _Discard:
-    """Somewhere for the readers' progress printing to go.
+    """Discards the readers' progress output.
 
-    They print a line per entry, and there are tens of thousands, so
-    this has to throw the text away rather than collect it."""
+    They print a line per entry, and there are tens of thousands, so the text is not collected.
+    """
 
     def write(self, _text):
         return 0
@@ -98,11 +88,8 @@ def _entries(dat_path, kind, start, end):
         else:
             blob = txtd_mod.preview(dat_path, start)
 
-    # Walked with an explicit stack rather than by recursion. A reader
-    # can return tens of thousands of nested entries, and this runs on a
-    # worker thread, whose stack is far smaller than the main one's -
-    # deep recursion there overruns the real stack and kills the process
-    # instead of raising RecursionError.
+    # Uses an explicit stack, because a reader can return tens of thousands of nested entries and
+    # this runs in a worker thread with a small stack. Recursion there would crash the process.
     found = []
     stack = [blob]
     while stack:
@@ -119,14 +106,11 @@ def _entries(dat_path, kind, start, end):
 
 
 def measure(dat_path, should_stop=None):
-    """{code: how many times the disc's text uses it}, or None if asked
-    to stop before finishing.
+    """{code: how many times the disc's text uses it}, or None if stopped.
 
-    `should_stop` is called regularly and ends the scan when it returns
-    true. The scan takes over a minute, so whatever is waiting on it has
-    to be able to give up - a caller that cannot would have to block
-    until the end, and closing a window mid-scan would take the process
-    down with it."""
+    This takes over a minute. `should_stop` is called regularly and ends the scan when it returns
+    true, so a window can be closed meanwhile.
+    """
     from formats.text.txtd_packer import _REVERSE_LETTERS, _TOKENS
 
     counts = {}
@@ -146,7 +130,7 @@ def measure(dat_path, should_stop=None):
             seen.add(text)
             i = 0
             while i < len(text):
-                if _HEX_ESCAPE.match(text[i:i + 5]):
+                if _HEX_ESCAPE.match(text[i : i + 5]):
                     i += 5
                     continue
                 for token in _TOKENS:
@@ -161,11 +145,9 @@ def measure(dat_path, should_stop=None):
 
 
 def cached(dat_path):
-    """The saved measurement, or None if this disc has not been measured.
-
-    Measuring reads every text file on the disc and takes over a minute,
-    so anything on the GUI thread must take this and run the scan in the
-    background if it comes back empty."""
+    """The saved measurement, or None. Measuring takes over a minute, so on the GUI thread use this
+    and run the scan in the background when there is none.
+    """
     path = os.path.join(os.path.dirname(dat_path), CACHE)
     if not os.path.exists(path):
         return None
@@ -191,9 +173,7 @@ def used_codes(dat_path, refresh=False, should_stop=None):
         return None
     try:
         with open(path, "w", encoding="utf-8") as f:
-            json.dump({"counts": {f"0x{c:02X}": n
-                                  for c, n in sorted(counts.items())}}, f,
-                      indent=2)
+            json.dump({"counts": {f"0x{c:02X}": n for c, n in sorted(counts.items())}}, f, indent=2)
     except OSError:
         pass
     return set(counts)

@@ -1,15 +1,11 @@
-"""
-GUI section listing every .BIN overlay file found alongside MAIN.EXE
-(BIN/A00.BIN..A0L.BIN, CRD.BIN, DEMO.BIN, GAME.BIN, OPN.BIN, SOP.BIN,
-START.BIN). Only SOP.BIN - the intro story-crawl overlay, see
-formats/executable/sop_editor.py - has text to edit, on a tab of its own;
-the others show their code only.
+"""The BINs tab: every overlay beside MAIN.EXE (A00.BIN..A0L.BIN, CRD, DEMO, GAME, OPN, SOP and
+START). SOP.BIN has the intro text and has its own editor (sop_editor.py); the others show their
+code.
 """
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QStandardItem, QStandardItemModel, QBrush, QColor
-from PyQt6.QtWidgets import (QTreeView, QWidget, QVBoxLayout, QSplitter, QLabel, QStackedWidget,
-                             QTabWidget)
+from PyQt6.QtWidgets import QTreeView, QWidget, QVBoxLayout, QSplitter, QLabel, QStackedWidget, QTabWidget
 
 from formats.executable.bins_code_view import BinsCodeView
 from formats.executable.sop_viewer import SopViewer
@@ -18,7 +14,7 @@ from gui.widgets import panel_title
 from gui.i18n import tr as _tr
 
 BIN_LOCATION_ROLE = Qt.ItemDataRole.UserRole + 1
-TEXT, CODE = 0, 1           # the tabs
+TEXT, CODE = 0, 1  # the tabs
 
 
 class BinsViewer(QWidget):
@@ -35,7 +31,7 @@ class BinsViewer(QWidget):
         splitter = QSplitter(Qt.Orientation.Horizontal)
 
         self.tree = QTreeView()
-        self.tree.setProperty("game_text", True)   # never retranslated
+        self.tree.setProperty("game_text", True)  # never retranslated
         self.tree_model = QStandardItemModel()
         self.tree.setModel(self.tree_model)
         self.tree.setHeaderHidden(True)
@@ -50,10 +46,10 @@ class BinsViewer(QWidget):
 
         self.stack = QStackedWidget()
         self.placeholder = QLabel()
-        self._intro = (
-            _tr("Select SOP.BIN (the intro story text) to view or edit it.\n\n"
-            "Select an overlay to read its decompiled C and see which assets it uses "
-            "and what calls what. Overlays aren't editable.")
+        self._intro = _tr(
+            "Select SOP.BIN (the intro story text) to view or edit it.\n\nSelect an overlay to "
+            "read its decompiled C and see its assets and function calls. Overlays aren't "
+            "editable."
         )
         self.placeholder.setText(self._intro)
         self.placeholder.setWordWrap(True)
@@ -82,18 +78,18 @@ class BinsViewer(QWidget):
     def set_font_source(self, cd_folder, glyph_top=None):
         """Point the SOP preview at the open disc's font page.
 
-        glyph_top says where that build's dialogue grid starts - see
-        MainWindow.preview_glyph_top()."""
+        glyph_top is the first row of that build's dialogue grid - see
+        MainWindow.preview_glyph_top().
+        """
         self.sop_viewer.preview.set_source(cd_folder, glyph_top)
 
     def load_overlays(self, overlays, sop_path, descriptions=None):
-        """overlays: [{"name": str, "size": int}, ...] as found on the
-        disc (see ISOHandler.bin_overlays). sop_path: extracted SOP.BIN
-        path, or None if it wasn't found. descriptions: {filename: what
-        it is} out of the open labels file, since an overlay called
-        A0F.BIN says nothing on its own. Listed flat, matching how they
-        actually sit loose in the disc's BIN/ folder - no synthetic
-        grouping."""
+        """List the overlays and read SOP.BIN.
+
+        overlays: [{"name": str, "size": int}, ...] from ISOHandler.bin_overlays. sop_path: the
+        extracted SOP.BIN, or None. descriptions: {filename: what it is} from the open labels file,
+        because names like A0F.BIN are not descriptive.
+        """
         self.clear_cache()
         self._overlays = overlays
         self.sop_path = sop_path
@@ -111,13 +107,10 @@ class BinsViewer(QWidget):
         self._refresh_sop_item_color()
 
     def set_descriptions(self, descriptions):
-        """Relabel the overlays already listed, from a labels file's
-        "bins" section.
+        """Give the listed overlays new descriptions, from a labels file's "bins" section.
 
-        Separate from load_overlays because loading a different labels
-        file must not reload SOP.BIN along with it: the path it was read
-        from belongs to whichever disc was open at the time, and that
-        can be a temp directory that has since been cleaned up."""
+        SOP.BIN is not read again, because its temp folder may be gone by now.
+        """
         descriptions = descriptions or {}
         by_name = {o["name"]: o for o in self._overlays}
         root = self.tree_model.invisibleRootItem()
@@ -125,8 +118,7 @@ class BinsViewer(QWidget):
             item = root.child(row)
             overlay = by_name.get(item.data(BIN_LOCATION_ROLE))
             if overlay is not None:
-                item.setText(self._item_text(
-                    overlay, descriptions.get(overlay["name"].upper(), "")))
+                item.setText(self._item_text(overlay, descriptions.get(overlay["name"].upper(), "")))
 
     @staticmethod
     def _item_text(overlay, description=""):
@@ -161,7 +153,7 @@ class BinsViewer(QWidget):
             return
         self.tabs.setTabVisible(TEXT, text)
         self.tabs.setTabVisible(CODE, code)
-        self.tabs.tabBar().setVisible(text and code)        # one page needs no tabs
+        self.tabs.tabBar().setVisible(text and code)  # one page needs no tabs
         self.tabs.setCurrentIndex(TEXT if text else CODE)
         self.stack.setCurrentWidget(self.tabs)
 

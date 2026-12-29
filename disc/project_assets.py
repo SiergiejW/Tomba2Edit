@@ -1,11 +1,12 @@
 """Recover native overlays omitted by older translation projects."""
+
 import mmap
 from pathlib import Path
 
 from disc.iso9660 import ISO9660Reader
 from disc.iso_handler import _game_folder
 from disc.source_disc import data_track
-from game.game_build import OVERLAYS, header_digest, layout_name
+from game.builds.game_build import OVERLAYS, header_digest, layout_name
 
 
 def recover_overlays(image, exe_path, destination):

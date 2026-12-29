@@ -1,30 +1,27 @@
-"""Render native textured model parts to transparent isometric PNGs on CPU.
+"""Draws textured model parts as transparent isometric PNGs, on the CPU.
 
-No Qt, OpenGL context, external renderer or invented artwork is involved.
-``model`` is the dictionary returned by ``parse_smst``/``parse_mdat`` and
-``vram`` is the game's decoded one-megabyte VRAM buffer. Vertices and poses
-use the parsers' Y-up axes, so negate native-game Y offsets before passing
-them here. Vertex colours already carry the game's authored shading.
+`model` comes from parse_smst or parse_mdat, `vram` is the decoded one-megabyte VRAM. Axes are the
+parsers' (Y up), so negate the game's Y offsets first.
 
     image = render_model(model, vram, groups=[body_group, lid_group])
     image.save("chest.png")
 
-For separately posed parts:
+For parts posed separately:
 
     image = render_parts([(model, body_group, body_matrix),
                           (model, lid_group, lid_matrix)], vram)
 
-Each matrix is a 4x4 affine transform, or None for identity. The camera is
-orthographic, with an actual isometric 35.264-degree elevation by default.
-This is an asset-preview renderer, not an emulator of PSX ordering tables.
+A matrix is a 4x4 affine transform, or None. The camera is orthographic, 35.264 degrees up by
+default.
 """
+
 from dataclasses import dataclass
 import math
 
 import numpy as np
 from PIL import Image
 
-from formats.models.gltf_export import index_atlas, palette
+from formats.blender.gltf_export import index_atlas, palette
 from psx import vram as psx_vram
 
 
@@ -87,8 +84,11 @@ def _part_triangles(model, group, matrix):
             raise ValueError("Incomplete native texture material.")
         page, clut, transparent = material[:3]
         blend = material[3] if len(material) > 3 else 0
-        triangles.append(_Triangle(vertices[face], uvs[face], colors[face],
-                                   int(page), int(clut), bool(transparent), int(blend)))
+        triangles.append(
+            _Triangle(
+                vertices[face], uvs[face], colors[face], int(page), int(clut), bool(transparent), int(blend)
+            )
+        )
     return triangles
 
 
@@ -97,8 +97,7 @@ def _camera(yaw, elevation):
     cy, sy = math.cos(yaw), math.sin(yaw)
     ce, se = math.cos(elevation), math.sin(elevation)
     # Rows project to screen right, screen down, and depth toward the eye.
-    return np.array(((cy, 0, -sy), (sy * se, -ce, cy * se),
-                     (sy * ce, se, cy * ce)), dtype=float)
+    return np.array(((cy, 0, -sy), (sy * se, -ce, cy * se), (sy * ce, se, cy * ce)), dtype=float)
 
 
 def render_model(model, vram, *, groups=None, poses=None, **options):
@@ -115,14 +114,14 @@ def render_model(model, vram, *, groups=None, poses=None, **options):
     return render_parts(parts, vram, **options)
 
 
-def render_parts(parts, vram, *, size=128, yaw=45.0, elevation=35.264389682754654,
-                 margin=8, supersample=3, cull=0):
+def render_parts(
+    parts, vram, *, size=128, yaw=45.0, elevation=35.264389682754654, margin=8, supersample=3, cull=0
+):
     """PIL RGBA image from ``(model, group-or-None, matrix-or-None)`` parts.
 
-    ``size`` is an integer square size or (width, height). Transparent texels
-    are cut out; visible native texels use nearest sampling and their actual
-    CLUT, modulated by the native interpolated vertex colours. Supersampling
-    antialiases the silhouette without blurring the source texture lookup.
+    ``size`` is an integer square size or (width, height). Textures use nearest sampling, their own
+    CLUT and the vertex colours, and transparent texels are cut out. Supersampling smooths only the
+    outline.
     """
     width, height = (int(size), int(size)) if np.isscalar(size) else map(int, size)
     supersample = int(supersample)
@@ -165,8 +164,8 @@ def render_parts(parts, vram, *, size=128, yaw=45.0, elevation=35.26438968275465
         denominator = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
         if abs(denominator) < 1e-10:
             return
-        # The GPU never draws a back face; a chest's inner walls sit right
-        # behind its outer ones and would win the depth test.
+        # Back faces are removed, as on the GPU. A chest's inner walls are right behind its outer
+        # ones and would otherwise be drawn over them.
         if cull and np.sign(denominator) == cull:
             return
         xx, yy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
@@ -175,7 +174,7 @@ def render_parts(parts, vram, *, size=128, yaw=45.0, elevation=35.26438968275465
         w2 = 1 - w0 - w1
         weights = np.stack((w0, w1, w2), axis=-1)
         z = weights @ screen[:, 2]
-        window_depth = depth[y0:y1 + 1, x0:x1 + 1]
+        window_depth = depth[y0 : y1 + 1, x0 : x1 + 1]
         inside = (np.minimum(np.minimum(w0, w1), w2) >= -1e-7) & (z >= window_depth - 1e-8)
         if not inside.any():
             return
@@ -198,7 +197,7 @@ def render_parts(parts, vram, *, size=128, yaw=45.0, elevation=35.26438968275465
             mask = inside & (pixels[..., 3] >= 1)
         if not mask.any():
             return
-        window_rgba = rgba[y0:y1 + 1, x0:x1 + 1]
+        window_rgba = rgba[y0 : y1 + 1, x0 : x1 + 1]
         if translucent:
             src, dst = pixels[mask], window_rgba[mask]
             # STP's default half mix is represented by alpha. The other

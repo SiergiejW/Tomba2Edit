@@ -1,11 +1,9 @@
-"""One section of a disc's names, held for a panel.
+"""One section of a disc's names, for a panel.
 
-Each audio panel owns one of these. It knows which disc is open, which
-section of that disc's name file it is looking at, and writes the file
-back as soon as something is renamed - there is no Save button for
-names, because losing a rename to a forgotten one would be worse than
-the occasional extra write.
+Each audio panel has one. It saves the file as soon as something is renamed, so there is no Save
+button for names.
 """
+
 from formats.audio import audio_names
 
 
@@ -30,13 +28,9 @@ class NameStore:
         return self.names().get(key, "")
 
     def rename(self, key, name):
-        """Set or clear one name and write the file. Returns its path.
-
-        The file is re-read first because every panel keeps one of these
-        and they all write the same file: holding a copy from open time
-        and writing it back would undo whatever another tab renamed in
-        the meantime. It also means a file edited by hand is respected
-        rather than overwritten."""
+        """Set or clear one name and write the file. Returns its path. The file is read again first,
+        because all panels write to the same one and would otherwise undo each other's changes.
+        """
         self._all = audio_names.load(self.disc)
         section = self._all.setdefault(self.section, {})
         if name:

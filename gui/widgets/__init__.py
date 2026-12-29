@@ -1,1 +1,1 @@
-"""Widgets and controls with no one format of their own."""
+"""Widgets and controls shared by several formats."""

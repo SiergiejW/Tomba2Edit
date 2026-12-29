@@ -1,35 +1,16 @@
-"""How an ANMP's limbs hang off an SMST's polygon groups.
+"""Matches an animation's limbs to a model's polygon groups when no bone table is known.
 
-An animation frame is a list of rotations and nothing else (see
-anmp_parser). To turn that into a pose you need three things it doesn't
-carry, and none of them are anywhere on the disc:
+An animation frame only holds rotations. Three more things are needed for a pose:
 
-    which group each limb rotates
-    what hangs off what
-    where the joints are
+    which group each limb rotates   limb i turns group i. Tomba's groups 17-20 are spare
+                                    heads and hands, drawn instead of the normal ones
+    what hangs off what             taken from Patryk's "Tomba animation baked.blend"
+    where the joints are            approximated from bounding boxes, see _joint_towards
 
-WHICH GROUP. Settled by measurement rather than assumption. Tomba's
-model has 21 groups and his TANP rotates 17 limbs, and the limbs line up
-with groups 0-16 in order: every left/right pair the ordering predicts
-turns out to be a mirrored pair in the model, with matching vertex
-counts and opposite x (36/36 at x +/-19, 30/30 at +/-22, 38/38, 33/33,
-22/22), the head is the tall 210-vertex group at the top, the pelvis
-sits below the chest, and ponytail_start/end land on the model's only
-two flat 2-quad pieces. Groups 17-20 are the spares - two more heads and
-two more hands, the mouth-open and hand-open variants, drawn instead of
-their counterparts rather than as well as them.
-
-WHAT HANGS OFF WHAT. From the rig in Patryk's "Tomba animation
-baked.blend", which is where this hierarchy is read off - the one thing
-here that came from outside the disc.
-
-WHERE THE JOINTS ARE. Approximated - see _joint_towards. A limb hinges
-at the end of itself that faces its parent, which puts a shoulder, a
-neck and a hip roughly right, but it is measured off bounding boxes and
-not read from anywhere, so a posed limb can sit some units out from
-where the game would put it. The real pivots are not on the disc in any
-form found so far.
+The joints are only roughly right. Where the game's own bone table is known,
+formats/animation/game_rest.py gives the exact ones.
 """
+
 from gui.i18n import tr as _tr
 import numpy as np
 
@@ -56,15 +37,15 @@ TOMBA_HIERARCHY = (
     ("ponytail_end", 15),
 )
 
-# Anything whose limb count this tool has no hierarchy for is posed as a
-# flat list of limbs off a single root - every part rotates about its own
-# centre, independently. Wrong, but it moves and it is honest about it.
+# A model with a limb count that has no known hierarchy is posed as a flat list of limbs under a
+# single root. Every part then rotates about its own centre, which is not correct.
 HIERARCHIES = {len(TOMBA_HIERARCHY): TOMBA_HIERARCHY}
 
 
 def hierarchy_for(limb_count):
-    """The named hierarchy for a model with this many limbs, or a flat
-    one. Returns (hierarchy, named) so a caller can say which it got."""
+    """The named hierarchy for a model with this many limbs, or a flat one. Returns (hierarchy,
+    named) where `named` is False for a flat one.
+    """
     known = HIERARCHIES.get(limb_count)
     if known:
         return known, True
@@ -74,17 +55,10 @@ def hierarchy_for(limb_count):
 def _joint_towards(bounds, centre, parent_centre):
     """Where a limb hinges: the end of it that faces its parent.
 
-    Take the axis the two centres are furthest apart on - for an upper
-    arm out at x +/-19 off a chest at x 0 that is x, for a head above a
-    chest it is y - and put the joint on that face of the limb's own
-    bounding box, at the limb's centre on the other two axes. An upper
-    arm hinges at the shoulder end, a head at the neck, a thigh at the
-    hip, and this finds all three.
-
-    The obvious alternative - the point of the box nearest the parent's
-    centre - collapses whenever the two overlap, which for a head whose
-    hair reaches down past the chest it does: it returns the parent's
-    own centre and the limb swings about a point inside its parent."""
+    On the axis where the two centres are furthest apart, the joint goes on that face of the limb's
+    bounding box. On the other two axes it is at the limb's centre. An upper arm hinges at the
+    shoulder end, a head at the neck and a thigh at the hip.
+    """
     offset = np.asarray(centre) - np.asarray(parent_centre)
     axis = int(np.argmax(np.abs(offset)))
     pivot = np.array(centre, dtype=np.float64)
@@ -94,16 +68,13 @@ def _joint_towards(bounds, centre, parent_centre):
 
 
 def rest_pose(model, hierarchy):
-    """Stand a packed SMST up into its rest pose, and say where its
-    joints are: (vertices, pivots), or None if this model has no
-    measured rest pose.
+    """Stand an SMST up in its rest pose: (vertices, pivots), or None if this model has no measured
+    one.
 
-    An SMST stores its parts packed rather than assembled (the arm
-    pieces sit within a unit or two of each other), so posing has to
-    start by putting them where they belong. For Tomba that placement
-    and those joints are measured - see formats/animation/tomba_rest.py - rather
-    than guessed at from bounding boxes the way rest_pivots() below has
-    to for everything else."""
+    An SMST stores its parts packed together, so posing starts by putting them where they belong.
+    Tomba's places and joints are measured (formats/animation/tomba_rest.py); rest_pivots() below
+    estimates them for everything else.
+    """
     from formats.animation.tomba_rest import REST_POSE
 
     names = [name for name, _ in hierarchy]
@@ -122,8 +93,8 @@ def rest_pose(model, hierarchy):
         if not g.vertex_count:
             continue
         at = g.first_vertex
-        block = verts[at:at + g.vertex_count]
-        verts[at:at + g.vertex_count] = block @ np.array(rotation).T + offset
+        block = verts[at : at + g.vertex_count]
+        verts[at : at + g.vertex_count] = block @ np.array(rotation).T + offset
 
     # Anything past the animated limbs - Tomba's spare heads and hands -
     # is placed with the part it stands in for, so switching to one puts
@@ -136,14 +107,14 @@ def rest_pose(model, hierarchy):
         if not g.vertex_count:
             continue
         at = g.first_vertex
-        block = verts[at:at + g.vertex_count]
-        verts[at:at + g.vertex_count] = block @ np.array(rotation).T + offset
+        block = verts[at : at + g.vertex_count]
+        verts[at : at + g.vertex_count] = block @ np.array(rotation).T + offset
 
     return verts, pivots
 
 
-# Groups past the animated limbs, and which limb each one stands in for:
-# Tomba's mouth-open head and half head, and his two open hands.
+# Groups past the animated limbs, and the limb that each one can replace: Tomba's mouth-open head
+# and half head, and his two open hands.
 SPARES = {17: {17: 1, 18: 1, 19: 4, 20: 7}}
 
 
@@ -155,8 +126,7 @@ def rest_pivots(groups, hierarchy):
     centres = []
     for i, _ in enumerate(hierarchy):
         g = groups[i] if i < len(groups) else None
-        centres.append(np.array(g.centre if g and g.bounds else (0.0, 0.0, 0.0),
-                                dtype=np.float64))
+        centres.append(np.array(g.centre if g and g.bounds else (0.0, 0.0, 0.0), dtype=np.float64))
     pivots = []
     for i, (_name, parent) in enumerate(hierarchy):
         g = groups[i] if i < len(groups) else None
@@ -170,29 +140,15 @@ def rest_pivots(groups, hierarchy):
 def _euler_matrix(rx, ry, rz):
     """A limb's local rotation, in the viewer's axes.
 
-    The game builds it with RotMatrixX, then RotMatrixY, then RotMatrixZ
-    onto an identity - Rx(x) * Ry(y) * Rz(z), the three angles in the
-    order the frame stores them (see
-    f_UpdateActorSequentialAxisPartTransforms, and formats/animation/skeleton_tree.py
-    for how that was measured).
-
-    The viewer's axes are the game's turned by T: (x, y, z) -> (z, -y, x),
-    which game_rest.joints explains and which is a rotation, so the
-    game's matrix can simply be conjugated by it. T sends x to z, y to
-    -y and z to x, so
+    The game applies RotMatrixX, RotMatrixY and RotMatrixZ to an identity, which is Rx(x) * Ry(y) *
+    Rz(z) (f_UpdateActorSequentialAxisPartTransforms). The viewer's axes are the game's turned by T:
+    (x, y, z) -> (z, -y, x), see game_rest.joints. So
 
         T Rx(a) T' = Rz(a)   T Ry(a) T' = Ry(-a)   T Rz(a) T' = Rx(a)
 
-    and the whole product becomes Rz(x) * Ry(-y) * Rx(z).
-
-    WHAT WAS WRONG BEFORE
-
-    The same three factors with the first two swapped - Ry(-y) * Rz(x) *
-    Rx(z). Rz and Ry commute only when one of them is identity, so a limb
-    turning about a single axis came out right and a limb turning about
-    two did not, which is why this was wrong for a minority of limbs
-    rather than all of them: the koma pig's ears, Tomba's forearms.
-    Worst case the two differ by a half turn."""
+    and the whole product becomes Rz(x) * Ry(-y) * Rx(z). The order matters for any limb that turns
+    about more than one axis.
+    """
     cx, sx = np.cos(rz), np.sin(rz)
     cy, sy = np.cos(-ry), np.sin(-ry)
     cz, sz = np.cos(rx), np.sin(rx)
@@ -202,36 +158,21 @@ def _euler_matrix(rx, ry, rz):
     return mz @ my @ mx
 
 
-def pose_transforms(rotations, translation, hierarchy, pivots,
-                    translation_scale=1.0, scales=None,
-                    inherit_scales=True):
-    """(rotation, offset) per limb, so a vertex v of limb i in the rest
-    model poses to `rotation @ (v - pivot) + offset`.
+def pose_transforms(
+    rotations, translation, hierarchy, pivots, translation_scale=1.0, scales=None, inherit_scales=True
+):
+    """(rotation, offset) per limb: a vertex v of limb i goes to `rotation @ (v - pivot) + offset`.
 
-    `rotations` is one (x, y, z) in radians per limb and `translation`
-    the root's - straight off a frame, or blended between two of them
-    (see anmp_parser.blend).
+    `rotations` is one (x, y, z) in radians per limb and `translation` the root's. A limb inherits
+    its parent's rotation, so bending an elbow takes the hand along.
 
-    Composed down the hierarchy: a limb carries its parent's rotation,
-    so bending an elbow takes the hand with it.
+    `scales` is the per-limb scale of a bit-6 frame, or None. It goes inside the limb's own matrix
+    (R * S, then the parent), as in f_UpdateActorScaledPartTransforms, so a stretched limb also
+    carries its children further out. The sea anemone's stalk extends this way.
 
-    `scales` is the per-limb scale a bit-6 frame carries, or None. It
-    goes INSIDE the limb's own matrix, exactly as
-    f_UpdateActorScaledPartTransforms builds it - R * S, then the parent
-    on the outside - which means a stretched limb carries its children
-    further out as well as being longer itself. That is what makes the
-    sea anemone a stalk that extends rather than a stack of segments:
-    190 of its 192 frames carry scales, from 0.77x to 4.18x.
-
-    A game scale is in the bone's own axes, so it permutes into the
-    viewer's the same way an offset does - see game_rest.joints.
-
-    Sea Anemones use a special renderer.  It first uses the ordinary
-    scaled hierarchy to place each joint, then rebuilds every world
-    rotation without inherited scale and applies only that part's own
-    scale.  `inherit_scales=False` reproduces that split: parent scale
-    still lengthens the chain, but it does not make every descendant's
-    mesh wider as well."""
+    With `inherit_scales=False` the parent's scale still lengthens the chain but does not widen the
+    meshes further down it. The sea anemones' own renderer works like that.
+    """
     # The frame's root move is in the game's axes like everything else,
     # so it takes the same turn game_rest.joints gives the joints.
     x, y, z = translation
@@ -240,8 +181,7 @@ def pose_transforms(rotations, translation, hierarchy, pivots,
     out = [None] * len(hierarchy)
     carriers = [None] * len(hierarchy)
     unscaled = [None] * len(hierarchy)
-    order = sorted(range(len(hierarchy)),
-                   key=lambda i: _depth(hierarchy, i))
+    order = sorted(range(len(hierarchy)), key=lambda i: _depth(hierarchy, i))
     for i in order:
         if i >= len(rotations):
             out[i] = (np.eye(3), pivots[i] + root)
@@ -263,13 +203,11 @@ def pose_transforms(rotations, translation, hierarchy, pivots,
         else:
             _shown, poff = out[parent]
             combined = carriers[parent] @ local
-            # where this limb's pivot has been carried to by its parent
-            moved = (carriers[parent] @ (pivots[i] - pivots[parent])
-                     + poff)
+            # position of this limb's pivot after its parent's transform
+            moved = carriers[parent] @ (pivots[i] - pivots[parent]) + poff
             carriers[i] = combined
             unscaled[i] = unscaled[parent] @ rotation
-            shown = (combined if inherit_scales
-                     else unscaled[i] @ local_scale)
+            shown = combined if inherit_scales else unscaled[i] @ local_scale
             out[i] = (shown, moved)
     return out
 

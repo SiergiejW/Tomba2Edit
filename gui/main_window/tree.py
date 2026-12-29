@@ -1,38 +1,30 @@
-"""The file tree down the left, and its context menu.
-"""
+"""The file tree down the left, and its context menu."""
+
 from PyQt6.QtCore import QItemSelectionModel, QTimer, Qt
 from PyQt6.QtGui import QStandardItemModel
 from PyQt6.QtWidgets import QAbstractItemView, QMenu
-from formats.images.texture_users_dialog import TextureUsersDialog
+from formats.textures.texture_users_dialog import TextureUsersDialog
 from formats.archive.idx_parser import LabelNameDelegate, row_label_data, area_index_of
 from gui.i18n import tr as _tr
 from gui.widgets import polygon_pick
 
 
 class TreeMixin:
-    """The file tree down the left, and its context menu.
+    """The file tree on the left, and its context menu.
 
-    Mixed into MainWindow; every method here reaches the rest of
-    the window through self.
+    Mixed into MainWindow and uses its attributes through self.
     """
 
     def _filter_tree(self, text):
-        """Hide every row whose own text doesn't contain `text`, folders
-        included whenever something under them matches.
+        """Hide every row whose text does not contain `text`; a folder stays if something in it
+        matches.
 
-        Matches by plain substring against the row's displayed text,
-        case-insensitive - which is deliberately the same text a rename
-        writes, offset and all ("82F000-832F2C Tomba model.SMST" keeps
-        its address after being named), so a search for either a name or
-        a raw offset works today and keeps working after a rename,
-        without needing two different matching rules.
+        It searches the shown text, ignoring case, and that has both the name and the address
+        ("82F000-832F2C Tomba model.SMST").
 
-        Rows are hidden in place with setRowHidden rather than through a
-        filter proxy model: several other places read tree_view.model()
-        expecting the real QStandardItemModel and its own row/column
-        indices directly (_smst_candidates, on_tree_selection_changed,
-        the labels code...), and a proxy would put a second index space
-        between them and it for no benefit this search needs."""
+        Rows are hidden with setRowHidden and not with a filter model, because other code uses the
+        tree's own model and indexes.
+        """
         needle = text.strip().lower()
         model = self.tree_view.model()
         if model is None:
@@ -44,8 +36,7 @@ class TreeMixin:
             for row in range(item.rowCount()):
                 child = item.child(row)
                 child_index = model.index(row, 0, parent_index)
-                self_matched = ancestor_matched or not needle or \
-                    needle in child.text().lower()
+                self_matched = ancestor_matched or not needle or needle in child.text().lower()
                 if child.hasChildren():
                     # A matching folder (an area, or an id-named group
                     # like AREA_0C's own name) shows everything under
@@ -75,10 +66,9 @@ class TreeMixin:
             self.dat_view.setRowHidden(row, self.dat_view.rootIndex(), not matched)
 
     def _open_from_dat_view(self, index):
-        """A Data View row was double-clicked: show that same file in
-        the Indexed View, which is what actually knows how to preview
-        and edit each type - the Data View is a way to find a file by
-        address, not a second copy of the viewer machinery."""
+        """A Data View row was double-clicked: show the same file in the Indexed View, which has the
+        previews and editors for each type.
+        """
         item = self.dat_view.model().itemFromIndex(index)
         data = row_label_data(item) if item else None
         if not data:
@@ -88,9 +78,9 @@ class TreeMixin:
     def reveal_address(self, address, prefer=None):
         """Select the Indexed View row for a DAT address and open it.
 
-        `prefer` is a (chunk, file) location: one address can be several
-        areas' rows, and a caller standing in one area wants its own.
-        Returns whether a row was found."""
+        `prefer` is a (chunk, file) location: one address can have rows in several areas, and this
+        selects the one in the caller's area. Returns whether a row was found.
+        """
         target = None
         if prefer is not None:
             target = getattr(self, "txtd_item_lookup", {}).get(tuple(prefer))
@@ -155,7 +145,9 @@ class TreeMixin:
             self._users_dialog = None
 
     def reveal_texture_user(self, user):
-        """Open a file in the Indexed View with the part of it that draws a texture picked, as if clicked."""
+        """Open a file in the Indexed View and select its part that uses a texture, as if it was
+        clicked.
+        """
         row = self._user_row(user)
         if row is None or not self._reveal_idx_item(row):
             return
@@ -181,7 +173,7 @@ class TreeMixin:
         if not target_index.isValid():
             return False
 
-        self.tree_search.clear()      # fires _filter_tree("") - unhides everything
+        self.tree_search.clear()  # fires _filter_tree("") - unhides everything
         walked = target_index.parent()
         while walked.isValid():
             self.tree_view.expand(walked)
@@ -190,20 +182,21 @@ class TreeMixin:
         self.main_tabs.setCurrentWidget(self.splitter)
         self.tree_view.selectionModel().setCurrentIndex(
             target_index,
-            QItemSelectionModel.SelectionFlag.ClearAndSelect
-            | QItemSelectionModel.SelectionFlag.Rows)
+            QItemSelectionModel.SelectionFlag.ClearAndSelect | QItemSelectionModel.SelectionFlag.Rows,
+        )
         self.tree_view.scrollTo(target_index)
         return True
 
     def _show_txtd_entry(self, area, address, master, entry):
-        """Open a TXTD file in the Indexed View on one entry - the
-        Dialogues tab's button for the line being spoken."""
-        prefer = next((tuple(l) for l in self.address_locations.get(address, ())
-                       if tuple(l)[0] == area), None)
+        """Open a TXTD file in the Indexed View at one entry, from the Dialogues tab's button for
+        the current line.
+        """
+        prefer = next(
+            (tuple(l) for l in self.address_locations.get(address, ()) if tuple(l)[0] == area), None
+        )
         if not self.reveal_address(address, prefer):
             return
-        QTimer.singleShot(
-            0, lambda: self.txtd_viewer.select_entry(master, entry))
+        QTimer.singleShot(0, lambda: self.txtd_viewer.select_entry(master, entry))
 
     def count_items(self, item):
         count = 0
@@ -228,8 +221,8 @@ class TreeMixin:
     def setup_tree_view(self):
         self.tree_view.setModel(QStandardItemModel())
         self.tree_view.setHeaderHidden(False)
-        # Renaming a row edits only the name part of it - the address and
-        # the type aren't anyone's to change (see LabelNameDelegate).
+        # Renaming a row only changes its name. The address and the type are fixed (see
+        # LabelNameDelegate).
         self.tree_view.setItemDelegate(LabelNameDelegate(self.rename_row, self))
         # F2 only. Qt's default triggers include DoubleClicked and
         # SelectedClicked, and this tree is browsed by clicking - double
@@ -237,20 +230,19 @@ class TreeMixin:
         # either of those would put a text box where the user wanted the
         # thing they clicked on. Right-click offers Rename as well, since
         # a keyboard shortcut on its own is undiscoverable.
-        self.tree_view.setEditTriggers(
-            QAbstractItemView.EditTrigger.EditKeyPressed)
+        self.tree_view.setEditTriggers(QAbstractItemView.EditTrigger.EditKeyPressed)
         self.install_file_menu(self.tree_view)
 
     def install_file_menu(self, view):
-        """Give a view the right-click menu for a file row.
+        """Add the right-click menu for a file row to a view.
 
-        Both views get the same one. They are two ways of listing the
-        same disc - one row per area that reaches a file, or one row per
-        file - and a file's bytes are the file's bytes whichever way you
-        arrived at them."""
+        Both views have the same menu, because they list the same files: one row per area that uses
+        a file, or one row per file.
+        """
         view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         view.customContextMenuRequested.connect(
-            lambda position, which=view: self._file_context_menu(which, position))
+            lambda position, which=view: self._file_context_menu(which, position)
+        )
 
     def _file_context_menu(self, view, position):
         """Rename, export, replace and swap, for whatever was clicked."""
@@ -267,8 +259,7 @@ class TreeMixin:
         rename.setEnabled(renameable)
         rename.triggered.connect(lambda _checked=False: view.edit(index))
         if not renameable:
-            rename.setToolTip(
-                _tr("Only AREA folders and the files in them carry names"))
+            rename.setToolTip(_tr("Only AREA folders and their files can have names"))
 
         area_item = item
         while area_item.parent() is not None:
@@ -284,32 +275,33 @@ class TreeMixin:
                 npcs = menu.addAction(_tr('NPC models / Import NPC…'))
                 preferred = self._entry_bytes(item) if row and row[1] == 'SMST' else None
                 npcs.triggered.connect(
-                    lambda _checked=False, chunk=npc_chunk, data=preferred:
-                    self.open_npc_catalogue(chunk, preferred_data=data))
+                    lambda _checked=False, chunk=npc_chunk, data=preferred: self.open_npc_catalogue(
+                        chunk, preferred_data=data
+                    )
+                )
 
         if item.data(Qt.ItemDataRole.UserRole):
             menu.addSeparator()
             export = menu.addAction(_tr("Export File..."))
-            export.triggered.connect(
-                lambda _checked=False: self.export_selected_bytes(item))
+            export.triggered.connect(lambda _checked=False: self.export_selected_bytes(item))
             entry = self._entry_of(item)
             if entry is not None:
                 replace = menu.addAction(_tr("Replace File..."))
                 replace.setToolTip(
-                    _tr("Put the bytes of a file from disk here. Staged like a "
-                    "text edit - exporting rebuilds the DAT and IDX around "
-                    "whatever size it is."))
-                replace.triggered.connect(
-                    lambda _checked=False: self.import_selected_bytes(item))
+                    _tr(
+                        "Replace this entry with a file from disk. The change is staged; "
+                        "exporting rebuilds the DAT and IDX with the new size."
+                    )
+                )
+                replace.triggered.connect(lambda _checked=False: self.import_selected_bytes(item))
                 swap = menu.addAction(_tr("Swap With..."))
                 swap.setToolTip(
-                    _tr("Put another entry of the same type here - one model "
-                    "where another was."))
-                swap.triggered.connect(
-                    lambda _checked=False: self.swap_selected_bytes(item))
+                    _tr("Replace this entry with another one of the same type, for example a "
+                        "different model.")
+                )
+                swap.triggered.connect(lambda _checked=False: self.swap_selected_bytes(item))
                 if entry["key"] in self.pending_file_edits:
                     revert = menu.addAction(_tr("Undo Replacement"))
-                    revert.triggered.connect(
-                        lambda _checked=False: self._revert_file_edit(item))
+                    revert.triggered.connect(lambda _checked=False: self._revert_file_edit(item))
 
         menu.exec(view.viewport().mapToGlobal(position))

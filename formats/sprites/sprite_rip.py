@@ -1,21 +1,14 @@
-"""A sprite, ripped: its frames as the pixels VRAM holds, transparency kept.
+"""Saves a sprite's frames as images with transparency, as [(RGBA image, milliseconds)].
 
-Two kinds of thing in a level are sprites rather than geometry:
+    effect sprites   quads an effect draws around a point, such as a Seed of Strength or a
+                     mine bubble. actor_sim captures them, and they are cut out of VRAM and
+                     put back together at one texel a pixel
+    billboards       frames from a sprite bank, such as crabs and crystals, already cut by
+                     gui/level/drawing/pickup_sprites.py
 
-  CAPTURED SPRITE QUADS  what an effect's draw routine lays out in screen
-            space round its projected point (f_DrawProjectedSpriteDefinition
-            Stream) - a Seed of Strength, a mine bubble. actor_sim captures
-            them as quads facing the camera, a world unit a pixel. Each frame's
-            quads are cut out of VRAM at their own UVs, through their own CLUT,
-            and put back where they sat, one texel a pixel.
-
-  BILLBOARDS  a pickup's or a sprite object's frames out of a sprite bank,
-            already cut into the level viewer's atlas (gui/level/
-            pickup_sprites.py) with their origins - the crabs, the crystals.
-
-Either way the result is [(RGBA image, milliseconds)] on one canvas, frames
-aligned the way the game aligns them.
+All frames share one canvas and line up as in the game.
 """
+
 import numpy as np
 from PIL import Image
 
@@ -31,8 +24,7 @@ def _texels(vram, page_word, u0, v0, width, height):
     8bpp by the page word's colour depth bits."""
     depth = (page_word >> 7) & 3
     byte_x, row0 = psx_vram.page_origin(page_word)
-    raw = np.frombuffer(bytes(vram), dtype=np.uint8).reshape(
-        psx_vram.VRAM_ROWS, psx_vram.VRAM_STRIDE)
+    raw = np.frombuffer(bytes(vram), dtype=np.uint8).reshape(psx_vram.VRAM_ROWS, psx_vram.VRAM_STRIDE)
     rows = (row0 + (np.arange(v0, v0 + height) % PAGE)) % psx_vram.VRAM_ROWS
     us = np.arange(u0, u0 + width) % PAGE
     if depth == 1:
@@ -55,8 +47,10 @@ def _patch(vram, poly):
     xs, ys = points[:, 0], points[:, 1]
     x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
     # An axis-aligned rectangle: every corner on its edges.
-    if not all((abs(x - x0) < FLAT or abs(x - x1) < FLAT) and
-               (abs(y - y0) < FLAT or abs(y - y1) < FLAT) for x, y in zip(xs, ys)):
+    if not all(
+        (abs(x - x0) < FLAT or abs(x - x1) < FLAT) and (abs(y - y0) < FLAT or abs(y - y1) < FLAT)
+        for x, y in zip(xs, ys)
+    ):
         return None
     us = [u for u, _v in uvs]
     vs = [v for _u, v in uvs]
@@ -64,9 +58,10 @@ def _patch(vram, poly):
     if width <= 0 or height <= 0 or x1 - x0 <= 0 or y1 - y0 <= 0:
         return None
     indices, count = _texels(vram, page, min(us), min(vs), width, height)
-    palette = np.array(psx_vram.read_palette(vram, psx_vram.clut_address(clut), count,
-                                             transparent_zero=True, stp=True),
-                       dtype=np.float64)
+    palette = np.array(
+        psx_vram.read_palette(vram, psx_vram.clut_address(clut), count, transparent_zero=True, stp=True),
+        dtype=np.float64,
+    )
     rgba = palette[indices]
     tint = np.mean(np.asarray(colours, dtype=np.float64), axis=0)
     rgba[..., :3] = np.clip(rgba[..., :3] * tint, 0, 255)
@@ -95,8 +90,9 @@ def _kind(poly):
 
 
 def _track(frames, start, poly):
-    """[[polygon], ...] following `poly` on from frame `start` until it is
-    gone - nothing near where it was - or the clip comes round."""
+    """[[polygon], ...] following `poly` from frame `start` until it is gone (no polygon near its
+    last position) or the clip repeats.
+    """
     count = len(frames)
     here, size = _centre(poly)
     out = [[poly]]
@@ -138,13 +134,16 @@ def follow_one(frames):
 
 
 def rip_cards(frames, vram):
-    """Captured projected polygons of any flat shape - A01's steam puff is
-    a sheared quad - as [[(RGBA patch, centre, offsets, uvs)], ...] a frame:
-    the texels under each polygon's UV box, where it stands (its own centre,
-    capture coordinates), its corners about that centre (world units, x
-    right, y up) and each corner's place in the patch (0..1). Each card turns
-    to the camera about itself: one pivot for a whole clip moved eight
-    vents' steam about as the camera went round. None if nothing to cut."""
+    """Captured flat polygons as [[(RGBA patch, centre, offsets, uvs)], ...] a frame, or None if
+    there is nothing to cut.
+
+        patch     the texels under the polygon's UV box
+        centre    where it stands, in capture coordinates
+        offsets   its corners about that centre (world units, x right, y up)
+        uvs       each corner's place in the patch (0..1)
+
+    Each card turns to the camera about its own centre.
+    """
     if not vram or not frames:
         return None
     if not any(polys for polys in frames):
@@ -164,15 +163,17 @@ def rip_cards(frames, vram):
             u0, v0 = min(us), min(vs)
             width, height = max(1, max(us) - u0), max(1, max(vs) - v0)
             indices, count = _texels(vram, page, u0, v0, width, height)
-            palette = np.array(psx_vram.read_palette(
-                vram, psx_vram.clut_address(clut), count, transparent_zero=True, stp=True),
-                dtype=np.float64)
+            palette = np.array(
+                psx_vram.read_palette(
+                    vram, psx_vram.clut_address(clut), count, transparent_zero=True, stp=True
+                ),
+                dtype=np.float64,
+            )
             rgba = palette[indices]
             tint = np.mean(np.asarray(colours, dtype=np.float64), axis=0)
             rgba[..., :3] = np.clip(rgba[..., :3] * tint, 0, 255)
             centre = middles[number]
-            offsets = tuple((float(x - centre[0]), float(centre[1] - y))
-                            for x, y, _z in corners)
+            offsets = tuple((float(x - centre[0]), float(centre[1] - y)) for x, y, _z in corners)
             fractions = tuple(((u - u0) / width, (v - v0) / height) for u, v in uvs)
             cards.append((rgba.astype(np.uint8), centre, offsets, fractions))
         out.append(cards)
@@ -201,13 +202,11 @@ def _shared_centres(polys):
     groups = {}
     for number, poly in enumerate(polys):
         groups.setdefault(root(number), []).extend(poly[0])
-    centres = {r: np.asarray(points, dtype=np.float64).mean(axis=0)
-               for r, points in groups.items()}
+    centres = {r: np.asarray(points, dtype=np.float64).mean(axis=0) for r, points in groups.items()}
     return [centres[root(number)] for number in range(len(polys))]
 
 
-def rip_polygons(frames, vram, ms_per_frame, centred=False,
-                 return_scale=False):
+def rip_polygons(frames, vram, ms_per_frame, centred=False, return_scale=False):
     """[(RGBA image, ms)] of captured sprite quads, one list of polygons a
     frame, or None when any of them is not a screen-facing quad (a model
     drawn by code, which only a render shows). `centred` holds each frame's
@@ -233,8 +232,7 @@ def rip_polygons(frames, vram, ms_per_frame, centred=False,
                 continue
             mx = (min(p[1] for p in patches) + max(p[3] for p in patches)) / 2
             my = (min(p[2] for p in patches) + max(p[4] for p in patches)) / 2
-            shifted.append([(r, x0 - mx, y0 - my, x1 - mx, y1 - my, sc)
-                            for r, x0, y0, x1, y1, sc in patches])
+            shifted.append([(r, x0 - mx, y0 - my, x1 - mx, y1 - my, sc) for r, x0, y0, x1, y1, sc in patches])
         cut = shifted
         every = [p for patches in cut for p in patches]
     left = min(p[1] for p in every)
@@ -248,8 +246,7 @@ def rip_polygons(frames, vram, ms_per_frame, centred=False,
             w = max(1, int(round((x1 - x0) / scale)))
             h = max(1, int(round((y1 - y0) / scale)))
             piece = Image.fromarray(rgba, "RGBA").resize((w, h), Image.NEAREST)
-            canvas.alpha_composite(piece, (int(round((x0 - left) / scale)),
-                                           int(round((y0 - top) / scale))))
+            canvas.alpha_composite(piece, (int(round((x0 - left) / scale)), int(round((y0 - top) / scale))))
         out.append((canvas, ms_per_frame))
     held = _held(out)
     return (held, scale) if return_scale else held
@@ -257,7 +254,7 @@ def rip_polygons(frames, vram, ms_per_frame, centred=False,
 
 def rip_atlas(atlas, steps, ms_per_tick):
     """[(RGBA image, ms)] of a billboard's steps - (Placed, ticks) each, as
-    gui/level/pickup_sprites.py lays them in `atlas` - on one canvas, each
+    gui/level/drawing/pickup_sprites.py lays them in `atlas` - on one canvas, each
     frame hung by its origin."""
     if atlas is None or not steps:
         return None
@@ -266,8 +263,7 @@ def rip_atlas(atlas, steps, ms_per_tick):
     for placed, ticks in steps:
         x0, y0 = int(round(placed.u0 * width)), int(round(placed.v0 * height))
         w, h = int(round(placed.width)), int(round(placed.height))
-        pieces.append((atlas[y0:y0 + h, x0:x0 + w], placed.origin_x, placed.origin_y,
-                       max(ticks, 1)))
+        pieces.append((atlas[y0 : y0 + h, x0 : x0 + w], placed.origin_x, placed.origin_y, max(ticks, 1)))
     left = max(ox for _p, ox, _oy, _t in pieces)
     top = max(oy for _p, _ox, oy, _t in pieces)
     right = max(p.shape[1] - ox for p, ox, _oy, _t in pieces)
@@ -276,8 +272,10 @@ def rip_atlas(atlas, steps, ms_per_tick):
     out = []
     for pixels, ox, oy, ticks in pieces:
         canvas = Image.new("RGBA", size, (0, 0, 0, 0))
-        canvas.alpha_composite(Image.fromarray(np.ascontiguousarray(pixels), "RGBA"),
-                               (int(round(left - ox)), int(round(top - oy))))
+        canvas.alpha_composite(
+            Image.fromarray(np.ascontiguousarray(pixels), "RGBA"),
+            (int(round(left - ox)), int(round(top - oy))),
+        )
         out.append((canvas, ticks * ms_per_tick))
     return _held(out)
 
@@ -294,8 +292,7 @@ def _held(frames):
 
 
 def save_gif(path, frames, scale=4):
-    """Write RGBA frames as a GIF with transparency, blown up `scale` times -
-    a sprite is a few dozen pixels."""
+    """Write RGBA frames as a GIF with transparency, enlarged `scale` times."""
     images = []
     for image, _ms in frames:
         big = image.resize((image.width * scale, image.height * scale), Image.NEAREST)
@@ -304,6 +301,12 @@ def save_gif(path, frames, scale=4):
         paletted.paste(255, mask=alpha.point(lambda a: 255 if a < 128 else 0))
         paletted.info["transparency"] = 255
         images.append(paletted)
-    images[0].save(path, save_all=True, append_images=images[1:],
-                   duration=[max(20, ms) for _image, ms in frames], loop=0,
-                   transparency=255, disposal=2)
+    images[0].save(
+        path,
+        save_all=True,
+        append_images=images[1:],
+        duration=[max(20, ms) for _image, ms in frames],
+        loop=0,
+        transparency=255,
+        disposal=2,
+    )

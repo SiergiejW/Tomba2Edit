@@ -29,17 +29,31 @@ def pick(tree, path):
 
 
 class LastViewMixin:
-    TABS = ("level_panel", "main_character", "splitter", "dat_panel", "img_browser", "mainexe_viewer", "bins_viewer",
-            "voice_panel", "music_panel", "sfx_panel", "movie_panel", "translation_tab")
+    TABS = (
+        "level_panel",
+        "main_character",
+        "splitter",
+        "dat_panel",
+        "img_browser",
+        "mainexe_viewer",
+        "bins_viewer",
+        "voice_panel",
+        "music_panel",
+        "sfx_panel",
+        "movie_panel",
+        "translation_tab",
+    )
 
     def _trees(self):
         return {"files": self.tree_view, "main_exe": self.mainexe_viewer.tree, "bins": self.bins_viewer.tree}
 
     def _window_state(self):
         shown = self.main_tabs.currentWidget()
-        return {"tab": next((name for name in self.TABS if getattr(self, name) is shown), None),
-                "level": self.level_panel.place(),
-                "trees": {name: tree_path(tree) for name, tree in self._trees().items()}}
+        return {
+            "tab": next((name for name in self.TABS if getattr(self, name) is shown), None),
+            "level": self.level_panel.place(),
+            "trees": {name: tree_path(tree) for name, tree in self._trees().items()},
+        }
 
     def _restore_window_state(self, state):
         self._restore_trees(state.get("trees"))
@@ -51,4 +65,4 @@ class LastViewMixin:
             try:
                 pick(tree, (paths or {}).get(name))
             except (AttributeError, TypeError, ValueError):
-                pass                    # a project file edited by hand
+                pass  # a project file edited by hand

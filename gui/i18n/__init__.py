@@ -1,12 +1,13 @@
 """UI translations. See README.md here before adding labels or languages.
 
-The English text stays in the scripts: tr("Open") looks "Open" up in the
-chosen locales/<code>.py and returns it unchanged when there's no entry.
+The English text stays in the code: tr("Open") looks "Open" up in locales/<code>.py and returns it
+unchanged if there is no entry.
 
-Where one English word needs different translations in different places,
-give a short context: tr("Play", "animation preview"). The locale entry is
-then ("animation preview", "Play"); without one the plain "Play" is used.
+When one English word needs different translations in different places, add a context: tr("Play",
+"animation preview"). The entry is then ("animation preview", "Play"), and without one the plain
+"Play" is used.
 """
+
 import contextlib
 import importlib
 import json
@@ -15,10 +16,7 @@ import re
 from pathlib import Path
 
 from PyQt6.QtCore import QLibraryInfo, QSettings, Qt, QTranslator
-from PyQt6.QtGui import QAction
-from PyQt6.QtWidgets import (QAbstractButton, QApplication, QGroupBox, QLabel,
-                             QLineEdit, QMenu, QTableWidget, QTabWidget,
-                             QTreeWidget, QWidget)
+from PyQt6.QtWidgets import QApplication
 
 # code -> the language's own name, in menu order
 LANGUAGES = {
@@ -50,15 +48,19 @@ LANGUAGES = {
 }
 RIGHT_TO_LEFT = {"ar", "ur"}
 
+
 def _settings():
     return QSettings("Tomba2Edit", "Tomba2Edit")
+
 
 def saved_language():
     code = _settings().value("language", "en")
     return code if code in LANGUAGES else "en"
 
+
 def save_language(code):
     _settings().setValue("language", code)
+
 
 def load_catalog(code):
     """{english or (context, english): translation}; empty for English or a
@@ -68,9 +70,11 @@ def load_catalog(code):
     try:
         folder = Path(__file__).parent / "catalogs"
         if (folder / "keys.xz").is_file() and code in LANGUAGES:
+
             def read(name):
                 with lzma.open(folder / (name + ".xz"), "rt", encoding="utf-8") as stream:
                     return json.load(stream)
+
             keys = (tuple(k) if isinstance(k, list) else k for k in read("keys"))
             data = dict(zip(keys, read(code), strict=True))
         else:
@@ -79,14 +83,17 @@ def load_catalog(code):
     except Exception:
         return {}
 
+
 # English until install(): scripts and tests don't follow the user's setting.
 language = "en"
 _catalog = {}
 _qt_translator = None
 
+
 def N_(text):
     """Mark a table entry for translation; tr() it where it is shown."""
     return text
+
 
 def tr(text, context=None):
     if context:
@@ -95,17 +102,17 @@ def tr(text, context=None):
             return found
     return _catalog.get(text, text)
 
-_KINDS = ("Model", "Models", "Animation", "Collision", "Level", "Background",
-          "Text", "Sprites")
+
+_KINDS = ("Model", "Models", "Animation", "Collision", "Level", "Background", "Text", "Sprites")
+
 
 def label(text):
-    """A name out of labels/*.json for display; the stored name stays English.
-    Keeps a "14.0 " number or "(3)" count round it, and leaves names the
-    catalogue doesn't know (the user's own) alone."""
+    """A name out of data/labels/*.json for display; the stored name stays English. Keeps a "14.0 "
+    number or "(3)" count round it, and leaves names without a translation unchanged.
+    """
     if not _catalog or not text:
         return text
-    head, core, tail = re.match(r"^((?:\u29d6 )?(?:\d+\.\d+ )?)(.*?)((?: \(\d+\))?)$",
-                                text, re.S).groups()
+    head, core, tail = re.match(r"^((?:\u29d6 )?(?:\d+\.\d+ )?)(.*?)((?: \(\d+\))?)$", text, re.S).groups()
     name, _, kind = core.rpartition(" ")
     if kind in _KINDS and name:
         form = _catalog.get(("label", "{0} " + kind), "{0} " + kind)
@@ -113,6 +120,7 @@ def label(text):
     else:
         core = _catalog.get(("label", core), core)
     return head + core + tail
+
 
 def label_compound(text):
     """label() for joined names: "A / B 01", "Room (Area)"."""
@@ -130,11 +138,13 @@ def label_compound(text):
             out = f"{label(m.group(1))} {m.group(2)}"
     return out
 
+
 def use(code):
-    """Load a language without a window - for the level loader's process."""
+    """Load a language without a window, for the level loader's process."""
     global language, _catalog
     language = code
     _catalog = load_catalog(code)
+
 
 @contextlib.contextmanager
 def english():
@@ -146,7 +156,9 @@ def english():
     finally:
         _catalog = kept
 
+
 _to_english = None
+
 
 def in_english(text):
     """On-screen text back in English, for code that reads names off widgets."""
@@ -155,16 +167,21 @@ def in_english(text):
         return text
     if _to_english is None or _to_english[0] != language:
         from gui.i18n import live
+
         _to_english = language, live.Translator(_catalog, {})
     return _to_english[1](text)
 
+
 def translator_from(written_in):
-    """For strings that arrive in another language than the current one, e.g.
-    from a loader started before a switch. None when there is nothing to do."""
+    """For strings in a different language than the current one, for example from a loader started
+    before a switch. None if no change is needed.
+    """
     if written_in == language:
         return None
     from gui.i18n import live
+
     return live.Translator(load_catalog(written_in), _catalog)
+
 
 def install(app):
     """Start the app in the saved language."""
@@ -173,11 +190,13 @@ def install(app):
     _catalog = load_catalog(language)
     _apply(app)
 
+
 def _apply(app):
     """Layout direction, and Qt's own strings (Yes/No, file dialogs)."""
     global _qt_translator
-    app.setLayoutDirection(Qt.LayoutDirection.RightToLeft if language in RIGHT_TO_LEFT
-                           else Qt.LayoutDirection.LeftToRight)
+    app.setLayoutDirection(
+        Qt.LayoutDirection.RightToLeft if language in RIGHT_TO_LEFT else Qt.LayoutDirection.LeftToRight
+    )
     if _qt_translator is not None:
         app.removeTranslator(_qt_translator)
         _qt_translator = None
@@ -190,6 +209,7 @@ def _apply(app):
         app.installTranslator(translator)
         _qt_translator = translator
 
+
 def set_language(code):
     """Switch now: new widgets use tr() as usual, existing ones are relabelled."""
     global language, _catalog
@@ -201,4 +221,5 @@ def set_language(code):
     app = QApplication.instance()
     _apply(app)
     from gui.i18n import live
+
     live.relabel(app, old, _catalog)

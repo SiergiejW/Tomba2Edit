@@ -1,58 +1,23 @@
-"""Animated palettes - the flowing water, the waterfalls, the fires.
+"""Animated palettes: flowing water, waterfalls, fires.
 
-A room's artwork does not move. What moves is the palette a polygon
-draws through: once per frame the game copies a fresh 16-colour CLUT
-over the one sitting in VRAM, and every face pointing at that CLUT
-changes colour together. AREA_04's harbour is the clearest case - 631 of
-the 5,522 triangles its MDAT draws, 11%, are painted this way.
+The textures do not change. Each frame the game copies a new 16-colour palette over the one in VRAM,
+and every face using it changes colour. The tables are in the area's overlay (Axx.BIN), and an
+overlay can have more than one: A06 has separate ones for the cursed and the purified level.
 
-WHERE IT LIVES
-
-Not in TOMBA2.DAT. The tables are in the area's overlay, the Axx.BIN
-that gui.main_window.overlay_for_area() finds, and the routine that
-walks them is in the same file (A00.BIN's is at 0x80115B88, and every
-other overlay carrying animations holds the same routine with different
-constants). An overlay may hold more than one table: A06 has two and
-picks between them, which is how one room animates differently cursed
-and uncursed.
-
-    record (12 bytes, in a run of them - the count is a constant in the
-    routine, not in the data, so the run's length is read off the
-    records themselves):
-
+    record, 12 bytes:
         u32 script   where this animation's step list starts
         u32 frames   where its palettes start
-        u16 x        the CLUT's position in VRAM, in halfwords, exactly
-        u16 y        as psx_vram.clut_xy() gives it
+        u16 x, y     the palette's place in VRAM, as psx_vram.clut_xy() gives it
 
-    script: pairs of bytes, `frame` then `ticks`, until a frame byte of
-        0xFF ends it. That last pair's second byte is how far BACK to
-        jump, in bytes, so a script can loop over all of itself or keep
-        an intro out of the loop. Every script on the retail disc loops
-        over the whole of itself.
+    script: pairs of bytes, `frame` then `ticks`. A frame byte of 0xFF ends it, and the
+        byte after it says how many bytes to jump back.
 
-    frames: the palettes, 16 BGR555 halfwords each, indexed by the
-        script's frame byte. The array is exactly as long as the highest
-        frame the script names.
+    frames: the palettes, 16 BGR555 halfwords each, indexed by the script's frame byte.
 
-The routine keeps one countdown byte per record. Each call it decrements
-it; when it runs out, it copies frames[frame] into VRAM at (x, y) as a
-16x1 rectangle, sets the countdown to that step's `ticks`, and moves the
-cursor on two bytes.
-
-HOW THIS WAS READ
-
-From six PCSX savestates taken in AREA_04 seconds apart. Diffing their
-VRAM left 12 palettes changing and nothing else outside the frame
-buffer; the changing values all turned up verbatim in a static table in
-RAM, and the only bytes moving next to that table were 12 cursors 12
-apart. Replaying the scripts from A00.BIN reproduces all 72 palettes
-those six states hold, exactly.
-
-WHAT IS NOT KNOWN is the tick rate - the routine counts calls, and how
-often it is called is in code this has not followed. See TICK_HZ in
-formats/geometry/mdat_viewer.py for what the viewer assumes.
+The number of records is a constant in the game's code, so the end of the table is found from the
+records themselves.
 """
+
 import os
 import struct
 from dataclasses import dataclass, field
@@ -62,8 +27,8 @@ from psx import vram as psx_vram
 RECORD = struct.Struct("<IIHH")
 RECORD_SIZE = RECORD.size
 
-PALETTE_BYTES = 32          # 16 entries, one halfword each
-END = 0xFF                  # the script's terminator, in the frame byte
+PALETTE_BYTES = 32  # 16 entries, one halfword each
+END = 0xFF  # the script's terminator, in the frame byte
 
 # Where an overlay's own RAM addresses can point. The overlays load just
 # past MAIN.EXE, around 0x80108000 on every retail build, and the largest
@@ -71,16 +36,14 @@ END = 0xFF                  # the script's terminator, in the frame byte
 RAM_LOW = 0x80010000
 RAM_HIGH = 0x801FFFFF
 
-# A frame byte at or above this ends the parse. Real scripts stay in
-# single figures - the longest palette array on the disc holds 16 - so
-# anything higher is a run of bytes that isn't a script.
+# A frame byte at or above this ends the parse. Real scripts use small numbers (the longest palette
+# array on the disc has 16), so a higher value is other data.
 MAX_FRAME = 0x40
 MAX_STEPS = 256
 
-# How many records in a row a run needs before its addresses are trusted
-# to pin down where the overlay loads. Three is enough to make a false
-# positive vanishingly unlikely, and every overlay carrying a table of
-# real length has one.
+# How many consecutive records a run needs before its addresses are used to calculate where the
+# overlay loads. Three makes a false positive very unlikely, and every overlay with a real table has
+# at least one such run.
 ANCHOR_RECORDS = 3
 
 
@@ -91,27 +54,27 @@ class ClutAnimError(ValueError):
 @dataclass
 class ClutAnimation:
     """One animated palette: where it goes, and what goes there."""
+
     x: int
     y: int
-    steps: list                      # [(frame index, ticks), ...]
-    loop_start: int                  # the step the terminator jumps back to
-    frames: list = field(default_factory=list)   # 32 raw bytes each
-    record_offset: int = 0           # where its record is in the overlay
+    steps: list  # [(frame index, ticks), ...]
+    loop_start: int  # the step the terminator jumps back to
+    frames: list = field(default_factory=list)  # 32 raw bytes each
+    record_offset: int = 0  # where its record is in the overlay
 
     @property
     def address(self):
-        """Byte address of this palette in VRAM - the same number an
-        MDAT face's texture_info carries."""
+        """Byte address of this palette in VRAM - the same value as in an MDAT face's texture_info."""
         return self.x * 2 + self.y * psx_vram.VRAM_STRIDE
 
     @property
     def intro_ticks(self):
         """Ticks before the loop starts. 0 on every script on the disc."""
-        return sum(t for _f, t in self.steps[:self.loop_start])
+        return sum(t for _f, t in self.steps[: self.loop_start])
 
     @property
     def loop_ticks(self):
-        return sum(t for _f, t in self.steps[self.loop_start:])
+        return sum(t for _f, t in self.steps[self.loop_start :])
 
     def frame_at(self, tick):
         """Which frame is standing at `tick`, counting from the start."""
@@ -127,14 +90,14 @@ class ClutAnimation:
         return self.steps[-1][0]
 
     def palette_at(self, tick):
-        """The 32 palette bytes standing at `tick`, laid out exactly as
-        VRAM holds them."""
+        """The 32 palette bytes at `tick`, in the format used in VRAM."""
         return self.frames[self.frame_at(tick)]
 
 
 def _record_shape(data, offset):
-    """The record at `offset` as (script, frames, x, y), judged without
-    knowing where the overlay loads - or None."""
+    """The record at `offset` as (script, frames, x, y), checked without the overlay's load address,
+    or None.
+    """
     if offset + RECORD_SIZE > len(data):
         return None
     script, frames, x, y = RECORD.unpack_from(data, offset)
@@ -183,9 +146,13 @@ def _read_record(data, base, offset):
     if end > len(data):
         return None
     return ClutAnimation(
-        x=x, y=y, steps=steps, loop_start=len(steps) - rewind // 2,
-        frames=[data[frames_at + i * PALETTE_BYTES:
-                     frames_at + (i + 1) * PALETTE_BYTES] for i in range(count)],
+        x=x,
+        y=y,
+        steps=steps,
+        loop_start=len(steps) - rewind // 2,
+        frames=[
+            data[frames_at + i * PALETTE_BYTES : frames_at + (i + 1) * PALETTE_BYTES] for i in range(count)
+        ],
         record_offset=offset,
     )
 
@@ -219,20 +186,14 @@ def _shape_runs(data):
 
 
 def overlay_base(data):
-    """Where this overlay is loaded in RAM, worked out from its own
-    animation table, or None if it hasn't got one long enough to say.
+    """Where this overlay is loaded in RAM, worked out from its animation table, or None if the
+    table is too short to say.
 
-    The frame arrays are laid out in record order and run right up to
-    the table itself, so the table's own address is the last array's
-    start plus its length - and the address minus the offset the table
-    was found at is where the file begins. Trying each possible length
-    for that last array gives a few hundred candidate bases; the one to
-    keep is whichever makes the most of the run parse as records, which
-    for a real table is all of it.
-
-    Every candidate is tried rather than the first that works, because a
-    wrong base can still get three records past the checks - A0F.BIN has
-    one 0x60 low that does - and it never gets the whole run."""
+    The frame arrays lie in record order and end where the table begins. So the table's address is
+    the last array's start plus its length, and taking away the table's offset gives the base. Each
+    possible length of the last array is tried, and the base that lets the most records parse wins.
+    A wrong base can pass for a few records (A0F.BIN has one), but never for all.
+    """
     best = None
     for offset, run in _shape_runs(data):
         last_frames = run[-1][1]
@@ -251,16 +212,12 @@ def overlay_base(data):
 
 
 def find_animations(data, base=None):
-    """(base, [ClutAnimation]) for one overlay's bytes.
+    """(base, [ClutAnimation]) for one overlay's bytes, or (None, []) if it has none, like most
+    areas.
 
-    `base` is where the overlay loads in RAM. Left out, it is worked out
-    from the file - which needs a table of at least ANCHOR_RECORDS
-    records, so an overlay holding only one or two animations has to be
-    told (every overlay on a disc loads at the same address, so
-    folder_base() below can get it from a sibling).
-
-    Returns (None, []) rather than raising when there is nothing to
-    find: most areas have no animated palettes at all."""
+    `base` is where the overlay loads in RAM. Without it, it is worked out from a table of at least
+    ANCHOR_RECORDS records; for a shorter table take it from folder_base().
+    """
     if base is None:
         base = overlay_base(data)
     if base is None:
@@ -280,33 +237,40 @@ def find_animations(data, base=None):
 # The PurifiedAreas & 0x10 branch selects two records at 0x80140BAC
 # or one at 0x8014097C. Check the actual selector before using its
 # addresses, since other builds can move the tables.
-_RANCH_SELECTOR = struct.unpack("<10I", bytes.fromhex(
-    "10004230 05004010 1800b0af 02001324 1480023c 335a0408 "
-    "ac0b5124 01001324 1480023c 7c095124"))
+_RANCH_SELECTOR = struct.unpack(
+    "<10I",
+    bytes.fromhex(
+        "10004230 05004010 1800b0af 02001324 1480023c 335a0408 " "ac0b5124 01001324 1480023c 7c095124"
+    ),
+)
 
 
 def load_animations(overlay_path, base=None, *, chunk_index=None):
     """find_animations() for a path.
 
-    The base comes from the whole BIN folder rather than from this file
-    alone - see folder_base(). That covers the overlays holding only one
-    or two animations, which have no run long enough to work it out
-    themselves, and it outvotes a single file that works out the wrong
-    one. Without a chunk, return every record for inspection."""
+    The base comes from the whole BIN folder (see folder_base()), which also covers overlays with
+    only one or two animations. Without a chunk, every record is returned.
+    """
     with open(overlay_path, "rb") as f:
         data = f.read()
     if base is None:
         base = folder_base(os.path.dirname(overlay_path)) or overlay_base(data)
     base, found = find_animations(data, base)
-    from game import game_build
+    from game.builds import game_build
+
     build = game_build.current()
     selector, purified, cursed = (build.overlay("A04", at) for at in (0x801168A4, 0x80140BAC, 0x8014097C))
-    if (chunk_index in (0x08, 0x1E) and base == build.overlay_base and selector and purified and cursed
-            and game_build.same_code(data, base, selector, _RANCH_SELECTOR)):
+    if (
+        chunk_index in (0x08, 0x1E)
+        and base == build.overlay_base
+        and selector
+        and purified
+        and cursed
+        and game_build.same_code(data, base, selector, _RANCH_SELECTOR)
+    ):
         # Exclude only the inactive ambient table. Independent actors
         # have their own streams in this overlay.
-        inactive = ((purified, purified + RECORD_SIZE)
-                    if chunk_index == 0x08 else (cursed,))
+        inactive = (purified, purified + RECORD_SIZE) if chunk_index == 0x08 else (cursed,)
         found = [a for a in found if base + a.record_offset not in inactive]
     return base, found
 
@@ -315,20 +279,16 @@ _folder_bases = {}
 
 
 def folder_base(folder):
-    """Where the overlays in `folder` load, by majority vote of the ones
-    that can say.
+    """Where the overlays in `folder` load, by majority vote of those that can say.
 
-    Every overlay on a disc loads at the same address - all 11 retail
-    ones with a table long enough to pin it down agree on 0x80108F9C, as
-    does the ram_base formats/executable/sop_editor.py carries for SOP.BIN - so
-    one answer covers the folder, and a file that disagrees with the
-    rest is wrong rather than special.
-
-    Cached: this reads the whole BIN folder to answer, and the answer is
-    the same for every area on the disc."""
+    All overlays on a disc load at the same address (0x80108F9C on the retail discs). The result is
+    cached, because this reads the whole folder.
+    """
     if folder in _folder_bases:
         return _folder_bases[folder]
-    from game import game_build, new_levels
+    from game.builds import game_build
+    from game.levels import new_levels
+
     votes, known = {}, game_build.current().overlay_base
     try:
         names = sorted(n for n in os.listdir(folder) if n.upper().endswith(".BIN"))
@@ -341,9 +301,9 @@ def folder_base(folder):
         except OSError:
             continue
         found = overlay_base(data)
-        if found is None and new_levels.is_level(data):     # alone in its folder, with no sibling to ask
+        if found is None and new_levels.is_level(data):  # alone in its folder, with no sibling to ask
             found = new_levels.BASE
-        if found == known:          # one that says what the build's own map does settles it
+        if found == known:  # prefer the run that contains the address from the build's own map
             _folder_bases[folder] = found
             return found
         if found is not None:

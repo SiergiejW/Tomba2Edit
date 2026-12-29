@@ -1,38 +1,31 @@
-"""Copying a palette out of one area so another can use it.
+"""Copies a palette from one area so a sprite in another can use it.
 
-WHY IT IS NOT JUST A NUMBER
-
-A piece points at a palette by VRAM address, so pointing AREA_01's
-sprite at AREA_19's palette looks like typing an address. It is not:
-the address means whatever the CURRENT area loaded there, and AREA_01
-loads nothing at all at AREA_19's palette addresses. The sprite would
-draw through sixteen zeroes - a hole.
-
-Copying the bytes to that same address does not fix it either. Two
-dozen level chunks write over that part of VRAM, and AREA_01's bank is
-the resident one that every area draws from, so the palette would be
-right in AREA_01 and gone everywhere else.
-
-So the palette is copied to somewhere no area writes, and the piece is
-pointed THERE. Sixteen halfwords is small enough that this nearly always
-fits, which is what makes recolouring across areas practical at all.
-
-"No area writes" counts what the game's own code uploads while it runs
-too (vram_map.RUNTIME).
+A sprite points at its palette by VRAM address, and each area loads its own data there. So the
+palette is copied to a place that no area writes to, and the sprite is pointed at the copy. Places
+the game's own code writes while running (vram_map.RUNTIME) are avoided too.
 """
+
 import os
 
-from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
-    QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout, QWidget,
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
 )
 
-from formats.images import img_writer
+from formats.textures import img_writer
 from psx import vram as psx_vram
 from psx import vram_map
-from formats.images.img_viewer import chunk_bounds
+from formats.textures.img_viewer import chunk_bounds
 from psx.vram_viewer import decode_vram_bytes
 from gui.i18n import tr as _tr
 
@@ -71,7 +64,7 @@ class PaletteImportDialog(QDialog):
         self.resize(620, 260)
         self.cd_folder = cd_folder
         self.destination_chunk = destination_chunk
-        self.address = None             # where it ended up
+        self.address = None  # where it ended up
         self._vram_cache = {}
 
         self.idx = os.path.join(cd_folder, "TOMBA2.IDX")
@@ -88,13 +81,15 @@ class PaletteImportDialog(QDialog):
         self.address_box.textChanged.connect(self._refresh)
 
         self.everywhere = QCheckBox(
-            _tr("Put it where NO area writes (needed for a bank used "
-            "everywhere)"), self)
+            _tr("Use space that no area writes to (needed for a bank used everywhere)"), self
+        )
         self.everywhere.setChecked(True)
         self.everywhere.setToolTip(
-            _tr("AREA_01's sprite bank is loaded in every area, so a palette "
-            "it uses has to survive in every area too. Untick only if "
-            "this sprite is used in one place."))
+            _tr(
+                "AREA_01's sprite bank is loaded in every area, so its palettes must not be "
+                "overwritten in any area. Untick only if this sprite is used in one area."
+            )
+        )
         self.everywhere.toggled.connect(self._refresh)
 
         self.swatches = _Swatches(self)
@@ -130,8 +125,7 @@ class PaletteImportDialog(QDialog):
             else:
                 with open(self.img, "rb") as f:
                     f.seek(start)
-                    self._vram_cache[area] = decode_vram_bytes(
-                        f.read(end - start))
+                    self._vram_cache[area] = decode_vram_bytes(f.read(end - start))
         return self._vram_cache[area]
 
     def _source_bytes(self):
@@ -143,12 +137,18 @@ class PaletteImportDialog(QDialog):
         except ValueError:
             return None, _tr("that is not a hex address")
         if address % 32:
-            return None, (_tr('0x{0:X} is not on a 16-halfword boundary, so no palette starts there').format(address))
+            return None, (
+                _tr('0x{0:X} is not on a 16-halfword boundary, so no palette starts there').format(address)
+            )
         area = self.source_box.currentData()
         vram = vram_map.loaded_vram(self.shard_table, self._chunk_vram, area)
-        data = bytes(vram[address:address + 32])
+        data = bytes(vram[address : address + 32])
         if not any(data):
-            return None, (_tr('AREA_{0:02X} has nothing at 0x{1:X} - sixteen zeroes is not a palette').format(area, address))
+            return None, (
+                _tr('AREA_{0:02X} has nothing at 0x{1:X} - sixteen zeroes is not a palette').format(
+                    area, address
+                )
+            )
         return data, None
 
     def _refresh(self):
@@ -159,27 +159,32 @@ class PaletteImportDialog(QDialog):
             self.swatches.set_colours([])
             self.note.setText(problem or _tr("Type the palette's VRAM address."))
             return
-        self.swatches.set_colours(
-            psx_vram.read_palette(data, 0, 16, transparent_zero=True))
-        scope = (sorted(self.shard_table) if self.everywhere.isChecked()
-                 else [self.destination_chunk])
+        self.swatches.set_colours(psx_vram.read_palette(data, 0, 16, transparent_zero=True))
+        scope = sorted(self.shard_table) if self.everywhere.isChecked() else [self.destination_chunk]
         free = vram_map.free_for(self.shard_table, scope, into=self.destination_chunk)
-        spots = vram_map.free_rects(free, 16, 1,
-                                    pages=vram_map.USABLE_PAGES,
-                                    limit=1, align=16)
+        spots = vram_map.free_rects(free, 16, 1, pages=vram_map.USABLE_PAGES, limit=1, align=16)
         if not spots:
             self.note.setText(
-                _tr("There is nowhere free to put it. Untick the box above to "
-                "look only at the destination area, which has far more "
-                "room."))
+                _tr(
+                    "There is no free space for it. Untick the box above to search only the "
+                    "destination area, which has more free space."
+                )
+            )
             return
         x, y, _page = spots[0]
         self.address = x * 2 + y * psx_vram.VRAM_STRIDE
         self._data = data
-        where = (_tr("no area writes") if self.everywhere.isChecked()
-                 else _tr('AREA_{0:02X} does not write').format(self.destination_chunk))
+        where = (
+            _tr("no area writes")
+            if self.everywhere.isChecked()
+            else _tr('AREA_{0:02X} does not write').format(self.destination_chunk)
+        )
         self.note.setText(
-            _tr("Copy 32 bytes into AREA_{0:02X}'s chunk at <b>0x{1:X}</b> (halfword {2}, {3}) - a spot {4}.<br><br>The piece will be pointed there.").format(self.destination_chunk, self.address, x, y, where))
+            _tr(
+                "Copy 32 bytes into AREA_{0:02X}'s chunk at <b>0x{1:X}</b> (halfword {2}, {3}) "
+                "in a place that {4}.<br><br>The piece will use this copy."
+            ).format(self.destination_chunk, self.address, x, y, where)
+        )
         self.ok.setEnabled(True)
 
     # --- writing ------------------------------------------------------
@@ -194,14 +199,16 @@ class PaletteImportDialog(QDialog):
                 chunk = f.read(end - start)
             x, y = psx_vram.clut_address_xy(self.address)
             info = img_writer.rebuild(
-                self.idx, self.img,
-                {self.destination_chunk: img_writer.add_shards(
-                    chunk, [(x, y, 16, 1, self._data)])},
-                self.idx, self.img)
+                self.idx,
+                self.img,
+                {self.destination_chunk: img_writer.add_shards(chunk, [(x, y, 16, 1, self._data)])},
+                self.idx,
+                self.img,
+            )
         except Exception as e:
-            QMessageBox.critical(self, _tr("Couldn't write it"),
-                                 _tr('TOMBA2.IMG was not changed:\n\n{0}').format(e))
+            QMessageBox.critical(
+                self, _tr("Couldn't write it"), _tr('TOMBA2.IMG was not changed:\n\n{0}').format(e)
+            )
             return
-        print(f"palette copied to 0x{self.address:X} in "
-              f"AREA_{self.destination_chunk:02X}: {info}")
+        print(f"palette copied to 0x{self.address:X} in " f"AREA_{self.destination_chunk:02X}: {info}")
         self.accept()

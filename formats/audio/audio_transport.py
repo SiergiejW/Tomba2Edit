@@ -1,56 +1,39 @@
-"""A list of things to play, and the controls to play them.
+"""The list and player shared by the Music, Dialogues and SFX tabs.
 
-All three audio surfaces need the same widget - a list, play/pause/stop,
-prev/next, a seek bar, a clock, a volume slider, rename and save - so it
-lives here once and is fed differently:
+It has play, pause, stop, previous, next, a seek bar, volume, rename and save. Audio is given as WAV
+to QMediaPlayer, which handles seeking and position.
 
-    Music       pieces of BGM.XA and DEMO.XA, plus the CD audio track
-    Dialogues   the channels of VOICE.XA
-    SFX         the waveforms out of the sound banks in TOMBA2.SND
+Every row has a key such as "BGM.XA:1:2". Names, `wanted` and `save_requested` all use keys rather
+than row numbers, because the list can be sorted while something is still decoding.
 
-Everything goes through QMediaPlayer rather than playing raw PCM into an
-audio sink: given a WAV in a QBuffer it seeks, reports a duration and
-tracks position exactly as it does for a file, so one transport serves
-all three. Raw PCM would need all of that written again.
-
-Each row carries a key naming what it is - "BGM.XA:1:2", "0:46" - which
-is what a name is stored against, so renaming survives the list being
-rebuilt or reordered. The owner keeps the names; this only edits them
-and says so.
-
-The list itself is a single-column table by default - Music and
-Dialogues use it that way, and it looks exactly like a plain list. SFX
-asks for extra columns (`columns=`) to show the index, bank and slot,
-length and loop flag alongside the name.
-
-`pitch=True` (SFX only) adds a pitch slider. This is not a cosmetic
-effect: the SPU plays a waveform at a pitch by resampling it faster or
-slower, exactly what changing playback speed does to already-decoded
-PCM, so speeding this up or down is the same knob the original hardware
-turns for the games that reuse one sample at several pitches. The range
-is deliberately modest - enough to hear what a slightly different pitch
-would have sounded like, not a toy for turning a footstep into a
-chipmunk.
-
-Sorting is on, which is the reason `wanted` and `save_requested` carry a
-KEY rather than a row number: sorting physically moves rows, and a
-decode is asynchronous - the row a click meant when it was made is not
-promised to still hold that entry by the time a worker thread calls
-back. A key travels with its row wherever it sorts to, so the owner's
-callback resolving late is only ever wrong if the owner itself indexes
-by position instead of by key too, which is why each panel keeps its
-own key -> data mapping rather than a plain list indexed by row.
+`columns=` adds columns next to the name. `pitch=True` adds a slider that changes playback speed,
+which is how the console changes a sample's pitch.
 """
+
 import os
 
-from PyQt6.QtCore import (QBuffer, QByteArray, QEvent, QThread, QTimer,
-                          Qt, QUrl, pyqtSignal)
+from PyQt6.QtCore import QBuffer, QByteArray, QEvent, QThread, QTimer, Qt, QUrl, pyqtSignal
 from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
-from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QFileDialog,
-                             QHBoxLayout, QHeaderView, QLabel, QPushButton,
-                             QSizePolicy, QSlider, QSpinBox, QStyle, QStyledItemDelegate,
-                             QStyleOptionButton, QStyleOptionViewItem, QTableWidget,
-                             QTableWidgetItem, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (
+    QAbstractItemView,
+    QCheckBox,
+    QFileDialog,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QPushButton,
+    QSizePolicy,
+    QSlider,
+    QSpinBox,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionButton,
+    QStyleOptionViewItem,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 
 from formats.audio import audio_export
 from formats.audio.transport_icons import set_glyph
@@ -58,7 +41,7 @@ from gui.widgets.waveform import WaveDelegate, WaveView, peaks
 from gui.i18n import tr as _tr
 from gui.i18n import N_, label_compound
 
-KEY =Qt.ItemDataRole.UserRole
+KEY = Qt.ItemDataRole.UserRole
 DESCRIPTION = Qt.ItemDataRole.UserRole + 1
 LOOPS = Qt.ItemDataRole.UserRole + 2
 
@@ -69,10 +52,9 @@ LOOPS = Qt.ItemDataRole.UserRole + 2
 NAME_COLUMN_WIDTH = 220
 # The thumbnail column, when a panel asks for one.
 WAVE_COLUMN_WIDTH = 110
-# What a data column may shrink or grow to when it is sized to its
-# contents. The ceiling is the one that matters: Music's "Instruments"
-# column lists every instrument a sequence touches, and left to its
-# own devices it is wider than the window.
+# Minimum and maximum width of a data column when it is sized to its contents. The maximum is needed
+# for the "Instruments" column in Music, which lists every instrument of a sequence and can be wider
+# than the window.
 MIN_DATA_COLUMN = 44
 MAX_DATA_COLUMN = 200
 MIN_NAME_COLUMN = 120
@@ -89,8 +71,7 @@ def clock(ms):
 def precise_clock(ms):
     """m:ss.xx for short clips where a whole-second clock stays at 0:00."""
     centiseconds = max(0, int(ms or 0)) // 10
-    return (f"{centiseconds // 6000}:"
-            f"{(centiseconds // 100) % 60:02d}.{centiseconds % 100:02d}")
+    return f"{centiseconds // 6000}:" f"{(centiseconds // 100) % 60:02d}.{centiseconds % 100:02d}"
 
 
 class FlagItem(QTableWidgetItem):
@@ -131,21 +112,22 @@ class FlagDelegate(QStyledItemDelegate):
         tick = QStyleOptionButton()
         tick.initFrom(self._box)
         tick.state = QStyle.StateFlag.State_Enabled | (
-            QStyle.StateFlag.State_On if Qt.CheckState(state) == Qt.CheckState.Checked
-            else QStyle.StateFlag.State_Off)
+            QStyle.StateFlag.State_On
+            if Qt.CheckState(state) == Qt.CheckState.Checked
+            else QStyle.StateFlag.State_Off
+        )
         size = style.subElementRect(QStyle.SubElement.SE_CheckBoxIndicator, tick, self._box).size()
-        tick.rect = QStyle.alignedRect(Qt.LayoutDirection.LeftToRight, Qt.AlignmentFlag.AlignCenter,
-                                       size, option.rect)
+        tick.rect = QStyle.alignedRect(
+            Qt.LayoutDirection.LeftToRight, Qt.AlignmentFlag.AlignCenter, size, option.rect
+        )
         style.drawPrimitive(QStyle.PrimitiveElement.PE_IndicatorCheckBox, tick, painter, self._box)
 
 
 class _PeakJob(QThread):
-    """One row's audio, fetched and reduced to an envelope.
+    """One row's audio, reduced to an envelope.
 
-    One at a time, and only for rows on screen: the fetch is a disc
-    read and a decode, which is far too expensive to do for a whole
-    list up front and completely affordable for the dozen rows a
-    person can actually see."""
+    Made one at a time and only for visible rows, because each one needs a disc read and a decode.
+    """
 
     done = pyqtSignal(str, object)
 
@@ -155,54 +137,52 @@ class _PeakJob(QThread):
 
     def run(self):
         try:
-            # The panel hands back the finished preview - an envelope
-            # or a Notes - because only it knows whether the row is a
-            # piece of audio to be decoded or a sequence to be read.
+            # The panel returns the finished preview, an envelope or a Notes, because it depends on
+            # whether the row is audio or a sequence.
             self.done.emit(self.key, self.fetch(self.key))
         except Exception:
-            # A row that will not decode gets no thumbnail; it is a
-            # preview, and the panel says what went wrong when the
-            # same row is played.
+            # A row that cannot be decoded gets no thumbnail. The error is shown when the row is
+            # played.
             self.done.emit(self.key, None)
 
 
 class AudioTransport(QWidget):
     """A playlist with transport controls, renaming and saving.
 
-    The owner supplies the audio by connecting `wanted`, which carries
-    the KEY of the row wanted; it answers with play_url() or
-    play_bytes(). That keeps decoding - which can be slow enough to need
-    a thread - out of here. Saving works the same way through
-    `save_requested`.
+    The owner supplies the audio: `wanted` carries the KEY of the row, and the owner calls
+    play_url() or play_bytes() when the audio is ready, so decoding can run in a separate thread.
+    Saving works the same way through `save_requested`.
 
-    Save buttons (`save_wav`/`save_mp3`) are built here but are plain
-    QPushButtons an owner is expected to reparent into its own toolbar
-    rather than leave in this widget's own layout - see any of the three
-    panels for the pattern. That is also where a bulk "save all" lives,
-    since which "all" means is specific to what the panel is browsing."""
+    The save buttons (`save_wav`/`save_mp3`) are made here, but the owner puts them in its own
+    toolbar. "Save all" belongs to the owner too.
+    """
 
     wanted = pyqtSignal(str)
-    renamed = pyqtSignal(str, str)          # key, new name ("" clears it)
-    save_requested = pyqtSignal(str, str)   # key, path
-    timeline_link_requested = pyqtSignal(object)    # the caption's target
+    renamed = pyqtSignal(str, str)  # key, new name ("" clears it)
+    save_requested = pyqtSignal(str, str)  # key, path
+    timeline_link_requested = pyqtSignal(object)  # the caption's target
 
-    def __init__(self, parent=None, columns=None, pitch=False,
-                 source=N_("Audio"), autoplay_default=False,
-                 always_loopable=False, loop_beats_autoplay=False,
-                 select_plays=True, autoplay_label=N_("Autoplay"),
-                 previews=False):
+    def __init__(
+        self,
+        parent=None,
+        columns=None,
+        pitch=False,
+        source=N_("Audio"),
+        autoplay_default=False,
+        always_loopable=False,
+        loop_beats_autoplay=False,
+        select_plays=True,
+        autoplay_label=N_("Autoplay"),
+        previews=False,
+    ):
         super().__init__(parent)
-        # Which list this is - Music, Dialogues or SFX - so a
-        # printed selection says where it came from.
+        # Name of this list (Music, Dialogues or SFX), used when the selection is printed.
         self.source = source
         self._scrubbing = False
-        # Where the cursor was put while nothing was playing. Pressing
-        # play then starts there rather than at the beginning, which
-        # is what dragging a cursor on a stopped sound is asking for.
+        # Cursor position set while nothing was playing. Play starts from it.
         self._start_at = 0.0
-        # A freshly installed source can reject a seek until it has
-        # announced its duration.  Remember that the chosen point still
-        # needs applying, rather than relying on one early setPosition().
+        # A new source can reject a seek until its duration is known, so the chosen position is
+        # stored and applied again later.
         self._start_pending = False
         self._source_ready = False
         # True while this is moving the slider itself. The slider's
@@ -220,27 +200,17 @@ class AudioTransport(QWidget):
         self._looping = False
         self._extra_columns = list(columns or [])
         self._has_pitch = pitch
-        # SFX marks only specific rows as loop-worthy - a sample the
-        # game itself sustains rather than plays once through - so
-        # Loop only ever applies to those. Music has no such thing:
-        # any track can be repeated, so Music passes this True and
-        # every row qualifies regardless of its own LOOPS flag.
+        # SFX marks only some rows as looping (samples that the game sustains), and Loop applies
+        # only to those. Music passes True, so every row can loop.
         self._always_loopable = always_loopable
-        # SFX wants Autoplay to win while both are checked, so
-        # stepping through a list of samples with the arrow keys
-        # never gets stuck forever on one that loops. Music wants the
-        # opposite - once Loop is on, the playing track keeps
-        # repeating until Loop is switched off, Autoplay or not.
+        # For SFX, Autoplay has priority when both are checked, so that stepping through the list
+        # does not stop on a looping sample. For Music, Loop has priority: the track repeats until
+        # Loop is switched off.
         self._loop_beats_autoplay = loop_beats_autoplay
         self._autoplay_default = autoplay_default
-        # SFX/Dialogues want selecting a row (a click, an arrow key, or
-        # even the list simply being (re)filled and landing on its own
-        # first row) to start playing it right away, so browsing a long
-        # list previews as you go. Music explicitly does not: the
-        # checkbox there only means "when the song I started finishes,
-        # move on" - selecting a row is never enough on its own, or
-        # opening a disc would start music playing on its own the
-        # moment the list is built, before anyone asked for anything.
+        # With select_plays, choosing a row plays it, which suits browsing SFX and Dialogues. Music
+        # does not use it: there the checkbox only means "play the next song after this one", and
+        # opening a disc must not start any music.
         self._select_plays = select_plays
         self._autoplay_label = autoplay_label
         # A thumbnail column in front of the name, filled in as rows
@@ -266,8 +236,7 @@ class AudioTransport(QWidget):
         self.player.playbackStateChanged.connect(self._state_changed)
         self.player.mediaStatusChanged.connect(self._status_changed)
 
-        # Every list this transport plays from, and the one in use - the
-        # last one picked from. See add_list().
+        # Every list of this transport, and the one used last. See add_list().
         self.lists = []
         self.list = self._make_list(self._extra_columns, source)
 
@@ -285,46 +254,54 @@ class AudioTransport(QWidget):
         following.clicked.connect(lambda: self.step(1))
 
         rename = QPushButton(_tr("Rename"))
-        rename.setToolTip(_tr("Give this entry a name of your own (or press F2). "
-                          "Names are saved per disc."))
+        rename.setToolTip(
+            _tr("Rename this entry (F2). Names are saved per disc.")
+        )
         rename.clicked.connect(self.rename_current)
         self.autoplay = QCheckBox(self._autoplay_label)
         self.autoplay.setChecked(self._autoplay_default)
         if self._select_plays:
             self.autoplay.setToolTip(
-                _tr("Play an entry as soon as it's selected, instead of only "
-                "on double-click or Play, and move on to the next one "
-                "when it ends.")
-                + (_tr(" On by default.") if self._autoplay_default else
-                  _tr(" Off by default so browsing the list with the arrow "
-                  "keys doesn't talk over itself.")))
+                _tr(
+                    "Play an entry as soon as it is selected, not only on double-click or Play, "
+                    "and continue with the next one when it ends."
+                )
+                + (
+                    _tr(" On by default.")
+                    if self._autoplay_default
+                    else _tr(
+                        " Off by default, so that browsing the list with the arrow keys does not "
+                        "start playback."
+                    )
+                )
+            )
         else:
             self.autoplay.setToolTip(
-                _tr("When the song you started finishes, move on and play "
-                "the next one - selecting a row never starts it playing "
-                "on its own; only double-click, Play, or an entry this "
-                "already carries you into does that.")
-                + (_tr(" On by default.") if self._autoplay_default else
-                  _tr(" Off by default.")))
+                _tr(
+                    "When a track ends, play the next one. Selecting a row does not start "
+                    "playback; use double-click or Play."
+                )
+                + (_tr(" On by default.") if self._autoplay_default else _tr(" Off by default."))
+            )
         self.loop = QCheckBox(_tr("Loop"))
         self.loop.setChecked(False)
         if self._loop_beats_autoplay:
             self.loop.setToolTip(
-                _tr("Repeat whatever is currently playing instead of playing "
-                "it once. Off by default. Takes priority over Autoplay "
-                "while both are checked - a looping track keeps looping "
-                "rather than handing off to the next one. Unchecking it "
-                "lets the current pass finish and then, if Autoplay is "
-                "on, moves to the next entry; unchecking it doesn't cut "
-                "the loop off mid-playback."))
+                _tr(
+                    "Repeat the current track. Off by default. If Autoplay is on too, a looping "
+                    "track still repeats and does not move on to the next one. After you turn "
+                    "this off, the current pass plays to its end, and then Autoplay continues "
+                    "with the next entry."
+                )
+            )
         else:
             self.loop.setToolTip(
-                _tr("Repeat an entry marked as a loop instead of playing it "
-                "once. Off by default. Autoplay overrides it while both "
-                "are checked - browsing entry to entry would otherwise "
-                "never move on from one that loops. Unchecking it stops "
-                "a loop already playing, rather than waiting for the "
-                "next one you pick."))
+                _tr(
+                    "Repeat entries that are marked as loops. Off by default. If Autoplay is on "
+                    "too, they are played once, so that playback moves on to the next entry. "
+                    "Turning this off also stops a loop that is already playing."
+                )
+            )
         self.loop.toggled.connect(self._loop_toggled)
 
         self.save_wav = QPushButton(_tr("Save selected to WAV..."))
@@ -333,49 +310,43 @@ class AudioTransport(QWidget):
         self.save_mp3.clicked.connect(lambda: self._save("mp3"))
         if not audio_export.have_mp3():
             self.save_mp3.setToolTip(
-                _tr("No MP3 encoder found. Install one with "
-                "\"pip install lameenc\", or put ffmpeg on PATH."))
+                _tr(
+                    "No MP3 encoder found. Install one with "
+                    "\"pip install lameenc\", or put ffmpeg on PATH."
+                )
+            )
 
         self.position = QSlider(Qt.Orientation.Horizontal)
         self.position.setRange(0, 0)
         self.position.sliderPressed.connect(self._grab)
         self.position.sliderReleased.connect(self._release)
-        # Dragging the slider moves the wave cursor as it goes. Not
-        # through the player: while a drag is in progress the player
-        # has not moved yet, so reading its position would leave the
-        # wave cursor sitting still until the mouse came up.
+        # Dragging the slider also moves the wave cursor. The player's position cannot be used here,
+        # because it does not change until the drag ends.
         self.position.valueChanged.connect(self._slider_moved)
-        self.time = QLabel("0:00.00 / 0:00.00" if source == "SFX"
-                           else "0:00 / 0:00")
+        self.time = QLabel("0:00.00 / 0:00.00" if source == "SFX" else "0:00 / 0:00")
 
         self.volume = QSlider(Qt.Orientation.Horizontal)
         self.volume.setRange(0, 100)
         self.volume.setValue(80)
         self.volume.setMaximumWidth(120)
-        self.volume.valueChanged.connect(
-            lambda v: self.output.setVolume(v / 100))
+        self.volume.valueChanged.connect(lambda v: self.output.setVolume(v / 100))
 
         if self._has_pitch:
             # +/-50%, i.e. half speed to one and a half times over -
             # enough range to hear a genuinely different pitch, not so
             # much that "a little up or down" turns into a novelty
             # voice. 0 is the sample's own, unmodified pitch.
-            pitch_tip = (_tr("Preview this waveform resampled faster or slower "
-                        "- the same thing the SPU does to play one sample "
-                        "at several pitches. Purely a preview; nothing is "
-                        "written back."))
+            pitch_tip = _tr(
+                "Preview this waveform faster or slower, like the SPU when it plays one sample "
+                "at different pitches. This does not change the file."
+            )
             self.pitch = QSlider(Qt.Orientation.Horizontal)
             self.pitch.setRange(-50, 50)
             self.pitch.setValue(0)
             self.pitch.setMaximumWidth(120)
             self.pitch.setToolTip(pitch_tip)
-            # The spin box's up/down arrows (and typing a number, and the
-            # keyboard once it has focus) are what "fine tuning" actually
-            # needs - a step of 1% at a time, versus a slider a mouse can
-            # only ever be so precise dragging. The two stay in sync with
-            # each other; only the spin box's end of that also applies
-            # the pitch, since by the time it changes the slider already
-            # agrees with it either way.
+            # The spin box is for fine steps of 1%, which a slider is too coarse for. The two follow
+            # each other, and only the spin box applies the pitch.
             self.pitch_box = QSpinBox()
             self.pitch_box.setRange(-50, 50)
             self.pitch_box.setSuffix("%")
@@ -384,18 +355,15 @@ class AudioTransport(QWidget):
             self.pitch_box.valueChanged.connect(self.pitch.setValue)
             self.pitch_box.valueChanged.connect(self._pitch_changed)
 
-        # The big preview sits directly over the seek bar, and the
-        # two are one position: dragging either moves the other, so
-        # there is never a cursor on screen that disagrees with the
-        # sound.
+        # The big preview is directly above the seek bar and shows the same position. Dragging one
+        # moves the other.
         self.wave = WaveView()
-        self.wave.setToolTip(
-            _tr("What is playing, drawn end to end. Click or drag to jump "
-            "to a moment."))
+        self.wave.setToolTip(_tr("The current track. Click or drag to jump to a position."))
         self.wave.scrubbed.connect(self._wave_scrubbed)
         self.wave.link_clicked.connect(
             lambda: self._timeline_target is not None
-            and self.timeline_link_requested.emit(self._timeline_target))
+            and self.timeline_link_requested.emit(self._timeline_target)
+        )
         self.timeline_caption = QWidget()
         self.timeline_caption.setStyleSheet("background: #000;")
         caption_layout = QVBoxLayout(self.timeline_caption)
@@ -409,8 +377,7 @@ class AudioTransport(QWidget):
         self.timeline_text.setWordWrap(True)
         self.timeline_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.timeline_text.setTextFormat(Qt.TextFormat.RichText)
-        self.timeline_text.setStyleSheet(
-            "color: white; font-size: 20px; font-weight: 700;")
+        self.timeline_text.setStyleSheet("color: white; font-size: 20px; font-weight: 700;")
         caption_font = self.timeline_text.font()
         caption_font.setBold(True)
         self.timeline_text.setFont(caption_font)
@@ -418,11 +385,9 @@ class AudioTransport(QWidget):
         # its text, so without this a long line widens the whole window.
         for label in (self.timeline_area, self.timeline_text):
             label.setMinimumWidth(0)
-            label.setSizePolicy(QSizePolicy.Policy.Ignored,
-                                QSizePolicy.Policy.Preferred)
+            label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.timeline_area.setWordWrap(False)
-        caption_layout.addWidget(self.timeline_area, 0,
-                                 Qt.AlignmentFlag.AlignTop)
+        caption_layout.addWidget(self.timeline_area, 0, Qt.AlignmentFlag.AlignTop)
         caption_layout.addWidget(self.timeline_text, 1)
         self.timeline_caption.hide()
 
@@ -472,11 +437,9 @@ class AudioTransport(QWidget):
     def enable_previews(self, fetch):
         """Fill the thumbnail column from `fetch`.
 
-        `fetch(key)` returns what should be drawn: an envelope from
-        waveform.peaks(), or a waveform.Notes for a sequence. It is
-        called on a worker thread, one key at a time, so it has to be
-        safe to call off the GUI thread - opening its own file handle
-        rather than sharing one."""
+        `fetch(key)` returns an envelope from waveform.peaks(), or a waveform.Notes for a sequence.
+        It is called on a worker thread, one key at a time, so it should open its own file handle.
+        """
         self._peak_fetch = fetch
         self._want_peaks()
 
@@ -514,11 +477,9 @@ class AudioTransport(QWidget):
     def _next_peak(self):
         """Start the next thumbnail that a visible row is missing.
 
-        One at a time, and the next one is started from the last one's
-        finished() rather than from its result: a QThread destroyed
-        between emitting its result and actually returning from run()
-        takes the process down with it, and holding the reference
-        until Qt says it has finished is what stops that."""
+        They run one at a time, and the next starts from the last one's finished() signal. Dropping
+        a QThread before it has finished would crash the program.
+        """
         if self._peak_fetch is None or self._peak_job is not None:
             return
         for table in self.lists:
@@ -549,8 +510,8 @@ class AudioTransport(QWidget):
             self._store_preview(key, preview)
 
     def _store_preview(self, key, preview):
-        # False rather than None for "tried and there is nothing", so
-        # the row is not asked about again on every scroll.
+        # False means it was tried and has no thumbnail, so it is not requested again on every
+        # scroll. None means it was not tried yet.
         self._peak_cache[key] = preview or False
         for table in self.lists:
             if table.name_col:
@@ -585,9 +546,9 @@ class AudioTransport(QWidget):
         emits timeline_link_requested with it."""
         self._timeline_target_provider = provider
         self.wave.set_link("TXTD" if provider else None)
-        self.wave.setToolTip(self.wave.toolTip() + (
-            _tr("\nThe TXTD button opens the line being spoken.") if provider
-            else ""))
+        self.wave.setToolTip(
+            self.wave.toolTip() + (_tr("\nThe TXTD button opens the current line.") if provider else "")
+        )
         self._update_timeline_text(self.wave.position)
 
     def _update_timeline_text(self, fraction):
@@ -625,12 +586,10 @@ class AudioTransport(QWidget):
     def _wave_scrubbed(self, fraction):
         """The big view was dragged; the sound follows it."""
         self._start_at = fraction
-        # QMediaPlayer reports its position asynchronously.  Update the
-        # dialogue caption here as well, so it tracks the cursor while the
-        # waveform is being dragged rather than a callback later.
+        # QMediaPlayer reports its position asynchronously, so the dialogue caption is updated here
+        # too while the waveform is dragged.
         self._update_timeline_text(fraction)
-        self._start_pending = self.player.playbackState() == \
-            QMediaPlayer.PlaybackState.StoppedState
+        self._start_pending = self.player.playbackState() == QMediaPlayer.PlaybackState.StoppedState
         length = self.player.duration()
         if length > 0:
             self.player.setPosition(int(fraction * length))
@@ -638,10 +597,9 @@ class AudioTransport(QWidget):
     # --- the list -----------------------------------------------------
 
     def _make_list(self, columns, source, previews=None):
-        # The thumbnail goes in front of the name, so everything that
-        # reaches for "the row's item" asks table.name_col rather than
-        # assuming zero. Per list rather than per transport: Music has
-        # two, and what makes a good thumbnail differs between them.
+        # The thumbnail is in front of the name, so code that needs the row's item uses
+        # table.name_col instead of column 0. This is set per list, because Music has two lists with
+        # different thumbnails.
         lead = 1 if (self._previews if previews is None else previews) else 0
         table = QTableWidget(0, 1 + lead + len(columns))
         table.columns, table.source = list(columns), source
@@ -651,10 +609,10 @@ class AudioTransport(QWidget):
         table.verticalHeader().setVisible(False)
         table.setSortingEnabled(True)
         table.setHorizontalHeaderLabels(
-            ([_tr("Wave")] if table.name_col else []) + [_tr("Name")] + [_tr(c) for c in table.columns])
-        # Interactive on every column - a person can drag any of them -
-        # but the name starts at a fixed, narrower width rather than
-        # Stretch's whole-remaining-space default.
+            ([_tr("Wave")] if table.name_col else []) + [_tr("Name")] + [_tr(c) for c in table.columns]
+        )
+        # Every column can be resized by the user. The name column starts at a fixed width and does
+        # not stretch.
         header = table.horizontalHeader()
         for i in range(table.columnCount()):
             header.setSectionResizeMode(i, QHeaderView.ResizeMode.Interactive)
@@ -668,50 +626,51 @@ class AudioTransport(QWidget):
         # _fit_columns.
         header.setStretchLastSection(False)
         table.auto_columns = True
-        header.sectionResized.connect(
-            lambda col, *_a, t=table: self._column_dragged(t, col))
+        header.sectionResized.connect(lambda col, *_a, t=table: self._column_dragged(t, col))
         table.cellClicked.connect(lambda _row, _col, t=table: self._use(t))
-        table.cellDoubleClicked.connect(
-            lambda row, _col, t=table: self._play_from(t, row))
+        table.cellDoubleClicked.connect(lambda row, _col, t=table: self._play_from(t, row))
         table.currentCellChanged.connect(
-            lambda row, col, previous, previous_col, t=table:
-            self._maybe_autoplay(t, row, col, previous, previous_col))
+            lambda row, col, previous, previous_col, t=table: self._maybe_autoplay(
+                t, row, col, previous, previous_col
+            )
+        )
         # F2 renames. Deliberately not SelectedClicked, which would start
         # an edit whenever a chosen row is clicked again.
         table.setEditTriggers(QAbstractItemView.EditTrigger.EditKeyPressed)
         table.itemChanged.connect(self._item_changed)
-        # Return plays the highlighted row. Browsing with the arrow
-        # keys and then having to reach for the mouse to hear anything
-        # is the long way round, and it is what a list of sounds is
-        # expected to do. An event filter rather than a subclass: the
-        # same handful of lines would otherwise have to be repeated for
-        # every table this transport is given.
+        # Return plays the highlighted row. Done with an event filter, so that it works for every
+        # table given to this transport.
         table.installEventFilter(self)
         if table.name_col:
-            table.setItemDelegateForColumn(
-                0, WaveDelegate(self._peaks_for, KEY, table))
-            # Thumbnails are worked out for the rows actually on
-            # screen, so scrolling is what asks for more of them.
-            table.verticalScrollBar().valueChanged.connect(
-                self._want_peaks)
+            table.setItemDelegateForColumn(0, WaveDelegate(self._peaks_for, KEY, table))
+            # Thumbnails are only made for visible rows, so scrolling requests more of them.
+            table.verticalScrollBar().valueChanged.connect(self._want_peaks)
         self.lists.append(table)
         return table
 
     def eventFilter(self, watched, event):
+        if (
+            event.type() == QEvent.Type.Show
+            and watched in self.lists
+            and not getattr(watched, "fitted", True)
+        ):
+            # Filled while its tab was hidden, at a width that was not its own yet.
+            watched.fitted = True
+            QTimer.singleShot(0, lambda: self._fit_columns(watched))
         if event.type() == QEvent.Type.Resize and watched in self.lists:
-            # Column widths are a layout choice, not a response to every
-            # window resize.  Fit them once when entries arrive, then leave
-            # their positions and widths alone just as if the user had
-            # dragged the headers by hand.
+            # Column widths are set once, when entries arrive. They are not changed when the window
+            # is resized, so widths set by the user are kept.
             self._want_peaks()
             return False
-        if (event.type() == QEvent.Type.KeyPress
-                and watched in self.lists
-                # Not while a name is being typed in: Return there
-                # means "finish the rename", and the editor is a child
-                # of the table, so the table never sees that key.
-                and watched.state() != QAbstractItemView.State.EditingState
-                and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)):
+        if (
+            event.type() == QEvent.Type.KeyPress
+            and watched in self.lists
+            # Not while a name is being typed in: Return there
+            # means "finish the rename", and the editor is a child
+            # of the table, so the table never sees that key.
+            and watched.state() != QAbstractItemView.State.EditingState
+            and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+        ):
             row = watched.currentRow()
             if row >= 0:
                 self._play_from(watched, row)
@@ -723,8 +682,7 @@ class AudioTransport(QWidget):
         table = table or self.lists[0]
         if name not in table.columns:
             return
-        item = table.horizontalHeaderItem(
-            table.name_col + 1 + table.columns.index(name))
+        item = table.horizontalHeaderItem(table.name_col + 1 + table.columns.index(name))
         if item is not None:
             item.setToolTip(text)
 
@@ -735,22 +693,20 @@ class AudioTransport(QWidget):
         return self._make_list(list(columns or []), source, previews)
 
     def _column_dragged(self, table, column=None):
-        """A column the person set by hand stops being managed.
+        """A column whose width was set by the user is no longer resized.
 
-        Every column stays draggable - the widths here are a starting
-        point, not a policy - so the moment one is dragged this stops
-        recomputing them and undoing the drag."""
-        if (getattr(table, "fill_last_column", False)
-                and column == table.columnCount() - 1):
+        All columns can be dragged. After that the automatic width is not used for the column.
+        """
+        if getattr(table, "fill_last_column", False) and column == table.columnCount() - 1:
             return
         if not self._sizing:
             table.auto_columns = False
 
     def _fit_columns(self, table):
-        """Size the data columns to their contents, Name takes the rest.
+        """Size the data columns to their contents. Name takes the remaining width.
 
-        Called when a list is filled and whenever it is resized, so a
-        narrow pane shows narrow columns rather than a scroll bar."""
+        Called when a list is filled and whenever it is resized.
+        """
         # Re-entrancy is not a nicety here: setting a column width can
         # resize the viewport, the viewport's resize comes back through
         # the event filter, and that called this again - straight down
@@ -766,41 +722,32 @@ class AudioTransport(QWidget):
                 # "Heard in" use whatever width the window has left.
                 # The header stretches that last section on later
                 # window resizes, without moving hand-sized columns.
-                for col in range(table.name_col + 1,
-                                 table.columnCount() - 1):
+                for col in range(table.name_col + 1, table.columnCount() - 1):
                     table.resizeColumnToContents(col)
-                    table.setColumnWidth(
-                        col, max(55, min(table.columnWidth(col) + 8, 150)))
+                    table.setColumnWidth(col, max(55, min(table.columnWidth(col) + 8, 150)))
                 table.resizeColumnToContents(table.name_col)
                 table.setColumnWidth(
-                    table.name_col,
-                    max(140, min(table.columnWidth(table.name_col) + 12,
-                                 260)))
+                    table.name_col, max(140, min(table.columnWidth(table.name_col) + 12, 260))
+                )
                 table.setColumnWidth(table.columnCount() - 1, 220)
                 return
             for col in range(table.name_col + 1, table.columnCount()):
                 table.resizeColumnToContents(col)
                 width = table.columnWidth(col) + 10
-                table.setColumnWidth(col, max(MIN_DATA_COLUMN,
-                                              min(width, MAX_DATA_COLUMN)))
+                table.setColumnWidth(col, max(MIN_DATA_COLUMN, min(width, MAX_DATA_COLUMN)))
             if table.name_col:
                 table.setColumnWidth(0, WAVE_COLUMN_WIDTH)
             pane = table.viewport().width() - 2
             data = list(range(table.name_col + 1, table.columnCount()))
-            used = sum(table.columnWidth(c) for c in range(table.columnCount())
-                       if c != table.name_col)
-            table.setColumnWidth(table.name_col,
-                                 max(MIN_NAME_COLUMN, pane - used))
+            used = sum(table.columnWidth(c) for c in range(table.columnCount()) if c != table.name_col)
+            table.setColumnWidth(table.name_col, max(MIN_NAME_COLUMN, pane - used))
 
-            # Name has already given up everything it can and the data
-            # columns still run off the edge - seven of them do, in a
-            # narrow pane. Take the excess off them in proportion,
-            # widest first, rather than letting the pane scroll: a
-            # column nobody can see is worse than a narrow one.
+            # Name is already at its minimum width and the data columns still do not fit, which
+            # happens with seven columns in a narrow pane. Reduce them in proportion, widest first,
+            # so that the pane does not need to scroll.
             over = (used + table.columnWidth(table.name_col)) - pane
             while over > 0 and data:
-                room = sum(table.columnWidth(c) - MIN_DATA_COLUMN
-                           for c in data)
+                room = sum(table.columnWidth(c) - MIN_DATA_COLUMN for c in data)
                 if room <= 0:
                     break
                 taken = 0
@@ -821,10 +768,8 @@ class AudioTransport(QWidget):
         if table is self.list:
             return
         self.list = table
-        # Two lists, one player. A row left highlighted in the other one
-        # reads as a second, half-lit selection - Qt draws an unfocused
-        # selection in a paler colour - and worse, it is ambiguous which
-        # one the buttons are about. Exactly one row is shown as chosen.
+        # Two lists share one player. The selection in the other list is cleared, because Qt would
+        # still show it in a paler colour and it would not be clear which list the buttons use.
         for other in self.lists:
             if other is not table:
                 other.blockSignals(True)
@@ -832,12 +777,11 @@ class AudioTransport(QWidget):
                 other.blockSignals(False)
 
     def key_in(self, table):
-        """The key of `table`'s current row, whichever list is in use.
+        """The key of the current row of `table`.
 
-        current_key() answers for the list the controls are pointed at,
-        which is the right question for playing and the wrong one for
-        "what is selected over there" - an owner with two lists needs to
-        ask about one of them by name."""
+        current_key() returns the row of the list that the controls are connected to. An owner with
+        two lists also needs the row of the other one.
+        """
         row = table.currentRow()
         item = table.item(row, table.name_col) if row >= 0 else None
         return item.data(KEY) if item is not None else None
@@ -849,17 +793,14 @@ class AudioTransport(QWidget):
     def set_entries(self, entries, names=None, table=None):
         """Fill the list.
 
-        Each entry is (key, description), (key, description, values), or
-        (key, description, values, loops) - `values` has one string per
-        extra column, and `loops` (default False) marks a row that
-        should repeat rather than play once through, for SFX's benefit.
-        The key names the audio and is what a name is stored against;
-        the description is what to show when it has no name.
+        Each entry is (key, description), (key, description, values) or (key, description, values,
+        loops). The key names the audio and is what a name is stored under; the description is shown
+        when there is no name. `values` has one string per extra column, and `loops` marks a sound
+        that repeats.
 
-        Sorting is turned off while the table is rebuilt: it applies to
-        every insertion otherwise, which is pointless work here and
-        fights the row-by-row fill besides. `table` is a list from
-        add_list(); the first list by default."""
+        Sorting is off while the table is filled. `table` is a list from add_list(), by default the
+        first one.
+        """
         table = table or self.lists[0]
         names = names or {}
         if table is self.list:
@@ -879,9 +820,8 @@ class AudioTransport(QWidget):
             self._show(item, names.get(key, ""))
             table.setItem(row, table.name_col, item)
             if table.name_col:
-                # The thumbnail cell needs an item of its own, carrying
-                # the same key: a delegate is handed its own index and
-                # has no way to reach along the row to the name.
+                # The thumbnail cell needs its own item with the same key, because a delegate only
+                # gets its own index.
                 thumb = QTableWidgetItem()
                 thumb.setData(KEY, key)
                 thumb.setFlags(Qt.ItemFlag.ItemIsEnabled)
@@ -896,11 +836,10 @@ class AudioTransport(QWidget):
         self._peak_cache.clear()
         self._want_peaks()
         self._fit_columns(table)
+        table.fitted = table.isVisible()
         if table.columns:
-            # The first of the caller's own columns is "Index" - the
-            # disc's own order, and the one a freshly opened list
-            # should read in regardless of however the table was last
-            # left sorted.
+            # The first column added by the caller is "Index", the order on the disc. A new list is
+            # sorted by it, whatever the previous sorting was.
             table.sortItems(table.name_col + 1, Qt.SortOrder.AscendingOrder)
         if entries:
             table.setCurrentCell(0, table.name_col)
@@ -922,8 +861,7 @@ class AudioTransport(QWidget):
         item.setToolTip(description if name else "")
 
     def _row_for_key(self, key):
-        """The row a key is currently sitting at - not assumed stable,
-        since sorting moves rows around underneath it."""
+        """The current row of a key. Sorting changes it."""
         for row in range(self.list.rowCount()):
             item = self.list.item(row, self.list.name_col)
             if item is not None and item.data(KEY) == key:
@@ -967,16 +905,11 @@ class AudioTransport(QWidget):
             self.list.editItem(self.list.item(row, self.list.name_col))
 
     def _item_changed(self, item):
-        """An edit finished: tell the owner, and fall back to the
-        description when the name has been cleared.
+        """A row was renamed: tell the owner, and show the description again if the name was
+        cleared.
 
-        Extra columns are flagged non-editable, but guard the column
-        anyway - nothing but the name cell should ever reach here.
-
-        The name is not always column zero: a list with a thumbnail has
-        it at one, and comparing against zero there threw every rename
-        away silently - the typed name never reached the store, so it
-        was gone again the next time the list was built."""
+        The name is column one in a list with thumbnails and column zero otherwise.
+        """
         table = item.tableWidget()
         if item.column() != getattr(table, "name_col", 0):
             return
@@ -998,12 +931,13 @@ class AudioTransport(QWidget):
             return
         item = self.list.item(row, self.list.name_col)
         key = item.data(KEY)
-        stem = audio_export.safe_name(
-            self.name_at(row) or item.data(DESCRIPTION) or "audio")
+        stem = audio_export.safe_name(self.name_at(row) or item.data(DESCRIPTION) or "audio")
         chosen, _ = QFileDialog.getSaveFileName(
-            self, _tr('Save as {0}').format(suffix.upper()),
+            self,
+            _tr('Save as {0}').format(suffix.upper()),
             f"{stem}.{suffix}",
-            _tr('{0} audio (*.{1})').format(suffix.upper(), suffix))
+            _tr('{0} audio (*.{1})').format(suffix.upper(), suffix),
+        )
         if not chosen:
             return
         if os.path.splitext(chosen)[1].lower() != f".{suffix}":
@@ -1022,7 +956,7 @@ class AudioTransport(QWidget):
                 self.wanted.emit(key)
 
     def play_key(self, key):
-        """Select and request a row by key, whichever list it sits in."""
+        """Select and request a row by key, in either list."""
         for table in self.lists:
             self._use(table)
             row = self._row_for_key(key)
@@ -1037,29 +971,20 @@ class AudioTransport(QWidget):
         self.player.play()
 
     def play_bytes(self, data, forever=False):
-        """Play a file held in memory - a WAV built from decoded audio.
+        """Play a file held in memory, such as a WAV made from decoded audio.
 
-        The buffer is kept on the instance: the player reads from it for
-        as long as it plays, and letting it go collects it mid-play.
+        The buffer is kept on the instance, because the player reads from it while it plays.
 
-        Loops if the currently selected row is loop-eligible (always_
-        loopable, or marked as one - a sound effect the game holds a
-        button down to sustain rather than one that plays once through)
-        and the Loop checkbox agrees. Whether Autoplay also being
-        checked cancels that depends on loop_beats_autoplay: SFX wants
-        Autoplay to win, so stepping through a list of samples with the
-        arrow keys never gets stuck forever on one that loops; Music
-        wants Loop to win, so a looping track keeps repeating until
-        Loop is switched off rather than handing off on its own. This
-        reads _current rather than taking a "should it loop" argument
-        because play_bytes is always answering the most recent
-        play_row/play_key, and that row already knows."""
+        It loops if the selected row can loop and the Loop checkbox is on. loop_beats_autoplay
+        decides what happens when Autoplay is on too: for SFX Autoplay wins, so going through the
+        list never gets stuck, and for Music Loop wins.
+        """
         self.stop()
         current = self.list.item(self._current, self.list.name_col) if self._current >= 0 else None
         self._looping = self._row_loops(current) and self.loop.isChecked()
         if not self._loop_beats_autoplay:
             self._looping = self._looping and not self.autoplay.isChecked()
-        self._looping = self._looping or forever    # a seamless endless sound
+        self._looping = self._looping or forever  # a seamless endless sound
         self.player.setLoops(QMediaPlayer.Loops.Infinite if self._looping else 1)
         self._buffer = QBuffer(self)
         self._buffer.setData(QByteArray(data))
@@ -1095,19 +1020,13 @@ class AudioTransport(QWidget):
     # --- signals ------------------------------------------------------
 
     def _maybe_autoplay(self, table, row, _col, previous_row, _previous_col):
-        """Selecting a different row plays it, but only where that's
-        what this checkbox is for (select_plays - off for Music, see
-        __init__) and only with it checked - and only for a genuinely
-        new row: play_row() itself moves the current cell to where it
-        already is, which would otherwise retrigger this and restart
-        the same row it's mid-answering.
+        """Play a row when it is selected, if this list does that (select_plays) and the checkbox is
+        on.
 
-        Without select_plays, this still just prints the selection - a
-        row landing current because the list was (re)built, such as
-        the moment a disc is opened, must never start audio playing on
-        its own, which is exactly what selecting row 0 there would
-        otherwise do. A list other than the one in use only takes over
-        when the keyboard is in it - refilling it must not."""
+        Only for a really new row, because play_row() moves the current cell itself. Without
+        select_plays the selection is only printed. Another list takes over only when it has the
+        keyboard, not when it is refilled.
+        """
         if table is not self.list:
             if not table.hasFocus():
                 return
@@ -1126,25 +1045,22 @@ class AudioTransport(QWidget):
                 self.position.setRange(0, 0)
                 total = "0:00"
                 if "Length" in self.list.columns:
-                    column = (self.list.name_col + 1
-                              + self.list.columns.index("Length"))
+                    column = self.list.name_col + 1 + self.list.columns.index("Length")
                     cell = self.list.item(row, column)
                     if cell is not None:
                         total = cell.text()
                 self.time.setText(f"0:00 / {total}")
                 self._update_timeline_text(0.0)
             self._print_selection(row)
-        if (row >= 0 and row != previous_row and self._select_plays
-                and self.autoplay.isChecked()):
+        if row >= 0 and row != previous_row and self._select_plays and self.autoplay.isChecked():
             self.play_row(row)
 
     def _print_selection(self, row):
-        """Name the picked entry by its key rather than by its label.
+        """Print the picked entry with its key.
 
-        The label is whatever the user renamed it to; the key is what
-        the disc calls it, and is what a name is stored against - so it
-        is the half worth printing. Music, Dialogues and SFX all come
-        through here, so `source` says which."""
+        The label can be renamed by the user. The key is the name used on the disc, and names are
+        stored under it. Music, Dialogues and SFX all use this; `source` is the name of the list.
+        """
         item = self.list.item(row, self.list.name_col)
         if item is None:
             return
@@ -1157,14 +1073,19 @@ class AudioTransport(QWidget):
         for column in range(first, self.list.columnCount()):
             cell = self.list.item(row, column)
             if cell is not None and column - first < len(self.list.columns):
-                value = (cell.data(Qt.ItemDataRole.AccessibleTextRole) if isinstance(cell, FlagItem)
-                         else cell.data(Qt.ItemDataRole.DisplayRole))
+                value = (
+                    cell.data(Qt.ItemDataRole.AccessibleTextRole)
+                    if isinstance(cell, FlagItem)
+                    else cell.data(Qt.ItemDataRole.DisplayRole)
+                )
                 extras.append(f"{self.list.columns[column - first]} {value or ''}")
         shown = item.text()
         description = item.data(DESCRIPTION)
-        print(f"selected: {self.list.source}  key {item.data(KEY)}  {description}"
-              + (f"  named '{shown}'" if shown and shown != description else "")
-              + ("  " + "  ".join(extras) if extras else ""))
+        print(
+            f"selected: {self.list.source}  key {item.data(KEY)}  {description}"
+            + (f"  named '{shown}'" if shown and shown != description else "")
+            + ("  " + "  ".join(extras) if extras else "")
+        )
 
     def _row_loops(self, item):
         """Whether `item` is loop-eligible at all - every row, for a
@@ -1173,14 +1094,9 @@ class AudioTransport(QWidget):
         return bool(item and (self._always_loopable or item.data(LOOPS)))
 
     def _loop_toggled(self, checked):
-        """Applies live to whatever is already playing, not just to the
-        next thing picked - unchecking Loop mid-loop should stop it
-        right there (letting the current pass finish rather than
-        cutting it off - see setLoops), not wait for the entry to be
-        reselected. Only has anything to do when the current row is
-        loop-eligible, and - unless loop_beats_autoplay - only when
-        Autoplay isn't also on; otherwise nothing here was looping
-        regardless of this checkbox."""
+        """Apply the Loop checkbox to what is playing now. Turning it off lets the current pass
+        finish and then stops.
+        """
         current = self.list.item(self._current, self.list.name_col) if self._current >= 0 else None
         if not self._row_loops(current):
             return
@@ -1190,10 +1106,7 @@ class AudioTransport(QWidget):
         self.player.setLoops(QMediaPlayer.Loops.Infinite if checked else 1)
 
     def _pitch_changed(self, value):
-        """Live while something is already playing, not just on the next
-        play_bytes() - dragging the slider or nudging the spin box
-        mid-clip is the whole point of them, rather than a setting that
-        only takes effect on the next play."""
+        """Applied immediately while something is playing, not only on the next play_bytes()."""
         self.player.setPlaybackRate(1 + value / 100)
 
     def _slider_moved(self, ms):
@@ -1202,8 +1115,7 @@ class AudioTransport(QWidget):
         self._set_time(ms, length)
         if not self._syncing:
             self._start_at = fraction
-            self._start_pending = self.player.playbackState() == \
-                QMediaPlayer.PlaybackState.StoppedState
+            self._start_pending = self.player.playbackState() == QMediaPlayer.PlaybackState.StoppedState
         self.wave.set_position(fraction)
         self._update_timeline_text(fraction)
 
@@ -1223,16 +1135,14 @@ class AudioTransport(QWidget):
                 self._syncing = False
         length = self.player.duration()
         self._set_time(ms, length)
-        # The big view's cursor is the same position as the slider's,
-        # so it is driven from the same place rather than from a timer
-        # of its own that could drift away from it.
+        # The big view's cursor shows the same position as the slider, so both are updated from
+        # here.
         if not self._scrubbing:
             self.wave.set_position(ms / length if length > 0 else 0.0)
             self._update_timeline_text(ms / length if length > 0 else 0.0)
 
     def _apply_start(self):
-        if (not self._source_ready or not self._start_pending
-                or self._start_at <= 0):
+        if not self._source_ready or not self._start_pending or self._start_at <= 0:
             return
         length = self.player.duration()
         if length > 0:
@@ -1259,21 +1169,15 @@ class AudioTransport(QWidget):
         set_glyph(self.play_button, "pause" if playing else "play")
 
     def _status_changed(self, status):
-        if status in (QMediaPlayer.MediaStatus.LoadedMedia,
-                      QMediaPlayer.MediaStatus.BufferedMedia):
+        if status in (QMediaPlayer.MediaStatus.LoadedMedia, QMediaPlayer.MediaStatus.BufferedMedia):
             # setSourceDevice() discards its old source asynchronously.
             # Until this point duration() can still describe the sound
             # just stopped, so a seek here is the first safe one.
             self._source_ready = True
             self._apply_start()
-        # Advancing to the next row when one finishes is Autoplay's job
-        # too, not just playing a row the moment it's selected - with it
-        # off, a track (or a short SFX clip that ends almost right away)
-        # is meant to just stop, not silently carry on through the list.
-        # A looping track's own repeats must also never be read as it
-        # having finished.
-        if (status == QMediaPlayer.MediaStatus.EndOfMedia
-                and not self._looping and self.autoplay.isChecked()):
+        # Autoplay also controls whether the next row plays when one finishes. When it is off,
+        # playback stops. The repeats of a looping track do not count as finished.
+        if status == QMediaPlayer.MediaStatus.EndOfMedia and not self._looping and self.autoplay.isChecked():
             self.step(1)
 
     def closeEvent(self, event):

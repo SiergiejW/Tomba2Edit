@@ -1,14 +1,10 @@
 """Zippo, standing next to whatever the panel is telling you.
 
-He is a 34x42 sprite lifted off the disc, so he is scaled by whole
-numbers with nearest-neighbour and never smoothed - a half pixel of
-blur is the difference between a PlayStation sprite and a smudge.
-
-One module rather than the same dozen lines in six panels: he turns up
-beside the status line on Music, SFX, Movies, MAIN.EXE and TXTD, and at
-the bottom of the sequence editor, and they should all get the same
-Zippo at the same size.
+He is a 34x42 sprite from the disc, scaled only by whole numbers and never smoothed. He appears
+beside the status line on Music, SFX, Movies, MAIN.EXE and TXTD, and at the bottom of the sequence
+editor.
 """
+
 import os
 
 from PyQt6.QtCore import Qt
@@ -18,7 +14,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QLabel, QWidget
 from icons.icons import resource_path
 
 SPRITE = (34, 42)
-SCALE = 2               # what the sequence editor settled on
+SCALE = 2  # values chosen in the sequence editor
 
 # Through resource_path, so the built exe finds him in its bundle (main.spec adds the file).
 _PATH = resource_path("icons/tomba/zippo.png")
@@ -35,36 +31,33 @@ def pixmap(scale=SCALE):
         loaded = QPixmap(_PATH)
         if not loaded.isNull():
             picture = loaded.scaled(
-                SPRITE[0] * scale, SPRITE[1] * scale,
+                SPRITE[0] * scale,
+                SPRITE[1] * scale,
                 Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.FastTransformation)
+                Qt.TransformationMode.FastTransformation,
+            )
     _cache[scale] = picture
     return picture
 
 
 def label(scale=SCALE, align=None):
-    """Zippo as a QLabel, sized to himself so he never stretches.
+    """Zippo as a QLabel with a fixed size.
 
-    Missing artwork gives an empty label rather than nothing at all:
-    the layout it sits in should not change shape depending on whether
-    the icons folder came along.
+    If the artwork is missing, the label is empty, so that the layout does not change.
     """
     holder = QLabel()
     picture = pixmap(scale)
     if not picture.isNull():
         holder.setPixmap(picture)
         holder.setFixedSize(picture.size())
-    holder.setAlignment(align or (Qt.AlignmentFlag.AlignBottom
-                                  | Qt.AlignmentFlag.AlignLeft))
+    holder.setAlignment(align or (Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft))
     return holder
 
 
 def beside(widget, scale=SCALE, spacing=8, stretch=True):
-    """`widget` with Zippo standing to its left, as one widget.
+    """`widget` with Zippo on its left, as one widget.
 
-    For the common case - a panel whose status line should have him
-    next to it - so a caller swaps one addWidget for another instead of
-    unpicking its layout.
+    Used for a panel's status line, so that the caller only changes one addWidget call.
     """
     holder = QWidget()
     row = QHBoxLayout(holder)

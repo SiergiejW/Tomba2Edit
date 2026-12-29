@@ -1,1 +1,0 @@
-"""BGMP background maps."""

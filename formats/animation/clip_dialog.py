@@ -1,11 +1,27 @@
 """Compare the active target with the motion that will actually fit its slots."""
+
 import json
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
-                             QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPushButton, QScrollArea, QStyle,
-                             QSlider, QSpinBox, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QFileDialog,
+    QFormLayout,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QStyle,
+    QSlider,
+    QSpinBox,
+    QVBoxLayout,
+    QWidget,
+)
 
 from formats.animation import blender_clip, clip_edit, sequences
 from formats.animation.anmp_parser import parse_anmp
@@ -37,7 +53,7 @@ class PoseRange(QWidget):
         self.frames = frames
         for box, value in ((self.first, first), (self.last, last)):
             box.blockSignals(True)
-            box.setRange(0, len(frames)-1)
+            box.setRange(0, len(frames) - 1)
             box.setValue(value)
             box.blockSignals(False)
 
@@ -46,7 +62,7 @@ class PoseRange(QWidget):
         self.last.blockSignals(True)
         self.last.setMinimum(start)
         self.last.blockSignals(False)
-        return clip_edit.raw_clip(self.frames[start:self.last.value()+1])
+        return clip_edit.raw_clip(self.frames[start : self.last.value() + 1])
 
 
 class ClipDialog(QDialog):
@@ -183,7 +199,7 @@ class ClipDialog(QDialog):
             self.fill(self.owner.anmp.frames, self.owner._banks, current=True)
             return
         try:
-            _, address, read = self.sources[index-1]
+            _, address, read = self.sources[index - 1]
             data, sources, path, resource_id = read()
             anmp = parse_anmp(data, address)
             banks = self.owner.animation_banks(anmp, sources, path, resource_id)
@@ -194,7 +210,7 @@ class ClipDialog(QDialog):
 
     def fill(self, frames, banks, current=False, imported=None):
         self.source_frames = {f.index: f for f in frames}
-        self.source_range.set_frames(frames, 0, len(frames)-1)
+        self.source_range.set_frames(frames, 0, len(frames) - 1)
         self.tables.blockSignals(True)
         self.tables.clear()
         for bank in banks:
@@ -219,7 +235,7 @@ class ClipDialog(QDialog):
             for j in range(self.source_count):
                 box.addItem(str(j), j)
             if i < self.source_count:
-                box.setCurrentIndex(i+1)
+                box.setCurrentIndex(i + 1)
             name = self.owner._hierarchy[i][0] if i < len(self.owner._hierarchy) else ""
             form.addRow(f"{i}  {name}", box)
             box.currentIndexChanged.connect(self.rebuild)
@@ -238,7 +254,7 @@ class ClipDialog(QDialog):
         elif bank:
             for c in bank.clips:
                 box.addItem(f"0x{c.id:02X}  {c.name}  ·  {c.duration} t", c)
-        box.setCurrentIndex(self.owner.clip_box.currentIndex() if current else int(box.count()>1))
+        box.setCurrentIndex(self.owner.clip_box.currentIndex() if current else int(box.count() > 1))
         if current and not self.owner._clip:
             self.source_range.first.blockSignals(True)
             self.source_range.last.blockSignals(True)
@@ -269,19 +285,34 @@ class ClipDialog(QDialog):
         n = max(self.source_frames[s.pose].limb_count for s in source.steps)
         m = max(self.original[s.pose].limb_count for s in self.target.steps)
         if len(occupied) < len(self.target.steps) and self.target.starts != source.starts:
-            notes.append(_tr("The source is sampled at the target's key times. Repeated poses use their first occurrence."))
+            notes.append(
+                _tr(
+                    "The source is sampled at the target's key times. Repeated poses use their first occurrence."
+                )
+            )
         if n != m:
-            notes.append(_tr("The source has {0} limbs. The target has {1}. Check bone mapping.").format(n, m))
+            notes.append(
+                _tr("The source has {0} limbs. The target has {1}. Check bone mapping.").format(n, m)
+            )
         try:
-            self.changes = clip_edit.fit(self.target, self.original, source, self.source_frames,
-                                         [box.currentData() for box in self.mapping],
-                                         self.keep_root.isChecked(), locked)
+            self.changes = clip_edit.fit(
+                self.target,
+                self.original,
+                source,
+                self.source_frames,
+                [box.currentData() for box in self.mapping],
+                self.keep_root.isChecked(),
+                locked,
+            )
             self.affected = clip_edit.shared(self.target_bank, self.target, set(self.changes))
             if self.affected:
                 names = ", ".join(f"0x{i:02X}" for i in self.affected)
                 notes.append(_tr("Shared poses") + " · " + names)
-            notes.append(_tr("Only the selected poses will be written. Timing and events are preserved.")
-                         if self.changes else _tr("No animation changes."))
+            notes.append(
+                _tr("Only the selected poses will be written. Timing and events are preserved.")
+                if self.changes
+                else _tr("No animation changes.")
+            )
             self.apply.setEnabled(bool(self.changes and self.owner.stage_clip))
         except ValueError as error:
             notes.append(str(error))
@@ -290,7 +321,7 @@ class ClipDialog(QDialog):
         self.note.setText("\n".join(notes))
         self.previews = (self.original, {**self.original, **self.changes})
         self.scales = [sequences.scale_states(self.target, fs) for fs in self.previews]
-        self.timeline.setRange(0, self.target.duration-1)
+        self.timeline.setRange(0, self.target.duration - 1)
         self.show_tick(self.timeline.value())
 
     def show_tick(self, tick):
@@ -299,23 +330,32 @@ class ClipDialog(QDialog):
         owner = self.owner
         for view, frames, scales in zip(self.views, self.previews, self.scales):
             turns, move = clip_edit.sample(self.target, frames, tick)
-            transforms = pose_transforms(turns, move, owner._hierarchy, owner._pivots,
-                                         scales=scales[row], inherit_scales=owner._inherit_scales)
+            transforms = pose_transforms(
+                turns,
+                move,
+                owner._hierarchy,
+                owner._pivots,
+                scales=scales[row],
+                inherit_scales=owner._inherit_scales,
+            )
             view.set_pose(transforms, owner._pivots)
 
     def playing(self, enabled):
         self.play.setText(_tr("Pause") if enabled else _tr("Play"))
-        self.play.setIcon(self.style().standardIcon(
-            QStyle.StandardPixmap.SP_MediaPause if enabled else QStyle.StandardPixmap.SP_MediaPlay))
+        self.play.setIcon(
+            self.style().standardIcon(
+                QStyle.StandardPixmap.SP_MediaPause if enabled else QStyle.StandardPixmap.SP_MediaPlay
+            )
+        )
         if enabled:
             if self.timeline.value() == self.timeline.maximum():
                 self.timeline.setValue(0)
-            self.timer.start(round(1000/self.owner._tick_rate))
+            self.timer.start(round(1000 / self.owner._tick_rate))
         else:
             self.timer.stop()
 
     def advance(self):
-        tick = self.timeline.value()+1
+        tick = self.timeline.value() + 1
         if tick >= self.target.duration:
             if not self.loop.isChecked():
                 self.play.setChecked(False)
@@ -325,8 +365,9 @@ class ClipDialog(QDialog):
 
     def import_motion(self):
         self.play.setChecked(False)
-        name, _ = QFileDialog.getOpenFileName(self, _tr("Import animation"), "",
-                                               "ANMP / JSON (*.anmp *.bin *.json)")
+        name, _ = QFileDialog.getOpenFileName(
+            self, _tr("Import animation"), "", "ANMP / JSON (*.anmp *.bin *.json)"
+        )
         if not name:
             return
         try:
@@ -346,8 +387,9 @@ class ClipDialog(QDialog):
 
     def export(self):
         self.play.setChecked(False)
-        name, _ = QFileDialog.getSaveFileName(self, _tr("Export animation"), "ANMP.py",
-                                               "Blender (*.py);;JSON (*.json)")
+        name, _ = QFileDialog.getSaveFileName(
+            self, _tr("Export animation"), "ANMP.py", "Blender (*.py);;JSON (*.json)"
+        )
         if name:
             try:
                 if name.lower().endswith(".json"):
@@ -355,8 +397,13 @@ class ClipDialog(QDialog):
                     Path(name).write_text(json.dumps(obj, indent=2), encoding='utf8')
                 else:
                     blender_clip.write_script(name, self.owner, self.target, self.original)
-                    QMessageBox.information(self, _tr("Export for Blender…"),
-                        _tr("In Blender, open the script in Scripting and run it. Edit rotations at the original keys, then use N → ANMP → Export edited clip. Import the JSON here."))
+                    QMessageBox.information(
+                        self,
+                        _tr("Export for Blender…"),
+                        _tr(
+                            "In Blender, open the script in Scripting and run it. Edit rotations at the original keys, then use N → ANMP → Export edited clip. Import the JSON here."
+                        ),
+                    )
             except (OSError, ValueError) as error:
                 QMessageBox.warning(self, _tr("Export animation"), str(error))
 
@@ -365,8 +412,12 @@ class ClipDialog(QDialog):
         if self.affected:
             text = _tr("This will also change the following animations sharing poses")
             text += "\n" + ", ".join(f"0x{i:02X}" for i in self.affected)
-            if QMessageBox.question(self, _tr("Shared poses"), text,
-                                    defaultButton=QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            if (
+                QMessageBox.question(
+                    self, _tr("Shared poses"), text, defaultButton=QMessageBox.StandardButton.No
+                )
+                != QMessageBox.StandardButton.Yes
+            ):
                 return
         try:
             if self.owner.read_blob() != self.owner._blob:
@@ -378,4 +429,3 @@ class ClipDialog(QDialog):
             QMessageBox.warning(self, _tr("Apply animation"), str(error))
             return
         self.accept()
-

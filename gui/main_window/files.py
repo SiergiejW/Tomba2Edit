@@ -1,27 +1,25 @@
 """Replacing, exporting and staging the bytes of one DAT entry.
 
-Every edit anywhere in the tool arrives here in the end: staged
-against its entry, checked against what else points at those
-bytes, and held until a repack writes them.
+All edits in the program use this code: they are staged for their entry, checked against other
+entries with the same bytes, and written by the next repack.
 """
+
 import os
-import struct
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QFileDialog, QMessageBox
-from gui.widgets.entry_picker import EntryPicker
+from gui.dialogs.entry_picker import EntryPicker
 from gui.i18n import tr as _tr
 
-WATER_TEMPLE = (0x0C, 0x22)         # its two pages, cursed and purified
-WATER_SECTION = 0x11000             # f_LoadCurrentAreaRuntimeWorker moves file 15 up by this
-INTERIOR_TRAIL = 13                 # trail files before this one are Tomba's own
+WATER_TEMPLE = (0x0C, 0x22)  # its two pages, cursed and purified
+WATER_SECTION = 0x11000  # f_LoadCurrentAreaRuntimeWorker moves file 15 up by this
+INTERIOR_TRAIL = 13  # trail files before this one are Tomba's own
 
 
 class FileEditsMixin:
-    """Replacing, exporting and staging the bytes of one DAT entry.
+    """Replaces, exports and stages the bytes of one DAT entry.
 
-    Mixed into MainWindow; every method here reaches the rest of
-    the window through self.
+    Mixed into MainWindow and uses its attributes through self.
     """
 
     # --- replacing a whole file's bytes ---------------------------------
@@ -35,18 +33,21 @@ class FileEditsMixin:
         if entry['kind'] == 'sdat':
             return [entry['area']]
         from formats.archive.repacker import parse_idx
+
         idx = os.path.join(os.path.dirname(self.dat_file), 'TOMBA2.IDX')
-        return [n for n, chunk in enumerate(parse_idx(idx))
-                if any(start == entry['trail'] for start, _end in chunk['trail_ranges'])]
+        return [
+            n
+            for n, chunk in enumerate(parse_idx(idx))
+            if any(start == entry['trail'] for start, _end in chunk['trail_ranges'])
+        ]
 
     def _geometry_cell_size(self, item):
-        """The culler uses 0x400 for AREA_07, 0x280 elsewhere.
-
-        This comes from the renderer, independent of a replacement mesh's
-        shape. Inferring spacing from a nearly flat new model is unreliable.
-        The demos retain the exchange module's measured-layout check.
+        """How big a drawmap cell is in the renderer: 0x400 for AREA_07, 0x280 elsewhere. Not
+        measured from the geometry, because a nearly flat new model would give a wrong size. The
+        demos are still measured.
         """
-        from game import game_build
+        from game.builds import game_build
+
         entry = self._entry_of(item)
         if not entry or game_build.current().demo:
             return None
@@ -56,16 +57,17 @@ class FileEditsMixin:
     def _geometry_growth_budget(self, item):
         """How many bytes this file may still grow before the game runs out of room for it.
 
-        A level's data is read to the build's area base and has everything up to the scratch area at
-        0x801FD000. An interior's extra models go over file 15 and past the end of it. The repacker
-        pads EACH edit to a sector, so sum rounded deltas, not raw bytes.
+        A level's data is loaded at the build's area base, and the scratch area at 0x801FD000 is the
+        limit. An interior's extra models go over file 15 and past its end. The repacker pads EACH
+        edit to a sector, so rounded sizes are added up.
 
-        The Water Temple keeps its rooms elsewhere: one section at a time goes behind the level's data,
-        and file 15 is moved up by WATER_SECTION to make room for the largest.
+        The Water Temple loads one section at a time behind the level's data, and file 15 is moved
+        up by WATER_SECTION to make room for the largest.
         """
         from formats.archive import format_detect
         from formats.archive.repacker import parse_idx
-        from game import game_build
+        from game.builds import game_build
+
         entry = self._entry_of(item)
         if not entry or game_build.current().demo:
             return 0
@@ -74,34 +76,40 @@ class FileEditsMixin:
         staged = self.pending_file_edits.get(entry['key'])
         current_size = len(staged['data']) if staged else entry['size']
         if entry['kind'] == 'trail':
-            found = format_detect.identify_at(self.dat_file, entry['address'], entry['size']) if water else None
+            found = (
+                format_detect.identify_at(self.dat_file, entry['address'], entry['size']) if water else None
+            )
             return max(0, WATER_SECTION - current_size) if found and found[0].kind == 'MDAT' else 0
         if water:
             return 0
         area = entry['area']
         chunk = parse_idx(os.path.join(os.path.dirname(self.dat_file), 'TOMBA2.IDX'))[area]
         used = chunk['dat_end'] - chunk['dat_start']
-        extra = max((end - start for start, end in chunk['trail_ranges'][INTERIOR_TRAIL:]
-                     if start and (found := format_detect.identify_at(self.dat_file, start, end - start))
-                     and found[0].kind == 'SMST'), default=0)
+        extra = max(
+            (
+                end - start
+                for start, end in chunk['trail_ranges'][INTERIOR_TRAIL:]
+                if start
+                and (found := format_detect.identify_at(self.dat_file, start, end - start))
+                and found[0].kind == 'SMST'
+            ),
+            default=0,
+        )
         room = next((offset for id_, offset in chunk['sdat_pointers'] if id_ == game_build.slot(15)), 0)
         available = 0x801FD000 - game_build.current().area_base - max(used, room + extra)
         for edit in self.pending_file_edits.values():
             if edit.get('area') == area and edit['key'] != entry['key']:
-                available -= (len(edit['data']) - edit['size'] + 0x7ff) // 0x800 * 0x800
+                available -= (len(edit['data']) - edit['size'] + 0x7FF) // 0x800 * 0x800
         return max(0, entry['size'] + available // 0x800 * 0x800 - current_size)
 
     def _entry_of(self, item):
-        """What a tree row's file is, as a dict the replace/swap code
-        can act on, or None for a row that is not one.
+        """What a tree row's file is, as a dict for replacing or swapping it, or None if the row is
+        not a file.
 
-        Two kinds, because the disc has two. A file in an AREA's data
-        folder is a slot in that chunk's pointer table, and is named by
-        (area, file index). A file in its TRAIL folder is named by the
-        DAT address it starts at - the trail sits past every chunk and
-        is shared between areas, which is where Tomba's own models live.
-        Both go to formats/archive/repacker.py, which has a path for each.
-        An entry already looked up passes through."""
+        A file in an AREA is named by (area, file index). One in the TRAIL is named by its DAT
+        address, because areas share it; Tomba's own models are there. An entry already looked up
+        passes through.
+        """
         if isinstance(item, dict):
             return item
         data = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
@@ -109,20 +117,31 @@ class FileEditsMixin:
             return None
         if data[0] == "trail":
             _tag, address, size, _dat_start = data
-            return {"kind": "trail", "trail": address,
-                    "address": address, "size": size, "key": ("trail", address)}
+            return {
+                "kind": "trail",
+                "trail": address,
+                "address": address,
+                "size": size,
+                "key": ("trail", address),
+            }
         where = item.data(Qt.ItemDataRole.UserRole + 2)
         if not where or not isinstance(data[0], int):
             return None
         _id, dat_start, offset, size = data
         chunk_index, file_index = where
-        return {"kind": "sdat", "area": chunk_index, "file_idx": file_index,
-                "address": dat_start + offset, "size": size,
-                "key": (chunk_index, file_index)}
+        return {
+            "kind": "sdat",
+            "area": chunk_index,
+            "file_idx": file_index,
+            "address": dat_start + offset,
+            "size": size,
+            "key": (chunk_index, file_index),
+        }
 
     def _entry_bytes(self, item):
-        """What a tree row's file currently holds - the staged
-        replacement if it has one, otherwise what is on the disc."""
+        """The current contents of a tree row's file: the staged replacement or the data on the
+        disc.
+        """
         entry = self._entry_of(item)
         if entry is None or not self.dat_file:
             return None
@@ -145,8 +164,9 @@ class FileEditsMixin:
         """(entry, bytes, native page) of the disc's own DRWB beside an MDAT, or None."""
         from formats.archive.format_detect import best
         from formats.archive.repacker import parse_idx
-        from formats.drawmaps.drwb_parser import DISC_SIZE
-        from game import game_build
+        from formats.level_drawmaps.drwb_parser import DISC_SIZE
+        from game.builds import game_build
+
         entry = self._entry_of(item)
         if not entry or entry["kind"] != "sdat" or game_build.current().demo:
             return None
@@ -155,7 +175,11 @@ class FileEditsMixin:
         pointers = chunk["sdat_pointers"]
         with open(self.dat_file, "rb") as f:
             for slot, (_id, offset) in enumerate(pointers):
-                end = pointers[slot + 1][1] if slot + 1 < len(pointers) else chunk["dat_end"] - chunk["dat_start"]
+                end = (
+                    pointers[slot + 1][1]
+                    if slot + 1 < len(pointers)
+                    else chunk["dat_end"] - chunk["dat_start"]
+                )
                 if end - offset != DISC_SIZE:
                     continue
                 f.seek(chunk["dat_start"] + offset)
@@ -163,41 +187,54 @@ class FileEditsMixin:
                 match = best(original)
                 if match is None or match.kind != "DRWB":
                     continue
-                return ({"kind": "sdat", "area": entry["area"], "file_idx": slot,
-                         "address": chunk["dat_start"] + offset, "size": DISC_SIZE,
-                         "key": (entry["area"], slot)}, original, self._native_chunk(entry["area"]))
+                return (
+                    {
+                        "kind": "sdat",
+                        "area": entry["area"],
+                        "file_idx": slot,
+                        "address": chunk["dat_start"] + offset,
+                        "size": DISC_SIZE,
+                        "key": (entry["area"], slot),
+                    },
+                    original,
+                    self._native_chunk(entry["area"]),
+                )
         return None
 
     def _stage_drawmap_mask(self, item, new_cells):
-        """Open the area's DRWB for the cells an imported MDAT added.
+        """Update the area's DRWB for the cells an imported MDAT added.
 
-        The DRWB says which regions each drawmap cell is drawn from (see
-        formats/drawmaps/drwb_parser.py). Geometry the level never had
-        lands in cells it masks out, and vanishes depending on where
-        Tomba stands. Rebuilt from the disc's own DRWB every time, so
-        importing the original back clears it."""
-        from formats.drawmaps.drwb_parser import reveal
+        The DRWB defines from which regions each drawmap cell is drawn (see
+        formats/level_drawmaps/drwb_parser.py), and new geometry in a masked cell would vanish. It
+        is made from the disc's own DRWB every time, so importing the original back undoes it.
+        """
+        from formats.level_drawmaps.drwb_parser import reveal
+
         found = self._drawmap_mask(item)
         if found:
-            self._stage_entry_edit(found[0], reveal(found[1], new_cells, found[2]),
-                                   _tr("DRWB opened for the imported MDAT"))
+            self._stage_entry_edit(
+                found[0], reveal(found[1], new_cells, found[2]), _tr("DRWB opened for the imported MDAT")
+            )
 
     def _forecasts_frames(self, item):
         """Whether the frames of this MDAT's level are on record: only the Town's are."""
-        from game import frame_budget
+        from game.levels import frame_budget
+
         found = self._drawmap_mask(item)
         return bool(found and found[2] == 4 and frame_budget.VIEWS.is_file())
 
     def _geometry_frame_forecast(self, item, result):
         """What an imported Town MDAT needs of the frame's primitive
-        buffer (game/frame_budget.py), or None where no frames are on
+        buffer (game/levels/frame_budget.py), or None where no frames are on
         record."""
-        from formats.drawmaps.drwb_parser import reveal
-        from game import frame_budget
+        from formats.level_drawmaps.drwb_parser import reveal
+        from game.levels import frame_budget
+
         if not self._forecasts_frames(item):
             return None
-        return frame_budget.forecast_both(result.data, reveal(self._drawmap_mask(item)[1], result.new_cells),
-                                          objects=result.objects)
+        return frame_budget.forecast_both(
+            result.data, reveal(self._drawmap_mask(item)[1], result.new_cells), objects=result.objects
+        )
 
     def stage_added_geometry(self, entry, result):
         """Stage a level mesh with more in it; what restore_added_geometry() needs to take it out again."""
@@ -209,18 +246,35 @@ class FileEditsMixin:
 
     def restore_added_geometry(self, before):
         from formats.archive.repacker import parse_idx
+
         chunks = parse_idx(os.path.join(os.path.dirname(self.dat_file), 'TOMBA2.IDX'))
         for (kind, page, slot), data in before:
             chunk = chunks[page]
             if kind == 'trail':
                 start, end = chunk['trail_ranges'][slot]
-                entry = {'kind': kind, 'trail': start, 'address': start, 'size': end - start, 'key': (kind, start)}
+                entry = {
+                    'kind': kind,
+                    'trail': start,
+                    'address': start,
+                    'size': end - start,
+                    'key': (kind, start),
+                }
             else:
                 pointers = chunk['sdat_pointers']
                 offset = pointers[slot][1]
-                end = pointers[slot + 1][1] if slot + 1 < len(pointers) else chunk['dat_end'] - chunk['dat_start']
-                entry = {'kind': kind, 'area': page, 'file_idx': slot, 'address': chunk['dat_start'] + offset,
-                         'size': end - offset, 'key': (page, slot)}
+                end = (
+                    pointers[slot + 1][1]
+                    if slot + 1 < len(pointers)
+                    else chunk['dat_end'] - chunk['dat_start']
+                )
+                entry = {
+                    'kind': kind,
+                    'area': page,
+                    'file_idx': slot,
+                    'address': chunk['dat_start'] + offset,
+                    'size': end - offset,
+                    'key': (page, slot),
+                }
             self._stage_entry_edit(entry, data, _tr('Added geometry'))
 
     def _place_of(self, entry):
@@ -228,6 +282,7 @@ class FileEditsMixin:
         if entry['kind'] == 'sdat':
             return 'sdat', entry['area'], entry['file_idx']
         from formats.archive.repacker import parse_idx
+
         page = self._pages_of(entry)[0]
         ranges = parse_idx(os.path.join(os.path.dirname(self.dat_file), 'TOMBA2.IDX'))[page]['trail_ranges']
         return 'trail', page, next(n for n, (start, _end) in enumerate(ranges) if start == entry['trail'])
@@ -241,20 +296,14 @@ class FileEditsMixin:
             self.pending_file_edits.pop(key, None)
         else:
             self.pending_file_edits[key] = dict(entry, data=data, label=label)
-        self._colour_address(entry["address"],
-                             "edited" if key in self.pending_file_edits else None)
+        self._colour_address(entry["address"], "edited" if key in self.pending_file_edits else None)
         self._refresh_edit_status()
         self._refresh_open_model_views(entry["address"], data)
 
     def _refresh_open_model_views(self, address, data):
-        """Redraw any 3D view already open on the model at `address`,
-        for a staged edit that may have reached it from outside that
-        view itself - a swap, an imported replacement, a texture
-        migration. A paste or a clear made from inside the SMST tab
-        already shows itself the moment it happens; this is what stops
-        every OTHER way of changing the same bytes from leaving that
-        tab (or the ANMP tab, which can embed the same model) showing a
-        model that is no longer what is actually staged."""
+        """Redraw any 3D view that shows the model at `address`, after an edit made outside that
+        view: a swap, an import or a texture migration.
+        """
         if self.smst_panel.refresh_if_showing(address, data):
             print(f"SMST: refreshed the model at 0x{address:X} with the edit")
         if self.mdat_panel.refresh_if_showing(address, data):
@@ -266,39 +315,51 @@ class FileEditsMixin:
             print(f"ANMP: reloaded the model at 0x{address:X} with the edit")
 
     def _confirm_replacement(self, item, data, source):
-        """Ask before staging, saying what changes. A different size is
-        the thing worth stopping on: the repacker will resize the DAT
-        and move every pointer after it, which is fine for the disc, but
-        the game may still expect the file it was built with."""
+        """Ask before staging, with a list of the changes. A different size gets a warning: the
+        repacker resizes the DAT and moves every pointer after it, but the game may still expect
+        the original size.
+        """
         entry = self._entry_of(item)
         size = entry["size"]
         difference = len(data) - size
-        note = (_tr("the same size") if not difference
-                else _tr('{0} byte(s) {1}').format(abs(difference), 'larger' if difference > 0 else 'smaller'))
+        note = (
+            _tr("the same size")
+            if not difference
+            else _tr('{0} byte(s) {1}').format(abs(difference), 'larger' if difference > 0 else 'smaller')
+        )
         warning = ""
         if entry["kind"] == "trail":
             where = _tr('TRAIL, 0x{0:X}, {1} bytes').format(entry['address'], size)
             shared = self._areas_using_trail(entry["address"])
             if len(shared) > 1:
-                warning = (_tr('\n\nThis is a TRAIL file, and {0} areas share it ({1}{2}) - replacing it changes it in every one of them.').format(len(shared), ', '.join(shared[:6]), ', ...' if len(shared) > 6 else ''))
+                warning = _tr(
+                    "\n\nThis is a TRAIL file, and {0} areas share it ({1}{2}) - the change "
+                    "applies to all of them."
+                ).format(len(shared), ', '.join(shared[:6]), ', ...' if len(shared) > 6 else '')
         else:
-            where = (_tr('AREA_{0:02X}, slot {1}, {2} bytes').format(entry['area'], entry['file_idx'], size))
+            where = _tr('AREA_{0:02X}, slot {1}, {2} bytes').format(entry['area'], entry['file_idx'], size)
         answer = QMessageBox.question(
-            self, _tr("Replace this file?"),
-            _tr('Replace the bytes of\n\n    {0}\n\n({1})\n\nwith {2} - {3}.{4}\n\nNothing is written to the disc until you export; this is staged like a text edit, and exporting rebuilds TOMBA2.DAT and TOMBA2.IDX around the new size.').format(item.text(), where, source, note, warning))
+            self,
+            _tr("Replace this file?"),
+            _tr(
+                "Replace the bytes of\n\n    {0}\n\n({1})\n\nwith {2} - {3}.{4}\n\nThe change is staged "
+                "and written when you export, which rebuilds TOMBA2.DAT and TOMBA2.IDX with the "
+                "new size."
+            ).format(item.text(), where, source, note, warning),
+        )
         return answer == QMessageBox.StandardButton.Yes
 
     def _areas_using_trail(self, address):
         """Which areas list a trail file. The trail is shared - 13 of
         the retail disc's 53 files are in more than one area's trailer -
         so replacing one reaches every area that uses it."""
-        from gui.level.level_scene import trail_files
+        from gui.level.scene.files import trail_files
+
         idx_path = os.path.join(os.path.dirname(self.dat_file), "TOMBA2.IDX")
         out = []
         try:
             for chunk in range(os.path.getsize(idx_path) // 0x800):
-                if any(start == address
-                       for start, _size in trail_files(idx_path, chunk)):
+                if any(start == address for start, _size in trail_files(idx_path, chunk)):
                     out.append(f"AREA_{chunk:02X}")
         except OSError:
             pass
@@ -308,12 +369,16 @@ class FileEditsMixin:
         """Replace a file's bytes from a file on disk."""
         item = item if item is not None else self._selected_tree_item()
         if self._entry_of(item) is None:
-            QMessageBox.warning(self, _tr("Nothing to replace"),
-                                _tr("Pick a file inside an AREA's data folder."))
+            QMessageBox.warning(
+                self, _tr("Nothing to replace"), _tr("Select a file in an AREA's data folder.")
+            )
             return
         path, _ = QFileDialog.getOpenFileName(
-            self, _tr('Bytes to put in {0}').format(item.text()), "",
-            _tr("Binary files (*.bin);;All files (*)"))
+            self,
+            _tr('Bytes to put in {0}').format(item.text()),
+            "",
+            _tr("Binary files (*.bin);;All files (*)"),
+        )
         if not path:
             return
         try:
@@ -328,34 +393,39 @@ class FileEditsMixin:
     def swap_selected_bytes(self, item=None):
         """Replace a file with another entry's bytes.
 
-        What a swap on this disc has to be. An IDX pointer is an offset
-        inside its own AREA's chunk, so an entry cannot be pointed at
-        another area's file - but its bytes can be copied over, and the
-        repacker resizes the chunk around them. Which is how Tomba's
-        second suit ends up where his first one was."""
+        An IDX pointer cannot lead to another area's file, so the bytes are copied and the repacker
+        resizes the chunk around them.
+        """
         item = item if item is not None else self._selected_tree_item()
         entry = self._entry_of(item)
         if entry is None:
-            QMessageBox.warning(self, _tr("Nothing to replace"),
-                                _tr("Pick a file inside an AREA's data folder."))
+            QMessageBox.warning(
+                self, _tr("Nothing to replace"), _tr("Select a file in an AREA's data folder.")
+            )
             return
         kind = item.text().rsplit(".", 1)[-1].upper()
         choices = self._entries_of_type(kind, exclude=entry["key"])
         if not choices:
             QMessageBox.information(
-                self, _tr("Nothing to swap with"),
-                _tr('This disc holds no other {0} to put here.').format(kind))
+                self,
+                _tr("Nothing to swap with"),
+                _tr("There is no other {0} on this disc.").format(kind),
+            )
             return
         source = EntryPicker.ask(
-            self, _tr("Swap in another file"),
-            _tr('Put the bytes of which {0} into {1}?').format(kind, item.text()), choices)
+            self,
+            _tr("Swap in another file"),
+            _tr("Which {0} should replace {1}?").format(kind, item.text()),
+            choices,
+        )
         if source is None:
             return
         chosen = source.text()
         data = self._entry_bytes(source)
         if data is None:
-            QMessageBox.critical(self, _tr("Couldn't read that"),
-                                 _tr("That entry's bytes could not be read."))
+            QMessageBox.critical(
+                self, _tr("Couldn't read that"), _tr("That entry's bytes could not be read.")
+            )
             return
         if self._confirm_replacement(item, data, chosen):
             self._stage_file_edit(item, data, chosen)
@@ -368,7 +438,8 @@ class FileEditsMixin:
 
         Either may be coming from `replacements` or from the working
         folder, so both are resolved the same way before checking."""
-        from formats.images import img_writer
+        from formats.textures import img_writer
+
         cd = os.path.dirname(self.dat_file) if self.dat_file else None
         if not cd:
             return []
@@ -396,17 +467,9 @@ class FileEditsMixin:
         self._refresh_edit_status()
 
     def _entries_of_type(self, kind, exclude=None):
-        """[(row name, item), ...] - what a swap can choose from, listed
-        the way the Data View lists the disc rather than the way the
-        Indexed View does.
-
-        One row per distinct FILE, not one per area that reaches one. An
-        area's own SDAT carries its own full copy of a character it
-        reuses, so the Indexed View shows the same model twenty-two
-        times over and a list built from it is mostly the same file
-        again and again. content_item is already keyed by what a file's
-        bytes ARE (see formats/archive/idx_parser.build_dat_view), so this is
-        the same group-by that view does, filtered to one type."""
+        """[(row name, item), ...] a swap can choose from: one row per distinct FILE, as in the Data
+        View. The Indexed View lists a shared model once for every area.
+        """
         out = []
         for _content, item in self.content_item.items():
             entry = self._entry_of(item)
@@ -415,19 +478,15 @@ class FileEditsMixin:
             if item.text().rsplit(".", 1)[-1].upper() != kind:
                 continue
             out.append((item.text(), entry["address"], entry["size"], item))
-        # First-seen address order, the same as the Data View's - a hash
-        # has no meaningful order and the address is what the disc reads
-        # in.
+        # In order of the first address, as in the Data View.
         out.sort(key=lambda row: row[1])
-        return [(_tr('{0}  ({1} bytes)').format(name, size), item)
-                for name, _address, size, item in out]
+        return [(_tr('{0}  ({1} bytes)').format(name, size), item) for name, _address, size, item in out]
 
     def _selected_tree_item(self):
-        """Whatever is picked in whichever view is on screen.
+        """The selection in the visible view.
 
-        The toolbar's Export acts on the tab being looked at rather than
-        always on the Indexed View - only one of the two is ever
-        visible, so that is the whole test."""
+        The toolbar's Export uses the tab that is open, the Indexed View or the Data View.
+        """
         for view in (self.dat_view, self.tree_view):
             model = view.model()
             if model is None or not view.isVisible():
@@ -447,15 +506,15 @@ class FileEditsMixin:
         self._refresh_edit_status()
 
     def _pack_pending_file_edits(self):
-        """self.pending_file_edits as the `edits` list repack_files()
-        wants. Nothing to pack - the staged bytes are the file."""
+        """self.pending_file_edits as the `edits` list for repack_files(). The staged bytes are the
+        file, so nothing has to be packed.
+        """
         out = []
         for info in self.pending_file_edits.values():
             if info["kind"] == "trail":
                 out.append({"trail": info["trail"], "data": info["data"]})
             else:
-                out.append({"area": info["area"], "file_idx": info["file_idx"],
-                            "data": info["data"]})
+                out.append({"area": info["area"], "file_idx": info["file_idx"], "data": info["data"]})
         levels = getattr(self, "_level_files", None)
         if levels is not None:
             out += levels.edits()
@@ -490,7 +549,7 @@ class FileEditsMixin:
                     self,
                     _tr("Save Trail Bytes"),
                     'AREA_{0:02X}_TRAIL_{1:02X}_OFFSET_{2:08X}.bin'.format(chunk_index, trail_index, offset),
-                    _tr("Binary Files (*.bin)")
+                    _tr("Binary Files (*.bin)"),
                 )
 
             elif additional_data[0] in ("vram_compressed", "vram_uncompressed"):
@@ -513,8 +572,10 @@ class FileEditsMixin:
                 save_path, _ = QFileDialog.getSaveFileName(
                     self,
                     _tr("Save Exported Bytes"),
-                    'AREA_{0:02X}_FILE_{1:02X}_ID_{2:X}_OFFSET_{3:08X}.bin'.format(chunk_index, file_index, id, dat_start + offset),
-                    _tr("Binary Files (*.bin)")
+                    'AREA_{0:02X}_FILE_{1:02X}_ID_{2:X}_OFFSET_{3:08X}.bin'.format(
+                        chunk_index, file_index, id, dat_start + offset
+                    ),
+                    _tr("Binary Files (*.bin)"),
                 )
 
             if save_path:

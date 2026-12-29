@@ -1,22 +1,12 @@
-"""Picking one polygon out of a model, and saying which one it is.
+"""Picks one polygon of a model with the mouse and describes it.
 
-MDAT and SMST are the same packets reached two different ways (see
-formats/models/smst_parser.py's header), so they get the same picking: a ray
-through the triangles rather than an id buffer, since the geometry is
-already in hand and nothing has to be read back out of a framebuffer Qt
-owns.
+MDAT and SMST use the same packets, so both views use this. It casts a ray through the triangles as
+drawn on screen, posed or spread.
 
-Both viewers hand this module the vertices they actually drew - posed,
-spread, whatever - so what gets picked is what is on screen rather than
-what was in the file.
-
-WHAT A SELECTION PRINTS
-
-Every printout names the thing in the DAT rather than on screen: the
-absolute address of the packet, the group or drawmap entry it belongs
-to, and its place inside that. Those three are enough to find it in a
-hex editor and enough to point at in conversation.
+The description names the polygon in the DAT: the address of its packet, the group or drawmap entry
+it belongs to, and its place in it.
 """
+
 import numpy as np
 from PyQt6.QtGui import QVector4D
 from gui.i18n import tr as _tr
@@ -30,7 +20,7 @@ def build_face_index(faces, polygons, face_count):
     lookup = np.zeros(face_count, dtype=np.int64)
     for polygon in polygons:
         first = polygon["first_face"]
-        lookup[first:first + polygon["face_count"]] = polygon["index"]
+        lookup[first : first + polygon["face_count"]] = polygon["index"]
     return np.asarray(faces, dtype=np.int64), lookup
 
 
@@ -42,12 +32,12 @@ def ray_through(mvp, x, y, width, height):
         return None
 
     def unproject(z):
-        point = inverse.map(QVector4D(2.0 * x / max(width, 1) - 1.0,
-                                      1.0 - 2.0 * y / max(height, 1), z, 1.0))
+        point = inverse.map(QVector4D(2.0 * x / max(width, 1) - 1.0, 1.0 - 2.0 * y / max(height, 1), z, 1.0))
         if not point.w():
             return None
-        return np.array([point.x() / point.w(), point.y() / point.w(),
-                         point.z() / point.w()], dtype=np.float64)
+        return np.array(
+            [point.x() / point.w(), point.y() / point.w(), point.z() / point.w()], dtype=np.float64
+        )
 
     near, far = unproject(-1.0), unproject(1.0)
     if near is None or far is None:
@@ -60,21 +50,19 @@ def ray_through(mvp, x, y, width, height):
 
 
 def front_facing(mvp, vertices, faces, det=None):
-    """Which triangles face the camera, by GL's own rule: counter-clockwise
-    on screen after projection (glFrontFace's default, which the views
-    cull against). A back face is never picked - a click goes through it
-    to whatever it shows, culled or not.
+    """Which triangles face the camera, by GL's rule: counter-clockwise on screen. A back face is
+    never picked, so a click goes through it.
 
-    A triangle with a corner behind the camera has no screen winding; for
-    those the ray's Moller-Trumbore `det` decides (front where det > 0)."""
+    A triangle with a corner behind the camera has no direction on screen; there the ray's
+    Moller-Trumbore `det` decides (front where det > 0).
+    """
     matrix = np.array(mvp.data(), dtype=np.float64).reshape(4, 4).T
     clip = np.c_[vertices, np.ones(len(vertices))] @ matrix.T
     w = clip[:, 3]
     safe = np.where(np.abs(w) > 1e-12, w, 1e-12)
     ndc = clip[:, :2] / safe[:, None]
     p0, p1, p2 = ndc[faces[:, 0]], ndc[faces[:, 1]], ndc[faces[:, 2]]
-    area = ((p1[:, 0] - p0[:, 0]) * (p2[:, 1] - p0[:, 1])
-            - (p2[:, 0] - p0[:, 0]) * (p1[:, 1] - p0[:, 1]))
+    area = (p1[:, 0] - p0[:, 0]) * (p2[:, 1] - p0[:, 1]) - (p2[:, 0] - p0[:, 0]) * (p1[:, 1] - p0[:, 1])
     front = area > 0
     behind = (w[faces] <= 0).any(axis=1)
     if behind.any() and det is not None:
@@ -82,8 +70,7 @@ def front_facing(mvp, vertices, faces, det=None):
     return front
 
 
-def nearest_polygon(origin, direction, vertices, faces, face_polygon,
-                    drawable=None, mvp=None):
+def nearest_polygon(origin, direction, vertices, faces, face_polygon, drawable=None, mvp=None):
     """The polygon of the nearest triangle the ray crosses, or None."""
     hit = nearest_face(origin, direction, vertices, faces, drawable, mvp)
     return None if hit is None else int(face_polygon[hit[0]])
@@ -100,8 +87,9 @@ def nearest_face(origin, direction, vertices, faces, drawable=None, mvp=None):
         return None
     if mvp is not None:
         a = vertices[faces[:, 0]]
-        det = np.einsum(_tr("ij,ij->i"), vertices[faces[:, 1]] - a,
-                        np.cross(direction, vertices[faces[:, 2]] - a))
+        det = np.einsum(
+            _tr("ij,ij->i"), vertices[faces[:, 1]] - a, np.cross(direction, vertices[faces[:, 2]] - a)
+        )
         front = front_facing(mvp, vertices, faces, det)
         drawable = front if drawable is None else (drawable & front)
     a = vertices[faces[:, 0]]
@@ -129,16 +117,11 @@ def nearest_face(origin, direction, vertices, faces, drawable=None, mvp=None):
 
 
 def outline_segments(polygon, vertices):
-    """The polygon's edge ring as flat [x, y, z, ...] pairs of points.
-
-    `vertices` is whatever the caller draws with, so the outline lands on
-    the geometry rather than beside it.
-
-    A polygon's vertices are stored as a ring - a quad's two triangles
-    are (0,1,2) and (0,2,3) - so walking it and joining each point to the
-    next closes the outline on its own."""
+    """The polygon's edges as flat [x, y, z, ...] pairs of points, from the `vertices` the caller
+    draws with. A polygon's vertices are stored in ring order, so each is joined to the next.
+    """
     first, count = polygon["first_vertex"], polygon["vertex_count"]
-    ring = vertices[first:first + count]
+    ring = vertices[first : first + count]
     out = []
     for i in range(count):
         out.extend(ring[i])
@@ -146,7 +129,8 @@ def outline_segments(polygon, vertices):
     return out
 
 
-# --- saying which one it is ------------------------------------------
+# --- description of the picked polygon ------------------------------
+
 
 def look_at(viewer, number):
     """Turn a view to the front of one of its polygons and ease in on it - from the side when
@@ -154,46 +138,55 @@ def look_at(viewer, number):
     model = viewer.model_data or {}
     polygons = model.get("polygons") or ()
     if viewer.selected_polygon != number or not 0 <= number < len(polygons):
-        return                              # something else was picked meanwhile
+        return  # something else was picked meanwhile
     if viewer._face_polygon is None:
         viewer.sight_distance(np.zeros(3), np.array((0.0, 0.0, -1.0)))
     vertices, faces, owners = viewer._pick_vertices, viewer._pick_faces, viewer._face_polygon
     if vertices is None or not (owners == number).any():
         return
-    normals = np.cross(vertices[faces[:, 1]] - vertices[faces[:, 0]], vertices[faces[:, 2]] - vertices[faces[:, 0]])
+    normals = np.cross(
+        vertices[faces[:, 1]] - vertices[faces[:, 0]], vertices[faces[:, 2]] - vertices[faces[:, 0]]
+    )
     normal = normals[owners == number].sum(axis=0)
     if not np.linalg.norm(normal):
         return
     normal /= np.linalg.norm(normal)
     first = polygons[number]["first_vertex"]
-    points = vertices[first:first + polygons[number]["vertex_count"]]
+    points = vertices[first : first + polygons[number]["vertex_count"]]
     controls = viewer.camera_controls
     centre = points.mean(axis=0)
-    distance = 3.0 * max(np.linalg.norm(points - centre, axis=1).max(), controls.scene_extent * 0.05)
+    size = np.linalg.norm(points - centre, axis=1).max()
     side = np.cross(normal, (0.0, 1.0, 0.0) if abs(normal[1]) < 0.9 else (1.0, 0.0, 0.0))
     side /= np.linalg.norm(side)
     up = np.cross(side, normal)
-    views = [normal] + [normal * np.cos(tilt) + (side * np.cos(turn) + up * np.sin(turn)) * np.sin(tilt)
-                        for tilt in (0.5, 0.9, 1.2) for turn in np.arange(8) * np.pi / 4]
-    chosen = normal
-    for view in views:
+    views = [normal] + [
+        normal * np.cos(tilt) + (side * np.cos(turn) + up * np.sin(turn)) * np.sin(tilt)
+        for tilt in (0.5, 0.9, 1.2)
+        for turn in np.arange(8) * np.pi / 4
+    ]
+    # As near as F goes, then nearer: in a small room the first is behind a wall.
+    sizes = [max(size, controls.scene_extent * 0.05), size * 2, size]
+    chosen, radius = normal, sizes[0]
+    for near, view in ((near, view) for near in sizes for view in views):
+        distance = near * 3.0
         eye = centre + view * distance
         seen = np.einsum("ij,ij->i", normals, eye - vertices[faces[:, 0]]) > 0
         hit = nearest_face(eye, -view, vertices, faces, seen)
         if hit is not None and owners[hit[0]] == number:
-            chosen = view
+            chosen, radius = view, near
             break
     controls.camera_angle_h = float(np.degrees(np.arctan2(-chosen[0], chosen[2])))
     controls.camera_angle_v = float(np.clip(np.degrees(np.arcsin(np.clip(chosen[1], -1, 1))), -80, 80))
-    controls.glide_to_points(points)
+    controls.set_scene_radius(radius, extent=controls.scene_extent)
+    controls.glide_to(tuple(float(v) for v in centre), float(radius))
     viewer.update()
 
 
 def describe_polygon(polygon, *, owner=""):
-    """One line naming a picked polygon by what it is in the DAT.
+    """One line that identifies a picked polygon in the DAT.
 
-    `owner` is whatever the format calls the thing it sits in - "group 3"
-    for an SMST part, "entry 41" for a drawmap entry."""
+    `owner` is the name of the part it belongs to: "group 3" for an SMST, "entry 41" for a drawmap.
+    """
     bits = [f"{polygon['kind']} #{polygon['index']}"]
     if owner:
         bits.append(f"in {owner}")

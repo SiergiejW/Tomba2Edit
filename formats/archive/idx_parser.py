@@ -8,7 +8,6 @@ from formats.archive import format_detect
 from game.labels import content_key
 from gui.i18n import tr as _tr, label as label_text
 
-
 # A slot the IDX names but gives no bytes to: its offset is the same as
 # the next entry's, so its size works out at zero. Nine of them on the
 # retail disc - AREA_0C and AREA_22 one each, AREA_1B two, AREA_20 five
@@ -17,37 +16,26 @@ from gui.i18n import tr as _tr, label as label_text
 # blob that starts where they do, which belongs to the entry after them.
 EMPTY_TYPE = "EMPTY"
 
-# What an empty slot's row is drawn in, so it reads as structure rather
-# than as a file. Fixed rather than from the palette: it has to stay
-# quieter than ordinary rows under either theme.
+# Text colour of an empty slot's row. Fixed, so that it is less visible than ordinary rows in every
+# theme.
 EMPTY_ROW_COLOR = "#8a8a8a"
 
 
 def _entry_type(dat_file, address, size, cache):
-    """What the file at `address` is, read out of its own bytes, and its
-    content hash - see functions/labels.py's content_key(). Returns
-    (filetype, detail, content_hash).
+    """What the file at `address` is and a hash of its content: (filetype, detail, content_hash).
+    See content_key() in game/labels.py.
 
-    Every row in the tree is typed this way, whether the IDX gave it an
-    id or not. The ids used to decide it, and they can't: they mean
-    different things on different builds - the demo's id 6 is a level
-    where retail's id 6 is an animation - so a table of them is a table
-    per build, and wrong for any build nobody has written one for. The
-    bytes say the same thing on every build.
+    The type comes from the bytes on every build, because the IDX's ids differ between them. Type
+    and hash come from the same read.
 
-    The hash comes from the exact same read as the type detection - no
-    second pass over the DAT to get it.
-
-    Cached on (address, size): the trail lists the same handful of
-    files under nearly every area, so this is asked ~660 times for 53
-    distinct blobs. That caching is also the reason a genuinely
-    duplicated SDAT entry - the same character's model, baked into
-    several areas' own copies at different addresses - still gets
-    hashed once per address rather than once per area: this cache is
-    keyed on where the bytes are, not on what they are, and finding
-    what they are is exactly what the hash is for."""
+    Cached on (address, size), because nearly every area lists the same few trail files.
+    """
     if size <= 0:
-        return EMPTY_TYPE, (_tr('0x{0:X}, no bytes of its own\nthe next entry starts at this same offset').format(address)), ""
+        return (
+            EMPTY_TYPE,
+            (_tr("0x{0:X}, empty entry\nthe next entry starts at the same offset").format(address)),
+            "",
+        )
     key = (address, size)
     if key not in cache:
         dat_file.seek(address)
@@ -82,49 +70,34 @@ def _type_icon(main_window, filetype, default):
     return icons.get(filetype, default)
 
 
-# Everything a file row needs to be re-labelled without rebuilding the
-# tree: (stem, type, absolute DAT address, the row's own tooltip). Kept
-# in UserRole + 3 so apply_labels() can rewrite the text from the stem
-# each time rather than trying to strip the last name back off it.
+# What is needed to re-label a file row without rebuilding the tree: (stem, type, absolute DAT
+# address, the row's tooltip). Stored in UserRole + 3. apply_labels() builds the text from the stem
+# each time.
 _ROW_LABEL_DATA = Qt.ItemDataRole.UserRole + 3
 
 
-# TANP, BETP, ALFD and the map's ALFP/MDAP are one container - see
-# format_detect - so the bytes can only ever say ANMP, and every one of
-# these names describes the same layout. Older labels files hand out
-# four or five of them between animations that are not different in any
-# way a reader could act on, which made the tree look like it held
-# several animation formats. They are all shown as ANMP now, and a
-# labels file still carrying an old name is read as meaning that.
-_ANIM_FAMILY = frozenset(("ANMP", "TANP", "BETP", "ALFD", "ALFP",
-                          "MDAP", "TAND", "MDAD"))
+# TANP, BETP, ALFD and the map's ALFP/MDAP are the same container as ANMP (see format_detect). They
+# are all shown as ANMP, and an older labels file with one of those names is read that way too.
+_ANIM_FAMILY = frozenset(("ANMP", "TANP", "BETP", "ALFD", "ALFP", "MDAP", "TAND", "MDAD"))
 
 
 def _slots_are_comparable(main_window):
     """Does slot N of area X mean the same thing as on the labelled disc?
 
-    On the Latin discs, yes: US, German, Spanish, English PAL, French
-    and Italian all hold 1,310 files with an identical sequence of types
-    in every one of their 48 areas, so a file's position identifies it
-    even when its bytes have been translated.
-
-    On the Japanese disc, no. Its area contents differ, and naming its
-    files by position hands them the names of whatever the US disc keeps
-    in the same slot - a text file coming out as "Water Pig Robe Tomba
-    Model" is the kind of wrong that is worse than no name at all."""
+    On the Latin discs, yes: all of them have the same 1,310 files in the same order, so a file can
+    be named by its position even if its text was translated. The Japanese disc's areas are
+    different, so names by position would be wrong there.
+    """
     from formats.text import dicts
+
     build = getattr(main_window, "build", dicts.DEFAULT_BUILD)
     return build not in dicts.JAPANESE_BUILDS
 
 
 def _relabel_file_item(main_window, child, label_set):
-    """Rewrite one file row's text/icon/tooltip from the labels file.
-    Returns True if the row has a name (in `label_set` or not is what
-    apply_labels()/apply_labels_flat() count as "named" between them).
-
-    Shared by the Indexed View's tree walk and the Data View's flat
-    walk - a row means the same thing in both, so relabelling it does
-    too."""
+    """Rewrite one row's text, icon and tooltip from the labels file. Returns whether the row has a
+    name. Used by both the Indexed View and the Data View.
+    """
     data = child.data(_ROW_LABEL_DATA)
     if not data:
         return False
@@ -132,17 +105,11 @@ def _relabel_file_item(main_window, child, label_set):
     label = label_set.get(content) if label_set else None
     by_position = False
     if label is None and label_set and _slots_are_comparable(main_window):
-        # The bytes do not match anything, but the slot might - a
-        # translated or PAL-retimed file is still the same asset. See
-        # LabelSet.by_slot().
+        # No file has these bytes, but the slot can still be known: a translated or PAL-timed file
+        # is the same asset (see LabelSet.by_slot()).
         #
-        # SDAT rows only. A trail row's (chunk, index) counts position
-        # in its area's TRAIL list, and the slot table counts position
-        # in the SDAT one - two different numberings in one key space.
-        # Looking a trail file up in it is not a near miss, it is a
-        # different file: swap a model into AREA_04's first trail entry
-        # and it comes back named after SDAT slot 04:0, which on the
-        # retail disc is "Fishermens hut windmill waterplant Models".
+        # Only for SDAT rows. A trail row's index counts in the TRAIL list, which is numbered
+        # separately, so it would get the name of a different file.
         raw = child.data(Qt.ItemDataRole.UserRole)
         where = child.data(Qt.ItemDataRole.UserRole + 2)
         if where and not (raw and raw[0] == "trail"):
@@ -156,15 +123,15 @@ def _relabel_file_item(main_window, child, label_set):
             if filetype in _ANIM_FAMILY and label.kind in _ANIM_FAMILY:
                 shown = "ANMP"
             else:
-                # Elsewhere the hand-written type is only a note. It
-                # is wrong twice on the retail disc, and the type on
-                # the row is the one the tool read out of the bytes.
-                tooltip += _tr('\nlabels file calls this {0}').format(label.kind)
+                # Elsewhere the hand-written type is only a note. It is wrong in two places on the
+                # retail disc. The row shows the type detected from the data.
+                tooltip += _tr("\nname in the labels file: {0}").format(label.kind)
     elif label_set:
         tooltip += _tr("\nnot in the labels file")
     if by_position:
-        tooltip += (_tr("\nnamed by its slot, not its bytes - this build's copy "
-                    "differs from the one the labels were written against"))
+        tooltip += _tr(
+            "\nnamed by its slot: this build's copy differs from the one in the labels file"
+        )
     child.setText(f"{stem} {label_text(name)}.{shown}" if name else f"{stem}.{shown}")
     child.setIcon(_type_icon(main_window, shown, child.icon()))
     child.setToolTip(tooltip)
@@ -172,15 +139,12 @@ def _relabel_file_item(main_window, child, label_set):
 
 
 def apply_labels(main_window):
-    """Rewrite every row in the Indexed View from main_window.labels -
-    the names someone worked out for this build of the disc (see
-    functions/labels.py). Returns how many file rows got a name.
+    """Rename every row of the Indexed View from main_window.labels (see game/labels.py), and return
+    how many files got a name.
 
-    Separate from building the tree so that loading a different labels
-    file is a rename pass over what's already there, rather than a
-    reparse that would drop the expanded folders and the edit colouring
-    along with it. apply_labels_flat() is the Data View's counterpart -
-    kept separate because that view has no AREA folders to rename."""
+    The tree itself is not rebuilt, so open folders and edit colours stay. apply_labels_flat() does
+    the same for the Data View.
+    """
     model = main_window.tree_view.model()
     if model is None:
         return 0
@@ -192,9 +156,7 @@ def apply_labels(main_window):
         named += _relabel_file_item(main_window, child, label_set)
 
     def relabel_area(area_item):
-        """An AREA folder takes the name of the level inside it - which
-        is its MDAT's name, so the folder says what the room is without
-        anyone having to write the area numbers down separately."""
+        """An AREA folder is named after the MDAT inside it, which is the level's name."""
         index = _chunk_index_of(area_item)
         if index is None:
             return
@@ -202,8 +164,11 @@ def apply_labels(main_window):
         if not name and label_set:
             name = _area_name_from_mdat(area_item, label_set)
         count = main_window.count_items(area_item)
-        area_item.setText('AREA_{0:02X}'.format(index) + (f" {label_text(name)}" if name else "")
-                          + (f" ({count})" if count else ""))
+        area_item.setText(
+            'AREA_{0:02X}'.format(index)
+            + (f" {label_text(name)}" if name else "")
+            + (f" ({count})" if count else "")
+        )
 
     def walk(item, depth=0):
         for row in range(item.rowCount()):
@@ -235,20 +200,16 @@ def apply_labels_flat(main_window):
 
 
 def build_dat_view(main_window):
-    """One row per distinct FILE in TOMBA2.DAT, in first-seen-address
-    order - what the disc actually holds, as opposed to the Indexed
-    View's one row per area that reaches one. "Distinct" is by content,
-    not address: an area's own SDAT can carry its own full copy of a
-    character it reuses, at its own address, so two (or twenty-two)
-    rows in the Indexed View can be the exact same file - see
-    functions/labels.py's module docstring. Built from the Indexed
-    View's own tree rather than by re-reading the IDX: parse_idx_file()
-    has already typed, hashed and named every entry once, so this is a
-    sort and a group-by, not a second parse.
+    """Build the Data View: one row per distinct FILE in TOMBA2.DAT, ordered by its first address.
+    The Indexed View has a row for every area that uses a file instead.
 
-    Returns the populated model; main_window.dat_view_model is also set,
-    since apply_labels_flat() and the edit-highlighting in MainWindow
-    both need to find it again later."""
+    Files count as the same when their content is, because an area can have its own copy of a shared
+    character. It is built from the Indexed View's tree, which has already typed, hashed and named
+    everything.
+
+    Returns the model and sets main_window.dat_view_model, which apply_labels_flat() and the edit
+    colouring use.
+    """
     model = QStandardItemModel()
     model.setHorizontalHeaderLabels([_tr("Name")])
     root = model.invisibleRootItem()
@@ -257,8 +218,8 @@ def build_dat_view(main_window):
     # a hash has no meaningful order, and address order is what the
     # Indexed View itself reads in.
     by_first_address = sorted(
-        main_window.content_item.items(),
-        key=lambda pair: pair[1].data(_ROW_LABEL_DATA)[2])
+        main_window.content_item.items(), key=lambda pair: pair[1].data(_ROW_LABEL_DATA)[2]
+    )
 
     # content hash -> this model's item for it, so an address can be
     # resolved to its row via address_content below.
@@ -266,17 +227,14 @@ def build_dat_view(main_window):
     for content, source in by_first_address:
         data = source.data(_ROW_LABEL_DATA)
         if not data:
-            continue                      # an EMPTY slot - nothing to list
+            continue  # an EMPTY slot - nothing to list
         stem, filetype, _address, detail, _content = data
         item = QStandardItem(source.icon(), f"{stem}.{filetype}")
         item.setData(data, _ROW_LABEL_DATA)
         item.setData(source.data(Qt.ItemDataRole.UserRole), Qt.ItemDataRole.UserRole)
-        # Which AREA slot the file sits in, carried over from the row
-        # this one stands for. The Data View has no folders to read it
-        # off, and replacing a file's bytes needs it - see
-        # MainWindow._entry_of.
-        item.setData(source.data(Qt.ItemDataRole.UserRole + 2),
-                     Qt.ItemDataRole.UserRole + 2)
+        # The AREA slot of the file, copied from the row this one stands for. The Data View has no
+        # folders, and the slot is needed to replace the file's bytes - see MainWindow._entry_of.
+        item.setData(source.data(Qt.ItemDataRole.UserRole + 2), Qt.ItemDataRole.UserRole + 2)
         item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
         item.setToolTip(detail)
         root.appendRow(item)
@@ -297,17 +255,16 @@ def build_dat_view(main_window):
 
 
 def content_hashes(main_window):
-    """Every distinct file's content hash on this disc, for scoring a
-    labels file against it - see functions/labels.py's LabelSet.score().
-    Built from the tree's own per-row hashes rather than a second pass
-    over the DAT."""
+    """Every distinct file's content hash on this disc, used by LabelSet.score() in game/labels.py.
+    Built from the hashes already stored in the tree's rows.
+    """
     return set(main_window.content_item)
 
 
 def row_label_data(item):
     """(stem, type, address, tooltip, content hash) for a file row, or
     None if this item isn't one (a folder, a VRAM row). The content hash
-    is what a rename actually keys on - see functions/labels.py."""
+    is what a rename actually keys on - see game/labels.py."""
     return item.data(_ROW_LABEL_DATA)
 
 
@@ -318,14 +275,12 @@ def area_index_of(item):
 
 
 class LabelNameDelegate(QStyledItemDelegate):
-    """Renaming in the tree edits the NAME and nothing else.
+    """Renaming in the tree edits only the name.
 
-    A row reads "8-1B724 Town of the Fishermen.MDAT", but only the
-    middle of that is anybody's to change: the id and offset are where
-    the file is, and the type is what the bytes say it is. So the editor
-    opens on the name alone and hands the name alone back, and the row
-    is rebuilt around it. `renamed(item, text)` is called with whatever
-    was typed - it is up to the caller to put it somewhere."""
+    A row reads "8-1B724 Town of the Fishermen.MDAT", where the id, offset and type are facts about
+    the file. The editor opens on the name alone, and `renamed(item, text)` is called with what was
+    typed.
+    """
 
     def __init__(self, renamed, parent=None):
         super().__init__(parent)
@@ -336,15 +291,15 @@ class LabelNameDelegate(QStyledItemDelegate):
         data = row_label_data(item)
         if data:
             stem = data[0]
-            # Split off the type from the right - the row may be showing
-            # a name the labels file gave it rather than data[1].
+            # Split the type off from the right. The row may show a name from the labels file
+            # instead of data[1].
             text = item.text().rsplit(".", 1)[0]
             if text.startswith(stem):
-                text = text[len(stem):]
+                text = text[len(stem) :]
             return text.strip()
         index = area_index_of(item)
         if index is not None:
-            text = item.text()[len("AREA_XX"):]
+            text = item.text()[len("AREA_XX") :]
             return text.rsplit(" (", 1)[0].strip() if " (" in text else text.strip()
         return item.text()
 
@@ -371,9 +326,9 @@ def _chunk_index_of(area_item):
 
 
 def _area_name_from_mdat(area_item, label_set):
-    """The name of the first named MDAT under this area - the level the
-    area holds. Areas that are nothing but a trail listing, or whose
-    level nobody has named, come back empty and keep their number."""
+    """The name of the first named MDAT in this area, which is the level's name. Empty for areas
+    with only trail files or with an unnamed level.
+    """
     for row in range(area_item.rowCount()):
         folder = area_item.child(row)
         for k in range(folder.rowCount()):
@@ -404,59 +359,36 @@ def parse_idx_file(main_window, cd_folder):
     model.setHorizontalHeaderLabels([_tr("Name")])
     root_item = model.invisibleRootItem()
 
-    # (chunk_index, file_index) -> the QStandardItem for that TXTD/TXT2
-    # file, so TXTDViewer/TXT2Viewer edits can be reflected here too (see
-    # MainWindow._set_txtd_tree_item_state). Both file types share this
-    # one dict - (chunk_index, file_index) is unique per SDAT slot
-    # regardless of type, since `i` below comes from the same enumerated
-    # sdat_pointers list either way. Reset on every (re)parse.
+    # (chunk_index, file_index) -> the QStandardItem for that TXTD/TXT2 file, so
+    # TXTDViewer/TXT2Viewer edits can be reflected here too (see
+    # MainWindow._set_txtd_tree_item_state). Both types share this dict, because (chunk_index,
+    # file_index) is unique per SDAT slot. Reset on every parse.
     main_window.txtd_item_lookup = {}
 
-    # DAT address -> [(chunk_index, file_index), ...] for every TXTD/TXT2
-    # location that reaches it. The DAT holds one copy of a shared asset;
-    # an area's tree entry is a pointer to it, not the file itself, so
-    # the same address can show up under several AREA_NN folders. This
-    # is what lets an edit under one area be recognised as editing the
-    # same file everywhere else it's used - see MainWindow.
-    # on_txtd_content_changed and _set_txtd_tree_item_state.
+    # DAT address -> [(chunk_index, file_index), ...] for every TXTD/TXT2. Several areas can point
+    # at one file, so an edit made under one of them has to show under all (see
+    # MainWindow.on_txtd_content_changed and _set_txtd_tree_item_state).
     main_window.address_locations = {}
 
-    # DAT address -> {chunk_index, ...} for every kind of entry, not just
-    # TXTD/TXT2 - the same "one DAT file, many areas" fact applies to
-    # SMST/ANMP just as much, and there it's what tells an SMST or a bone
-    # tree candidate apart from an unrelated one that happens to be the
-    # right size: whichever candidate this address is actually used from
-    # the area being viewed is far more likely to be the right one than
-    # whichever the tree walk happens to reach first. See
-    # MainWindow._smst_candidates and gui/anmp/game_rest.py.
+    # DAT address -> {chunk_index, ...} for every kind of file. When several models or skeletons
+    # could fit, one that the current area uses is the better guess (see MainWindow._smst_candidates
+    # and formats/animation/game_rest.py).
     main_window.area_membership = {}
 
-    # DAT address -> the first QStandardItem the parse reaches for it, of
-    # any type - what the Data View tab is built from (one row per
-    # address instead of one per area that reaches it) and how a row
-    # there navigates back to a real, previewable spot in the Indexed
-    # View. Kept to the first rather than every occurrence: navigation
-    # only needs somewhere to land, not the complete list.
+    # DAT address -> the first QStandardItem for it, of any type. The Data View tab is built from
+    # this (one row per address), and uses it to go to the file in the Indexed View.
     main_window.address_item = {}
 
-    # DAT address -> its own content hash, and content hash -> the first
-    # item with it - what actually names a file now (see
-    # functions/labels.py's module docstring on why an address can't):
-    # a level's own SDAT gets its own full copy of a character it
-    # reuses, so the same asset sits at a different address in every
-    # area that has it, and only the hash says two rows are the same
-    # file. address_content is every address, even the ones that turn
-    # out to duplicate another; content_item is one representative row
-    # per distinct file - what the Data View is really listing.
+    # address_content: DAT address -> hash of the file's content, for every address. content_item:
+    # hash -> the first item with it, one per distinct file, which is what the Data View lists.
+    # Areas have their own copies of shared files, so only the hash shows that two rows are the same
+    # file (see game/labels.py).
     main_window.address_content = {}
     main_window.content_item = {}
 
-    # DAT address -> every Indexed View row that reaches it, of any
-    # type. address_locations above covers only the text files, because
-    # that is all its edit-following needed; replacing a file's bytes
-    # applies to anything, and a trail file genuinely does sit under
-    # every area that lists it, so its replacement has to colour all of
-    # them.
+    # DAT address -> every Indexed View row for it, of any type. address_locations above covers only
+    # the text files. A trail file is listed under several areas, and replacing it has to change the
+    # colour of all those rows.
     main_window.address_rows = {}
 
     # (address, size) -> (type, tooltip) for every file, so the trail's
@@ -476,8 +408,10 @@ def parse_idx_file(main_window, cd_folder):
         DAT.seek(dat_start)
         datdata = DAT.read(dat_end - dat_start)
 
-        sdat_pointers = [main_window.tuplify(item) for item in
-                         struct.unpack("<{:d}I".format(pointer_amount), IDX.read(pointer_amount * 4))]
+        sdat_pointers = [
+            main_window.tuplify(item)
+            for item in struct.unpack("<{:d}I".format(pointer_amount), IDX.read(pointer_amount * 4))
+        ]
 
         IDX.seek(chunk_index * chunk_size + (chunk_size - trailer))
         traildata = struct.unpack("<{:d}I".format(trailer >> 2), IDX.read(trailer))
@@ -489,8 +423,8 @@ def parse_idx_file(main_window, cd_folder):
                 trail_list.append((dat_trail_start, dat_trail_end, dat_trail_size))
 
         area_item = QStandardItem(folder_icon, f"AREA_{chunk_index:02X}")
-        # The only folder anyone may rename - the NN_DATA / NN_VRAM /
-        # NN_TRAIL ones below are structure, not names.
+        # The only folder that can be renamed. The NN_DATA / NN_VRAM / NN_TRAIL folders below are
+        # fixed.
         area_item.setFlags(area_item.flags() | Qt.ItemFlag.ItemIsEditable)
         root_item.appendRow(area_item)
 
@@ -506,8 +440,7 @@ def parse_idx_file(main_window, cd_folder):
                     next_offset = dat_end - dat_start
 
                 size = next_offset - offset
-                filetype, detail, content = _entry_type(
-                    DAT, dat_start + offset, size, entry_types)
+                filetype, detail, content = _entry_type(DAT, dat_start + offset, size, entry_types)
                 stem = f"{id}-{offset:04X}"
                 file_item = QStandardItem(file_icon, f"{stem}.{filetype}")
 
@@ -528,17 +461,13 @@ def parse_idx_file(main_window, cd_folder):
                     file_item.setToolTip(_tr('id {0}, {1}').format(id, detail))
                 else:
                     file_item.setData(
-                        (stem, filetype, dat_start + offset,
-                         f"id {id}, {detail}", content),
-                        _ROW_LABEL_DATA)
+                        (stem, filetype, dat_start + offset, f"id {id}, {detail}", content), _ROW_LABEL_DATA
+                    )
                     file_item.setFlags(file_item.flags() | Qt.ItemFlag.ItemIsEditable)
                     file_item.setIcon(_type_icon(main_window, filetype, file_icon))
-                    main_window.area_membership.setdefault(
-                        dat_start + offset, set()).add(chunk_index)
-                    main_window.address_rows.setdefault(
-                        dat_start + offset, []).append(file_item)
-                    main_window.address_item.setdefault(
-                        dat_start + offset, file_item)
+                    main_window.area_membership.setdefault(dat_start + offset, set()).add(chunk_index)
+                    main_window.address_rows.setdefault(dat_start + offset, []).append(file_item)
+                    main_window.address_item.setdefault(dat_start + offset, file_item)
                     main_window.address_content[dat_start + offset] = content
                     main_window.content_item.setdefault(content, file_item)
                     if filetype in ("TXTD", "TXT1", "TXT2"):
@@ -547,8 +476,9 @@ def parse_idx_file(main_window, cd_folder):
                         file_path = f"{dat_start + offset:08X}.{filetype.lower()}"
                         file_item.setData(file_path, Qt.ItemDataRole.UserRole + 1)
                         main_window.txtd_item_lookup[(chunk_index, i)] = file_item
-                        main_window.address_locations.setdefault(
-                            dat_start + offset, []).append((chunk_index, i))
+                        main_window.address_locations.setdefault(dat_start + offset, []).append(
+                            (chunk_index, i)
+                        )
 
                 sdat_item.appendRow(file_item)
 
@@ -558,16 +488,18 @@ def parse_idx_file(main_window, cd_folder):
             area_item.appendRow(trail_item)
             for i in range(len(trail_list)):
                 adr, end, sz = trail_list[i]
-                # The trailer carries no type id, so the type is read out
-                # of the blob itself (see _trail_type above).
+                # The trailer has no type id, so the type is detected from the data (see _trail_type
+                # above).
                 filetype, tooltip, content = _entry_type(DAT, adr, sz, entry_types)
                 stem = f"{adr:04X}-{end:04X}"
                 trail_file_item = QStandardItem(
-                    _type_icon(main_window, filetype, file_icon),
-                    f"{stem}.{filetype}")
+                    _type_icon(main_window, filetype, file_icon), f"{stem}.{filetype}"
+                )
                 trail_file_item.setFlags(trail_file_item.flags() | Qt.ItemFlag.ItemIsEditable)
                 trail_file_item.setData(("trail", adr, end - adr, dat_start), Qt.ItemDataRole.UserRole)
-                trail_file_item.setData((chunk_index, i), Qt.ItemDataRole.UserRole + 2)  # ✅ NEW for trail files
+                trail_file_item.setData(
+                    (chunk_index, i), Qt.ItemDataRole.UserRole + 2
+                )  # ✅ NEW for trail files
                 trail_file_item.setData((stem, filetype, adr, tooltip, content), _ROW_LABEL_DATA)
                 trail_file_item.setToolTip(tooltip)
                 main_window.area_membership.setdefault(adr, set()).add(chunk_index)
@@ -579,13 +511,19 @@ def parse_idx_file(main_window, cd_folder):
 
         if imgdata:
             # One row, last, for both views of it - Textured VRAM and the
-            # plain readings - see gui/vram_viewer.py.
+            # plain readings - see psx/vram_viewer.py.
             vram_item = QStandardItem(main_window.vram_icon, f"{chunk_index:02X}.VRAM")
             vram_item.setFlags(vram_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            vram_item.setData(("vram_uncompressed", chunk_index, img_start,
-                               img_end - img_start, img_path), Qt.ItemDataRole.UserRole)
+            vram_item.setData(
+                ("vram_uncompressed", chunk_index, img_start, img_end - img_start, img_path),
+                Qt.ItemDataRole.UserRole,
+            )
             vram_item.setToolTip(
-                _tr('TOMBA2.IMG chunk {0:02X}: 0x{1:X} to 0x{2:X}, {3} bytes compressed. Textured VRAM or the plain readings in the viewer.').format(chunk_index, img_start, img_end, img_end - img_start))
+                _tr(
+                    "TOMBA2.IMG chunk {0:02X}: 0x{1:X} to 0x{2:X}, {3} bytes compressed. The "
+                    "viewer can show it with textures or as raw data."
+                ).format(chunk_index, img_start, img_end, img_end - img_start)
+            )
             area_item.appendRow(vram_item)
 
         main_window.update_folder_name(area_item)
@@ -597,19 +535,11 @@ def parse_idx_file(main_window, cd_folder):
     main_window.tree_view.setModel(model)
     main_window.tree_view.selectionModel().selectionChanged.connect(main_window.on_tree_selection_changed)
 
-    # Text files that are byte-identical copies of each other at
-    # different DAT addresses.
+    # Text files that are identical copies of each other at different addresses.
     #
-    # Every cursed area on this disc has a purified counterpart holding
-    # the same text: 05/1B, 06/1C, 08/1E, 09/1F, 0A/20, 0B/21, 0C/22,
-    # which is 14 of the 30 text files. They are separate files, not one
-    # file two areas point at - address_locations covers that case and
-    # on this disc it never actually happens - so editing one leaves the
-    # other in the source language and half the game untranslated.
-    #
-    # Keyed on the content hash, so this says identical bytes and not
-    # merely "looks related": a pair that ever diverged would stop being
-    # listed here rather than quietly overwrite each other.
+    # Every cursed area has a purified one with the same text: 05/1B, 06/1C, 08/1E, 09/1F, 0A/20,
+    # 0B/21, 0C/22. They are separate files, so translating one leaves the other as it was. Keyed by
+    # content hash, so a pair that is no longer identical is not listed.
     main_window.txtd_twins = {}
     same = {}
     for address in main_window.address_locations:
@@ -619,12 +549,9 @@ def parse_idx_file(main_window, cd_folder):
     for addresses in same.values():
         if len(addresses) > 1:
             for one in addresses:
-                main_window.txtd_twins[one] = sorted(
-                    other for other in addresses if other != one)
+                main_window.txtd_twins[one] = sorted(other for other in addresses if other != one)
 
-    # One row per address, built from the tree just finished above -
-    # see its own docstring for why this is a sort rather than a
-    # second parse.
+    # One row per address, built from the finished tree above - see its docstring.
     build_dat_view(main_window)
     main_window.dat_view.setModel(main_window.dat_view_model)
 
@@ -639,7 +566,5 @@ def parse_idx_file(main_window, cd_folder):
         source = item.data(Qt.ItemDataRole.UserRole)
         if row and source and row[1] == "TXTD":
             _id, dat_start, offset, _size = source
-            catalog.append((area, dat_start + offset,
-                            main_window.overlay_name_for_area(area),
-                            item.text()))
+            catalog.append((area, dat_start + offset, main_window.overlay_name_for_area(area), item.text()))
     main_window.voice_panel.set_text_catalog(dat_path, catalog)

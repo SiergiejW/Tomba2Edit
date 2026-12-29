@@ -1,298 +1,250 @@
 # Tomba2Edit
 
-**A modding, translation and asset-extraction toolkit for _Tomba! 2: The Evil Swine Return_ (PlayStation).**
+**An editor for _Tomba! 2: The Evil Swine Return_ (PlayStation). It opens a disc image of the game, edits its contents, and builds a new disc image that you can play.**
 
-Tomba2Edit opens a disc image of the game and shows:
-levels, collision, 3D models, animations, sprites, textures, dialogue,
-music, sound effects and movies - each in a viewer that understands the
-format, and most of them editable. Changes are staged, repacked and
-written back out as a playable disc.
+You can move objects, edit dialogue and event scripts, replace music, play as another character, edit
+collision, and export levels and models to Blender and back. **Build ROM** creates the new disc image.
 
-The project is built on reverse-engineering work by the
-**[Tomba Club](https://tomba.club/wiki/Tomba!_2:_The_Evil_Swine_Return/Technical_information)**
-community.
+None of this requires knowledge of the file formats. The known formats are documented in the code and
+in `docs/`.
 
-> **Goal:** make Tomba! 2's internal game data accessible to modders,
-> translators, researchers and preservationists.
+The project is based on years of research by the
+**[Tomba Club](https://tomba.club/wiki/Tomba!_2:_The_Evil_Swine_Return/Technical_information)**. See
+[Credits](#credits).
 
-## Trailer:
-
-[![Tomba2Edit video](https://img.youtube.com/vi/URcoukT6tPk/maxresdefault.jpg)](https://www.youtube.com/watch?v=URcoukT6tPk)
----
-
-## What it looks like
-
-### Level editor - a whole area, as the game builds it
-
-The level editor runs the area's own code on a MIPS interpreter, so what
-you see is what the game would place: the level, its background, every
-object, every animation.
-
-![Level editor](docs/screenshots/level-editor.png)
-
-### Level geometry (MDAT), with its drawmap and textures
-
-![Level geometry](docs/screenshots/level-geometry.png)
-
-### Collision (SCLD)
-
-![Collision](docs/screenshots/collision.png)
-
-### Text and translation, with the in-game dialogue box previewed live
-
-![Text editing](docs/screenshots/text-editing.png)
-
-### The font page - every character the game can draw, editable
-
-![Translation](docs/screenshots/translation.png)
-
-### Models (SMST) and animation (ANMP), posed on a skeleton
-
-![Animation](docs/screenshots/animation.png)
-
-### Sprites (SPRT), editable pixel by pixel
-
-![Sprites](docs/screenshots/sprites.png)
-
-### Music and sequences
-
-![Music](docs/screenshots/music.png)
-
-### Movies, decoded in software
-
-![Movies](docs/screenshots/movies.png)
+[![Watch the Tomba2Edit trailer](https://img.youtube.com/vi/URcoukT6tPk/maxresdefault.jpg)](https://www.youtube.com/watch?v=URcoukT6tPk)
 
 ---
 
-## What it can do
+## Features
 
-### Game data and archives
+### Level editor
 
-* Read and analyse the game's `DAT` / `IDX` archives
-* Extract, replace and repack files inside them
-* Batch many edits into a single repack
-* Handle sector alignment and pointer relocation when data changes size
-* Name every file on the disc from a label set scored against the IDX
+Select a level from the list on the right. The camera starts at Tomba's starting position. The editor
+runs the game's own code to create the objects of the level, so enemies, crystals, windmills and
+waterfalls have the same positions and animations as in the game.
 
-### Disc images
+![The Town of the Fishermen in the level editor](docs/screenshots/level-editor.png)
 
-* Read PlayStation CD/ISO data and BIN/CUE rips
-* Open and save Special Edition CAR disc images; preserve CUE track metadata
-  when building edited BIN/CUE copies. See [disc images](docs/disc-images.md).
-* Rebuild ISO9660 images with modified files
-* Patch in place where it matters - the CD audio and XA music only
-  survive that way
+### Editing and adding objects
 
-### Levels
+Click an object to select it, then drag it or type its position. Chests, crystals, items, weapons and
+enemies can be added from the palette at the bottom. *Test run* starts the game at the selected place
+to test the change.
 
-* **MDAT** level geometry, textured, with per-polygon inspection
-* **SCLD** collision planes, walls and paths
-* A collision editor: draw paths, floors, ceilings, walls and water, and join
-  paths. See [collision editing](docs/collision-editing.md).
-* **DRWA / DRWB** drawmaps
-* **BGMP** background maps
-* A level editor that assembles a whole area - objects, pickups, chests,
-  rooms, effects - by running the game's own handlers
-* Drag chests, crystals, items, health pickups and weapons from the palette
-  below the viewport; edit their native options, move them along collision,
-  and keep the changes in projects and disc builds.
-  See [placement editing](docs/placement-editing.md) for supported builds and limits.
+![A barrel seesaw selected in the town](docs/screenshots/level-objects.png)
 
-### 3D models and animation
+### Collision editor
 
-* **SMST** model viewing, part by part
-* **ANMP** animation playback on a reconstructed skeleton
-* VRAM and texture-page visualisation
-* **glTF / GLB export** with embedded textures and animation, ready for
-  Blender
-* **Blender OBJ import/export** for complete MDAT geometry and individual SMST
-  parts, including new topology and lossless unedited round trips.
-  See the [Blender editing guide](docs/blender-geometry.md).
-* Texture migration: move a model's art somewhere every area can reach it
+Floors, walls, ceilings and water are edited as lines in the 3D view. New geometry has no collision
+until you add it here. See [collision editing](docs/collision-editing.md).
 
-### Graphics and sprites
+![The collision editor in the Large Mine](docs/screenshots/collision.png)
 
-* **SPRT** sprite banks, with a pixel editor and palette tools
-* Sprite-sheet and PNG export
-* PlayStation VRAM viewing and IMG chunk editing
+### Event editor
+
+Every conversation is shown as a list of actions: turn to Tomba, play an animation, show text, wait,
+move the camera. Actions can be edited, reordered, added and deleted.
+
+![A conversation in the event editor](docs/screenshots/events.png)
 
 ### Text and translation
 
-* **TXTD** / **TXT2** dialogue editing with a live in-game preview
-* Font page editing - add characters the original disc never had
-* Import/export whole scripts as JSON or plain text
-* Japanese text support, including the console's own BIOS kanji font
-* Voice clips linked to the lines they speak
+Edited text is previewed in the game's dialogue box, and its voice clip can be played.
 
-### Audio
+![A line of dialogue with its preview](docs/screenshots/text-editing.png)
 
-* Sequenced music (SEQ/VAB) with a note editor and MIDI import/export
-* XA streamed music and voice
-* Sound-effect banks
-* WAV and optional MP3 export
+Missing letters can be drawn on the font page. The large menu words are images and can be edited there
+too.
 
-### Movies
+![The font page with the word Items selected](docs/screenshots/translation.png)
 
-The three STR movies in the disc's `MOVIE` folder - `LOGO.STR`, `OP.STR`
-and `END.STR`:
+### Main character
 
-* Software MDEC decoding, so no external decoder is needed
-* A frame-accurate timeline (every STR frame is independent, so seeking
-  anywhere costs one frame)
-* Export as a still PNG, a numbered PNG sequence, the soundtrack as
-  WAV/MP3, the raw `.STR` sectors, or - where ffmpeg is on PATH - a
-  finished MP4/MKV/AVI with the sound in it
+Each of Tomba's costumes can be replaced with another character from the game, or with your own model
+from Blender.
 
-The soundtrack lives in CD-XA Form 2 sectors, so it only survives in a
-raw BIN/CUE data track; a 2048-byte ISO or an extracted `MOVIE` folder
-gives the picture alone.
+![Tomba in the Main Character tab](docs/screenshots/main-character.png)
 
----
+### Models, animations and sprites
 
-## Formats
+![Tomba in one of his 239 animations](docs/screenshots/animation.png)
 
-| Format          | What it is                        | Where it lives         |
-| --------------- | --------------------------------- | ---------------------- |
-| `DAT` / `IDX`   | Main archive and its index        | `formats/archive/`     |
-| `MDAT`          | Level geometry                    | `formats/geometry/`    |
-| `SCLD`          | Collision                         | `formats/collision/`   |
-| `DRWA` / `DRWB` | Drawmaps                          | `formats/drawmaps/`    |
-| `BGMP`          | Background maps                   | `formats/background/`  |
-| `SMST`          | 3D models, and glTF export        | `formats/models/`      |
-| `ANMP` / `TANP` | Animation and skeletons           | `formats/animation/`   |
-| `SPRT`          | Sprite banks                      | `formats/sprites/`     |
-| `IMG`           | Texture chunks                    | `formats/images/`      |
-| `TXTD` / `TXT2` | Dialogue, font pages, translation | `formats/text/`        |
-| `STR`           | MDEC movies with CD-XA sound      | `formats/movie/`       |
-| `SEQ` / `VAB` / `XA` / `VAG` | Music, voice, sound   | `formats/audio/`       |
-| `MAIN.EXE`, `*.BIN`, `SOP` | Executable and overlays | `formats/executable/` |
+![An apple in the sprite editor](docs/screenshots/sprites.png)
+
+### Level geometry
+
+![The ground and houses of the Town of the Fishermen](docs/screenshots/level-geometry.png)
+
+### Music and movies
+
+Play the music, edit its notes or replace a track, and save the movies as video files.
+
+![The list of music](docs/screenshots/music.png)
+
+![A frame of the opening movie](docs/screenshots/movies.png)
 
 ---
 
-## Repository layout
+## Getting started
 
-```
-main.py             the entry point
-formats/            one package per game format - parser, renderer, viewer
-psx/                the PlayStation itself: MIPS interpreter, GPU, VRAM
-game/               what is true of Tomba! 2 in particular - placements,
-                    handlers, labels, the eleven builds, actor simulation
-disc/               ISO9660, BIN/CUE, raw sectors, rebuilding images
-gui/                the application shell, its widgets and the level editor
-  main_window/      the window, split into one mixin per concern
-  widgets/          controls with no one format of their own
-  level/            the level editor
-icons/              artwork
-labels/             file-name sets, per build
-decomp/             symbols and per-build address maps
-docs/               notes, format references, screenshots
-examples/           standalone research tools and older experiments
-```
+1. Make a disc image of **your own copy** of the game. A **BIN/CUE** of the US release works best: only
+   BIN/CUE keeps the music, the voices and the movie sound.
+2. Download Tomba2Edit for Windows from the
+   [Releases page](https://github.com/SiergiejW/Tomba2Edit/releases), or [run it from source](#running-from-source).
+3. Press **Open ROM** and choose `Track 1.bin`.
+4. Make your changes and press **Save Project**.
+5. Press **Build ROM** to create a disc image that you can play.
+
+Your original disc image is never changed by saving a project.
+
+ISO images, extracted folders and Special Edition CAR images are supported too, but a plain ISO cannot
+contain the voices and the streamed music. See [disc images](docs/disc-images.md) for details and
+[version support](docs/version-support.md) for the European, Japanese and demo releases.
+
+> Tomba2Edit does not include the game. You need your own disc.
+
 ---
 
-## Installation
+## All features
 
-### Windows
+**Levels**
+* Add pickups, chests, doors, signs, save points, machines, NPCs and enemies. See
+  [placement editing](docs/placement-editing.md).
+* Connect doors and exits to other places. See [warp destinations](docs/warp-destinations.md).
+* Add completely new levels
+* Export a level to Blender and import the edited version. See the
+  [Blender guide](docs/blender-geometry.md).
+* Change a level's weather, haze and music
 
-Download the latest **Tomba2Edit executable** from the repository's
-Releases page.
+**Characters and pictures**
+* Export models with their textures and animations as glTF/GLB, or as OBJ
+* Import your own models and animations. See [character swap](docs/character-swap.md).
+* Paint sprites and textures, or import them from PNG
+* Save an animation or a level view as a GIF
 
-### From source
+**Text**
+* Export the whole script to JSON or plain text for translation, and import it again
+* Edit item names, menus and place names
+* Japanese text, including characters from the console's BIOS font
+
+**Sound and movies**
+* Export music, voices and sound effects to WAV or MP3
+* Export and import MIDI, or change the notes in the editor
+* Save movies as pictures or, with [ffmpeg](https://ffmpeg.org) installed, as MP4, MKV or AVI
+
+**Whole discs**
+* Replace any file and rebuild the disc
+* [Skip the intro](docs/skip-intro.md) and go straight to the title screen
+* View the game's code next to its decompiled C code
+
+The interface is available in 25 languages.
+
+---
+
+## Controls in 3D views
+
+Hold the **right mouse button** to look around and move with the keys.
+
+| Do this                         | To                               |
+| ------------------------------- | -------------------------------- |
+| Hold right button, move mouse   | Look around                      |
+| ... with `W` `A` `S` `D`        | Move                             |
+| ... with `Q` / `E`              | Move up / down                   |
+| ... with the wheel              | Change speed                     |
+| `Shift`                         | Move faster                      |
+| Middle-drag                     | Orbit                            |
+| `Shift` + middle-drag           | Pan                              |
+| Wheel                           | Zoom                             |
+| Click                           | Select; click again for one part |
+| `F`                             | Move to the selection            |
+
+**On a trackpad:** scroll or pinch to zoom, `Shift` + scroll to pan, and drag with `Alt` (`Option` on
+a Mac) to orbit.
+
+---
+
+## Running from source
+
+Python 3.10 is required, which is also the version used for the release builds.
 
 ```bash
 pip install PyQt6 numpy pillow PyOpenGL
 python main.py
 ```
 
-Optional: `lameenc` for MP3 export, and `ffmpeg` on PATH for finished
-video files.
-
-Optional, much faster level loading (needs Visual Studio's C++ tools on
-Windows, or `cc` elsewhere; without it the Python CPU is used):
+An optional C module makes levels load much faster. Building it requires Visual Studio's C++ tools on
+Windows, or `cc` on other systems. Without it the program works the same, but slower.
 
 ```bash
 python -m psx.native.build
 ```
 
-To build a standalone executable (run the line above first):
+`pip install lameenc` adds MP3 export. To build an executable, run `pyinstaller main.spec`.
 
-```bash
-pyinstaller main.spec
+---
+
+## Code structure
+
+The `__init__.py` of each folder describes its contents.
+
+```
+main.py        starts the program
+
+formats/       the game's file formats, one folder per type:
+                 levels (level_geometry, level_collision, level_background, level_drawmaps),
+                 models, animation, textures, sprites, text, audio, movies
+game/          code specific to Tomba! 2: objects, characters, events, new levels
+psx/           PlayStation hardware: CPU, GPU packets and VRAM
+disc/          reading and writing disc images
+gui/           the user interface
+  main_window/   the main window and its menus
+  level/         the level editor
+  dialogs/       larger dialogs
+  widgets/       widgets shared by several views
+
+data/          names of the game's files and sounds
+decomp/        names and addresses of the game's code, for each release
+docs/          guides, format notes and screenshots
+examples/      small research tools and older experiments
+icons/         icons used by the program
+scripts/       development tools
 ```
 
----
+Each folder in `formats/` contains the parser, the renderer and the user interface panel of its file
+type.
 
-## Getting started
+| Content | File type | Folder |
+| --- | --- | --- |
+| The ground and buildings of a level | `MDAT` | `formats/level_geometry/` |
+| Floors and walls | `SCLD` | `formats/level_collision/` |
+| Level backgrounds | `BGMP` | `formats/level_background/` |
+| Visible parts of a level | `DRWA`, `DRWB` | `formats/level_drawmaps/` |
+| Characters, enemies and items | `SMST` | `formats/models/` |
+| Animations | `ANMP`, `TANP` | `formats/animation/` |
+| Sprites, such as pickups | `SPRT` | `formats/sprites/` |
+| Textures | `IMG` | `formats/textures/` |
+| Dialogue, menus and the font | `TXTD`, `TXT2` | `formats/text/` |
+| Music, sounds and voices | `SEQ`, `VAB`, `XA`, `VAG` | `formats/audio/` |
+| Movies | `STR` | `formats/movies/` |
+| The archive with most of the files | `DAT`, `IDX` | `formats/archive/` |
+| The game's code | `MAIN.EXE`, `*.BIN` | `formats/executable/` |
 
-1. Obtain a legally dumped copy of **Tomba! 2: The Evil Swine Return**.
-2. A **BIN/CUE** dump of the US retail release is recommended - it is the
-   only form that carries the CD audio and the voice track.
-3. Open `Track 1.BIN` in Tomba2Edit.
-4. Explore, edit, and export or repack your changes.
-
-ISO images and extracted game directories also work, with the caveats
-above.
-
-> Tomba2Edit does **not** provide copyrighted Tomba! 2 game data. You
-> must provide your own legally obtained dump.
-
----
-
-## Controls
-
-### Free camera (any 3D view)
-
-Hold the right button inside a 3D viewport to enter free-camera mode.
-
-A trackpad has no middle button, so the orbit it would do is on the
-navigation key - `Option` on a Mac - and the two-finger gestures are the
-ones a trackpad has: scroll and pinch zoom, `Shift`+scroll pans.
-
-| Input                     | Action                        |
-| ------------------------- | ----------------------------- |
-| `W A S D`                 | Move                          |
-| `Q` / `E`                 | Move up / down                |
-| Option-drag               | Orbit                         |
-| Option+Shift-drag         | Pan                           |
-| Option+right-drag         | Zoom                          |
-| Two-finger scroll / pinch | Zoom                          |
-| Shift+scroll              | Pan                           |
-| Middle-drag               | Orbit (mouse)                 |
-| Shift+middle              | Pan (mouse)                   |
-| Right-drag                | Look around                   |
-| Mouse wheel               | Zoom, or camera speed         |
-| `Shift`                   | Faster movement               |
-| `F`                       | Frame the selection           |
-
-On Windows and Linux the same keys work with `Alt` in place of `Option`.
-
----
-
-## Project status
-
-Tomba2Edit is an active reverse-engineering and modding project. Some
-formats and editing operations are mature; others are still being
-researched.
-
-Working today: archive repacking, text and font editing, level geometry,
-collision and drawmap viewing, the level editor, model and animation
-export, sprite editing, audio and movie export, ISO rebuilding and file
-replacement.
+The [development notes](docs/discoveries.html) describe how the formats and the game code were
+analysed, and contain the original code comments. Download the file and open it in a browser.
 
 ---
 
 ## Contributing
 
-Contributions are welcome - reverse engineering unknown formats,
-improving parsers, testing modifications, adding exporters, documentation
-and GUI work all help.
+To report a bug, [open an issue](https://github.com/SiergiejW/Tomba2Edit/issues) with the release of the
+game and the steps to reproduce it. If the program crashed, attach `crash.log` from its folder.
 
-If you discover a bug or work out an undocumented Tomba! 2 format, please
-open an Issue or start a discussion.
+Suggestions, translations, documentation, code and research on the game's files are welcome. Research
+tools are in `examples/research/`, and format notes in `docs/reference/`.
 
-`examples/research/` holds standalone format-analysis tools, and
-`docs/reference/` the hand-written format notes and disc maps the label
-sets were built from.
+The project is in active development. Text, levels, models, sprites and disc building are fully usable.
+Some parts of the game's data are not documented yet.
 
 ---
 

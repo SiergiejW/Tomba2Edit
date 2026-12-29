@@ -1,10 +1,10 @@
-"""The collision menu every view shares: what to draw, how to colour it, and a legend.
+"""The collision menu shared by every view: what to draw, how to colour it, and a legend.
 
-One CollisionOptions per view holds its CollisionStyle (gui/widgets/collision_overlay.py)
-and builds the menu that edits it. The choice is remembered between sessions and shared
-by every view, so the level editor, the MDAT view and the SCLD viewer show the same
-collision the same way - a view only reacts to `changed` by rebuilding its lines.
+Each view has a CollisionOptions, which holds its CollisionStyle (gui/widgets/collision_overlay.py).
+The choice is remembered between sessions and shared by all views. A view reacts to `changed` by
+rebuilding its lines.
 """
+
 from dataclasses import fields
 
 from PyQt6 import sip
@@ -21,42 +21,93 @@ PREFIX = "collision/"
 # (field, label, what it shows). Order is menu order; "" starts a new group.
 ITEMS = (
     ("", N_("Surfaces (the plane's line, cell by cell)")),
-    ("floors", N_("Floors"),
-     N_("What Tomba stands on (kind bit 0). A ramp's line rises across its cell by the "
-     "record's `rise`, so slopes are drawn at their true heights.")),
-    ("ceilings", N_("Ceilings"),
-     N_("Surfaces overhead (kind bit 1). Gold ones can be gripped with the Grapple "
-     "(kind bits 0x10 / 0x20) when colouring by type.")),
-    ("slopes", N_("Sloped faces"),
-     N_("Records with kind bit 0x80 that are not floors - a wall face that slants "
-     "across its cell, tested by its height there.")),
-    ("walls", N_("Walls"),
-     N_("Records that block an actor moving one way along the plane (kind bits 0x04 / 0x08), "
-     "drawn as a vertical from the record's height to height + rise where the game stops the "
-     "probe. Gold ones are Grapple targets (kind bit 0x100).")),
+    (
+        "floors",
+        N_("Floors"),
+        N_(
+            "Floors (kind bit 0). A ramp's line rises across its cell by the record's `rise`, so "
+            "slopes are drawn at their true heights."
+        ),
+    ),
+    (
+        "ceilings",
+        N_("Ceilings"),
+        N_(
+            "Ceilings (kind bit 1). When colouring by type, those that can be gripped with the "
+            "Grapple are gold (kind bits 0x10 / 0x20)."
+        ),
+    ),
+    (
+        "slopes",
+        N_("Sloped faces"),
+        N_(
+            "Records with kind bit 0x80 that are not floors: wall faces that slant across their "
+            "cell, tested by their height there."
+        ),
+    ),
+    (
+        "walls",
+        N_("Walls"),
+        N_(
+            "Records that block an actor moving one way along the plane (kind bits 0x04 / 0x08), "
+            "drawn as a vertical from the record's height to height + rise, where the game stops "
+            "the actor. Gold ones are Grapple targets (kind bit 0x100)."
+        ),
+    ),
     ("", N_("Game logic")),
-    ("junction_down", N_("Direction hints: Down input"), N_("Show the Down hint at a crossing; untick for Up. One native arrow pair per location.")),
-    ("junctions", N_("Lane switches"),
-     N_("A cell where Up or Down takes Tomba to another plane. The arrow stands on the switch "
-     "cell and points at the nearest point of the plane it leads to. Click it for the "
-     "destination, walking / hop mode and the body-height window.")),
-    ("links", N_("Plane links"),
-     N_("The plane reached off each end of a plane (the header's ls / le; 0 means a wall), "
-     "and cells that redirect to another plane.")),
+    (
+        "junction_down",
+        N_("Direction hints: Down input"),
+        N_("Show the Down hint at a crossing; untick for Up. One native arrow pair per location."),
+    ),
+    (
+        "junctions",
+        N_("Lane switches"),
+        N_(
+            "A cell where Up or Down takes Tomba to another plane. The arrow starts at the "
+            "switch cell and points to the nearest point of the target plane. Click it for the "
+            "destination, walking / hop mode and the body-height window."
+        ),
+    ),
+    (
+        "links",
+        N_("Plane links"),
+        N_(
+            "The plane connected to each end of a plane (the header's ls / le; 0 means a wall), "
+            "and cells that redirect to another plane."
+        ),
+    ),
     ("", N_("Structure")),
-    ("baselines", N_("Plane lines"),
-     N_("Each plane's own line, from its first endpoint to its last (arrow), at its typical "
-     "floor height.")),
-    ("cells", N_("Cell grid"),
-     N_("The 64-unit cells that hold geometry, at their surface height.")),
-    ("samples", N_("Record crosses"),
-     N_("A cross at the middle of every record drawn - the original look, handy to count them.")),
-    ("fill", N_("Curtains"),
-     N_("A translucent strip hanging under each floor and rising over each ceiling, to read "
-     "the planes as sheets.")),
-    ("numbers", N_("Plane numbers"),
-     N_("Each plane's number at its middle, in the colour it has in 'Plane' colouring "
-     "(views that can draw text).")),
+    (
+        "baselines",
+        N_("Plane lines"),
+        N_(
+            "Each plane as a line from its first endpoint to its last (arrow), at its typical "
+            "floor height."
+        ),
+    ),
+    ("cells", N_("Cell grid"), N_("The 64-unit cells with geometry, at their surface height.")),
+    (
+        "samples",
+        N_("Record crosses"),
+        N_("A cross at the middle of every visible record, useful for counting them."),
+    ),
+    (
+        "fill",
+        N_("Curtains"),
+        N_(
+            "A translucent surface below each floor and above each ceiling, which makes the "
+            "planes easier to see."
+        ),
+    ),
+    (
+        "numbers",
+        N_("Plane numbers"),
+        N_(
+            "Each plane's number at its middle, in the colour it has in 'Plane' colouring "
+            "(views that can draw text)."
+        ),
+    ),
 )
 
 
@@ -65,6 +116,7 @@ class CollisionOptions(QObject):
 
     One shared instance (CollisionOptions.shared()): every view's menu edits the same
     style, so a change in one shows in the others."""
+
     changed = pyqtSignal()
     _shared = None
 
@@ -78,7 +130,7 @@ class CollisionOptions(QObject):
         super().__init__(parent)
         self.style = overlay.CollisionStyle(**defaults)
         self._defaults = overlay.CollisionStyle(**defaults)
-        self._menus = []            # one bundle per menu built: (actions, mode actions, legend label)
+        self._menus = []  # one bundle per menu built: (actions, mode actions, legend label)
         self._load()
 
     # -- persistence
@@ -161,7 +213,7 @@ class CollisionOptions(QObject):
         self.changed.emit()
 
     def _sync(self):
-        """Every menu built shows the style as it stands."""
+        """Every new menu shows the current style."""
         html = overlay.legend_html(self.style)
         # Shared options outlive individual viewports and their menu widgets.
         self._menus = [bundle for bundle in self._menus if not sip.isdeleted(bundle[2])]
@@ -185,16 +237,18 @@ class CollisionOptions(QObject):
         self.changed.emit()
 
     def set_only_plane(self, index):
-        """Draw just this entry's plane (None: all). Not remembered."""
+        """Draw only this entry's plane (None: all). Not saved."""
         if self.style.only_plane != index:
             self.style.only_plane = index
             self.changed.emit()
 
 
-TOOLTIP = (N_("What the collision shows and how it is coloured: floors, ceilings, sloped "
-           "faces, walls, lane switches, plane links, plane lines, the cell grid, record "
-           "crosses, curtains - and a legend of the colours. The same menu in the level "
-           "editor, the MDAT view and the SCLD viewer; the choice is remembered."))
+TOOLTIP = N_(
+    "What the collision view shows and its colours: floors, ceilings, sloped faces, walls, lane "
+    "switches, plane links, plane lines, the cell grid, record crosses, curtains, and a legend. "
+    "The level editor, the MDAT view and the SCLD viewer share this menu, and the choice is "
+    "saved."
+)
 
 
 def add_menu_button(toolbar, menu, icon, before=None, text=N_("Collision options")):

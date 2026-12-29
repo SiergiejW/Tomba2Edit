@@ -6,6 +6,7 @@
 
 Resumable. A line that loses a placeholder or gains junk stays English.
 """
+
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
@@ -22,15 +23,31 @@ import check_i18n as check
 MODEL = "gemma3:12b"
 URL = "http://127.0.0.1:11434/api/chat"
 BATCH = 25
-MAX_LOAD = 100        # no pauses: the card itself is power-limited (nvidia-smi -pl)
-WORKERS = 4          # start Ollama with OLLAMA_NUM_PARALLEL=4
+MAX_LOAD = 100  # no pauses: the card itself is power-limited (nvidia-smi -pl)
+WORKERS = 4  # start Ollama with OLLAMA_NUM_PARALLEL=4
 NAMES = {
-    "zh": "Simplified Chinese", "ru": "Russian", "ja": "Japanese",
-    "uk": "Ukrainian", "es": "Spanish", "de": "German", "fr": "French",
-    "it": "Italian", "fi": "Finnish", "sv": "Swedish", "nl": "Dutch",
-    "pt": "Brazilian Portuguese", "cs": "Czech", "lv": "Latvian",
-    "tr": "Turkish", "ar": "Arabic", "sl": "Slovenian", "et": "Estonian",
-    "hi": "Hindi", "bn": "Bengali", "id": "Indonesian", "ur": "Urdu",
+    "zh": "Simplified Chinese",
+    "ru": "Russian",
+    "ja": "Japanese",
+    "uk": "Ukrainian",
+    "es": "Spanish",
+    "de": "German",
+    "fr": "French",
+    "it": "Italian",
+    "fi": "Finnish",
+    "sv": "Swedish",
+    "nl": "Dutch",
+    "pt": "Brazilian Portuguese",
+    "cs": "Czech",
+    "lv": "Latvian",
+    "tr": "Turkish",
+    "ar": "Arabic",
+    "sl": "Slovenian",
+    "et": "Estonian",
+    "hi": "Hindi",
+    "bn": "Bengali",
+    "id": "Indonesian",
+    "ur": "Urdu",
     "hy": "Armenian",
 }
 SYSTEM = """You translate the user interface of a desktop modding editor for the \
@@ -62,8 +79,11 @@ def terms_for(batch):
 
 
 def fields(text):
-    return sorted((name, spec or "") for _, name, spec, _ in
-                  string.Formatter().parse(text) if name is not None and spec != ".0")
+    return sorted(
+        (name, spec or "")
+        for _, name, spec, _ in string.Formatter().parse(text)
+        if name is not None and spec != ".0"
+    )
 
 
 def acceptable(english, text):
@@ -89,16 +109,25 @@ def acceptable(english, text):
 def ask(language, batch):
     hint = terms_for(batch)
     body = {
-        "model": MODEL, "stream": False, "format": "json",
+        "model": MODEL,
+        "stream": False,
+        "format": "json",
         "options": {"temperature": 0.2, "num_ctx": 4096, "num_predict": 6000},
         "messages": [
-            {"role": "system", "content": SYSTEM.format(language=language) + (
-                "\nThe game's own releases word these terms as follows; keep the same "
-                "idea in %s (do not copy abbreviations):\n%s" % (language, hint) if hint else "")},
-            {"role": "user", "content": json.dumps(batch, ensure_ascii=False)}],
+            {
+                "role": "system",
+                "content": SYSTEM.format(language=language)
+                + (
+                    "\nThe game's own releases word these terms as follows; keep the same "
+                    "idea in %s (do not copy abbreviations):\n%s" % (language, hint)
+                    if hint
+                    else ""
+                ),
+            },
+            {"role": "user", "content": json.dumps(batch, ensure_ascii=False)},
+        ],
     }
-    request = urllib.request.Request(URL, json.dumps(body).encode(),
-                                     {"Content-Type": "application/json"})
+    request = urllib.request.Request(URL, json.dumps(body).encode(), {"Content-Type": "application/json"})
     started = time.time()
     try:
         with urllib.request.urlopen(request, timeout=600) as reply:
@@ -123,12 +152,19 @@ def translate(code, keys, limit):
     strings = runpy.run_path(path)["STRINGS"]
     todo = sorted((k for k in keys - set(strings) if k not in check.SKIP), key=str)
     if limit:
-        todo = todo[::max(1, len(todo) // limit)][:limit]
+        todo = todo[:: max(1, len(todo) // limit)][:limit]
     started, failed = time.time(), 0
+
     def run(at):
-        chunk = todo[at:at + BATCH]
-        batch = {str(i): (k[1] if k[0] == "label" else "%s [context: %s]" % (k[1], k[0]))
-                 if isinstance(k, tuple) else k for i, k in enumerate(chunk)}
+        chunk = todo[at : at + BATCH]
+        batch = {
+            str(i): (
+                (k[1] if k[0] == "label" else "%s [context: %s]" % (k[1], k[0]))
+                if isinstance(k, tuple)
+                else k
+            )
+            for i, k in enumerate(chunk)
+        }
         try:
             return at, chunk, ask(NAMES[code], batch)
         except (OSError, ValueError, KeyError) as error:
@@ -148,8 +184,11 @@ def translate(code, keys, limit):
                 save(code, strings)
                 print(code, at + len(chunk), "/", len(todo), flush=True)
     save(code, strings)
-    print("%s done: %d of %d, %d left English, %.0fs"
-          % (code, len(todo) - failed, len(todo), failed, time.time() - started), flush=True)
+    print(
+        "%s done: %d of %d, %d left English, %.0fs"
+        % (code, len(todo) - failed, len(todo), failed, time.time() - started),
+        flush=True,
+    )
 
 
 def main(argv):

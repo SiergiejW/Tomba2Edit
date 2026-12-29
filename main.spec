@@ -1,49 +1,24 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller build for Tomba2Edit.
+"""PyInstaller build of Tomba2Edit.
 
     pyinstaller main.spec
 
-PyInstaller does not cross-compile, and cannot: it builds by copying
-the interpreter and the compiled extensions off the machine it is run
-on. This one spec builds for whichever OS runs it - a .exe on Windows,
-a .app on macOS - but the Mac build has to happen on a Mac, with the
-same dependencies installed there (PyQt6, PyOpenGL, numpy, pillow).
-
-A macOS build is also for one CPU architecture: the one its Python is.
-Built on Apple silicon it will not run on an Intel Mac. `target_arch`
-in EXE below can be set to 'universal2' instead, but only if every
-wheel on that machine is universal2, which is not a given.
-
-An unsigned .app is refused by Gatekeeper on first open. Either
-right-click it and choose Open, or run:
+It builds for the system it runs on: an .exe on Windows, an .app on macOS. A Mac build only runs on
+the kind of processor of the Python that made it, unless `target_arch` below is 'universal2' and all
+installed wheels are too. An unsigned .app has to be opened with right-click > Open the first time, or
+after:
 
     xattr -dr com.apple.quarantine Tomba2Edit.app
 
-WHAT IS DELIBERATELY LEFT OUT
+Left out to keep the build small:
 
-The build leaves out resources the editor does not use.
+    icons/          only the files icons/icons.py names are bundled; _icon_files() reads them
+    opengl32sw.dll  21 MB of software OpenGL, too slow for this program. A build for a virtual
+                    machine without a GPU driver needs it: take it out of EXCLUDED_BINARIES
+    Qt6Pdf, Qml, Quick, Svg
+                    not used
 
-    icons/          5.7 MB and 4019 files, of which icons/icons.py
-                    names 87, totalling 1189 KB. _icon_files() below
-                    reads icons.py for the ones it actually asks for, so
-                    adding an icon there (the palette's too) is enough
-                    to get it bundled.
-    opengl32sw.dll  21 MB of software OpenGL. Qt falls back to it when
-                    the machine has no usable GL driver, which for a
-                    viewer built entirely out of GL 3.3 shaders is not
-                    worth 21 MB - it would run at seconds per frame if
-                    it ran at all. The exception is a virtual machine or
-                    a remote desktop session, where there may be no GPU
-                    driver to fall back FROM: for a build meant to run
-                    in one of those, take "opengl32sw" back out of
-                    EXCLUDED_BINARIES.
-    Qt6Pdf          PDF rendering and its image plugin.
-    Qml/Quick/Svg   the QML runtime. This is a QtWidgets app.
-
-numpy's BLAS (libopenblas, 38 MB) is NOT excluded and cannot be:
-numpy imports numpy.linalg during `import numpy`, so a build without it
-fails on the first line. It is the single largest thing in the exe and
-the only way to be rid of it would be to stop using numpy.
+numpy's BLAS (38 MB) has to stay, because `import numpy` loads it.
 """
 import os
 import re
@@ -58,24 +33,17 @@ BUILD_DIR = os.path.abspath(SPECPATH)
 
 
 def _icon_files():
-    """The icon files icons.py asks for, as (source, destination folder)
-    pairs. Read out of the source rather than listed here so the two
-    can't drift apart - a missing icon is a blank button in the built
-    app and nothing else, which is not a failure anyone would notice
-    until a user did."""
+    """The icon files icons.py asks for, as (source, destination folder) pairs, read from its source
+    so that a new icon is bundled without changing this file."""
     source = os.path.join(BUILD_DIR, "icons", "icons.py")
     with open(source, encoding="utf-8") as f:
         wanted = set(re.findall(r'resource_path\("([^"]+)"\)', f.read()))
-    # Art that is reached by path rather than through icons.py, so the
-    # scan above cannot see it. The text preview draws its dialogue box
-    # over this, in the Translation, MAIN.EXE and BINs tabs alike (see
-    # formats/text/font_preview.py) - without it those three came out with a
-    # blank panel behind the text in the built exe and nowhere else.
+    # Pictures loaded by path, not through icons.py. This one is behind the text previews
+    # (formats/text/font/font_preview.py).
     wanted.add("icons/tomba/txtd_background.jpg")
-    # Zippo (gui/widgets/mascot.py loads him by path, like the background):
-    # without him the built exe shows blank labels where he stands.
+    # Zippo (gui/widgets/mascot.py).
     wanted.add("icons/tomba/zippo.png")
-    # The Level Editor's gallery pictures (gui/level/level_gallery.py), by folder.
+    # The Level Editor's gallery pictures (gui/level/browser/level_gallery.py), by folder.
     folder = os.path.join(BUILD_DIR, "icons", "level_thumbnails")
     if os.path.isdir(folder):
         wanted.update("icons/level_thumbnails/" + name for name in os.listdir(folder)
@@ -87,7 +55,6 @@ def _icon_files():
         if os.path.exists(path):
             files.append((path, os.path.dirname(relative)))
         else:
-            # Otherwise a blank picture in the built app and nothing else.
             raise SystemExit(f"spec: {relative} is not there")
     return files
 
@@ -108,10 +75,8 @@ _check_python()
 
 # Matched against the name each binary is bundled under, lowercased.
 #
-# Qt6Network is NOT excluded: the update check (gui/updater.py) uses it,
-# and Qt6Multimedia.dll links against it, so dropping it makes the
-# built exe die on startup with "DLL load failed while importing
-# QtMultimedia". libssl/libcrypto are: HTTPS goes through schannel.
+# Qt6Network has to stay: the update check (gui/updater.py) and Qt6Multimedia.dll need it.
+# libssl/libcrypto can go, because HTTPS goes through schannel.
 EXCLUDED_BINARIES = (
     "opengl32sw",
     "qt6pdf",
@@ -230,22 +195,21 @@ a = Analysis(
     ['main.py'],
     pathex=['.'],
     binaries=_native_core(),
-    # labels/ names files inside TOMBA2.DAT; audio_names/ names the
-    # streamed audio; fonts/ is the console's 16x15 font, which is what
-    # the Japanese disc draws with (see formats/text/biosfont.py). All three
+    # data/labels/ names files inside TOMBA2.DAT; data/audio_names/ names the
+    # streamed audio; data/fonts/ is the console's 16x15 font, which is what
+    # the Japanese disc draws with (see formats/text/font/biosfont.py). All three
     # are read beside the executable at runtime (sys._MEIPASS when
     # frozen).
     # decomp/symbols_us.json names handlers and finds each overlay's scene
     # spawner for the level editor (symbols_jp-demo.json the JP demo's own
     # handlers); decomp/builds/ says where each other
-    # build keeps those addresses (game/game_build.py). The rest of
-    # decomp/ is not read - except MAIN.EXE_US_DECOMP.c, which game/decomp_view.py
+    # build keeps those addresses (game/builds/game_build.py). The rest of
+    # decomp/ is not read - except MAIN.EXE_US_DECOMP.c, which game/native_code/decomp_view.py
     # reads for the editor's Handler code C view and the C of native-code rows.
-    datas=resources + _icon_files() + [('labels', 'labels'), ('audio_names', 'audio_names'),
-                           ('fonts', 'fonts'),
+    datas=resources + _icon_files() + [('data', 'data'),
                            ('formats/text/zh_slots.json', 'formats/text'),
-                           ('game/object_turns.json', 'game'),
-                           ('game/town_views.json', 'game'),
+                           ('game/objects/object_turns.json', 'game/objects'),
+                           ('game/levels/town_views.json', 'game/levels'),
                            ('decomp/symbols_us.json', 'decomp'),
                            ('decomp/symbols_jp-demo.json', 'decomp'),
                            ('decomp/2Tombi2Decomp.zip', 'decomp'),
@@ -254,8 +218,8 @@ a = Analysis(
     # the analysis does not always see it; naming it here is what gets
     # its DLLs collected.
     # secrets: numpy.random's compiled part imports it, out of the analysis' sight.
-    hiddenimports=['secrets', 'gui', 'PyQt6.QtMultimedia', 'lameenc', 'gui.level.done_worker']
-                  + ['gui.level.load_worker', 'gui.level.playtest', 'gui.main_window.gameplay'],
+    hiddenimports=['secrets', 'gui', 'PyQt6.QtMultimedia', 'lameenc', 'gui.level.loading.done_worker']
+                  + ['gui.level.loading.load_worker', 'gui.level.playtest.playtest', 'gui.main_window.gameplay'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

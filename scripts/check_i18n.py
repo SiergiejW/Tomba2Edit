@@ -7,6 +7,7 @@
 Missing entries show as English, so they are reported but don't fail.
 Broken files and entries do (exit code 1).
 """
+
 import ast
 import glob
 import json
@@ -19,12 +20,26 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOCALES = os.path.join(ROOT, "gui", "i18n", "locales")
 # Same in every language.
 SKIP = {"BINs", "MAIN.EXE", "OK", "SFX"}
-LABEL_CALLS = {"QAction", "QCheckBox", "QGroupBox", "QLabel", "QPushButton", "QRadioButton",
-               "addAction", "addMenu", "addTab", "addRow", "setWindowTitle",
-               "setHorizontalHeaderLabels", "setHeaderLabels", "setPlaceholderText"}
+LABEL_CALLS = {
+    "QAction",
+    "QCheckBox",
+    "QGroupBox",
+    "QLabel",
+    "QPushButton",
+    "QRadioButton",
+    "addAction",
+    "addMenu",
+    "addTab",
+    "addRow",
+    "setWindowTitle",
+    "setHorizontalHeaderLabels",
+    "setHeaderLabels",
+    "setPlaceholderText",
+}
+
 
 def label_names():
-    """The names in labels/*.json, shown through gui.i18n.label()."""
+    """The names in data/labels/*.json, shown through gui.i18n.label()."""
     kinds = ("Model", "Models", "Animation", "Collision", "Level", "Background", "Text", "Sprites")
     found = set()
 
@@ -39,13 +54,13 @@ def label_names():
             for value in x:
                 walk(value)
 
-    for path in glob.glob(os.path.join(ROOT, "labels", "us-*.json")):
+    for path in glob.glob(os.path.join(ROOT, "data", "labels", "us-*.json")):
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
         walk(data)
         found.update(v for v in data.get("bins", {}).values() if isinstance(v, str))
     # Names of audio rows, joined as "A / B 01" or "Room (Area)".
-    for path in glob.glob(os.path.join(ROOT, "audio_names", "*.json")):
+    for path in glob.glob(os.path.join(ROOT, "data", "audio_names", "*.json")):
         with open(path, encoding="utf-8") as f:
             names = json.load(f)
         for section in ("dialogue", "music", "sfx"):
@@ -55,6 +70,7 @@ def label_names():
                     for piece in (m.groups() if m else (part,)):
                         found.add(re.sub(r" \d+$", "", piece))
     return found
+
 
 def scan():
     """(keys used by _tr() calls, literal labels nobody wrapped)"""
@@ -72,20 +88,29 @@ def scan():
                 continue
             name = getattr(node.func, "attr", getattr(node.func, "id", None))
             args = [a.value for a in node.args if isinstance(a, ast.Constant)]
-            if (name in ("_tr", "N_", "make_panel_title", "make_info_label")
-                    and args and args[0] and len(args) == len(node.args)):
+            if (
+                name in ("_tr", "N_", "make_panel_title", "make_info_label")
+                and args
+                and args[0]
+                and len(args) == len(node.args)
+            ):
                 keys.add((args[1], args[0]) if len(args) > 1 else args[0])
             elif name in LABEL_CALLS:
                 for arg in node.args:
                     for item in arg.elts if isinstance(arg, (ast.List, ast.Tuple)) else [arg]:
                         text = item.value if isinstance(item, ast.Constant) else None
                         # long sentences stay English for now
-                        if (isinstance(text, str) and len(text) <= 45 and text not in SKIP
-                                and sum(c.isalpha() for c in text) > 1):
+                        if (
+                            isinstance(text, str)
+                            and len(text) <= 45
+                            and text not in SKIP
+                            and sum(c.isalpha() for c in text) > 1
+                        ):
                             where = os.path.relpath(path, ROOT)
                             unwrapped.append("%s:%d %r" % (where, item.lineno, text))
     keys |= {("label", name) for name in label_names()}
     return keys, unwrapped
+
 
 def problems(key, value):
     text = key[1] if isinstance(key, tuple) else key
@@ -100,6 +125,7 @@ def problems(key, value):
         yield "tab-separated shortcut differs"
     if text.count("{") != value.count("{") or text.count("%") != value.count("%"):
         yield "placeholders differ"
+
 
 def main(argv):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -132,6 +158,7 @@ def main(argv):
         for line in unwrapped:
             print("  " + line)
     return 1 if failed else 0
+
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))

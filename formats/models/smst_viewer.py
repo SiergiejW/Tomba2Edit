@@ -1,14 +1,9 @@
-"""SMST viewer - the MDAT 3D view, for a model set instead of a level.
+"""SMST viewer: a model in 3D, part by part.
 
-Same shaders, same freecam, same CLUT-per-draw texturing as
-formats/geometry/mdat_viewer.py, because the polygons are the same polygons.
-What is different is what an SMST is: a list of parts, all of them
-modelled around their own origin, so drawing one straight off draws
-every part inside every other one (see formats/models/smst_parser.py). The
-two things this view adds are for that - a part list that can hide,
-isolate and highlight any of them, and a Spread button that lays them
-out on a grid so a model can be looked at part by part.
+It works like formats/level_geometry/mdat_viewer.py, plus a list of parts that can be hidden, shown
+alone or highlighted, and a Spread button that lays the parts out on a grid.
 """
+
 import ctypes
 import math
 
@@ -16,56 +11,42 @@ import numpy as np
 from OpenGL import GL
 from gui import gl_draw
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import (QAction, QImage, QMatrix4x4,
-                          QVector2D, QVector4D)
-from PyQt6.QtOpenGL import (
-    QOpenGLBuffer,
-    QOpenGLShader,
-    QOpenGLVertexArrayObject,
-)
+from PyQt6.QtGui import QAction, QImage, QMatrix4x4, QVector2D, QVector4D
+from PyQt6.QtOpenGL import QOpenGLBuffer, QOpenGLShader, QOpenGLVertexArrayObject
 from PyQt6.QtOpenGLWidgets import QOpenGLWidget
-from PyQt6.QtWidgets import (
-    QAbstractItemView, QFileDialog, QHBoxLayout, QHeaderView, QLabel,
-    QMenu, QMessageBox, QPushButton, QSplitter, QStyle, QTableWidget,
-    QTableWidgetItem, QToolBar, QVBoxLayout, QWidget,
-)
+from PyQt6.QtWidgets import QLabel, QMessageBox, QStyle, QToolBar, QVBoxLayout
 
 from gui import gl_profile
 from gui.widgets.camera_controls import (
-    CONTROLS_HINT, MODEL_HEADING, MODEL_LIFT, MODEL_PITCH, CameraControls,
-    CameraEventMixin, navigating, scene_of,
+    CONTROLS_HINT,
+    MODEL_HEADING,
+    MODEL_LIFT,
+    MODEL_PITCH,
+    CameraControls,
+    CameraEventMixin,
+    navigating,
+    scene_of,
 )
 from psx import draw_order
-from psx import vram as psx_vram
-from game import texture_window, depth_cue
+from game.visuals import texture_window, depth_cue
 from formats.archive.format_detect import FormatError
 from formats.animation.clut_animation import ClutAnimationMixin
 from gui.widgets.origin_axes import OriginAxes
-from formats.models import gltf_export
+from formats.blender import gltf_export
 from gui import theme
-from gui.widgets import export_dialog, polygon_pick
-from gui.widgets.texture_panel import TexturePanel
-from formats.models import smst_edit
+from gui.dialogs import export_dialog
+from gui.widgets import polygon_pick
 from game import labels
-from game import placement
+from game.objects import placement
 from formats.models.smst_parser import parse_smst, read_smst_bytes
-from gui.i18n import tr as _tr, N_
+from gui.i18n import tr as _tr
 
-# Which columns of the part table hold the name somebody typed and the
-# checkbox that shows or hides a part. Name leads, since that's what a
-# named model actually gets picked out by; the part number is what a
-# hex editor or a print statement still needs, so it stays right next
-# to it rather than disappearing.
-NAME_COLUMN = 0
-PART_COLUMN = 1
-
-# World units per GL unit. A level MDAT is thousands of units across and
-# is drawn at 1000 (formats/collision/scld_render.UNIT_SCALE); a character is
-# about 200, so it gets its own scale rather than arriving invisible.
+# World units per GL unit. A level is thousands of units across and uses 1000
+# (formats/level_collision/scld_render.UNIT_SCALE). A character is about 200, so it needs a smaller
+# value.
 UNIT_SCALE = 100.0
 
-# How far apart the parts sit when spread out, as a multiple of the
-# biggest part - enough of a gap to see where one ends.
+# Distance between the parts when spread out, as a multiple of the largest part.
 SPREAD_GAP = 1.35
 
 # What the parts that aren't selected fade to while one is highlighted.
@@ -75,32 +56,30 @@ DIMMED_ALPHA = 0.15
 # texture-page byte. B is what is already in the framebuffer, F the
 # incoming pixel. They apply only where the face's draw code sets the
 # semi-transparency bit AND the texel's palette entry sets STP.
-HALF = 0        # B/2 + F/2
-ADD = 1         # B + F
-SUBTRACT = 2    # B - F
-QUARTER = 3     # B + F/4
+HALF = 0  # B/2 + F/2
+ADD = 1  # B + F
+SUBTRACT = 2  # B - F
+QUARTER = 3  # B + F/4
 
-# What weight a blended texel is drawn at in each mode. The blend
-# function supplies the rest of the sum; this is the part of it that
-# varies per texel, so it goes through the shader instead.
+# The weight of a blended texel in each mode. It depends on the texel, so it is passed to the
+# shader; the blend function does the other part.
 WEIGHTS = {HALF: 0.5, ADD: 1.0, SUBTRACT: 1.0, QUARTER: 0.25}
 # _draw_pass's blend for every blended range in order, each its own mode.
 ORDERED = "ordered"
 
-# The selection outline, matching formats/geometry/mdat_viewer.py: yellow for the
-# picked polygon, a dimmer amber for the rest of the part it sits in.
+# The selection outline, matching formats/level_geometry/mdat_viewer.py: yellow for the picked
+# polygon, a darker amber for the other polygons of its part.
 POLYGON_OUTLINE = (1.0, 1.0, 0.2)
 GROUP_OUTLINE = (0.75, 0.55, 0.1)
 
-# The placeholder drawn where a spread-out part has no geometry. Dim and
-# grey on purpose: it marks a hole in the model, and should not read as
-# something that is there.
+# Placeholder for a part without geometry in the spread view. Grey, so that it is not mistaken for
+# geometry.
 EMPTY_MARKER_COLOR = (0.42, 0.45, 0.50)
 # How much of its grid cell the marker fills.
 EMPTY_MARKER_SIZE = 0.4
 
-# PSX draw modes, by the type byte a packet carries - the same names
-# formats/geometry/mdat_panel.py uses, for the same bits.
+# PSX draw modes, by the packet's type byte, with the same names as in
+# formats/level_geometry/mdat_panel.py.
 BLEND_NAMES = {0: "half", 1: "add", 2: "subtract", 3: "quarter"}
 
 
@@ -125,8 +104,14 @@ def grey_palette(array):
     5-bit luminance, (77 R + 150 G + 29 B) >> 8, in all three channels (matches
     99.7% of the 4,349 palette words that changed between two DuckStation states)."""
     out = array.copy()
-    luma = ((77 * (out[:, 0] >> 3).astype(int) + 150 * (out[:, 1] >> 3).astype(int)
-             + 29 * (out[:, 2] >> 3).astype(int)) >> 8).astype(np.uint8) << 3
+    luma = (
+        (
+            77 * (out[:, 0] >> 3).astype(int)
+            + 150 * (out[:, 1] >> 3).astype(int)
+            + 29 * (out[:, 2] >> 3).astype(int)
+        )
+        >> 8
+    ).astype(np.uint8) << 3
     out[:, 0] = out[:, 1] = out[:, 2] = luma
     return out
 
@@ -138,13 +123,9 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        # The alpha buffer is what the transparent background of the GIF
-        # export is drawn into. It comes as one more thing on top of the
-        # application's own format rather than as a format of its own: a
-        # bare QSurfaceFormat() here answers for the version and the
-        # profile as well, and so used to drop this widget - and every
-        # LevelViewer built on it, which is an SMSTViewer - back to a
-        # context its shaders cannot compile in. See gui/gl_profile.py.
+        # The alpha buffer is for the transparent background of an exported GIF. It is added to the
+        # application's own format, because a bare QSurfaceFormat() would also reset the OpenGL
+        # version. See gui/gl_profile.py.
         self.setFormat(gl_profile.surface_format(alpha_buffer_size=8))
         self.model_data = None
         self.source = None
@@ -165,28 +146,26 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
         self.index_texture = None
         self.vram_raw_bytes = bytearray()
-        # Set by MainWindow when it knows which skeleton this area's
-        # models are posed on, so an export can be rigged rather than a
-        # heap of loose parts. None just means nobody has said.
+        # The skeleton used by this area's models, set by MainWindow, so that an export is rigged.
+        # None if it is not known.
         self.export_bones = None
         self.export_name = None
         self.vram_qimage = None
-        self.clut_map = {}                  # CLUT address -> GL texture id
+        self.clut_map = {}  # CLUT address -> GL texture id
 
         # A QOpenGLWidget has no usable context until Qt has painted it
         # once, and a file can be selected in the tree well before that -
         # so everything here is worked out on the CPU when it's asked
         # for and uploaded from _sync_gl() at the top of paintGL.
-        self._arrays = None                 # (positions, colors, texcoords, indices)
-        self._clut_arrays = {}              # CLUT address -> 16x4 uint8
-        self._clut_transparency = {}        # CLUT address -> whether it blends
+        self._arrays = None  # (positions, colors, texcoords, indices)
+        self._clut_arrays = {}  # CLUT address -> 16x4 uint8
+        self._clut_transparency = {}  # CLUT address -> whether it blends
         # Palettes whose 16 entries have changed since the last paint -
         # what an animation leaves behind, flushed by _sync_gl.
         self._cluts_dirty = set()
         self._geometry_dirty = False
-        # Only the vertex positions changed - see refresh_positions. A
-        # pose is the common case by far and it touches nothing else,
-        # so it does not pay for the full rebuild.
+        # Only the vertex positions changed - see refresh_positions. This happens on every animation
+        # frame, so the full rebuild is skipped.
         self._positions_dirty = False
         self._vram_dirty = False
 
@@ -194,7 +173,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         # needs to draw that run and decide whether to draw it at all.
         self.draw_ranges = []
         self.hidden_groups = set()
-        self.carries = {}               # group: where it is drawn instead, see _set_carry()
+        self.carries = {}  # group: where it is drawn instead, see _set_carry()
         self.highlighted_group = None
 
         # One polygon picked out of the model, and the outline it is
@@ -228,13 +207,10 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         # Animation's two limbs are an oven's base and lid, groups 12
         # and 13 of a twenty-group room. See ANMPViewer's First group.
         self.pose_first_group = 0
-        # {spare part: the limb it stands in for}. A spare sits past the
-        # animated limbs, so it has no transform of its own - without
-        # this it stays put while the rest of the model moves, which is
-        # what made a swapped-in variation look frozen.
+        # {spare part: the limb it replaces}. A spare has no transform in the animation, so it uses
+        # the transform of that limb.
         self.pose_spares = {}
-        # On by default: stacked at the origin is how the file has the
-        # parts, but it is not how anyone wants to first see a model.
+        # On by default, because in the file all parts are at the origin and overlap.
         self.spread = True
         # How big the loaded model is, in GL units - the clip planes are
         # set from it. A character is about 1.5 across and a level asset
@@ -252,7 +228,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         # animates the same way its area's room does, and out of the
         # same table: parts 72-77 of AREA_04's Fishermen's Town pack are
         # its water.
-        self.uv_offsets = {}        # CLUT address -> (du, dv) in atlas units
+        self.uv_offsets = {}  # CLUT address -> (du, dv) in atlas units
         self.init_clut_animation()
 
         self.toolbar = QToolBar(self)
@@ -260,16 +236,16 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.toolbar.setObjectName("viewerToolbar")
 
         self.texture_mode_action = QAction(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_DialogYesButton),
-            _tr("Texture Mode"), self)
+            self.style().standardIcon(QStyle.StandardPixmap.SP_DialogYesButton), _tr("Texture Mode"), self
+        )
         self.texture_mode_action.setCheckable(True)
         self.texture_mode_action.setChecked(True)
         self.texture_mode_action.toggled.connect(self.toggle_texture_mode)
         self.toolbar.addAction(self.texture_mode_action)
 
         self.culling_action = QAction(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_BrowserReload),
-            _tr("Backface Culling"), self)
+            self.style().standardIcon(QStyle.StandardPixmap.SP_BrowserReload), _tr("Backface Culling"), self
+        )
         self.culling_action.setCheckable(True)
         self.culling_action.setChecked(self.culling_enabled)
         self.culling_action.toggled.connect(self.toggle_culling)
@@ -277,32 +253,40 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
         self.spread_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogDetailedView),
-            _tr("Spread Parts"), self)
+            _tr("Spread Parts"),
+            self,
+        )
         self.spread_action.setCheckable(True)
         self.spread_action.setChecked(self.spread)
         self.spread_action.setToolTip(
-            _tr("Lay the parts out on a grid. Nothing in an SMST says where a "
-            "part belongs - that is in the animation data - so stacked at "
-            "the origin is how the file actually has them."))
+            _tr(
+                "Show the parts on a grid. An SMST does not contain the positions of its parts "
+                "(they are in the animation data), so without this they are all at the origin."
+            )
+        )
         self.spread_action.toggled.connect(self.toggle_spread)
         self.toolbar.addAction(self.spread_action)
 
         frame_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogContentsView),
-            _tr("Frame Model"), self)
+            _tr("Frame Model"),
+            self,
+        )
         frame_action.triggered.connect(lambda: self.frame_model())
         self.toolbar.addAction(frame_action)
 
         self.origin_action = QAction(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_ArrowUp),
-            _tr("Origin"), self)
+            self.style().standardIcon(QStyle.StandardPixmap.SP_ArrowUp), _tr("Origin"), self
+        )
         self.origin_action.setCheckable(True)
         self.origin_action.setChecked(self.show_origin)
         self.origin_action.setToolTip(
-            _tr("Mark the world origin: X red, Y green, Z blue, with the "
-            "negative half of each axis dimmed. An SMST's parts are each "
-            "modelled around their own origin, so this is where they are "
-            "all stacked before a skeleton stands them up."))
+            _tr(
+                "Mark the world origin: X red, Y green, Z blue, with the negative half of each "
+                "axis dimmed. Every part of an SMST is modelled around its own origin, so "
+                "without a skeleton they are all at this point."
+            )
+        )
         self.origin_action.toggled.connect(self.toggle_origin)
         self.toolbar.addAction(self.origin_action)
         self.toolbar.addAction(self.make_animate_action())
@@ -312,23 +296,26 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         # the animation as well, and two Export buttons on one screen
         # is one too many.
         self.export_action = QAction(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_DialogOpenButton),
-            _tr("Export glTF"), self)
+            self.style().standardIcon(QStyle.StandardPixmap.SP_DialogOpenButton), _tr("Export glTF"), self
+        )
         self.export_action.triggered.connect(self.export_to_gltf)
         self.toolbar.addAction(self.export_action)
 
         # Everything the view animates - palettes, UV strips, whole cells -
         # as the view draws it, one game frame a tick (gui/widgets/view_gif.py).
         self.gif_action = QAction(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay),
-            _tr("Save GIF"), self)
+            self.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay), _tr("Save GIF"), self
+        )
         self.gif_action.setToolTip(
-            _tr("Record one loop of everything this view animates - palettes, "
-            "UV strips and whole texture cells - as an animated GIF, from "
-            "where the camera is now."))
+            _tr(
+                "Record one loop of all animations in this view (palettes, UV strips and texture "
+                "cells) as an animated GIF, from the current camera position."
+            )
+        )
         self.gif_action.triggered.connect(self.save_gif)
         self.toolbar.addAction(self.gif_action)
         from gui.widgets.camera_controls import install_camera_tools
+
         install_camera_tools(self, self._picked_points)
 
         self.stats_label = QLabel(self)
@@ -340,13 +327,13 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.controls_label.setText(_tr(CONTROLS_HINT))
         self.controls_label.raise_()
         from gui.widgets.camera_controls import install_orbit_view
-        install_orbit_view(self, "smst", True,
-                           lambda: self._positions() if self.model_data else None)
+
+        install_orbit_view(self, "smst", True, lambda: self._positions() if self.model_data else None)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        layout.setSpacing(0)  # stacked toolbars sit flush
+        layout.setSpacing(0)  # no space between the toolbars
         layout.addWidget(self.toolbar)
         layout.addStretch()
 
@@ -364,20 +351,10 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.update()
 
     def load_smst_data(self, dat_file_path, address, size):
-        """Load the SMST at `address`. Returns False (having said why)
-        rather than raising, so a mislabelled row can't take the window
-        down with it."""
+        """Load the SMST at `address`. On an error it prints the reason and returns False."""
         try:
-            # The same bytes twice over - once parsed for the model,
-            # once kept whole for copy/paste (see formats/models/smst_edit.py)
-            # - so both come from read_smst_bytes() and neither can be
-            # the disc's copy while the other is a staged edit's. That
-            # split used to happen here: the model came from load_smst(),
-            # which does check a staged edit, but self.blob was read
-            # straight off disk regardless - so reselecting an edited
-            # model after looking at something else showed it correctly
-            # but pasted a SECOND part onto the pre-edit bytes, quietly
-            # dropping the first paste.
+            # The model and the raw copy kept for pasting (formats/models/smst_edit.py) must come
+            # from the same bytes, or a second paste would lose the first.
             blob = read_smst_bytes(dat_file_path, address, size)
             self.model_data = parse_smst(blob, address=address)
         except (FormatError, OSError, ValueError) as e:
@@ -394,10 +371,12 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self._settle(reset_view=True)
         name = self._model_name()
         named = f' "{name}"' if name else ""
-        print(f"selected: SMST @ 0x{address:X}{named}  size 0x{size:X}  "
-              f"{len(self.model_data['groups'])} group(s)  "
-              f"{self.model_data['tri_count']} tris  "
-              f"{self.model_data['quad_count']} quads")
+        print(
+            f"selected: SMST @ 0x{address:X}{named}  size 0x{size:X}  "
+            f"{len(self.model_data['groups'])} group(s)  "
+            f"{self.model_data['tri_count']} tris  "
+            f"{self.model_data['quad_count']} quads"
+        )
         self.frame_model()
         return True
 
@@ -419,21 +398,14 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         content = labels.content_key(self.blob)
         if not content:
             return ""
-        return placement.model_name(placement.load_model_names(), content,
-                                    group_index)
+        return placement.model_name(placement.load_model_names(), content, group_index)
 
     def show_blob(self, blob):
-        """Draw an SMST that is in memory rather than on the disc.
-
-        What a paste needs: the edited bytes have to be on screen before
-        anything is saved, or there is no way to tell whether the paste
-        did what was wanted. The camera and what is hidden are left
-        alone - the model is the same model with one part swapped, and
-        re-framing it would throw away the view you were looking at it
-        from."""
+        """Draw an SMST that is in memory and not on the disc, such as the result of a paste before
+        saving. The camera and the hidden parts stay as they are.
+        """
         try:
-            model = parse_smst(bytes(blob), address=self.model_data["address"]
-                               if self.model_data else 0)
+            model = parse_smst(bytes(blob), address=self.model_data["address"] if self.model_data else 0)
         except (FormatError, ValueError) as e:
             print(f"Error reading the edited SMST: {e}")
             return False
@@ -455,11 +427,9 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         else:
             # The parts are the same parts, but a polygon index is not
             # the same polygon any more.
-            self.hidden_groups = {g for g in self.hidden_groups
-                                  if g < len(self.model_data["groups"])}
+            self.hidden_groups = {g for g in self.hidden_groups if g < len(self.model_data["groups"])}
         self.selected_polygon = None
-        self._outline_arrays = (np.zeros(0, dtype=np.float32),
-                                np.zeros(0, dtype=np.float32))
+        self._outline_arrays = (np.zeros(0, dtype=np.float32), np.zeros(0, dtype=np.float32))
         self._invalidate_pick_cache()
         self.prepare_buffers()
         self.update()
@@ -471,26 +441,19 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
     # --- geometry ----------------------------------------------------
 
     def _spread_offsets(self):
-        """Where each part's centre is moved to when spread out: a
-        square grid in reading order, big enough for the biggest part.
+        """Where each part goes when they are spread out: a square grid in reading order, with cells
+        as big as the biggest part.
 
-        EVERY part takes a cell, empty ones included. Skipping them - as
-        this used to - closed the gap up, so the nth thing on screen was
-        not part n and the grid could not be counted along to find a
-        part by its number. An empty cell is drawn as an outline instead
-        (see _empty_marker_lines), which says "part 7 is empty" where a
-        closed-up grid said nothing at all."""
+        Empty parts take a cell too, so parts can be found by counting. Those are drawn as an
+        outline (see _empty_marker_lines).
+        """
         groups = list(self.groups)
         drawn = [g for g in groups if not g.empty]
         if not drawn:
             return {}
-        # Sized off the 90th percentile rather than the largest part.
-        # On a character they're the same number, but an asset pack has
-        # a handful of enormous parts (a water surface across a whole
-        # room) among small ones, and spacing the grid for those leaves
-        # every other part a dot.
-        step = max(float(np.percentile([g.radius * 2 for g in drawn], 90))
-                   * SPREAD_GAP, 1.0)
+        # Based on the 90th percentile of part sizes. An asset pack has a few very large parts, such
+        # as a water surface, and spacing the grid for those would make all other parts too small.
+        step = max(float(np.percentile([g.radius * 2 for g in drawn], 90)) * SPREAD_GAP, 1.0)
         columns = max(1, math.ceil(math.sqrt(len(groups))))
         rows = math.ceil(len(groups) / columns)
         self._spread_step = step
@@ -506,11 +469,11 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         return offsets
 
     def _empty_marker_lines(self):
-        """A dashed-looking square at each empty part's cell.
+        """A square outline in the cell of each empty part.
 
-        Only while spread out: stacked at the origin every cell is the
-        same point, and a pile of identical squares says nothing. An
-        empty part has no vertices, so its offset IS its cell centre."""
+        Only when spread out. An empty part has no vertices, so its offset is the centre of its
+        cell.
+        """
         if not self.spread or not self.model_data:
             return np.zeros(0, dtype=np.float32), np.zeros(0, dtype=np.float32)
         empties = [g for g in self.groups if g.empty]
@@ -524,17 +487,19 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             if at is None:
                 continue
             x, y, z = at
-            corners = [(x - half, y - half, z), (x + half, y - half, z),
-                       (x + half, y + half, z), (x - half, y + half, z)]
-            # The square, plus its diagonals - an outline alone reads as
-            # a part that happens to be flat, a crossed one does not.
+            corners = [
+                (x - half, y - half, z),
+                (x + half, y - half, z),
+                (x + half, y + half, z),
+                (x - half, y + half, z),
+            ]
+            # The square with its diagonals. Without them it could be mistaken for a flat part.
             pairs = [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2), (1, 3)]
             for a, b in pairs:
                 positions.extend(corners[a])
                 positions.extend(corners[b])
                 colors.extend(EMPTY_MARKER_COLOR * 2)
-        return (np.array(positions, dtype=np.float32) / UNIT_SCALE,
-                np.array(colors, dtype=np.float32))
+        return (np.array(positions, dtype=np.float32) / UNIT_SCALE, np.array(colors, dtype=np.float32))
 
     def set_pose(self, transforms, pivots):
         """Pose the parts from an animation frame.
@@ -546,30 +511,23 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.pose = transforms
         self.pose_pivots = pivots
         if transforms is not None and self.spread:
-            self.spread_action.setChecked(False)   # rebuilds on its own
+            self.spread_action.setChecked(False)  # rebuilds on its own
             return
         if self.model_data:
             self.refresh_positions()
         self.update()
 
     def refresh_positions(self):
-        """Recompute just the vertex positions for a new pose.
-
-        Everything else a frame needs - the colours, the UVs, the index
-        runs, the palettes - is the same from one frame to the next, so
-        rebuilding it per frame was most of what playback cost. A
-        twenty-part model took 4.3ms a frame where a six-part one took
-        0.5, and at 90 ticks a second that is a third of the budget
-        spent re-uploading textures that had not changed."""
+        """Recompute only the vertex positions for a new pose. Colours, UVs, indices and palettes do
+        not change between frames, and rebuilding them would make playback slow.
+        """
         if self._arrays is None:
             self.prepare_buffers()
             return
         positions, colors, tex_coords, indices, windows, levels = self._arrays
-        self._arrays = (self._positions().flatten(), colors, tex_coords, indices,
-                        windows, levels)
+        self._arrays = (self._positions().flatten(), colors, tex_coords, indices, windows, levels)
         self._positions_dirty = True
-        # The vertices just moved, so the picking arrays and the outline
-        # built off them are stale.
+        # The vertices moved, so the picking arrays and the outline are outdated.
         self._invalidate_pick_cache()
         self._build_outline()
 
@@ -589,9 +547,10 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 rotation, offset = self.pose[which]
                 pivot = self.pose_pivots[which]
                 at = group.first_vertex
-                block = verts[at:at + group.vertex_count].astype(np.float64)
-                verts[at:at + group.vertex_count] = (
-                    (block - pivot) @ rotation.T + offset).astype(np.float32)
+                block = verts[at : at + group.vertex_count].astype(np.float64)
+                verts[at : at + group.vertex_count] = ((block - pivot) @ rotation.T + offset).astype(
+                    np.float32
+                )
         elif self.spread:
             offsets = self._spread_offsets()
             for group in self.groups:
@@ -599,7 +558,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 if offset is None or not group.vertex_count:
                     continue
                 at = group.first_vertex
-                verts[at:at + group.vertex_count] += np.array(offset, dtype=np.float32)
+                verts[at : at + group.vertex_count] += np.array(offset, dtype=np.float32)
         return verts / UNIT_SCALE
 
     def prepare_buffers(self):
@@ -612,9 +571,8 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         # The spread grid is worked out in here, so the placeholders
         # standing on it are rebuilt at the same time.
         self._marker_arrays = self._empty_marker_lines()
-        # A new model means new palette textures, so anything bound to
-        # the old ones has to go; load_animations() rebinds once
-        # the groups below exist.
+        # The old model's palette textures are gone, so drop what was bound to them.
+        # load_animations() binds again once the groups below exist.
         self.clear_clut_animations()
         self.uv_offsets = {}
         self._clut_arrays = {}
@@ -623,16 +581,15 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         if not self.model_data or not self.model_data.get("vertices"):
             return
 
-        # Indices are grouped by part first and by CLUT within it, so a
-        # part is one contiguous stretch of the buffer and hiding it is
-        # skipping a few draws rather than rebuilding anything.
+        # Indices are grouped by part and then by CLUT, so a part is one continuous range and can be
+        # hidden by skipping its draw calls.
         indices = []
         ranges = []
         faces = self.model_data["faces"]
         info = self.model_data["texture_info"]
         for group in self.groups:
             by_clut = {}
-            runs = []               # semi-transparent faces, in their order
+            runs = []  # semi-transparent faces, in their order
             for f in range(group.first_face, group.first_face + group.face_count):
                 entry = info[f]
                 clut, transparent = entry[1], entry[2]
@@ -651,10 +608,8 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                         runs.append((key, list(faces[f])))
                     continue
                 by_clut.setdefault(key, []).extend(faces[f])
-            for (clut, transparent, blend), face_indices in (
-                    list(by_clut.items()) + runs):
-                ranges.append((group.index, clut, len(indices) * 4,
-                               len(face_indices), transparent, blend))
+            for (clut, transparent, blend), face_indices in list(by_clut.items()) + runs:
+                ranges.append((group.index, clut, len(indices) * 4, len(face_indices), transparent, blend))
                 indices.extend(face_indices)
                 if clut not in self._clut_arrays:
                     shared = transparent or self.shared_palettes
@@ -673,9 +628,9 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self._geometry_dirty = True
 
     def _sync_gl(self):
-        """Push whatever changed since the last frame into the context.
-        Called from paintGL, which is the first place a QOpenGLWidget's
-        context is reliably current."""
+        """Upload everything that changed since the last frame. Called from paintGL, where the
+        OpenGL context is always current.
+        """
         if self._vram_dirty:
             self._vram_dirty = False
             if self.index_texture is not None:
@@ -686,20 +641,23 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 ptr.setsize(self.vram_qimage.sizeInBytes())
                 self.index_texture = GL.glGenTextures(1)
                 GL.glBindTexture(GL.GL_TEXTURE_2D, self.index_texture)
-                GL.glTexImage2D(GL.GL_TEXTURE_2D, 0, GL.GL_RGBA,
-                                self.vram_qimage.width(), self.vram_qimage.height(),
-                                0, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE, ptr.asstring())
-                GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER,
-                                   GL.GL_NEAREST)
-                GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER,
-                                   GL.GL_NEAREST)
+                GL.glTexImage2D(
+                    GL.GL_TEXTURE_2D,
+                    0,
+                    GL.GL_RGBA,
+                    self.vram_qimage.width(),
+                    self.vram_qimage.height(),
+                    0,
+                    GL.GL_RGBA,
+                    GL.GL_UNSIGNED_BYTE,
+                    ptr.asstring(),
+                )
+                GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_NEAREST)
+                GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_NEAREST)
 
         if self._cluts_dirty:
-            # An animation moved a palette on a frame. Nothing but the
-            # texture's 16 entries changes - the draw calls are already
-            # grouped and bound by palette - so this rewrites them where
-            # they stand. Skipped when the geometry is being rebuilt
-            # below, which uploads every palette afresh anyway.
+            # An animation changed a palette. Only the 16 entries of its texture are updated.
+            # Skipped when the geometry is rebuilt below, because that uploads all palettes.
             if not self._geometry_dirty:
                 for address in self._cluts_dirty:
                     tex_id = self.clut_map.get(address)
@@ -707,8 +665,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                     if tex_id is None or array is None:
                         continue
                     GL.glBindTexture(GL.GL_TEXTURE_1D, tex_id)
-                    GL.glTexSubImage1D(GL.GL_TEXTURE_1D, 0, 0, 16, GL.GL_RGBA,
-                                       GL.GL_UNSIGNED_BYTE, array)
+                    GL.glTexSubImage1D(GL.GL_TEXTURE_1D, 0, 0, 16, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE, array)
             self._cluts_dirty = set()
 
         if self._positions_dirty and not self._geometry_dirty:
@@ -732,8 +689,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
         if self.clut_map:
             GL.glDeleteTextures(list(self.clut_map.values()))
-        self.clut_map = {address: self._upload_clut(array)
-                         for address, array in self._clut_arrays.items()}
+        self.clut_map = {address: self._upload_clut(array) for address, array in self._clut_arrays.items()}
 
         positions, colors, tex_coords, indices, windows, levels = self._arrays
         if not self.index_buffer.isCreated():
@@ -743,11 +699,12 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
         self.vao.bind()
         for buffer, array, size, location in (
-                (self.vertex_buffer, positions, 3, 0),
-                (self.color_buffer, colors, 3, 1),
-                (self.texcoord_buffer, tex_coords, 2, 2),
-                (self.window_buffer, windows, 1, 3),
-                (self.level_buffer, levels, 1, 4)):
+            (self.vertex_buffer, positions, 3, 0),
+            (self.color_buffer, colors, 3, 1),
+            (self.texcoord_buffer, tex_coords, 2, 2),
+            (self.window_buffer, windows, 1, 3),
+            (self.level_buffer, levels, 1, 4),
+        ):
             if not buffer.isCreated():
                 buffer.create()
             buffer.bind()
@@ -758,62 +715,57 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.vao.release()
 
     def _clut_from_vram(self, address, transparent=False):
-        """One 16-colour palette out of the VRAM, in the same 5-bit
-        BGR555 the PSX stores it as - the same read
-        MDATViewer.extract_clut_from_vram does.
+        """One 16-colour palette from VRAM, in the PSX's 5-bit BGR555, the same as
+        MDATViewer.extract_clut_from_vram.
 
-    The PSX decides transparency per TEXEL, not per polygon. A palette
-    entry is 16 bits: five each of B, G, R and, at the top, STP. What
-    that bit means depends on the primitive:
+        The PSX decides transparency for each TEXEL. The top bit of a palette entry, STP, sets
+        whether it can blend:
 
-      word == 0x0000            never drawn, whatever the primitive is
-      STP set, primitive blends blended against what is behind it
-      STP set, primitive opaque drawn opaque
-      STP clear                 drawn opaque, ALWAYS
+            word == 0x0000            never drawn
+            STP set, primitive blends drawn over what is behind it, blended
+            STP set, primitive opaque drawn opaque
+            STP clear                 drawn opaque, ALWAYS
 
-    The last line is the one that matters here. A primitive carrying the
-    semi-transparency bit does not make the whole polygon see-through -
-    it only enables blending for the texels whose palette entry asks for
-    it. Every boss pig is built from faces that all carry that bit, and
-    their palettes are about 95% STP-clear, so the hardware draws them
-    solid; blending the lot made them ghosts. The water pig is the
-    exception that proves it - 89% of its entries DO set STP, and it is
-    meant to look like water."""
+        So a primitive marked semi-transparent is only transparent where its palette has STP set.
+        """
         if address < 0:
             # Captured untextured GPU polygons share the ordinary textured
             # draw path with an all-white synthetic palette. Their packet
             # colour is therefore shown directly, including its blend bit.
             alpha = 128 if transparent else 255
             return np.full((16, 4), (255, 255, 255, alpha), dtype=np.uint8)
-        return self._filtered(self._clut_from_bytes(
-            bytes(self.vram_raw_bytes[address:address + 32]), transparent))
+        return self._filtered(
+            self._clut_from_bytes(bytes(self.vram_raw_bytes[address : address + 32]), transparent)
+        )
 
-    # True where one palette serves semi and opaque faces alike (the level
-    # view): it keeps STP always and each draw says whether to read it.
+    # True where one palette is used by both semi-transparent and opaque faces (the level view). STP
+    # is then always kept, and each draw call sets whether it is used.
     shared_palettes = False
-    palette_filter = None               # e.g. grey_palette: the time-stopped look
+    palette_filter = None  # e.g. grey_palette: the time-stopped look
 
     def _filtered(self, array):
         return self.palette_filter(array) if self.palette_filter else array
 
     def set_palette_filter(self, function):
-        """Show every palette through `function` (RGBA 16x4 -> RGBA 16x4), or as it is."""
-        if function is None and self.palette_filter is None: return
+        """Show every palette changed by `function` (RGBA 16x4 -> RGBA 16x4), or unchanged."""
+        if function is None and self.palette_filter is None:
+            return
         # Not skipped when it is the same filter again: each load stage brings its own (ungreyed)
         # palettes with it, and they must go through it afresh.
         self.palette_filter = function
         for address in list(self._clut_arrays):
-            self._clut_arrays[address] = self._clut_from_vram(address, self._clut_transparency.get(address, False))
+            self._clut_arrays[address] = self._clut_from_vram(
+                address, self._clut_transparency.get(address, False)
+            )
             self._cluts_dirty.add(address)
         self.update()
 
     @staticmethod
     def _clut_from_bytes(raw, transparent=False):
-        """32 raw BGR555 bytes as the 16 RGBA entries the shader
-        samples. Split out of _clut_from_vram above because an animated
-        palette's bytes come from the area's overlay rather than from
-        VRAM (see formats/animation/clut_anim.py) and have to be read the same
-        way, STP bit and all."""
+        """32 raw BGR555 bytes as the 16 RGBA entries used by the shader. Separate from
+        _clut_from_vram, because the bytes of an animated palette come from the area's overlay
+        (see formats/animation/clut_anim.py).
+        """
         clut = []
         for i in range(16):
             at = i * 2
@@ -837,8 +789,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
     def _upload_clut(clut_array):
         tex_id = GL.glGenTextures(1)
         GL.glBindTexture(GL.GL_TEXTURE_1D, tex_id)
-        GL.glTexImage1D(GL.GL_TEXTURE_1D, 0, GL.GL_RGBA, 16, 0,
-                        GL.GL_RGBA, GL.GL_UNSIGNED_BYTE, clut_array)
+        GL.glTexImage1D(GL.GL_TEXTURE_1D, 0, GL.GL_RGBA, 16, 0, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE, clut_array)
         GL.glTexParameteri(GL.GL_TEXTURE_1D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_NEAREST)
         GL.glTexParameteri(GL.GL_TEXTURE_1D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_NEAREST)
         return tex_id
@@ -851,7 +802,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         return self._clut_arrays.keys()
 
     def animation_source(self):
-        """ClutAnimationMixin's hook - what to look for UV animations in."""
+        """Hook of ClutAnimationMixin: where to search for UV animations."""
         return self.vram_raw_bytes, self.model_data
 
     def apply_uv_offsets(self, offsets):
@@ -878,8 +829,10 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 continue
             transparent = self._clut_transparency.get(address, False)
             self._clut_arrays[address] = (
-                self._filtered(self._clut_from_bytes(raw, transparent)) if raw is not None
-                else self._clut_from_vram(address, transparent))
+                self._filtered(self._clut_from_bytes(raw, transparent))
+                if raw is not None
+                else self._clut_from_vram(address, transparent)
+            )
             self._cluts_dirty.add(address)
         self.update()
 
@@ -894,8 +847,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.update()
 
     def toggle_culling(self, checked):
-        # Applied in paintGL rather than here, for the same reason the
-        # uploads are - there may be no context yet.
+        # Applied in paintGL, because there may be no OpenGL context yet.
         self.culling_enabled = checked
         self.update()
 
@@ -919,6 +871,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
     def save_gif(self):
         from gui.widgets import view_gif
+
         view_gif.save_view(self, self.export_name or "model")
 
     def set_highlighted_group(self, index):
@@ -964,7 +917,11 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         where = f"SMST @ 0x{model['address']:X}"
         group = model["groups"][polygon["group"]]
         name = self._part_name(group.index)
-        label = _tr('group {0} ("{1}")').format(group.index, name) if name else _tr('group {0}').format(group.index)
+        label = (
+            _tr('group {0} ("{1}")').format(group.index, name)
+            if name
+            else _tr('group {0}').format(group.index)
+        )
         owner = f"{label} (@ 0x{model['address'] + group.offset:X})"
         return f"{where}  {polygon_pick.describe_polygon(polygon, owner=owner)}"
 
@@ -977,22 +934,22 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         back into a ray through the model."""
         radius = self.scene_radius or 5.0
         projection = QMatrix4x4()
-        projection.perspective(45.0, self.width() / max(self.height(), 1),
-                               max(0.01, radius / 500), max(100.0, radius * 10))
+        projection.perspective(
+            45.0, self.width() / max(self.height(), 1), max(0.01, radius / 500), max(100.0, radius * 10)
+        )
         view = QMatrix4x4()
         view.rotate(self.camera_controls.camera_angle_v, 1.0, 0.0, 0.0)
         view.rotate(self.camera_controls.camera_angle_h, 0.0, 1.0, 0.0)
-        view.translate(self.camera_controls.camera_x,
-                       self.camera_controls.camera_y,
-                       self.camera_controls.camera_z)
+        view.translate(
+            self.camera_controls.camera_x, self.camera_controls.camera_y, self.camera_controls.camera_z
+        )
         return projection * view
 
     def pick(self, x, y):
         """Which polygon is under the widget point, or None."""
         if not self.polygons:
             return None
-        ray = polygon_pick.ray_through(self._model_view_projection(), x, y,
-                                       self.width(), self.height())
+        ray = polygon_pick.ray_through(self._model_view_projection(), x, y, self.width(), self.height())
         if ray is None:
             return None
         hit = self._nearest_face(*ray)
@@ -1001,22 +958,26 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
     def _nearest_face(self, origin, direction):
         """(triangle, distance) of the nearest one drawn along a ray, or None."""
         if self._pick_vertices is None:
-            # The posed or spread positions, not the rest ones, so what
-            # gets picked is what is actually on screen.
+            # The posed or spread positions and not the rest ones, so that picking matches the
+            # screen.
             self._pick_vertices = self._positions().astype(np.float64)
             self._pick_faces, self._face_polygon = polygon_pick.build_face_index(
-                self.model_data["faces"], self.polygons,
-                len(self.model_data["faces"]))
+                self.model_data["faces"], self.polygons, len(self.model_data["faces"])
+            )
         # A hidden part is not on screen, so it cannot be clicked through
         # the gap where it is not being drawn.
         drawable = None
         if self.hidden_groups:
-            hidden = np.array([p["group"] in self.hidden_groups
-                               for p in self.polygons], dtype=bool)
+            hidden = np.array([p["group"] in self.hidden_groups for p in self.polygons], dtype=bool)
             drawable = ~hidden[self._face_polygon]
         return polygon_pick.nearest_face(
-            origin, direction, self._pick_vertices, self._pick_faces,
-            drawable, mvp=self._model_view_projection())
+            origin,
+            direction,
+            self._pick_vertices,
+            self._pick_faces,
+            drawable,
+            mvp=self._model_view_projection(),
+        )
 
     def sight_distance(self, eye, forward):
         """How far off the surface straight ahead is, or None: where the wheel stops."""
@@ -1031,12 +992,9 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         super().keyPressEvent(event)
 
     def mousePressEvent(self, event):
-        # Left-click picks. The camera is on the right button (see
-        # gui/widgets/camera_controls.py), so the left one is free for it
-        # - unless the navigation key is held, which is how a trackpad
-        # orbits, and then the drag belongs to the camera.
-        if (event.button() == Qt.MouseButton.LeftButton
-                and not navigating(event)):
+        # Left-click selects a polygon. With the navigation key held the drag moves the camera
+        # instead (see gui/widgets/camera_controls.py).
+        if event.button() == Qt.MouseButton.LeftButton and not navigating(event):
             self.setFocus(Qt.FocusReason.MouseFocusReason)
             point = event.position().toPoint()
             self.select(self.pick(point.x(), point.y()))
@@ -1046,24 +1004,21 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         super().mousePressEvent(event)
 
     def _build_outline(self):
-        """The line segments the selection is drawn with. Left on the
-        CPU - there may be no GL context yet - and uploaded by paintGL."""
+        """The line segments of the selection. Stored on the CPU, because there may be no GL context
+        yet, and uploaded by paintGL.
+        """
         positions, colors = [], []
         polygon = self.picked_polygon()
         if polygon is not None:
-            verts = (self._pick_vertices if self._pick_vertices is not None
-                     else self._positions())
+            verts = self._pick_vertices if self._pick_vertices is not None else self._positions()
             group = self.model_data["groups"][polygon["group"]]
-            for i in range(group.first_polygon,
-                           group.first_polygon + group.polygon_count):
+            for i in range(group.first_polygon, group.first_polygon + group.polygon_count):
                 other = self.polygons[i]
-                color = (POLYGON_OUTLINE if i == self.selected_polygon
-                         else GROUP_OUTLINE)
+                color = POLYGON_OUTLINE if i == self.selected_polygon else GROUP_OUTLINE
                 segments = polygon_pick.outline_segments(other, verts)
                 positions.extend(segments)
                 colors.extend(color * (len(segments) // 3))
-        self._outline_arrays = (np.array(positions, dtype=np.float32),
-                                np.array(colors, dtype=np.float32))
+        self._outline_arrays = (np.array(positions, dtype=np.float32), np.array(colors, dtype=np.float32))
 
     def _sync_outline(self):
         if self._outline_arrays is None:
@@ -1076,15 +1031,13 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         if not self.outline_vao.isCreated():
             self.outline_vao.create()
         self.outline_vao.bind()
-        for buffer, array, location in ((self.outline_vbo, positions, 0),
-                                        (self.outline_cbo, colors, 1)):
+        for buffer, array, location in ((self.outline_vbo, positions, 0), (self.outline_cbo, colors, 1)):
             if not buffer.isCreated():
                 buffer.create()
             buffer.bind()
             buffer.allocate(array.tobytes(), array.nbytes)
             GL.glEnableVertexAttribArray(location)
-            GL.glVertexAttribPointer(location, 3, GL.GL_FLOAT, GL.GL_FALSE,
-                                     0, None)
+            GL.glVertexAttribPointer(location, 3, GL.GL_FLOAT, GL.GL_FALSE, 0, None)
         self.outline_vao.release()
 
     def _draw_outline(self):
@@ -1111,23 +1064,20 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         if not self.marker_vao.isCreated():
             self.marker_vao.create()
         self.marker_vao.bind()
-        for buffer, array, location in ((self.marker_vbo, positions, 0),
-                                        (self.marker_cbo, colors, 1)):
+        for buffer, array, location in ((self.marker_vbo, positions, 0), (self.marker_cbo, colors, 1)):
             if not buffer.isCreated():
                 buffer.create()
             buffer.bind()
             buffer.allocate(array.tobytes(), array.nbytes)
             GL.glEnableVertexAttribArray(location)
-            GL.glVertexAttribPointer(location, 3, GL.GL_FLOAT, GL.GL_FALSE,
-                                     0, None)
+            GL.glVertexAttribPointer(location, 3, GL.GL_FLOAT, GL.GL_FALSE, 0, None)
         self.marker_vao.release()
 
     def _draw_empty_markers(self):
-        """Where the parts with no geometry sit on the spread grid.
+        """Placeholders for parts without geometry in the spread view.
 
-        Depth-tested, unlike the selection outline: a placeholder is a
-        thing standing in the grid among the others, not an annotation
-        over the top of them, so a part in front should hide it."""
+        Depth-tested, unlike the selection outline, so parts in front cover them.
+        """
         self._sync_markers()
         if not self.marker_vertex_count:
             return
@@ -1138,53 +1088,58 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.marker_vao.release()
 
     def export_to_gltf(self):
-        """Write the model out, rigged if a skeleton has been found.
+        """Export the model, rigged if its skeleton is known.
 
-        The bones come from whatever the ANMP viewer worked out for this
-        area, so a model exported while its animation is open carries
-        the same skeleton it is being posed on here."""
+        The skeleton is the one found by the ANMP viewer for this area.
+        """
         if not self.model_data:
             QMessageBox.warning(self, _tr("Nothing to export"), _tr("No SMST is loaded."))
             return
-        file_path, unlit = export_dialog.ask_model_path(
-            self, _tr("Save model"), self.export_name or "model")
+        file_path, unlit = export_dialog.ask_model_path(self, _tr("Save model"), self.export_name or "model")
         if not file_path:
             return
         try:
-            write = (gltf_export.write_gltf if file_path.lower().endswith(".gltf")
-                     else gltf_export.write_glb)
-            write(file_path, self.model_data, self.vram_raw_bytes,
-                  groups=self.groups, bones=self.export_bones,
-                  name=self.export_name or "model",
-                  skip=self.hidden_groups, unlit=unlit)
+            write = gltf_export.write_gltf if file_path.lower().endswith(".gltf") else gltf_export.write_glb
+            write(
+                file_path,
+                self.model_data,
+                self.vram_raw_bytes,
+                groups=self.groups,
+                bones=self.export_bones,
+                name=self.export_name or "model",
+                skip=self.hidden_groups,
+                unlit=unlit,
+            )
         except Exception as e:
             QMessageBox.critical(self, _tr("Export failed"), _tr("Couldn't write it:\n\n{0}").format(e))
             return
         rigged = _tr(" with its skeleton") if self.export_bones else ""
         QMessageBox.information(
-            self, _tr("Exported"),
-            _tr('Wrote the model{0} and {1} baked palette texture(s).').format(rigged, len({e[1] for e in self.model_data.get('texture_info') or ()})))
+            self,
+            _tr("Exported"),
+            _tr('Wrote the model{0} and {1} baked palette texture(s).').format(
+                rigged, len({e[1] for e in self.model_data.get('texture_info') or ()})
+            ),
+        )
 
     # --- camera ------------------------------------------------------
 
     def frame_model(self, heading=MODEL_HEADING, pitch=MODEL_PITCH):
-        """Put the whole model in shot, from the angle a character reads
-        best at. Everything the camera does after that - how far a wheel
-        notch moves it, how fast WASD flies - is measured off the size
-        this finds (see gui/widgets/camera_controls.py)."""
+        """Show the whole model, from an angle that suits a character. The size found here also sets
+        the camera's step and speed (see gui/widgets/camera_controls.py).
+        """
         scene = scene_of(self._positions()) if self.model_data else None
         if scene is None:
             return
         centre, radius = scene
         self.scene_radius = radius
-        self.camera_controls.glide_frame(centre, radius, heading, pitch,
-                                         lift=MODEL_LIFT)
+        self.camera_controls.glide_frame(centre, radius, heading, pitch, lift=MODEL_LIFT)
         self.update()
 
     def frame_selection(self):
-        """Ease the camera onto the highlighted part, keeping the angle it
-        is looked at from - or onto the whole model when no part is
-        picked. What F does in every view."""
+        """Move the camera to the highlighted part with the same angle, or to the whole model if no
+        part is picked. Used by F in every view.
+        """
         self.camera_controls.glide_to_points(self._selection_points())
         self.update()
 
@@ -1199,15 +1154,13 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         """The highlighted part's vertices, in GL units, or every vertex
         of the model when no part is highlighted."""
         positions = self._positions()
-        group = next((g for g in self.groups
-                      if g.index == self.highlighted_group), None)
+        group = next((g for g in self.groups if g.index == self.highlighted_group), None)
         if group is None and self.highlighted_group is not None:
             groups = list(self.groups)
             if 0 <= self.highlighted_group < len(groups):
                 group = groups[self.highlighted_group]
         if group is not None and group.vertex_count:
-            return positions[group.first_vertex:
-                             group.first_vertex + group.vertex_count]
+            return positions[group.first_vertex : group.first_vertex + group.vertex_count]
         return positions
 
     # --- GL ----------------------------------------------------------
@@ -1224,10 +1177,12 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
         self.shader_program = gl_draw.ShaderProgram()
         if not self.shader_program.addShaderFromSourceCode(
-                QOpenGLShader.ShaderTypeBit.Vertex,
-                """
+            QOpenGLShader.ShaderTypeBit.Vertex,
+            """
                 #version 330 core
-                """ + depth_cue.GLSL + """
+                """
+            + depth_cue.GLSL
+            + """
                 layout(location = 0) in vec3 position;
                 layout(location = 1) in vec3 color;
                 layout(location = 2) in vec2 texCoord;
@@ -1292,12 +1247,13 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                     // Off the screen: a triangle of three such vertices is clipped.
                     if (drop) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
                 }
-                """):
+                """,
+        ):
             print("Vertex shader compilation failed:", self.shader_program.log())
 
         if not self.shader_program.addShaderFromSourceCode(
-                QOpenGLShader.ShaderTypeBit.Fragment,
-                """
+            QOpenGLShader.ShaderTypeBit.Fragment,
+            """
                 #version 330 core
                 in vec2 fragTexCoord;
                 in vec3 fragColor;
@@ -1333,9 +1289,11 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 uniform vec2 uvOffset;
                 // Faces drawn through a texture window, and each window's
                 // (cell u, cell v, scroll u, scroll v) in texels - see
-                // game/texture_window.py.
+                // game/visuals/texture_window.py.
                 flat in int fragFlags;
-                """ + depth_cue.PALETTE_GLSL + """
+                """
+            + depth_cue.PALETTE_GLSL
+            + """
                 uniform bool windowed;
                 uniform int windowFastFlag;
                 uniform int windowSlowFlag;
@@ -1431,7 +1389,8 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                         if (plainTextures) outColor.rgb = vec3(0.7);
                     }
                 }
-                """):
+                """,
+        ):
             print("Fragment shader compilation failed:", self.shader_program.log())
 
         if not self.shader_program.link():
@@ -1455,17 +1414,21 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         cam = self.camera_controls
         parts = len(self.groups)
         shown = parts - len(self.hidden_groups)
-        line = (_tr('Parts: {0}/{1}  Tris: {2}  Quads: {3}').format(shown, parts, model.get('tri_count', 0) if model else 0, model.get('quad_count', 0) if model else 0))
+        line = _tr('Parts: {0}/{1}  Tris: {2}  Quads: {3}').format(
+            shown,
+            parts,
+            model.get('tri_count', 0) if model else 0,
+            model.get('quad_count', 0) if model else 0,
+        )
         moving = set(self.clut_animations) | set(self.uv_animations)
         if moving:
-            animated = sorted({group for group, clut, _o, _c, _t, _b
-                               in self.draw_ranges if clut in moving})
+            animated = sorted({group for group, clut, _o, _c, _t, _b in self.draw_ranges if clut in moving})
             what = []
             if self.clut_animations:
                 what.append(_tr('{0} palette(s)').format(len(self.clut_animations)))
             if self.uv_animations:
                 what.append(f"{len(self.uv_animations)} UV")
-            line += (_tr('  Animated: {0} on part(s) {1}').format(', '.join(what), _runs_text(animated)))
+            line += _tr('  Animated: {0} on part(s) {1}').format(', '.join(what), _runs_text(animated))
         self.stats_label.setText(line + "\n" + cam.status_text())
         self._place_labels()
 
@@ -1476,17 +1439,14 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
     def paintGL(self):
         self._sync_gl()
-        # Every frame starts from the state the passes below assume: an
-        # overlay left additive blending or depth writes off, and the next
-        # frame's solid faces came out added onto the background - and a
-        # depth mask left off keeps glClear from clearing depth at all.
+        # Reset the state the passes below expect. An overlay may have left blending on or depth
+        # writes off, and without depth writes glClear does not clear the depth either.
         GL.glDepthMask(GL.GL_TRUE)
         GL.glEnable(GL.GL_DEPTH_TEST)
         GL.glEnable(GL.GL_BLEND)
         GL.glBlendEquation(GL.GL_FUNC_ADD)
         GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
-        GL.glClearColor(*theme.view_background((0.1, 0.1, 0.1)),
-                        0.0 if self.transparent_background else 1.0)
+        GL.glClearColor(*theme.view_background((0.1, 0.1, 0.1)), 0.0 if self.transparent_background else 1.0)
         GL.glClear(GL.GL_COLOR_BUFFER_BIT | GL.GL_DEPTH_BUFFER_BIT)
         self.draw_backdrop()
         if self.culling_enabled:
@@ -1514,10 +1474,8 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.shader_program.setUniformValue("clutTexture", 1)
         windows = self.texture_windows
         self.shader_program.setUniformValue("windowed", bool(windows))
-        self.shader_program.setUniformValue(
-            "windowFast", QVector4D(*windows.get(1, (0.0, 0.0, 0.0, 0.0))))
-        self.shader_program.setUniformValue(
-            "windowSlow", QVector4D(*windows.get(2, (0.0, 0.0, 0.0, 0.0))))
+        self.shader_program.setUniformValue("windowFast", QVector4D(*windows.get(1, (0.0, 0.0, 0.0, 0.0))))
+        self.shader_program.setUniformValue("windowSlow", QVector4D(*windows.get(2, (0.0, 0.0, 0.0, 0.0))))
         by_mode = {rule.mode: rule for rule in self.window_rules}
         for mode, name in ((1, "Fast"), (2, "Slow")):
             rule = by_mode.get(mode)
@@ -1532,17 +1490,15 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.shader_program.setUniformValue("blendWeight", 1.0)
         self._draw_pass(transparent=False)
 
-        # A face flagged semi-transparent still draws most of its texels
-        # solid - the palette decides, per texel. So its opaque half goes
-        # down first, with depth writing, exactly like ordinary geometry.
+        # A semi-transparent face still has mostly solid texels, because the palette decides per
+        # texel. Its opaque texels are drawn first, with depth writing, like ordinary geometry.
         modes = sorted({r[5] for r in self.draw_ranges if r[4]})
         if modes:
             self.shader_program.setUniformValue("texelClass", 1)
             self._draw_pass(transparent=True)
 
-        # Whatever else the view hangs in the scene goes here: after the
-        # solid faces, before the blended ones - so a sprite inside
-        # something see-through is behind it rather than over it.
+        # Extra objects of the view are drawn here, after the solid faces and before the blended
+        # ones, so that a sprite inside a transparent surface is drawn correctly.
         self._draw_between_passes()
 
         if modes:
@@ -1562,17 +1518,17 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self._draw_empty_markers()
         self._draw_outline()
         if self.show_origin:
-            # Untextured and at full alpha, whatever the model is drawn
-            # with - the marker is not part of the art.
+            # Drawn without a texture and at full alpha, because the marker is not part of the
+            # model.
             self.shader_program.setUniformValue("useTextures", False)
             self.shader_program.setUniformValue("alpha", 1.0)
             self.origin_axes.draw(radius)
         self.shader_program.release()
 
     def _draw_between_passes(self):
-        """Hook for a view with something of its own to draw between the
-        solid faces and the blended ones. It must leave the shader, the
-        VAO and texture unit 0 as it found them."""
+        """Hook for a view that draws its own objects between the solid and the blended faces. It
+        must restore the shader, the VAO and texture unit 0.
+        """
 
     @staticmethod
     def _set_blend(mode):
@@ -1583,19 +1539,20 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         rest: a texel the hardware would leave opaque comes through at
         full weight in every mode below."""
         GL.glBlendEquation(GL.GL_FUNC_ADD)
-        if mode == ADD:                      # B + F
+        if mode == ADD:  # B + F
             GL.glBlendFunc(GL.GL_ONE, GL.GL_ONE)
-        elif mode == SUBTRACT:               # B - F
+        elif mode == SUBTRACT:  # B - F
             GL.glBlendEquation(GL.GL_FUNC_REVERSE_SUBTRACT)
             GL.glBlendFunc(GL.GL_ONE, GL.GL_ONE)
-        elif mode == QUARTER:                # B + F/4
+        elif mode == QUARTER:  # B + F/4
             GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE)
-        else:                                # HALF: B/2 + F/2
+        else:  # HALF: B/2 + F/2
             GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
 
     def _set_carry(self, carry):
-        """Draw what follows moved by (vertex ends, (n, 3, 4) matrices), a run
-        of vertices each; None: as it stands."""
+        """Draw the following faces moved by (vertex ends, (n, 3, 4) matrices), one run of vertices
+        each; None: not moved.
+        """
         program = self.shader_program
         program.setUniformValue("carryCount", 0 if carry is None else len(carry[0]))
         if carry is not None:
@@ -1615,8 +1572,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         # Every range in this pass treats the shared palette's STP bit alike.
         if self.shared_palettes:
             self.shader_program.setUniformValue("stpOpaque", not transparent)
-        for (group_index, clut, offset, count, is_transparent,
-             face_blend) in self.draw_ranges:
+        for group_index, clut, offset, count, is_transparent, face_blend in self.draw_ranges:
             if is_transparent != transparent or group_index in self.hidden_groups:
                 continue
             if blend is ORDERED:
@@ -1626,8 +1582,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                     mode = face_blend
             elif blend is not None and face_blend != blend:
                 continue
-            want = (DIMMED_ALPHA if self.highlighted_group not in (None, group_index)
-                    else 1.0)
+            want = DIMMED_ALPHA if self.highlighted_group not in (None, group_index) else 1.0
             if want != alpha:
                 self.shader_program.setUniformValue("alpha", want)
                 alpha = want
@@ -1643,445 +1598,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             if tex_id and tex_id != bound:
                 gl_draw.bind_texture(GL.GL_TEXTURE_1D, tex_id)
                 bound = tex_id
-            gl_draw.draw_elements(GL.GL_TRIANGLES, count, GL.GL_UNSIGNED_INT,
-                                  ctypes.c_void_p(offset))
+            gl_draw.draw_elements(GL.GL_TRIANGLES, count, GL.GL_UNSIGNED_INT, ctypes.c_void_p(offset))
         if carried is not None:
             self._set_carry(None)
         gl_draw.check_errors()
-
-
-
-class SMSTPanel(QWidget):
-    """Part list beside the 3D view.
-
-    Nothing in the file names a part, so the columns are what can be
-    measured - how many polygons it has, how big it is, and where it
-    sits in the blob for a hex editor. Ticking a row hides that part,
-    selecting one fades the others down, and between them that is how a
-    part gets identified as a head or a left hand."""
-
-    def __init__(self, viewer: SMSTViewer, parent=None):
-        super().__init__(parent)
-        self.viewer = viewer
-        self._filling = False
-
-        self.table = QTableWidget(0, 7, self)
-        self.table.setHorizontalHeaderLabels(
-            [_tr("Name"), _tr("Part"), _tr("Tris"), _tr("Quads"), _tr("Size"), _tr("Offset"), _tr("Extent")])
-        self.table.setToolTip(
-            _tr("Double-click a Name to say what that part is.\n\n"
-            "Kept against the file's own bytes rather than its id, so a "
-            "model that appears in several areas is named once - see "
-            "game/placement.py. The Level Editor reads the same "
-            "names."))
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        # Double-click (or F2) to rename a part - NoEditTriggers here
-        # left the tooltip's own instructions unreachable: nothing could
-        # ever open the Name column's editor. Only that column is
-        # actually editable (see populate_table), so this doesn't open
-        # the Part column's checkbox cell up to being retyped too.
-        self.table.setEditTriggers(
-            QAbstractItemView.EditTrigger.DoubleClicked
-            | QAbstractItemView.EditTrigger.EditKeyPressed)
-        self.table.verticalHeader().setVisible(False)
-        self.table.horizontalHeader().setSectionResizeMode(
-            QHeaderView.ResizeMode.ResizeToContents)
-        self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.itemSelectionChanged.connect(self._on_selection_changed)
-        self.table.itemChanged.connect(self._on_item_changed)
-        self.table.setContextMenuPolicy(
-            Qt.ContextMenuPolicy.CustomContextMenu)
-        self.table.customContextMenuRequested.connect(self._part_menu)
-        self.viewer.selection_changed.connect(self._on_viewer_pick)
-        # Set by MainWindow to stage a rebuilt blob as a file edit, the
-        # same way any other whole-file replacement is staged. Left None
-        # when nobody has said, and paste then says so rather than
-        # pretending it wrote something.
-        self.stage_edit = None
-        from gui.widgets.geometry_exchange import install_exchange
-        install_exchange(self, "SMST")
-        # The disc's CD folder, set by MainWindow - the IMG and
-        # IDX are needed to work out where a texture can go.
-        self.cd_folder = None
-        # Called when the migration dialog has written the IMG,
-        # so MainWindow knows the export must carry it.
-        self.img_written = None
-
-        show_all = QPushButton(_tr("Show all"), self)
-        show_all.clicked.connect(self._show_all)
-        isolate = QPushButton(_tr("Isolate selected"), self)
-        isolate.clicked.connect(self._isolate_selected)
-        self.migrate = QPushButton(_tr("Textures..."), self)
-        self.migrate.setToolTip(
-            _tr("Where this model's textures live, and whether they are "
-            "reachable from anywhere but the area they were packed "
-            "for.\n\nA model whose art sits in one level's own IMG "
-            "chunk draws wrong everywhere else; this copies what is "
-            "missing into the resident chunk and rewrites the model's "
-            "UVs to match."))
-        self.migrate.clicked.connect(self._open_migrate)
-
-        buttons = QHBoxLayout()
-        buttons.setContentsMargins(0, 0, 0, 0)
-        buttons.addWidget(show_all)
-        buttons.addWidget(isolate)
-        buttons.addWidget(self.migrate)
-
-        self.details = QLabel(_tr("Click a polygon in the view."), self)
-        self.details.setWordWrap(True)
-        self.details.setMinimumHeight(66)
-        self.details.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.details.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse)
-
-        # The same texture view the MDAT panel has - palette strip, the
-        # page with this polygon's UVs ringed on it, and the two exports.
-        self.texture = TexturePanel(viewer, stem=self._stem, parent=self)
-
-        left = QWidget(self)
-        left_layout = QVBoxLayout(left)
-        left_layout.setContentsMargins(0, 0, 0, 0)
-        left_layout.addWidget(self.table, 1)
-        left_layout.addLayout(buttons)
-        left_layout.addWidget(self.details)
-        # The handle above the texture drags, so its page can be as tall as it needs to be.
-        column = QSplitter(Qt.Orientation.Vertical, self)
-        column.addWidget(left)
-        column.addWidget(self.texture)
-        column.setChildrenCollapsible(False)
-        column.setStretchFactor(0, 1)
-        column.setStretchFactor(1, 0)
-
-        splitter = QSplitter(Qt.Orientation.Horizontal, self)
-        splitter.addWidget(column)
-        splitter.addWidget(self.viewer)
-        splitter.setStretchFactor(0, 0)
-        splitter.setStretchFactor(1, 1)
-        splitter.setSizes([300, 800])
-
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(splitter)
-
-    def populate_table(self):
-        self._filling = True
-        groups = self.viewer.groups
-        self.table.setRowCount(len(groups))
-        for row, group in enumerate(groups):
-            part = QTableWidgetItem(f"{group.index}" + ("  (empty)" if group.empty else ""))
-            # Checkable, not editable - a double-click here toggles
-            # visibility (see _on_item_changed); it's the Name column
-            # that opens a text editor now that the table allows one.
-            part.setFlags((part.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                          & ~Qt.ItemFlag.ItemIsEditable)
-            part.setCheckState(Qt.CheckState.Checked)
-            part.setData(Qt.ItemDataRole.UserRole, group.index)
-            self.table.setItem(row, PART_COLUMN, part)
-            named = QTableWidgetItem(self._name_of(group.index))
-            named.setFlags(named.flags() | Qt.ItemFlag.ItemIsEditable)
-            named.setData(Qt.ItemDataRole.UserRole, group.index)
-            self.table.setItem(row, NAME_COLUMN, named)
-            self.table.setItem(row, 2, QTableWidgetItem(str(group.tris)))
-            self.table.setItem(row, 3, QTableWidgetItem(str(group.quads)))
-            self.table.setItem(row, 4, QTableWidgetItem(str(group.size)))
-            self.table.setItem(row, 5, QTableWidgetItem(f"0x{group.offset:X}"))
-            if group.bounds:
-                x0, x1, y0, y1, z0, z1 = group.bounds
-                extent = f"{x1 - x0} x {y1 - y0} x {z1 - z0}"
-            else:
-                extent = "-"
-            self.table.setItem(row, 6, QTableWidgetItem(extent))
-        self._filling = False
-        self.table.clearSelection()
-        self.viewer.set_hidden_groups(())
-        self.viewer.set_highlighted_group(None)
-        self._show_polygon(None)
-
-    def _on_item_changed(self, item):
-        if self._filling:
-            return
-        if item.column() == NAME_COLUMN:
-            self._rename(item.data(Qt.ItemDataRole.UserRole), item.text())
-            return
-        if item.column() != PART_COLUMN:
-            return
-        self.viewer.set_group_hidden(item.data(Qt.ItemDataRole.UserRole),
-                                     item.checkState() != Qt.CheckState.Checked)
-
-    def _content(self):
-        """The identity of the model on screen - a hash of its own bytes,
-        which is what a name is filed under. Empty when nothing is
-        loaded, or when it came from somewhere with no bytes to hash."""
-        blob = getattr(self.viewer, "blob", None)
-        return labels.content_key(blob) if blob else ""
-
-    def _name_of(self, group):
-        content = self._content()
-        if not content:
-            return ""
-        return placement.model_name(placement.load_model_names(),
-                                    content, group)
-
-    def _rename(self, group, text):
-        """Write one part's name out, or clear it."""
-        content = self._content()
-        if not content or group is None:
-            return
-        names = placement.load_model_names()
-        key = placement.name_key(content, group)
-        text = (text or "").strip()
-        if text:
-            names[key] = text
-        else:
-            names.pop(key, None)
-        placement.save_model_names(names)
-
-    def _on_selection_changed(self):
-        rows = self.table.selectionModel().selectedRows()
-        if not rows:
-            self.viewer.set_highlighted_group(None)
-            return
-        item = self.table.item(rows[0].row(), PART_COLUMN)
-        index = item.data(Qt.ItemDataRole.UserRole)
-        self.viewer.set_highlighted_group(index)
-        if not self._filling:
-            print(f"selected: {self._describe_group(index)}")
-
-    def _part_label(self, index):
-        """"part 3" or, once it's named, "part 3 (\"Left Leg\")" - the
-        one phrase every print and menu below builds its text from, so
-        a name shows up everywhere a part number used to stand alone."""
-        name = self._name_of(index)
-        return _tr('part {0} ("{1}")').format(index, name) if name else _tr('part {0}').format(index)
-
-    def _describe_group(self, index):
-        """One addressable line for a part: where it starts in the DAT,
-        and what it holds."""
-        model = self.viewer.model_data
-        if not model:
-            return _tr('SMST group {0}').format(index)
-        group = model["groups"][index]
-        return (_tr('SMST @ 0x{0:X}  {1} @ 0x{2:X} (+0x{3:X})  {4} tris  {5} quads  size 0x{6:X}').format(model['address'], self._part_label(index), model['address'] + group.offset, group.offset, group.tris, group.quads, group.size))
-
-    # --- copy and paste a part ----------------------------------------
-
-    def _part_menu(self, position):
-        """Right-click a part: copy it, or paste one over it.
-
-        The clipboard is module-level, so a part copied out of one model
-        can be pasted into the next one opened - which is the whole
-        point of it."""
-        row = self.table.rowAt(position.y())
-        if row < 0 or not self.viewer.blob:
-            return
-        index = self.table.item(row, PART_COLUMN).data(Qt.ItemDataRole.UserRole)
-        label = self._part_label(index)
-        menu = QMenu(self)
-        copy = menu.addAction(_tr('Copy {0}').format(label))
-        copy.triggered.connect(lambda: self._copy_part(index))
-        clip = smst_edit.clipboard()
-        if clip is None:
-            paste = menu.addAction(_tr("Paste over this part"))
-            paste.setEnabled(False)
-        else:
-            clip_name = f'"{clip["name"]}", ' if clip.get("name") else ""
-            paste = menu.addAction(
-                _tr('Paste the copied part ({0}{1} tris, {2} quads) over {3}').format(clip_name, clip['tris'], clip['quads'], label))
-            paste.triggered.connect(lambda: self._paste_part(index))
-        menu.addSeparator()
-        clear = menu.addAction(_tr('Clear {0} (make it empty)').format(label))
-        clear.setEnabled(not self.viewer.groups[index].empty
-                         if index < len(self.viewer.groups) else False)
-        clear.triggered.connect(lambda: self._clear_part(index))
-        menu.exec(self.table.viewport().mapToGlobal(position))
-
-    def _open_migrate(self):
-        """Plan a texture migration for the whole model."""
-        from formats.models.migrate_dialog import MigrateDialog
-        if not self.viewer.blob:
-            return
-        folder = self.cd_folder
-        if not folder:
-            QMessageBox.information(
-                self, _tr("No disc open"),
-                _tr("The IMG and IDX have to be on hand to work out where a "
-                "texture could go, so open a disc first."))
-            return
-        if not self.viewer.vram_raw_bytes:
-            QMessageBox.information(
-                self, _tr("No VRAM"),
-                _tr("This model has no VRAM loaded, so there is nothing to "
-                "read its textures out of."))
-            return
-        dialog = MigrateDialog(self.viewer.blob, self.viewer.vram_raw_bytes,
-                               folder, self.viewer.export_name or "model",
-                               self)
-        if dialog.exec() and dialog.new_blob is not None:
-            self._apply_edit(
-                dialog.new_blob,
-                _tr("the model now points at the migrated textures."),
-                _tr("Textures migrated"), _tr("migrated the model's textures"))
-            # The dialog wrote TOMBA2.IMG and TOMBA2.IDX, and an export
-            # has to be told or it ships the original IMG beside the
-            # rewritten IDX - see MainWindow.img_dirty.
-            if self.img_written is not None:
-                self.img_written()
-
-    def _copy_part(self, index):
-        try:
-            clip = smst_edit.copy_group(self.viewer.blob, index)
-        except Exception as e:
-            QMessageBox.critical(self, _tr("Copy failed"), str(e))
-            return
-        model = self.viewer.model_data
-        name = self._name_of(index)
-        clip["name"] = name
-        clip["from"] = f"SMST @ 0x{model['address']:X} {self._part_label(index)}"
-        smst_edit.set_clipboard(clip)
-        print(f"copied: {clip['from']}  {clip['tris']} tris  "
-              f"{clip['quads']} quads  {len(clip['bytes'])} bytes")
-
-    def _paste_part(self, index):
-        clip = smst_edit.clipboard()
-        if clip is None or not self.viewer.blob:
-            return
-        try:
-            blob, note = smst_edit.paste_group(self.viewer.blob, index, clip)
-        except Exception as e:
-            QMessageBox.critical(self, _tr("Paste failed"), str(e))
-            return
-        label = self._part_label(index)
-        self._apply_edit(blob, note, _tr('Pasted over {0}').format(label),
-                         _tr('pasted a part over {0}').format(label),
-                         extra=f"{clip['from']} -> {label}. ")
-
-    def _clear_part(self, index):
-        if not self.viewer.blob:
-            return
-        try:
-            blob, note = smst_edit.clear_group(self.viewer.blob, index)
-        except Exception as e:
-            QMessageBox.critical(self, _tr("Clear failed"), str(e))
-            return
-        label = self._part_label(index)
-        self._apply_edit(blob, note, _tr('Cleared {0}').format(label), _tr('cleared {0}').format(label))
-
-    def _refresh_view(self, blob):
-        """Show `blob` and bring the part list up to date with it.
-
-        Shared by an edit made here and by refresh_if_showing() below,
-        which is the same thing done from outside this tab - a swap, an
-        imported replacement, anything else that can change the bytes
-        of a model this tab happens to already have open. Either way,
-        the parts that were hidden are put back afterwards: looking at
-        one isolated part and then editing it should not undo that."""
-        hidden = set(self.viewer.hidden_groups)
-        if not self.viewer.show_blob(blob):
-            return False
-        self.populate_table()
-        if hidden:
-            self._set_checks(lambda row: self.table.item(row, PART_COLUMN).data(
-                Qt.ItemDataRole.UserRole) not in hidden)
-        return True
-
-    def refresh_if_showing(self, address, blob):
-        """Redraw this tab if it already has the model at `address`
-        open and `blob` is not already what it is showing.
-
-        For an edit that reaches this model from outside the SMST tab -
-        MainWindow calls this after every staged file edit. A paste or
-        a clear made from inside the tab already shows itself through
-        _apply_edit(), and this stays a no-op for those: by the time
-        stage_edit() runs, the view is already showing `blob`, so the
-        blob check below skips the redundant rebuild."""
-        model = self.viewer.model_data
-        if not model or model.get("address") != address:
-            return False
-        if self.viewer.blob == blob:
-            return False
-        return self._refresh_view(blob)
-
-    def _apply_edit(self, blob, note, heading, label, extra=""):
-        """Show a rebuilt model, refresh the list, and stage the bytes.
-
-        No dialog on the way in: the point of an edit here is to look at
-        it, and nothing reaches the disc until the ISO or the files are
-        saved, so a confirmation would buy nothing but a click."""
-        if not self._refresh_view(blob):
-            QMessageBox.critical(
-                self, _tr("Edit failed"),
-                _tr("The rebuilt model wouldn't parse, so nothing was changed."))
-            return
-        if self.stage_edit is not None:
-            self.stage_edit(blob, label)
-            staged = _tr("staged - save the ISO or the files to keep it")
-        else:
-            staged = (_tr("NOT staged: this SMST wasn't opened from a disc row, "
-                      "so it is on screen only"))
-        print(f"{label}: {extra}{note} ({staged})")
-        self.details.setText(_tr('<b>{0}</b><br>{1}<br><i>{2}</i>').format(heading, note, staged))
-
-    def _stem(self, polygon):
-        """What an exported page or GIF is called: the part the polygon
-        came out of, since that is how one is named here."""
-        return (f"page{polygon['page']}_clut{polygon['clut']:06X}"
-                f"_group{polygon['group']}_{polygon['kind']}{polygon['slot']}")
-
-    def _on_viewer_pick(self, group, polygon_index):
-        """Follow a pick in the 3D view: put the row for the part it
-        landed in under the cursor, without printing it a second time -
-        the viewer has already said what was picked."""
-        self._show_polygon(polygon_index)
-        if group is None:
-            self._show_all()
-            return
-        self._filling = True
-        for row in range(self.table.rowCount()):
-            item = self.table.item(row, PART_COLUMN)
-            if item.data(Qt.ItemDataRole.UserRole) == group:
-                self.table.selectRow(row)
-                break
-        self._filling = False
-
-    def _show_polygon(self, index):
-        """Spell out what a picked polygon is, and show its texture."""
-        polygons = self.viewer.polygons
-        if index is None or index >= len(polygons):
-            self.details.setText(_tr("Click a polygon in the view."))
-            self.texture.show_polygon(None)
-            return
-        polygon = polygons[index]
-        model = self.viewer.model_data
-        x, y = psx_vram.clut_address_xy(polygon["clut"])
-        self.details.setText(
-            _tr('<b>{0} {1}</b> of {2}<br>packet at <b>0x{3:X}</b>, draw type {4} ({5}, {6})<br>texture page <b>{7}</b>, CLUT <b>0x{8:06X}</b> at ({9}, {10})<br>UVs ').format(polygon['kind'], polygon['slot'], self._part_label(polygon['group']), polygon['address'], polygon['type'], 'semi-transparent' if polygon['transparent'] else 'opaque', BLEND_NAMES.get(polygon['blend'], polygon['blend']), polygon['page'], polygon['clut'], x, y) + ", ".join(f"({u},{v})" for u, v in polygon["texels"]))
-        self.texture.show_polygon(polygon)
-
-    def _show_all(self):
-        # Two things make a part invisible: its tick, and the highlight
-        # that fades everything except the selected row. Clearing only
-        # the ticks left a selected model still faded, which read as the
-        # button doing nothing at all.
-        self._set_checks(lambda _row: True)
-        self.table.clearSelection()
-        self.viewer.set_highlighted_group(None)
-
-    def _isolate_selected(self):
-        rows = {index.row() for index in self.table.selectionModel().selectedRows()}
-        if not rows:
-            return
-        self._set_checks(lambda row: row in rows)
-
-    def _set_checks(self, keep):
-        self._filling = True
-        hidden = set()
-        for row in range(self.table.rowCount()):
-            item = self.table.item(row, PART_COLUMN)
-            visible = keep(row)
-            item.setCheckState(Qt.CheckState.Checked if visible
-                               else Qt.CheckState.Unchecked)
-            if not visible:
-                hidden.add(item.data(Qt.ItemDataRole.UserRole))
-        self._filling = False
-        self.viewer.set_hidden_groups(hidden)

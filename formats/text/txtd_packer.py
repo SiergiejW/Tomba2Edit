@@ -1,45 +1,17 @@
-"""
-Reverse of formats/text/txtd.py's preview() function.
+"""Builds a TXTD file from the structure formats/text/txtd.py's preview() gives, edited or not.
 
-Rebuilds a self-consistent TXTD binary blob from the structure produced
-by txtd.preview() (optionally edited in the GUI).
+Any change in length moves everything after it, so the whole file is rebuilt and every pointer
+recomputed:
 
-16-BYTE ALIGNMENT: every table region (master table, each master's own
-entry table) is followed by zero padding so the next region starts on
-a 16-byte boundary relative to that table's own start - true across
-every retail TXTD file, and required since MIPS traps on misaligned
-word/halfword loads.
+    [0x00]      header (16 bytes)
+    [0x10]      master table (master_amount * 4 bytes)
+    then for each master:
+        sub-header (16 bytes)
+        entry table (entry_amount * 4 bytes)
+        its entries' text, in order, padded to 4 bytes
 
-Since every pointer (master_root, each entry_root, every master/entry
-address) is stored explicitly and shortening/lengthening one text
-string shifts everything after it, in-place patching isn't viable -
-this packer instead rebuilds the whole blob with ONE fixed,
-deterministic, 16-byte-aligned layout:
-
-    [0x00]                    TXTD header (16 bytes)
-    [0x10]                    master table (master_amount * 4 bytes)
-                               + zero padding up to the next 16-byte
-                                 boundary (relative to 0x00)
-    [tables region]           for each master, in order:
-                                   sub-header (16 bytes)
-                                   entry table (entry_amount * 4 bytes)
-                                   + zero padding up to the next
-                                     16-byte boundary (relative to
-                                     this master's own start)
-                                   this master's entries' text,
-                                   concatenated in entry order
-                                   (then padded to a 4-byte boundary
-                                   so the next master's block - which
-                                   only needs word alignment, not
-                                   16-byte alignment - starts clean)
-
-Every pointer written out (master_root_raw, each master_adr,
-each entry_root_raw, each entry adr) is RECOMPUTED from this layout,
-not copied from any original file. Since txtd.py's preview() makes no
-assumption about layout either (every table position is derived from
-the pointers it reads), the result is guaranteed internally consistent
-regardless of what the original ROM's layout looked like - and now
-also respects the real alignment convention.
+Every table is zero-padded to 16 bytes from its own start, as in the game's files. The console stops
+on a misaligned read, so the padding is required.
 """
 
 import struct
@@ -52,18 +24,14 @@ ALIGN = 0x10  # 16-byte alignment for table-region boundaries
 
 
 class TxtdPackError(Exception):
-    """Raised when text can't be encoded, or the structure is invalid.
-    Deliberately loud - a silently wrong export would be much worse
-    than a rejected one."""
+    """Raised when text can't be encoded, or the structure is invalid."""
+
     pass
 
 
-# --- Build the reverse lookup (decoded string/token -> raw byte) once ---
-# Some bytes decode to the same string (e.g. both 0xFB and 0xC2 decode
-# to a plain space). We keep the FIRST one encountered in tombadict's
-# definition order as the canonical byte to re-encode to. 0xFE decodes
-# to an empty string and can't be represented in decoded text at all,
-# so it's excluded (it will simply never be re-emitted by this packer).
+# Reverse table (character or token -> byte). Where two bytes give the same character, such as 0xFB
+# and 0xC2 for a space, the first one in tombadict is used. 0xFE gives an empty string, so it can
+# never be written.
 _REVERSE_LETTERS = {}
 
 # Longest tokens first, so the tokenizer below is a correct greedy/
@@ -73,23 +41,33 @@ _TOKENS = []
 
 # Cyrillic letters drawn by the same shape as a Latin one.
 HOMOGLYPHS = {
-    "А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H", "О": "O",
-    "Р": "P", "С": "C", "Т": "T", "Х": "X", "а": "a", "е": "e", "о": "o",
-    "р": "p", "с": "c", "х": "x", "у": "y",
+    "А": "A",
+    "В": "B",
+    "Е": "E",
+    "К": "K",
+    "М": "M",
+    "Н": "H",
+    "О": "O",
+    "Р": "P",
+    "С": "C",
+    "Т": "T",
+    "Х": "X",
+    "а": "a",
+    "е": "e",
+    "о": "o",
+    "р": "p",
+    "с": "c",
+    "х": "x",
+    "у": "y",
 }
 
 
 def refresh_tables(prefer=None):
-    """Rebuild the reverse lookup from the table currently in force.
+    """Rebuild the reverse table from the current character table.
 
-    `prefer` is a translation's own {code: character}. Where a character
-    can be written more than one way, those codes win: a translation that
-    claims a code for a character the disc already had somewhere means
-    the claim, not the one it inherited.
-
-    Both containers are emptied and refilled rather than replaced:
-    txt2_packer imported them by name, and a translation applied after
-    that import has to reach it too (see formats/text/translation.py)."""
+    `prefer` is a translation's own {code: character}; its codes win where a character has several.
+    The containers are refilled and not replaced, because txt2_packer imported them by name.
+    """
     _REVERSE_LETTERS.clear()
     for byte, s in LETTERS.items():
         if s == "":
@@ -129,28 +107,24 @@ def pointer_shift():
     its pointers are << 2 on every build."""
     from formats.text import dicts
     from formats.text import jptext
+
     return jptext.PTR_SHIFT if dicts.japanese_disc() else 0
 
 
 def encode_text(text, cells=False):
-    """
-    Turn a decoded text string (as shown/edited in the TXTD viewer)
-    back into raw TXTD bytes, INCLUDING the terminator.
-    Raises TxtdPackError instead of guessing if something can't be
-    encoded, so a silent, subtly-corrupt export can't happen.
+    """Turn text as shown in the TXTD viewer back into bytes, INCLUDING the terminator. Raises
+    TxtdPackError if something cannot be encoded.
 
-    `cells` picks the Japanese disc's other alphabet - TXT2 is cell
-    numbers into the 8x8 page rather than Shift-JIS (see
-    formats/text/jptext). It means nothing on a Latin build, where both
-    alphabets are the one byte table.
+    `cells` picks the Japanese disc's TXT2 alphabet, cell numbers in the 8x8 font (see
+    formats/text/jptext.py). It has no effect on Latin builds.
     """
     from formats.text import dicts
 
     if dicts.japanese_disc():
         from formats.text import jptext
+
         try:
-            return (jptext.encode_cells(text) if cells
-                    else jptext.encode(text))
+            return jptext.encode_cells(text) if cells else jptext.encode(text)
         except jptext.JapaneseTextError as exc:
             raise TxtdPackError(str(exc)) from exc
 
@@ -162,8 +136,8 @@ def encode_text(text, cells=False):
 
         # 1) Explicit raw-byte escape "{$XX}" (produced by the reader
         #    itself for any byte with no defined character).
-        if text[i:i + 2] == "{$" and i + 5 <= n and text[i + 4] == "}":
-            hex_part = text[i + 2:i + 4]
+        if text[i : i + 2] == "{$" and i + 5 <= n and text[i + 4] == "}":
+            hex_part = text[i + 2 : i + 4]
             if all(c in "0123456789ABCDEFabcdef" for c in hex_part):
                 out.append(int(hex_part, 16))
                 i += 5
@@ -181,9 +155,11 @@ def encode_text(text, cells=False):
 
         if not matched:
             raise TxtdPackError(
-                _tr("Can't encode character {!r} at position {} of text {!r}. "
-                "It has no entry in tombadict.py's letters table, and isn't "
-                "a valid {{$XX}} byte escape.").format(text[i], i, text)
+                _tr(
+                    "Can't encode character {!r} at position {} of text {!r}. "
+                    "It has no entry in tombadict.py's letters table, and isn't "
+                    "a valid {{$XX}} byte escape."
+                ).format(text[i], i, text)
             )
 
     if not out or out[-1] != 0xFF:
@@ -192,13 +168,8 @@ def encode_text(text, cells=False):
 
 
 def unencodable(text, cells=False):
-    """Every character in `text` this build has no code for, in the
-    order they first appear.
-
-    The same walk encode_text() does, collecting instead of stopping at
-    the first one - an imported translation is worth telling the whole
-    truth about, and a Polish one arrives with eight new letters, not
-    one. A {$XX} escape is not a character and never counts.
+    """Every character in `text` this build has no code for, in order of appearance, so that an
+    import can report them all at once. {$XX} escapes do not count.
     """
     from formats.text import dicts
 
@@ -212,6 +183,7 @@ def unencodable(text, cells=False):
 
     if dicts.japanese_disc():
         from formats.text import jptext
+
         table = jptext._cells_reverse() if cells else None
         i = 0
         while i < len(text):
@@ -220,7 +192,7 @@ def unencodable(text, cells=False):
                     i += len(token)
                     break
             else:
-                if text.startswith("{$", i) and "}" in text[i:i + 12]:
+                if text.startswith("{$", i) and "}" in text[i : i + 12]:
                     i = text.index("}", i) + 1
                     continue
                 char = text[i]
@@ -238,8 +210,8 @@ def unencodable(text, cells=False):
     i = 0
     n = len(text)
     while i < n:
-        if text[i:i + 2] == "{$" and i + 5 <= n and text[i + 4] == "}":
-            if all(c in "0123456789ABCDEFabcdef" for c in text[i + 2:i + 4]):
+        if text[i : i + 2] == "{$" and i + 5 <= n and text[i + 4] == "}":
+            if all(c in "0123456789ABCDEFabcdef" for c in text[i + 2 : i + 4]):
                 i += 5
                 continue
         for tok in _TOKENS:
@@ -253,9 +225,7 @@ def unencodable(text, cells=False):
 
 
 def pack_txtd(txtd_data):
-    """
-    txtd_data: the structure produced by txtd.preview(), optionally
-    edited in the GUI:
+    """Build a TXTD file from the structure txtd.preview() returns, edited or not:
         {
           "master_headers": [{"adr": ..., "extra": ...}, ...],
           "entries": [
@@ -266,23 +236,20 @@ def pack_txtd(txtd_data):
           ]
         }
 
-    master_headers[i] and entries[i] are matched up by LIST POSITION
-    (the same order preview() produced them / the GUI displays them),
-    NOT by "adr" - that field is meaningless input here, it gets fully
-    recomputed.
+    master_headers[i] belongs to entries[i], by position in the list. The "adr" values are ignored
+    and worked out again. An entry with adr == extra == 0xFFFF is the "END!" mark and is kept as it
+    is.
 
-    An entry with adr == extra == 0xFFFF is treated as the "END!"
-    sentinel (no real text) and is preserved as such, not re-encoded.
-
-    Returns the raw TXTD chunk bytes, ready to replace the original
-    chunk's bytes in the DAT file.
+    Returns the bytes for the DAT file.
     """
     masters = txtd_data.get("master_headers", [])
     groups = txtd_data.get("entries", [])
     if len(masters) != len(groups):
         raise TxtdPackError(
-            _tr("master_headers ({}) and entries ({}) count mismatch - "
-            "this TXTD structure looks corrupted.").format(len(masters), len(groups))
+            _tr(
+                "master_headers ({}) and entries ({}) count mismatch - "
+                "this TXTD structure looks corrupted."
+            ).format(len(masters), len(groups))
         )
 
     master_amount = len(masters)
@@ -295,8 +262,8 @@ def pack_txtd(txtd_data):
     master_root_raw = (master_root_rel - 16) // 4
     master_table_pad = master_root_rel - master_table_raw_end
 
-    after_master_table = bytearray()   # tables region: sub-headers + entry tables + text, per master
-    master_table_entries = []          # (master_adr, master_extra) in group order
+    after_master_table = bytearray()  # tables region: sub-headers + entry tables + text, per master
+    master_table_entries = []  # (master_adr, master_extra) in group order
 
     for master_meta, group in zip(masters, groups):
         entries = group.get("entries", [])
@@ -317,7 +284,7 @@ def pack_txtd(txtd_data):
         entry_table = bytearray()
         text_blob = bytearray()
         for entry in entries:
-            is_sentinel = (entry.get("adr") == 0xFFFF and entry.get("extra") == 0xFFFF)
+            is_sentinel = entry.get("adr") == 0xFFFF and entry.get("extra") == 0xFFFF
             if is_sentinel:
                 entry_table += struct.pack("<HH", 0xFFFF, 0xFFFF)
                 continue
@@ -325,9 +292,10 @@ def pack_txtd(txtd_data):
             adr = len(text_blob) >> shift
             if adr > 0xFFFF:
                 raise TxtdPackError(
-                    _tr("Text for master_adr={} overflowed 64KB in a single "
-                    "text pool - split this TXTD block or shorten the text.")
-                    .format(master_adr)
+                    _tr(
+                        "Text for master_adr={} overflowed 64KB in a single "
+                        "text pool - split this TXTD block or shorten the text."
+                    ).format(master_adr)
                 )
             extra = entry.get("extra", 0)
             entry_table += struct.pack("<HH", adr, extra)
@@ -335,7 +303,7 @@ def pack_txtd(txtd_data):
 
         after_master_table += struct.pack("<HH12x", entry_root_raw, entry_amount)
         after_master_table += entry_table
-        after_master_table += b"\xFF" * entry_table_pad
+        after_master_table += b"\xff" * entry_table_pad
         after_master_table += text_blob
 
         # Pad to a 4-byte boundary so the NEXT master's block (which
@@ -343,7 +311,7 @@ def pack_txtd(txtd_data):
         # 16-byte alignment) starts clean.
         pad = (-len(after_master_table)) % 4
         if pad:
-            after_master_table += b"\xFF" * pad
+            after_master_table += b"\xff" * pad
 
         master_table_entries.append((master_adr, master_meta.get("extra", 0)))
 
@@ -351,6 +319,6 @@ def pack_txtd(txtd_data):
     master_table = bytearray()
     for master_adr, master_extra in master_table_entries:
         master_table += struct.pack("<HH", master_adr, master_extra)
-    master_table += b"\xFF" * master_table_pad
+    master_table += b"\xff" * master_table_pad
 
     return bytes(header) + bytes(master_table) + bytes(after_master_table)

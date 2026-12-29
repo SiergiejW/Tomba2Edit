@@ -1,4 +1,5 @@
 """The recently opened projects and ROMs at the bottom of the File menu."""
+
 import os
 
 from PyQt6.QtCore import Qt
@@ -9,7 +10,7 @@ from gui.i18n import tr as _tr
 PROJECTS = "recent/projects"
 ROMS = "recent/roms"
 LIMIT = 5
-FOLDER_WIDTH = 260      # pixels
+FOLDER_WIDTH = 260  # pixels
 
 
 def _same(a, b):
@@ -35,8 +36,11 @@ def forget(settings, key, path):
 def _open(window, key, path):
     if not os.path.exists(path):
         forget(window._theme_settings, key, path)
-        QMessageBox.warning(window, _tr("File not found"),
-                            _tr("{0} is no longer there, so it was taken off the list.").format(path))
+        QMessageBox.warning(
+            window,
+            _tr("File not found"),
+            _tr("{0} no longer exists and was removed from the list.").format(path),
+        )
     elif key == ROMS:
         window.open_iso_dialog(path=path)
     elif os.path.isdir(path):

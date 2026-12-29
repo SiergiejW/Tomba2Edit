@@ -1,56 +1,32 @@
-"""SPRT (sprite) file parser.
+"""SPRT (sprite) parser.
 
-Thanks to vervalkon (Tomba Club), who mapped the piece layout out of the
-same engine's SPR files.
+Thanks to vervalkon (Tomba Club), who mapped the piece layout out of the same engine's SPR files.
 
-A Tomba! 2 sprite is not a bitmap. It is a short list of textured quads
-- "pieces" - each one cut out of a PSX texture page in VRAM and pinned
-at its own signed offset from the sprite's origin. Drawing a simple
-sprite is drawing one textured quad; drawing a layered one is drawing
-that quad and then another on top of it.
+A sprite is a short list of pieces: textured rectangles cut from a texture page and placed around
+the sprite's origin. There is no depth in the file. The last piece is drawn first, so the first one
+ends up on top.
 
-Nothing in the file carries a Z. The quads are flat and coplanar, so
-"on top" is settled by draw order alone: pieces are listed front to
-back, so the LAST piece is drawn first and the FIRST piece ends up
-topmost (see sprt_render.render_sprite).
+    pointer table: (u16 amount, u16 offset) per sprite: how many pieces it has, and where
+                   the first one is from the start of the file. The table ends where the
+                   lowest offset begins
 
-Layout of one SPRT blob:
-    pointer table: (u16 amount, u16 offset) pairs, one per sprite,
-                   running from offset 0 up to where the sprite data
-                   starts. `amount` is that sprite's piece count,
-                   `offset` its first piece in bytes from the blob
-                   start. The table carries no count of its own - it
-                   ends where the lowest offset begins, which is what
-                   parse_sprt() walks to.
+    pieces, 16 bytes each:
+        tlX, tlY : u8    top-left corner UV
+        clut     : u16   palette: bits 0-5 = x / 16 halfwords, bits 6-14 = y. Bit 15 is
+                         not part of the address
+        trX, trY : u8    top-right corner UV
+        pg       : u16   texture page: bits 0-3 x (times 64 halfwords), bit 4 y (times
+                         256 rows), bits 5-6 transparency, bit 7 for 8bpp (never used)
+        blX, blY : u8    bottom-left corner UV
+        ww, hh   : u8    size in texels
+        brX, brY : u8    bottom-right corner UV
+        pX, pY   : s8    where the top-left texel goes, from the sprite's origin
 
-    pieces:        16 bytes each, `amount` of them back to back:
-        tlX, tlY : u8  - top-left corner UV, inside the texture page
-        clut     : u16 - palette location in VRAM, PSX CLUT format:
-                         bits 0-5 = x / 16 halfwords, bits 6-14 = y.
-                         Bit 15 is set on roughly a third of the retail
-                         disc's pieces and is not part of the address -
-                         mask it off.
-        trX, trY : u8  - top-right corner UV
-        pg       : u16 - PSX texpage attribute: bits 0-3 page x (x 64
-                         halfwords), bit 4 page y (x 256 rows), bits
-                         5-6 semi-transparency mode, bit 7 set for an
-                         8bpp page (retail Tomba! 2 is 4bpp throughout)
-        blX, blY : u8  - bottom-left corner UV
-        ww, hh   : u8  - the piece's size in texels
-        brX, brY : u8  - bottom-right corner UV
-        pX, pY   : s8  - where the piece's top-left texel lands,
-                         relative to the sprite's origin
-
-    Every piece on the retail disc is an axis-aligned rectangle - no
-    rotation, no stretch, the corners only ever differ by ww and hh.
-    What the corners do carry is the flips: a piece whose tlX sits ww
-    AHEAD of trX is drawn mirrored horizontally, and likewise tlY/blY
-    vertically, which puts the source rectangle at tlX - ww rather than
-    at tlX. UVs are single bytes and wrap at 256 - 34 pieces on the
-    retail disc cross that edge (tlX=240, trX=0 for a 16-wide piece) -
-    so every U/V step wraps rather than clamps. SpritePiece.u0/v0,
-    .hflip and .vflip resolve all of that into a plain source rect.
+Pieces are never rotated or stretched, only flipped: when tlX is to the right of trX the piece is
+mirrored, and the same goes for tlY and blY. UVs wrap at 256. SpritePiece.u0, .v0, .hflip and .vflip
+turn all that into a plain rectangle.
 """
+
 import struct
 from dataclasses import dataclass, field
 
@@ -63,10 +39,10 @@ _PIECE = struct.Struct("<BBHBBHBBBBBBbb")
 
 @dataclass
 class SpritePiece:
-    """One textured quad. The raw fields are as read; everything the
-    renderer actually needs is derived below them."""
+    """One textured quad. First the raw fields, then the values derived from them for the renderer."""
+
     index: int
-    offset: int          # byte offset in the blob, for hex cross-reference
+    offset: int  # byte offset in the blob, for hex cross-reference
     tlX: int
     tlY: int
     clut: int
@@ -144,17 +120,10 @@ class SpritePiece:
     def u0(self):
         """Left edge of the source rect, flips undone.
 
-        The far corner is one PAST the last texel, the same way trX is
-        one past it on an unflipped piece: tl=24 tr=48 ww=24 covers
-        24..47, so tl=47 tr=23 ww=24 covers 24..47 as well, read the
-        other way about. Hence trX + 1, not tlX - ww.
-
-        That one texel is visible. Sprite 8 of AREA_01's bank is a
-        health-gauge sphere built from a half and its mirror; reading
-        the mirror from tlX - ww shifts it a texel left, so it stops
-        being the mirror of its partner and drags in a column of the
-        neighbouring art - a stray line of pixels down the right-hand
-        edge, which is what gave this away."""
+        The far corner is one PAST the last texel: tl=24 tr=48 ww=24 covers 24..47, and so does
+        tl=47 tr=23 ww=24, read the other way. Hence trX + 1 and not tlX - ww, which would shift the
+        piece by a texel.
+        """
         return (self.trX + 1) & 0xFF if self.hflip else self.tlX
 
     @property
@@ -167,8 +136,7 @@ class SpritePiece:
         """False would mean a rotated or sheared quad. Nothing on the
         retail disc is, and the renderer assumes it - the viewer flags
         any piece that isn't instead of drawing it wrong."""
-        return (self.tlY == self.trY and self.blY == self.brY
-                and self.tlX == self.blX and self.trX == self.brX)
+        return self.tlY == self.trY and self.blY == self.brY and self.tlX == self.blX and self.trX == self.brX
 
     @property
     def rect(self):
@@ -179,7 +147,7 @@ class SpritePiece:
 @dataclass
 class Sprite:
     index: int
-    offset: int      # where this sprite's pieces start in the blob
+    offset: int  # where this sprite's pieces start in the blob
     pieces: list = field(default_factory=list)
 
     def extent(self, include_origin=True):
@@ -203,7 +171,7 @@ class Sprite:
 @dataclass
 class SPRTFile:
     sprites: list = field(default_factory=list)
-    table_size: int = 0      # bytes of pointer table, = where sprite 0 starts
+    table_size: int = 0  # bytes of pointer table, = where sprite 0 starts
     size: int = 0
 
     @property
@@ -214,8 +182,7 @@ class SPRTFile:
     def odd_pieces(self):
         """Pieces that aren't plain axis-aligned rectangles - see
         SpritePiece.is_axis_aligned. Empty on the retail disc."""
-        return [(s.index, p) for s in self.sprites for p in s.pieces
-                if not p.is_axis_aligned]
+        return [(s.index, p) for s in self.sprites for p in s.pieces if not p.is_axis_aligned]
 
 
 class SPRTError(ValueError):
@@ -223,13 +190,11 @@ class SPRTError(ValueError):
 
 
 def parse_pointer_table(data):
-    """The (amount, offset) pairs at the head of the blob.
+    """The (amount, offset) pairs at the start of the blob.
 
-    Walks pairs until the table has grown to meet the lowest offset seen
-    so far - that offset is where the first sprite's pieces begin, and
-    so where the table has to stop. Taking the minimum rather than the
-    first pair's offset costs nothing and doesn't assume the sprites are
-    stored in table order."""
+    The table ends at the lowest offset seen so far, where the first sprite's pieces begin. The
+    sprites need not be in table order.
+    """
     pairs = []
     pos = 0
     table_end = 4
@@ -243,9 +208,12 @@ def parse_pointer_table(data):
             return pairs
         if table_end > lowest:
             raise SPRTError(
-                _tr('pointer table runs past the first sprite (offset {0:#x} inside a {1:#x}-byte table)').format(lowest, table_end))
+                _tr(
+                    'pointer table runs past the first sprite (offset {0:#x} inside a {1:#x}-byte table)'
+                ).format(lowest, table_end)
+            )
         table_end += 4
-    raise SPRTError(_tr("ran out of data before the pointer table ended"))
+    raise SPRTError(_tr("the data ends before the pointer table"))
 
 
 def parse_sprt(data):
@@ -258,7 +226,10 @@ def parse_sprt(data):
         end = offset + amount * PIECE_SIZE
         if offset < table_size or end > len(data):
             raise SPRTError(
-                _tr('sprite {0}: {1} piece(s) at {2:#x} fall outside the blob (table {3:#x}, size {4:#x})').format(index, amount, offset, table_size, len(data)))
+                _tr(
+                    'sprite {0}: {1} piece(s) at {2:#x} fall outside the blob (table {3:#x}, size {4:#x})'
+                ).format(index, amount, offset, table_size, len(data))
+            )
         pieces = []
         for p in range(amount):
             at = offset + p * PIECE_SIZE

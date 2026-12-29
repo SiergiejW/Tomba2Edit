@@ -1,36 +1,22 @@
-"""Text out to be translated, and back in again.
+"""Exports the script for translation and imports it back.
 
-A translation is not done in this tool - it is done by whatever the
-translator uses, on the whole script at once. So the script leaves as
-one file, comes back as one file, and every entry has to survive the
-round trip by name rather than by position: a translator reorders
-nothing, but a machine one drops entries, and an entry that comes back
-under a name nothing on the disc has is better reported than guessed at.
+All text goes to one file, and every entry has an id, so entries can be missing or in another order:
 
     id      "txtd:00078A08:1:0"   file address, master, entry
             "txt2:000081D4:5"     file address, entry
             "mainexe:000E92"      pool offset
             "sop:000058"          pool offset
 
-The address is the DAT address the file sits at, which is what every
-other part of the tool keys a text file by (see idx_parser's
-address_locations) - the same file reached from four areas is one entry
-here, not four.
+The address is the file's place in the DAT, so a file used by four areas appears once.
 
-TWO FILE SHAPES, THE SAME RECORDS
+There are two formats with the same content: JSON for translators, and plain text for reading and
+editing by hand. In plain text only the id line separates entries, because the text itself contains
+blank lines.
 
-JSON is the one to hand a translator. Plain text is for reading and for
-hand editing, and its blocks are delimited by the id line alone rather
-than by blank lines, because an entry's own text has blank lines in it -
-"{$END}\\n\\n" is the commonest string on the disc.
-
-WHAT MUST NOT BE TRANSLATED
-
-Every {$TAG}. They are the colour changes, the button icons, the line
-breaks and the end markers, and the packer refuses text that has lost
-them. The exported note says so; nothing here can enforce it, but
-importing tells you which entries stopped encoding.
+Tags like {$TAG} must not be translated. They are colours, buttons, line breaks and end marks, and
+the import reports entries that lost them.
 """
+
 import json
 import os
 import re
@@ -39,20 +25,18 @@ from gui.i18n import tr as _tr, N_
 FORMAT = "tomba2-text"
 VERSION = 1
 
-NOTE = (N_("Translate the \"text\" field only. Leave \"id\" and \"source\" "
-        "alone, and keep every {$TAG} exactly as it is - they are colour, "
-        "button and line-break controls, not words."))
+NOTE = N_(
+    'Translate the "text" field only. Do not change "id" and "source", and keep every {$TAG} '
+    'unchanged. They are colour, button and line-break codes.'
+)
 
 # Which kinds there are, and how many numbers follow the address.
 KINDS = {"txtd": 2, "txt2": 1, "mainexe": 0, "sop": 0}
 
 _ID_RE = re.compile(r"^(%s)((?::[0-9A-Fa-f]+)+)$" % "|".join(KINDS))
 
-# A block marker has to start with one of the kinds. Any bracketed line
-# would do as a delimiter until the disc's own text turns out to have
-# one - MAIN.EXE's pool alone is full of bracketed menu words - and an
-# entry that swallows the next entry's marker is a corruption that
-# reads like a translation mistake.
+# A block marker has to start with one of the kinds. Any line in brackets is not enough, because the
+# game's text also contains such lines, for example the menu words in MAIN.EXE.
 _BLOCK_RE = re.compile(r"^\[((?:%s):[^\[\]]*)\]$" % "|".join(KINDS))
 
 
@@ -76,8 +60,7 @@ def parse_id(text):
     if len(numbers) != KINDS[kind] + 1:
         return None
     try:
-        return (kind, int(numbers[0], 16)) + tuple(
-            int(n, 10) for n in numbers[1:])
+        return (kind, int(numbers[0], 16)) + tuple(int(n, 10) for n in numbers[1:])
     except ValueError:
         return None
 
@@ -86,15 +69,13 @@ def parse_id(text):
 # Collecting
 # --------------------------------------------------------------------
 
+
 def txtd_records(address, data, label="", only=None):
-    """One parsed TXTD (txtd.preview's output) as records.
+    """One parsed TXTD (from txtd.preview) as records.
 
-    `only` narrows it to a set of (master, entry) locations - one
-    entry's worth, for exporting just what is selected.
-
-    The END sentinel entries carry no text and are left out - they are
-    table structure, and a translator handed one would translate the
-    word "END!"."""
+    `only` limits it to a set of (master, entry) locations. The END entries are left out, because
+    they are part of the table and not text to translate.
+    """
     out = []
     for m_idx, group in enumerate(data.get("entries", [])):
         for e_idx, entry in enumerate(group.get("entries", [])):
@@ -119,9 +100,9 @@ def txtd_records(address, data, label="", only=None):
 def txt2_records(address, data, label="", only=None):
     """One parsed TXT2/TXT1 (txt2.preview's output) as records.
 
-    A gap fragment is un-addressed text the file carries anyway, and the
-    packer writes it back, so it goes out to be translated like any
-    other entry."""
+    A gap fragment is text without a pointer. The packer writes it back, so it is exported for
+    translation too.
+    """
     out = []
     for e_idx, entry in enumerate(data.get("entries", [])):
         if only is not None and e_idx not in only:
@@ -160,12 +141,10 @@ def pool_records(kind, entries, label=""):
 # Files
 # --------------------------------------------------------------------
 
+
 def dump(records, path, build="", note=NOTE):
-    """Write records out. Plain text if the name says .txt, JSON
-    otherwise - JSON is what a translator is handed, so a name with no
-    extension on it should be that and not the other one."""
-    meta = {"format": FORMAT, "version": VERSION, "build": build,
-            "entries": len(records), "note": note}
+    """Write records to a file: plain text if the name ends in .txt, otherwise JSON."""
+    meta = {"format": FORMAT, "version": VERSION, "build": build, "entries": len(records), "note": note}
     if os.path.splitext(path)[1].lower() != ".txt":
         blob = dict(meta)
         blob["entries"] = records
@@ -173,8 +152,7 @@ def dump(records, path, build="", note=NOTE):
             json.dump(blob, f, ensure_ascii=False, indent=2)
         return len(records)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write("# %s %d  build=%s  entries=%d\n" %
-                (FORMAT, VERSION, build or "?", len(records)))
+        f.write("# %s %d  build=%s  entries=%d\n" % (FORMAT, VERSION, build or "?", len(records)))
         f.write("# %s\n" % note)
         f.write("# One entry per [id] line; its text runs to the next one.\n")
         for record in records:
@@ -183,11 +161,11 @@ def dump(records, path, build="", note=NOTE):
 
 
 def load(path):
-    """(meta, records) out of either shape. Raises TranslationIOError.
+    """(meta, records) from either format. Raises TranslationIOError.
 
-    Which shape it is comes from the bytes rather than the name: a
-    translator hands back whatever their tool saved, and it is often
-    not called what it was called going out."""
+    The format is detected from the contents, because translators often return the file under
+    another name.
+    """
     try:
         with open(path, "r", encoding="utf-8") as f:
             raw = f.read()
@@ -203,17 +181,21 @@ def _load_json(raw, path):
         blob = json.loads(raw)
     except ValueError as exc:
         raise TranslationIOError(
-            _tr('{0} is not valid JSON: {1}').format(os.path.basename(path), exc)) from exc
+            _tr('{0} is not valid JSON: {1}').format(os.path.basename(path), exc)
+        ) from exc
     if not isinstance(blob, dict) or not isinstance(blob.get("entries"), list):
         raise TranslationIOError(
-            _tr('{0} has no "entries" list - this is not a text export from this tool.').format(os.path.basename(path)))
+            _tr('{0} has no "entries" list - this is not a text export from this tool.').format(
+                os.path.basename(path)
+            )
+        )
     records = []
     for item in blob["entries"]:
         if not isinstance(item, dict) or "id" not in item:
             continue
-        records.append({"id": str(item["id"]),
-                        "text": item.get("text", ""),
-                        "source": item.get("source", "")})
+        records.append(
+            {"id": str(item["id"]), "text": item.get("text", ""), "source": item.get("source", "")}
+        )
     meta = {k: v for k, v in blob.items() if k != "entries"}
     return meta, records
 
@@ -227,37 +209,36 @@ def _load_text(raw, path):
         if current is None and line.startswith("#"):
             head = re.match(r"^#\s*%s\s+(\d+)\s+build=(\S+)" % FORMAT, line)
             if head:
-                meta = {"format": FORMAT, "version": int(head.group(1)),
-                        "build": head.group(2)}
+                meta = {"format": FORMAT, "version": int(head.group(1)), "build": head.group(2)}
             continue
         match = _BLOCK_RE.match(line)
         if match:
             if current is not None:
-                records.append({"id": current, "text": "\n".join(body),
-                                "source": ""})
+                records.append({"id": current, "text": "\n".join(body), "source": ""})
             current = match.group(1)
             body = []
         elif current is not None:
             body.append(line)
     if current is not None:
-        # Every block but the last is closed by the next marker line,
-        # which is what consumes the newline dump() writes after the
-        # text. The last one has no marker after it, so that newline
-        # shows up as an empty line of its own and comes off here -
-        # without which every entry whose text really does end in a
-        # newline would lose it, and the pool is full of those.
+        # Every block except the last ends at the next marker line, which also consumes the newline
+        # that dump() writes after the text. For the last block that newline has to be removed here,
+        # so that entries that really end in a newline keep theirs.
         if raw.endswith("\n") and body and body[-1] == "":
             body.pop()
         records.append({"id": current, "text": "\n".join(body), "source": ""})
     if not records:
         raise TranslationIOError(
-            _tr('{0} holds no [id] blocks - this is not a text export from this tool.').format(os.path.basename(path)))
+            _tr('{0} holds no [id] blocks - this is not a text export from this tool.').format(
+                os.path.basename(path)
+            )
+        )
     return meta, records
 
 
 # --------------------------------------------------------------------
 # Applying
 # --------------------------------------------------------------------
+
 
 def group_by_kind(records):
     """{kind: {key: text}} with every id parsed, plus the ids that are
@@ -277,9 +258,9 @@ def group_by_kind(records):
 def apply_txtd(data, address, texts):
     """Put `texts` ({(address, master, entry): text}) into a parsed TXTD.
 
-    Returns (changed locations, ids that named nothing in this file).
-    An entry whose text is already what the import says is not counted:
-    an import that changes nothing should leave nothing marked edited."""
+    Returns (changed locations, ids not found in this file). Entries whose text is unchanged are not
+    counted, so they are not marked as edited.
+    """
     changed = set()
     missed = []
     groups = data.get("entries", [])

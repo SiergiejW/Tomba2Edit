@@ -1,16 +1,9 @@
-"""What one polygon is drawn with: its palette, its page, its UVs.
+"""Shows what one polygon is drawn with: its palette, texture page and UVs.
 
-Lifted out of formats/geometry/mdat_panel.py so the SMST view can have it too.
-The two formats are the same packets reached different ways (see
-formats/models/smst_parser.py's header) and gui/widgets/polygon_pick.py already picks
-either of them the same way, so there was no reason the thing that shows
-what got picked should exist only on one side.
-
-It needs a viewer that carries VRAM and the animation tables - which
-both the MDAT and SMST viewers do, through formats/animation/clut_animation.py - and a
-polygon record from either parser. Nothing else about the format
-reaches in here.
+It works for MDAT and SMST. It needs a viewer with VRAM and the animation tables
+(formats/animation/clut_animation.py) and a polygon record from either parser.
 """
+
 from math import gcd
 
 import numpy as np
@@ -18,12 +11,18 @@ from PIL import Image
 from PyQt6.QtCore import QEvent, QRect, Qt, QTimer
 from PyQt6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import (
-    QFileDialog, QGroupBox, QHBoxLayout, QLabel, QMessageBox, QPushButton,
-    QScrollArea, QVBoxLayout,
+    QFileDialog,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
 )
 
 from psx import vram as psx_vram
-from game import texture_window
+from game.visuals import texture_window
 from formats.animation import uv_anim
 from formats.animation.clut_animation import TICK_HZ, UV_TICKS_PER_FRAME
 from gui.widgets.pixel_canvas import PixelCanvas
@@ -35,16 +34,13 @@ UV_SHADOW = QColor(0, 0, 0, 160)
 
 PAGE = psx_vram.UV_WRAP
 
-# How often the preview looks at the viewer's tick to see whether the
-# animation has moved on. Polled rather than driven, so the preview
-# follows the Animate button instead of running a clock of its own.
+# How often the preview checks the viewer's tick, so that it follows the Animate button.
 PREVIEW_POLL_MS = 50
 
-# A polygon's patch of texture is often only a few dozen texels across,
-# so a GIF of it is blown up to be worth looking at.
+# A polygon's texture is often only a few dozen texels wide, so the GIF is enlarged.
 GIF_SCALE = 4
 
-# However long an animation's loop is, a GIF of it stops here.
+# Maximum length of a GIF, for long animation loops.
 MAX_GIF_FRAMES = 240
 CELL = texture_window.CELL
 
@@ -64,14 +60,15 @@ class UVCanvas(PixelCanvas):
         self.set_rings([ring])
 
     def set_rings(self, rings):
-        """Several outlines at once - a sprite is a few pieces of one page."""
+        """Several outlines at once, because a sprite has several pieces on one page."""
         self.rings = tuple(tuple(outline(r)) for r in rings if len(r) >= 2)
         self.update()
 
     def paint_overlays(self, painter, area):
         for ring in self.rings:
-            points = [(self.scaled(u) + self.scaled(1) // 2,
-                       self.scaled(v) + self.scaled(1) // 2) for u, v in ring]
+            points = [
+                (self.scaled(u) + self.scaled(1) // 2, self.scaled(v) + self.scaled(1) // 2) for u, v in ring
+            ]
             for width, color in ((3, UV_SHADOW), (1, UV_OUTLINE)):
                 painter.setPen(QPen(color, width))
                 for i, (x, y) in enumerate(points):
@@ -106,19 +103,17 @@ def swatch(palette, height):
     pixmap.fill(QColor(0, 0, 0))
     painter = QPainter(pixmap)
     for i, color in enumerate(palette):
-        painter.fillRect(QRect(i * cell, 0, cell, pixmap.height()),
-                         QColor(color[0], color[1], color[2]))
+        painter.fillRect(QRect(i * cell, 0, cell, pixmap.height()), QColor(color[0], color[1], color[2]))
     painter.end()
     return pixmap
 
 
 class TexturePanel(QGroupBox):
-    """The palette strip, the texture page with the UVs ringed on it, and
-    the two exports.
+    """The palette strip, the texture page with the UVs outlined, and the two exports.
 
-    `stem` is asked for a filename for the polygon being shown; the
-    formats name a polygon differently and that is the only thing about
-    them this needs to know."""
+    `stem` returns a file name for the shown polygon, because each format names its polygons
+    differently.
+    """
 
     def __init__(self, viewer, stem=None, parent=None, compact=False):
         super().__init__(_tr("Texture"), parent)
@@ -143,22 +138,31 @@ class TexturePanel(QGroupBox):
         self._page_scroll.setMinimumHeight(60 if compact else 120)
         self._page_scroll.viewport().installEventFilter(self)
         self.uv_canvas.user_zoomed.connect(self._manual_zoom)
-        self.zoom_buttons = ZoomButtons(self if compact else self._page_scroll.viewport(),
-            lambda: self.step_zoom(1), lambda: self.step_zoom(-1), self.fit_view, floating=not compact)
+        self.zoom_buttons = ZoomButtons(
+            self if compact else self._page_scroll.viewport(),
+            lambda: self.step_zoom(1),
+            lambda: self.step_zoom(-1),
+            self.fit_view,
+            floating=not compact,
+        )
 
         self.png_button = QPushButton(_tr("Save PNG..."), self)
         self.png_button.setToolTip(
-            _tr("Write this polygon's texture page out as it is coloured here "
-            "- 256x256, with its palette applied."))
+            _tr(
+                "Export this polygon's texture page with its palette applied, 256x256."
+            )
+        )
         self.png_button.clicked.connect(self._save_png)
         self.gif_button = QPushButton(_tr("Save GIF..."), self)
         self.gif_button.setToolTip(
-            _tr("Write the polygon's texture out as an animated GIF, one frame "
-            "per step of whatever animates it - the palette being swapped, "
-            "the UVs stepping across the page, or the whole 64x64 cell an "
-            "area's cell drawer steps and scrolls it through."))
+            _tr(
+                "Export the polygon's texture as an animated GIF, one frame per animation step: "
+                "palette changes, UVs moving across the page, or the 64x64 cell that the area's "
+                "cell drawer animates and scrolls."
+            )
+        )
         self.gif_button.clicked.connect(self._save_gif)
-        # compact: a short, wide slot - the buttons go beside the page
+        # compact: a short, wide space, with the buttons next to the page
         buttons = QVBoxLayout() if compact else QHBoxLayout()
         buttons.setContentsMargins(0, 0, 0, 0)
         if compact:
@@ -207,16 +211,22 @@ class TexturePanel(QGroupBox):
             self._scrollbars(False)
             room = self._page_scroll.viewport().size()
             image = self.uv_canvas.image
-            self.uv_canvas.set_zoom(min(max(1, room.width() - 4) / image.width(),
-                                        max(1, room.height() - 4) / image.height()), exact=True)
+            self.uv_canvas.set_zoom(
+                min(max(1, room.width() - 4) / image.width(), max(1, room.height() - 4) / image.height()),
+                exact=True,
+            )
             self._page_scroll.horizontalScrollBar().setValue(0)
             self._page_scroll.verticalScrollBar().setValue(0)
         finally:
             self._fitting = False
 
     def eventFilter(self, watched, event):
-        if (hasattr(self, '_page_scroll') and watched is self._page_scroll.viewport()
-                and event.type() in (QEvent.Type.Resize, QEvent.Type.Show) and self._fit_mode):
+        if (
+            hasattr(self, '_page_scroll')
+            and watched is self._page_scroll.viewport()
+            and event.type() in (QEvent.Type.Resize, QEvent.Type.Show)
+            and self._fit_mode
+        ):
             self.fit_view()
         return super().eventFilter(watched, event)
 
@@ -226,13 +236,16 @@ class TexturePanel(QGroupBox):
         self._preview_frames = None
         self._picture_key = None
         vram = getattr(self.viewer, "vram_raw_bytes", None)
-        usable = (polygon is not None and vram
-                  and len(vram) >= psx_vram.VRAM_SIZE)
+        usable = polygon is not None and vram and len(vram) >= psx_vram.VRAM_SIZE
         self.png_button.setEnabled(bool(usable))
-        self.gif_button.setEnabled(bool(usable)
-                                   and (any(self._animations(polygon))
-                                        or self._window_rule(polygon) is not None
-                                        or self._stepped(polygon)))
+        self.gif_button.setEnabled(
+            bool(usable)
+            and (
+                any(self._animations(polygon))
+                or self._window_rule(polygon) is not None
+                or self._stepped(polygon)
+            )
+        )
         if not usable:
             self._preview_timer.stop()
             self.clut_strip.clear()
@@ -247,8 +260,9 @@ class TexturePanel(QGroupBox):
 
     @staticmethod
     def _stepped(polygon):
-        """Whether a record plays through several pictures - a sprite's frames
-        (gui/level/sprite_uv.py) - rather than being one polygon."""
+        """Whether a record has several pictures, such as a sprite's frames
+        (gui/level/drawing/sprite_uv.py).
+        """
         return bool(polygon) and len(polygon.get("steps") or ()) > 1
 
     def _resolve(self, polygon, tick=None):
@@ -270,15 +284,17 @@ class TexturePanel(QGroupBox):
         if polygon is None:
             return None, None
         clut = polygon["clut"]
-        return (getattr(self.viewer, "clut_animations", {}).get(clut),
-                getattr(self.viewer, "uv_animations", {}).get(clut))
+        return (
+            getattr(self.viewer, "clut_animations", {}).get(clut),
+            getattr(self.viewer, "uv_animations", {}).get(clut),
+        )
 
     def _window_rule(self, polygon):
-        """The texture-window rule (game/texture_window.py) the
+        """The texture-window rule (game/visuals/texture_window.py) the
         polygon's face flags put it under, or None."""
         if polygon is None:
             return None
-        flags = ((getattr(self.viewer, "model_data", None) or {}).get("face_flags") or ())
+        flags = (getattr(self.viewer, "model_data", None) or {}).get("face_flags") or ()
         face = polygon.get("first_face")
         value = flags[face] if face is not None and face < len(flags) else 0
         for rule in getattr(self.viewer, "window_rules", ()) or ():
@@ -292,29 +308,25 @@ class TexturePanel(QGroupBox):
     def _frame_state(self, polygon, tick):
         """(palette frame, UV frame) at `tick`, either None."""
         palette, uv = self._animations(polygon)
-        return (palette.frame_at(tick) if palette else None,
-                (tick // (uv.ticks or UV_TICKS_PER_FRAME)) % len(uv) if uv else None)
+        return (
+            palette.frame_at(tick) if palette else None,
+            (tick // (uv.ticks or UV_TICKS_PER_FRAME)) % len(uv) if uv else None,
+        )
 
     def _palette_at(self, polygon, frame):
         """The 16 colours the polygon draws with on that frame."""
         animation, _uv = self._animations(polygon)
         if animation is not None and frame is not None:
-            return psx_vram.read_palette(animation.frames[frame], 0, 16,
-                                         transparent_zero=False)
-        return psx_vram.read_palette(self.viewer.vram_raw_bytes,
-                                     polygon["clut"], 16,
-                                     transparent_zero=False)
+            return psx_vram.read_palette(animation.frames[frame], 0, 16, transparent_zero=False)
+        return psx_vram.read_palette(self.viewer.vram_raw_bytes, polygon["clut"], 16, transparent_zero=False)
 
     def _uv_offset(self, polygon, frame):
         _palette, uv = self._animations(polygon)
-        return (uv.offset_at(frame)
-                if uv is not None and frame is not None else (0, 0))
+        return uv.offset_at(frame) if uv is not None and frame is not None else (0, 0)
 
     def _page_rgb(self, polygon, palette_frame):
-        texels = uv_anim.page_texels(self.viewer.vram_raw_bytes,
-                                     polygon["page"])
-        lut = np.array([c[:3] for c in self._palette_at(polygon, palette_frame)],
-                       dtype=np.uint8)
+        texels = uv_anim.page_texels(self.viewer.vram_raw_bytes, polygon["page"])
+        lut = np.array([c[:3] for c in self._palette_at(polygon, palette_frame)], dtype=np.uint8)
         return lut[texels]
 
     def _poll_animation(self):
@@ -324,8 +336,7 @@ class TexturePanel(QGroupBox):
         polygon = self._resolve(self._preview)
         if polygon is None:
             return
-        state = self._frame_state(polygon,
-                                  getattr(self.viewer, "anim_tick", 0))
+        state = self._frame_state(polygon, getattr(self.viewer, "anim_tick", 0))
         key = (state, id(polygon))
         if not fit and key == self._preview_frames:
             return
@@ -338,18 +349,20 @@ class TexturePanel(QGroupBox):
         if fit or picture != self._picture_key:
             self._picture_key = picture
             self.clut_strip.setPixmap(
-                swatch(self._palette_at(polygon, palette_frame),
-                       self.clut_strip.height()))
+                swatch(self._palette_at(polygon, palette_frame), self.clut_strip.height())
+            )
             rgb = self._page_rgb(polygon, palette_frame)
             # QImage doesn't own the buffer it is handed, so copy it.
-            self.uv_canvas.set_image(QImage(rgb.tobytes(), PAGE, PAGE, PAGE * 3,
-                                            QImage.Format.Format_RGB888).copy())
+            self.uv_canvas.set_image(
+                QImage(rgb.tobytes(), PAGE, PAGE, PAGE * 3, QImage.Format.Format_RGB888).copy()
+            )
         if self._fit_mode:
             self.fit_view()
         du, dv = self._uv_offset(polygon, uv_frame)
         self.uv_canvas.set_rings(
             [((u + du) % PAGE, (v + dv) % PAGE) for u, v in ring]
-            for ring in (polygon.get("rings") or [polygon["texels"]]))
+            for ring in (polygon.get("rings") or [polygon["texels"]])
+        )
 
     # --- export ---------------------------------------------------------
 
@@ -358,12 +371,11 @@ class TexturePanel(QGroupBox):
         if polygon is None:
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, _tr("Save texture page"), self._stem_for(polygon) + ".png",
-            "PNG image (*.png)")
+            self, _tr("Save texture page"), self._stem_for(polygon) + ".png", "PNG image (*.png)"
+        )
         if not path:
             return
-        rgb = self._page_rgb(polygon, self._frame_state(
-            polygon, getattr(self.viewer, "anim_tick", 0))[0])
+        rgb = self._page_rgb(polygon, self._frame_state(polygon, getattr(self.viewer, "anim_tick", 0))[0])
         Image.fromarray(rgb, "RGB").save(path)
         print(f"wrote {path}")
 
@@ -373,33 +385,37 @@ class TexturePanel(QGroupBox):
             return
         frames = self._gif_frames(polygon)
         if not frames:
-            QMessageBox.information(self, _tr("Nothing to animate"),
-                                    _tr("This polygon's texture doesn't animate."))
+            QMessageBox.information(
+                self, _tr("Nothing to animate"), _tr("This polygon's texture is not animated.")
+            )
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, _tr("Save animated texture"), self._stem_for(polygon) + ".gif",
-            "GIF image (*.gif)")
+            self, _tr("Save animated texture"), self._stem_for(polygon) + ".gif", "GIF image (*.gif)"
+        )
         if not path:
             return
         images = [image for image, _ms in frames]
         try:
-            images[0].save(path, save_all=True, append_images=images[1:],
-                           duration=[ms for _image, ms in frames], loop=0)
+            images[0].save(
+                path, save_all=True, append_images=images[1:], duration=[ms for _image, ms in frames], loop=0
+            )
         except Exception as e:
-            QMessageBox.critical(self, _tr("Export failed"),
-                                 _tr("Couldn't write it:\n\n{0}").format(e))
+            QMessageBox.critical(self, _tr("Export failed"), _tr("Couldn't write it:\n\n{0}").format(e))
             return
         QMessageBox.information(
-            self, _tr("Exported"),
-            _tr('Wrote {0} frame(s) of {1}x{2} texels.').format(len(images), images[0].width // GIF_SCALE, images[0].height // GIF_SCALE))
+            self,
+            _tr("Exported"),
+            _tr('Wrote {0} frame(s) of {1}x{2} texels.').format(
+                len(images), images[0].width // GIF_SCALE, images[0].height // GIF_SCALE
+            ),
+        )
 
     def _gif_frames(self, polygon):
-        """[(image, milliseconds), ...] over one loop of whatever animates
-        this polygon - the palette, the UVs, or both.
+        """[(image, milliseconds), ...] for one loop of this polygon's animation: the palette, the
+        UVs, or both.
 
-        The crop is the polygon's own UV box rather than the whole page:
-        what animates is the patch this face takes, and a page around it
-        that never changes is just margin."""
+        Cropped to the polygon's UV box, because the rest of the page does not change.
+        """
         if self._stepped(polygon):
             return self._step_frames(polygon)
         palette_animation, uv_animation = self._animations(polygon)
@@ -408,10 +424,8 @@ class TexturePanel(QGroupBox):
             return self._cell_frames(polygon, rule, palette_animation)
         if palette_animation is None and uv_animation is None:
             return []
-        palette_period = (palette_animation.loop_ticks
-                          if palette_animation else 1)
-        uv_period = ((len(uv_animation) * UV_TICKS_PER_FRAME)
-                     if uv_animation else 1)
+        palette_period = palette_animation.loop_ticks if palette_animation else 1
+        uv_period = (len(uv_animation) * UV_TICKS_PER_FRAME) if uv_animation else 1
         period = palette_period * uv_period // gcd(palette_period, uv_period)
 
         us = [u for u, _v in polygon["texels"]]
@@ -428,18 +442,18 @@ class TexturePanel(QGroupBox):
                 runs.append([state, 0])
             runs[-1][1] += 1
 
-        # A run can come out looking exactly like the one before it - the
-        # lava's sheet holds each of its frames twice - and PIL drops a
-        # repeated frame while keeping its neighbour's duration, which
-        # plays those parts of the loop at double speed. Merging them
-        # here keeps the timing right and leaves PIL nothing to drop.
+        # Two frames in a row can be identical (the lava's sheet has each frame twice). PIL drops a
+        # repeated frame and its duration, which makes the loop too fast, so identical frames are
+        # merged here.
         patches = []
         for (palette_frame, uv_frame), ticks in runs:
             du, dv = self._uv_offset(polygon, uv_frame)
             rgb = self._page_rgb(polygon, palette_frame)
             patch = np.take(
                 np.take(rgb, np.arange(v0 + dv, v1 + dv) % PAGE, axis=0),
-                np.arange(u0 + du, u1 + du) % PAGE, axis=1)
+                np.arange(u0 + du, u1 + du) % PAGE,
+                axis=1,
+            )
             if patches and np.array_equal(patches[-1][0], patch):
                 patches[-1][1] += ticks
             else:
@@ -450,27 +464,26 @@ class TexturePanel(QGroupBox):
         return self._to_frames(patches)
 
     def _step_frames(self, polygon):
-        """[(image, milliseconds), ...] for a stepped record: the patch of
-        page each step takes, one frame per step, cropped to the box all the
-        steps share (or the whole page if they sit on different pages)."""
+        """[(image, milliseconds), ...] for a record with steps: one frame per step, cropped to the
+        box shared by all steps, or the whole page if they are on different pages.
+        """
         steps = polygon["steps"]
         pages = {psx_vram.page_origin(sub["page"]) for sub, _t in steps}
         box = None
         if len(pages) == 1:
-            us = [u for sub, _t in steps for ring in (sub.get("rings") or [sub["texels"]])
-                  for u, _v in ring]
-            vs = [v for sub, _t in steps for ring in (sub.get("rings") or [sub["texels"]])
-                  for _u, v in ring]
+            us = [u for sub, _t in steps for ring in (sub.get("rings") or [sub["texels"]]) for u, _v in ring]
+            vs = [v for sub, _t in steps for ring in (sub.get("rings") or [sub["texels"]]) for _u, v in ring]
             box = (min(us), max(max(us), min(us) + 1), min(vs), max(max(vs), min(vs) + 1))
         from PIL import ImageDraw
+
         u0, u1, v0, v1 = box if box is not None else (0, PAGE, 0, PAGE)
         frames = []
         for sub, ticks in steps:
             rgb = self._page_rgb(sub, None)
-            rgb = np.take(np.take(rgb, np.arange(v0, v1) % PAGE, axis=0),
-                          np.arange(u0, u1) % PAGE, axis=1)
+            rgb = np.take(np.take(rgb, np.arange(v0, v1) % PAGE, axis=0), np.arange(u0, u1) % PAGE, axis=1)
             image = Image.fromarray(rgb, "RGB").resize(
-                ((u1 - u0) * GIF_SCALE, (v1 - v0) * GIF_SCALE), Image.NEAREST)
+                ((u1 - u0) * GIF_SCALE, (v1 - v0) * GIF_SCALE), Image.NEAREST
+            )
             draw = ImageDraw.Draw(image)
             # The steps move their outline, not the pixels under it: draw it, as the panel does.
             for ring in sub.get("rings") or [sub["texels"]]:
@@ -485,8 +498,7 @@ class TexturePanel(QGroupBox):
         window samples cell + ((uv + scroll) & 63); an added cell moves the
         face's own cell across the page."""
         cells = (len(rule.cells) if rule.cells else rule.columns * rule.rows) * rule.step
-        scrolls = [CELL // gcd(CELL, abs(s)) * rule.scroll_step
-                   for s in (rule.scroll_u, rule.scroll_v) if s]
+        scrolls = [CELL // gcd(CELL, abs(s)) * rule.scroll_step for s in (rule.scroll_u, rule.scroll_v) if s]
         period = cells
         for other in scrolls + ([palette_animation.loop_ticks] if palette_animation else []):
             period = period * other // gcd(period, other)
@@ -519,8 +531,10 @@ class TexturePanel(QGroupBox):
         frames = []
         for patch, ticks in patches:
             image = Image.fromarray(patch, "RGB")
-            frames.append((image.resize((image.width * GIF_SCALE,
-                                         image.height * GIF_SCALE),
-                                        Image.NEAREST),
-                           max(20, round(ticks * 1000 / TICK_HZ))))
+            frames.append(
+                (
+                    image.resize((image.width * GIF_SCALE, image.height * GIF_SCALE), Image.NEAREST),
+                    max(20, round(ticks * 1000 / TICK_HZ)),
+                )
+            )
         return frames

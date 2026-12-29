@@ -1,32 +1,25 @@
-"""
-Low-level ISO9660 disc-image reading, shared by iso_handler.py (pulling
-TOMBA2.DAT/IDX/IMG out of an opened disc) and iso_builder.py (rebuilding a
-disc with those files replaced).
+"""Reads ISO9660 disc images. Shared by iso_handler.py (reading) and iso_builder.py (rebuilding).
 
-Understands both "plain" ISO9660 images (2048 bytes of user data per sector)
-and raw CD sector dumps (2352/2336 bytes per physical sector - Mode 1 or
-Mode 2/Form 1, what a BIN/CUE data track looks like). Sector size and the
-2048-byte user-data offset within each physical sector are auto-detected
-from the disc itself, so callers don't need to know the image's format
-ahead of time.
+Handles plain images (2048 bytes a sector) and raw CD dumps (2352 or 2336 bytes a sector). The
+sector layout is detected from the disc itself.
 """
 
 import struct
 
 LOGICAL_SECTOR_SIZE = 2048  # ISO9660 logical block size - always 2048 bytes,
-                             # independent of the physical sector size.
-PVD_LBA = 16                 # The Primary Volume Descriptor always sits at
-                              # logical sector 16 on an ISO9660 disc.
+# independent of the physical sector size.
+PVD_LBA = 16  # The Primary Volume Descriptor is always at
+# logical sector 16 on an ISO9660 disc.
 
 # (physical_sector_size, user_data_offset_within_sector), tried in order of
 # how common each layout is for PS1 images.
 SECTOR_LAYOUTS = [
-    (2048, 0),   # Plain ISO9660 image - no raw sector framing.
+    (2048, 0),  # Plain ISO9660 image - no raw sector framing.
     (2352, 24),  # Raw CD-XA Mode 2/Form 1 sectors (PS1's usual data-track
-                 # format): 12-byte sync + 4-byte header + 8-byte subheader,
-                 # then 2048 bytes of user data, then EDC/ECC.
+    # format): 12-byte sync + 4-byte header + 8-byte subheader,
+    # then 2048 bytes of user data, then EDC/ECC.
     (2352, 16),  # Raw Mode 1 sectors: 12-byte sync + 4-byte header.
-    (2336, 8),   # "Sync-stripped" 2336-byte-sector XA dumps.
+    (2336, 8),  # "Sync-stripped" 2336-byte-sector XA dumps.
 ]
 
 
@@ -36,6 +29,7 @@ class ISOFormatError(Exception):
 
 class DirEntry:
     """One decoded ISO9660 directory record."""
+
     __slots__ = ("name", "is_dir", "lba", "size", "flags", "date_bytes")
 
     def __init__(self, name, is_dir, lba, size, flags, date_bytes):
@@ -144,7 +138,7 @@ class ISO9660Reader:
 
     def _read_pvd(self):
         pvd = self.read_sectors(PVD_LBA)
-        root_record = pvd[156:156 + 34]
+        root_record = pvd[156 : 156 + 34]
         root_lba = struct.unpack("<I", root_record[2:6])[0]
         root_size = struct.unpack("<I", root_record[10:14])[0]
         return root_lba, root_size, pvd
@@ -153,24 +147,20 @@ class ISO9660Reader:
 
     @staticmethod
     def clean_name(raw_name):
-        """ISO9660 file identifiers end in ';<version>' (e.g.
-        'TOMBA2.DAT;1'), and directories sometimes carry a trailing '.'
-        when they have no extension. Strip both so names compare cleanly."""
+        """ISO9660 file identifiers end in ';<version>' (e.g. 'TOMBA2.DAT;1'), and directories
+        sometimes have a trailing '.' when they have no extension. Strip both so names compare
+        cleanly.
+        """
         name = raw_name.split(";", 1)[0]
         if name.endswith("."):
             name = name[:-1]
         return name
 
     def iter_directory_records(self, lba, size):
-        """Yield a DirEntry for every entry (including '.' and '..') in a
-        directory extent.
+        """Yield a DirEntry for every entry of a directory, including '.' and '..'.
 
-        Directory records are not allowed to straddle a logical-sector
-        boundary, so the remainder of each sector is zero-padded; a record
-        length of 0 means "no more records in this sector", not "no more
-        records at all" - this resumes at the next sector boundary instead
-        of stopping the whole scan, so directories spanning more than one
-        sector are read completely.
+        A record never crosses a sector boundary. A length of 0 only means the rest of this sector
+        is empty, so reading goes on at the next one.
         """
         sector_count = -(-size // LOGICAL_SECTOR_SIZE)
         data = self.read_sectors(lba, sector_count)[:size]
@@ -185,7 +175,7 @@ class ISO9660Reader:
                 offset = next_sector
                 continue
 
-            record = data[offset:offset + record_len]
+            record = data[offset : offset + record_len]
             if len(record) < 33:
                 break
 
@@ -193,7 +183,7 @@ class ISO9660Reader:
             flags = record[25]
             is_dir = bool(flags & 0x02)
             name_len = record[32]
-            name_bytes = record[33:33 + name_len]
+            name_bytes = record[33 : 33 + name_len]
 
             if name_len == 1 and name_bytes in (b"\x00", b"\x01"):
                 name = "." if name_bytes == b"\x00" else ".."

@@ -1,61 +1,20 @@
-"""The Japanese disc's text: halfword Shift-JIS, and the controls in it.
+"""The Japanese disc's text: Shift-JIS in 16-bit units, and its controls.
 
-Every Latin build stores text as bytes through a 256-entry table (see
-tombadict), one byte a character, 0xFF ending a message. SLPS-02350
-cannot: it draws kanji, and a byte cannot name one. It stores text as
-16-bit little-endian units instead, each holding a Shift-JIS code the
-way Shift-JIS itself writes it - lead byte high. `62 98` in the file is
-0x9862, which is 話.
+The Latin builds use one byte per character. SLPS-02350 needs kanji, so each unit is a little-endian
+u16 holding a Shift-JIS code with the lead byte high: `62 98` in the file is 0x9862, 話.
 
-    unit < 0x0100     a control the game acts on
-    0x0100..0xFEFF    a Shift-JIS character
-    unit >= 0xFF00    a control the game acts on
+    unit < 0x0100     a control
+    0x0100..0xFEFF    a character
+    unit >= 0xFF00    a control
     0xFFFF            ends the message
 
-Shift-JIS has no lead byte of 0xFF and none below 0x81, so neither
-control range can collide with a character.
+Pointers count units, not bytes (see PTR_SHIFT). The rest of the file is the same as in the Latin
+builds.
 
-Pointers count units, not bytes: an entry pointer of 7 means the
-seventh halfword. That is the only change to the container itself - the
-master table is still `<< 2` from the header, exactly as the Latin
-builds have it. See PTR_SHIFT.
-
-WHERE THE CONTROL TABLE COMES FROM
-
-Not from guessing at what a number might mean. Chunk 1's TXT1 is the
-same file on both discs - 140 entries, every one of them who=0x02FF -
-so the two read side by side, entry for entry:
-
-      0   {$00B2}で奥へ移動          Use {$UP} to jump to the back
-      6   {$00B1}か{$00B0}で…       Use {$LEFT} or {$RIGHT} to move
-      2   {$00B2}＋{$FF05}ボタン…   Use {$UP} + {$CIRCLE} to talk
-     23   {$FF05}{$FF02}{$FF06}…    Brake with {$CIRCLE}, {$CROSS}, and
-          …{$FF07}ボタン            …use {$TRIANGLE}
-     37   {$FF12}干し魚サンド{$FF10} {$BLUE}Dried Fish Sandwich{$WHITE}
-
-which names the arrows, the four button icons and two of the colours
-outright, and puts both colour runs at the same offset from their own
-block - 0xFF10 + n against 0xF0 + n.
-
-The rest is settled by counting. Across every TXTD message on each disc
-the two histograms rank identically, and the three commonest come out
-at almost the same absolute counts on 3,804 Japanese messages against
-3,608 English ones:
-
-    space    0xFF02   7,103     0xFB   42,888   (English needs far more)
-    newline  0xFF00   5,761     0xFA    5,688
-    end      0xFF01   5,032     0xF8    5,002
-    pause    0xFF03   3,691     0xFC    1,422
-    white    0xFF10     911     0xF0      751
-    orange   0xFF11     437     0xF1      377
-    pink     0xFF13     224     0xF3      199
-    green    0xFF14     162     0xF4      137
-    blue     0xFF12      75     0xF2       38
-
-Codes not in the table below stay as {$XXXX}, which is what the Latin
-readers do with a byte they have no name for, and re-encode to the unit
-they came from.
+The meaning of the controls comes from comparing texts that exist on both the Japanese and US discs.
+Codes without a name stay as {$XXXX} and are written back unchanged.
 """
+
 import struct
 from gui.i18n import tr as _tr
 
@@ -65,10 +24,8 @@ TERMINATOR = 0xFFFF
 # shifted by this.
 PTR_SHIFT = 1
 
-# {unit: token}, the twin of tombadict.letters. Tokens are the Latin
-# builds' own, so a reader that knows what {$CIRCLE} means needs no
-# second vocabulary and a translation moving between builds keeps its
-# markup.
+# {unit: token}, the equivalent of tombadict.letters. The tokens are the same as in the Latin
+# builds, so text can be moved between builds.
 controls = {
     0x00B0: "{$RIGHT}",
     0x00B1: "{$LEFT}",
@@ -93,31 +50,26 @@ controls = {
 # before the "\n" that starts its tail - and {$END} on its own still
 # reads, for text that has been edited down to it.
 _by_token = sorted(
-    [(token, unit) for unit, token in controls.items()] + [("{$END}", 0xFF01)],
-    key=lambda pair: -len(pair[0]))
+    [(token, unit) for unit, token in controls.items()] + [("{$END}", 0xFF01)], key=lambda pair: -len(pair[0])
+)
 
 
 class JapaneseTextError(ValueError):
     """Raised when text can't be written back as the game stores it."""
 
 
-# The only bytes Shift-JIS starts a two-byte character with. Checking
-# this before decoding matters: the codec reads a byte outside them as
-# a character of its own, so 0x0101 comes back as two characters rather
-# than raising, and would be read as text.
+# The bytes that can start a two-byte Shift-JIS character. This has to be checked before decoding,
+# because the codec reads other bytes as single characters: 0x0101 would return two characters
+# instead of an error.
 _LEADS = tuple(range(0x81, 0xA0)) + tuple(range(0xE0, 0xF0))
 
 
-# THE CHINESE BUILD
+# The Chinese release.
 #
-# The Chinese release (a PPF over SLPS-02350) keeps this exact container and
-# keeps storing each character as a Shift-JIS slot - it only swaps the glyph
-# the patched BIOS draws for 1,500-odd of the kanji slots. So a unit still
-# decodes as Shift-JIS except where the slot was repainted, and zh_slots.json
-# names those: slot -> the hanzi its glyph now is. Each glyph was matched
-# against the translators' own pixel font (FZ Pixel 15), exactly, and the
-# decoded dialogue reads as Chinese.
-_zh = None          # {unit: char} while the Chinese build is open
+# It is a patch of SLPS-02350 with the same files. A character is still stored as a Shift-JIS code,
+# but the patched BIOS draws another glyph for about 1,500 of them. zh_slots.json lists those: code
+# -> the hanzi drawn there.
+_zh = None  # {unit: char} while the Chinese build is open
 _zh_reverse = None
 
 
@@ -130,6 +82,7 @@ def use_chinese(on):
     if _zh is None:
         import json
         import os
+
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "zh_slots.json")
         with open(path, encoding="utf-8") as f:
             _zh = {int(k, 16): v for k, v in json.load(f).items()}
@@ -141,9 +94,9 @@ def chinese():
 
 
 def is_char(unit):
-    """Whether a unit is a character rather than a control. Only the
-    codec decides - a lead byte in range with a trail byte that makes
-    no character is not one."""
+    """Whether a unit is a character and not a control. Decided by the codec: a valid lead byte with
+    an invalid trail byte is not a character.
+    """
     if _zh is not None and unit in _zh:
         return True
     if unit < 0x0100 or unit >= 0xFF00 or (unit >> 8) not in _LEADS:
@@ -165,28 +118,35 @@ def char_for(unit):
 
 
 def unit_for(char):
-    """The unit a character is stored as. Raises for anything Shift-JIS
-    writes as a single byte: those would land in the control range,
-    which is why the disc uses the full-width forms throughout."""
+    """The unit a character is stored as. Raises for characters that Shift-JIS stores as a single
+    byte, because they would be in the control range. The disc uses the full-width forms instead.
+    """
     if _zh_reverse is not None and char in _zh_reverse:
         return _zh_reverse[char]
     try:
         raw = char.encode("shift_jis")
     except UnicodeEncodeError:
         raise JapaneseTextError(
-            _tr('{0!r} is not a Shift-JIS character, so the Japanese build has no way to store it').format(char)) from None
+            _tr("{0!r} is not a Shift-JIS character, so the Japanese build cannot store it").format(
+                char
+            )
+        ) from None
     if len(raw) != 2:
         raise JapaneseTextError(
-            _tr('{0!r} is a single Shift-JIS byte, which this build stores as a control rather than a letter - use the full-width form instead').format(char))
+            _tr(
+                "{0!r} is a single Shift-JIS byte, which this build reads as a control code. Use "
+                "the full-width form instead"
+            ).format(char)
+        )
     return (raw[0] << 8) | raw[1]
 
 
 def decode(data, at, limit=None):
     """(text, offset just past the terminator) from `at`.
 
-    Runs to the end of the buffer without a terminator rather than
-    raising: a file being read for display is worth showing even where
-    a pointer has landed somewhere it shouldn't."""
+    Without a terminator it reads to the end of the buffer and does not raise, so that a file with a
+    wrong pointer can still be shown.
+    """
     limit = len(data) if limit is None else min(limit, len(data))
     out = []
     while at + 2 <= limit:
@@ -214,14 +174,17 @@ def to_units(text):
                 i += len(token)
                 break
         else:
-            if text.startswith("{$", i) and "}" in text[i:i + 12]:
+            if text.startswith("{$", i) and "}" in text[i : i + 12]:
                 end = text.index("}", i) + 1
-                body = text[i + 2:end - 1]
+                body = text[i + 2 : end - 1]
                 try:
                     units.append(int(body, 16))
                 except ValueError:
                     raise JapaneseTextError(
-                        _tr('{0} is not a control this build has a name for, and not a {{$XXXX}} unit either').format(text[i:end])) from None
+                        _tr(
+                            "{0} is neither a control code of this build nor a {{$XXXX}} unit"
+                        ).format(text[i:end])
+                    ) from None
                 i = end
             else:
                 units.append(unit_for(text[i]))
@@ -236,58 +199,54 @@ def encode(text):
     return struct.pack("<%dH" % len(units), *units)
 
 
-# --------------------------------------------------------------------
-# TXT2 - the same container, a different alphabet
-# --------------------------------------------------------------------
+# -------------------------------------------------------------------- TXT2: the same container, a
+# different alphabet --------------------------------------------------------------------
 #
-# TXT2 (SDAT id 3) is the item and status notices, and the Latin builds
-# draw those in the page's 8x8 font rather than the 8x16 one. The
-# Japanese disc keeps doing exactly that - so its TXT2 is not Shift-JIS
-# at all. It is the same halfword container holding CELL NUMBERS into
-# the page's own 8x8 grid, `code = row * 32 + column`, which is why the
-# page carries a kana system font that nothing else on the disc uses.
-#
-# Read as Shift-JIS the file is 100% escapes and has no character run
-# longer than three units anywhere in its 5,376 bytes. Read as cells
-# the first two messages are
+# TXT2 (SDAT id 3) holds the item and status notices, drawn with the page's 8x8 font. On the
+# Japanese disc its units are not Shift-JIS but CELL NUMBERS in that font, `code = row * 32 +
+# column`:
 #
 #     0x35 0xFF02 0x12 0x04 0x1F 0x108 0x0F 0x13 0x70
 #     を    space  そ   う   ひ    ゛    し   た   ！
 #
-#     0x35 0xFF02 0x16 0x09 0x15 0x13 0x70
-#     を    space  つ   か   っ   た   ！
+# The font has no voiced kana such as が or び, so they are the plain one followed by cell 0x108.
 #
-# which is "を そうび した！" and "を つかった！" - equipped, and used.
-# Note the dakuten: the 8x8 font has no が or び, so a voiced kana is
-# the plain one followed by cell 0x108.
-#
-# The kana run is the ordinary gojuon with the small forms in front of
-# their own vowel, hiragana then katakana, and the five confirmed cells
-# above land where it says they should. Only 0x37 is not placed by that
-# rule or confirmed by a string: hiragana starts at あ with no ぁ before
-# it, and 0x37 is the one cell left between ん and ァ, so ぁ is where the
-# displaced small a would have to go.
+# The kana are in the usual order with the small ones before their vowel, hiragana first and then
+# katakana. Hiragana starts at あ, though, so ぁ is taken to be 0x37, the one cell left between ん and
+# ァ.
 _KANA = (
-    "あぃいぅうぇえぉお" "かきくけこ" "さしすせそ" "たちっつてと"
-    "なにぬねの" "はひふへほ" "まみむめも" "ゃやゅゆょよ"
-    "らりるれろ" "ゎわをん" "ぁ"
-    "ァアィイゥウェエォオ" "カキクケコ" "サシスセソ" "タチッツテト"
-    "ナニヌネノ" "ハヒフヘホ" "マミムメモ" "ャヤュユョヨ"
-    "ラリルレロ" "ヮワヲン"
+    "あぃいぅうぇえぉお"
+    "かきくけこ"
+    "さしすせそ"
+    "たちっつてと"
+    "なにぬねの"
+    "はひふへほ"
+    "まみむめも"
+    "ゃやゅゆょよ"
+    "らりるれろ"
+    "ゎわをん"
+    "ぁ"
+    "ァアィイゥウェエォオ"
+    "カキクケコ"
+    "サシスセソ"
+    "タチッツテト"
+    "ナニヌネノ"
+    "ハヒフヘホ"
+    "マミムメモ"
+    "ャヤュユョヨ"
+    "ラリルレロ"
+    "ヮワヲン"
 )
 
-# Where the page's Latin block starts. Every one of the 58 cells that
-# matches a US 8x8 glyph outright sits exactly 0x6F above the code the
-# Latin builds give it, from '"' at 0x71 through '~' at 0xCD. The two
-# cells after that carry the shapes the US page draws at 0x60 and 0x61,
-# with nothing for the 0x5F between them - so the block is not one run.
+# Start of the page's Latin block. All 58 cells that match a US 8x8 glyph are exactly 0x6F above
+# their code in the Latin builds, from '"' at 0x71 through '~' at 0xCD. The next two cells have the
+# shapes that the US page has at 0x60 and 0x61. The 0x5F between them is missing, so the block is
+# not continuous.
 _LATIN_AT = 0x6F
 _LATIN_TAIL = {0xCE: 0x60, 0xCF: 0x61}
 
-# The voicing marks and the long vowel, which are cells of their own
-# rather than part of a kana. All three are read off the disc's own
-# messages: "を そうひ+0x108した" is そうび, "たいりょくアッフ+0x107の" is
-# アップ, and "まほうケ+0x108 0xDD シ+0x108か+0x108のひ+0x108た" is
+# The voicing marks and the long vowel are separate cells. Confirmed by the disc's messages: "を
+# そうひ+0x108した" is そうび, "たいりょくアッフ+0x107の" is アップ, and "まほうケ+0x108 0xDD シ+0x108か+0x108のひ+0x108た" is
 # まほうゲージがのびた.
 DAKUTEN = 0x108
 HANDAKUTEN = 0x107
@@ -378,34 +337,37 @@ def encode_cells(text):
                 i += len(token)
                 break
         else:
-            if text.startswith("{$", i) and "}" in text[i:i + 12]:
+            if text.startswith("{$", i) and "}" in text[i : i + 12]:
                 end = text.index("}", i) + 1
                 try:
-                    units.append(int(text[i + 2:end - 1], 16))
+                    units.append(int(text[i + 2 : end - 1], 16))
                 except ValueError:
                     raise JapaneseTextError(
-                        _tr('{0} is not a control this build has a name for, and not a {{$XXXX}} cell either').format(text[i:end])) from None
+                        _tr(
+                            "{0} is neither a control code of this build nor a {{$XXXX}} cell"
+                        ).format(text[i:end])
+                    ) from None
                 i = end
             else:
                 cell = table.get(text[i])
                 if cell is None:
                     raise JapaneseTextError(
-                        _tr("{0!r} is not on this disc's 8x8 page, which is the only alphabet TXT2 can draw from").format(text[i]))
+                        _tr(
+                            "{0!r} is not on this disc's 8x8 page, which contains all characters "
+                            "available in TXT2"
+                        ).format(text[i])
+                    )
                 units.append(cell)
                 i += 1
     units.append(TERMINATOR)
     return struct.pack("<%dH" % len(units), *units)
 
 
-# --------------------------------------------------------------------
-# MAIN.EXE and SOP.BIN
+# -------------------------------------------------------------------- MAIN.EXE and SOP.BIN
 # --------------------------------------------------------------------
 #
-# These two are not the halfword format at all. Their string pools hold
-# ordinary Shift-JIS, lead byte first, NUL-terminated - the same shape
-# the Latin discs' pools have, with Shift-JIS where they have Latin-1.
-# SOP.BIN's twelve story lines start at 0x58 as they do on every build;
-# MAIN.EXE's pool starts at 0x0F14 rather than 0x680.
+# These two use ordinary Shift-JIS, lead byte first, ended by a zero. These are the start offsets of
+# the pools.
 
 POOL_START = {"MAIN.EXE": 0x0F14, "SOP.BIN": 0x58}
 
@@ -413,15 +375,16 @@ POOL_START = {"MAIN.EXE": 0x0F14, "SOP.BIN": 0x58}
 def decode_pool(raw):
     """One NUL-terminated pool entry (without its terminator) -> text.
 
-    A byte that starts no character is escaped rather than dropped, so
-    what comes out can be written back unchanged."""
+    A byte that does not start a character is escaped, so that the text can be written back
+    unchanged.
+    """
     out = []
     i = 0
     while i < len(raw):
         lead = raw[i]
         if i + 1 < len(raw) and (0x81 <= lead <= 0x9F or 0xE0 <= lead <= 0xEF):
             try:
-                out.append(raw[i:i + 2].decode("shift_jis"))
+                out.append(raw[i : i + 2].decode("shift_jis"))
                 i += 2
                 continue
             except UnicodeDecodeError:
@@ -444,19 +407,17 @@ def encode_pool(text):
         if text[i] == "\n":
             out.append(0x0A)
             i += 1
-        elif text.startswith("{$", i) and "}" in text[i:i + 6]:
+        elif text.startswith("{$", i) and "}" in text[i : i + 6]:
             end = text.index("}", i) + 1
             try:
-                out.append(int(text[i + 2:end - 1], 16))
+                out.append(int(text[i + 2 : end - 1], 16))
             except ValueError:
-                raise JapaneseTextError(
-                    _tr('{0} is not a {{$XX}} byte').format(text[i:end])) from None
+                raise JapaneseTextError(_tr('{0} is not a {{$XX}} byte').format(text[i:end])) from None
             i = end
         else:
             try:
                 out += text[i].encode("shift_jis")
             except UnicodeEncodeError:
-                raise JapaneseTextError(
-                    _tr('{0!r} is not a Shift-JIS character').format(text[i])) from None
+                raise JapaneseTextError(_tr('{0!r} is not a Shift-JIS character').format(text[i])) from None
             i += 1
     return bytes(out)

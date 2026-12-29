@@ -47,8 +47,7 @@ native table of the right kind needs its spawn code implemented first.
 
   Each of the five levels with a Koma pig has a kind of its own; it comes first in
   the palette. The others bring their models, moves and program along: the
-  town, mine, forest, ranch and temple ones do not fit in every level, and the
-  editor says so.
+  town, mine, forest, ranch and temple ones do not fit in every level, and the editor shows a message then.
 
 - A **red plus** at the upper right of a palette picture marks what the open
   level doesn't have yet: its model, and for an object its program, is taken
@@ -61,8 +60,8 @@ native table of the right kind needs its spawn code implemented first.
 - **In another level** an object is a guest: its routines, models and textures
   are taken along and go into the memory behind that level's program. What
   that means:
-  - A00, A01, A04, A05, A06, A08 and A0A to A0F take guests. Nothing is grabbed or hit in
-    the towns (A02, A03, A07), so they refuse.
+  - A00, A01, A04, A05, A06, A08 and A0A to A0F take guests. The towns (A02, A03, A07)
+    have no code for grabbing or hitting objects, so guests cannot be added there.
   - The room left decides how many kinds fit, eight at most. A00, A05, A06
     and A08 have about 20 KB, A04 has 54, A01 has 100. More of the same kind
     costs next to nothing.
@@ -91,11 +90,11 @@ native table of the right kind needs its spawn code implemented first.
   The demos have none of this.
 
 - After an object is added the level is not simulated anew: what was on screen
-  stays, and only the new object is run (`gui/level/scene_growth.py`).
+  stays, and only the new object is run (`gui/level/loading/scene_growth.py`).
 
-`game/warp_doors.py`, `game/door_models.py` and `game/machines.py` have the
-code they run on; `game/transplant.py` takes routines out of a level's program,
-`game/guests.py` puts them into another, `game/guest_look.py` brings the models.
+`game/objects/warp_doors.py`, `game/objects/door_models.py` and `game/objects/machines.py` have the
+code they run on; `game/objects/transplant.py` takes routines out of a level's program,
+`game/objects/guests.py` puts them into another, `game/objects/guest_look.py` brings the models.
 
 ## Props with a model of your own
 
@@ -103,12 +102,12 @@ Drop **Prop** and choose one of three sources: a model this level has, a model
 of another level (it is copied into this one with its textures), or a file (GLB,
 OBJ, FBX, Blender). It works in the game's levels and in added ones. Undo takes
 the object away again; the model stays in the level and can be used once more.
-`gui/level/own_prop.py` puts it in.
+`gui/level/placing/own_prop.py` puts it in.
 
-## Where added data lives in RAM
+## RAM used by added data
 
 The game uses every byte of its 2 MB. Measured over 70 retail savestates
-in every area, the only range nothing ever writes is **0x8014E944
+in every area, the only range that is never written is **0x8014E944
 (the end of A00, the largest overlay) .. 0x80157002**:
 
 | RAM | contents |
@@ -121,8 +120,8 @@ in every area, the only range nothing ever writes is **0x8014E944
 | 0x8017C800 .. 0x8018A000 | live |
 | 0x8018A000 .. | the area's own data chunk |
 
-A grown table moves into its own slot of that window, carried by its
-overlay file (padded out to it), and MAIN.EXE's pointer is updated.
+A table that becomes larger is moved to its own slot in that window. It is stored in the overlay file,
+which is padded up to the slot, and MAIN.EXE's pointer is updated.
 Original overlay code and data keep their addresses; MAIN.EXE keeps its
 retail size. Slots are globally distinct, so one overlay's padding never
 reads as another's table.

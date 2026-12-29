@@ -1,44 +1,17 @@
-"""Which skeleton an animation is really posed on, once someone has said.
+"""Which skeleton an animation belongs on, as approved by a person.
 
-Fit measures how well a bone table suits a model, and it is right about
-three quarters of the time. The quarter it gets wrong is not random: it
-cannot separate a character's costume variants (they are the same rig at
-different sizes), and it will happily prefer a neighbour's table that
-fits the mesh better than the character's own does. Nothing measurable
-in the files distinguishes those cases - which is why the armadillo's
-own table scores 0.79 against a stranger's 0.44 and is still correct.
+Measuring how well a bone table fits a model picks the wrong one about a quarter of the time, for
+example between costumes of one character. This module applies the choices made with the ANMP
+viewer's Approve button. Anything not approved still goes through game_rest.best_for.
 
-So this module does not measure anything. It reads the judgements made
-by eye through the ANMP viewer's Approve button and applies them.
-
-WHY A NAME IS THE KEY, AND A TABLE'S CONTENT THE ANSWER
-
-An area exists twice on this disc, cursed and purified, and the same
-character appears in both with everything at a different address. What
-does not change is what the thing is called, so the name is what a
-judgement is filed under - "magic flower" posed on "magic flower",
-whichever half of whichever area it was seen in.
-
-What is stored against that name is the bone table itself, not where it
-sits. The offset does not travel: the magic flower's table is at
-0x41B20 in one area and 0x2A274 in another, and it is the same three
-records in both. Keying on the offset got every magic flower on the
-disc wrong; keying on the content gets them all right.
-
-That is also why the key is the pair and not the animation alone. One
-"NPC Animation" is shared by a dozen characters, and each of them wants
-its own skeleton; the animation says nothing, the pairing says
-everything.
-
-WHAT IS STILL A GUESS
-
-Anything nobody has judged. Those still go through game_rest.best_for,
-so this narrows the guessing rather than replacing it.
+A choice is stored under the names of the animation and the model, because the same character has
+different addresses in the cursed and purified area. The bone table is also stored by content and
+not by offset, for the same reason.
 """
-import os
-import re
-import sys
 
+import re
+
+import resources
 from formats.animation import skeleton_tree as skeleton
 from gui.i18n import tr as _tr
 
@@ -49,18 +22,15 @@ FILE = "animation_pairings.txt"
 _LINE = re.compile(
     r"^(OK|PROBLEM)\s*\|\s*(?P<anim>.+?)\s*\|\s*ANMP\s+0x[0-9A-Fa-f]+\s*\|"
     r"\s*area\s+(?P<area>\d+)\s*\|\s*model\s+(?P<model>.+?)\s+@\s+"
-    r"0x[0-9A-Fa-f]+\s*\|\s*skeleton\s+(?P<skel>.*)$")
+    r"0x[0-9A-Fa-f]+\s*\|\s*skeleton\s+(?P<skel>.*)$"
+)
 
 _TABLE = re.compile(r"(MAIN\.EXE|overlay)\s+0x([0-9A-Fa-f]+)\s*\|\s*(\d+)\s+bones")
 
 
 def path():
     """Beside the program, the same place the viewer writes it."""
-    if getattr(sys, "frozen", False):
-        base = os.path.dirname(sys.executable)
-    else:
-        base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    return os.path.join(base, FILE)
+    return resources.beside_app(FILE)
 
 
 def subject(text):
@@ -77,15 +47,15 @@ def subject(text):
     text = re.sub(r"\.[A-Za-z]{3,4}$", "", text)
     for tail in (_tr(" Model"), _tr(" Animation")):
         if text.endswith(tail):
-            text = text[:-len(tail)]
+            text = text[: -len(tail)]
     return " ".join(text.lower().split())
 
 
 def load(where=None):
     """{(animation, model): (source, offset, bones, area)} from OK lines.
 
-    PROBLEM lines are read too but deliberately not returned as answers -
-    a pairing someone flagged as wrong is not one to repeat."""
+    PROBLEM lines are read too but not returned, because they mark a wrong pairing.
+    """
     votes = {}
     where = {}
     try:
@@ -101,20 +71,16 @@ def load(where=None):
         if not table:
             continue
         key = (subject(found.group("anim")), subject(found.group("model")))
-        # The area is remembered so the offset can be read back out of
-        # the right overlay later, but it is NOT part of what is voted
-        # on: the same judgement made in the cursed and purified halves
-        # is one answer twice over, not two answers once each.
+        # The area is stored so that the offset can be read from the right overlay later. It is not
+        # part of the vote: the same choice made in the cursed and the purified area counts as one
+        # answer.
         answer = (table.group(1), int(table.group(2), 16), int(table.group(3)))
         votes.setdefault(key, {})
         votes[key][answer] = votes[key].get(answer, 0) + 1
         where.setdefault(key, {}).setdefault(answer, int(found.group("area")))
 
-    # The file is append-only and a pairing can be judged more than once
-    # - the same one in the cursed and purified halves, or a second look
-    # after changing the model. Taking the last would let one slip
-    # overwrite a judgement made twice, so the most-repeated answer wins
-    # and the newest breaks a tie.
+    # The file is append-only and one pairing can be approved more than once. The most frequent
+    # answer is used, and the newest one if there is a tie.
     known = {}
     for key, answers in votes.items():
         best = max(answers, key=lambda a: answers[a])
@@ -125,14 +91,12 @@ def load(where=None):
 def resolve(known, sources_of):
     """Turn the recorded offsets into the tables they point at.
 
-    An offset only means something in the overlay it was read from. The
-    magic flower's table sits at 0x41B20 in one area and 0x2A274 in
-    another, and the two hold exactly the same three records - so what
-    travels between areas is the table itself, not where it is. This
-    reads each judgement back out of the area it was made in and keeps
-    the content, which is what the viewer then goes looking for.
+    An offset only means something in the overlay it was read from. The magic flower's table is at
+    0x41B20 in one area and at 0x2A274 in another, with the same records. So each table is read in
+    the area it was approved in and looked for by content afterwards.
 
-    `sources_of(area)` is whatever load_sources gives for that area."""
+    `sources_of(area)` is whatever load_sources gives for that area.
+    """
     out = {}
     for key, (source, offset, bones, area) in known.items():
         for label, data in sources_of(area) or ():
@@ -142,8 +106,7 @@ def resolve(known, sources_of):
                 table = skeleton.read_table(data, offset, bones)
             except Exception:
                 break
-            out[key] = (bones, tuple(tuple(int(v) for v in row)
-                                     for row in table))
+            out[key] = (bones, tuple(tuple(int(v) for v in row) for row in table))
             break
     return out
 

@@ -1,6 +1,6 @@
 # Boot mods: straight to the title, skip the story intro
 
-Two checkable entries under **Mods** (every full release, found by code pattern). Code: `game/skip_intro.py`, menu `gui/main_window/skip_intro.py`.
+Two checkable entries under **Mods** (every full release, found by code pattern). Code: `game/playtest/skip_intro.py`, menu `gui/main_window/skip_intro.py`.
 
 - **Boot Straight to the Title** removes the Whoopee Camp logo (`MOVIE/LOGO.STR`) and the opening anime (`MOVIE/OP.STR`, about a minute). The game boots to the New Game / Load Game menu.
 - **Skip the Story Intro** means New Game goes straight to the first area. The story intro is skipped: the letter, the vortex and Tomba jumping into the sea. In retail, Start also skips it.
@@ -11,10 +11,10 @@ Two checkable entries under **Mods** (every full release, found by code pattern)
 
 | frames | what | from |
 |---|---|---|
-| 0–1100 | Sony and PlayStation logos | BIOS |
-| 1200–1400 | "Sony Computer Entertainment America presents" | `SCUS_944.54` |
-| 1800–2370 | Whoopee Camp (`LOGO.STR`). Its last frame stays up while MAIN.EXE loads, until ~3150. | `SCUS_944.54` |
-| 3300–7100 | opening anime (`OP.STR`) | DEMO.BIN |
+| 0-1100 | Sony and PlayStation logos | BIOS |
+| 1200-1400 | "Sony Computer Entertainment America presents" | `SCUS_944.54` |
+| 1800-2370 | Whoopee Camp (`LOGO.STR`). Its last frame stays up while MAIN.EXE loads, until ~3150. | `SCUS_944.54` |
+| 3300-7100 | opening anime (`OP.STR`) | DEMO.BIN |
 | 7350 | title menu | DEMO.BIN |
 
 With **Boot Straight to the Title**, the game skips its Sony presentation, Whoopee Camp logo and opening movie. The console BIOS still runs and MAIN.EXE takes time to load. The title still cycles through its attract demos when left idle.

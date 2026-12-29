@@ -1,14 +1,14 @@
 # Play as another character
 
-**Mods → Play as Another Character…** puts another body on Tomba's costume slots. He keeps every animation, ability and physics rule; only the body, its bone lengths and its art change. Code: `game/character_swap.py`, dialog `gui/widgets/character_swap_dialog.py`.
+**Mods → Play as Another Character…** puts another body on Tomba's costume slots. He keeps every animation, ability and physics rule; only the body, its bone lengths and its art change. Code: `game/characters/character_swap.py`, dialog `gui/dialogs/character_swap_dialog.py`.
 
 ## How the game builds Tomba
 
 Addresses are US retail; `game_build.here()` gives the open release's.
 
-- `appearance & 0xF` (player +0x17E, set from the equipped clothes) picks a start/end pair in chunk 1's IDX trailer. 0 Tomba, 1 Squirrel Suit, 2 Wing Suit, 3 Pig Suit, 4–8 the five Pig Robes, 9 Invisible Clothes, 10 Water Pig Suit.
+- `appearance & 0xF` (player +0x17E, set from the equipped clothes) picks a start/end pair in chunk 1's IDX trailer. 0 Tomba, 1 Squirrel Suit, 2 Wing Suit, 3 Pig Suit, 4-8 the five Pig Robes, 9 Invisible Clothes, 10 Water Pig Suit.
 - That SMST is read into file slot 47 (`0x8017C800`). The next live buffer starts at `0x80182000`, so a costume can be at most `0x5800` bytes. The largest on the retail disc is `0x4FD4`. In the Japanese and European retail games the system chunk is 0x800 longer, so the slot holds only `0x5000` bytes (it is at `0x8017D000` in the Japanese game, `0x8017B000` in the European ones); `max_model(idx)` works out the room for the open release.
-- `f_RebuildTombaAppearanceModelParts` attaches group *i* to part *i*. The bone tables are 8-byte records in MAIN.EXE: `0x800A3FA8` (0), `0x800A4030` (1), `0x800A40C8` (2, 19 bones), `0x800A4160` (3 and 10), `0x800A41E8` (4–8), `0x800A4270` (9). Slots that share a table can only change together.
+- `f_RebuildTombaAppearanceModelParts` attaches group *i* to part *i*. The bone tables are 8-byte records in MAIN.EXE: `0x800A3FA8` (0), `0x800A4030` (1), `0x800A40C8` (2, 19 bones), `0x800A4160` (3 and 10), `0x800A41E8` (4-8), `0x800A4270` (9). Slots that share a table can only change together.
 - Groups 17/18 are spare heads (they stand in for bone 1), 19 and 20 are open hands (bones 4 and 7). The Wing Suit's wing bones 17/18 draw groups 21/22.
 - Tomba's TANP only rotates limbs, so a body whose rig has his topology and axes plays every clip once its bone lengths are in the table.
 
@@ -41,7 +41,7 @@ Every other SMST on the disc is checked to still read the same texels; one that 
 - **Tomba slot as installed** is the costume as the project has it now: Tomba on a retail disc, or the swapped body after an install. To make a costume variant, export it, edit it in Blender, import it and give it to one row.
 - On import, a face keeps reading art that is already loaded when two things hold:
   - its `T2_` material's picture matches the resident VRAM at that page and palette, texel for texel over the face's UV box;
-  - the page and palette are claimed by chunks 0–2.
+  - the page and palette are claimed by chunks 0-2.
 
   Everything else (repainted pictures, new materials) is copied. The install moves only those packets, places each body's art in turn from one shared pool, and treats reused packets as readers that must not change.
 - **Tested:** a pig snout with its own 32×32 picture was added in Blender to the installed Tabby and given to the Pig Suits only. 326 of 374 faces reused loaded art, and only 272 halfwords of VRAM were used (2,428 → 2,156 free in every area). In the emulator, all 11 costumes passed, and the Pig Suits draw the snout.
@@ -50,7 +50,7 @@ When a disc character's art has no room only because of its shape, `prepare` tri
 
 ## Outfits from Blender (2026-11-30)
 
-- **.blend files** go straight into **Import from Blender**. Blender runs headless (`formats/models/blend_export.py`):
+- **.blend files** go straight into **Import from Blender**. Blender runs headless (`formats/blender/blend_export.py`):
   - modifiers such as Mirror are applied;
   - every mesh is split by the `bone_N` vertex groups a skinned export leaves, each face going to the group most of its corners carry;
   - the result is written as a GLB with `part_NN` objects.
@@ -76,7 +76,7 @@ When a disc character's art has no room only because of its shape, `prepare` tri
 
 With **Dress follows the pants** ticked (one dress only: the body it was ticked on, else the first one worn; the report names the bodies that keep their colours):
 - the palette most of its pelvis faces read goes onto slot 4;
-- its coloured entries (saturation over 0.35) are recoloured onto each pants item's ramp (Tomba's shorts, slot 0 entries 0–5) by brightness;
+- its coloured entries (saturation over 0.35) are recoloured onto each pants item's ramp (Tomba's shorts, slot 0 entries 0-5) by brightness;
 - greys and whites stay as they are;
 - the item nearest its own hue keeps the original.
 
@@ -121,7 +121,7 @@ The three pants buttons under **Dress follows the pants** pick a colour for that
 
 ## The outro's tuxedo Tomba (2026-12-01)
 
-The ending shows Tomba in a black (chunk 0x19 file 38) or red (file 39) tuxedo. A0L builds both on the table at 0x801178E0 (A0L 0xE944, code at 0x801093D0 / 0x801094FC), and they have a costume's spare heads and hands (groups 17–20). `TUXEDO_TARGETS` lists them, and **Other characters** in the dialog gives each one a body (or "Original (retail)"). Because they share a skeleton, the two bodies must be on the same rig; a body and its recolour are.
+The ending shows Tomba in a black (chunk 0x19 file 38) or red (file 39) tuxedo. A0L builds both on the table at 0x801178E0 (A0L 0xE944, code at 0x801093D0 / 0x801094FC), and they have a costume's spare heads and hands (groups 17-20). `TUXEDO_TARGETS` lists them, and **Other characters** in the dialog gives each one a body (or "Original (retail)"). Because they share a skeleton, the two bodies must be on the same rig; a body and its recolour are.
 
 `prepare_npcs` takes a body per target and places every target of an area in one pass, so all the replaced models' art is free at once. Bodies whose art agrees wherever both read it (a body and its recolour) share one copy, and all patches go in one split, biggest-first queue (`plan_many`).
 
@@ -129,7 +129,7 @@ The ending shows Tomba in a black (chunk 0x19 file 38) or red (file 39) tuxedo. 
 
 ### Making it fit: chunk 0x19's free VRAM is short bands
 
-Chunk 0x19's free VRAM is 64-halfword bands only 11–16 rows tall (pages 9–13, 29). The imported dress needed about 7,000 halfwords and had 3,270 in a single hair card. On import a file body is now:
+Chunk 0x19's free VRAM is 64-halfword bands only 11-16 rows tall (pages 9-13, 29). The imported dress needed about 7,000 halfwords and had 3,270 in a single hair card. On import a file body is now:
 - **slimmed:** a big textured quad that is mostly see-through (a hair card) is cut into strips; strips with no opaque texel are dropped and the rest are trimmed to their opaque columns. Its top and bottom edges must be level in the picture; its sides may slant.
 - **banded:** every face is cut along the picture's 10-row grid, and each band gets its own copy of its rows (closing row included) in staging. No patch is taller than 11 rows, and faces sharing texels move together band by band. A triangle maps affinely and a quad is cut as two triangles, so the picture stays put to within a texel. New corners on a cut are rounded to whole units, which shifts the pieces beside them by up to half a texel.
 - `texture_migrate.clusters` now joins only faces that read a texel in common, not faces that merely touch. Neighbouring bands and strips can then go into different holes.

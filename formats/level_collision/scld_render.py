@@ -1,0 +1,140 @@
+# scld_render.py
+"""Builds the lines and colours that show SCLD collision.
+
+Every viewer that draws collision gets them from here, as plain lists in world units. Divide by
+UNIT_SCALE before giving them to a shader.
+"""
+
+import colorsys
+
+# Raw PSX units per rendered unit. MDAT rooms use the same scale, so
+# collision drawn at this scale lines up with the room around it.
+UNIT_SCALE = 1000.0
+
+# Steps a hue by the golden-ratio conjugate, which spaces consecutive
+# entries far apart on the wheel instead of letting them fade into each
+# other the way index/count would with dozens of entries.
+GOLDEN_RATIO_CONJUGATE = 0.6180339887498949
+
+# Records drop to this opacity when lines are drawn over them.
+SCAFFOLD_ALPHA = 0.5
+
+# How heavily collision lines are drawn, in both the SCLD viewer and the
+# MDAT view's overlay - one number so the two agree. Wide enough to
+# follow across a textured room, where a hairline disappears into the
+# artwork behind it.
+SURFACE_LINE_WIDTH = 3.0
+
+# Walls (SCLDEntry.walls), in the town planes' wall colour.
+WALL_COLOR = (1.0, 0.35, 0.3)
+
+
+def entry_color(index, saturation=0.65, value=0.95):
+    """This entry's colour, stable across viewers and redraws."""
+    return colorsys.hsv_to_rgb((index * GOLDEN_RATIO_CONJUGATE) % 1.0, saturation, value)
+
+
+def heading_color(entry, saturation=0.65, value=0.95):
+    """A colour by which way the plane runs on the map, the same for parallel ones."""
+    if entry.heading is None:
+        return (0.45, 0.45, 0.45)
+    return colorsys.hsv_to_rgb(round(entry.heading) % 180 / 180.0, saturation, value)
+
+
+def room_bounds(vertices, margin=0.1):
+    """(x0, x1, z0, z1) around a room's vertices, widened by `margin` of its size, so that collision
+    along the edges is included.
+
+    None if there are no vertices.
+    """
+    if not vertices:
+        return None
+    xs = [v[0] for v in vertices]
+    zs = [v[2] for v in vertices]
+    x0, x1 = min(xs), max(xs)
+    z0, z1 = min(zs), max(zs)
+    return (
+        x0 - (x1 - x0) * margin,
+        x1 + (x1 - x0) * margin,
+        z0 - (z1 - z0) * margin,
+        z1 + (z1 - z0) * margin,
+    )
+
+
+def entries_in_bounds(entries, bounds):
+    """Entries whose bounding box overlaps `bounds` at all.
+
+    A coarse filter only: one entry can span several rooms, so an entry
+    that overlaps may still be mostly elsewhere. Points are filtered
+    individually as well - see `contains`."""
+    if bounds is None:
+        return list(entries)
+    x0, x1, z0, z1 = bounds
+    out = []
+    for e in entries:
+        ex0, ex1 = sorted((e.yyy1, e.yyy2))
+        ez0, ez1 = sorted((e.xxx1, e.xxx2))
+        if ex0 <= x1 and ex1 >= x0 and ez0 <= z1 and ez1 >= z0:
+            out.append(e)
+    return out
+
+
+def contains(bounds, point):
+    """Whether a world point falls inside `bounds` (True if unbounded)."""
+    if bounds is None:
+        return True
+    x0, x1, z0, z1 = bounds
+    return x0 <= point[0] <= x1 and z0 <= point[2] <= z1
+
+
+def build_points(entries, bounds=None, color_by=None):
+    """One point per table3 record, at the middle of what it draws (see
+    scld_geometry.PlaneGeometry.points).
+
+    `color_by(entry)` overrides the colour of an entry.
+
+    Returns (verts, colors, ranges, positions, records):
+        ranges[entry.index]    = (first vertex, count), for redrawing one
+                                 entry on its own
+        positions[entry.index] = that entry's points, scaled for display
+        records[entry.index]   = the table3 record behind each of them
+    """
+    from formats.level_collision.scld_geometry import geometry, view
+
+    verts, colors, ranges, positions, records = [], [], {}, {}, {}
+    for entry in entries:
+        rgb = color_by(entry) if color_by else entry_color(entry.index)
+        g = geometry(entry)
+        order = sorted(g.points)
+        pts = [view(*g.points[r]) for r in order]
+        start = len(verts)
+        for pt in pts:
+            if not contains(bounds, pt):
+                continue
+            verts.append(pt)
+            colors.append(rgb)
+        ranges[entry.index] = (start, len(verts) - start)
+        positions[entry.index] = [(p[0] / UNIT_SCALE, p[1] / UNIT_SCALE, p[2] / UNIT_SCALE) for p in pts]
+        records[entry.index] = order
+    return verts, colors, ranges, positions, records
+
+
+def build_lines(entries, bounds=None, walls=False):
+    """Line geometry as consecutive vertex pairs, ready for GL_LINES: the
+    walls (scld_geometry.Wall), each a vertical from its record's height to
+    its top.
+
+    Returns (verts, colors)."""
+    from formats.level_collision.scld_geometry import geometry, view
+
+    verts, colors = [], []
+    if not walls:
+        return verts, colors
+    for entry in entries:
+        for wall in geometry(entry).walls:
+            a = view(wall.x, wall.y_bottom, wall.z)
+            b = view(wall.x, wall.y_top, wall.z)
+            if contains(bounds, a):
+                verts.extend((a, b))
+                colors.extend((WALL_COLOR, WALL_COLOR))
+    return verts, colors

@@ -1,31 +1,46 @@
 import re
 
-from PyQt6.QtCore import (QBuffer, QByteArray, Qt, QThread, pyqtSignal)
+from PyQt6.QtCore import QBuffer, QByteArray, Qt, QThread, pyqtSignal
 from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PyQt6.QtGui import (
-    QStandardItem, QStandardItemModel, QFont, QIcon, QBrush, QColor,
-    QSyntaxHighlighter, QTextCharFormat,
+    QStandardItem,
+    QStandardItemModel,
+    QFont,
+    QIcon,
+    QBrush,
+    QColor,
+    QSyntaxHighlighter,
+    QTextCharFormat,
 )
 from PyQt6.QtWidgets import (
-    QTreeView, QWidget, QVBoxLayout, QSplitter, QMessageBox,
-    QLabel, QTextEdit, QHBoxLayout, QPushButton, QCheckBox, QComboBox,
-    QFileDialog, QSlider,
+    QTreeView,
+    QWidget,
+    QVBoxLayout,
+    QSplitter,
+    QMessageBox,
+    QLabel,
+    QTextEdit,
+    QHBoxLayout,
+    QPushButton,
+    QCheckBox,
+    QComboBox,
+    QFileDialog,
+    QSlider,
 )
 import formats.text.txtd as txtd
-from formats.text import voice_link
+from formats.audio.voices import voice_link
 from formats.audio import audio_export
 from disc import disc_library
 from formats.audio import xa
 from formats.audio.audio_transport import precise_clock
-from formats.audio.voice_edit import VoiceEditStore
+from formats.audio.voices.voice_edit import VoiceEditStore
 from gui.widgets.margin_text_edit import MarginTextEdit
 from formats.audio.transport_icons import set_glyph
-from formats.text.font_preview import FontPreview
-from formats.audio.voice_import import confirm_length
+from formats.text.font.font_preview import FontPreview
+from formats.audio.voices.voice_import import confirm_length
 from gui.widgets import panel_title
 from gui.widgets.waveform import WaveView, peaks
 from gui import theme
-
 
 # Import the necessary icons
 from icons.icons import icon_TXTD_master, icon_TXTD_entry
@@ -37,17 +52,12 @@ ENTRY_LOCATION_ROLE = Qt.ItemDataRole.UserRole + 10
 
 
 class _ResolveFallbackChannels(QThread):
-    """Decoding every one of an overlay's 32 channels once, to work out
-    which one a fallback-matched master actually speaks through (see
-    VoiceLink.set_masters / _resolve_fallback_channels).
+    """Finds a master's voice channel by decoding all 32 of them once (see VoiceLink.set_masters /
+    _resolve_fallback_channels).
 
-    Off the GUI thread on purpose: it takes the better part of a minute,
-    and running it inline froze the window solid for that whole time on
-    a build whose code layout read_dispatch's pattern doesn't match -
-    the Japanese retail disc among them. Left unparented deliberately,
-    same as voice_panel.py's own _Decode: a QThread owned by a widget is
-    destroyed with it, and destroying one still running takes the
-    process down."""
+    It takes most of a minute, so it runs in a thread. The thread has no parent, because a QThread
+    destroyed while running crashes the program.
+    """
 
     done = pyqtSignal()
 
@@ -58,6 +68,7 @@ class _ResolveFallbackChannels(QThread):
     def run(self):
         self.voice_link._resolve_fallback_channels()
         self.done.emit()
+
 
 # --- Entry tree row colors -------------------------------------------------
 # Whole-row colors used in the *tree* to flag an entry's edit status. These
@@ -73,7 +84,7 @@ EXPORTED_ENTRY_COLOR = "green"
 # get highlighted in the editable text box (self.text_edit) - never in the
 # tree previews, which stay plain text.
 STATE_DEFAULT = 0  # also what {$WHITE} resets to - left unstyled, since
-                    # that's already the edit box's normal text color.
+# that's already the edit box's normal text color.
 STATE_ORANGE = 1
 STATE_BLUE = 2
 STATE_PINK = 3
@@ -109,13 +120,9 @@ _ANY_TAG_RE = re.compile(r"\{\$[^{}]*\}")
 # visually compete with the actual dialogue around it.
 TAG_TOKEN_COLOR = "#8a8a8a"
 
-# On-screen width guide, mirroring SopViewer's - NOT yet confirmed by a
-# real in-game test the way SOP.BIN's 39-char limit was, so treat this
-# as a rough placeholder until it's actually verified. The five color
-# tags are zero-width (pure formatting, no glyph of their own). Every
-# other bracketed tag - {$END}, {$FF}, and non-"$" icon tags like
-# {TRIANGLE} - renders as exactly one glyph on screen, so it counts as
-# 1 character, not its own (much longer) text length.
+# How many characters fit on the screen. Taken from SOP.BIN and not tested in the game for dialogue,
+# so it is only a guide. Colour tags have no width; every other tag, such as {$END} or {TRIANGLE},
+# counts as one character.
 SCREEN_CHAR_LIMIT = 39
 STATUS_WARNING_COLOR = "#c0392b"
 SCREEN_OVERFLOW_COLOR = "#e67e22"
@@ -126,13 +133,9 @@ _ANY_BRACKET_TAG_RE = re.compile(r"\{[^{}]*\}")
 def _play_pcm(samples, rate):
     """Play 16-bit mono PCM, returning (sink, buffer).
 
-    Both have to be kept by the caller: the sink reads from the buffer
-    for as long as it plays, and letting either go collects it mid-play.
-
-    The bytes go in with setData rather than QBuffer(QByteArray(...)) -
-    that constructor keeps a pointer to the array instead of taking it,
-    so a temporary passed in is freed while the sink is still reading it,
-    which plays noise and then crashes."""
+    The caller has to keep both while it plays. The bytes go in through setData, which copies them;
+    the QBuffer(QByteArray(...)) constructor would only point at a temporary.
+    """
     import array
 
     from PyQt6.QtCore import QBuffer
@@ -157,19 +160,10 @@ def _visible_length(text):
 
 
 class EntryTextHighlighter(QSyntaxHighlighter):
-    """Syntax-highlights a TXTD entry's raw text inside the edit box.
+    """Colours a TXTD entry's text inside the edit box.
 
-    Every {$...} control tag - whether it sets a color (WHITE/ORANGE/
-    BLUE/PINK/GREEN) or not (e.g. {$END}, {$FF}) - is always rendered in
-    TAG_TOKEN_COLOR (gray), so the tag syntax itself stays out of the way.
-    The five color tags additionally change the color of the dialogue
-    text that follows them, until the next color tag - including across
-    line breaks, since a color can span multiple lines of an entry.
-    {$WHITE} (and anything before the first tag) is left unstyled, which
-    is already the edit box's normal default text color.
-
-    Only ever attached to self.text_edit's document - the tree previews
-    stay plain text, unaffected by any of this.
+    {$...} tags are gray (TAG_TOKEN_COLOR). The colour tags also colour the text after them, across
+    lines, until the next one. {$WHITE} is the edit box's normal colour.
     """
 
     def __init__(self, document):
@@ -217,12 +211,9 @@ class EntryTextHighlighter(QSyntaxHighlighter):
 
 
 class TXTDViewer(QWidget):
-    """
-    Displays a TXTD's master headers/entries and lets the user edit
-    entry text in place. Every edit is written straight back into
-    self.current_data as it's typed (no separate "save" step to
-    remember), and `content_changed` is emitted so the owning window
-    can track which TXTD chunks have pending edits ready to export.
+    """Shows a TXTD's masters and entries and lets their text be edited. An edit goes into
+    self.current_data as it is typed, and `content_changed` tells the window that the file has
+    unsaved changes.
     """
 
     # (chunk_index, file_index, id_val, dat_start, offset, current_data)
@@ -258,13 +249,9 @@ class TXTDViewer(QWidget):
         # _edited_locations/orange.
         self._exported_locations = set()
 
-        # (chunk_index, file_index) -> {"data", "edited_locations",
-        # "exported_locations"} for every TXTD loaded at least once, so
-        # switching away and back preserves edits/coloring instead of
-        # re-reading fresh from disk. The *same* dict/set objects are
-        # shared between here and the cache entry, so edits and
-        # mark_exported() keep it correct with no extra bookkeeping.
-        # Cleared via clear_cache() when a new ISO is opened.
+        # (chunk_index, file_index) -> {"data", "edited_locations", "exported_locations"} for every
+        # TXTD opened so far, so edits and colours stay when switching files. The viewer uses the
+        # same objects, so nothing has to be copied back. Emptied by clear_cache().
         self._file_state_cache = {}
 
         # location -> original text, so edits reverted back to the
@@ -280,7 +267,7 @@ class TXTDViewer(QWidget):
 
         # Create the tree view
         self.tree = QTreeView()
-        self.tree.setProperty("game_text", True)   # never retranslated
+        self.tree.setProperty("game_text", True)  # never retranslated
         self.tree_model = QStandardItemModel()
         self.tree.setModel(self.tree_model)
         self.tree.setHeaderHidden(True)
@@ -308,8 +295,8 @@ class TXTDViewer(QWidget):
         font.setWeight(QFont.Weight.Bold)
         self.text_edit.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
         self.text_edit.setFont(font)
-        # A modern theme's stylesheet would otherwise override the
-        # font just set - see theme.SCRIPT_EDITOR.
+        # Set by name, because a modern theme's stylesheet overrides the font - see
+        # theme.SCRIPT_EDITOR.
         self.text_edit.setObjectName(theme.SCRIPT_EDITOR)
 
         # Optional: Increase the minimum width for better readability
@@ -322,20 +309,17 @@ class TXTDViewer(QWidget):
         self.status_label = QLabel("")
         self.status_label.setStyleSheet("color: gray;")
 
-        # Every cursed area has a purified twin holding a byte-identical
-        # copy of its text - a separate file, not a second pointer at the
-        # same one - so translating one and not the other leaves half the
-        # game in the source language. On by default because that is
-        # almost always what is meant; off when the two are deliberately
-        # being made to differ.
+        # Every cursed area has a purified copy with an identical but separate text file, so both
+        # have to be translated. On by default; turn it off to make the two different.
         self.twin_check = QCheckBox(_tr("Edit duplicate twin texts"))
         self.twin_check.setChecked(True)
         self.twin_check.setToolTip(
-            _tr("Apply each edit to every other text file whose bytes are "
-            "identical to this one - the purified copy of a cursed "
-            "area's text, and the like. Only files that hash the same "
-            "are touched, so a pair that has already been made to differ "
-            "is left alone."))
+            _tr(
+                "Apply each edit to all other text files with the same contents, such as the "
+                "purified copy of a cursed area's text. Files that already differ are not "
+                "changed."
+            )
+        )
         self.twin_check.toggled.connect(self.twin_edits_toggled)
 
         # Raw text on top, the same text as the game draws it below,
@@ -348,18 +332,14 @@ class TXTDViewer(QWidget):
         preview_side = QWidget()
         preview_side_layout = QVBoxLayout(preview_side)
         preview_side_layout.setContentsMargins(0, 0, 0, 0)
-        preview_side_layout.addWidget(
-            panel_title.make_panel_title(_tr("In-game preview")))
-        # raw_cells: an unnamed {$XX} - one with no entry in
-        # tombadict.py and no ICONS override - draws grid cell 0xXX
-        # directly instead of vanishing, which is where the big grid's
-        # own arrow/punctuation run and its mirrored single-cell icons
-        # (0x60-0x63 and on) actually live.
+        preview_side_layout.addWidget(panel_title.make_panel_title(_tr("In-game preview")))
+        # raw_cells: a {$XX} without an entry in tombadict.py or ICONS draws grid cell 0xXX. The
+        # arrows, punctuation and single-cell icons of the large grid (0x60-0x63 and on) are shown
+        # this way.
         self.preview = FontPreview(big=True, marker=True, raw_cells=True)
         preview_side_layout.addWidget(self.preview)
 
-        # For dialogue the rendering leads and the raw text sits under
-        # it, so the eye lands on what the player will see.
+        # For dialogue the preview is above the raw text.
         edit_split = QSplitter(Qt.Orientation.Vertical)
         edit_split.addWidget(preview_side)
         edit_split.addWidget(edit_side)
@@ -374,8 +354,11 @@ class TXTDViewer(QWidget):
         voice_row = QHBoxLayout()
         self.open_voice_button = QPushButton(_tr("Open ROM"))
         self.open_voice_button.setToolTip(
-            _tr("The disc's data track (Track 1) - the voice track only "
-            "survives there, not in a CD folder or an ISO"))
+            _tr(
+                "The disc's data track (Track 1). The voice audio is only complete there, not in "
+                "a CD folder or an ISO"
+            )
+        )
         self.open_voice_button.clicked.connect(self._browse_voice)
         voice_row.addWidget(self.open_voice_button)
         self.known_voice_disc = QComboBox()
@@ -383,14 +366,14 @@ class TXTDViewer(QWidget):
         for label, path in disc_library.find_discs():
             self.known_voice_disc.addItem(label, path)
         self.known_voice_disc.setEnabled(self.known_voice_disc.count() > 1)
-        self.known_voice_disc.setToolTip(
-            _tr("Data tracks already found under the project's iso/ folder"))
+        self.known_voice_disc.setToolTip(_tr("Data tracks found in the project's iso/ folder"))
         # Left to itself a combo is as wide as its longest entry, and
         # these are full disc paths - 700-odd pixels of minimum width,
         # which set the whole window's. Elide instead: the full text is
         # still in the drop-down and in the tooltip.
         self.known_voice_disc.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
         self.known_voice_disc.setMinimumContentsLength(14)
         self.known_voice_disc.setMaximumWidth(240)
         self.known_voice_disc.activated.connect(self._open_known_voice)
@@ -405,28 +388,26 @@ class TXTDViewer(QWidget):
         self.stop_voice_button.setEnabled(False)
         self.voice_time = QLabel("0:00.00 / 0:00.00")
         self.voice_time.setToolTip(
-            _tr("Clip time, followed by this voice's position on the full "
-            "Dialogues channel timeline"))
+            _tr("Clip time, followed by this voice's position on the full " "Dialogues channel timeline")
+        )
         self._voice_timeline = None
         self._voice_timeline_rate = 0
 
-        # The line's own sound, drawn, with the cursor running across
-        # it - the same view the audio tabs use, and the same seek.
+        # The line's voice as a waveform with a cursor, with the same view and seeking as in the
+        # audio tabs.
         self.voice_wave = WaveView(height=44)
-        self.voice_wave.setToolTip(
-            _tr("This line's voice. Click or drag to jump to a moment."))
+        self.voice_wave.setToolTip(_tr("This line's voice. Click or drag to jump to a position."))
         self.voice_wave.scrubbed.connect(self._voice_scrubbed)
         self.voice_seek = QSlider(Qt.Orientation.Horizontal)
         self.voice_seek.setRange(0, 0)
-        self.voice_seek.setToolTip(_tr("Where the voice has got to"))
+        self.voice_seek.setToolTip(_tr("Current playback position"))
         self.voice_seek.sliderPressed.connect(self._voice_grab)
         self.voice_seek.sliderReleased.connect(self._voice_release)
         self.voice_seek.valueChanged.connect(self._voice_slid)
         self._voice_scrubbing = False
 
-        # Played through a media player rather than straight into an
-        # audio sink: a sink has no position, no length and no seek, so
-        # there would be nothing for a timeline or a cursor to follow.
+        # Uses a media player, because an audio sink has no position, length or seeking for the
+        # timeline and the cursor.
         self.voice_player = QMediaPlayer(self)
         self.voice_output = QAudioOutput(self)
         self.voice_player.setAudioOutput(self.voice_output)
@@ -436,43 +417,37 @@ class TXTDViewer(QWidget):
         self.voice_player.playbackStateChanged.connect(self._voice_state)
         self._voice_buffer = None
         self.export_voice_button = QPushButton(_tr("Export..."))
-        self.export_voice_button.setToolTip(
-            _tr("Save this line's own voice clip(s) as a WAV"))
+        self.export_voice_button.setToolTip(_tr("Save this line's voice clip(s) as a WAV"))
         self.export_voice_button.clicked.connect(self._export_voice_line)
         self.export_voice_button.setEnabled(False)
         self.import_voice_button = QPushButton(_tr("Import..."))
         self.import_voice_button.setToolTip(
-            _tr("Replace this line's own sectors with a WAV - staged in "
-            "memory until the Dialogues tab's Export patched BIN writes "
-            "it out"))
+            _tr(
+                "Replace this line's voice with a WAV. The change is kept in memory until you "
+                "use Export patched BIN in the Dialogues tab."
+            )
+        )
         self.import_voice_button.clicked.connect(self._import_voice_line)
         self.import_voice_button.setEnabled(False)
         self.autoplay_voice = QCheckBox(_tr("Autoplay"))
         self.autoplay_voice.setChecked(True)
-        self.autoplay_voice.setToolTip(
-            _tr("Play the line's voice as soon as it is selected"))
+        self.autoplay_voice.setToolTip(_tr("Play the line's voice when it is selected"))
         self.voice_note = QLabel("")
         self.voice_note.setWordWrap(True)
         voice_row.addWidget(self.export_voice_button)
         voice_row.addWidget(self.import_voice_button)
         voice_row.addWidget(self.autoplay_voice)
-        # Play leads the row: it is what this block is for, and it was
-        # sitting fourth behind three file pickers. Inserted rather
-        # than appended because the buttons are built after the row is
-        # started.
+        # Play is the first button in the row. Inserted at the front, because the buttons are
+        # created after the row.
         voice_row.insertWidget(0, self.stop_voice_button)
         voice_row.insertWidget(0, self.play_voice_button)
         voice_row.addStretch(1)
-        # Zippo stands to the left of the whole voice block - the
-        # buttons, and under them whichever master and channel the
-        # line turned out to speak through.
+        # Zippo is to the left of the voice buttons and of the line with the master and channel.
         voice_side = QVBoxLayout()
         voice_side.setContentsMargins(0, 0, 0, 0)
         voice_side.setSpacing(2)
         voice_side.addLayout(voice_row)
-        # On its own line rather than crammed beside the buttons - a
-        # real status ("master 2, channel 9...") or the one-time resolve
-        # notice both run long enough to make that row wrap messily.
+        # On a separate line, because the status text is long.
         voice_side.addWidget(self.voice_wave)
         voice_side.addWidget(self.voice_seek)
         voice_side.addWidget(self.voice_time)
@@ -484,8 +459,7 @@ class TXTDViewer(QWidget):
         right_layout.addLayout(voice_block)
         self._edits = VoiceEditStore()
         self._resolve_thread = None
-        # The budget line stays under both halves, where it reads as
-        # belonging to the entry rather than to the edit box.
+        # The budget line is under both halves, because it applies to the whole entry.
         right_layout.addWidget(self.status_label)
         right_layout.addWidget(self.twin_check)
         right_panel.setLayout(right_layout)
@@ -517,18 +491,14 @@ class TXTDViewer(QWidget):
     def _entry_label_parts(self, entry, master_index=None):
         """Returns (address_str, preview, is_sentinel), the shared pieces
         used to build the tree label."""
-        is_sentinel = (entry.get("adr") == 0xFFFF and entry.get("extra") == 0xFFFF)
-        # extra is this line's own voice-clip index - 0xFFFF (or absent)
-        # means the line has no dialogue sound at all. That alone isn't
-        # "play ready" though: the marker is meant to mean a Play click
-        # would actually work right now, so it also needs a disc open
-        # and this master matched to it (dispatch or the fallback) -
-        # not shown at all with no disc open, which is what made it
-        # read as a claim the app couldn't back up.
+        is_sentinel = entry.get("adr") == 0xFFFF and entry.get("extra") == 0xFFFF
+        # extra is this line's voice clip, and 0xFFFF or none means it has no voice. The marker
+        # means Play would work now, so it also needs an open disc and a master that was matched to
+        # it.
         voice = getattr(self, "_voice", None)
-        has_voice = (not is_sentinel
-                    and voice_link.has_voice(entry)
-                    and bool(voice) and voice.resolves(master_index))
+        has_voice = (
+            not is_sentinel and voice_link.has_voice(entry) and bool(voice) and voice.resolves(master_index)
+        )
         addr_str = f"{entry['adr']:04X}{'♫' if has_voice else ''}"
         if is_sentinel:
             return addr_str, None, True
@@ -540,8 +510,7 @@ class TXTDViewer(QWidget):
         """Plain-text tree label, e.g.
         'Entry 0000 (Hey! You scared me. What are you doing here?)'.
         END-marker sentinels (no text) get a simpler label."""
-        addr_str, preview, is_sentinel = self._entry_label_parts(
-            entry, master_index)
+        addr_str, preview, is_sentinel = self._entry_label_parts(entry, master_index)
         if is_sentinel:
             return _tr('{0} (END marker)').format(addr_str)
         if preview:
@@ -568,19 +537,17 @@ class TXTDViewer(QWidget):
         self._refresh_master_color(location[0])
 
     def _refresh_master_color(self, master_index):
-        """Colour a master header from the entries under it: orange if any
-        still has an unexported edit, green if some were edited and all of
-        those have been exported, normal if none was ever touched.
+        """Colour a master header from the entries under it: orange if any still has an unexported
+        edit, green if all edits have been exported, normal if there are none.
 
-        An edit is easy to lose track of with the group collapsed, so the
-        header carries the state of its children."""
+        This shows the state of the entries when the group is collapsed.
+        """
         item = self._master_items.get(master_index)
         if item is None:
             return
         edited = any(loc[0] == master_index for loc in self._edited_locations)
         exported = any(loc[0] == master_index for loc in self._exported_locations)
-        color = (EDITED_ENTRY_COLOR if edited
-                 else EXPORTED_ENTRY_COLOR if exported else None)
+        color = EDITED_ENTRY_COLOR if edited else EXPORTED_ENTRY_COLOR if exported else None
         if color:
             item.setForeground(QBrush(QColor(color)))
         else:
@@ -597,36 +564,44 @@ class TXTDViewer(QWidget):
             else:
                 if original is None:
                     original = txtd.preview(DAT, datstart + offset, verbose=False)
-                baseline = {(m,e): entry['text']
-                            for m,master in enumerate(original.get('entries',()))
-                            for e,entry in enumerate(master.get('entries',()))}
-            changed = {(m,e) for m,master in enumerate(data.get('entries',()))
-                       for e,entry in enumerate(master.get('entries',()))
-                       if entry['text'] != baseline.get((m,e))}
-            self._file_state_cache[location] = {'data':data,
-                'original_entry_texts':baseline, 'edited_locations':changed,
-                'exported_locations':set((cached or {}).get('exported_locations',()))-changed}
-        if (getattr(self,'dat_start',None) == datstart and getattr(self,'offset',None)==offset
-                and (self.chunk_index,self.file_index) in self._file_state_cache):
-            self.load_txtd_data(DAT,datstart,offset,self.chunk_index,self.file_index,id_val)
+                baseline = {
+                    (m, e): entry['text']
+                    for m, master in enumerate(original.get('entries', ()))
+                    for e, entry in enumerate(master.get('entries', ()))
+                }
+            changed = {
+                (m, e)
+                for m, master in enumerate(data.get('entries', ()))
+                for e, entry in enumerate(master.get('entries', ()))
+                if entry['text'] != baseline.get((m, e))
+            }
+            self._file_state_cache[location] = {
+                'data': data,
+                'original_entry_texts': baseline,
+                'edited_locations': changed,
+                'exported_locations': set((cached or {}).get('exported_locations', ())) - changed,
+            }
+        if (
+            getattr(self, 'dat_start', None) == datstart
+            and getattr(self, 'offset', None) == offset
+            and (self.chunk_index, self.file_index) in self._file_state_cache
+        ):
+            self.load_txtd_data(DAT, datstart, offset, self.chunk_index, self.file_index, id_val)
 
     def load_txtd_data(self, DAT, datstart, offset, chunk_index=None, file_index=None, id_val=None):
-        """
-        chunk_index/file_index/id_val identify which SDAT slot this
-        TXTD came from (AREA index, file index within that area, and
-        its type id). They're needed to export edits back into the
-        DAT/IDX later - pass them whenever the caller has them (see
-        main_window.py's on_tree_selection_changed).
+        """Show one TXTD file. chunk_index, file_index and id_val say which SDAT slot it came from
+        (area, file and type id), and are needed to save edits.
         """
         self._loading = True
         try:
-            cache_key = (chunk_index, file_index) if chunk_index is not None and file_index is not None else None
+            cache_key = (
+                (chunk_index, file_index) if chunk_index is not None and file_index is not None else None
+            )
             cached = self._file_state_cache.get(cache_key) if cache_key is not None else None
 
             if cached is not None:
-                # Seen this file before - reuse its edited text and
-                # orange/green state instead of re-reading the original
-                # bytes off disk (which would silently discard both).
+                # This file was opened before: use its edited text and its orange or green state
+                # instead of the original bytes from the disc.
                 print(f"Reusing cached TXTD data for chunk={chunk_index}, file={file_index}")
                 self.current_data = cached["data"]
                 self._edited_locations = cached["edited_locations"]
@@ -672,7 +647,9 @@ class TXTDViewer(QWidget):
             entry_groups = self.current_data.get("entries", [])
 
             for m_idx, master_header in enumerate(master_headers):
-                master_item = QStandardItem(QIcon(icon_TXTD_master), _tr('Master Header {0:04X}').format(master_header['adr']))
+                master_item = QStandardItem(
+                    QIcon(icon_TXTD_master), _tr('Master Header {0:04X}').format(master_header['adr'])
+                )
                 master_item.setFlags(master_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 self._master_items[m_idx] = master_item
                 self.tree_model.appendRow(master_item)
@@ -680,7 +657,10 @@ class TXTDViewer(QWidget):
                 entry_group = entry_groups[m_idx] if m_idx < len(entry_groups) else None
                 if entry_group is not None:
                     master_item.setText(
-                        _tr('Master Header {0:04X} ({1} entries)').format(master_header['adr'], entry_group['entry_amount']))
+                        _tr('Master Header {0:04X} ({1} entries)').format(
+                            master_header['adr'], entry_group['entry_amount']
+                        )
+                    )
 
                     for e_idx, entry in enumerate(entry_group.get("entries", [])):
                         location = (m_idx, e_idx)
@@ -702,8 +682,9 @@ class TXTDViewer(QWidget):
             self._loading = False
 
     def select_entry(self, master_index, entry_index):
-        """Select and show one entry - how the event editor's Go to TXTD
-        lands on the line an action speaks. Returns whether it exists."""
+        """Select and show one entry. Used by "Go to TXTD" in the event editor. Returns whether the
+        entry exists.
+        """
         item = getattr(self, "_entry_items", {}).get((master_index, entry_index))
         if item is None:
             item = getattr(self, "_master_items", {}).get(master_index)
@@ -742,14 +723,13 @@ class TXTDViewer(QWidget):
             m_idx, e_idx = location
             master = self.current_data["entries"][m_idx]
             entry = master["entries"][e_idx]
-            is_sentinel = (entry.get("adr") == 0xFFFF and entry.get("extra") == 0xFFFF)
+            is_sentinel = entry.get("adr") == 0xFFFF and entry.get("extra") == 0xFFFF
             self._print_selection(m_idx, e_idx, master, entry, is_sentinel)
 
             self._current_entry_item = selected_item
-            # "END!" is this tool's own placeholder for a sentinel entry
-            # (adr == extra == 0xFFFF, see txtd.py's prepareText) - never
-            # text the disc actually carries, so it has no business in
-            # either the edit box or the in-game preview.
+            # "END!" is this tool's placeholder for an end marker (adr == extra == 0xFFFF, see
+            # txtd.py's prepareText). It is not text from the disc, so it is not shown in the edit
+            # box or the preview.
             shown_text = "" if is_sentinel else entry["text"]
             self.text_edit.setPlainText(shown_text)
             self.preview.set_text(shown_text)
@@ -770,14 +750,15 @@ class TXTDViewer(QWidget):
 
     @staticmethod
     def _print_selection(m_idx, e_idx, master, entry, is_sentinel):
-        """Name the selected line by where it lives, not by what it says.
+        """Print the address of the selected line.
 
-        The text is in the editor already; what is not anywhere is the
-        address to point a hex editor at. So: which master and which
-        entry inside it, the pointer word that reaches the line, the
-        pointer's own value, and where the bytes actually start."""
-        bits = [_tr('TXTD master {0} entry {1}').format(m_idx, e_idx),
-                _tr('master ptr 0x{0:04X}').format(master['master_adr'])]
+        Prints the master, the entry, the address of the pointer, its value, and the address of the
+        text.
+        """
+        bits = [
+            _tr('TXTD master {0} entry {1}').format(m_idx, e_idx),
+            _tr('master ptr 0x{0:04X}').format(master['master_adr']),
+        ]
         if entry.get("pointer_at") is not None:
             bits.append(_tr('header @ 0x{0:X}').format(entry['pointer_at']))
         bits.append(_tr('adr 0x{0:04X}').format(entry.get('adr', 0)))
@@ -797,21 +778,22 @@ class TXTDViewer(QWidget):
         from PyQt6.QtWidgets import QFileDialog
 
         path, _ = QFileDialog.getOpenFileName(
-            self, _tr("Open the disc's data track (Track 1)"), "",
-            _tr("Disc track (*.bin *.img);;All files (*)"))
+            self,
+            _tr("Open the disc's data track (Track 1)"),
+            "",
+            _tr("Disc track (*.bin *.img);;All files (*)"),
+        )
         if path:
             self.set_voice_source(path, self._voice_overlay)
 
-    def set_voice_source(self, image_path, overlay_path,
-                         replace_overlay=False):
-        """Point the Play button at the disc's data track and this
-        area's overlay. Either may be None, which just disables it.
+    def set_voice_source(self, image_path, overlay_path, replace_overlay=False):
+        """Set the disc's data track and this area's overlay for the Play button. Either may be
+        None, which disables it.
 
-        Both halves are remembered, so whichever arrives second - a disc
-        opened in the Voice tab, or a different area selected - keeps the
-        other rather than clearing it."""
-        from formats.text import voice_link
-        from formats.text.voice_link import VoiceLink
+        Both are stored, so changing one keeps the other.
+        """
+        from formats.audio.voices import voice_link
+        from formats.audio.voices.voice_link import VoiceLink
 
         if getattr(self, "_voice", None) is None:
             self._voice = VoiceLink()
@@ -819,14 +801,16 @@ class TXTDViewer(QWidget):
         if image_path:
             self._voice_image = image_path
         if overlay_path or replace_overlay:
-            # replace_overlay means a different area was selected, so an
-            # absent overlay has to clear the old one - keeping it would
-            # speak the previous area's lines over this one's text.
+            # replace_overlay means another area was selected. With no overlay the old one has to go
+            # too, or its voices would play for this text.
             self._voice_overlay = overlay_path
         image_path = getattr(self, "_voice_image", None)
         overlay_path = getattr(self, "_voice_overlay", None)
-        problem = (self._voice.set_image(image_path) if image_path
-                   else _tr("No disc yet - open the data track (Track 1)."))
+        problem = (
+            self._voice.set_image(image_path)
+            if image_path
+            else _tr("No disc open. Open the data track (Track 1).")
+        )
         count = self._voice.set_overlay(overlay_path) if overlay_path else 0
         # Masters this area's TXTD data names, so a master the overlay's
         # own code didn't give up can still be matched to a clip table by
@@ -839,19 +823,30 @@ class TXTDViewer(QWidget):
             masters = (self.current_data or {}).get("entries")
             total = self._voice.set_masters(masters)
             voice_link.remember_transcript(
-                self._voice, masters, self.chunk_index,
-                self.dat_start + self.offset if self.dat_start is not None
-                and self.offset is not None else None,
-                getattr(self, "_voice_file_label", "TXTD"))
+                self._voice,
+                masters,
+                self.chunk_index,
+                (
+                    self.dat_start + self.offset
+                    if self.dat_start is not None and self.offset is not None
+                    else None
+                ),
+                getattr(self, "_voice_file_label", "TXTD"),
+            )
         if problem:
             self._set_voice_note(problem, warn=True)
         elif not total:
-            self._set_voice_note(_tr("No clip tables in this area's overlay."),
-                                 warn=True)
+            self._set_voice_note(_tr("No clip tables in this area's overlay."), warn=True)
         else:
             fallback = total - count
             self._set_voice_note(
-                _tr("Voice ready - {0} master(s) from the overlay's own code").format(count) + (_tr(', {0} more matched by clip count (no code match).').format(fallback) if fallback else "."))
+                _tr("Voice ready - {0} master(s) from the overlay's code").format(count)
+                + (
+                    _tr(', {0} more matched by clip count (no code match).').format(fallback)
+                    if fallback
+                    else "."
+                )
+            )
         self._refresh_voice_button()
         self._refresh_voice_markers()
 
@@ -882,20 +877,18 @@ class TXTDViewer(QWidget):
         voice = getattr(self, "_voice", None)
         entry = self._selected_entry()
         extra = entry.get("extra") if entry else None
-        ready = bool(voice and voice.ready() and voice.channels_known()
-                    and entry and voice_link.has_voice(entry))
+        ready = bool(
+            voice and voice.ready() and voice.channels_known() and entry and voice_link.has_voice(entry)
+        )
         self.play_voice_button.setEnabled(ready)
         self.export_voice_button.setEnabled(ready)
-        frame = xa.framing(getattr(self, "_voice_image", None) or "") \
-            if ready else None
+        frame = xa.framing(getattr(self, "_voice_image", None) or "") if ready else None
         self.import_voice_button.setEnabled(ready and frame == xa.RAW)
 
     def set_edit_store(self, store):
-        """Share one VoiceEditStore with the Dialogues tab, so a
-        per-line import here ends up in the same Export patched BIN as
-        a per-channel one there - and so a line just imported plays its
-        replacement back immediately, including after navigating away
-        and back, rather than the stale audio still on disk."""
+        """Share one VoiceEditStore with the Dialogues tab, so that imports from both places are in
+        the same exported BIN, and an imported line plays its replacement immediately.
+        """
         self._edits = store
         if getattr(self, "_voice", None) is not None:
             self._voice.set_edit_store(store)
@@ -911,9 +904,7 @@ class TXTDViewer(QWidget):
         if entry is None or voice is None:
             return
         master_index = self._current_entry_item.data(ENTRY_LOCATION_ROLE)[0]
-        self._resolve_then(
-            master_index,
-            lambda: self._export_voice_line_now(entry, master_index))
+        self._resolve_then(master_index, lambda: self._export_voice_line_now(entry, master_index))
 
     def _export_voice_line_now(self, entry, master_index):
         voice = getattr(self, "_voice", None)
@@ -922,13 +913,14 @@ class TXTDViewer(QWidget):
         try:
             samples, rate, note = voice.clip_for(entry, master_index)
         except Exception as exc:
-            QMessageBox.critical(self, _tr("Export"), _tr("Could not read that line's voice: {0}").format(exc))
+            QMessageBox.critical(
+                self, _tr("Export"), _tr("Could not read that line's voice: {0}").format(exc)
+            )
             return
         if not samples:
             QMessageBox.information(self, _tr("Export"), note)
             return
-        path, _ = QFileDialog.getSaveFileName(
-            self, _tr("Save this line's voice"), "", "WAV audio (*.wav)")
+        path, _ = QFileDialog.getSaveFileName(self, _tr("Save this line's voice"), "", "WAV audio (*.wav)")
         if not path:
             return
         try:
@@ -946,14 +938,16 @@ class TXTDViewer(QWidget):
         frame = xa.framing(self._voice_image) or xa.RAW
         if frame != xa.RAW:
             QMessageBox.warning(
-                self, _tr("Import"), _tr("Importing needs a raw disc track "
-                "(BIN/IMG) opened, not an extracted VOICE.XA - the "
-                "original sectors have to be there to patch."))
+                self,
+                _tr("Import"),
+                _tr(
+                    "Importing needs a raw disc track (BIN/IMG), because the original sectors "
+                    "are patched. An extracted VOICE.XA is not enough."
+                ),
+            )
             return
         master_index = self._current_entry_item.data(ENTRY_LOCATION_ROLE)[0]
-        self._resolve_then(
-            master_index,
-            lambda: self._import_voice_line_now(entry, master_index))
+        self._resolve_then(master_index, lambda: self._import_voice_line_now(entry, master_index))
 
     def _import_voice_line_now(self, entry, master_index):
         voice = getattr(self, "_voice", None)
@@ -962,38 +956,35 @@ class TXTDViewer(QWidget):
         try:
             abs_indices, note = voice.sectors_for(entry, master_index)
         except Exception as exc:
-            QMessageBox.critical(self, _tr("Import"),
-                                 _tr('Could not locate that line: {0}').format(exc))
+            QMessageBox.critical(self, _tr("Import"), _tr('Could not locate that line: {0}').format(exc))
             return
         if not abs_indices:
-            QMessageBox.information(self, _tr("Import"),
-                                    note or _tr("This line has no voice."))
+            QMessageBox.information(self, _tr("Import"), note or _tr("This line has no voice."))
             return
         path, _ = QFileDialog.getOpenFileName(
-            self, _tr("Replace this line's voice with..."), "",
-            "WAV audio (*.wav)")
+            self, _tr("Replace this line's voice with..."), "", "WAV audio (*.wav)"
+        )
         if not path:
             return
         try:
             pcm, rate, channels = audio_export.load_wav(path)
         except Exception as exc:
-            QMessageBox.critical(self, _tr("Import"),
-                                 _tr('Could not read that WAV: {0}').format(exc))
+            QMessageBox.critical(self, _tr("Import"), _tr('Could not read that WAV: {0}').format(exc))
             return
-        samples = audio_export.resample(
-            audio_export.to_mono(pcm, channels), rate, 18900)
+        samples = audio_export.resample(audio_export.to_mono(pcm, channels), rate, 18900)
         needed = len(abs_indices) * xa.SAMPLES_PER_SECTOR
         if not confirm_length(self, len(samples), needed):
             return
         try:
-            count = self._edits.stage_clip(
-                self._voice_image, abs_indices, samples)
+            count = self._edits.stage_clip(self._voice_image, abs_indices, samples)
         except Exception as exc:
-            QMessageBox.critical(self, _tr("Import"),
-                                 _tr('Could not stage that: {0}').format(exc))
+            QMessageBox.critical(self, _tr("Import"), _tr('Could not stage that: {0}').format(exc))
             return
         self._set_voice_note(
-            _tr("Staged this line ({0} sector(s)) - {1} sector(s) staged in all. Use the Dialogues tab's Export patched BIN... to write them.").format(count, self._edits.count()))
+            _tr(
+                "Staged this line ({0} sector(s)) - {1} sector(s) staged in all. Use the Dialogues tab's Export patched BIN... to write them."
+            ).format(count, self._edits.count())
+        )
 
     def _selected_entry(self):
         item = getattr(self, "_current_entry_item", None)
@@ -1009,33 +1000,33 @@ class TXTDViewer(QWidget):
             return None
 
     def _resolve_then(self, master_index, callback):
-        """Run a master's one-time fallback channel resolution (see
-        VoiceLink.fallback_pending) off the GUI thread before calling
-        `callback` - used by Play/Export/Import line so a build with no
-        code match for its dispatch doesn't freeze the window solid for
-        the better part of a minute. Calls `callback` right away if
-        nothing needs resolving, or if one is already running (a second
-        line picked mid-resolve is just dropped rather than queued)."""
+        """Find a master's channel in the background if that is still needed (see
+        VoiceLink.fallback_pending), then call `callback`. Used by Play, Export and Import line.
+        Calls it at once when there is nothing to find; a second request during a search is
+        dropped.
+        """
         voice = getattr(self, "_voice", None)
         if voice is None or not voice.fallback_pending(master_index):
             callback()
             return
         if getattr(self, "_resolve_thread", None) is not None:
             self._set_voice_note(
-                _tr("Still working out this area's voice channels - try "
-                "again in a moment."), warn=True)
+                _tr("Still searching for this area's voice channels. Try again in a moment."), warn=True
+            )
             return
         voice.mark_fallback_resolving()
         self._set_voice_note(
-            _tr("Working out this area's voice channels from the audio "
-            "itself (no code match for this build) - one-time, can "
-            "take about a minute..."), warn=True)
+            _tr(
+                "Finding this area's voice channels from the audio (this build has no code "
+                "match). This is done once and can take about a minute..."
+            ),
+            warn=True,
+        )
         self.play_voice_button.setEnabled(False)
         self.export_voice_button.setEnabled(False)
         self.import_voice_button.setEnabled(False)
         self._resolve_thread = _ResolveFallbackChannels(voice)
-        self._resolve_thread.done.connect(
-            lambda: self._resolve_done(callback))
+        self._resolve_thread.done.connect(lambda: self._resolve_done(callback))
         self._resolve_thread.start()
 
     def _resolve_done(self, callback):
@@ -1044,10 +1035,8 @@ class TXTDViewer(QWidget):
         callback()
 
     def _stop_resolve(self):
-        # Same trade-off as voice_panel.py's own _stop_decode: this can't
-        # be interrupted mid-decode, so closing doesn't wait for the
-        # whole thing out - it gives it a few seconds and then just lets
-        # go, same as an unparented QThread is meant to be left.
+        # Like voice_panel.py's _stop_decode: decoding cannot be interrupted, so closing waits a few
+        # seconds and then leaves the thread running.
         thread = getattr(self, "_resolve_thread", None)
         if thread is not None and thread.isRunning():
             thread.wait(5000)
@@ -1062,8 +1051,7 @@ class TXTDViewer(QWidget):
         # sink leaves the first one running and reading its own buffer.
         self._stop_voice()
         master_index = self._current_entry_item.data(ENTRY_LOCATION_ROLE)[0]
-        self._resolve_then(
-            master_index, lambda: self._play_voice_now(entry, master_index))
+        self._resolve_then(master_index, lambda: self._play_voice_now(entry, master_index))
 
     def _play_voice_now(self, entry, master_index):
         voice = getattr(self, "_voice", None)
@@ -1072,8 +1060,7 @@ class TXTDViewer(QWidget):
         try:
             samples, rate, note = voice.clip_for(entry, master_index)
         except Exception as exc:
-            self._set_voice_note(_tr('Could not play that line: {0}').format(exc),
-                                 warn=True)
+            self._set_voice_note(_tr('Could not play that line: {0}').format(exc), warn=True)
             return
         self._set_voice_note(note, warn=not samples)
         if not samples:
@@ -1091,9 +1078,8 @@ class TXTDViewer(QWidget):
     def _start_voice(self, wav):
         player = self.voice_player
         player.stop()
-        # Detached before the old buffer goes: replacing one the player
-        # still holds is a use-after-free, and stepping quickly through
-        # lines is exactly what invites it.
+        # Detach before the old buffer is replaced. The player still reads from it, and freeing it
+        # would crash the program.
         player.setSourceDevice(None)
         if self._voice_buffer is not None:
             self._voice_buffer.close()
@@ -1121,8 +1107,7 @@ class TXTDViewer(QWidget):
         if not self._voice_scrubbing:
             self.voice_seek.setValue(ms)
             self.voice_wave.set_position(ms / length if length > 0 else 0.0)
-        self.voice_wave.set_clock(
-            f"{ms / 1000:.1f}s / {length / 1000:.1f}s" if length > 0 else "")
+        self.voice_wave.set_clock(f"{ms / 1000:.1f}s / {length / 1000:.1f}s" if length > 0 else "")
         self._show_voice_time(ms, length)
 
     def _voice_sized(self, ms):
@@ -1143,11 +1128,11 @@ class TXTDViewer(QWidget):
                 else:
                     break
             local_start, local_end, channel_start = current
-            clip_elapsed = max(0, min(ms - local_start,
-                                      local_end - local_start))
-            channel_ms = (channel_start + clip_elapsed
-                          * self._voice_timeline_rate // 18900)
-            shown += (_tr('  ·  Dialogues ch {0} {1} / {2}').format(channel, precise_clock(channel_ms), precise_clock(total)))
+            clip_elapsed = max(0, min(ms - local_start, local_end - local_start))
+            channel_ms = channel_start + clip_elapsed * self._voice_timeline_rate // 18900
+            shown += _tr('  ·  Dialogues ch {0} {1} / {2}').format(
+                channel, precise_clock(channel_ms), precise_clock(total)
+            )
         self.voice_time.setText(shown)
 
     def _voice_state(self, state):
@@ -1179,8 +1164,9 @@ class TXTDViewer(QWidget):
         super().closeEvent(event)
 
     def _on_text_changed(self):
-        """Writes every keystroke straight back into current_data, and
-        tells the owning window this TXTD now has a pending edit."""
+        """Writes every change to current_data and tells the window that this TXTD file has a
+        pending edit.
+        """
         if self._loading or self._current_entry_item is None:
             return
         location = self._current_entry_item.data(ENTRY_LOCATION_ROLE)
@@ -1191,13 +1177,19 @@ class TXTDViewer(QWidget):
         entry = self.current_data["entries"][m_idx]["entries"][e_idx]
         entry["text"] = self.text_edit.toPlainText()
         if getattr(self, "_voice", None) is not None:
-            from formats.text import voice_link
+            from formats.audio.voices import voice_link
+
             voice_link.remember_transcript(
-                self._voice, self.current_data.get("entries"),
+                self._voice,
+                self.current_data.get("entries"),
                 self.chunk_index,
-                self.dat_start + self.offset if self.dat_start is not None
-                and self.offset is not None else None,
-                getattr(self, "_voice_file_label", "TXTD"))
+                (
+                    self.dat_start + self.offset
+                    if self.dat_start is not None and self.offset is not None
+                    else None
+                ),
+                getattr(self, "_voice_file_label", "TXTD"),
+            )
 
         if entry["text"] == self._original_entry_texts.get(location):
             # back to the original text - no longer dirty
@@ -1207,13 +1199,12 @@ class TXTDViewer(QWidget):
             self._edited_locations.add(location)
             self._exported_locations.discard(location)
 
-        # Keep the tree label in sync live as the user types.
+        # Update the tree label while the user types.
         self._set_entry_item_label(self._current_entry_item, entry, location)
 
         if None not in (self.chunk_index, self.file_index, self.id_val, self.dat_start, self.offset):
             self.content_changed.emit(
-                self.chunk_index, self.file_index, self.id_val,
-                self.dat_start, self.offset, self.current_data
+                self.chunk_index, self.file_index, self.id_val, self.dat_start, self.offset, self.current_data
             )
         self._update_screen_width_status(entry["text"], edited=True)
         self.preview.set_text(entry["text"])
@@ -1230,7 +1221,10 @@ class TXTDViewer(QWidget):
             self.status_label.setStyleSheet(f"color: {SCREEN_OVERFLOW_COLOR}; font-weight: bold;")
             prefix = _tr("Edited. ") if edited else ""
             self.status_label.setText(
-                _tr('{0}longest line is {1} characters (tags excluded) - likely to run off the screen (fits about {2}, past the grey line above).').format(prefix, visible_len, SCREEN_CHAR_LIMIT)
+                _tr(
+                    "{0}longest line is {1} characters without tags - probably too long for the "
+                    "screen (about {2} fit, up to the grey line above)."
+                ).format(prefix, visible_len, SCREEN_CHAR_LIMIT)
             )
         elif edited:
             self.status_label.setStyleSheet("color: gray;")
@@ -1240,17 +1234,10 @@ class TXTDViewer(QWidget):
             self.status_label.setText("")
 
     def mark_exported(self, chunk_index, file_index):
-        """Called by the owning window right after a successful export
-        (Export Files / Export ISO), once per TXTD file that was actually
-        included in it. Every entry that was dirty (orange) for that file
-        flips to EXPORTED_ENTRY_COLOR (green) - "edited and saved" - until
-        it's edited again, at which point it goes back to orange.
-
-        This updates the file's state whether or not it's the one
-        currently displayed: if it *is* currently displayed, the visible
-        tree rows are recolored immediately; otherwise the update lands in
-        _file_state_cache so the colors are already correct the next time
-        that file is loaded (see load_txtd_data())."""
+        """Turn a file's edited entries from orange to green (EXPORTED_ENTRY_COLOR). Called for each
+        TXTD file after a successful save. A file that is not on screen gets its colours from
+        _file_state_cache when it is shown again.
+        """
         is_current = (self.chunk_index, self.file_index) == (chunk_index, file_index)
 
         if is_current:
@@ -1272,7 +1259,7 @@ class TXTDViewer(QWidget):
 
         if not is_current:
             return  # that file's tree rows don't exist right now; the
-                     # cache update above is picked up on next load.
+            # cache update above is picked up on next load.
 
         for location in newly_exported:
             item = self._entry_items.get(location)
@@ -1294,12 +1281,11 @@ class TXTDViewer(QWidget):
         return self.dat_start + self.offset
 
     def file_state(self, chunk_index, file_index, dat_file, dat_start, offset):
-        """One file's parsed data and edit state, reading it if it has
-        not been opened yet.
+        """One file's parsed data and edit state. Reads the file if it was not opened yet.
 
-        The same cache load_txtd_data() fills, so a file an import
-        touches without anyone having looked at it is already edited -
-        and coloured - the first time it is opened."""
+        Uses the same cache as load_txtd_data(), so a file changed by an import is already marked as
+        edited when it is first opened.
+        """
         key = (chunk_index, file_index)
         cached = self._file_state_cache.get(key)
         if cached is None:
@@ -1311,26 +1297,23 @@ class TXTDViewer(QWidget):
                 "original_entry_texts": {
                     (m, e): entry["text"]
                     for m, group in enumerate(data.get("entries", []))
-                    for e, entry in enumerate(group.get("entries", []))},
+                    for e, entry in enumerate(group.get("entries", []))
+                },
             }
             self._file_state_cache[key] = cached
         return cached
 
-    def apply_import(self, chunk_index, file_index, dat_file, dat_start,
-                     offset, address, texts):
+    def apply_import(self, chunk_index, file_index, dat_file, dat_start, offset, address, texts):
         """Put imported text into one file, open or not.
 
-        Returns (data, the locations whose text actually differed,
-        whether the file now has any edits at all, ids that named
-        nothing in it). `data` is the same dict the viewer edits in
-        place, so handing it to the owning window registers a pending
-        edit exactly the way typing does."""
+        Returns (data, the locations whose text changed, whether it has any edits now, ids not found
+        in it). `data` is the same dict the viewer edits, so the window can register it like a typed
+        edit.
+        """
         from formats.text import translation_io
 
-        state = self.file_state(chunk_index, file_index, dat_file,
-                                dat_start, offset)
-        changed, missed = translation_io.apply_txtd(state["data"], address,
-                                                    texts)
+        state = self.file_state(chunk_index, file_index, dat_file, dat_start, offset)
+        changed, missed = translation_io.apply_txtd(state["data"], address, texts)
         originals = state["original_entry_texts"]
         for location in changed:
             m_idx, e_idx = location
@@ -1340,11 +1323,9 @@ class TXTDViewer(QWidget):
                 state["edited_locations"].discard(location)
             else:
                 state["edited_locations"].add(location)
-        if changed and (self.chunk_index, self.file_index) == (chunk_index,
-                                                               file_index):
+        if changed and (self.chunk_index, self.file_index) == (chunk_index, file_index):
             self._relabel_imported(changed)
-        return (state["data"], changed, bool(state["edited_locations"]),
-                missed)
+        return (state["data"], changed, bool(state["edited_locations"]), missed)
 
     def _relabel_imported(self, changed):
         """Bring the rows an import touched up to date, and re-show the
@@ -1374,7 +1355,7 @@ class TXTDViewer(QWidget):
             self._loading = False
 
     def pending_state(self):
-        """"edited"/"exported"/None for the currently loaded file, based
+        """ "edited"/"exported"/None for the currently loaded file, based
         on _edited_locations/_exported_locations."""
         if self._edited_locations:
             return "edited"
@@ -1383,10 +1364,9 @@ class TXTDViewer(QWidget):
         return None
 
     def clear_cache(self):
-        """Forgets every cached per-file text/color state and resets the
-        viewer to empty. Call this whenever a new ISO is opened - without
-        it, (chunk_index, file_index) numbers from the old disc could
-        collide with a completely different file on the new one."""
+        """Forget all texts and colours and empty the viewer. Call it when another disc is opened,
+        so that the old disc's edits are not applied to it.
+        """
         self._file_state_cache = {}
         self.current_data = None
         self.chunk_index = None

@@ -1,21 +1,10 @@
-"""Writing decoded audio out as a file.
+"""Saves decoded audio as WAV or MP3.
 
-Everything in the tool that plays audio already has it as a WAV in
-memory, so saving one is a write. MP3 needs an encoder, and there are
-two worth trying in this order:
-
-    lameenc     a LAME build that pip installs as a wheel. It has no
-                outside dependencies, which is the point: it still works
-                in a frozen build on a machine with nothing installed.
-    ffmpeg      on PATH, or where a Mac keeps what a package manager
-                installed. Covers the case where the wheel is missing but
-                the user has ffmpeg anyway.
-
-If neither is there, saying so beats writing a WAV with an .mp3 on the
-end and letting the user find out later.
+MP3 uses `lameenc` if it is installed, then ffmpeg from PATH or the usual Mac locations. If neither
+is found, the export reports it.
 """
+
 import os
-import struct
 import subprocess
 import sys
 import wave
@@ -24,15 +13,10 @@ from gui.i18n import tr as _tr
 BITRATE = 192
 FFMPEG = "ffmpeg"
 
-# Where a Mac puts an ffmpeg someone installed, in the order a Mac is
-# likely to have them: Homebrew on Apple silicon, Homebrew on Intel,
-# then MacPorts. A .app opened from Finder is handed
-# /usr/bin:/bin:/usr/sbin:/sbin and nothing else - no login shell, no
-# ~/.zprofile - so `which` alone reports no ffmpeg on a machine that
-# plainly has one, and every video export says so.
-MACOS_FFMPEG_PATHS = ("/opt/homebrew/bin/ffmpeg",
-                      "/usr/local/bin/ffmpeg",
-                      "/opt/local/bin/ffmpeg")
+# Common install locations of ffmpeg on a Mac: Homebrew on Apple silicon, Homebrew on Intel,
+# MacPorts. An .app opened from Finder only gets /usr/bin:/bin:/usr/sbin:/sbin as its PATH, so
+# `which` does not find ffmpeg there.
+MACOS_FFMPEG_PATHS = ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/opt/local/bin/ffmpeg")
 
 
 def parse_wav(data):
@@ -40,8 +24,7 @@ def parse_wav(data):
     import io
 
     with wave.open(io.BytesIO(data)) as w:
-        return (w.readframes(w.getnframes()), w.getframerate(),
-                w.getnchannels())
+        return (w.readframes(w.getnframes()), w.getframerate(), w.getnchannels())
 
 
 def load_wav(path):
@@ -52,8 +35,7 @@ def load_wav(path):
     with open(path, "rb") as f:
         pcm, rate, channels = parse_wav(f.read())
     samples = array.array("h")
-    # A WAV can be 8-bit or float PCM too; only 16-bit is handled here,
-    # which is what every WAV this app writes and most tools default to.
+    # Only 16-bit PCM is supported here. A WAV can also be 8-bit or float.
     if len(pcm) % 2:
         pcm = pcm[:-1]
     samples.frombytes(pcm)
@@ -66,7 +48,7 @@ def to_mono(samples, channels):
         return list(samples)
     out = []
     for i in range(0, len(samples) - channels + 1, channels):
-        out.append(sum(samples[i:i + channels]) // channels)
+        out.append(sum(samples[i : i + channels]) // channels)
     return out
 
 
@@ -91,7 +73,8 @@ def resample(samples, from_rate, to_rate):
 def have_mp3():
     """Whether an MP3 encoder can be reached at all."""
     try:
-        import lameenc                                  # noqa: F401
+        import lameenc  # noqa: F401
+
         return True
     except ImportError:
         pass
@@ -134,18 +117,36 @@ def to_mp3(wav_data, bitrate=BITRATE):
     ffmpeg = ffmpeg_path()
     if ffmpeg:
         done = subprocess.run(
-            [ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "wav",
-             "-i", "pipe:0", "-b:a", f"{bitrate}k", "-f", "mp3", "pipe:1"],
-            input=wav_data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            [
+                ffmpeg,
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-f",
+                "wav",
+                "-i",
+                "pipe:0",
+                "-b:a",
+                f"{bitrate}k",
+                "-f",
+                "mp3",
+                "pipe:1",
+            ],
+            input=wav_data,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
         if done.returncode == 0 and done.stdout:
             return done.stdout
-        raise RuntimeError(
-            done.stderr.decode("utf-8", "replace").strip() or _tr("ffmpeg failed"))
+        raise RuntimeError(done.stderr.decode("utf-8", "replace").strip() or _tr("ffmpeg failed"))
 
     raise RuntimeError(
-        _tr("No MP3 encoder available. Install one with \"pip install lameenc\", "
-        "or install ffmpeg. Saving as WAV needs neither."))
+        _tr(
+            "No MP3 encoder available. Install one with \"pip install lameenc\", "
+            "or install ffmpeg. Saving as WAV needs neither."
+        )
+    )
 
 
 def save(path, wav_data, bitrate=BITRATE):

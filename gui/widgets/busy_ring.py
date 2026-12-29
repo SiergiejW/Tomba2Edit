@@ -1,4 +1,5 @@
 """A grey ring turning clockwise in the corner of a view while something loads, then a tick that fades."""
+
 import time
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer
@@ -6,9 +7,9 @@ from PyQt6.QtGui import QColor, QConicalGradient, QLinearGradient, QPainter, QPe
 from PyQt6.QtWidgets import QWidget
 
 SIZE, THICKNESS, MARGIN = 40, 6, 14
-TURN = 1.1          # seconds for one turn
+TURN = 1.1  # seconds for one turn
 TICK_MS = 16
-DRAWN, HELD, FADE = 0.25, 1.0, 0.8       # seconds: the tick being drawn, in full, fading
+DRAWN, HELD, FADE = 0.25, 1.0, 0.8  # seconds: the tick being drawn, in full, fading
 HEAD, TAIL = QColor(235, 235, 235, 235), QColor(120, 120, 120, 40)
 
 
@@ -53,7 +54,7 @@ class BusyRing(QWidget):
         stats = getattr(view, "stats_label", None)
         if stats is not None and not stats.isHidden() and stats.text():
             bottom = min(bottom, stats.y() - 8)
-        hint = getattr(view, "controls_label", None)        # stacked over the other in a narrow view
+        hint = getattr(view, "controls_label", None)  # stacked over the other in a narrow view
         if hint is not None and not hint.isHidden() and hint.text() and hint.x() < MARGIN + SIZE:
             bottom = min(bottom, hint.y() - 8)
         self.move(MARGIN, max(0, bottom - SIZE))
@@ -66,7 +67,7 @@ class BusyRing(QWidget):
             return
         inset = THICKNESS / 2 + 1
         box = QRectF(self.rect()).adjusted(inset, inset, -inset, -inset)
-        head = 90.0 - 360.0 * (time.monotonic() / TURN % 1.0)       # Qt's angles run anticlockwise
+        head = 90.0 - 360.0 * (time.monotonic() / TURN % 1.0)  # Qt's angles run anticlockwise
         # Brightest at the head, fading out behind it.
         sweep = QConicalGradient(box.center(), head)
         sweep.setColorAt(0.0, HEAD)
@@ -80,7 +81,10 @@ class BusyRing(QWidget):
 
     def _paint_tick(self, painter, age):
         painter.setOpacity(max(0.0, min(1.0, 1.0 - (age - DRAWN - HELD) / FADE)))
-        a, b, c = (QPointF(x * self.width(), y * self.height()) for x, y in ((0.20, 0.54), (0.42, 0.75), (0.82, 0.28)))
+        a, b, c = (
+            QPointF(x * self.width(), y * self.height())
+            for x, y in ((0.20, 0.54), (0.42, 0.75), (0.82, 0.28))
+        )
         # Drawn from its short arm to the end of the long one.
         short, long = ((q - p).manhattanLength() for p, q in ((a, b), (b, c)))
         way = min(1.0, age / DRAWN) * (short + long)

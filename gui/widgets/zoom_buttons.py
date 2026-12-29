@@ -1,4 +1,5 @@
 """+ / - / Fit controls: floating over the picture they zoom, or in a row of their own."""
+
 from PyQt6.QtCore import QEvent, Qt
 from PyQt6.QtWidgets import QHBoxLayout, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 from gui.i18n import tr as _tr
@@ -13,9 +14,10 @@ class ZoomButtons(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(2 if floating else 4)
         for text, tip, action, repeat in (
-                ('+', _tr('Zoom in'), zoom_in, True),
-                ('−', _tr('Zoom out'), zoom_out, True),
-                ('Fit', _tr('Fit the whole texture page'), fit, False)):
+            ('+', _tr('Zoom in'), zoom_in, True),
+            ('−', _tr('Zoom out'), zoom_out, True),
+            ('Fit', _tr("Show the whole texture page"), fit, False),
+        ):
             button = QToolButton(self)
             button.setText(text)
             button.setToolTip(tip)

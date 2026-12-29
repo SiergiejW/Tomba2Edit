@@ -1,22 +1,18 @@
 """Which of two faces in one plane the PSX draws on top.
 
-The GPU has no depth buffer: primitives are linked into an ordering table
-by depth, and one linked into a slot already holding others goes in at its
-head - so of two faces at one depth, the one put out first is drawn last,
-on top. Coplanar faces share their depth, so in the game the earlier packet
-of an MDAT entry or SMST group wins (A01's quad #1065 over #1068, slot 0
-over slot 3). A depth buffer leaves that to rounding, and they flicker.
+The GPU has no depth buffer. Primitives go into an ordering table by depth, each at the head of its
+slot, so of two faces at the same depth the earlier one is drawn last and ends up on top. In an MDAT
+entry or SMST group the earlier packet wins. A normal depth buffer would make such faces flicker.
 
-face_levels counts, for every polygon, the later polygons of its entry or
-group that lie in its plane and overlap it; the viewers pull each face that
-many DEPTH_TIE steps toward the camera. A face that overlaps nothing keeps
-its depth, so nothing is pushed through anything else.
+face_levels counts, for every polygon, the later polygons of its entry or group that lie in its
+plane and overlap it. The viewers pull each face that many DEPTH_TIE steps toward the camera.
 """
+
 import numpy as np
 
-NORMAL_MATCH = 0.999        # |cos| between two polygons' normals
-PLANE_GAP = 2.0             # units a corner may sit off the other's plane
-OVERLAP = 0.5               # extent both must share along each in-plane axis
+NORMAL_MATCH = 0.999  # |cos| between two polygons' normals
+PLANE_GAP = 2.0  # how far a corner may be from the other's plane, in units
+OVERLAP = 0.5  # extent both must share along each in-plane axis
 # One level in normalised device depth: 4 steps of a 24-bit depth buffer.
 DEPTH_TIE = 8.0 / (1 << 24)
 
@@ -34,10 +30,9 @@ def face_levels(model, key):
             continue
         rings = np.empty((len(polygons), 4, 3))
         for n, polygon in enumerate(polygons):
-            ring = vertices[polygon["first_vertex"]:
-                            polygon["first_vertex"] + polygon["vertex_count"]]
-            rings[n, :len(ring)] = ring
-            rings[n, len(ring):] = ring[-1]
+            ring = vertices[polygon["first_vertex"] : polygon["first_vertex"] + polygon["vertex_count"]]
+            rings[n, : len(ring)] = ring
+            rings[n, len(ring) :] = ring[-1]
         normals = np.cross(rings[:, 1] - rings[:, 0], rings[:, 2] - rings[:, 0])
         lengths = np.linalg.norm(normals, axis=1)
         valid = lengths > 1e-9
@@ -58,8 +53,9 @@ def face_levels(model, key):
             shared = np.ones(later.size, dtype=bool)
             for axis in (axis_u, axis_v):
                 own, theirs = rings[i] @ axis, rings[later] @ axis
-                shared &= (np.minimum(own.max(), theirs.max(axis=1))
-                           - np.maximum(own.min(), theirs.min(axis=1))) > OVERLAP
+                shared &= (
+                    np.minimum(own.max(), theirs.max(axis=1)) - np.maximum(own.min(), theirs.min(axis=1))
+                ) > OVERLAP
             above[i] = np.count_nonzero(shared)
         for polygon, level in zip(polygons, above):
             for f in range(polygon["first_face"], polygon["first_face"] + polygon["face_count"]):

@@ -1,57 +1,35 @@
-"""The OpenGL context this program asks for, and what that driver allows.
+"""Sets up the OpenGL context for each platform.
 
-A QOpenGLWidget gets whatever QSurfaceFormat the application has as its
-default, and Qt's own default is a legacy 2.1 context. On Windows and
-Linux that default becomes a compatibility context, which is what the
-shaders here (`#version 330 core`) and the 1D textures the palettes are
-uploaded through (see formats/geometry/mdat_viewer.py) are both happy
-with - so those platforms are deliberately left exactly as they are. On
-macOS the same default is a real 2.1 context, and every shader fails:
+Windows and Linux keep Qt's default, a compatibility context, which runs the `#version 330 core`
+shaders and the 1D textures used for palettes. On macOS that default is a 2.1 context, where the
+shaders do not compile and the 3D views stay empty. There a 3.3 core profile is requested, and macOS
+provides 4.1 core.
 
-    ERROR: 0:2: '' :  version '330' is not supported
-    ERROR: 0:3: 'layout' : syntax error: syntax error
-
-so the 3D views come up empty - MDAT geometry, SMST models, SCLD
-collision and the level editor alike. macOS is asked for 3.3 core
-instead, and answers with its 4.1 core profile, which still accepts the
-1D textures and the sampler1D the shaders declare.
-
-One more thing is not platform-specific. A core profile offers only the
-line widths the driver reports in GL_ALIASED_LINE_WIDTH_RANGE, and macOS
-reports [1, 1]; asking for the 2-pixel outlines and markers here is then
-GL_INVALID_VALUE. PyOpenGL raises on that, and an exception out of
-paintGL is an abort() with every pending edit gone (see main.py), not a
-thin line. Every glLineWidth in the program therefore goes through
-set_line_width(), which asks for the widest line the driver will take -
-on a driver that allows the width asked for, that is the width asked
-for, so nothing changes where it already worked.
+A core profile may only allow lines one pixel wide (macOS does), and asking for more raises an error
+that would close the program. So every glLineWidth goes through set_line_width(), which uses the
+widest line the driver takes.
 """
+
 import sys
 
 from OpenGL import GL
 from PyQt6.QtGui import QSurfaceFormat
 
 # What the shaders are written for: `#version 330 core` in
-# formats/geometry/mdat_viewer.py, formats/models/smst_viewer.py,
-# formats/collision/scld_viewer.py and gui/level/level_viewer.py.
+# formats/level_geometry/mdat_viewer.py, formats/models/smst_viewer.py,
+# formats/level_collision/scld_viewer.py and gui/level/level_viewer.py.
 GL_VERSION = (3, 3)
 
-# The one platform whose default context these shaders cannot compile in.
-# Asked for there, and nowhere else - see the module docstring.
+# The only platform whose default context cannot compile these shaders - see the module docstring.
 WANTS_CORE_PROFILE = sys.platform == "darwin"
 
 
 def surface_format(alpha_buffer_size=None):
-    """The format a 3D view is built with.
+    """The format a 3D view is built with. It starts from the application's default, because a bare
+    QSurfaceFormat() would reset the OpenGL version, and shaders would fail on macOS.
 
-    Built on the application's default, so a view that wants something
-    extra keeps the version and the profile that default carries:
-    a bare QSurfaceFormat() here is what used to drop them on macOS and
-    leave the SMST view - and the level editor, which is also an
-    SMSTViewer - with shaders that could not compile.
-
-    `alpha_buffer_size` is for the SMST view, which draws a transparent
-    background into it for the GIF export."""
+    `alpha_buffer_size` is for the SMST view, whose GIF export needs a transparent background.
+    """
     fmt = QSurfaceFormat.defaultFormat()
     if WANTS_CORE_PROFILE:
         fmt.setVersion(*GL_VERSION)
@@ -77,11 +55,11 @@ def install_default_format():
 
 
 def set_line_width(width):
-    """glLineWidth, at the widest line this driver will take.
+    """glLineWidth, limited to the widest line the driver supports.
 
-    Called from inside paintGL, so it never raises: a driver that
-    refuses the width it reports gets a one-pixel line rather than the
-    program's death."""
+    Called from paintGL, so it must not raise. If the driver rejects the width it reports, one pixel
+    is used.
+    """
     try:
         low, high = GL.glGetFloatv(GL.GL_ALIASED_LINE_WIDTH_RANGE)
     except Exception:
@@ -89,11 +67,8 @@ def set_line_width(width):
     try:
         GL.glLineWidth(min(max(float(width), float(low)), float(high)))
     except Exception:
-        # A driver that will not even take what it reports gets a
-        # one-pixel line; a driver that refuses that too gets nothing, and
-        # the frame is drawn with whatever width was already set. Either
-        # way paintGL finishes - a line width is not worth the abort an
-        # exception out of it would cause.
+        # Some drivers reject even the width they report. One pixel is tried then, and if that fails
+        # too, the current width stays. An exception in paintGL would close the program.
         try:
             GL.glLineWidth(1.0)
         except Exception:

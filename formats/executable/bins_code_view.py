@@ -1,13 +1,23 @@
 """The C of an overlay's routines, with what each one is connected to:
 the assets it names, the routines it calls and the ones that call it."""
+
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import (QHBoxLayout, QLineEdit, QPlainTextEdit, QPushButton, QSplitter,
-                             QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (
+    QHBoxLayout,
+    QLineEdit,
+    QPlainTextEdit,
+    QPushButton,
+    QSplitter,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 
-from game import code_index
+from game.native_code import code_index
 from gui.i18n import tr as _tr
-from gui.level import c_syntax
+from gui.level.events import c_syntax
 
 NAME, KIND = Qt.ItemDataRole.UserRole, Qt.ItemDataRole.UserRole + 1
 LINE = Qt.ItemDataRole.UserRole + 2
@@ -17,7 +27,7 @@ class BinsCodeView(QWidget):
     def __init__(self):
         super().__init__()
         self.tag = None
-        self.labeler = None         # (kind, number) -> a name, or None
+        self.labeler = None  # (kind, number) -> a name, or None
         self._history = []
         self._current = None
 
@@ -122,8 +132,10 @@ class BinsCodeView(QWidget):
                 row.setData(0, LINE, line)
                 top.addChild(row)
             self.links.addTopLevelItem(top)
-        for title, names in ((_tr('Calls'), code_index.callees(name, self.tag)),
-                             (_tr('Called by'), code_index.callers(self.tag).get(name, []))):
+        for title, names in (
+            (_tr('Calls'), code_index.callees(name, self.tag)),
+            (_tr('Called by'), code_index.callers(self.tag).get(name, [])),
+        ):
             if names:
                 top = QTreeWidgetItem([title])
                 for other in names:

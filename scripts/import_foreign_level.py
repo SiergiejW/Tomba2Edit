@@ -1,30 +1,26 @@
-"""Put another PS1 game's level into Town of the Fishermen (US retail).
+"""Puts another PS1 game's level into Town of the Fishermen (US retail).
 
     python scripts/import_foreign_level.py edited.obj --vram source.vram --out mods/MyLevel
            [--disc "bincue/... (Track 1).bin"] [--colours extract.json]
            [--scale 5] [--origin 3721 700 1500] [--game tomba2]
 
-What the OBJ has to be: the model as its own game has it - its units, its
-UVs, triangles and quads - with every material named for the texture page
-and palette it uses in that game's VRAM:
+The OBJ has to be the model as its own game has it, in its units, with its UVs, triangles and quads.
+Every material is named for the texture page and palette it uses in that game's VRAM:
 
     Page_0011_CLUT_7A12     page 0x11, CLUT word 0x7A12
     Page_-001_CLUT_0000     no texture
 
-and `--vram` that game's VRAM with the level loaded (1024x512 halfwords,
-raw). Nothing is repainted: the texels and palettes are copied as they
-are, into the space the replaced Town scenery leaves (game/level_textures).
+`--vram` is that game's VRAM with the level loaded (1024x512 halfwords, raw). Texels and palettes
+are copied unchanged into the space of the replaced Town scenery (game/levels/level_textures.py).
 
-What it does, in order: places the model (`--scale`, `--origin`), builds
-its packets, installs its art, rebuilds the MDAT through the Blender
-importer's own cell binning, opens the DRWB for it, and patches MAIN.EXE
-(game/primitive_buffer) and A00.BIN (game/view_wedge). Collision, actors,
-scripts and camera stay Town's.
+The script places the model (`--scale`, `--origin`), builds its packets, installs its textures,
+rebuilds the MDAT and DRWB, and patches MAIN.EXE (game/levels/primitive_buffer.py) and A00.BIN
+(game/levels/view_wedge.py). Collision, actors, scripts and camera are not changed.
 
-`--colours` is the source game's polygon dump, for an OBJ
-exported without vertex colours. `--disc` writes a patched copy of that
-data track; without it the changed files are written loose.
+`--colours` is the source game's polygon dump, for an OBJ without vertex colours. `--disc` writes a
+patched copy of that data track; without it the changed files are saved on their own.
 """
+
 import argparse
 import hashlib
 import json
@@ -36,8 +32,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-AREA = 4                      # Town of the Fishermen's chunk
-POOL = 0x73000                # the area's RAM, 0x8018A000..0x801FD000
+AREA = 4  # Town of the Fishermen's chunk
+POOL = 0x73000  # the area's RAM, 0x8018A000..0x801FD000
 MATERIAL = re.compile(r"Page_(-001|[0-9A-Fa-f]{4})_CLUT_([0-9A-Fa-f]{4})(?:\.\d+)?")
 VRAM_BYTES = 1024 * 512 * 2
 
@@ -57,12 +53,21 @@ def main():
 
     import numpy as np
     from formats.archive import format_detect, repacker
+
     repacker.debug_print = lambda *a, **k: None
-    from formats.drawmaps.drwb_parser import reveal
-    from formats.images import img_codec, img_writer
-    from formats.models.obj_exchange import (ExchangeError, Face, _body, _encode,
-                                             import_obj, read_obj, records, write_obj)
-    from game import level_textures, primitive_buffer, view_wedge
+    from formats.level_drawmaps.drwb_parser import reveal
+    from formats.textures import img_codec, img_writer
+    from formats.blender.obj_exchange import (
+        ExchangeError,
+        Face,
+        _body,
+        _encode,
+        import_obj,
+        read_obj,
+        records,
+        write_obj,
+    )
+    from game.levels import level_textures, primitive_buffer, view_wedge
     from psx import vram_map
 
     idx_path, dat_path, img_path = (args.game / "CD" / n for n in ("TOMBA2.IDX", "TOMBA2.DAT", "TOMBA2.IMG"))
@@ -80,25 +85,32 @@ def main():
         sys.exit(f"{args.vram} is {len(source_vram)} bytes; a raw VRAM is {VRAM_BYTES}")
     unknown = sorted({f.material for f in faces if not MATERIAL.fullmatch(f.material)})
     if unknown:
-        sys.exit("materials that do not name a page and palette (Page_XXXX_CLUT_XXXX): " + ", ".join(unknown[:8]))
-    used = {int(MATERIAL.fullmatch(f.material).group(1), 16) & 31 for f in faces
-            if MATERIAL.fullmatch(f.material).group(1) != "-001"}
+        sys.exit(
+            "materials that do not name a page and palette (Page_XXXX_CLUT_XXXX): " + ", ".join(unknown[:8])
+        )
+    used = {
+        int(MATERIAL.fullmatch(f.material).group(1), 16) & 31
+        for f in faces
+        if MATERIAL.fullmatch(f.material).group(1) != "-001"
+    }
     # one white texel and a palette for it, on a page the model does not use
     white = next(p for p in range(32) if p not in used)
     wx, wy = (white % 16) * 64, (white // 16) * 256
     white_clut = (wy + 255) * 64 + wx // 16
     struct.pack_into("<H", source_vram, wy * 2048 + wx * 2, 0x1111)
-    source_vram[(wy + 255) * 2048 + wx * 2:(wy + 255) * 2048 + wx * 2 + 32] = \
-        struct.pack("<16H", *([0, 0x7FFF] + [0] * 14))
+    source_vram[(wy + 255) * 2048 + wx * 2 : (wy + 255) * 2048 + wx * 2 + 32] = struct.pack(
+        "<16H", *([0, 0x7FFF] + [0] * 14)
+    )
 
     lookup = {}
     if args.colours:
         for poly in json.loads(args.colours.read_text()):
             for xyz, uv, colour in zip(poly["vertices"], poly["uv"], poly["colors"]):
                 at = tuple(round(v) for v in place(tuple(c * args.scale for c in xyz)))
-                texel = (round(uv[0] * 256 - .5), round(uv[1] * 256 - .5)) if poly["page"] >= 0 else None
+                texel = (round(uv[0] * 256 - 0.5), round(uv[1] * 256 - 0.5)) if poly["page"] >= 0 else None
                 lookup[(at, texel, poly["page"], poly["clut"])] = tuple(
-                    max(0, min(15, round(c * 9))) for c in colour)
+                    max(0, min(15, round(c * 9))) for c in colour
+                )
     packets, found, missing = [], 0, 0
     for face in faces:
         group = MATERIAL.fullmatch(face.material)
@@ -117,16 +129,22 @@ def main():
                 missing += colours[n] is None
         code = 0x34 if len(face.vertices) == 3 else 0x3C
         try:
-            packets.append(_encode(Face(face.vertices, uvs, tuple(colours),
-                                        f"T2_{code:02X}_00_{clut:04X}_{page:04X}"), {}))
+            packets.append(
+                _encode(
+                    Face(face.vertices, uvs, tuple(colours), f"T2_{code:02X}_00_{clut:04X}_{page:04X}"), {}
+                )
+            )
         except ExchangeError as exc:
             sys.exit(f"a face of {face.material} in {face.object or 'the model'}: {exc}")
     blob = struct.pack("<HHI", 0, 1, 8) + _body(packets, b"\0" * 16)
-    report["model"] = {"triangles": sum(len(f.vertices) == 3 for f in faces),
-                       "quads": sum(len(f.vertices) == 4 for f in faces),
-                       "materials": len({f.material for f in faces}),
-                       "vertex colours": ("in the OBJ" if not (found or missing) else
-                                          f"{found} corners from --colours, {missing} neutral")}
+    report["model"] = {
+        "triangles": sum(len(f.vertices) == 3 for f in faces),
+        "quads": sum(len(f.vertices) == 4 for f in faces),
+        "materials": len({f.material for f in faces}),
+        "vertex colours": (
+            "in the OBJ" if not (found or missing) else f"{found} corners from --colours, {missing} neutral"
+        ),
+    }
 
     # --- Town's files
     chunk = repacker.parse_idx(idx_path)[AREA]
@@ -135,7 +153,7 @@ def main():
     slots = {}
     for slot, (_id, offset) in enumerate(pointers):
         end = pointers[slot + 1][1] if slot + 1 < len(pointers) else chunk["dat_end"] - chunk["dat_start"]
-        match = format_detect.best(dat[chunk["dat_start"] + offset:chunk["dat_start"] + end])
+        match = format_detect.best(dat[chunk["dat_start"] + offset : chunk["dat_start"] + end])
         if match and match.kind in ("MDAT", "DRWB"):
             slots.setdefault(match.kind, (slot, chunk["dat_start"] + offset, end - offset))
     mdat_slot, mdat_at, mdat_size = slots["MDAT"]
@@ -149,16 +167,20 @@ def main():
         data = bytearray(VRAM_BYTES)
         for (x, y, w, h, _packed), pixels in img_codec.decompress_chunk(img[s:e]):
             for row in range(h):
-                data[(y + row) * 2048 + x * 2:(y + row) * 2048 + (x + w) * 2] = pixels[row * w * 2:(row + 1) * w * 2]
+                data[(y + row) * 2048 + x * 2 : (y + row) * 2048 + (x + w) * 2] = pixels[
+                    row * w * 2 : (row + 1) * w * 2
+                ]
         return data
 
-    usage = level_textures.usage(idx_path, dat_path, img_path, AREA, mdat_at,
-                                 overlay=str(overlay_path))
+    usage = level_textures.usage(idx_path, dat_path, img_path, AREA, mdat_at, overlay=str(overlay_path))
     report["space"] = usage.counts()
     loaded = vram_map.loaded_vram(shards, chunk_vram, AREA)
-    say = lambda n, placed, left: print(f"   packing, try {n}: {placed} placed, {left} without room", flush=True)
+    say = lambda n, placed, left: print(
+        f"   packing, try {n}: {placed} placed, {left} without room", flush=True
+    )
     target, new_shards, vram, textures = level_textures.install(
-        blob, bytes(source_vram), usage.free, loaded, tries=args.tries, progress=say)
+        blob, bytes(source_vram), usage.free, loaded, tries=args.tries, progress=say
+    )
     report["textures"] = textures
 
     # --- art, into the uploads the chunk already has
@@ -166,7 +188,7 @@ def main():
     updated = img_writer.paint(img[s:e], img_writer.merged(new_shards))
     built = np.zeros((512, 1024), np.uint16)
     for (x, y, w, h, _packed), pixels in img_codec.decompress_chunk(updated):
-        built[y:y + h, x:x + w] = np.frombuffer(pixels[:w * h * 2], "<u2").reshape(h, w)
+        built[y : y + h, x : x + w] = np.frombuffer(pixels[: w * h * 2], "<u2").reshape(h, w)
     now = vram_map.claims_of({AREA: img_codec.read_chunk_header(updated)[0]}, (AREA,))
     if not (built[now] == np.frombuffer(bytes(vram), "<u2").reshape(512, 1024)[now]).all():
         sys.exit("the rewritten texture chunk does not decode to the planned VRAM")
@@ -178,20 +200,36 @@ def main():
     # Also what to open in Blender to keep editing: placed, with the level's
     # own T2 materials, and importable into the built disc with the button.
     staged = out / "Blender" / "level.obj"
-    write_obj(staged, [Face(r.face.vertices, r.face.uvs, r.face.colors, r.face.material, "Level")
-                       for r in library], vram)
+    write_obj(
+        staged,
+        [Face(r.face.vertices, r.face.uvs, r.face.colors, r.face.material, "Level") for r in library],
+        vram,
+    )
     room = (POOL - (chunk["dat_end"] - chunk["dat_start"])) // 0x800 * 0x800
     try:
-        result = import_obj(staged, dat[mdat_at:mdat_at + mdat_size], "MDAT", max_growth=room,
-                            material_library=library, growth_alignment=2048)
+        result = import_obj(
+            staged,
+            dat[mdat_at : mdat_at + mdat_size],
+            "MDAT",
+            max_growth=room,
+            material_library=library,
+            growth_alignment=2048,
+        )
     except ExchangeError as exc:
         sys.exit(f"geometry: {exc}")
-    mask = reveal(dat[drwb_at:drwb_at + drwb_size], result.new_cells)
-    report["geometry"] = {"triangles": result.triangles, "quads": result.quads, "bytes": len(result.data),
-                          "was": mdat_size, "drawmap cells opened": len(result.new_cells),
-                          "warning": result.warning}
-    edits = [{"area": AREA, "file_idx": mdat_slot, "data": result.data},
-             {"area": AREA, "file_idx": drwb_slot, "data": mask}]
+    mask = reveal(dat[drwb_at : drwb_at + drwb_size], result.new_cells)
+    report["geometry"] = {
+        "triangles": result.triangles,
+        "quads": result.quads,
+        "bytes": len(result.data),
+        "was": mdat_size,
+        "drawmap cells opened": len(result.new_cells),
+        "warning": result.warning,
+    }
+    edits = [
+        {"area": AREA, "file_idx": mdat_slot, "data": result.data},
+        {"area": AREA, "file_idx": drwb_slot, "data": mask},
+    ]
     repacker.repack_files(dat_path, out / "textures.IDX", edits, out / "TOMBA2.DAT", out / "TOMBA2.IDX")
     (out / "textures.IDX").unlink()
     after = repacker.parse_idx(out / "TOMBA2.IDX")[AREA]
@@ -201,10 +239,14 @@ def main():
     # --- code
     (out / "MAIN.EXE").write_bytes(primitive_buffer.apply(exe_path.read_bytes()))
     (out / "A00.BIN").write_bytes(view_wedge.narrow(overlay_path.read_bytes()))
-    report["patches"] = ["MAIN.EXE: primitive buffer", f"A00.BIN: view half-angle {view_wedge.NARROW * 360 / 4096:.0f} degrees"]
+    report["patches"] = [
+        "MAIN.EXE: primitive buffer",
+        f"A00.BIN: view half-angle {view_wedge.NARROW * 360 / 4096:.0f} degrees",
+    ]
 
     if args.disc:
         from formats.archive.bin_writer import patch_track, write_cue
+
         target_bin = out / (out.name + ".bin")
         if target_bin.exists():
             target_bin.unlink()
@@ -215,13 +257,17 @@ def main():
         tracks = [(target_bin.name, "MODE2/2352")]
         if audio != args.disc and audio.exists():
             import shutil
+
             copy = out / (out.name + "-Audio.bin")
             if not copy.exists():
                 shutil.copyfile(audio, copy)
             tracks.append((copy.name, "AUDIO"))
         write_cue(str(out / (out.name + ".cue")), tracks)
-        report["disc"] = {"file": target_bin.name, "notes": notes,
-                          "sha256": hashlib.sha256(target_bin.read_bytes()).hexdigest()}
+        report["disc"] = {
+            "file": target_bin.name,
+            "notes": notes,
+            "sha256": hashlib.sha256(target_bin.read_bytes()).hexdigest(),
+        }
     (out / "report.json").write_text(json.dumps(report, indent=1))
     print(json.dumps(report, indent=1))
 

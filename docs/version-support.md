@@ -88,7 +88,7 @@ the fan translations built on any of them.
 | Play as another character, gameplay settings, boot options | yes | no |
 | Voices for spoken lines | wherever the disc has a recording | no `VOICE.XA` |
 
-All code keeps US retail addresses; `game/game_build.py` maps them to the open
+All code keeps US retail addresses; `game/builds/game_build.py` maps them to the open
 release from `decomp/builds/*.json`.
 
 ## Differences worth knowing

@@ -1,61 +1,119 @@
-"""Just enough MIPS R3000 to read what the game's code does.
+"""Decodes the MIPS R3000 instructions the game's object handlers use.
 
-Not a disassembler for its own sake. The one thing that cannot be read
-out of the disc's data is which model an object is drawn with - see
-game/placement.py - and the reason is that it is worked out by
-code: a handler loads its area's file table, picks a file out of it,
-and indexes that file's own group table. Every one of those steps is an
-immediate in an instruction, so the answer is in the overlay after all,
-one level down from where the data is.
-
-This decodes the instructions and game/handler_models.py follows
-them. Only the opcodes the game's handlers actually use are named;
-anything else comes back as `None` for its mnemonic, which is enough to
-know it is not one of the ones being tracked.
+game/simulation/handler_models.py follows them to find which model an object is drawn with, because
+that is only written in code. Any other opcode comes back with `None` as its mnemonic.
 """
+
 import functools
 import struct
 from gui.i18n import tr as _tr
 
 REGISTERS = (
-    "zero", "at", "v0", "v1", "a0", "a1", "a2", "a3",
-    "t0", "t1", "t2", "t3", "t4", "t5", "t6", "t7",
-    "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7",
-    "t8", "t9", "k0", "k1", "gp", "sp", "fp", "ra",
+    "zero",
+    "at",
+    "v0",
+    "v1",
+    "a0",
+    "a1",
+    "a2",
+    "a3",
+    "t0",
+    "t1",
+    "t2",
+    "t3",
+    "t4",
+    "t5",
+    "t6",
+    "t7",
+    "s0",
+    "s1",
+    "s2",
+    "s3",
+    "s4",
+    "s5",
+    "s6",
+    "s7",
+    "t8",
+    "t9",
+    "k0",
+    "k1",
+    "gp",
+    "sp",
+    "fp",
+    "ra",
 )
 
 # op -> mnemonic, for the I- and J-types.
 OPCODES = {
-    0x02: "j", 0x03: "jal", 0x04: "beq", 0x05: "bne", 0x06: "blez",
-    0x07: "bgtz", 0x08: "addi", 0x09: "addiu", 0x0A: "slti", 0x0B: "sltiu",
-    0x0C: "andi", 0x0D: "ori", 0x0E: "xori", 0x0F: "lui",
-    0x20: "lb", 0x21: "lh", 0x22: "lwl", 0x23: "lw", 0x24: "lbu",
-    0x25: "lhu", 0x26: "lwr", 0x28: "sb", 0x29: "sh", 0x2A: "swl",
-    0x2B: "sw", 0x2E: "swr",
+    0x02: "j",
+    0x03: "jal",
+    0x04: "beq",
+    0x05: "bne",
+    0x06: "blez",
+    0x07: "bgtz",
+    0x08: "addi",
+    0x09: "addiu",
+    0x0A: "slti",
+    0x0B: "sltiu",
+    0x0C: "andi",
+    0x0D: "ori",
+    0x0E: "xori",
+    0x0F: "lui",
+    0x20: "lb",
+    0x21: "lh",
+    0x22: "lwl",
+    0x23: "lw",
+    0x24: "lbu",
+    0x25: "lhu",
+    0x26: "lwr",
+    0x28: "sb",
+    0x29: "sh",
+    0x2A: "swl",
+    0x2B: "sw",
+    0x2E: "swr",
 }
 
 # funct -> mnemonic, for the R-types.
 FUNCTS = {
-    0x00: "sll", 0x02: "srl", 0x03: "sra", 0x04: "sllv", 0x06: "srlv",
-    0x07: "srav", 0x08: "jr", 0x09: "jalr", 0x0C: "syscall", 0x10: "mfhi",
-    0x11: "mthi", 0x12: "mflo", 0x13: "mtlo", 0x18: "mult", 0x19: "multu",
-    0x1A: "div", 0x1B: "divu", 0x20: "add", 0x21: "addu", 0x22: "sub",
-    0x23: "subu", 0x24: "and", 0x25: "or", 0x26: "xor", 0x27: "nor",
-    0x2A: "slt", 0x2B: "sltu",
+    0x00: "sll",
+    0x02: "srl",
+    0x03: "sra",
+    0x04: "sllv",
+    0x06: "srlv",
+    0x07: "srav",
+    0x08: "jr",
+    0x09: "jalr",
+    0x0C: "syscall",
+    0x10: "mfhi",
+    0x11: "mthi",
+    0x12: "mflo",
+    0x13: "mtlo",
+    0x18: "mult",
+    0x19: "multu",
+    0x1A: "div",
+    0x1B: "divu",
+    0x20: "add",
+    0x21: "addu",
+    0x22: "sub",
+    0x23: "subu",
+    0x24: "and",
+    0x25: "or",
+    0x26: "xor",
+    0x27: "nor",
+    0x2A: "slt",
+    0x2B: "sltu",
 }
 
 LOADS = frozenset(("lb", "lbu", "lh", "lhu", "lw"))
 STORES = frozenset(("sb", "sh", "sw"))
-BRANCHES = frozenset(("beq", "bne", "blez", "bgtz", "bltz", "bgez",
-                      "j", "jal"))
+BRANCHES = frozenset(("beq", "bne", "blez", "bgtz", "bltz", "bgez", "j", "jal"))
 
 
 class Instruction:
     """One decoded instruction. `rd`, `rs`, `rt` are register numbers,
     `imm` the sign-extended immediate, `target` a jump address."""
 
-    __slots__ = ("address", "word", "name", "rs", "rt", "rd", "shift",
-                 "imm", "target")
+    __slots__ = ("address", "word", "name", "rs", "rt", "rd", "shift", "imm", "target")
 
     def __init__(self, address, word):
         self.address = address
@@ -72,8 +130,7 @@ class Instruction:
             self.name = FUNCTS.get(word & 0x3F)
         elif op == 1:
             # REGIMM: the branch is picked by the rt field.
-            self.name = {0: "bltz", 1: "bgez", 16: "bltzal",
-                         17: "bgezal"}.get(self.rt)
+            self.name = {0: "bltz", 1: "bgez", 16: "bltzal", 17: "bgezal"}.get(self.rt)
         elif op in (0x02, 0x03):
             self.name = OPCODES[op]
             self.target = (address & 0xF0000000) | ((word & 0x3FFFFFF) << 2)
@@ -125,7 +182,7 @@ decoded = functools.lru_cache(maxsize=1 << 18)(Instruction)
 
 
 class Image:
-    """A loaded binary - the bytes, and where they sit in RAM."""
+    """A loaded binary: its bytes and its address in RAM."""
 
     def __init__(self, data, base):
         self.data = data
@@ -151,8 +208,7 @@ class Image:
 
     def text(self, address, count=32):
         """A stretch of code as lines, for reading by eye."""
-        return [f"0x{i.address:08X}  {i.word:08X}  {i.text()}"
-                for i in self.walk(address, count)]
+        return [f"0x{i.address:08X}  {i.word:08X}  {i.text()}" for i in self.walk(address, count)]
 
 
 # --- assembling: the inverse of Instruction.text() -----------------------
@@ -194,9 +250,10 @@ def _imm16(value, signed):
 
 
 def assemble(text, address):
-    """One instruction, written the way Instruction.text() prints it, as a
-    32-bit word. `address` is where it sits (branches are relative).
-    Also takes `nop` and `.word 0x...` (for anything unnamed)."""
+    """One instruction, in the format of Instruction.text(), as a 32-bit word. `address` is its
+    position (branches are relative). Also accepts `nop` and `.word 0x...` for unnamed
+    instructions.
+    """
     line = text.split("#")[0].split(";")[0].strip()
     if not line:
         raise AssemblyError(_tr("Empty instruction."))
@@ -224,19 +281,16 @@ def assemble(text, address):
         offset, _, base = args[1].partition("(")
         if not base.endswith(")"):
             raise AssemblyError(_tr("Memory operands are written offset(base)."))
-        return (_OPS[name] << 26 | r(base[:-1]) << 21 | r(args[0]) << 16
-                | _imm16(_number(offset or "0"), True))
+        return _OPS[name] << 26 | r(base[:-1]) << 21 | r(args[0]) << 16 | _imm16(_number(offset or "0"), True)
     if name == "lui":
         need(2)
         return _OPS[name] << 26 | r(args[0]) << 16 | _imm16(_number(args[1]), False)
     if name in ("addiu", "addi", "slti", "sltiu"):
         need(3)
-        return (_OPS[name] << 26 | r(args[1]) << 21 | r(args[0]) << 16
-                | _imm16(_number(args[2]), True))
+        return _OPS[name] << 26 | r(args[1]) << 21 | r(args[0]) << 16 | _imm16(_number(args[2]), True)
     if name in ("andi", "ori", "xori"):
         need(3)
-        return (_OPS[name] << 26 | r(args[1]) << 21 | r(args[0]) << 16
-                | _imm16(_number(args[2]), False))
+        return _OPS[name] << 26 | r(args[1]) << 21 | r(args[0]) << 16 | _imm16(_number(args[2]), False)
     if name in ("j", "jal"):
         need(1)
         target = _number(args[0])
@@ -245,8 +299,7 @@ def assemble(text, address):
         return _OPS[name] << 26 | (target >> 2) & 0x3FFFFFF
     if name in ("beq", "bne"):
         need(3)
-        return (_OPS[name] << 26 | r(args[0]) << 21 | r(args[1]) << 16
-                | branch_offset(_number(args[2])))
+        return _OPS[name] << 26 | r(args[0]) << 21 | r(args[1]) << 16 | branch_offset(_number(args[2]))
     if name in ("blez", "bgtz"):
         need(2)
         return _OPS[name] << 26 | r(args[0]) << 21 | branch_offset(_number(args[1]))

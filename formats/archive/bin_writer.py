@@ -1,28 +1,16 @@
-"""Writing edits back into a raw BIN data track.
+"""Writes edited files back into a raw BIN data track.
 
-The disc the game actually plays is a bin/cue: a 2352-byte data track
-plus a second track of CD audio. Rebuilding that as an ISO throws the
-streamed audio away, because a 2048-byte sector cannot hold the Mode 2
-Form 2 sectors the XA music and voice live in. So edits are patched into
-a copy of the track instead, and everything not edited stays byte for
-byte as it was.
+A plain ISO cannot hold the XA sectors used by music and voices, so edits go into a copy of the
+original track and everything else stays as it was.
 
-Two ways a file goes back:
+    in place    when the new bytes fit the sectors the file already has
+    appended    when it grew: the new copy goes after the end of the track, and its
+                directory record is changed to point there
 
-    in place    when the new bytes fit the sectors it already occupies,
-                which is the common case and touches nothing else
-    appended    when it grew - the new copy goes after the end of the
-                track and its directory record is repointed at it
-
-Appending is safe here because the track ends inside the region the
-filesystem gives to ZZZ.DAT, a padding file this rip does not even
-contain: its directory record starts at sector 174,674 while the image
-ends at 174,524. Nothing reads it.
-
-Every sector written is put back through functions/cdsector, which
-recomputes the EDC and the two parity blocks; without that the track
-still mounts but no longer verifies.
+Appending is safe because that space belongs to ZZZ.DAT, a padding file that the game does not read.
+The checksums of every written sector are rebuilt by disc/cdsector.py.
 """
+
 import mmap
 import os
 import shutil
@@ -49,15 +37,15 @@ def _read_sector(f, lba):
 def _write_data(f, lba, payload):
     """Put 2048 bytes of user data into one sector and fix its parity.
 
-    Past the end of the track there is nothing to overwrite, so a sector
-    is built instead - which is what lets a grown file be appended."""
+    Past the end of the track a new sector is built, so that a larger file can be appended.
+    """
     sector = _read_sector(f, lba)
     if len(sector) < SECTOR:
         f.seek(lba * SECTOR)
         f.write(cdsector.make(lba, payload))
         return
     payload = payload.ljust(LOGICAL_SECTOR_SIZE, b"\0")
-    sector[DATA_AT:DATA_AT + LOGICAL_SECTOR_SIZE] = payload
+    sector[DATA_AT : DATA_AT + LOGICAL_SECTOR_SIZE] = payload
     f.seek(lba * SECTOR)
     f.write(cdsector.rebuild(sector))
 
@@ -71,12 +59,12 @@ def _test_file(out, target, payload, need, append):
         block = bytearray() if append else bytearray(out.read(count * SECTOR))
         for j in range(count):
             begin = (start + j) * LOGICAL_SECTOR_SIZE
-            part = payload[begin:begin + LOGICAL_SECTOR_SIZE]
+            part = payload[begin : begin + LOGICAL_SECTOR_SIZE]
             if append:
                 block.extend(cdsector.make(target + start + j, part, defer_parity=True))
             else:
                 at = j * SECTOR + DATA_AT
-                block[at:at + LOGICAL_SECTOR_SIZE] = part.ljust(LOGICAL_SECTOR_SIZE, b'\0')
+                block[at : at + LOGICAL_SECTOR_SIZE] = part.ljust(LOGICAL_SECTOR_SIZE, b'\0')
         out.seek(pos)
         out.write(cdsector.rebuild_many(block))
 
@@ -84,8 +72,8 @@ def _test_file(out, target, payload, need, append):
 def _records(reader, data):
     """Every file's directory record: name -> (lba, size, record offset).
 
-    The offset is where the record sits in the image, so its size and
-    extent can be rewritten in place."""
+    The offset is the record's position in the image, used to rewrite its size and extent.
+    """
     out = {}
 
     def walk(lba, size, depth=0):
@@ -100,39 +88,42 @@ def _records(reader, data):
                     break
                 at = nxt
                 continue
-            record = blob[at:at + length]
+            record = blob[at : at + length]
             if len(record) < 33:
                 break
             name_len = record[32]
-            raw = record[33:33 + name_len]
+            raw = record[33 : 33 + name_len]
             entry_lba = struct.unpack("<I", record[2:6])[0]
             entry_size = struct.unpack("<I", record[10:14])[0]
             is_dir = bool(record[25] & 0x02)
             if not (name_len == 1 and raw in (b"\x00", b"\x01")):
-                name = reader.clean_name(
-                    raw.decode("ascii", "ignore").strip()).upper()
+                name = reader.clean_name(raw.decode("ascii", "ignore").strip()).upper()
                 if is_dir:
                     if depth < 2:
                         walk(entry_lba, entry_size, depth + 1)
                 else:
-                    # where this record lives in the image, in bytes
+                    # offset of this record in the image, in bytes
                     sector = lba + at // LOGICAL_SECTOR_SIZE
                     inside = at % LOGICAL_SECTOR_SIZE
                     out[name] = (entry_lba, entry_size, sector, inside)
             at += length
 
     from disc.iso_handler import _game_folder
+
     walk(reader.root_lba, reader.root_size)
     folder = _game_folder(reader)
-    if folder:                      # a demo disc has other programs' files of the same names
+    if folder:  # a demo disc has other programs' files of the same names
         walk(*folder)
     return out
 
 
 def _copy_data(source, destination):
-    """Copy the data track alone. Music that shares its file goes to one of its own (copy_audio_track): what is
-    appended would come after it, inside the audio track, where the game cannot read it. Returns its sectors."""
+    """Copy only the data track. If the audio shares its file, it is copied to a separate one
+    (copy_audio_track), because appended data would otherwise come after the audio, where the
+    game cannot read it. Returns its sectors.
+    """
     from disc.source_disc import audio_start
+
     sectors = audio_start(source)
     shutil.copyfile(source, destination)
     if sectors is None:
@@ -144,15 +135,19 @@ def _copy_data(source, destination):
 def patch_track(source, destination, replacements, progress=None, *, quick_test=False):
     """Copy a data track and write new file contents into the copy.
 
-    `replacements` is {FILENAME: bytes}. Returns a note per file saying
-    whether it went in place or was appended."""
+    `replacements` is {FILENAME: bytes}. Returns a note per file with whether it was written in
+    place or appended.
+    """
     from disc.source_disc import data_track
+
     source = data_track(source)
-    if (os.path.normcase(os.path.abspath(source)) ==
-            os.path.normcase(os.path.abspath(destination))
-            or os.path.exists(destination) and os.path.samefile(source, destination)):
-        raise BinWriteError(_tr("Write the patched track to a new file, not "
-                            "over the one being read."))
+    if (
+        os.path.normcase(os.path.abspath(source)) == os.path.normcase(os.path.abspath(destination))
+        or os.path.exists(destination)
+        and os.path.samefile(source, destination)
+    ):
+        raise BinWriteError(_tr("Write the patched track to a new file. It cannot replace the "
+                                "file that is being read."))
     with open(source, "rb") as f:
         try:
             whole = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
@@ -167,7 +162,11 @@ def patch_track(source, destination, replacements, progress=None, *, quick_test=
             whole.close()
     if records is None:
         raise BinWriteError(
-            _tr('{0} has {1}-byte sectors. Only a raw 2352-byte Mode 2 data track can be patched; an ISO has no room for the audio sectors.').format(os.path.basename(source), reader.sector_size))
+            _tr(
+                "{0} has {1}-byte sectors. Only a raw 2352-byte Mode 2 data track can be "
+                "patched; an ISO cannot store the audio sectors."
+            ).format(os.path.basename(source), reader.sector_size)
+        )
 
     missing = [n for n in replacements if n.upper() not in records]
     if missing:
@@ -198,8 +197,7 @@ def patch_track(source, destination, replacements, progress=None, *, quick_test=
                 for i in range(need):
                     if progress:
                         progress(f"writing {key}", i, need)
-                    chunk = payload[i * LOGICAL_SECTOR_SIZE:
-                                    (i + 1) * LOGICAL_SECTOR_SIZE]
+                    chunk = payload[i * LOGICAL_SECTOR_SIZE : (i + 1) * LOGICAL_SECTOR_SIZE]
                     _write_data(out, target + i, chunk)
             # the record's extent and size have to follow the data
             sector = _read_sector(out, rec_sector)
@@ -225,19 +223,13 @@ def patch_track(source, destination, replacements, progress=None, *, quick_test=
 
 
 def write_sectors(destination, sectors, progress=None):
-    """Drop already-built sectors into a file that already exists, at
-    their own absolute positions - no copying, so this can run against
-    a track patch_track() (or a caller doing the equivalent by hand)
-    already wrote its own file replacements into, letting a text edit
-    and a voice edit land in the same output rather than each needing
-    its own separate copy of the whole track.
+    """Write already built sectors into an existing track, at their own positions, without copying
+    it. A text edit and a voice edit can then go into the same output file.
 
-    `sectors` is {absolute lba: raw 2352-byte sector} rather than a
-    filename - a VOICE.XA clip has no directory record of its own to
-    repoint, only the sector range its table names. Each sector is
-    expected to already carry its own correct EDC (see
-    functions/xa.encode_full_sector), so this only writes the bytes;
-    it does not touch cdsector itself."""
+    `sectors` is {absolute lba: raw 2352-byte sector}. A VOICE.XA clip has no directory entry of its
+    own, only the sectors its table names. Each sector must already have its correct EDC (see
+    xa.encode_full_sector).
+    """
     with open(destination, "r+b") as out:
         for i, (lba, raw) in enumerate(sectors.items()):
             if progress:
@@ -250,13 +242,12 @@ def write_sectors(destination, sectors, progress=None):
 
 
 def patch_sectors(source, destination, sectors, progress=None):
-    """Copy a data track and drop already-built sectors into the copy -
-    see write_sectors, which does the actual writing once the copy
-    exists. The standalone case: nothing else has patched `destination`
-    yet, so it starts as a plain copy of `source`."""
+    """Copy a data track and write already built sectors into the copy, using write_sectors. For
+    when `destination` has no other changes.
+    """
     if os.path.abspath(source) == os.path.abspath(destination):
-        raise BinWriteError(_tr("Write the patched track to a new file, not "
-                            "over the one being read."))
+        raise BinWriteError(_tr("Write the patched track to a new file. It cannot replace the "
+                                "file that is being read."))
     if progress:
         progress(_tr("copying the track"), 0, 1)
     _copy_data(source, destination)
@@ -282,19 +273,15 @@ def write_cue(cue_path, tracks):
 
 
 def copy_audio_track(source, target):
-    """Bring a bin/cue's second (audio) track along, and write a cue
-    sheet over both - the piece missing when only a patched data track
-    gets written out, which otherwise leaves an orphan .bin with no cue
-    naming it and, if the original disc had one, no music track either.
+    """Copy a bin/cue's second (audio) track next to a patched data track and write a cue sheet for
+    both. Without it the patched .bin would have no cue and no music track.
 
-    `source` is the original data track a patch was made from (used
-    only to find its own Track 2, never read otherwise); `target` is
-    the patched copy already written. Returns a note about what was
-    done, for a status line to show."""
+    `source` is the original data track, used only to find its Track 2; `target` is the patched
+    copy. Returns a note for the status line.
+    """
     from disc.source_disc import cue_beside, data_track
 
-    source_cue = (os.fspath(source) if os.path.splitext(source)[1].lower() == ".cue"
-                  else cue_beside(source))
+    source_cue = os.fspath(source) if os.path.splitext(source)[1].lower() == ".cue" else cue_beside(source)
     source = data_track(source)
     # CAR is the full raw image consumed by the Special Edition. Its audio
     # sectors are already in the image; an invented CUE is not part of it.
@@ -319,28 +306,29 @@ def copy_audio_track(source, target):
         if os.path.abspath(copied) != os.path.abspath(audio):
             shutil.copyfile(audio, copied)
         tracks.append((os.path.basename(copied), "AUDIO"))
-        note = _tr("The audio track was copied beside it.")
+        note = _tr("The audio track was copied next to it.")
     cue = write_cue(os.path.join(out_dir, out_stem + ".cue"), tracks)
     return (note + _tr(' Cue sheet: {0}').format(os.path.basename(cue))).strip()
 
 
 def _copy_music(source, destination, start):
-    """Everything from sector `start` of `source`, in a file of its own."""
+    """Everything from sector `start` of `source`, as a separate file."""
     if os.path.exists(destination) and os.path.samefile(source, destination):
-        raise BinWriteError(_tr("An output audio file aliases its source."))
+        raise BinWriteError(_tr("An output audio file is the same as its source."))
     with open(source, "rb") as f, open(destination, "wb") as out:
         f.seek(start * SECTOR)
         shutil.copyfileobj(f, out, 1 << 22)
 
 
 def _copy_cue_tracks(source_cue, source, target):
-    """Copy every referenced file and retain track indices and pregaps.
+    """Copy every referenced file and keep track indices and pregaps.
 
-    The music of a combined BIN goes to a file of its own, its times
-    counted from there. Split dumps may call their audio files anything,
-    so the CUE is the source of truth.
+    The audio of a combined BIN is written to a separate file, with its times counted from the start
+    of that file. Split dumps can use any names for their audio files, so the names are taken from
+    the CUE.
     """
     from disc.source_disc import _ANY_INDEX_RE, _TRACK_RE, audio_start
+
     split = audio_start(source)
     inside = moved = False
     file_line = re.compile(r'^(\s*FILE\s+)(?:"([^"]+)"|(\S+))(.*)$', re.I)
@@ -349,8 +337,9 @@ def _copy_cue_tracks(source_cue, source, target):
     out_stem = os.path.splitext(os.path.basename(target))[0]
     cue_target = os.path.join(out_dir, out_stem + ".cue")
     if os.path.normcase(os.path.abspath(source_cue)) == os.path.normcase(cue_target):
-        raise BinWriteError(_tr("The output cue would overwrite the source cue. "
-                            "Choose another output name or folder."))
+        raise BinWriteError(
+            _tr("The output cue would overwrite the source cue. " "Choose another output name or folder.")
+        )
     mapped = {os.path.normcase(os.path.abspath(source)): os.path.basename(target)}
     copies, lines = [], []
     with open(source_cue, "r", encoding="utf-8-sig", errors="replace") as f:
@@ -365,9 +354,12 @@ def _copy_cue_tracks(source_cue, source, target):
                     suffix = os.path.splitext(listed)[1] or ".bin"
                     name = f"{out_stem} (Track {len(mapped) + 1 + (split is not None)}){suffix}"
                     copied = os.path.join(out_dir, name)
-                    if (os.path.normcase(copied) != key
-                            and os.path.exists(copied) and os.path.samefile(copied, listed)):
-                        raise BinWriteError(_tr("An output audio file aliases its source."))
+                    if (
+                        os.path.normcase(copied) != key
+                        and os.path.exists(copied)
+                        and os.path.samefile(copied, listed)
+                    ):
+                        raise BinWriteError(_tr("An output audio file is the same as its source."))
                     copies.append((listed, copied))
                     mapped[key] = name
                 line = f'{match.group(1)}"{mapped[key]}"{match.group(4)}\n'
@@ -389,4 +381,6 @@ def _copy_cue_tracks(source_cue, source, target):
             shutil.copyfile(listed, copied)
     with open(cue_target, "w", encoding="utf-8") as f:
         f.writelines(lines)
-    return (_tr('Copied {0} audio file(s). Cue sheet: {1} (original track indices preserved).').format(len(copies), os.path.basename(cue_target)))
+    return _tr('Copied {0} audio file(s). Cue sheet: {1} (original track indices preserved).').format(
+        len(copies), os.path.basename(cue_target)
+    )

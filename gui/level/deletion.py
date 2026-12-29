@@ -1,10 +1,12 @@
-"""Deleting what stands in a level."""
+"""Deletes objects from a level."""
+
 from pathlib import Path
 
-from game import level_files, removal, warp_posts
+from game.levels import level_files
+from game.objects import removal, warp_posts
 from gui.i18n import tr as _tr
-from gui.level import level_scene
 from gui.level.level_undo import FileStep
+from gui.level.scene.constants import FIRST_AREA_CHUNK
 
 
 def why_not(instance):
@@ -16,9 +18,15 @@ def why_not(instance):
     if instance.role == "room":
         return _tr("This is the level's terrain, not an object.")
     if instance.scene is not None:
-        return _tr("This stands inside a room. What a room holds is set by its own code, so it can't be deleted.")
+        return _tr(
+            "This object is inside a room. A room's objects are created by its code, so it can't "
+            "be deleted."
+        )
     if instance.flip is not None or instance.native_scene_offset is None:
-        return _tr("The game's code makes this one while the level runs, so there is no record of it to delete.")
+        return _tr(
+            "This object is created by the game's code while the level runs, so there is no "
+            "record to delete."
+        )
 
 
 def _without(panel, instance):
@@ -33,7 +41,8 @@ def _without(panel, instance):
     other, far = warp_posts.partner(overlay, record.handler), warp_posts.link(overlay, record.handler)
     files = {path: removal.placed(overlay, exe, record.offset, scene.area_index)}
     if instance.door is not None:
-        from gui.level import door_editor
+        from gui.level.placing import door_editor
+
         return files, door_editor.without(panel, instance, files)
     if other is not None:
         rest = removal.with_handler(files[path], exe, other)
@@ -41,13 +50,14 @@ def _without(panel, instance):
             files[path] = rest
             return files, True
     elif far is not None:
-        there = panel.overlay_for_area(far.page or far.area + level_scene.FIRST_AREA_CHUNK)
+        there = panel.overlay_for_area(far.page or far.area + FIRST_AREA_CHUNK)
         if there is not None and there != path:
             theirs = Path(there).read_bytes()
             back = warp_posts.link(theirs, far.handler)
             if back is not None and (back.area, back.handler) == (scene.area_index, record.handler):
-                rest = removal.with_handler(theirs, Path(level_files.exe_for(panel.main_path, there)).read_bytes(),
-                                            far.handler)
+                rest = removal.with_handler(
+                    theirs, Path(level_files.exe_for(panel.main_path, there)).read_bytes(), far.handler
+                )
                 if rest is not None:
                     files[there] = rest
                     return files, True
@@ -55,8 +65,10 @@ def _without(panel, instance):
 
 
 def delete(panel, instance):
-    """Delete `instance`; what to say about it, or None if nothing was done. ValueError says why it can't be."""
-    if instance is not None and instance.pickup_parent is not None:     # what a chest holds: the chest
+    """Delete `instance`. Returns a status message, or None if nothing was deleted. Raises
+    ValueError with the reason if it cannot be deleted.
+    """
+    if instance is not None and instance.pickup_parent is not None:  # what a chest holds: the chest
         instance = panel.scene.instances[instance.pickup_parent]
     reason = why_not(instance)
     if reason:
@@ -66,7 +78,7 @@ def delete(panel, instance):
         panel.undo.remember()
         panel.take_off(instance.pickup)
         panel._refresh_edited_scene(None)
-        return _tr('Deleted {0}. Ctrl+Z brings it back.').format(label)
+        return _tr("Deleted {0}. Ctrl+Z restores it.").format(label)
     if not panel.scene.overlay_path or not panel.apply_changes():
         return None
     files, pair = _without(panel, instance)
@@ -79,4 +91,4 @@ def delete(panel, instance):
         return _tr('Deleted {0} and the door it leads to. Ctrl+Z brings both back.').format(label)
     if pair:
         return _tr('Deleted {0} and the post it leads to. Ctrl+Z brings both back.').format(label)
-    return _tr('Deleted {0}. Ctrl+Z brings it back.').format(label)
+    return _tr("Deleted {0}. Ctrl+Z restores it.").format(label)

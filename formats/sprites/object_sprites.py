@@ -1,42 +1,23 @@
-"""The objects that are sprites rather than models.
+"""Objects drawn as sprites instead of models, such as the jumping fish and the burning torch.
 
-Most of what an overlay places is drawn from the asset-pack SMST, and
-game/handler_models.py reads which part out of the handler's code.
-A minority are not models at all: the jumpable fish, the wrapped torch
-that burns until it is put out. Those are flat pictures out of the
-area's own sprite bank, and asking handler_models about one gets either
-nothing or - worse - whatever unrelated model the handler happens to
-touch.
+Their code calls 0x80077B38 (f_StartActorTimedFrameSequence), with these arguments:
 
-What marks one is a call to the routine at 0x80077B38, the same
-f_StartActorTimedFrameSequence the crystals go through
-(formats/sprites/pickup_art.py). Its arguments are the answer:
-
-    a1  which table of animations - the area's own, which is the
-        pointer at 0x800A58FC[area] and lives in the overlay
+    a1  the table of animations, for the area's own the pointer at 0x800A58FC[area]
     a2  which animation in it
 
-and the frames those name are numbered in the area's SPRT, SDAT id 10.
-A handler that starts more than one is a class with more than one state:
-the torch reads sequence 8 - frames 15 to 20, looping - while it burns
-and sequence 12 - frame 28, held - once it is out.
-
-HOW THE ADDRESS WAS FOUND
-
-Out of the pickup routine at 0x8004A828, which ends by calling it with
-the sequence it looked up. Nothing here is guessed at: the sequence
-walker is pickup_art's, and the two sequences above are what the fire
-object in AREA_09 really shows.
+The frames are numbered in the area's SPRT, SDAT id 10. A handler that starts more than one has
+several states: the torch uses sequence 8 while it burns and 12 when it is out.
 """
+
 from gui.i18n import tr as _tr
-from game import game_build
+from game.builds import game_build
 from psx import mips
 from formats.sprites import pickup_art
 
 # The routine every animated sprite goes through, and where its two
 # interesting arguments arrive.
 START_SEQUENCE = 0x80077B38
-TABLE_ARG, INDEX_ARG = 5, 6        # a1, a2
+TABLE_ARG, INDEX_ARG = 5, 6  # a1, a2
 
 # How far to read a handler before deciding it has no more to say. The
 # longest on the disc is under 400 instructions.
@@ -45,13 +26,12 @@ HANDLER_SPAN = 512
 # Where an overlay lands, and how far a handler can be inside one.
 OVERLAY_BASE = 0x80108F9C
 
-# US retail's; another build's while it is open (game/game_build.py).
+# US retail's; another build's while it is open (game/builds/game_build.py).
 _BUILD = game_build.Addresses(globals(), main=("START_SEQUENCE", "OVERLAY_BASE"))
 
 
 class Sequence:
-    """One animation a class can put on: which table, which entry, and
-    the frames it turned out to be."""
+    """One animation of a class: the table, the entry in it, and its frames."""
 
     __slots__ = ("table", "index", "frames", "loops")
 
@@ -67,8 +47,7 @@ class Sequence:
 
     def describe(self):
         shown = "/".join(str(f.frame) for f in self.frames) or "none"
-        return (_tr('sequence {0}: {1}').format(self.index, shown)
-                + (" looping" if self.loops else ""))
+        return _tr('sequence {0}: {1}').format(self.index, shown) + (" looping" if self.loops else "")
 
     def __repr__(self):
         return f"Sequence({self.index}, {self.describe()})"
@@ -81,7 +60,7 @@ def _walk(overlay, address, span=HANDLER_SPAN):
         at = address + step * 4 - OVERLAY_BASE
         if at < 0 or at + 4 > len(overlay):
             break
-        word = int.from_bytes(overlay[at:at + 4], "little")
+        word = int.from_bytes(overlay[at : at + 4], "little")
         instruction = mips.Instruction(address + step * 4, word)
         out.append(instruction)
         # The delay slot after a return still runs, so it is kept.
@@ -91,13 +70,10 @@ def _walk(overlay, address, span=HANDLER_SPAN):
 
 
 def sequences_for(overlay, handler):
-    """[Sequence, ...] every animation one handler starts, in the order
-    the code starts them.
-
-    Read forwards rather than by the backwards walk handler_models does:
-    both arguments are set by a plain lui/addiu or an addiu from zero
-    within a few instructions of the call, and nothing here branches
-    between the two."""
+    """[Sequence, ...] every animation one handler starts, in the order of the code. Both arguments
+    are set by a lui/addiu or addiu within a few instructions of the call, so reading forwards is
+    enough.
+    """
     table = {}
     high = {}
     found = []
@@ -108,8 +84,7 @@ def sequences_for(overlay, handler):
             table.pop(instruction.rt, None)
         elif name == "addiu":
             if instruction.rs in high:
-                table[instruction.rt] = (high[instruction.rs]
-                                         + instruction.imm) & 0xFFFFFFFF
+                table[instruction.rt] = (high[instruction.rs] + instruction.imm) & 0xFFFFFFFF
             elif instruction.rs == 0:
                 table[instruction.rt] = instruction.imm
             else:
@@ -127,7 +102,7 @@ def sequences_for(overlay, handler):
 
 
 def _resolve(overlay, table, index):
-    """Walk one entry of a sequence table that lives in an overlay."""
+    """Read one entry of a sequence table in an overlay."""
     frames, loops = (), False
     try:
         frames, loops = _sequence(overlay, table, index)
@@ -138,11 +113,12 @@ def _resolve(overlay, table, index):
 
 def _sequence(overlay, table, index):
     """The same four-byte steps pickup_art walks, over overlay bytes."""
+
     def word(address):
         at = address - OVERLAY_BASE
         if at < 0 or at + 4 > len(overlay):
             raise IndexError(address)
-        return int.from_bytes(overlay[at:at + 4], "little")
+        return int.from_bytes(overlay[at : at + 4], "little")
 
     address, frames, seen = word(table + index * 4), [], set()
     while len(frames) < pickup_art.MAX_STEPS:
@@ -152,10 +128,9 @@ def _sequence(overlay, table, index):
         at = address - OVERLAY_BASE
         if at < 0 or at + 4 > len(overlay):
             raise IndexError(address)
-        frame = int.from_bytes(overlay[at:at + 2], "little")
-        control = int.from_bytes(overlay[at + 2:at + 4], "little")
-        frames.append(pickup_art.Frame(frame=frame,
-                                       ticks=control & pickup_art.TICKS))
+        frame = int.from_bytes(overlay[at : at + 2], "little")
+        control = int.from_bytes(overlay[at + 2 : at + 4], "little")
+        frames.append(pickup_art.Frame(frame=frame, ticks=control & pickup_art.TICKS))
         opcode = control & pickup_art.OPCODE
         if opcode == pickup_art.STOP:
             return tuple(frames), False
@@ -169,20 +144,28 @@ def _sequence(overlay, table, index):
 
 
 def as_art(sequence):
-    """One sequence dressed as a pickup_art.RewardArt, so the same
-    billboard machinery draws it.
+    """One sequence as a pickup_art.RewardArt, so that the same billboard code draws it.
 
-    A sprite object keeps whatever palette its own pieces carry and is
-    numbered in the area's bank, which is what clut AREA_BANK means."""
+    A sprite object uses the palettes of its pieces and has its number in the area's bank, so its
+    clut is AREA_BANK.
+    """
     return pickup_art.RewardArt(
-        reward=-1, width=0, height=0, item=-1, sequence=sequence.index,
-        clut=pickup_art.AREA_BANK, frames=sequence.frames,
-        loops=sequence.loops, name="")
+        reward=-1,
+        width=0,
+        height=0,
+        item=-1,
+        sequence=sequence.index,
+        clut=pickup_art.AREA_BANK,
+        frames=sequence.frames,
+        loops=sequence.loops,
+        name="",
+    )
 
 
 def first_state(sequences):
-    """Which of a class's animations to show. The moving one, where
-    there is one - a torch that burns is on fire before it is out."""
+    """Which of a class's animations to show: the moving one, if there is one, for example the
+    burning state of a torch.
+    """
     for sequence in sequences:
         if not sequence.still:
             return sequence
@@ -190,8 +173,9 @@ def first_state(sequences):
 
 
 def by_handler(overlay, handlers):
-    """{handler: [Sequence, ...]} for the ones that draw sprites, and
-    nothing for the ones that draw models."""
+    """{handler: [Sequence, ...]} for classes drawn as sprites; classes drawn as models are not
+    included.
+    """
     out = {}
     for handler in sorted(set(handlers)):
         if not OVERLAY_BASE <= handler < OVERLAY_BASE + len(overlay):

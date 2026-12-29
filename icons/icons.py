@@ -1,16 +1,7 @@
-import os
-import sys
+"""Every icon used by the program, by name. main.spec bundles only the files listed here."""
 
+from resources import bundled as resource_path
 
-def resource_path(relative_path):
-    """Get the absolute path to the resource (icon files, etc.) inside a bundled app."""
-    try:
-        # PyInstaller creates a temporary folder at runtime and places the app's resources there.
-        base_path = sys._MEIPASS
-    except Exception:
-        base_path = os.path.abspath(".")
-
-    return os.path.join(base_path, relative_path)
 icon_window = resource_path("icons/tomba/tomba1.ico")
 icon_disc = resource_path("icons/graphics/disc.png")
 icon_TXTD = resource_path("icons/graphics/quill.png")
@@ -37,7 +28,7 @@ icon_palette_npc = resource_path("icons/palette/npc.png")
 icon_palette_apple = resource_path("icons/palette/apple.png")
 icon_palette_weapon = resource_path("icons/palette/weapon.png")
 
-icon_palette_warp = resource_path("icons/palette/warp.svg")      # viewport marker
+icon_palette_warp = resource_path("icons/palette/warp.svg")  # viewport marker
 icon_palette_sign = resource_path("icons/palette/sign.png")
 icon_palette_prop = resource_path("icons/palette/prop.png")
 icon_palette_door = resource_path("icons/palette/door.png")

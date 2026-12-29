@@ -10,7 +10,7 @@ The upstream attribution is preserved in `THIRD_PARTY_NOTICES.md` inside the ZIP
 These are reconstructed sources, not original Whoopee Camp source files.
 
 The code viewer first uses its annotated Ghidra export. When a function is
-missing, `game/matching_sources.py` looks up its C definition by **image and
+missing, `game/native_code/matching_sources.py` looks up its C definition by **image and
 address** in this snapshot. Named functions use `config/symbol_addrs_*.txt`;
 `func_80xxxxxx` names encode their own addresses. An `INCLUDE_ASM` declaration
 is not treated as an available C definition. Each displayed additional function

@@ -1,35 +1,27 @@
-"""Reading and writing one GPU packet's fields.
+"""Reads and writes the fields of one GPU packet.
 
-An SMST group and an MDAT group hold the same thing - a run of PSX draw
-primitives, 36 bytes a triangle and 44 a quad - and both parsers already
-measure the same field offsets from the same place (the draw code, at
-packet + 3). What neither of them has is the other direction, which is
-what an editor needs, so it lives here once rather than twice.
+SMST and MDAT groups are both runs of PSX draw primitives, 36 bytes a triangle and 44 a quad.
+Everything is addressed by (blob, packet offset, kind). For a parsed polygon the offset is
+`polygon["address"] - model["address"]` and the kind, "tri" or "quad", is `polygon["kind"]`.
 
-Everything is addressed by (blob, packet offset, kind). A parsed
-polygon already carries that: `polygon["address"] - model["address"]`
-is the offset, and `polygon["kind"]` is "tri" or "quad".
-
-    UV          two bytes a corner, texel numbers 0-255 inside the
-                packet's own 256x256 page
-    vertex      three signed 16-bit words a corner, in the model's own
-                space. Y is stored the way the hardware wants it; the
-                parsers negate it on the way out for a Y-up viewer, and
-                this module does the same so both ends agree.
-    colour      FOUR BITS a channel, and two corners share one byte -
-                see set_colors. 9 of 15 is neutral.
-    page/clut   where in VRAM the face samples from. Neither is data
-                inside the blob, which is why moving a model between
-                areas breaks its textures.
+    UV          two bytes a corner, texels 0-255 in the packet's 256x256 page
+    vertex      three signed 16-bit words a corner, in the model's own space. Y is
+                stored in the hardware's direction and negated here, like in the parsers,
+                for a Y-up viewer
+    colour      FOUR BITS a channel, and two corners share one byte; see set_colors.
+                9 of 15 is neutral
+    page/clut   where in VRAM the face samples from. Another area has other textures
+                there, which is why moving a model breaks them
 """
+
 import struct
 from gui.i18n import tr as _tr
 
 TRI_SIZE = 36
 QUAD_SIZE = 44
 
-# From the draw code at packet + 3, exactly as formats/models/smst_parser.py
-# and formats/geometry/mdat.py measure them.
+# From the draw code at packet + 3, as in formats/models/smst_parser.py and
+# formats/level_geometry/mdat.py.
 TRI_VERTS = ((17, 15, 13), (19, 23, 21), (29, 27, 25))
 TRI_UVS = ((5, 6), (9, 10), (31, 32))
 TRI_COLORS = ((-3, -2, -1, 0), (1, 2, 3, 0), (1, 2, 3, 1))
@@ -77,13 +69,15 @@ def _check(data, at, kind):
     end = at + size(kind)
     if at < 0 or end > len(data):
         raise PacketError(
-            _tr('a {0} at {1:#x} runs past the end of a {2}-byte blob').format(kind, at, len(data)))
+            _tr("a {0} at {1:#x} extends past the end of a {2}-byte file").format(kind, at, len(data))
+        )
     return at + 3
 
 
 # --------------------------------------------------------------------
 # UVs
 # --------------------------------------------------------------------
+
 
 def read_uvs(data, at, kind):
     """[(u, v)] per corner, in packet order."""
@@ -96,21 +90,16 @@ def write_uvs(data, at, kind, uvs):
     ind = _check(data, at, kind)
     offsets = _layout(kind)[1]
     if len(uvs) != len(offsets):
-        raise PacketError(
-            _tr('a {0} has {1} corners, not {2}').format(kind, len(offsets), len(uvs)))
+        raise PacketError(_tr('a {0} has {1} corners, not {2}').format(kind, len(offsets), len(uvs)))
     for (ou, ov), (u, v) in zip(offsets, uvs):
         data[ind + ou] = int(u) & 0xFF
         data[ind + ov] = int(v) & 0xFF
 
 
 def flip_uvs(uvs, horizontal=True):
-    """Mirror a face's texture, within the box its own UVs cover.
-
-    Mirroring inside the bounding box rather than about the page's
-    middle is what keeps the same texels: the face goes on showing the
-    part of the page it always showed, the other way round. It also
-    cannot push a UV out of range, which mirroring about anything else
-    can."""
+    """Mirror a face's texture inside the box its own UVs cover. It then shows the same part of the
+    page the other way round, and no UV goes out of range.
+    """
     if not uvs:
         return uvs
     us = [u for u, _v in uvs]
@@ -150,9 +139,11 @@ def nudge_uvs(uvs, du, dv):
 # Vertices
 # --------------------------------------------------------------------
 
+
 def read_vertices(data, at, kind, y_up=True):
-    """[(x, y, z)] per corner. `y_up` negates Y the way the parsers do,
-    so what comes out here matches what the viewer draws."""
+    """[(x, y, z)] per corner. `y_up` negates Y like the parsers do, so the result matches the
+    viewer.
+    """
     ind = _check(data, at, kind)
     out = []
     for ox, oy, oz in _layout(kind)[0]:
@@ -164,13 +155,13 @@ def read_vertices(data, at, kind, y_up=True):
 
 
 def write_vertices(data, at, kind, vertices, y_up=True):
-    """Put [(x, y, z)] back, in place. Raises rather than wrapping a
-    coordinate that will not fit in the signed word it has to go in."""
+    """Write [(x, y, z)] back, in place. Raises an error if a coordinate does not fit in a signed
+    word.
+    """
     ind = _check(data, at, kind)
     offsets = _layout(kind)[0]
     if len(vertices) != len(offsets):
-        raise PacketError(
-            _tr('a {0} has {1} corners, not {2}').format(kind, len(offsets), len(vertices)))
+        raise PacketError(_tr('a {0} has {1} corners, not {2}').format(kind, len(offsets), len(vertices)))
     for (ox, oy, oz), (x, y, z) in zip(offsets, vertices):
         if y_up:
             y = -y
@@ -178,27 +169,24 @@ def write_vertices(data, at, kind, vertices, y_up=True):
             value = int(round(value))
             if not -32768 <= value <= 32767:
                 raise PacketError(
-                    _tr('{0} does not fit in the signed 16-bit word a coordinate is stored in').format(value))
+                    _tr("{0} does not fit in the signed 16-bit range of a coordinate").format(value)
+                )
             struct.pack_into("<h", data, ind + offset, value)
 
 
-# --------------------------------------------------------------------
-# Vertex colours
+# -------------------------------------------------------------------- Vertex colours
 # --------------------------------------------------------------------
 #
-# Four bits a channel, and TWO CORNERS SHARE ONE BYTE - one takes its
-# high nibble and the other its low. Writing a corner therefore has to
-# leave the other corner's nibble alone, which is the whole reason this
-# is not three plain byte writes.
+# Four bits a channel, and TWO CORNERS SHARE ONE BYTE, one in the high half and one in the low.
+# Writing a corner has to keep the other's half.
+
 
 def read_colors(data, at, kind):
     """[(r, g, b)] per corner, each channel 0-15 with 9 neutral."""
     ind = _check(data, at, kind)
     out = []
     for cr, cg, cb, low in _layout(kind)[2]:
-        out.append(tuple(
-            (data[ind + o] & 0x0F) if low else (data[ind + o] >> 4)
-            for o in (cr, cg, cb)))
+        out.append(tuple((data[ind + o] & 0x0F) if low else (data[ind + o] >> 4) for o in (cr, cg, cb)))
     return out
 
 
@@ -208,8 +196,7 @@ def write_colors(data, at, kind, colors):
     ind = _check(data, at, kind)
     offsets = _layout(kind)[2]
     if len(colors) != len(offsets):
-        raise PacketError(
-            _tr('a {0} has {1} corners, not {2}').format(kind, len(offsets), len(colors)))
+        raise PacketError(_tr('a {0} has {1} corners, not {2}').format(kind, len(offsets), len(colors)))
     for (cr, cg, cb, low), rgb in zip(offsets, colors):
         for offset, value in zip((cr, cg, cb), rgb):
             value = max(0, min(COLOR_MAX, int(round(value))))
@@ -224,6 +211,7 @@ def write_colors(data, at, kind, colors):
 # Where it samples from
 # --------------------------------------------------------------------
 
+
 def read_page(data, at, kind):
     """(texture page, blend mode) - the page in the low five bits and
     the blend above it."""
@@ -233,8 +221,9 @@ def read_page(data, at, kind):
 
 
 def write_page(data, at, kind, page, blend=None):
-    """Point the face at another page, keeping its blend unless one is
-    given. Every other bit of the byte is kept as it was."""
+    """Set the face's page and keep its blend unless one is given. All other bits of the byte are
+    kept.
+    """
     ind = _check(data, at, kind)
     byte = data[ind + 11]
     if not 0 <= int(page) <= PAGE_MASK:
@@ -265,7 +254,10 @@ def write_clut(data, at, kind, address):
     ind = _check(data, at, kind)
     if address < 0 or address % 32:
         raise PacketError(
-            _tr('{0:#x} is not a palette address - a CLUT starts on a 16-halfword boundary, so the address is a multiple of 32').format(address))
+            _tr(
+                '{0:#x} is not a palette address - a CLUT starts on a 16-halfword boundary, so the address is a multiple of 32'
+            ).format(address)
+        )
     y = address // 0x800
     x = (address % 0x800) // 2
     if not 0 <= y <= 0x1FF or not 0 <= x >> 4 <= 0x3F:

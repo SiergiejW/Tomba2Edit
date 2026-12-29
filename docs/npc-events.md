@@ -47,7 +47,7 @@ Command semantics come from the US decomp. Callback results: 0 waits,
 1 done (a branch form then takes its pointer), 2 continues and 3 jumps.
 Only 42/43/44 (and native/area code) return 2/3. 6 and 9 are waits, not
 conditions. Conditions jump when they hold (mode -1 always, 0 ==, 1 <=,
-2 >=, 3 any bit). 49–61 are Tomba/interior commands and 62 calls native
+2 >=, 3 any bit). 49-61 are Tomba/interior commands and 62 calls native
 code at operands 1|2<<16.
 
 Verified on retail: Windmill (9 pages), Kainen (9), Mining Town miners
@@ -114,7 +114,7 @@ off, area track restarts). Otherwise it starts (letterbox mode = operand
 0) with cue operand 1 -> sound 0x72..0x78 (cue 0 = cue 1; 5 and 6 are both
 0x76) -> SEQ slot 4..7 in TOMBA2.SND, or 10..12 when the area's overlay
 fills them (A05, A0A-A0F, A0K, A0L). The preview renders the SEQ with
-`formats/audio/seq.py`. Many NPCs start their music from native code
+`formats/audio/music/seq.py`. Many NPCs start their music from native code
 (`f_BeginScriptedInteractionAudio`) and only end it in the script. Area
 background music is not in events: `f_PlayAreaBackgroundTrack` reads
 the normal or purified per-area tables in MAIN.EXE.
@@ -258,7 +258,7 @@ it like NPC previews (World._parts) and add it to the simulation preview.
 
 ## NPC-specific pages
 
-NPCs of one handler share its pages. To give NPCs of one scene-record variant (actor +3) a page of their own, the editor copies the page into the event region and puts an eight-word stub in front of the page's loader call: `jal LOADER` becomes `jal stub`; the stub reads `lbu t0, 3(t0)`, swaps the script argument register for the copy's pointer when the variant matches, and tail-jumps to the real loader (or the next stub), so the return address stands and other variants load what they always did. Works for the loaders that take the actor in a0 (f_LoadActorScript, f_InitializeActorScript); f_LoadCurrentScriptActorScript is refused. `specialise` / `unspecialise` in game/event_script.py; discovery sees through the stubs (the copy is a Binding with .variant, the handler's own page lists .overridden). Tabs are marked with a star; right-click a tab to make or remove one.
+NPCs of one handler share its pages. To give NPCs of one scene-record variant (actor +3) a page of their own, the editor copies the page into the event region and puts an eight-word stub in front of the page's loader call: `jal LOADER` becomes `jal stub`; the stub reads `lbu t0, 3(t0)`, swaps the script argument register for the copy's pointer when the variant matches, and tail-jumps to the real loader (or the next stub), so the return address stands and other variants load what they always did. Works for the loaders that take the actor in a0 (f_LoadActorScript, f_InitializeActorScript); f_LoadCurrentScriptActorScript is refused. `specialise` / `unspecialise` in game/events/event_script.py; discovery sees through the stubs (the copy is a Binding with .variant, the handler's own page lists .overridden). Tabs are marked with a star; right-click a tab to make or remove one.
 
 
 The stub now carries up to eight tests (`stub_words`): Tomba has an item (inventory byte at 0x800BFAB4 + id: at least / at most / exactly), an event state (0x800BF8B4 + n), an area-progress byte (0x800BF9B4 + n), or the actor's scene-record variant (actor +3), all of which must hold for the copy to run; otherwise the original page runs (the Else). The editor's dialog (right-click a tab � Add a copy of this page that runs only if�) offers them with the game's item and event names.
@@ -271,4 +271,4 @@ Better than reading the tests: `pages_for_slot` runs the handler itself in the e
 
 Conditions of a page made with “Add a copy of this page that runs only if…” can be changed in place (right-click the tab → “Change this page’s conditions…”, or the “Change conditions…” button under the Conditions box). Each condition is chosen from lists: the game’s item list with at least / at most / exactly / none, a quest event with its state or step, a story byte, or the NPC’s variant. `respecialise` takes the page and its stub out and puts them back with the new tests. Conditions read from an NPC’s own code are shown readably but are part of that code.
 
-Item use from the menu: the game keeps the item Tomba is using in the byte `src_LastUsedItem` (0x800BF80B; 0x800BF80A is its state, `src_UsingItem2`), and an NPC handler answers by comparing that byte with fixed item ids, sometimes after the used item has been spawned as a linked pickup that touches the actor (actor +0x2B = 2, as in Starving Charles). `game/item_scan.py` finds those comparisons; `docs/npc-item-scan.md` lists them per area. The ids are the constants compared right after the read, so treat a single odd id as a candidate to check, and “reads which item was used” means the handler reads the byte but no fixed id sits next to it.
+Item use from the menu: the game keeps the item Tomba is using in the byte `src_LastUsedItem` (0x800BF80B; 0x800BF80A is its state, `src_UsingItem2`), and an NPC handler answers by comparing that byte with fixed item ids, sometimes after the used item has been spawned as a linked pickup that touches the actor (actor +0x2B = 2, as in Starving Charles). `game/native_code/item_scan.py` finds those comparisons; `docs/npc-item-scan.md` lists them per area. The ids are the constants compared right after the read, so treat a single odd id as a candidate to check, and “reads which item was used” means the handler reads the byte but no fixed id sits next to it.

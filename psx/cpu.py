@@ -1,15 +1,12 @@
-"""A small R3000 + GTE interpreter, for running the game's own actor code.
+"""A small R3000 + GTE interpreter that runs the game's own actor code.
 
-Not an emulator of the machine: no interrupts, no hardware, no BIOS. It
-runs one routine at a time over a RAM image the caller builds out of the
-disc - MAIN.EXE, an overlay, an area's files - and stops when the routine
-returns to STOP. Routines that would touch what is not modelled (the
-render queue, sound, the actor pools) are replaced by Python `hooks`
-keyed by entry address; a hook sets v0 and the call returns.
+It is not an emulator of the console: no interrupts, hardware or BIOS. It runs one routine at a time
+over a RAM image the caller builds from the disc (MAIN.EXE, an overlay, an area's files) and stops
+when it returns to STOP. Routines that would touch the render queue, sound or the actor pools are
+replaced by Python `hooks` keyed by address; a hook sets v0 and the call returns.
 
-The GTE is here because the transform library is: RotMatrix, MulMatrix0
-and ApplyRotMatrix are GTE code, and a part's world matrix comes out of
-them. Register layout and command maths follow psx-spx.
+The GTE is needed for RotMatrix, MulMatrix0 and ApplyRotMatrix, which make a part's world matrix.
+Registers and command maths follow psx-spx.
 """
 
 import struct
@@ -17,13 +14,13 @@ import struct
 from psx import native
 from gui.i18n import tr as _tr
 
-# Loads and stores that land in RAM are read and written straight out of the
-# bytearray in run(), which is most of what the interpreter does.
+# Loads and stores in RAM use the bytearray directly in run(), because they are most of the
+# interpreter's work.
 _U32 = struct.Struct("<I")
 _U16 = struct.Struct("<H")
 _S16 = struct.Struct("<h")
 
-RAM_SIZE = 0x800000                 # 8 MB, so synthetic loads can sit past 2
+RAM_SIZE = 0x800000  # 8 MB, so that synthetic loads can be above 2 MB
 SCRATCH = 0x1F800000
 SCRATCH_SIZE = 0x400
 STOP = 0xFFFFFFF0
@@ -34,7 +31,7 @@ GPU_READY = 0x1C000000
 # a stride coprime to the screen's size so neighbours are far apart.
 CAPTURE_WIDTH, CAPTURE_HEIGHT = 320, 240
 CAPTURE_STRIDE = 7919
-# A hook that returns this only looks: the routine it sits on then runs.
+# If a hook returns this, the original routine still runs.
 PASS = object()
 CAPTURE_DEPTH = 1000
 CAPTURE_NCLIP = 0x10000
@@ -77,7 +74,7 @@ class Memory:
         buf, at = self._where(address)
         if buf is None or at + len(data) > len(buf):
             raise EmuError(_tr("can't load 0x{0:X} bytes at 0x{1:08X}").format(len(data), address))
-        buf[at:at + len(data)] = data
+        buf[at : at + len(data)] = data
 
     def read(self, address, size):
         if self.watch and 0 <= (address & 0x1FFFFFFF) - (self.watch & 0x1FFFFFFF) < 2:
@@ -86,19 +83,19 @@ class Memory:
         if buf is None or at + size > len(buf):
             # GPU status: always ready, so draw-command waits finish.
             return GPU_READY if address & 0x1FFFFFFF == GPU_STATUS else 0
-        return int.from_bytes(buf[at:at + size], "little")
+        return int.from_bytes(buf[at : at + size], "little")
 
     def write(self, address, size, value):
         buf, at = self._where(address)
         if buf is None or at + size > len(buf):
             return
-        buf[at:at + size] = (value & ((1 << (size * 8)) - 1)).to_bytes(size, "little")
+        buf[at : at + size] = (value & ((1 << (size * 8)) - 1)).to_bytes(size, "little")
 
     def bytes(self, address, size):
         buf, at = self._where(address)
         if buf is None:
             return b"\0" * size
-        return bytes(buf[at:at + size])
+        return bytes(buf[at : at + size])
 
 
 class GTE:
@@ -165,9 +162,11 @@ class GTE:
         c = self.c
         base = (0, 8, 16)[which] if which < 3 else 0
         w = [c[base], c[base + 1], c[base + 2], c[base + 3], c[base + 4]]
-        return [[s16(w[0]), s16(w[0] >> 16), s16(w[1])],
-                [s16(w[1] >> 16), s16(w[2]), s16(w[2] >> 16)],
-                [s16(w[3]), s16(w[3] >> 16), s16(w[4])]]
+        return [
+            [s16(w[0]), s16(w[0] >> 16), s16(w[1])],
+            [s16(w[1] >> 16), s16(w[2]), s16(w[2] >> 16)],
+            [s16(w[3]), s16(w[3] >> 16), s16(w[4])],
+        ]
 
     def _vector(self, which):
         d = self.d
@@ -199,8 +198,10 @@ class GTE:
         """Fade `base` (4.12 colour) toward the far colour by IR0, and push it."""
         d, c = self.d, self.c
         ir0 = s16(d[8])
-        mac = [((max(-0x8000, min(0x7FFF, ((s32(c[21 + k]) << 12) - base[k]) >> sf))
-                 * ir0 + base[k]) >> sf) for k in range(3)]
+        mac = [
+            ((max(-0x8000, min(0x7FFF, ((s32(c[21 + k]) << 12) - base[k]) >> sf)) * ir0 + base[k]) >> sf)
+            for k in range(3)
+        ]
         self._set_mac_ir(mac, lm)
         r, g, b = (max(0, min(255, v >> 4)) for v in mac)
         d[20], d[21] = d[21], d[22]
@@ -214,68 +215,70 @@ class GTE:
         lm = bool(word & (1 << 10))
         d, c = self.d, self.c
         self.c[31] = 0
-        if cmd == 0x12:                                   # MVMVA
+        if cmd == 0x12:  # MVMVA
             mx, v, cv = (word >> 17) & 3, (word >> 15) & 3, (word >> 13) & 3
             m = self._matrix(mx)
             vec = self._vector(v)
             tr = self._translation(cv)
-            mac = [(tr[k] * 0x1000 + sum(m[k][j] * vec[j] for j in range(3))) >> sf
-                   for k in range(3)]
+            mac = [(tr[k] * 0x1000 + sum(m[k][j] * vec[j] for j in range(3))) >> sf for k in range(3)]
             self._set_mac_ir(mac, lm)
-        elif cmd == 0x3D:                                 # GPF
+        elif cmd == 0x3D:  # GPF
             ir0 = s16(d[8])
             mac = [(ir0 * s16(d[9 + k])) >> sf for k in range(3)]
             self._set_mac_ir(mac, lm)
             self._push_rgb()
-        elif cmd == 0x3E:                                 # GPL
+        elif cmd == 0x3E:  # GPL
             ir0 = s16(d[8])
-            mac = [((s32(d[25 + k]) << sf) + ir0 * s16(d[9 + k])) >> sf
-                   for k in range(3)]
+            mac = [((s32(d[25 + k]) << sf) + ir0 * s16(d[9 + k])) >> sf for k in range(3)]
             self._set_mac_ir(mac, lm)
             self._push_rgb()
-        elif cmd == 0x28:                                 # SQR
+        elif cmd == 0x28:  # SQR
             mac = [(s16(d[9 + k]) ** 2) >> sf for k in range(3)]
             self._set_mac_ir(mac, lm)
-        elif cmd == 0x0C:                                 # OP
+        elif cmd == 0x0C:  # OP
             r = self._matrix(0)
             d1, d2, d3 = r[0][0], r[1][1], r[2][2]
             i1, i2, i3 = s16(d[9]), s16(d[10]), s16(d[11])
-            mac = [(d2 * i3 - d3 * i2) >> sf, (d3 * i1 - d1 * i3) >> sf,
-                   (d1 * i2 - d2 * i1) >> sf]
+            mac = [(d2 * i3 - d3 * i2) >> sf, (d3 * i1 - d1 * i3) >> sf, (d1 * i2 - d2 * i1) >> sf]
             self._set_mac_ir(mac, lm)
-        elif cmd in (0x01, 0x30):                         # RTPS / RTPT
+        elif cmd in (0x01, 0x30):  # RTPS / RTPT
             # One matrix and translation for all three vertices.
             m, tr = self._matrix(0), self._translation(0)
             for v in ((0,) if cmd == 0x01 else (0, 1, 2)):
                 self._rtp(v, sf, lm, m, tr)
         elif cmd == 0x06 and self.capture is not None:
-            # Named screen positions carry no winding: every face faces
-            # the camera, and none is too small to draw.
+            # Named screen positions have no winding: every face faces the camera, and none is too
+            # small to draw.
             d[24] = CAPTURE_NCLIP
-        elif cmd == 0x06:                                 # NCLIP
+        elif cmd == 0x06:  # NCLIP
             p = [(s16(d[12 + k]), s16(d[12 + k] >> 16)) for k in range(3)]
-            d[24] = (p[0][0] * p[1][1] + p[1][0] * p[2][1] + p[2][0] * p[0][1]
-                     - p[0][0] * p[2][1] - p[1][0] * p[0][1]
-                     - p[2][0] * p[1][1]) & MASK
+            d[24] = (
+                p[0][0] * p[1][1]
+                + p[1][0] * p[2][1]
+                + p[2][0] * p[0][1]
+                - p[0][0] * p[2][1]
+                - p[1][0] * p[0][1]
+                - p[2][0] * p[1][1]
+            ) & MASK
         elif cmd in (0x2D, 0x2E) and self.capture is not None:
-            # Named vertices carry no depth; any ordering-table slot will do.
+            # Named vertices have no depth, so any ordering-table slot can be used.
             d[7] = CAPTURE_DEPTH >> 2
             d[24] = d[7] << 12
-        elif cmd == 0x2D:                                 # AVSZ3
+        elif cmd == 0x2D:  # AVSZ3
             mac0 = s16(c[29]) * ((d[17] & 0xFFFF) + (d[18] & 0xFFFF) + (d[19] & 0xFFFF))
             d[24] = mac0 & MASK
             d[7] = max(0, min(0xFFFF, mac0 >> 12))
-        elif cmd == 0x2E:                                 # AVSZ4
+        elif cmd == 0x2E:  # AVSZ4
             mac0 = s16(c[30]) * sum(d[16 + k] & 0xFFFF for k in range(4))
             d[24] = mac0 & MASK
             d[7] = max(0, min(0xFFFF, mac0 >> 12))
-        elif cmd in (0x10, 0x2A):                         # DPCS / DPCT
+        elif cmd in (0x10, 0x2A):  # DPCS / DPCT
             for _ in range(1 if cmd == 0x10 else 3):
                 rgb = d[6] if cmd == 0x10 else d[20]
                 self._depth_cue([((rgb >> shift) & 0xFF) << 16 for shift in (0, 8, 16)], sf, lm)
-        elif cmd == 0x11:                                 # INTPL
+        elif cmd == 0x11:  # INTPL
             self._depth_cue([s16(d[9 + k]) << 12 for k in range(3)], sf, lm)
-        else:                                             # lit colour ops
+        else:  # lit colour ops
             self._push_rgb()
 
     def _rtp(self, v, sf, lm, m=None, tr=None):
@@ -284,12 +287,11 @@ class GTE:
             m, tr = self._matrix(0), self._translation(0)
         vec = self._vector(v)
         x, y, z = vec
-        exact = [tr[k] * 0x1000 + m[k][0] * x + m[k][1] * y + m[k][2] * z
-                 for k in range(3)]
+        exact = [tr[k] * 0x1000 + m[k][0] * x + m[k][1] * y + m[k][2] * z for k in range(3)]
         mac = [value >> sf for value in exact]
         self._set_mac_ir(mac, lm)
         if self.capture is not None:
-            d[8] = 0                    # no depth to fade by; a draw may load its own
+            d[8] = 0  # no depth to fade by; a draw may load its own
             self._name(tuple(value / 4096.0 for value in exact))
             return
         z = max(0, min(0xFFFF, mac[2] >> (12 - sf) if sf == 0 else mac[2]))
@@ -336,13 +338,13 @@ class CPU:
         self.hooks = {}
         self._cache = {}
         self.steps = 0
-        self._hooked = set()        # the addresses marked in _marks
+        self._hooked = set()  # the addresses marked in _marks
         self._marks = None
 
     def call(self, address, args=(), budget=2_000_000, sp=None):
         """Run the routine at `address` with a0.. = args; returns v0."""
         if not address:
-            # A routine this build has none of (game/game_build.py).
+            # A routine this build has none of (game/builds/game_build.py).
             raise EmuError(_tr("no such routine in this build"))
         r = self.r
         for n, value in enumerate(args):
@@ -422,12 +424,14 @@ class CPU:
                 raise EmuError(_tr('special {0} at 0x{1:08X}').format(s.word & 63, s.cur))
             else:
                 self.steps += s.steps
-                raise EmuError({
-                    _BUDGET: _tr('ran out of budget at 0x{0:08X}').format(s.pc),
-                    _BADJUMP: _tr('jumped to 0x{0:08X}').format(s.pc),
-                    _BREAK: _tr('break at 0x{0:08X}').format(s.cur),
-                    _OPCODE: _tr('opcode {0} at 0x{1:08X}').format(s.word >> 26, s.cur),
-                }[why])
+                raise EmuError(
+                    {
+                        _BUDGET: _tr("instruction limit reached at 0x{0:08X}").format(s.pc),
+                        _BADJUMP: _tr('jumped to 0x{0:08X}').format(s.pc),
+                        _BREAK: _tr('break at 0x{0:08X}').format(s.cur),
+                        _OPCODE: _tr('opcode {0} at 0x{1:08X}').format(s.word >> 26, s.cur),
+                    }[why]
+                )
             enter()
         self.steps += s.steps
 
@@ -441,7 +445,7 @@ class CPU:
                 break
             if steps >= budget:
                 self.steps += steps
-                raise EmuError(_tr('ran out of budget at 0x{0:08X}').format(pc))
+                raise EmuError(_tr("instruction limit reached at 0x{0:08X}").format(pc))
             hook = hooks.get(pc)
             if hook is not None:
                 value = hook(self)
@@ -457,9 +461,18 @@ class CPU:
                     self.steps += steps
                     raise EmuError(_tr('jumped to 0x{0:08X}').format(pc))
                 word = _U32.unpack_from(ram, pc & 0x1FFFFFFF)[0]
-                ins = (word >> 26, (word >> 21) & 31, (word >> 16) & 31,
-                       (word >> 11) & 31, (word >> 6) & 31, word & 63,
-                       word & 0xFFFF, s16(word), word & 0x3FFFFFF, word)
+                ins = (
+                    word >> 26,
+                    (word >> 21) & 31,
+                    (word >> 16) & 31,
+                    (word >> 11) & 31,
+                    (word >> 6) & 31,
+                    word & 63,
+                    word & 0xFFFF,
+                    s16(word),
+                    word & 0x3FFFFFF,
+                    word,
+                )
                 cache[pc] = ins
             op, rs, rt, rd, sh, fn, imm, simm, target, word = ins
             cur = pc
@@ -561,8 +574,9 @@ class CPU:
             elif op == 35:
                 a = (r[rs] + simm) & 0x1FFFFFFF
                 if rt:
-                    r[rt] = (_U32.unpack_from(ram, a)[0] if a + 4 <= RAM_SIZE
-                             else read((r[rs] + simm) & MASK, 4))
+                    r[rt] = (
+                        _U32.unpack_from(ram, a)[0] if a + 4 <= RAM_SIZE else read((r[rs] + simm) & MASK, 4)
+                    )
             elif op == 43:
                 a = (r[rs] + simm) & 0x1FFFFFFF
                 if a + 4 <= RAM_SIZE:
@@ -590,13 +604,17 @@ class CPU:
             elif op == 33:
                 a = (r[rs] + simm) & 0x1FFFFFFF
                 if rt:
-                    r[rt] = (_S16.unpack_from(ram, a)[0] & MASK if a + 2 <= RAM_SIZE
-                             else s16(read((r[rs] + simm) & MASK, 2)) & MASK)
+                    r[rt] = (
+                        _S16.unpack_from(ram, a)[0] & MASK
+                        if a + 2 <= RAM_SIZE
+                        else s16(read((r[rs] + simm) & MASK, 2)) & MASK
+                    )
             elif op == 37:
                 a = (r[rs] + simm) & 0x1FFFFFFF
                 if rt:
-                    r[rt] = (_U16.unpack_from(ram, a)[0] if a + 2 <= RAM_SIZE
-                             else read((r[rs] + simm) & MASK, 2))
+                    r[rt] = (
+                        _U16.unpack_from(ram, a)[0] if a + 2 <= RAM_SIZE else read((r[rs] + simm) & MASK, 2)
+                    )
             elif op == 32:
                 a = (r[rs] + simm) & 0x1FFFFFFF
                 if rt:
@@ -668,26 +686,27 @@ class CPU:
                         r[rt] = self.cop0[rd]
                 elif rs == 4:
                     self.cop0[rd] = r[rt]
-            elif op == 34:                                # lwl
+            elif op == 34:  # lwl
                 a = (r[rs] + simm) & MASK
                 shift = (3 - (a & 3)) * 8
                 w = read(a & ~3, 4)
-                r[rt] = ((r[rt] & ((1 << shift) - 1) if shift < 32 else 0)
-                         | ((w << shift) & MASK)) if rt else 0
-            elif op == 38:                                # lwr
+                r[rt] = (
+                    ((r[rt] & ((1 << shift) - 1) if shift < 32 else 0) | ((w << shift) & MASK)) if rt else 0
+                )
+            elif op == 38:  # lwr
                 a = (r[rs] + simm) & MASK
                 shift = (a & 3) * 8
                 w = read(a & ~3, 4)
                 if rt:
                     keep = ~(MASK >> shift) & MASK
                     r[rt] = (r[rt] & keep) | (w >> shift)
-            elif op == 42:                                # swl
+            elif op == 42:  # swl
                 a = (r[rs] + simm) & MASK
                 shift = (3 - (a & 3)) * 8
                 w = read(a & ~3, 4)
                 keep = ~(MASK >> shift) & MASK
                 write(a & ~3, 4, (w & keep) | (r[rt] >> shift))
-            elif op == 46:                                # swr
+            elif op == 46:  # swr
                 a = (r[rs] + simm) & MASK
                 shift = (a & 3) * 8
                 w = read(a & ~3, 4)

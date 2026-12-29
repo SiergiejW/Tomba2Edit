@@ -1,16 +1,18 @@
-"""
-Reverse of the TXT2 reader logic. Rebuilds a TXT2 chunk from the
-entries list produced during preview/parsing.
-
-Entries must stay in physical file order (gap and table entries
-interleaved as discovered) to preserve correct data structures.
+"""Builds a TXT2 file from the entries its reader gives. The entries must stay in file order, gaps
+included.
 """
 
 import struct
 
 from formats.text.txtd_packer import (
-    encode_text, pointer_shift, TxtdPackError, _align_up, MHSIZE, ALIGN,
-    _REVERSE_LETTERS)
+    encode_text,
+    pointer_shift,
+    TxtdPackError,
+    _align_up,
+    MHSIZE,
+    ALIGN,
+    _REVERSE_LETTERS,
+)
 from gui.i18n import tr as _tr
 
 # Marker used for a table entry whose pointer resolves outside
@@ -31,7 +33,7 @@ def pack_txt2(txt2_data):
     """
     entries = txt2_data.get("entries", [])
 
-    # Separate leading gap entries that sit before entry_root
+    # Separate the gap entries before entry_root
     split = 0
     while split < len(entries) and entries[split].get("is_gap"):
         split += 1
@@ -74,7 +76,9 @@ def pack_txt2(txt2_data):
 
     if entry_root_raw > 0xFFFF or entry_amount > 0xFFFF:
         raise Txt2PackError(
-            _tr('TXT2 block too large to encode (entry_root_raw={0}, entry_amount={1}) - both must fit in 16 bits.').format(entry_root_raw, entry_amount)
+            _tr(
+                'TXT2 block too large to encode (entry_root_raw={0}, entry_amount={1}) - both must fit in 16 bits.'
+            ).format(entry_root_raw, entry_amount)
         )
 
     shift = pointer_shift()
@@ -89,7 +93,7 @@ def pack_txt2(txt2_data):
                 raise Txt2PackError(str(e)) from e
             continue
 
-        is_sentinel = (entry.get("adr") == 0xFFFF and entry.get("extra") == 0xFFFF)
+        is_sentinel = entry.get("adr") == 0xFFFF and entry.get("extra") == 0xFFFF
         if is_sentinel:
             entry_table += struct.pack("<HH", 0xFFFF, 0xFFFF)
             continue
@@ -127,34 +131,29 @@ def pack_txt2(txt2_data):
     out = bytearray()
     out += header
     out += entry_table
-    out += b"\xFF" * entry_table_pad
+    out += b"\xff" * entry_table_pad
     out += leading_gap_blob
-    out += b"\xFF" * leading_gap_pad
+    out += b"\xff" * leading_gap_pad
     out += lead_in_bytes
     out += pool_blob
 
     pad = (-len(out)) % 4
     if pad:
-        out += b"\xFF" * pad
+        out += b"\xff" * pad
 
     return bytes(out)
 
 
 def pack_txt2_flat(txt2_data):
-    """
-    Packs flat-pointer TXT2 blocks (Model ID = 3).
-    Ensures safe offset bounds and suffix reuse without generating
-    out-of-bounds mapping crashes.
+    """Packs TXT2 with a flat pointer table (id 3), sharing text between entries that end the same.
 
-    Nothing calls this - id 3 is packed by pack_txt2_simple - so its
-    pointer arithmetic has never been put in front of the Japanese
-    disc's unit-counting pointers. It refuses that disc rather than
-    write a file whose every pointer is twice where it should be.
+    Currently unused; pack_txt2_simple packs these files. It rejects the Japanese disc, whose
+    pointers count units and not bytes.
     """
     if pointer_shift():
         raise Txt2PackError(
-            _tr("pack_txt2_flat has no Japanese path - id 3 is packed by "
-            "pack_txt2_simple, which does."))
+            _tr("pack_txt2_flat has no Japanese path - id 3 is packed by " "pack_txt2_simple, which does.")
+        )
 
     entries = txt2_data.get("entries", [])
 
@@ -181,12 +180,9 @@ def pack_txt2_flat(txt2_data):
         except TxtdPackError as e:
             raise Txt2PackError(str(e)) from e
 
-    # How many leading gaps are ALSO dual-purpose verb-suffix table
-    # slots - NOT the same as len(leading_gaps) (some leading gaps, e.g.
-    # "Magic Gauge grew!", are just unrelated unaddressed filler that
-    # happens to also sit before entry_root). Computed once, in the
-    # reader, against the file's own original data - see preview()'s own
-    # comment on this for why it can't be safely re-derived here.
+    # How many leading gaps are also slots of the verb-suffix table. This is not len(leading_gaps),
+    # because some of them, such as "Magic Gauge grew!", are only unaddressed text that is also
+    # before entry_root. Calculated once by the reader from the original data - see preview().
     verb_suffix_count = min(txt2_data.get("verb_suffix_count", 0), len(leading_gaps))
 
     first_table_entry = table_entries[0] if table_entries else None
@@ -213,7 +209,9 @@ def pack_txt2_flat(txt2_data):
 
     if entry_root_raw > 0xFFFF or raw_count > 0xFFFF:
         raise Txt2PackError(
-            _tr('TXT2 block too large to encode (entry_root_raw={0}, raw_count={1}) - both must fit in 16 bits.').format(entry_root_raw, raw_count)
+            _tr(
+                'TXT2 block too large to encode (entry_root_raw={0}, raw_count={1}) - both must fit in 16 bits.'
+            ).format(entry_root_raw, raw_count)
         )
 
     entry_table = bytearray()
@@ -232,18 +230,15 @@ def pack_txt2_flat(txt2_data):
             continue
 
         if table_entry_index == verb_suffix_count and not verb_slots_padded:
-            # Guarantee the pool reaches the last verb slot's offset even
-            # if entry 0 got shortened a lot - no-op on unedited files.
+            # Make sure the pool reaches the last verb slot's offset, even if entry 0 is now much
+            # shorter. No effect on unedited files.
             verb_slots_padded = True
             if verb_suffix_count and len(pool_blob) <= gap_offsets[verb_suffix_count - 1]:
-                pool_blob += b"\xFF" * (gap_offsets[verb_suffix_count - 1] + 1 - len(pool_blob))
+                pool_blob += b"\xff" * (gap_offsets[verb_suffix_count - 1] + 1 - len(pool_blob))
 
-        # Slots 1..N-1: only the forced pointer (patched in below) is
-        # ever read by the game, so their own remainder is skipped
-        # entirely rather than packed-then-overridden - packing it first
-        # and overriding the pointer after can orphan that content when
-        # gap_offsets shifts (e.g. editing a leading gap's own text),
-        # which confuses this reader's gap-scan on the next read.
+        # Slots 1..N-1: the game only reads the forced pointer, which is written below, so their
+        # remainder is skipped. If it were packed first, it could be left without a pointer when
+        # gap_offsets shifts, and the reader's gap scan would then find it as separate text.
         is_locked_secondary = 0 < table_entry_index < verb_suffix_count
         if is_locked_secondary:
             verb_slot_patches.append((len(entry_table), gap_offsets[table_entry_index]))
@@ -296,7 +291,7 @@ def pack_txt2_flat(txt2_data):
         entry_table += struct.pack("<H", ptr)
 
     for offset, required_value in verb_slot_patches:
-        entry_table[offset:offset + 2] = struct.pack("<H", required_value)
+        entry_table[offset : offset + 2] = struct.pack("<H", required_value)
 
     entry_table += struct.pack("<H", 0xFFFF)
     header = struct.pack("<HH12x", entry_root_raw, raw_count)
@@ -304,36 +299,32 @@ def pack_txt2_flat(txt2_data):
     out = bytearray()
     out += header
     out += entry_table
-    out += b"\xFF" * entry_table_pad
+    out += b"\xff" * entry_table_pad
     out += leading_gap_blob
-    out += b"\xFF" * leading_gap_pad
+    out += b"\xff" * leading_gap_pad
     out += lead_in_bytes
     out += pool_blob
 
     # Enforce 8-byte alignment matching actual file structures
     pad = (-len(out)) % 8
     if pad:
-        out += b"\xFF" * pad
+        out += b"\xff" * pad
 
     entry_table_offset_in_out = len(header)
     for table_offset, original_adr in oob_patches:
         if isinstance(original_adr, int) and 0 <= original_adr <= 0xFFFF:
             if entry_root_rel + original_adr >= len(out):
                 pos = entry_table_offset_in_out + table_offset
-                out[pos:pos + 2] = struct.pack("<H", original_adr)
+                out[pos : pos + 2] = struct.pack("<H", original_adr)
 
     return bytes(out)
 
 
 def encode_text_dedok(text):
-    """
-    Direct port of Dedok179's C# GetByteString(). Same algorithm as our
-    own encode_text(), different control flow: scan char by char, and
-    on an opening "{$" grab up to 32 chars up to the closing '}' as one
-    token. "{$END}" is special-cased - its real dictionary entry is
-    "{$END}\n\n" (the two newlines are display-only, consumed here
-    without producing their own bytes). A token not found in the
-    dictionary is parsed as a raw "{$XX}" hex byte escape.
+    """Direct port of Dedok179's C# GetByteString(). It gives the same bytes as encode_text(), going
+    through the text character by character: "{$" starts a token of up to 32 characters that ends
+    at '}'. "{$END}" also takes the two newlines after it, which are only for display. A token
+    not in the dictionary is read as a raw "{$XX}" byte.
     """
     data = bytearray()
     n = len(text)
@@ -363,11 +354,17 @@ def encode_text_dedok(text):
                     data.append(int(hex_part, 16))
                 except (IndexError, ValueError) as e:
                     raise Txt2PackError(
-                        _tr("Can't encode token {0!r}: not in the dictionary and not a valid {{$XX}} hex escape.").format(key)
+                        _tr(
+                            "Can't encode token {0!r}: not in the dictionary and not a valid {{$XX}} hex escape."
+                        ).format(key)
                     ) from e
         else:
             if symbol not in _REVERSE_LETTERS:
-                raise Txt2PackError(_tr("Can't encode character {0!r}: no entry in tombadict.py's letters table.").format(symbol))
+                raise Txt2PackError(
+                    _tr("Can't encode character {0!r}: no entry in tombadict.py's letters table.").format(
+                        symbol
+                    )
+                )
             data.append(_REVERSE_LETTERS[symbol])
         i += 1
 
@@ -375,13 +372,9 @@ def encode_text_dedok(text):
 
 
 def pack_txt2_simple(txt2_data):
-    """
-    Direct Python port of an externally-provided, working C#
-    MakeTextData3() implementation for TXT2 (id=3). Every entry (gap or
-    not - this model doesn't distinguish) gets its own independent copy
-    of its text, one after another, no tail-sharing, no lead-in merging.
-    The last entry's own table offset is overwritten to 0xFFFF, acting
-    as the table's end marker instead of a separate terminator slot.
+    """Direct Python port of Dedok179's C# MakeTextData3() for TXT2 (id=3). Every entry, gap or not,
+    gets its own copy of its text, one after another. The last entry's table offset becomes
+    0xFFFF, which ends the table.
     """
     entries = txt2_data.get("entries", [])
     text_list = entries
@@ -398,8 +391,7 @@ def pack_txt2_simple(txt2_data):
     for i, entry in enumerate(text_list):
         offset_list.append(text_offset >> shift)
         try:
-            # TXT2 is the page's own 8x8 alphabet rather than Shift-JIS,
-            # on the disc where those are two different things.
+            # TXT2 uses the page's 8x8 alphabet and not Shift-JIS, also on the Japanese disc.
             encoded = encode_text(entry["text"], cells=True)
         except TxtdPackError as e:
             raise Txt2PackError(str(e)) from e
@@ -420,15 +412,15 @@ def pack_txt2_simple(txt2_data):
         text_header += struct.pack("<H", off & 0xFFFF)
 
     while len(text_header) % 0x10 != 0:
-        text_header += b"\xFF\xFF"
+        text_header += b"\xff\xff"
 
     # The last message's terminator is dropped and made up for by the
     # padding below - one byte, or one whole unit on the disc where a
     # byte is half of one.
     if text_block:
-        del text_block[-(1 << shift):]
+        del text_block[-(1 << shift) :]
 
     while len(text_block) % 8 != 0:
-        text_block += b"\xFF"
+        text_block += b"\xff"
 
     return bytes(text_header) + bytes(text_block)

@@ -26,7 +26,7 @@ and A05 `8013606C` / `801362CC`. Native face flag 4 bypasses white cueing.
 Purified Kujara uses an uncued drawer. Other builds and unverified layouts
 are not patched by these controls.
 
-`game/depth_cue.py` validates the IR0 loads and the following DPCS/DPCT command.
+`game/visuals/depth_cue.py` validates the IR0 loads and the following DPCS/DPCT command.
 Disabling haze changes those loads to `mtc2 zero,IR0`, retaining the RGB
 FIFO and packet construction. Re-enabling restores their original instructions.
 The black and white variants have independent sites. Disabling haze does not

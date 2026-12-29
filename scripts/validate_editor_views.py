@@ -1,4 +1,5 @@
 """Run with python -m scripts.validate_editor_views from the repository root."""
+
 from dataclasses import replace
 import json
 from pathlib import Path
@@ -14,10 +15,10 @@ from PyQt6.QtWidgets import QApplication, QWidget
 
 from formats.animation import clip_edit, sequences
 from formats.animation.anmp_parser import frame_size, parse_anmp
-from gui.level.level_browser import Thumbnails, level_choices
+from gui.level.browser.level_browser import Thumbnails, level_choices
 from gui.level.level_viewer import LevelViewer
-from gui.level.map_symbols import obstruction_fraction
-from gui.level.view_tags import TagOverlay
+from gui.level.drawing.map_symbols import obstruction_fraction
+from gui.level.drawing.view_tags import TagOverlay
 from gui.widgets.collision_overlay import Lines, Overlay
 
 
@@ -25,7 +26,7 @@ class AnimationTests(unittest.TestCase):
     def test_padding_and_wide_root(self):
         for tag in (1, 0x81, 0x41, 0xC1):
             size = frame_size(tag)[0]
-            blob = struct.pack('<I', tag << 24 | 4) + bytes(range(1, size+1)) + b'end'
+            blob = struct.pack('<I', tag << 24 | 4) + bytes(range(1, size + 1)) + b'end'
             f = parse_anmp(blob).frames[0]
             self.assertEqual(clip_edit.encode(blob, {0: f}), blob)
             new = replace(f, limbs=[(4095, 200, 4094)])
@@ -77,29 +78,29 @@ class AnimationTests(unittest.TestCase):
             self.assertEqual(f.limbs[15:], frames[f.index].limbs[15:])
             self.assertEqual(f, changes.get(f.index, frames[f.index]))
 
-
         # Execute both the native US pose decoder and its sequence advance
         # through two loops, without relying on the Python preview decoder.
         from psx.cpu import CPU
+
         cpu = CPU()
         mem = cpu.mem
         mem.load(struct.unpack_from('<I', exe, 0x18)[0], exe[0x800:])
         actor, table = 0x80170000, 0x80180000
         mem.load(table, result)
-        mem.write(actor+0x3c, 4, table)
-        mem.write(actor+0x38, 4, idle.steps[0].address)
-        mem.write(actor+0xe, 2, idle.steps[0].ticks)
-        mem.write(actor+9, 1, 17)
+        mem.write(actor + 0x3C, 4, table)
+        mem.write(actor + 0x38, 4, idle.steps[0].address)
+        mem.write(actor + 0xE, 2, idle.steps[0].ticks)
+        mem.write(actor + 9, 1, 17)
         for i in range(17):
-            mem.write(actor+0xc0+4*i, 4, actor+0x800+i*0x80)
-        cpu.call(0x80076904, (actor,), sp=0x801ff000)
-        for tick in range(idle.duration*2):
+            mem.write(actor + 0xC0 + 4 * i, 4, actor + 0x800 + i * 0x80)
+        cpu.call(0x80076904, (actor,), sp=0x801FF000)
+        for tick in range(idle.duration * 2):
             key = idle.steps[idle.sample(tick % idle.duration)[0]].pose
             f = changes.get(key, frames[key])
-            self.assertEqual(struct.unpack('<3h', mem.bytes(actor+0x88, 6)), tuple(f.translation()))
+            self.assertEqual(struct.unpack('<3h', mem.bytes(actor + 0x88, 6)), tuple(f.translation()))
             for i, limb in enumerate(f.limbs):
-                self.assertEqual(struct.unpack('<3H', mem.bytes(actor+0x808+i*0x80, 6)), limb)
-            cpu.call(0x80076D68, (actor,), sp=0x801ff000)
+                self.assertEqual(struct.unpack('<3H', mem.bytes(actor + 0x808 + i * 0x80, 6)), limb)
+            cpu.call(0x80076D68, (actor,), sp=0x801FF000)
 
 
 class LayoutTests(unittest.TestCase):
@@ -110,8 +111,7 @@ class LayoutTests(unittest.TestCase):
     def test_unique_level_variants(self):
         names = {3: 'Intro', 8: 'Ranch', 10: 'Forest', 30: 'Restored ranch'}
         choices = level_choices(names, 'us-retail')
-        self.assertEqual(list(choices), [(3, 0), (8, 0), (8, 2), (30, 1),
-                                         (10, 0), (10, 2)])
+        self.assertEqual(list(choices), [(3, 0), (8, 0), (8, 2), (30, 1), (10, 0), (10, 2)])
         retail = level_choices({i: str(i) for i in range(3, 26)}, 'us-retail')
         self.assertEqual([i for i, v in retail if v == 2], [4, 5, 6, 8, 9, 10, 11, 12])
         self.assertIn('(', retail[4, 2])
@@ -125,20 +125,21 @@ class LayoutTests(unittest.TestCase):
         from types import SimpleNamespace
         from unittest.mock import patch
         from PyQt6.QtWidgets import QDialog, QWidget, QComboBox
-        from gui.level import playtest
+        from gui.level.playtest import playtest
 
         panel = QWidget()
         panel.exe_path = 'tomba2/MAIN.EXE'
         panel._theme_settings = SimpleNamespace(
             value=lambda key, default, kind: sys.executable if key == 'playtest/duckstation' else default,
-            setValue=lambda *args: None)
+            setValue=lambda *args: None,
+        )
         panel.view_box = QComboBox(panel)
         panel.viewer = SimpleNamespace(selected=None)
         panel._instance = lambda _: None
         panel.level_version, panel.linked_clone, panel.new_levels = 2, None, {}
         panel.levels = level_choices({4: 'Town', 6: 'Coal', 8: 'Ranch'}, 'us-retail')
         for area, expected in [(0, 0), (2, 3), (4, 1)]:
-            panel.chunk = 4+area
+            panel.chunk = 4 + area
             panel.scene = SimpleNamespace(build_name='us-retail', area_index=area, planes=[])
             with patch.object(QDialog, 'exec', return_value=1):
                 _, run = playtest.options(panel)
@@ -152,7 +153,7 @@ class LayoutTests(unittest.TestCase):
         v.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_4, Qt.KeyboardModifier.NoModifier))
         self.assertEqual(v.views.mode, 5)
         for key in range(10):
-            v.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, 48+key, Qt.KeyboardModifier.KeypadModifier))
+            v.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, 48 + key, Qt.KeyboardModifier.KeypadModifier))
             self.assertEqual(v.views.mode, key)
         v.views.box.setCurrentIndex(0)
         for key, direction in ((7, (0, -1, 0)), (8, (0, 0, -1)), (9, (-1, 0, 0))):
@@ -176,8 +177,14 @@ class LayoutTests(unittest.TestCase):
         self.addCleanup(v.close)
         v.resize(1200, 800)
         views, camera = v.views, v.camera_controls
-        ticks = lambda: (v.texture_mode_action.isChecked(), v.colours_action.isChecked(), v.wireframe_action.isChecked())
-        press = lambda n: v.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, 48+n, Qt.KeyboardModifier.KeypadModifier))
+        ticks = lambda: (
+            v.texture_mode_action.isChecked(),
+            v.colours_action.isChecked(),
+            v.wireframe_action.isChecked(),
+        )
+        press = lambda n: v.keyPressEvent(
+            QKeyEvent(QEvent.Type.KeyPress, 48 + n, Qt.KeyboardModifier.KeypadModifier)
+        )
 
         def look(key):
             views.drawing = key
@@ -187,8 +194,12 @@ class LayoutTests(unittest.TestCase):
                 views.drawing = None
 
         # One perspective view: a quad's or a flat view's number brings only its look.
-        for key, wanted in ((3, (False, False, True)), (4, (True, True, False)), (7, (False, False, True)),
-                            (0, (True, True, False))):
+        for key, wanted in (
+            (3, (False, False, True)),
+            (4, (True, True, False)),
+            (7, (False, False, True)),
+            (0, (True, True, False)),
+        ):
             camera.camera_mode = True
             press(key)
             self.assertEqual((views.mode, views.quad, ticks()), (5, False, wanted))
@@ -201,7 +212,7 @@ class LayoutTests(unittest.TestCase):
         before = ticks()
         views.focus(900, 100)
         camera.camera_mode = True
-        views.focus(100, 100)                       # the pointer strays over another pane
+        views.focus(100, 100)  # the pointer strays over another pane
         self.assertEqual(views.active, 5)
         press(3)
         camera.camera_mode = False
@@ -221,7 +232,7 @@ class LayoutTests(unittest.TestCase):
         press(4)
         self.assertEqual((views.mode, views.looks), (4, {}))
         views.looks[7] = 3
-        v.wireframe_action.setChecked(True)         # a tick goes for every pane
+        v.wireframe_action.setChecked(True)  # a tick goes for every pane
         self.assertEqual(views.looks, {})
 
     @unittest.skipUnless(Path('tomba2/CD/TOMBA2.IMG').is_file(), 'Local US disc required')
@@ -246,9 +257,9 @@ class LevelOverlayTests(unittest.TestCase):
         depth = np.ones((4, 4), dtype=np.float32)
         depth[-1, 0] = 0.25
         # Two columns land on pixel 0 and one falls outside the view.
-        self.assertEqual(obstruction_fraction(depth, -1, 0, 2, 4, .5, 4, 4), 0.)
-        self.assertEqual(obstruction_fraction(depth, -1, -1, 2, 4, .5, 4, 4), 1 / 3)
-        self.assertEqual(obstruction_fraction(depth, -5, 0, 2, 4, .5, 4, 4), 0.)
+        self.assertEqual(obstruction_fraction(depth, -1, 0, 2, 4, 0.5, 4, 4), 0.0)
+        self.assertEqual(obstruction_fraction(depth, -1, -1, 2, 4, 0.5, 4, 4), 1 / 3)
+        self.assertEqual(obstruction_fraction(depth, -5, 0, 2, 4, 0.5, 4, 4), 0.0)
 
     def test_arrows_crossing_view_survive_culling(self):
         overlay = Overlay()
@@ -257,18 +268,17 @@ class LevelOverlayTests(unittest.TestCase):
         overlay.set(lines, 1)
         matrix = QMatrix4x4()
         self.assertTrue(overlay._arrows_visible(matrix))
-        matrix.translate(4., 0., 0.)
+        matrix.translate(4.0, 0.0, 0.0)
         self.assertFalse(overlay._arrows_visible(matrix))
 
     def test_collider_labels_across_strips_and_view_changes(self):
         parent = QWidget()
         parent.resize(300, 300)
         overlay = TagOverlay(parent)
-        colors = (1., 0., 0.)
-        tags = [((0, 10, 0), '1', colors), ((0, -10, 0), '2', colors),
-                ((0, 200, 0), 'wall', colors)]
+        colors = (1.0, 0.0, 0.0)
+        tags = [((0, 10, 0), '1', colors), ((0, -10, 0), '2', colors), ((0, 200, 0), 'wall', colors)]
         matrix = np.eye(4)
-        matrix[3, 1] = -.1
+        matrix[3, 1] = -0.1
         overlay.sync(tags, 1000, matrix, 300, 300)
         self.assertEqual([s[2] for s in overlay.shown], ['wall', 'P1'])
         overlay.hide()
@@ -302,4 +312,3 @@ class LevelOverlayTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
-

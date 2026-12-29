@@ -7,8 +7,8 @@ CHUNK_SIZE = 0x800
 TRAILER_SIZE = 0x700
 HEADER_SIZE = CHUNK_SIZE - TRAILER_SIZE
 CD_SECTOR_SIZE = 0x800  # PSX CD-ROM sector size - DAT is read in whole
-                        # sectors, so its size (and every chunk boundary
-                        # within it) must stay a multiple of this.
+# sectors, so its size (and every chunk boundary
+# within it) must stay a multiple of this.
 MAX_SDAT_FILES = (HEADER_SIZE - 20) // 4
 MAX_SDAT_OFFSET = 0xFFFFFF
 
@@ -28,7 +28,9 @@ def _idx_chunks_from_bytes(idx_bytes, dat_size=None):
         if start % CD_SECTOR_SIZE or end % CD_SECTOR_SIZE:
             raise ValueError(_tr('AREA_{0:02X} DAT boundaries must be sector-aligned.').format(area))
         if count > MAX_SDAT_FILES:
-            raise ValueError(_tr('AREA_{0:02X} exceeds the {1}-entry SDAT header.').format(area, MAX_SDAT_FILES))
+            raise ValueError(
+                _tr('AREA_{0:02X} exceeds the {1}-entry SDAT header.').format(area, MAX_SDAT_FILES)
+            )
         words = struct.unpack_from(f'<{count}I', idx_bytes, at + 20)
         pointers = [(word >> 24, word & MAX_SDAT_OFFSET) for word in words]
         ids = [runtime_id for runtime_id, _offset in pointers]
@@ -41,13 +43,19 @@ def _idx_chunks_from_bytes(idx_bytes, dat_size=None):
             raise ValueError(_tr('AREA_{0:02X} has invalid SDAT offsets.').format(area))
         words = struct.unpack_from(f'<{TRAILER_SIZE // 4}I', idx_bytes, at + HEADER_SIZE)
         trails = list(zip(words[::2], words[1::2]))
-        if any((s or e) and (not s or s >= e or (dat_size is not None and e > dat_size))
-               for s, e in trails):
+        if any((s or e) and (not s or s >= e or (dat_size is not None and e > dat_size)) for s, e in trails):
             raise ValueError(_tr('AREA_{0:02X} has an invalid TRAIL range.').format(area))
-        chunks.append(dict(img_start=image_start, img_end=image_end, dat_start=start,
-                           dat_end=end, sdat_pointers=pointers, trail_ranges=trails))
-    ranges = sorted((c['dat_start'], c['dat_end']) for c in chunks
-                    if c['dat_start'] < c['dat_end'])
+        chunks.append(
+            dict(
+                img_start=image_start,
+                img_end=image_end,
+                dat_start=start,
+                dat_end=end,
+                sdat_pointers=pointers,
+                trail_ranges=trails,
+            )
+        )
+    ranges = sorted((c['dat_start'], c['dat_end']) for c in chunks if c['dat_start'] < c['dat_end'])
     if any(end > following for (_start, end), (following, _end) in zip(ranges, ranges[1:])):
         raise ValueError(_tr("IDX contains overlapping DAT chunks."))
     return chunks
@@ -59,8 +67,16 @@ def _idx_bytes_from_chunks(chunks, original):
     for area, chunk in enumerate(chunks):
         at = area * CHUNK_SIZE
         pointers = chunk['sdat_pointers']
-        struct.pack_into('<5I', out, at, chunk['img_start'], chunk['img_end'],
-                         chunk['dat_start'], chunk['dat_end'], len(pointers))
+        struct.pack_into(
+            '<5I',
+            out,
+            at,
+            chunk['img_start'],
+            chunk['img_end'],
+            chunk['dat_start'],
+            chunk['dat_end'],
+            len(pointers),
+        )
         for index, (runtime_id, offset) in enumerate(pointers):
             struct.pack_into('<I', out, at + 20 + index * 4, runtime_id << 24 | offset)
         for index, (start, end) in enumerate(chunk['trail_ranges']):
@@ -91,15 +107,21 @@ def build_idx_bytes(chunks):
         for chunk in chunks:
             pointers = chunk['sdat_pointers']
             if len(pointers) > MAX_SDAT_FILES:
-                raise ValueError(_tr('An SDAT header holds at most {0} entries.').format(MAX_SDAT_FILES))
+                raise ValueError(_tr("An SDAT header has at most {0} entries.").format(MAX_SDAT_FILES))
             if len(chunk['trail_ranges']) > TRAILER_SIZE // 8:
                 raise ValueError(_tr("The IDX TRAIL table is full."))
             for runtime_id, offset in pointers:
-                if (not isinstance(runtime_id, int) or isinstance(runtime_id, bool)
-                        or not 0 <= runtime_id < 64):
+                if (
+                    not isinstance(runtime_id, int)
+                    or isinstance(runtime_id, bool)
+                    or not 0 <= runtime_id < 64
+                ):
                     raise ValueError(_tr("SDAT runtime IDs must be integers in 0..63."))
-                if (not isinstance(offset, int) or isinstance(offset, bool)
-                        or not 0 <= offset <= MAX_SDAT_OFFSET):
+                if (
+                    not isinstance(offset, int)
+                    or isinstance(offset, bool)
+                    or not 0 <= offset <= MAX_SDAT_OFFSET
+                ):
                     raise ValueError(_tr("SDAT offsets must be nonnegative 24-bit integers."))
         out = _idx_bytes_from_chunks(chunks, bytes(len(chunks) * CHUNK_SIZE))
     except (KeyError, TypeError, struct.error, OverflowError) as error:
@@ -111,14 +133,12 @@ def build_idx_bytes(chunks):
 def append_sdat_files(dat_bytes, idx_bytes, area, files):
     """Return a DAT/IDX pair with ``(runtime_id, bytes)`` files appended.
 
-    Existing entries keep their IDs, order, offsets and complete contents.
-    New entries start at the old chunk end, align to four bytes, and the
-    grown chunk ends on a CD sector. Later chunks and absolute TRAIL ranges
-    move together. Inputs are never modified and no files are written.
+    Existing files keep their ids, order, offsets and content. New ones start at the old chunk end,
+    aligned to four bytes, and the chunk ends on a CD sector. Later chunks and TRAIL ranges move
+    together. The inputs are not changed and nothing is written.
 
-    Runtime IDs must be free in the destination SDAT and in 0..63. The
-    caller also checks IDs reserved by resident or dynamically loaded game
-    resources, and the destination area's runtime memory capacity.
+    The ids must be free in this SDAT and in 0..63. The caller checks the ids the game itself
+    reserves and the area's memory limit.
     """
     binary = (bytes, bytearray, memoryview)
     if not isinstance(dat_bytes, binary) or not isinstance(idx_bytes, binary):
@@ -135,7 +155,7 @@ def append_sdat_files(dat_bytes, idx_bytes, area, files):
         raise ValueError(_tr("Files must be a sequence of (runtime ID, bytes) pairs.")) from error
     chunk = chunks[area]
     if len(chunk['sdat_pointers']) + len(entries) > MAX_SDAT_FILES:
-        raise ValueError(_tr('The destination SDAT can hold at most {0} entries.').format(MAX_SDAT_FILES))
+        raise ValueError(_tr("The destination SDAT can have at most {0} entries.").format(MAX_SDAT_FILES))
     used = {runtime_id for runtime_id, _offset in chunk['sdat_pointers']}
     added = bytearray()
     pointers = list(chunk['sdat_pointers'])
@@ -223,41 +243,31 @@ def parse_idx(idx_path):
             trail_data = list(struct.unpack(f'<{TRAILER_SIZE // 4}I', f.read(TRAILER_SIZE)))
 
             sdat_pointers = [(p >> 24, p & 0x00FFFFFF) for p in pointers]
-            trail_ranges = [(trail_data[i], trail_data[i + 1]) for i in range(0, len(trail_data), 2) if trail_data[i] != 0]
+            trail_ranges = [
+                (trail_data[i], trail_data[i + 1]) for i in range(0, len(trail_data), 2) if trail_data[i] != 0
+            ]
 
-            chunks.append({
-                'img_start': img_start,
-                'img_end': img_end,
-                'dat_start': dat_start,
-                'dat_end': dat_end,
-                'sdat_pointers': sdat_pointers,
-                'trail_ranges': trail_ranges,
-            })
+            chunks.append(
+                {
+                    'img_start': img_start,
+                    'img_end': img_end,
+                    'dat_start': dat_start,
+                    'dat_end': dat_end,
+                    'sdat_pointers': sdat_pointers,
+                    'trail_ranges': trail_ranges,
+                }
+            )
     return chunks
 
 
 def _apply_single_replacement(dat_bytes, chunks, area, file_idx, new_data):
-    """
-    Replace one SDAT file's bytes within `dat_bytes` (bytes-like) and
-    update `chunks` (as produced by parse_idx(), MUTATED IN PLACE) so
-    every dat_start/dat_end/relative-pointer/trail-range stays
-    internally consistent - including when the replaced region exactly
-    touches a neighboring chunk's boundary.
+    """Replace one SDAT file inside `dat_bytes` and update `chunks` (from parse_idx(), CHANGED IN
+    PLACE) to match. Returns the new DAT as a bytearray.
 
-    Any address at or after the end of the replaced region shifts by
-    the size difference; DAT areas are packed back-to-back, so it's
-    common for a neighboring chunk's dat_start to land exactly on that
-    boundary.
-
-    Every chunk's dat_start must stay a multiple of CD_SECTOR_SIZE. The
-    edited chunk's own dat_end is padded up to the next sector boundary
-    (later files within the same chunk only shift by the raw size
-    difference - only whole-AREA boundaries need sector alignment), and
-    that combined shift cascades to every later chunk's
-    dat_start/dat_end and trail range, keeping them aligned by
-    induction.
-
-    Returns the new DAT bytes (bytearray).
+    Everything at or after the end of the replaced file moves by the difference in size. Areas are
+    packed back to back and each must start on a CD sector (CD_SECTOR_SIZE). So files in the same
+    chunk move by the plain difference, and later chunks and trail ranges by the difference padded
+    to a whole sector.
     """
     chunk = chunks[area]
     id_val, old_relative_offset = chunk['sdat_pointers'][file_idx]
@@ -276,7 +286,7 @@ def _apply_single_replacement(dat_bytes, chunks, area, file_idx, new_data):
         "replace",
         "AREA {:02X} FILE {:02X}: {:08X}-{:08X} ({} bytes) -> {} bytes (diff {:+d})".format(
             area, file_idx, old_file_absolute_start, old_file_absolute_end, old_size, len(new_data), size_diff
-        )
+        ),
     )
 
     new_dat = bytearray()
@@ -294,8 +304,8 @@ def _apply_single_replacement(dat_bytes, chunks, area, file_idx, new_data):
             id_temp, ptr = chunk['sdat_pointers'][i]
             chunk['sdat_pointers'][i] = (id_temp, ptr + size_diff)
 
-    # Pad this chunk's own end up to the next whole CD sector, and fold
-    # that padding into the shift applied to everything after it.
+    # Pad the end of this chunk to the next whole CD sector, and add the padding to the shift of
+    # everything after it.
     new_chunk_end_unpadded = chunk['dat_end'] + size_diff
     extra_pad = (-new_chunk_end_unpadded) % CD_SECTOR_SIZE
     total_shift = size_diff + extra_pad
@@ -306,10 +316,11 @@ def _apply_single_replacement(dat_bytes, chunks, area, file_idx, new_data):
         debug_print(
             "align",
             "AREA {:02X}: padded chunk end by {} byte(s) to stay sector-aligned "
-            "(new chunk end {:#x})".format(area, extra_pad, new_chunk_end_unpadded + extra_pad)
+            "(new chunk end {:#x})".format(area, extra_pad, new_chunk_end_unpadded + extra_pad),
         )
 
     if total_shift != 0:
+
         def remap(x):
             return x + total_shift if x >= old_file_absolute_end else x
 
@@ -324,33 +335,16 @@ def _apply_single_replacement(dat_bytes, chunks, area, file_idx, new_data):
 
 
 def _apply_trail_replacement(dat_bytes, chunks, address, new_data):
-    """Replace one TRAIL file's bytes and keep every trailer consistent.
+    """Replace one TRAIL file and update every trailer. Returns the new DAT as a bytearray.
 
-    The trail is the part of the DAT past the last AREA chunk - on the
-    retail disc, 0x82F000 to the end - and its files are addressed
-    absolutely rather than by a slot in a chunk's pointer table, which
-    is why they need their own path through here. Two things follow
-    from that and make this the simpler of the two:
+    The trail is the part of the DAT after the last area (0x82F000 to the end on retail), and its
+    files have absolute addresses. So only trail ranges at or after the replaced file move, by the
+    difference padded to a whole sector.
 
-    Nothing in front moves. Every chunk sits below the trail, so no
-    dat_start, dat_end or SDAT pointer changes; only the trail ranges
-    at or after the replaced file shift.
-
-    A trail file is SHARED. Thirteen of the retail disc's 53 are listed
-    by more than one area - that is what the trail is for - so the same
-    range turns up in several chunks' trailers and every copy of it has
-    to move together. Replacing one changes it for every area that uses
-    it, which is the point rather than a hazard, but it is worth
-    knowing before doing it.
-
-    Trail files start on a sector boundary, so the replacement is padded
-    up to one and the shift applied to everything after it is the padded
-    difference.
-
-    Returns the new DAT bytes (bytearray).
+    A trail file is shared between areas: every copy of its range moves, and the change shows in
+    every area that uses it.
     """
-    starts = sorted({start for chunk in chunks
-                     for start, _stop in chunk['trail_ranges']})
+    starts = sorted({start for chunk in chunks for start, _stop in chunk['trail_ranges']})
     if address not in starts:
         raise ValueError(_tr('no trail file starts at {0:#x}').format(address))
     end = None
@@ -359,12 +353,9 @@ def _apply_trail_replacement(dat_bytes, chunks, address, new_data):
             if start == address:
                 end = stop if end is None else max(end, stop)
 
-    # A trail file's SLOT runs to wherever the next one begins, which is
-    # further than the file itself: every trail file starts on a sector
-    # boundary and none of them fills its last sector, so there is slack
-    # behind each one. Replacing the file alone and padding that to a
-    # sector would eat the slack and leave the next file unaligned, so
-    # the whole slot is what gets replaced.
+    # A trail file's slot extends to the start of the next one. Every trail file starts on a sector
+    # boundary and none fills its last sector, so the whole slot is replaced. Replacing only the
+    # file would leave the next one unaligned.
     later = [s for s in starts if s > address]
     slot_end = later[0] if later else len(dat_bytes)
 
@@ -374,8 +365,8 @@ def _apply_trail_replacement(dat_bytes, chunks, address, new_data):
     debug_print(
         "trail",
         "{:08X}-{:08X} in a slot to {:08X} -> {} bytes padded to {} "
-        "(diff {:+d})".format(address, end, slot_end, len(new_data),
-                              len(padded), size_diff))
+        "(diff {:+d})".format(address, end, slot_end, len(new_data), len(padded), size_diff),
+    )
 
     new_dat = bytearray(dat_bytes[:address]) + padded + dat_bytes[slot_end:]
 
@@ -386,46 +377,32 @@ def _apply_trail_replacement(dat_bytes, chunks, address, new_data):
         chunk['trail_ranges'] = [
             # The replaced file's own end is where its new bytes finish,
             # inside the padding; everything past the slot shifts.
-            (remap(start),
-             address + len(new_data) if start == address else remap(stop))
-            for start, stop in chunk['trail_ranges']]
+            (remap(start), address + len(new_data) if start == address else remap(stop))
+            for start, stop in chunk['trail_ranges']
+        ]
     return new_dat
 
 
 def repack_files(original_dat_path, original_idx_path, edits, output_dat_path, output_idx_path):
-    """
-    Apply a batch of edits in one pass and write the resulting DAT + IDX.
+    """Apply several edits at once and write the new DAT and IDX.
 
-    edits: list of {"area": int, "file_idx": int, "data": bytes} for a
-    file in an AREA's chunk, or {"trail": int, "data": bytes} naming a
-    TRAIL file by the DAT address it starts at.
+    edits: {"area": int, "file_idx": int, "data": bytes} for a file in an area, or {"trail": int,
+    "data": bytes} for a TRAIL file, named by the DAT address it starts at.
 
-    Safe to call with edits spanning multiple AREAs, or several edits
-    within the same AREA - each edit's pointer/size math is computed
-    against the cumulative state left by the edits applied before it.
-
-    ORDER MATTERS, and is settled here rather than by the caller. A
-    trail edit names its file by a DAT address, so anything that has
-    already moved the trail would leave that address pointing at the
-    wrong file; the chunk edits do move it, so the trail edits go first.
-    Among themselves they run from the back of the DAT forwards, since
-    replacing a trail file only shifts what is after it - so every
-    address still to be used is still where the caller found it. The
-    chunk edits then shift the whole trail as they always have (see
-    _apply_single_replacement's remap).
+    Trail edits are applied first, from the end of the DAT to the start, because chunk edits move
+    the trail and change its addresses.
     """
     chunks = parse_idx(original_idx_path)
 
     with open(original_dat_path, 'rb') as f:
         dat_bytes = bytearray(f.read())
 
-    ordered = (sorted((e for e in edits if 'trail' in e),
-                      key=lambda e: e['trail'], reverse=True)
-               + [e for e in edits if 'trail' not in e])
+    ordered = sorted((e for e in edits if 'trail' in e), key=lambda e: e['trail'], reverse=True) + [
+        e for e in edits if 'trail' not in e
+    ]
     for edit in ordered:
         if 'trail' in edit:
-            dat_bytes = _apply_trail_replacement(
-                dat_bytes, chunks, edit['trail'], edit['data'])
+            dat_bytes = _apply_trail_replacement(dat_bytes, chunks, edit['trail'], edit['data'])
         else:
             dat_bytes = _apply_single_replacement(
                 dat_bytes, chunks, edit['area'], edit['file_idx'], edit['data']
@@ -440,13 +417,8 @@ def repack_files(original_dat_path, original_idx_path, edits, output_dat_path, o
 
 
 def repack_single_file(original_dat, modified_file_path, chunks, output_dat_path):
-    """
-    Kept for backwards compatibility with the original filename-driven,
-    one-file-at-a-time CLI flow (AREA_xx_FILE_xx_ID_x_OFFSET_xxxxxxxx.bin).
-    New code (including the GUI's Export Files) should prefer
-    repack_files(), which supports batching several edits into one
-    consistent pass instead of re-reading/re-writing the whole DAT
-    once per file.
+    """The older command-line way: one file at a time, named by its file name
+    (AREA_xx_FILE_xx_ID_x_OFFSET_xxxxxxxx.bin). New code should use repack_files().
     """
     filename = os.path.basename(modified_file_path)
     match_file = re.match(r'AREA_(\w+)_FILE_(\w+)_ID_(\w+)_OFFSET_(\w+)\.bin', filename)
@@ -479,7 +451,14 @@ def write_new_idx(chunks, output_idx_path):
     debug_print("write_new_idx", f"Writing new IDX file to {output_idx_path}")
     with open(output_idx_path, 'wb') as f:
         for chunk in chunks:
-            header = struct.pack('<5I', chunk['img_start'], chunk['img_end'], chunk['dat_start'], chunk['dat_end'], len(chunk['sdat_pointers']))
+            header = struct.pack(
+                '<5I',
+                chunk['img_start'],
+                chunk['img_end'],
+                chunk['dat_start'],
+                chunk['dat_end'],
+                len(chunk['sdat_pointers']),
+            )
             f.write(header)
 
             for id, ptr in chunk['sdat_pointers']:
@@ -495,7 +474,9 @@ def write_new_idx(chunks, output_idx_path):
 if __name__ == "__main__":
     original_idx = "C:/Users/Patryk/PycharmProjects/Tomba/iso/retail-us/CD/TOMBA2.IDX"
     original_dat = "C:/Users/Patryk/PycharmProjects/Tomba/iso/retail-us/CD/TOMBA2.DAT"
-    modified_file = "C:/Users/Patryk/PycharmProjects/Tomba310/repacker/AREA_04_FILE_08_ID_D_OFFSET_00078A08.bin"
+    modified_file = (
+        "C:/Users/Patryk/PycharmProjects/Tomba310/repacker/AREA_04_FILE_08_ID_D_OFFSET_00078A08.bin"
+    )
 
     output_idx = "C:/Users/Patryk/PycharmProjects/Tomba310/repacker/insert/TOMBA2.IDX"
     output_dat = "C:/Users/Patryk/PycharmProjects/Tomba310/repacker/insert/TOMBA2.DAT"

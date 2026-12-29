@@ -29,23 +29,14 @@ def _align_up16(n):
 
 
 def preview(DAT, datstart, size=None, id_val=None):
-    """
-    id_val selects the table format: 3 (TXT2) reads the table as a FLAT
-    list of independent 2-byte pointers - every value is its own
-    independently-addressed message, with no (adr,extra) pairing and a
-    single trailing 0xFFFF terminator (not a (0xFFFF,0xFFFF) sentinel).
-    Anything else (2/TXT1, or unspecified) uses the paired-table
-    reading.
+    """Read a TXT1 or TXT2 file. id_val selects the table: 3 (TXT2) is a flat list of 2-byte
+    pointers ending in 0xFFFF; anything else (2, TXT1) is (adr, extra) pairs.
 
-    Confirmed against a real English TXT2 sample and an independent fan
-    translation's source (github.com/jywjyw/tomba2-hack), which rebuilds
-    this table the same flat way.
+    A fan translation reads and rebuilds the flat table the same way
+    (github.com/jywjyw/tomba2-hack).
 
-    The Japanese disc holds both of these as 16-bit units rather than
-    bytes, and holds them in two different alphabets: TXT1 is Shift-JIS
-    and TXT2 is cell numbers into the page's own 8x8 kana font, which is
-    the same split the Latin builds have between the 8x16 font and the
-    8x8 one. Its pointers count units. See formats/text/jptext.
+    On the Japanese disc both hold 16-bit units and pointers count units: TXT1 is Shift-JIS and TXT2
+    cell numbers in the 8x8 font. See formats/text/jptext.py.
     """
     from formats.text import dicts
 
@@ -54,6 +45,7 @@ def preview(DAT, datstart, size=None, id_val=None):
     ptr_shift = 1 if japanese else 0
     if japanese:
         from formats.text import jptext
+
         jp_decode = jptext.decode_cells if cells else jptext.decode
 
     def getB(number=1):
@@ -72,14 +64,13 @@ def preview(DAT, datstart, size=None, id_val=None):
             return "{$OOB}"
         if japanese:
             rom.seek(real)
-            room = JP_WINDOW if file_end is None else min(JP_WINDOW,
-                                                          file_end - real)
+            room = JP_WINDOW if file_end is None else min(JP_WINDOW, file_end - real)
             window = rom.read(max(room, 0))
             text, end = jp_decode(window, 0)
-            # Leave the handle where the byte path would leave it - the
-            # caller takes rom.tell() as this message's end.
+            # Leave the file handle at the same position as the byte path, because the caller uses
+            # rom.tell() as the end of this message.
             rom.seek(real + end)
-            if window[end - 2:end] != b"\xFF\xFF":
+            if window[end - 2 : end] != b"\xff\xff":
                 text += "{$OOB}" if file_end is not None else "{$EOF}"
             return text
         textout = ""
@@ -121,7 +112,7 @@ def preview(DAT, datstart, size=None, id_val=None):
                 # or one 0xFFFF unit on the Japanese disc, where reading
                 # a unit at a time is also what keeps the scan aligned.
                 step = 2 if japanese else 1
-                terminator = b"\xFF\xFF" if japanese else b"\xFF"
+                terminator = b"\xff\xff" if japanese else b"\xff"
                 scan_end = end if file_end is None else min(end, file_end)
                 rom.seek(start)
                 pos = start
@@ -134,7 +125,7 @@ def preview(DAT, datstart, size=None, id_val=None):
                             break  # this file's own bytes stop here - same hard stop as true physical EOF
                         chunk = rom.read(step)
                         if len(chunk) < step:
-                            break  # true physical EOF - the only other hard stop
+                            break  # true physical EOF, the only other limit
                         frag += chunk
                         pos += step
                         if chunk == terminator:
@@ -150,51 +141,47 @@ def preview(DAT, datstart, size=None, id_val=None):
             def add_gap_fragments(entries, start, end):
                 for frag_start, raw, overflow_end in scan_fragments(start, end):
                     if overflow_end is None:
-                        entries.append({
-                            "adr": None,
-                            "extra": None,
-                            "text": decode_bytes(raw),
-                            "is_gap": True,
-                            "_sort_key": frag_start,
-                        })
+                        entries.append(
+                            {
+                                "adr": None,
+                                "extra": None,
+                                "text": decode_bytes(raw),
+                                "is_gap": True,
+                                "_sort_key": frag_start,
+                            }
+                        )
                         print(f"Gap fragment: {decode_bytes(raw)}")
                         continue
                     lead_raw = raw[: end - frag_start]
                     lead_text = decode_bytes(lead_raw)
                     target = next(
-                        (e for e in entries
-                         if not e["is_gap"] and e.get("_real_start") == end),
-                        None,
+                        (e for e in entries if not e["is_gap"] and e.get("_real_start") == end), None
                     )
                     if target is not None:
-                        print(f"Gap fragment runs into entry at 0x{end:X} - "
-                              f"merging lead-in text onto it: {lead_text!r} "
-                              f"+ {target['text']!r}")
+                        print(
+                            f"Gap fragment runs into entry at 0x{end:X} - "
+                            f"merging lead-in text onto it: {lead_text!r} "
+                            f"+ {target['text']!r}"
+                        )
                         target["text"] = lead_text + target["text"]
                         target["lead_in_len"] = len(lead_raw)
                     else:
                         full_text = decode_bytes(raw)
                         print(f"Gap fragment (no merge target found): {full_text}")
-                        entries.append({
-                            "adr": None,
-                            "extra": None,
-                            "text": full_text,
-                            "is_gap": True,
-                            "_sort_key": frag_start,
-                        })
+                        entries.append(
+                            {
+                                "adr": None,
+                                "extra": None,
+                                "text": full_text,
+                                "is_gap": True,
+                                "_sort_key": frag_start,
+                            }
+                        )
 
             print("Reading TXT2 root and entry amount...")
             entry_root_raw, raw_count = struct.unpack("<HHxxxxxxxxxxxx", rom.read(MHSIZE))
-            # entry_root_raw counts this table's OWN native slot width, not
-            # bytes - confirmed directly against the pristine retail file:
-            # id 3's table is 2 bytes/slot, and decoding with *2 turns 4
-            # entries that looked permanently out-of-bounds under *4 into
-            # perfectly valid, complete English text (e.g. "{$PINK}The Last
-            # Pig Bag{$WHITE} acquired!..."), while *4 pushes all 4 of them
-            # past this file's own end. All other id 3 entries decode
-            # cleanly either way, so those 4 were the only tell. id 2's
-            # table is 4 bytes/slot (adr+extra), and *4 still decodes every
-            # entry there cleanly, so it's left as-is.
+            # entry_root_raw counts slots, not bytes: 2 bytes a slot for id 3, 4 (adr + extra) for
+            # id 2.
             multiplier = 2 if id_val == 3 else 4
             entry_root = (entry_root_raw * multiplier) + MHSIZE + datstart
             print(f"Entry root: {entry_root:08X}, raw_count: {raw_count}")
@@ -202,15 +189,9 @@ def preview(DAT, datstart, size=None, id_val=None):
             entries = []
 
             if id_val == 3:
-                # Flat pointer table (see this function's own docstring).
-                # Some writers (pack_txt2_flat) always follow raw_count-1
-                # real pointers with one dedicated 0xFFFF terminator slot;
-                # others (pack_txt2_simple) give the table exactly
-                # raw_count slots and let the LAST real entry's own value
-                # be 0xFFFF instead. Reading up to raw_count slots and
-                # stopping at the first 0xFFFF handles both: real pointer
-                # values are always tiny offsets into this file's own text
-                # pool, never anywhere near 0xFFFF.
+                # Flat pointer table. Some files have a 0xFFFF slot after the last pointer, and
+                # others put 0xFFFF in the last entry's own slot. Reading up to raw_count slots and
+                # stopping at the first 0xFFFF handles both, because real pointers are small.
                 pointer_count = raw_count
                 if pointer_count > 2000:
                     print(f"Warning: pointer_count seems unusually high ({pointer_count}). Limiting to 2000.")
@@ -225,21 +206,25 @@ def preview(DAT, datstart, size=None, id_val=None):
                         hit_terminator = True
                         break
                 if not hit_terminator:
-                    print(f"Warning: no 0xFFFF terminator found within {pointer_count} pointers - table may be misread.")
+                    print(
+                        f"Warning: no 0xFFFF terminator found within {pointer_count} pointers - table may be misread."
+                    )
 
                 for i, ptr in enumerate(pointers):
-                    is_sentinel = (ptr == 0xFFFF)
+                    is_sentinel = ptr == 0xFFFF
                     if is_sentinel:
                         print(f"\t{i}: ptr=0xFFFF - END marker")
-                        entries.append({
-                            "adr": 0xFFFF,
-                            "extra": 0xFFFF,
-                            "text": "END!",
-                            "is_gap": False,
-                            "_sort_key": float("inf"),
-                            "_real_start": None,
-                            "_real_end": None,
-                        })
+                        entries.append(
+                            {
+                                "adr": 0xFFFF,
+                                "extra": 0xFFFF,
+                                "text": "END!",
+                                "is_gap": False,
+                                "_sort_key": float("inf"),
+                                "_real_start": None,
+                                "_real_end": None,
+                            }
+                        )
                         continue
 
                     real = entry_root + (ptr << ptr_shift)
@@ -247,36 +232,29 @@ def preview(DAT, datstart, size=None, id_val=None):
                     text_content = getText(real)
                     real_end = rom.tell()
                     print(f"text:{text_content}")
-                    entries.append({
-                        "adr": ptr,
-                        "extra": None,
-                        "text": text_content,
-                        "is_gap": False,
-                        "_sort_key": real,
-                        "_real_start": real,
-                        "_real_end": real_end,
-                    })
+                    entries.append(
+                        {
+                            "adr": ptr,
+                            "extra": None,
+                            "text": text_content,
+                            "is_gap": False,
+                            "_sort_key": real,
+                            "_real_start": real,
+                            "_real_end": real_end,
+                        }
+                    )
 
-                # Align relative to this chunk's own start, then add
-                # datstart back - NOT the other way around. datstart
-                # (this chunk's absolute DAT position) isn't itself
-                # always a multiple of 16, so aligning the absolute
-                # position gives a different (wrong) answer than
-                # aligning the chunk-relative size and adding datstart
-                # after - confirmed directly: reading this same file at
-                # its real DAT offset (0x81D4, not 16-aligned) computed
-                # a table_region_end 4 bytes early compared to reading
-                # it as a standalone extracted file (datstart=0, where
-                # the bug can't show since 0 is already 16-aligned).
-                # len(pointers) already includes the terminator slot
-                # (dedicated or self-terminating), so no "+2" needed here.
+                # Align within the chunk first and add datstart afterwards, because datstart is not
+                # always a multiple of 16. len(pointers) already includes the end slot.
                 table_region_end = datstart + _align_up16(MHSIZE + len(pointers) * 2)
 
             else:
                 # Paired (adr,extra) table - TXT1 (id 2) and anything unspecified.
                 entry_amount = raw_count
                 if entry_amount > 1000:
-                    print(f"Warning: Entry amount seems unusually high ({entry_amount}). Limiting to 1000 entries.")
+                    print(
+                        f"Warning: Entry amount seems unusually high ({entry_amount}). Limiting to 1000 entries."
+                    )
                     entry_amount = 1000
 
                 print("Reading entry table...")
@@ -290,32 +268,40 @@ def preview(DAT, datstart, size=None, id_val=None):
                     print(f"Processing entry {b + 1}/{entry_amount}...")
                     ptr = entry_headers[b]["adr"]
                     who = entry_headers[b]["extra"]
-                    is_sentinel = (ptr == 0xFFFF and who == 0xFFFF)
+                    is_sentinel = ptr == 0xFFFF and who == 0xFFFF
                     real = entry_root + (ptr << ptr_shift)
                     text_content = prepareText(ptr, who, real)
 
                     real_end = rom.tell()
                     print(f"ptr:0x{ptr:X}, who:0x{who:X}, real:0x{real:X}")
                     print(f"text:{text_content}")
-                    entries.append({
-                        "adr": ptr,
-                        "extra": who,
-                        "text": text_content,
-                        "is_gap": False,
-                        "_sort_key": float('inf') if is_sentinel else real,
-                        "_real_start": None if is_sentinel else real,
-                        "_real_end": None if is_sentinel else real_end,
-                    })
+                    entries.append(
+                        {
+                            "adr": ptr,
+                            "extra": who,
+                            "text": text_content,
+                            "is_gap": False,
+                            "_sort_key": float('inf') if is_sentinel else real,
+                            "_real_start": None if is_sentinel else real,
+                            "_real_end": None if is_sentinel else real_end,
+                        }
+                    )
                     if is_sentinel:
                         if b + 1 < entry_amount:
-                            print(f"Hit first END sentinel at entry {b} - "
-                                  f"ignoring the remaining {entry_amount - b - 1} "
-                                  f"reserved-but-unused table slot(s).")
+                            print(
+                                f"Hit first END sentinel at entry {b} - "
+                                f"ignoring the remaining {entry_amount - b - 1} "
+                                f"reserved-but-unused table slot(s)."
+                            )
                         break
 
                 physical_table_slots = len(entries)
-                if entries and entries[-1]["is_gap"] is False and \
-                   entries[-1]["adr"] == 0xFFFF and entries[-1]["extra"] == 0xFFFF:
+                if (
+                    entries
+                    and entries[-1]["is_gap"] is False
+                    and entries[-1]["adr"] == 0xFFFF
+                    and entries[-1]["extra"] == 0xFFFF
+                ):
                     while physical_table_slots < entry_amount:
                         hdr = entry_headers[physical_table_slots]
                         if hdr["adr"] != 0xFFFF or hdr["extra"] != 0xFFFF:
@@ -327,31 +313,24 @@ def preview(DAT, datstart, size=None, id_val=None):
             covered = []
             if entry_root > table_region_end:
                 gap_size = entry_root - table_region_end
-                print(f"Gap between table end (0x{table_region_end:X}) and "
-                      f"entry_root (0x{entry_root:X}): {gap_size} bytes - "
-                      f"scanning for extra un-addressed {{$FF}}-delimited text.")
+                print(
+                    f"Gap between table end (0x{table_region_end:X}) and "
+                    f"entry_root (0x{entry_root:X}): {gap_size} bytes - "
+                    f"scanning for extra un-addressed {{$FF}}-delimited text."
+                )
                 add_gap_fragments(entries, table_region_end, entry_root)
-                # The whole [table_region_end, entry_root) span was just
-                # read start to finish above (scan_fragments walks every
-                # byte in the range, padding included) - mark all of it
-                # covered so gap scan #2 doesn't re-read any of it.
+                # scan_fragments has read every byte of [table_region_end, entry_root), including
+                # padding, so all of it is marked as covered and gap scan #2 skips it.
                 covered.append((table_region_end, entry_root))
             else:
-                # No declared slack between the table and entry_root - can
-                # still happen if a file's own accounting doesn't leave
-                # room for a forward gap. The entry starting exactly at
-                # entry_root (adr=0) can still be a lead-in overflow, same
-                # idea as the forward case: scan backward from entry_root
-                # for the previous message's own terminator, bounded so it
-                # can never walk back past the table's own start.
-                zero_adr_entry = next(
-                    (e for e in entries if not e["is_gap"] and e.get("adr") == 0),
-                    None,
-                )
+                # There is no room between the table and entry_root here, but the entry at
+                # entry_root (adr=0) can still begin earlier. So look back from entry_root for the
+                # end of the previous message, but never into the table.
+                zero_adr_entry = next((e for e in entries if not e["is_gap"] and e.get("adr") == 0), None)
                 lower_bound = datstart + MHSIZE
                 if zero_adr_entry is not None and entry_root > lower_bound:
                     step = 2 if japanese else 1
-                    terminator = b"\xFF\xFF" if japanese else b"\xFF"
+                    terminator = b"\xff\xff" if japanese else b"\xff"
                     rom.seek(entry_root - step)
                     prev_byte = rom.read(step)
                     if len(prev_byte) == step and prev_byte != terminator:
@@ -366,8 +345,10 @@ def preview(DAT, datstart, size=None, id_val=None):
                             rom.seek(pos)
                             lead_raw = rom.read(entry_root - pos)
                             lead_text = decode_bytes(lead_raw)
-                            print(f"Entry 0 has no clean start at 0x{entry_root:X} - "
-                                  f"recovered lead-in from 0x{pos:X}: {lead_text!r}")
+                            print(
+                                f"Entry 0 has no clean start at 0x{entry_root:X} - "
+                                f"recovered lead-in from 0x{pos:X}: {lead_text!r}"
+                            )
                             zero_adr_entry["text"] = lead_text + zero_adr_entry["text"]
                             zero_adr_entry["lead_in_len"] = len(lead_raw)
 
@@ -379,29 +360,20 @@ def preview(DAT, datstart, size=None, id_val=None):
                 current_end = covered[0][1]
                 for start, end in covered[1:]:
                     if start > current_end:
-                        print(f"Gap between two entries (0x{current_end:X} - "
-                              f"0x{start:X}): {start - current_end} bytes - "
-                              f"scanning for extra un-addressed {{$FF}}-delimited text.")
+                        print(
+                            f"Gap between two entries (0x{current_end:X} - "
+                            f"0x{start:X}): {start - current_end} bytes - "
+                            f"scanning for extra un-addressed {{$FF}}-delimited text."
+                        )
                         add_gap_fragments(entries, current_end, start)
                     current_end = max(current_end, end)
 
             entries.sort(key=lambda e: e["_sort_key"])
 
-            # Confirmed by tracing real PS1 memory: the live game reads
-            # the first 11 table slots a SECOND way, via
-            # table_region_end + table[k] instead of the usual
-            # entry_root + table[k], to find the generic "used!/
-            # acquired!/equipped!/removed!/given!/sent to nest!/fed!/
-            # entered hotspring!/set!/burned up!/chanted!" suffix shared
-            # by every item pickup/use/equip. This 11 is a fixed,
-            # engine-level constant, not something to re-derive per file
-            # - a leading gap's own offset can coincidentally equal an
-            # unrelated table slot's own pointer value (confirmed
-            # directly: slot 11 "matches" here purely by chance, since
-            # "Magic Gauge grew!" isn't part of this at all), so matching
-            # numbers alone isn't a safe way to detect this past what's
-            # actually been proven. Still verify the match holds even
-            # within that cap, in case a file has fewer than 11.
+            # The game also reads the first 11 slots as table_region_end + table[k], for the endings
+            # all items share: "used!", "acquired!", "equipped!" and so on. The number is fixed in
+            # the game's code. A later slot can match by chance, so only these are checked, in case
+            # a file has fewer.
             VERB_SUFFIX_COUNT = 11
             verb_suffix_count = 0
             if id_val == 3:
@@ -409,8 +381,7 @@ def preview(DAT, datstart, size=None, id_val=None):
                 real_table_entries = [e for e in entries if not e["is_gap"] and e.get("adr") is not None]
                 n = min(VERB_SUFFIX_COUNT, len(leading_gap_entries), len(real_table_entries))
                 for k in range(n):
-                    gap_offset = ((leading_gap_entries[k]["_sort_key"]
-                                   - table_region_end) >> ptr_shift)
+                    gap_offset = (leading_gap_entries[k]["_sort_key"] - table_region_end) >> ptr_shift
                     if real_table_entries[k]["adr"] == gap_offset:
                         verb_suffix_count = k + 1
                     else:

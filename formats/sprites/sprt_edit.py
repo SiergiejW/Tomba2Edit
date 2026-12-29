@@ -1,48 +1,28 @@
-"""Painting a sprite piece, and putting it back in VRAM.
+"""Paints a sprite piece and puts it back in VRAM.
 
-A piece is a rectangle of 4-bit indices somewhere in a texture page, and
-the sprite you see is that rectangle with its flips applied (see
-formats/sprites/sprt_render.py, whose sampling this is the exact mirror of).
-Editing one is therefore two jobs kept apart on purpose:
+A piece is a rectangle of 4-bit indices in a texture page. Reading undoes its flips so it looks as
+it does in the game; writing puts them back. This is the exact opposite of
+formats/sprites/sprt_render.py.
 
-    read      the piece's texels, flips undone, so what is painted on is
-              what the sprite shows rather than what the file stores.
-    write     those indices back into VRAM, flips redone, nibble by
-              nibble - and then the changed halfwords out as IMG shards.
+  - Two texels share a byte, so writing one keeps the other half.
+  - UVs wrap at 256, so a piece can lie in two halves at opposite ends of its page.
 
-WHAT MAKES THIS FIDDLY
-
-    nibbles   Two texels share a byte, so writing one is a read-modify-
-              write and the odd/even column decides which half.
-    wrapping  A UV is a single byte and wraps at 256. Thirty-four pieces
-              on the retail disc cross that edge, so a piece's source
-              rectangle can be in two halves at opposite ends of its
-              page, and both reading and writing have to follow it
-              round.
-    flips     A mirrored piece stores its texels the other way about.
-              Undoing the flip to paint and redoing it to save is what
-              keeps the brush where the cursor is.
-
-WHAT IS SHARED
-
-Nothing here knows about Qt or about the IMG. It changes a VRAM buffer;
-`changed_rects()` then says which halfword rectangles differ from the
-original, and those go to formats/images/img_writer.py as ordinary shards.
-That is the same path the texture migration uses, so a painted sprite
-and a moved texture reach the disc the same way.
+Only a VRAM buffer is changed. `changed_rects()` lists what differs, and
+formats/textures/img_writer.py saves that to the disc.
 """
+
 import struct
 
-from psx.vram import (
-    UV_WRAP, VRAM_STRIDE, clut_address_xy, read_palette)
+from psx.vram import UV_WRAP, VRAM_STRIDE, clut_address_xy, read_palette
 from gui.i18n import tr as _tr
 
 
 def source_columns(piece):
-    """The texel columns a piece covers, in page space, in order.
+    """The texel columns of a piece in page space, in order.
 
-    A list rather than a range because of the wrap: a piece starting at
-    u0=240 and 32 wide covers 240..255 and then 0..15."""
+    A list, because columns wrap: a piece starting at u0=240 and 32 wide covers 240..255 and then
+    0..15.
+    """
     return [(piece.u0 + i) % UV_WRAP for i in range(piece.ww)]
 
 
@@ -69,10 +49,10 @@ def write_texel(vram, piece, u, v, value):
 
 
 def piece_indices(vram, piece):
-    """The piece as hh rows of ww indices, flips undone.
+    """The piece as hh rows of ww indices, with flips undone.
 
-    Row 0 column 0 is the piece's top-left as drawn, which is what makes
-    a click on the canvas mean the texel under it."""
+    Row 0, column 0 is the top-left texel as drawn, so canvas positions map directly to texels.
+    """
     columns = source_columns(piece)
     rows = source_rows(piece)
     if piece.hflip:
@@ -104,24 +84,22 @@ def apply_indices(vram, piece, indices):
 
 def palette(vram, piece, transparent_zero=True):
     """The piece's 16 (or 256) colours."""
-    return read_palette(vram, piece.clut_address,
-                        256 if piece.is_8bpp else 16,
-                        transparent_zero=transparent_zero)
+    return read_palette(
+        vram, piece.clut_address, 256 if piece.is_8bpp else 16, transparent_zero=transparent_zero
+    )
 
 
 def read_palette_at(vram, address, eight_bit=False, transparent_zero=True):
-    """A palette by address rather than by piece - what previewing
-    another CLUT needs before anything has been committed."""
-    return read_palette(vram, address, 256 if eight_bit else 16,
-                        transparent_zero=transparent_zero)
+    """A palette read by its address, for previewing another CLUT before it is applied."""
+    return read_palette(vram, address, 256 if eight_bit else 16, transparent_zero=transparent_zero)
 
 
 def nearest_index(colour, colours):
-    """Which palette entry an imported pixel becomes.
+    """The palette entry for an imported pixel.
 
-    Transparent goes to whichever entry the hardware draws as nothing,
-    because that is what a hole in a sprite IS - and index 0 is only
-    conventionally that one, so it is looked for rather than assumed."""
+    A transparent pixel gets the entry with the value 0x0000, which the hardware does not draw. This
+    is usually index 0, but not always, so it is searched for.
+    """
     if colour[3] < 8:
         for index, entry in enumerate(colours):
             if not entry[3]:
@@ -145,52 +123,51 @@ def indices_from_image(image, colours, width, height):
     if rgba.size != (width, height):
         rgba = rgba.resize((width, height))
     pixels = list(rgba.getdata())
-    return [[nearest_index(pixels[y * width + x], colours)
-             for x in range(width)]
-            for y in range(height)]
+    return [[nearest_index(pixels[y * width + x], colours) for x in range(width)] for y in range(height)]
 
 
 def image_from_indices(indices, colours):
     """Indices as an RGBA PIL image, for export."""
     from PIL import Image
+
     height = len(indices)
     width = len(indices[0]) if height else 0
     out = bytearray()
     for row in indices:
         for value in row:
-            out += bytes(colours[value] if value < len(colours)
-                         else (255, 0, 255, 255))
-    return Image.frombytes("RGBA", (max(width, 1), max(height, 1)),
-                           bytes(out) or bytes(4))
+            out += bytes(colours[value] if value < len(colours) else (255, 0, 255, 255))
+    return Image.frombytes("RGBA", (max(width, 1), max(height, 1)), bytes(out) or bytes(4))
 
 
 def to_bgr555(rgb, stp=False):
     """An (r, g, b) as the halfword VRAM stores.
 
-    Five bits a channel, blue highest, and bit 15 is the
-    semi-transparency flag rather than colour - carried across rather
-    than invented, so editing a colour does not silently change whether
-    the hardware blends it."""
+    Five bits a channel, blue highest, and bit 15 is the semi-transparency flag. The flag keeps its
+    previous value, so editing a colour does not change blending.
+    """
     r, g, b = (min(255, max(0, int(v))) for v in rgb[:3])
-    return ((b >> 3) << 10) | ((g >> 3) << 5) | (r >> 3) | (0x8000 if stp
-                                                            else 0)
+    return ((b >> 3) << 10) | ((g >> 3) << 5) | (r >> 3) | (0x8000 if stp else 0)
 
 
 def palette_entry(vram, address, index):
     """(value, r, g, b, stp) of one palette entry."""
     at = address + index * 2
     value = vram[at] | (vram[at + 1] << 8)
-    return (value, (value & 0x1F) * 8, ((value >> 5) & 0x1F) * 8,
-            ((value >> 10) & 0x1F) * 8, bool(value & 0x8000))
+    return (
+        value,
+        (value & 0x1F) * 8,
+        ((value >> 5) & 0x1F) * 8,
+        ((value >> 10) & 0x1F) * 8,
+        bool(value & 0x8000),
+    )
 
 
 def set_palette_entry(vram, address, index, rgb, stp=None, transparent=False):
     """Write one colour into a palette. `vram` must be mutable.
 
-    `transparent` writes the hardware's own nothing-at-all value, which
-    is a plain zero halfword - not a colour with an alpha, because the
-    PSX has no such thing. Every sprite's holes are that value, so it
-    has to be writable or a hole could never be made."""
+    `transparent` writes a zero halfword, which the hardware does not draw. The PSX has no alpha
+    channel, and the transparent texels of every sprite use this value.
+    """
     at = address + index * 2
     if transparent:
         value = 0
@@ -213,11 +190,10 @@ def copy_palette(vram, source, destination):
 
 
 def clut_users(sprt, address):
-    """Which pieces of a bank draw through one palette.
+    """The pieces of a bank that use one palette.
 
-    Worth knowing before editing a colour: a palette fifty-one pieces
-    share is fifty-one sprites that change together, and nothing on
-    screen says so."""
+    Editing a colour changes all of them. Some palettes are shared by as many as 51 pieces.
+    """
     out = []
     for sprite in sprt.sprites:
         for piece in sprite.pieces:
@@ -227,16 +203,16 @@ def clut_users(sprt, address):
 
 
 def clut_attribute(address, original=0):
-    """A CLUT attribute pointing at `address`, keeping the stray bit 15.
+    """A CLUT attribute that points to `address`, with bit 15 kept.
 
-    Bit 15 is set on roughly a third of the retail disc's pieces and is
-    not part of the address (see the parser's header), so it is carried
-    across rather than dropped - a rewritten piece should differ from
-    the one it replaces in the address and nothing else."""
+    Bit 15 is set on about a third of the retail disc's pieces and is not part of the address (see
+    the parser's header), so its value is preserved.
+    """
     x, y = clut_address_xy(address)
     if x % 16:
         raise ValueError(
-            _tr('a palette starts on a 16-halfword boundary, and 0x{0:X} is at x={1}').format(address, x))
+            _tr('a palette starts on a 16-halfword boundary, and 0x{0:X} is at x={1}').format(address, x)
+        )
     return ((x // 16) | ((y & 0x1FF) << 6)) | (original & 0x8000)
 
 
@@ -254,12 +230,10 @@ def set_piece_clut(blob, piece, address):
 
 
 def clut_pool(sprt):
-    """Every palette the pieces of one bank draw through, with how many
-    pieces use each.
+    """Every palette used by the pieces of one bank, with the number of pieces for each.
 
-    The useful pool to offer: a palette already in this bank is one the
-    area is known to have loaded, which is most of what makes a recolour
-    work at all."""
+    These palettes are known to be loaded in the area, so they are safe choices for a recolour.
+    """
     counts = {}
     for sprite in sprt.sprites:
         for piece in sprite.pieces:
@@ -270,15 +244,10 @@ def clut_pool(sprt):
 def changed_rects(original, edited):
     """The halfword rectangles that differ, as [(x, y, w, h), ...].
 
-    Found per row, then stacked: a run at the same columns on the next
-    row down grows the rectangle instead of starting another. That
-    matters more than it looks, because a shard is padded out to a 0x800
-    sector - so a 22x22 piece left as 22 one-row shards costs 45KB and
-    eats an eighth of a chunk's shard table, where the one rectangle it
-    really is costs 2KB and one slot.
-
-    A piece that wraps its page still comes out as two rectangles, one
-    at each end, rather than one spanning everything between."""
+    They are found per row, and a run at the same columns in the next row makes the rectangle
+    taller. Few rectangles matter, because every shard takes a whole 0x800 sector. A piece that
+    wraps its page gives two, one at each end.
+    """
     runs = []
     rows = len(original) // VRAM_STRIDE
     for y in range(rows):
@@ -287,20 +256,20 @@ def changed_rects(original, edited):
         x = 0
         while x < VRAM_STRIDE // 2:
             at = row + x * 2
-            if original[at:at + 2] == edited[at:at + 2]:
+            if original[at : at + 2] == edited[at : at + 2]:
                 x += 1
                 continue
             start = x
             while x < VRAM_STRIDE // 2:
                 at = row + x * 2
-                if original[at:at + 2] == edited[at:at + 2]:
+                if original[at : at + 2] == edited[at : at + 2]:
                     break
                 x += 1
             here.append((start, x - start))
         runs.append(here)
 
     out = []
-    open_rects = {}                     # (x, w) -> (y, height so far)
+    open_rects = {}  # (x, w) -> (y, height so far)
     for y in range(rows + 1):
         here = dict.fromkeys(runs[y]) if y < rows else {}
         for key, (top, height) in list(open_rects.items()):
@@ -315,12 +284,12 @@ def changed_rects(original, edited):
 
 
 def shards_for(edited, rects):
-    """[(x, y, w, h, pixels), ...] ready for formats/images/img_writer.py."""
+    """[(x, y, w, h, pixels), ...] ready for formats/textures/img_writer.py."""
     out = []
     for x, y, w, h in rects:
         pixels = bytearray()
         for row in range(h):
             at = (y + row) * VRAM_STRIDE + x * 2
-            pixels += bytes(edited[at:at + w * 2])
+            pixels += bytes(edited[at : at + w * 2])
         out.append((x, y, w, h, bytes(pixels)))
     return out

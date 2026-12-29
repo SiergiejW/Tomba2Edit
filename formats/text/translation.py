@@ -1,27 +1,15 @@
-"""A disc's character table, as a translation can change it.
+"""The character table of a translation.
 
-The game's text is bytes, and what character a byte draws is decided in
-two independent places:
+What a byte looks like is decided by the font page, and what it means by this table; a translation
+changes both. The table is saved beside the disc.
 
-    the font page   what shape sits in the grid cell (formats/text/fontpage)
-    the table       what character that code means (tombadict)
+For ordinary characters the byte is the font cell's number, so one mapping is enough. Bytes such as
+0xFB (space) and 0xCD ({$CIRCLE}) are controls and never reach the font.
 
-A translation has to change both, and they have to agree. This module
-owns the table half and persists it beside the disc, so a Polish build
-keeps its own meanings for codes the US disc spends on symbols it never
-prints.
-
-Byte and cell are the same number for an ordinary glyph, but not for
-everything: a space encodes to 0xFB and {$CIRCLE} to 0xCD, and the game
-acts on those rather than looking them up in the grid. Codes that only
-ever draw - which is every code a translation should be claiming - have
-cell equal to byte, so a translation table needs only one mapping.
-
-The table is applied by mutating tombadict.letters in place. Every
-reader and both packers hold a reference to that one dict, so applying a
-table reaches all of them at once; _BASE keeps the disc's own meanings so
-a table can be swapped or dropped without reloading anything.
+A table is applied by changing tombadict.letters in place, so every reader and packer sees it at
+once. _BASE keeps the disc's own meanings, to go back to.
 """
+
 import json
 import os
 
@@ -33,14 +21,13 @@ _BASE = dict(tombadict.letters)
 
 FILENAME = "tombadict.json"
 
-# Codes the game acts on rather than draws. A translation must not claim
-# these whatever the page shows at them, because the renderer never
-# reaches the grid for them.
+# Codes that are controls in the game. A translation must not use them, because the game does not
+# draw a glyph for them.
 CONTROL_CODES = frozenset(
     {0x00, 0xC1, 0xC2, 0xFB, 0xFE, 0xFF}
-    | set(range(0x60, 0x68))       # line and cursor controls
-    | set(range(0xCD, 0xD1))       # the button icons
-    | set(range(0xF0, 0xF5))       # the colour controls
+    | set(range(0x60, 0x68))  # line and cursor controls
+    | set(range(0xCD, 0xD1))  # the button icons
+    | set(range(0xF0, 0xF5))  # the colour controls
 )
 
 
@@ -70,9 +57,8 @@ class Table:
                 if code in CONTROL_CODES or not text:
                     continue
                 self._cells.setdefault(text, code)
-            # This table's own claims win, matching how the packer picks
-            # a code, so the preview draws the cell the text will encode
-            # to rather than one the disc happened to have already.
+            # Codes assigned in this table have priority, as in the packer, so the preview draws the
+            # same cell that the text will be saved with.
             for code, text in self.chars.items():
                 if text and code not in CONTROL_CODES:
                     self._cells[text] = code
@@ -82,7 +68,11 @@ class Table:
         """Give a code a character. An empty character releases it."""
         if code in CONTROL_CODES:
             raise ValueError(
-                _tr('Code 0x{0:02X} is a control the game acts on, not a glyph it draws. Claiming it would not show a character.').format(code))
+                _tr(
+                    "Code 0x{0:02X} is a control code and not a glyph. Assigning it would not "
+                    "show a character."
+                ).format(code)
+            )
         if char:
             self.chars[code] = char
         else:
@@ -116,26 +106,22 @@ def active():
 
 
 def build():
-    """Which disc's meanings the table is sitting on."""
+    """The disc whose character table is the base of this one."""
     return _build
 
 
 def use_build(name):
-    """Make this build's own meanings the base a translation sits on.
+    """Use this build's own characters as the base of a translation.
 
-    The codes are not shared. Where the US disc spends 0xA0 to 0xDF on
-    kana and button icons, the German and Spanish discs draw 64 accented
-    letters, so reading a German disc through the US base turns
-    "Uberquert" into "{$BC}berquert" and "Achz" into "{$A4}chz" - which
-    is exactly what it did.
-
-    Re-applies whatever translation is in force, so switching build
-    keeps a translator's own claims rather than dropping them."""
+    Codes differ between builds: 0xA0 to 0xDF are kana and button icons on the US disc and accented
+    letters on the European ones. The current translation is applied again on top.
+    """
     global _BASE, _build
     from formats.text import dicts
 
     _build = name
     from formats.text import jptext
+
     jptext.use_chinese(name == "zh-retail")
     _BASE = dicts.for_build(name)
     return apply(_active)
@@ -144,12 +130,16 @@ def use_build(name):
 def open_disc(cd_folder, exe_path=None):
     """Put the character table of the game files in `cd_folder` in force, with the translation saved
     beside them. Returns (build, why). MAIN.EXE names the language; a project keeps it one folder up."""
-    from formats.text import dicts, fontpage
+    from formats.text import dicts
+    from formats.text.font import fontpage
 
     page = fontpage.read_page(cd_folder)
     exe = b""
-    for path in (exe_path, os.path.join(cd_folder, "MAIN.EXE"),
-                 os.path.join(os.path.dirname(os.path.abspath(cd_folder)), "MAIN.EXE")):
+    for path in (
+        exe_path,
+        os.path.join(cd_folder, "MAIN.EXE"),
+        os.path.join(os.path.dirname(os.path.abspath(cd_folder)), "MAIN.EXE"),
+    ):
         try:
             with open(path or "", "rb") as f:
                 exe = f.read()
@@ -171,6 +161,7 @@ def apply(table):
     # The packers keep a reverse of the table, built once; it has to be
     # rebuilt now or text would still encode with the old meanings.
     from formats.text import txtd_packer
+
     txtd_packer.refresh_tables(_active.chars)
     return _active
 
@@ -199,22 +190,18 @@ def save(cd_folder, table=None):
 
 
 def suggest_codes(page, chars, used_codes=(), top=None):
-    """Where a set of new characters could live: {character: code}.
+    """Where a set of new characters could go: {character: code}.
 
-    Blank cells first and in order, then cells that draw art no text on
-    the disc asks for - taking a blank one costs nothing, and taking an
-    art one costs a symbol nobody sees. A character already in the table
-    is not given a second code, and characters that run out of room are
-    returned separately.
-
-    This only claims the code. The cell it points at is still blank
-    until someone draws the glyph in the Translation tab, which is the
-    whole point of assigning it there rather than silently."""
+    Blank cells are taken first, then cells with art that no text uses. A character already in the
+    table gets no second code, and those that do not fit are returned separately. The glyph still
+    has to be drawn in the Translation tab.
+    """
     have = active().cells()
     wanted = [c for c in chars if c not in have]
     room = free_codes(page, used_codes, top)
-    spare = ([code for code, state, _c in room if state == "blank"]
-             + [code for code, state, _c in room if state == "art"])
+    spare = [code for code, state, _c in room if state == "blank"] + [
+        code for code, state, _c in room if state == "art"
+    ]
     picked, unplaced = {}, []
     for char in wanted:
         if spare:
@@ -225,18 +212,15 @@ def suggest_codes(page, chars, used_codes=(), top=None):
 
 
 def free_codes(page, used_codes=(), top=None):
-    """Which codes a translation can take, and what taking each costs.
+    """Which codes a translation can take: [(code, state, character)], where state is
 
-    Returns [(code, state, character)] where state is one of:
+        "blank"   nothing is drawn there and nothing names it
+        "art"     something is drawn but no text on the disc uses it
+        "taken"   the disc's text uses it
 
-        "blank"   nothing drawn there and nothing names it - free
-        "art"     a shape is drawn but no text on the disc asks for it,
-                  so claiming it replaces art nobody sees
-        "taken"   the disc's own text uses it
-
-    `used_codes` is what the disc's text was measured to use; without it
-    every named code counts as taken, which is the safe assumption."""
-    from formats.text import fontpage
+    `used_codes` is what the text was measured to use. Without it every named code counts as taken.
+    """
+    from formats.text.font import fontpage
 
     if top is None:
         top = fontpage.GLYPH_TOP

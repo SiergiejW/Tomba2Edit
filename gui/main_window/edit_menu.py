@@ -1,5 +1,6 @@
 """The Edit and View menus. Every editor keeps its own undo history; Edit
 drives whichever one is being worked in."""
+
 from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import QLineEdit, QPlainTextEdit, QTextEdit, QWidget
 from gui.i18n import tr as _tr
@@ -21,8 +22,9 @@ def _text_history(widget):
 
 def _editor_history(widget):
     from formats.sprites.sprt_edit_panel import SpriteEditPanel
-    from formats.text.font_page_view import FontPageView
+    from formats.text.font.font_page_view import FontPageView
     from gui.level.level_panel import LevelEditorPanel
+
     if isinstance(widget, LevelEditorPanel):
         history = widget.undo
         return history.undo, history.redo, bool(history.undo_stack), bool(history.redo_stack)
@@ -75,14 +77,19 @@ def add_edit_menu(window):
     undo = _action(window, menu, _tr("&Undo\tCtrl+Z"), lambda: step(0))
     redo = _action(window, menu, _tr("&Redo\tCtrl+Y"), lambda: step(1))
     menu.addSeparator()
-    edits = [(name, _action(window, menu, f"{text}\t{keys}", lambda _=False, n=name: clipboard(n)))
-             for name, text, keys in (("cut", "Cu&t", "Ctrl+X"), ("copy", "&Copy", "Ctrl+C"),
-                                      ("paste", "&Paste", "Ctrl+V"),
-                                      ("selectAll", _tr("Select &All"), "Ctrl+A"))]
+    edits = [
+        (name, _action(window, menu, f"{text}\t{keys}", lambda _=False, n=name: clipboard(n)))
+        for name, text, keys in (
+            ("cut", "Cu&t", "Ctrl+X"),
+            ("copy", "&Copy", "Ctrl+C"),
+            ("paste", "&Paste", "Ctrl+V"),
+            ("selectAll", _tr("Select &All"), "Ctrl+A"),
+        )
+    ]
     menu.addSeparator()
     view = window.level_panel.viewer
     faces = QAction(_tr("Select &Triangles and Quads"), window, checkable=True)
-    faces.setToolTip(_tr("Level editor: a click selects one triangle or quad and names it"))
+    faces.setToolTip(_tr("Level editor: a click selects one triangle or quad and shows its number"))
     faces.setChecked(view.face_mode)
     faces.toggled.connect(view.set_face_mode)
     menu.addAction(faces)
@@ -94,8 +101,9 @@ def add_edit_menu(window):
         focus = window.focusWidget()
         read_only = bool(getattr(focus, "isReadOnly", lambda: False)())
         for name, action in edits:
-            action.setEnabled(callable(getattr(focus, name, None))
-                              and not (read_only and name in ("cut", "paste")))
+            action.setEnabled(
+                callable(getattr(focus, name, None)) and not (read_only and name in ("cut", "paste"))
+            )
 
     menu.aboutToShow.connect(refresh)
     return menu
@@ -104,7 +112,7 @@ def add_edit_menu(window):
 def _add(menu, *actions):
     """The level view's own actions, so a tick in the menu is what the view does."""
     for action in actions:
-        action.setIconVisibleInMenu(False)      # an icon would hide the tick
+        action.setIconVisibleInMenu(False)  # an icon would hide the tick
         menu.addAction(action)
 
 
@@ -121,7 +129,15 @@ def add_view_menu(window):
     _add(menu, view.collision_menu_action)
     drawing = menu.addMenu(_tr("&Rendering"))
     drawing.setToolTipsVisible(True)
-    _add(drawing, view.texture_mode_action, view.colours_action, view.wireframe_action, view.culling_action, view.origin_action, view.drawmap_action)
+    _add(
+        drawing,
+        view.texture_mode_action,
+        view.colours_action,
+        view.wireframe_action,
+        view.culling_action,
+        view.origin_action,
+        view.drawmap_action,
+    )
     menu.addSeparator()
     _add(menu, view.camera_action)
     layouts = menu.addMenu(_tr("View &Layout"))
@@ -134,8 +150,12 @@ def add_view_menu(window):
     _add(menu, view.frame_action)
     menu.addSeparator()
     _add(menu, panel.gallery_action, view.info_action)
-    full = _action(window, menu, _tr("&Full Screen"), lambda:
-                   window.showNormal() if window.isFullScreen() else window.showFullScreen())
+    full = _action(
+        window,
+        menu,
+        _tr("&Full Screen"),
+        lambda: window.showNormal() if window.isFullScreen() else window.showFullScreen(),
+    )
     full.setShortcut("F11")
     stay_open(menu)
     return menu

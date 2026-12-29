@@ -3,13 +3,13 @@ Parser for the plain-ASCII UI/system string pool found in main.bin (the
 PS1 executable/overlay, not the TXT1/TXT2/TXTD DAT-based dialogue
 system).
 """
+
 from gui.i18n import tr as _tr
 
 TEXT_REGION_START = 0x680
 
-# The one confirmed non-ASCII byte found inside the pool - rendered the
-# same way tombadict-based formats render an unmapped byte, so it's at
-# least visible and round-trippable instead of silently eaten.
+# The only non-ASCII byte confirmed inside the pool. It is shown in the same form as unmapped bytes
+# in the tombadict formats, so that it is visible and saved back unchanged.
 _INLINE_CONTROL_BYTES = {0x01: "{$01}"}
 
 
@@ -17,68 +17,44 @@ class MainBinParseError(Exception):
     pass
 
 
-# THIS POOL IS LATIN-1, NOT THE GAME'S OWN TABLE
+# This pool is Latin-1, not the game's own character table.
 #
-# These are the memory-card and boot messages, which the console draws
-# with its own font rather than out of the font page - so a byte here
-# means what Latin-1 says it means, not what tombadict says. The German
-# and Spanish discs prove it both ways: 0xFC reads "ü" and gives
-# "uberpruft" -> "überprüft", while the game table calls 0xFC {$PAUSE};
-# 0xF1 reads "ñ" for "dañado" and 0xBF "¿" for "¿Continúas?".
+# These are the memory-card and boot messages, drawn with the console's font. 0xFC is "ü" here,
+# while the game's table has {$PAUSE} there.
 #
-# Only 0xA0-0xFF is taken as text. 0x80-0x9F is the C1 control block,
-# which is not printable in Latin-1 and does not appear inside real
-# strings, so it stays an escape rather than becoming an invisible
-# character an editor could not see or retype.
+# Only 0xA0-0xFF is read as text. 0x80-0x9F are control codes in Latin-1 and stay as escapes.
 _LATIN1_FIRST = 0xA0
 
-# GLYPH-BYTE MODE
+# Glyph-byte mode, for translations.
 #
-# Off, a byte from 0xA0 up reads as the Latin-1 character of the same
-# value, which is right for the stock discs (see above). On, it reads as
-# a {$XX} escape instead - the byte itself, spelled out.
+# Off, a byte from 0xA0 up is shown as its Latin-1 character, which is right for the original discs.
+# On, it is shown as an escape such as {$A0}. A translation draws its own letters into spare cells
+# of the font page, and those have no Latin-1 character. This only changes what is shown:
+# encode_bytes() accepts both.
 #
-# That is what a translation needs. The letters a Polish build wants are
-# not in Latin-1 and never will be; what it does instead is draw them
-# into spare cells of the font page, and on this font a cell number IS
-# the byte that selects it. So a glyph put in cell 160 is typed as
-# {$A0}, and formats/text/font_preview.split_runs(raw_cells=True) draws it.
-# Latin-1 would show that same byte as an invisible no-break space,
-# which is why it could not be used before.
-#
-# Encoding is unaffected: encode_bytes() already accepts both spellings,
-# so turning this on changes what you SEE, never what gets written.
-#
-# MAIN.EXE is different from the dialogue files in one important way:
-# its small-font renderer subtracts 0x20 from its input byte before it
-# reaches the 8x8 system-font grid.  A translation table still names the
-# physical cell (because TXTD uses that direct cell number), so a claimed
-# cell 0x91 must be stored as 0xB1 in MAIN.EXE.  That preserves the
-# system symbols in cells 0x61..0x72 while making the custom letters in
-# 0x81..0x92 draw correctly.
-#
-# Older versions wrote the direct byte.  It remains readable as a legacy
-# spelling, but any edit/save writes the canonical byte + 0x20 spelling.
+# MAIN.EXE's small-font routine subtracts 0x20 from a byte before it picks the 8x8 cell. So a letter
+# in cell 0x91 is stored as 0xB1 here, while TXTD stores the cell number itself. Projects from older
+# versions stored the cell number here too; that is still read, and saved the right way.
 _GLYPH_BYTES = False
 
 
 def _claimed():
-    """(canonical raw-byte->letter, legacy raw-byte->letter, shadowed).
+    """(raw byte -> letter, the same for older projects, shadowed).
 
-    Translation claims name font-page cells.  In MAIN.EXE the canonical
-    stored byte is that cell plus 0x20, because f_DrawSmallMenuText
-    subtracts 0x20 before using the system font.  The direct spelling is
-    retained only to open projects made before this distinction was
-    known; encode_bytes always migrates it to the canonical spelling.
+    A translation names font cells. MAIN.EXE stores the cell plus 0x20, because f_DrawSmallMenuText
+    subtracts 0x20. Older projects stored the cell itself, which encode_bytes corrects.
     """
     from formats.text import translation
-    cells = {code: char for code, char in translation.active().chars.items()
-             if char and len(char) == 1 and code + 0x20 <= 0xFF}
+
+    cells = {
+        code: char
+        for code, char in translation.active().chars.items()
+        if char and len(char) == 1 and code + 0x20 <= 0xFF
+    }
     canonical = {code + 0x20: char for code, char in cells.items()}
     # A direct byte may be a real legacy letter only where it isn't also
     # another letter's canonical byte. Canonical bytes always win.
-    legacy = {code: char for code, char in cells.items()
-              if code not in canonical}
+    legacy = {code: char for code, char in cells.items() if code not in canonical}
     shadowed = set(canonical) | set(legacy)
     return canonical, legacy, shadowed
 
@@ -93,12 +69,11 @@ def set_glyph_bytes(on):
 
 
 def _japanese():
-    """Whether the disc open right now is the Japanese one.
-
-    Its pool is Shift-JIS rather than Latin-1, and starts 0x94 further
-    in than every Latin build's - which heuristic_pool_bounds finds on
-    its own once the entries decode as text instead of as escapes."""
+    """Whether the open disc is the Japanese one. Its pool is Shift-JIS and starts 0x94 further in;
+    heuristic_pool_bounds finds that by itself.
+    """
     from formats.text import dicts
+
     return dicts.japanese_disc()
 
 
@@ -106,6 +81,7 @@ def decode_bytes(raw):
     """Raw entry bytes (no terminator) -> displayed text."""
     if _japanese():
         from formats.text import jptext
+
         return jptext.decode_pool(raw)
     claimed, legacy, shadowed = _claimed()
     out = []
@@ -121,7 +97,7 @@ def decode_bytes(raw):
         elif b in _INLINE_CONTROL_BYTES:
             out.append(_INLINE_CONTROL_BYTES[b])
         elif b >= _LATIN1_FIRST and not _GLYPH_BYTES and b not in shadowed:
-            out.append(chr(b))          # Latin-1 is code point == byte
+            out.append(chr(b))  # Latin-1 is code point == byte
         else:
             out.append(f"{{${b:02X}}}")
     return "".join(out)
@@ -147,11 +123,7 @@ def scan_entries(path, region_start=TEXT_REGION_START, region_end=None):
         while i < n and data[i] != 0:
             i += 1
         raw = data[start:i]
-        entries.append({
-            "offset": start,
-            "length": len(raw),
-            "text": decode_bytes(raw),
-        })
+        entries.append({"offset": start, "length": len(raw), "text": decode_bytes(raw)})
         # leave i pointing at the terminating 0x00 (or EOF); the loop's
         # own "if data[i]==0: i+=1; continue" advances past it next pass
 
@@ -159,54 +131,38 @@ def scan_entries(path, region_start=TEXT_REGION_START, region_end=None):
 
 
 def _noise(entries):
-    """How much of a run of entries is escaped bytes rather than
-    readable text - the tell that the scanner has walked off the string
-    pool and is reading code."""
+    """The share of escaped bytes in a run of entries. A high value means the scanner has passed the
+    end of the string pool and is reading code.
+    """
     total = sum(len(e["text"]) for e in entries) or 1
     return sum(e["text"].count("{$") * 6 for e in entries) / total
 
 
-def heuristic_pool_bounds(path, region_start, probe_len,
-                          window=12, noise_threshold=0.5):
-    """(start, end) of the string pool in `path`, for a build whose
-    layout nobody has mapped. Shared by the MAIN.EXE and SOP.BIN
-    editors, which face the same problem with different constants.
+def heuristic_pool_bounds(path, region_start, probe_len, window=12, noise_threshold=0.5):
+    """(start, end) of the string pool in `path`, for a build that is not mapped. Used for MAIN.EXE
+    and SOP.BIN.
 
-    Two things it has to get right, and each was got wrong before:
+        start   the first long run of readable entries. A pool can begin later than in the
+                known builds, and starting in the middle of code would give one huge entry
+        end     the first window that is half noise is stepped through, and the pool ends at
+                the first entry that is noise itself
 
-    START. The pool does not always begin where a known build puts it -
-    the 28-09-99 prototype's MAIN.EXE has it 0x88 bytes further in, so
-    scanning from the usual place lands mid-code and, the scanner being
-    NUL-delimited, yields one enormous unreadable entry. So walk forward
-    to the first sustained run of readable entries instead of assuming.
-
-    END. A window is called noisy once it is HALF noise, which happens
-    half a window BEFORE the pool really ends - that alone was costing
-    the prototypes six entries off MAIN.EXE and, worse, seven of
-    SOP.BIN's twelve story lines. So once a noisy window is found,
-    step through it for the first entry that is noisy on its own and cut
-    there.
-
-    Taking the first noisy run rather than the last still matters: code
-    further out holds scattered debug strings that would otherwise drag
-    the boundary well past the real pool."""
-    entries = scan_entries(path, region_start=region_start,
-                           region_end=region_start + probe_len)
+    The first noisy stretch counts, because scattered debug strings follow further on.
+    """
+    entries = scan_entries(path, region_start=region_start, region_end=region_start + probe_len)
     if len(entries) < window:
         return region_start, region_start
 
     first = 0
-    while (first + window <= len(entries)
-           and _noise(entries[first:first + window]) > noise_threshold):
+    while first + window <= len(entries) and _noise(entries[first : first + window]) > noise_threshold:
         first += 1
     if first + window > len(entries):
         return region_start, region_start
 
     boundary = len(entries)
     for i in range(first + 1, len(entries) - window + 1):
-        if _noise(entries[i:i + window]) > noise_threshold:
-            boundary = next((j for j in range(i, len(entries))
-                             if _noise([entries[j]]) > noise_threshold), i)
+        if _noise(entries[i : i + window]) > noise_threshold:
+            boundary = next((j for j in range(i, len(entries)) if _noise([entries[j]]) > noise_threshold), i)
             break
 
     last = entries[max(boundary, first + 1) - 1]
@@ -215,11 +171,12 @@ def heuristic_pool_bounds(path, region_start, probe_len,
 
 def encode_bytes(text):
     """
-    Displayed text -> raw bytes, inverse of decode_bytes(). Raises
-    MainBinParseError instead of silently producing wrong bytes.
+    Displayed text -> raw bytes, inverse of decode_bytes(). Raises MainBinParseError if the text
+    cannot be encoded.
     """
     if _japanese():
         from formats.text import jptext
+
         try:
             return jptext.encode_pool(text)
         except jptext.JapaneseTextError as exc:
@@ -234,8 +191,8 @@ def encode_bytes(text):
             out.append(0x0A)
             i += 1
             continue
-        if text[i:i + 2] == "{$" and i + 5 <= n and text[i + 4] == "}":
-            hex_part = text[i + 2:i + 4]
+        if text[i : i + 2] == "{$" and i + 5 <= n and text[i + 4] == "}":
+            hex_part = text[i + 2 : i + 4]
             if all(c in "0123456789ABCDEFabcdef" for c in hex_part):
                 out.append(int(hex_part, 16))
                 i += 5
@@ -252,13 +209,18 @@ def encode_bytes(text):
         if _LATIN1_FIRST <= ord(ch) <= 0xFF:
             if ord(ch) in _claimed()[2]:
                 raise MainBinParseError(
-                    _tr("Can't encode Latin-1 character {0!r}: byte 0x{1:02X} is reserved by a translation glyph.").format(ch, ord(ch)))
+                    _tr(
+                        "Can't encode Latin-1 character {0!r}: byte 0x{1:02X} is reserved by a translation glyph."
+                    ).format(ch, ord(ch))
+                )
             out.append(ord(ch))
             i += 1
             continue
         raise MainBinParseError(
-            _tr("Can't encode character {!r} at position {} of text {!r}: no "
-            "cell in the Translation tab is named {!r}, and it is not "
-            "Latin-1 or a {{$XX}} byte escape.").format(ch, i, text, ch)
+            _tr(
+                "Can't encode character {!r} at position {} of text {!r}: no "
+                "cell in the Translation tab is named {!r}, and it is not "
+                "Latin-1 or a {{$XX}} byte escape."
+            ).format(ch, i, text, ch)
         )
     return bytes(out)

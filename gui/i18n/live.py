@@ -11,20 +11,39 @@ import traceback
 from PyQt6.QtCore import Qt, QSignalBlocker
 from PyQt6.QtGui import QAction, QStandardItemModel, QTextCursor
 from PyQt6.QtWidgets import (
-    QAbstractButton, QAbstractItemView, QAbstractSpinBox, QComboBox,
-    QDockWidget, QDoubleSpinBox, QGroupBox, QLabel, QLineEdit, QListWidget,
-    QMenu, QPlainTextEdit, QProgressBar, QSpinBox, QTableWidget, QTabWidget,
-    QTextEdit, QTreeWidget, QTreeWidgetItemIterator, QWidget)
+    QAbstractButton,
+    QAbstractItemView,
+    QAbstractSpinBox,
+    QComboBox,
+    QDockWidget,
+    QDoubleSpinBox,
+    QGroupBox,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QMenu,
+    QPlainTextEdit,
+    QProgressBar,
+    QSpinBox,
+    QTableWidget,
+    QTabWidget,
+    QTextEdit,
+    QTreeWidget,
+    QTreeWidgetItemIterator,
+    QWidget,
+)
 
 # What the app puts around a name: unsaved/playing marks, level numbers, counts.
-_WRAP = re.compile(r"^(\s*(?:⧖ |• )?"
-                   r"(?:\d+-[0-9A-F]+ |\d+\.\d+ |AREA_[0-9A-F]{2} )?)(.*?)"
-                   r"((?: \(\d+\))?(?: \*| ♫|\*|♫)?(?:\.[A-Z]{3,5})?\*?\s*)$", re.S)
+_WRAP = re.compile(
+    r"^(\s*(?:⧖ |• )?"
+    r"(?:\d+-[0-9A-F]+ |\d+\.\d+ |AREA_[0-9A-F]{2} )?)(.*?)"
+    r"((?: \(\d+\))?(?: \*| ♫|\*|♫)?(?:\.[A-Z]{3,5})?\*?\s*)$",
+    re.S,
+)
 _SPLIT = re.compile(r"(<br>|\n| {2,})")
 # tried in turn, so "chest: contents" stays whole inside a comma list
 _LISTS = (re.compile(r"( - )"), re.compile(r"(, | \| )"), re.compile(r"( \(|\))"), re.compile(r"(: (?=\D))"))
-_ROLES = (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole,
-          Qt.ItemDataRole.StatusTipRole)
+_ROLES = (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole, Qt.ItemDataRole.StatusTipRole)
 
 # translation -> catalog key it was made from, so a round trip is exact
 _made = {}
@@ -60,12 +79,18 @@ class Translator:
             if "{" in shown:
                 self._pattern(shown, wanted)
         # longest first, so a sentence goes before the words inside it
-        self.fragments = sorted((shown for shown, (wanted, key) in self.exact.items()
-                                 # short phrases turn up inside untranslated prose
-                                 if shown != wanted and " " in shown
-                                 # judged on the English, so both directions agree
-                                 and (len(_english(key)) >= 16 or not shown[0].isalnum())
-                                 and "{" not in shown), key=len, reverse=True)
+        self.fragments = sorted(
+            (
+                shown
+                for shown, (wanted, key) in self.exact.items()
+                # short phrases turn up inside untranslated prose
+                if shown != wanted and " " in shown
+                # judged on the English, so both directions agree
+                and (len(_english(key)) >= 16 or not shown[0].isalnum()) and "{" not in shown
+            ),
+            key=len,
+            reverse=True,
+        )
         # most literal text first: the most specific template wins
         self.patterns.sort(key=lambda p: -p[0])
 
@@ -121,8 +146,9 @@ class Translator:
             return head + self._known(core) + tail
         # several whole entries joined together beat one loose template
         parts = _SPLIT.split(text)
-        if len(parts) > 1 and all(p in self.exact or _SPLIT.fullmatch(p)
-                                  or not any(c.isalpha() for c in p) for p in parts):
+        if len(parts) > 1 and all(
+            p in self.exact or _SPLIT.fullmatch(p) or not any(c.isalpha() for c in p) for p in parts
+        ):
             return "".join(self.exact[p][0] if p in self.exact else p for p in parts)
         for size, anchor, regex, names, target in self.patterns:
             if anchor not in text:
@@ -130,10 +156,11 @@ class Translator:
             match = regex.fullmatch(text)
             # a field spanning lines, or a long one in a thin template, is
             # prose that merely contains the words
-            if match and not any("\n" in g or (size < 6 and len(g) > 60)
-                                 for g in match.groups()) \
-                    and not (regex.pattern.endswith(".*?)") and match.groups()
-                             and " - " in match.groups()[-1]):
+            if (
+                match
+                and not any("\n" in g or (size < 6 and len(g) > 60) for g in match.groups())
+                and not (regex.pattern.endswith(".*?)") and match.groups() and " - " in match.groups()[-1])
+            ):
                 return self._fill(match, names, target)
         # before splitting: some entries begin with a newline or ". "
         glued = self._pieces(text)
@@ -159,8 +186,12 @@ class Translator:
                 text = re.sub(before + re.escape(shown) + after, lambda _m: wanted, text)
         for size, anchor, regex, names, target in self.patterns:
             # only templates closed by words on both ends can be found mid-text
-            if size >= 6 and anchor in text and not regex.pattern.startswith("(?P<") \
-                    and not regex.pattern.endswith(".*?)"):
+            if (
+                size >= 6
+                and anchor in text
+                and not regex.pattern.startswith("(?P<")
+                and not regex.pattern.endswith(".*?)")
+            ):
                 text = regex.sub(lambda m: self._fill(m, names, target), text)
         return text
 
@@ -172,7 +203,7 @@ class Translator:
                 continue
             if name == "":
                 name, auto = str(auto), auto + 1
-            if name in names and spec != ".0":      # .0 drops a plural ending
+            if name in names and spec != ".0":  # .0 drops a plural ending
                 out += self(match.group("f%d" % names.index(name)))
         return out
 
@@ -203,13 +234,11 @@ def _items(tr, view):
             rows += 1
         for item in todo:
             for c in range(view.columnCount()):
-                _item_data(tr, lambda r: item.data(c, r),
-                           lambda r, v: item.setData(c, r, v))
+                _item_data(tr, lambda r: item.data(c, r), lambda r, v: item.setData(c, r, v))
     elif isinstance(view, QTableWidget):
         todo = [view.horizontalHeaderItem(c) for c in range(view.columnCount())]
         todo += [view.verticalHeaderItem(r) for r in range(view.rowCount())]
-        todo += [view.item(r, c) for r in range(view.rowCount())
-                 for c in range(view.columnCount())]
+        todo += [view.item(r, c) for r in range(view.rowCount()) for c in range(view.columnCount())]
         for item in todo:
             if item is not None:
                 _item_data(tr, item.data, item.setData)
@@ -220,7 +249,7 @@ def _items(tr, view):
                 _item_data(tr, item.data, item.setData)
     elif isinstance(view.model(), QStandardItemModel):
         model = view.model()
-        game = view.property("game_text")       # only folders and headers are ours
+        game = view.property("game_text")  # only folders and headers are ours
         todo = [model.invisibleRootItem()]
         while todo:
             parent = todo.pop()
@@ -231,14 +260,20 @@ def _items(tr, view):
                         _item_data(tr, item.data, lambda r, v: item.setData(v, r))
                         todo.append(item)
         for c in range(model.columnCount()):
-            _item_data(tr, lambda r: model.headerData(c, Qt.Orientation.Horizontal, r),
-                       lambda r, v: model.setHeaderData(c, Qt.Orientation.Horizontal, v, r))
+            _item_data(
+                tr,
+                lambda r: model.headerData(c, Qt.Orientation.Horizontal, r),
+                lambda r, v: model.setHeaderData(c, Qt.Orientation.Horizontal, v, r),
+            )
 
 
 def _widget(tr, w):
-    for get, put in (("toolTip", "setToolTip"), ("statusTip", "setStatusTip"),
-                     ("whatsThis", "setWhatsThis"),
-                     ("accessibleName", "setAccessibleName")):
+    for get, put in (
+        ("toolTip", "setToolTip"),
+        ("statusTip", "setStatusTip"),
+        ("whatsThis", "setWhatsThis"),
+        ("accessibleName", "setAccessibleName"),
+    ):
         _put(tr, getattr(w, get), getattr(w, put))
     if w.isWindow():
         _put(tr, w.windowTitle, w.setWindowTitle)
@@ -300,12 +335,14 @@ def _switcher(old, new):
             else:
                 return from_old(text)
         elif not old and new.get(english) != text and from_english(english) == text:
-            return text                 # already rendered, leave it
+            return text  # already rendered, leave it
         result = from_english(english) if new else english
         if result != text:
             _origin[result] = english
         return result
+
     return tr
+
 
 def relabel(app, old, new):
     tr = _switcher(old, new)
@@ -319,15 +356,19 @@ def relabel(app, old, new):
         # an exception escaping a Qt callback closes the whole app
         try:
             if isinstance(obj, QAction):
-                for get, put in (("text", "setText"), ("iconText", "setIconText"),
-                                 ("toolTip", "setToolTip"), ("statusTip", "setStatusTip")):
+                for get, put in (
+                    ("text", "setText"),
+                    ("iconText", "setIconText"),
+                    ("toolTip", "setToolTip"),
+                    ("statusTip", "setStatusTip"),
+                ):
                     _put(tr, getattr(obj, get), getattr(obj, put))
             else:
                 _widget(tr, obj)
         except Exception:
             traceback.print_exc()
         del block
-    # panels holding their own text, and anything painted by hand
+    # panels with their own text, and everything painted by hand
     for obj in objects.values():
         if isinstance(obj, QWidget):
             if hasattr(obj, "retranslate"):

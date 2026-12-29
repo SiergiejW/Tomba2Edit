@@ -1,13 +1,12 @@
-"""Undo/redo for the Level Editor's edits.
+"""Undo and redo for the Level Editor.
 
-A snapshot holds exactly what those edits change: which instances and
-pickups exist, every instance's and record's fields, the model bindings.
-Records and instances are restored in place, so every reference to them
-(an instance's placement, a pickup's contents) stays valid. Restoring
-rebuilds the scene the way an added pickup does.
+A snapshot holds what an edit can change: which instances and pickups exist, their fields, and the
+model bindings. Objects are restored in place, so references to them stay valid.
 
-A deleted object, and most new ones, change the level's files instead, and
-the level is read again. Such a step holds the files themselves (FileStep)."""
+Deleting an object, and adding most of them, changes the level's files instead, and the level is
+read again. Such a step holds the files themselves (FileStep).
+"""
+
 import copy
 from contextlib import contextmanager
 from pathlib import Path
@@ -45,7 +44,12 @@ class FileStep:
 
     def at(self, moved):
         """The same step where the files are now: {old path: new path}."""
-        return FileStep(*({moved.get(path, path): data for path, data in files.items()} for files in (self.before, self.after)))
+        return FileStep(
+            *(
+                {moved.get(path, path): data for path, data in files.items()}
+                for files in (self.before, self.after)
+            )
+        )
 
     def flipped(self):
         return FileStep(self.after, self.before)
@@ -57,11 +61,15 @@ class FileStep:
             have, now = self.after[path], Path(path).read_bytes()
             if now != have:
                 if not len(want) == len(have) == len(now):
-                    raise ValueError(_tr("The level's files have changed since, so this step can't be taken back."))
+                    raise ValueError(
+                        _tr("The level's files have changed since, so this step can't be taken back.")
+                    )
                 old, new, live = (np.frombuffer(data, np.uint8) for data in (want, have, now))
                 touched = old != new
                 if (live[touched] != new[touched]).any():
-                    raise ValueError(_tr("The level's files have changed since, so this step can't be taken back."))
+                    raise ValueError(
+                        _tr("The level's files have changed since, so this step can't be taken back.")
+                    )
                 want = np.where(touched, old, live).tobytes()
             out[path] = want
         return out
@@ -80,13 +88,15 @@ class LevelUndo:
         self.panel = panel
         self.undo_stack, self.redo_stack = [], []
         self._last = (None, 0.0)
-        self._base = None            # the files before the oldest snapshot
-        self.rebuilt = 0             # how often the project was read anew
-        self._edit = None            # [the steps so far, the files after them] while files() runs
-        self.changed = None          # callable, told when the stacks change
+        self._base = None  # the files before the oldest snapshot
+        self.rebuilt = 0  # how often the project was read anew
+        self._edit = None  # [the steps so far, the files after them] while files() runs
+        self.changed = None  # callable, told when the stacks change
 
     def clear(self):
-        self.undo_stack.clear(); self.redo_stack.clear(); self._last = (None, 0.0)
+        self.undo_stack.clear()
+        self.redo_stack.clear()
+        self._last = (None, 0.0)
         self._base = None
         self._notify()
 
@@ -145,8 +155,13 @@ class LevelUndo:
         """Round an edit that writes the level's files and reads it again: it becomes one step, and those before it
         stay."""
         panel = self.panel
-        if (self._edit is not None or panel.scene is None or panel._loading or not panel.scene.overlay_path
-                or not panel.apply_changes()):
+        if (
+            self._edit is not None
+            or panel.scene is None
+            or panel._loading
+            or not panel.scene.overlay_path
+            or not panel.apply_changes()
+        ):
             yield
             return
         self._edit, rebuilt, count = [self.settled(), self._read()], self.rebuilt, len(self.undo_stack)
@@ -178,10 +193,13 @@ class LevelUndo:
 
     def _paths(self):
         """{name: path} of MAIN.EXE and every level's overlay: a pair can stand in two levels."""
-        from game import level_files
+        from game.levels import level_files
+
         panel = self.panel
-        found = {"main": level_files.main_of(panel.exe_path),
-                 **{chunk: panel.overlay_for_area(chunk) for chunk, _version in panel.levels}}
+        found = {
+            "main": level_files.main_of(panel.exe_path),
+            **{chunk: panel.overlay_for_area(chunk) for chunk, _version in panel.levels},
+        }
         return {name: str(path) for name, path in found.items() if path and Path(path).is_file()}
 
     def _read(self):

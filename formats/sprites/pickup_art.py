@@ -1,88 +1,62 @@
-"""What a crystal or an apple looks like, read out of MAIN.EXE.
+"""What a crystal, an apple or another pickup looks like, read from MAIN.EXE.
 
-A pickup carries no art of its own. Its record (game/placement.py)
-says only which REWARD it is - 0 is the one-heart apple, 4 the hundred-AP
-orange crystal - and one resident routine draws them all, looking the
-rest up by that reward. Two tables settle it.
+A pickup's record only has the reward number: 0 is the one-heart apple, 4 the hundred-AP orange
+crystal. Two tables give the rest.
 
-THE REWARD TABLE, at 0x800A29CC, eight bytes each - the base and the
-field order are the routine's own, read off the lui/addiu pair at
-0x8004A8A4 rather than guessed:
+Rewards, at 0x800A29CC, eight bytes each:
 
-    i16 sequence          which animation to play - an index into the
-                          sequence table below
-    u16 clut              the palette to draw it with, as a PSX CLUT
-                          attribute. 1 means "not a resident sprite":
-                          the pickup comes out of the area's own bank
-                          instead, and both the sequence table and the
-                          file it indexes are different ones
+    i16 sequence          which animation to play, an index into the table below
+    u16 clut              the palette. 1 means the picture is in the area's own sprites
     u8  width, height     the pickup's box, in world units
-    i16 item              which inventory item it grants, -1 for the
-                          ones that are health or AP rather than a thing
+    i16 item              the inventory item it gives, -1 for health and AP
 
-THE SEQUENCE TABLE, at 0x80017334: a pointer per sequence, each to a run
-of four-byte steps -
+Animations, at 0x80017334: a pointer per sequence to four-byte steps:
 
-    u16 frame             which sprite of the bank to show
-    u16 control           the top two bits are what to do next and the
-                          low fourteen are how many ticks to wait:
-                            0x0000  show it, then fall through
-                            0x4000  show it, then jump to the address in
-                                    the NEXT word
-                            0x8000  show it and stop there
-                            0xC000  jump as 0x4000 and take the step
-                                    jumped to as the current one
+    u16 frame             which sprite to show
+    u16 control           the low 14 bits are how many ticks to wait, the top two what
+                          comes next:
+                            0x0000  the next step
+                            0x4000  jump to the address in the next word
+                            0x8000  stop here
+                            0xC000  jump, and take that step as the current one
 
-That is the whole animation system. The orange crystal is sequence 1 and
-reads 6,5,4,3,2,1,2,3,4,5 at two ticks a frame before jumping back to
-the top - a ten-step loop that swings between frames 1 and 6.
-
-WHICH BANK THE FRAMES ARE NUMBERED IN
-
-Two of them. A clut of 1 means the reward is not a resident sprite: its
-frames come out of the AREA's own SPRT - SDAT file 10, which is where
-the routine's second resource base 0x800ECF80 points, ten entries into
-the file table at 0x800ECF58 - and its sequences out of a per-area table
-the overlay holds, addressed by 0x800A58FC[area]. Everything else uses
-the resident bank, the SPRT at the very front of the DAT that every area
-shares, and the sequence table above.
+Rewards with a clut of 1 take their frames from the area's SPRT (SDAT file 10) and their sequences
+from the overlay's table at 0x800A58FC[area]. All others use the sprites at the front of the DAT,
+which every area shares.
 """
+
 import struct
 from dataclasses import dataclass
 
-from game import game_build
+from game.builds import game_build
 from psx import vram as psx_vram
 from gui.i18n import tr as _tr, N_
 
 # The PS-EXE header holds the load address at 0x18 and the image from
-# 0x800 - the same two numbers game/placement.py reads.
+# 0x800 - the same two numbers game/objects/placement.py reads.
 EXE_MAGIC = b"PS-X EXE"
 EXE_BASE_AT = 0x18
 EXE_TEXT = 0x800
 
 REWARD_TABLE = 0x800A29CC
 REWARD = struct.Struct("<hHBBh")
-REWARD_SIZE = REWARD.size          # 8
-# The demos' record is ten bytes: the box's doubled width and height sit
-# beside the plain ones rather than being worked out, and the item follows.
-# f_InitializeSpriteGroundPickupFromRewardSelector reads +4..+7 and +8
-# there, where US retail reads +4, +5 and +6.
+REWARD_SIZE = REWARD.size  # 8
+# The demos use a ten-byte record: it also stores the box's doubled width and height, followed by
+# the item. f_InitializeSpriteGroundPickupFromRewardSelector reads +4..+7 and +8 there, where US
+# retail reads +4, +5 and +6.
 DEMO_REWARD = struct.Struct("<hHBBBBh")
 
-# The table has no terminator, so it is read to a length. Fifty is where
-# it stops making sense - entry 50 asks for sprite 2912 out of a bank of
-# a few hundred - and the highest reward the disc actually uses is 37.
+# The table has no terminator, so a fixed length is used. Entry 50 is invalid (it has sprite 2912,
+# and the bank has a few hundred), and the highest reward used on the disc is 37.
 REWARD_COUNT = 51
 
-# A reward's top bit isn't part of the number: the spawner keeps it as a
-# flag of its own and masks the reward down to seven bits before looking
-# anything up.
+# A reward's top bit is not part of its number. The spawner stores it as a separate flag and masks
+# the reward to seven bits before the lookup.
 REWARD_MASK = 0x7F
 
 SEQUENCE_TABLE = 0x80017334
 
-# The other bank: a pointer per area, into that area's own overlay, and
-# the SDAT id its sprites live in.
+# The other bank: a pointer per area into the area's overlay, and the SDAT id of its sprites.
 AREA_SEQUENCES = 0x800A58FC
 AREA_SEQUENCE_COUNT = 22
 AREA_BANK_FILE = 10
@@ -90,16 +64,15 @@ AREA_BANK_FILE = 10
 # Where an overlay lands, for reading a per-area sequence out of one.
 OVERLAY_BASE = 0x80108F9C
 STEP = struct.Struct("<HH")
-STEP_SIZE = 8                      # a jump step carries its target too
+STEP_SIZE = 8  # a jump step also has its target
 
 # What the top two bits of a step's control word say to do.
 GO_ON, JUMP, STOP, JUMP_RELOAD = 0x0000, 0x4000, 0x8000, 0xC000
 OPCODE, TICKS = 0xC000, 0x3FFF
 
-# The clut field has two values that aren't palettes. 1 says the pickup
-# isn't a resident sprite at all; 0 says draw it with whatever palette
-# the sprite itself carries, which is what the routine's `field_0x5c = 0`
-# leaves behind. Anything else overrides the sprite's own.
+# Two values of the clut field are not palettes. 1 means the pickup is not a resident sprite. 0
+# means it is drawn with the sprite's own palette (the routine sets `field_0x5c = 0`). Any other
+# value replaces the sprite's palette.
 AREA_BANK = 1
 OWN_PALETTE = 0
 
@@ -112,42 +85,53 @@ MAX_STEPS = 64
 # is touched. Everything not listed grants the inventory item the reward
 # table names, so it is described by that instead.
 GRANTS = {
-    0: "+1 heart", 1: "+2 hearts",
-    4: "100 AP", 5: "200 AP", 6: "500 AP", 7: "1,000 AP",
-    8: "5,000 AP", 9: "10,000 AP", 10: "20,000 AP", 11: "100,000 AP",
+    0: "+1 heart",
+    1: "+2 hearts",
+    4: "100 AP",
+    5: "200 AP",
+    6: "500 AP",
+    7: "1,000 AP",
+    8: "5,000 AP",
+    9: "10,000 AP",
+    10: "20,000 AP",
+    11: "100,000 AP",
     17: N_("magic gauge"),
 }
 
 
-# Chests are the exception: they are models, not sprites. The routine at
-# 0x80040410 builds one out of TWO parts of file 1 - a body and a lid -
-# and takes both group numbers from this table, indexed by which chest it
-# is. Red and green are confirmed from savestates; 2 and 3 are the other
-# two colours, in an order nobody has checked yet.
+# Chests are models and not sprites. The routine at 0x80040410 builds one from two parts of file 1,
+# a body and a lid, with both group numbers from this table, indexed by the type of chest. Red and
+# green are confirmed from savestates; 2 and 3 are the other two colours, in an unverified order.
 CHEST_MODELS = 0x800A3B28
 CHEST_KIND_COUNT = 4
 CHEST_PARTS = 2
 CHEST_FILE = 1
 
-# Where each of those two parts sits relative to the chest's own origin,
-# six bytes of x, y, z apiece. This is the whole of a chest's skeleton:
-# the body is at the origin and the lid is lifted off it. Without it the
-# two are drawn at the same point and grow through each other.
+# Position of the two parts relative to the chest's origin, six bytes each (x, y, z). The body is at
+# the origin and the lid is above it.
 CHEST_OFFSETS = 0x800A3B1C
 OFFSET = struct.Struct("<hhh")
 
-# What every item is called. Twelve bytes each, the last eight being
-# pointers to the name and the description - and on the retail disc
-# those point at strings inside MAIN.EXE, so the names can just be read.
+# The item names. Twelve bytes each, the last eight being pointers to the name and the description.
+# On the retail disc those strings are in MAIN.EXE, so the names can be read directly.
 ITEM_TABLE = 0x800A2BE8
 ITEM = struct.Struct("<BBBBII")
 ITEM_COUNT = 0xA8
 
-# US retail's; another build's while it is open (game/game_build.py).
-_BUILD = game_build.Addresses(globals(), main=(
-    "REWARD_TABLE", "SEQUENCE_TABLE", "AREA_SEQUENCES", "OVERLAY_BASE",
-    "CHEST_MODELS", "CHEST_OFFSETS", "ITEM_TABLE"),
-    slots=("AREA_BANK_FILE", "CHEST_FILE"))
+# US retail's; another build's while it is open (game/builds/game_build.py).
+_BUILD = game_build.Addresses(
+    globals(),
+    main=(
+        "REWARD_TABLE",
+        "SEQUENCE_TABLE",
+        "AREA_SEQUENCES",
+        "OVERLAY_BASE",
+        "CHEST_MODELS",
+        "CHEST_OFFSETS",
+        "ITEM_TABLE",
+    ),
+    slots=("AREA_BANK_FILE", "CHEST_FILE"),
+)
 
 # A name ends at a nul and breaks over a newline in the menus.
 NUL = b"\x00"
@@ -162,23 +146,23 @@ class PickupArtError(ValueError):
 class Frame:
     """One step of an animation."""
 
-    frame: int              # which sprite of the bank
-    ticks: int              # how long it stays up
+    frame: int  # which sprite of the bank
+    ticks: int  # how long it stays up
 
 
 @dataclass
 class RewardArt:
-    """Everything the game knows about how one reward is drawn."""
+    """The game's data for drawing one reward."""
 
     reward: int
     width: int
     height: int
-    item: int               # -1 when it grants health or AP, not a thing
+    item: int  # -1 when it grants health or AP, not a thing
     sequence: int
     clut: int
-    frames: tuple = ()      # the sequence, expanded
-    loops: bool = False     # whether it runs forever or stops on the last
-    name: str = ""          # what the item it grants is called, if any
+    frames: tuple = ()  # the sequence, expanded
+    loops: bool = False  # whether it runs forever or stops on the last
+    name: str = ""  # what the item it grants is called, if any
     semi_transparent: bool = False
 
     @property
@@ -188,8 +172,7 @@ class RewardArt:
 
     @property
     def resident(self):
-        """Whether it comes out of the shared sprite bank. The handful
-        that don't are drawn from their own area's."""
+        """Whether it is from the shared sprite bank. A few are from their area's bank."""
         return self.clut != AREA_BANK
 
     @property
@@ -200,8 +183,9 @@ class RewardArt:
 
     @property
     def clut_xy(self):
-        """Where the palette it is recoloured with sits in VRAM, in
-        halfword coordinates, or None when it keeps its own."""
+        """VRAM position of its palette, in halfword coordinates, or None when it uses the sprite's
+        own.
+        """
         return psx_vram.clut_xy(self.clut) if self.recolored else None
 
     @property
@@ -229,8 +213,10 @@ class RewardArt:
         elif self.resident:
             palette = _tr("the sprite's own palette")
         else:
-            palette = _tr("drawn from the area's own bank")
-        return (_tr('reward {0}: {1}x{2}, frames {3}{4}, {5}').format(self.reward, self.width, self.height, frames, ' looping' if self.loops else '', palette))
+            palette = _tr("drawn from the area's bank")
+        return _tr('reward {0}: {1}x{2}, frames {3}{4}, {5}').format(
+            self.reward, self.width, self.height, frames, ' looping' if self.loops else '', palette
+        )
 
 
 def _image(exe_path):
@@ -292,8 +278,7 @@ def chest_models(exe_path):
     data, base = _image(exe_path)
     out = {}
     for kind in range(CHEST_KIND_COUNT):
-        at = _at(data, base, CHEST_MODELS + kind * CHEST_PARTS * 2,
-                 CHEST_PARTS * 2)
+        at = _at(data, base, CHEST_MODELS + kind * CHEST_PARTS * 2, CHEST_PARTS * 2)
         groups = struct.unpack_from(f"<{CHEST_PARTS}H", data, at)
         out[kind] = tuple((CHEST_FILE, group) for group in groups)
     return out
@@ -305,10 +290,11 @@ def exe_text(raw):
     if not game_build.current().japanese:
         return raw.decode("latin-1")
     from formats.text import jptext
+
     out, at = [], 0
     while at < len(raw):
         char = jptext.char_for(raw[at] << 8 | raw[at + 1]) if at + 1 < len(raw) else None
-        out.append(char or bytes(raw[at:at + 1]).decode("shift_jis", "replace"))
+        out.append(char or bytes(raw[at : at + 1]).decode("shift_jis", "replace"))
         at += 2 if char else 1
     return "".join(out)
 
@@ -321,8 +307,9 @@ def item_names(exe_path):
     data, base = _image(exe_path)
     out = {}
     from formats.text import jptext
+
     if jptext.chinese() and game_build.current().japanese:
-        return out          # numbers of glyphs the translators drew themselves, not characters
+        return out  # numbers of glyphs the translators drew themselves, not characters
     for item in range(ITEM_COUNT):
         try:
             at = _at(data, base, ITEM_TABLE + item * ITEM.size, ITEM.size)
@@ -334,13 +321,13 @@ def item_names(exe_path):
         except PickupArtError:
             continue
         last = data.find(NUL, first)
-        text = data[first:last if last >= 0 else first]
+        text = data[first : last if last >= 0 else first]
         if text:
             out[item] = exe_text(text).replace(BREAK, " ")
     return out
 
 
-UNUSED_ITEMS = (13, 85)     # "(empty)" and "(not use1)" in the item table of every full release
+UNUSED_ITEMS = (13, 85)  # "(empty)" and "(not use1)" in the item table of every full release
 
 
 def item_choices(exe_path):
@@ -350,27 +337,27 @@ def item_choices(exe_path):
 
 def unused_items(exe_path):
     """The items the game never gives, named in brackets in its own table."""
-    return {i for i, name in item_names(exe_path).items()
-            if name.strip()[:1] in ('(', '\uff08')} or set(UNUSED_ITEMS)
+    return {i for i, name in item_names(exe_path).items() if name.strip()[:1] in ('(', '\uff08')} or set(
+        UNUSED_ITEMS
+    )
 
 
 def chest_offsets(exe_path):
-    """((x, y, z), ...) for a chest's parts, in the game's own axes.
+    """((x, y, z), ...) for a chest's parts, in the game's axes.
 
-    The same for every kind - only the models differ - so it is one
-    tuple rather than one per chest."""
+    The same for every kind of chest; only the models differ.
+    """
     data, base = _image(exe_path)
     at = _at(data, base, CHEST_OFFSETS, CHEST_PARTS * OFFSET.size)
-    return tuple(OFFSET.unpack_from(data, at + i * OFFSET.size)
-                 for i in range(CHEST_PARTS))
+    return tuple(OFFSET.unpack_from(data, at + i * OFFSET.size) for i in range(CHEST_PARTS))
 
 
 def _area_sequence(exe, exe_base, overlay, area, index):
-    """(frames, loops) for a sequence out of ONE AREA's own table.
+    """(frames, loops) for a sequence from one area's own table.
 
-    Same steps as the resident sequences, but both the table of pointers
-    and the steps themselves live in the overlay - so the walk is over
-    the overlay's bytes, at the overlay's own load address."""
+    Same steps as the resident sequences, but the pointer table and the steps are in the overlay, so
+    the overlay's bytes and load address are used.
+    """
     at = _at(exe, exe_base, AREA_SEQUENCES + area * 4, 4)
     table = struct.unpack_from("<I", exe, at)[0]
     if not table:
@@ -414,11 +401,11 @@ def _reward(record, data, at):
 
 
 def reward_art(exe_path, count=REWARD_COUNT, overlay=None, area=None):
-    """{reward: RewardArt} for every reward MAIN.EXE describes.
+    """{reward: RewardArt} for every reward in MAIN.EXE.
 
-    `overlay` and `area` are wanted only for the handful of rewards
-    drawn out of the area's own bank - without them those come back with
-    no frames rather than wrong ones."""
+    `overlay` and `area` are only needed for the few rewards drawn from the area's bank. Without
+    them those have no frames.
+    """
     data, base = _image(exe_path)
     names = item_names(exe_path)
     record = DEMO_REWARD if game_build.current().demo else REWARD
@@ -426,34 +413,44 @@ def reward_art(exe_path, count=REWARD_COUNT, overlay=None, area=None):
     for reward in range(count):
         at = _at(data, base, REWARD_TABLE + reward * record.size, record.size)
         sequence, clut, width, height, item = _reward(record, data, at)
-        art = RewardArt(reward=reward, width=width, height=height, item=item,
-                        sequence=sequence, clut=clut,
-                        name=names.get(item, ""))
+        art = RewardArt(
+            reward=reward,
+            width=width,
+            height=height,
+            item=item,
+            sequence=sequence,
+            clut=clut,
+            name=names.get(item, ""),
+        )
         try:
             if art.resident:
                 art.frames, art.loops = _sequence(data, base, sequence)
             elif overlay and area is not None and 0 <= area < AREA_SEQUENCE_COUNT:
-                art.frames, art.loops = _area_sequence(data, base, overlay,
-                                                       area, sequence)
+                art.frames, art.loops = _area_sequence(data, base, overlay, area, sequence)
         except PickupArtError:
             art.frames, art.loops = (), False
         out[reward] = art
-    # Optional editor rewards live in the same reserved overlay window in
-    # every area, reached by audited MAIN instruction patches. Keep native
-    # definitions unchanged; only the tagged extension supplies extras.
+    # The editor's extra rewards are stored in the same reserved overlay window in every area and
+    # read through patched instructions in MAIN.EXE. The original definitions do not change.
     if overlay:
-        from game.pickup_edit import custom_reward_records
+        from game.objects.pickup_edit import custom_reward_records
+
         for reward, fields in custom_reward_records(data, overlay).items():
             sequence, clut, width, height, item = fields
-            art = RewardArt(reward=reward, width=width, height=height, item=item,
-                            sequence=sequence, clut=clut,
-                            name=names.get(item, _tr('item {0}').format(item)))
+            art = RewardArt(
+                reward=reward,
+                width=width,
+                height=height,
+                item=item,
+                sequence=sequence,
+                clut=clut,
+                name=names.get(item, _tr('item {0}').format(item)),
+            )
             try:
                 if art.resident:
                     art.frames, art.loops = _sequence(data, base, sequence)
                 elif area is not None and 0 <= area < AREA_SEQUENCE_COUNT:
-                    art.frames, art.loops = _area_sequence(data, base, overlay,
-                                                           area, sequence)
+                    art.frames, art.loops = _area_sequence(data, base, overlay, area, sequence)
             except PickupArtError:
                 pass
             out[reward] = art

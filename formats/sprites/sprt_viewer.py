@@ -1,25 +1,32 @@
-"""SPRT viewer - the sprite banks of TOMBA2.DAT, drawn against the
-area's own VRAM.
+"""SPRT viewer: all sprites of a bank on a grid, or one on its own.
 
-Two views over the same bank: the whole thing as a contact sheet, every
-sprite on a grid registered to its origin, or one sprite on its own.
-Either way the pieces are what's interesting, so the table underneath
-lists them with the draw order that decides which of them covers which
-(the file has no Z - see formats/sprites/sprt_parser.py).
+The table below lists the pieces in drawing order, which decides what covers what.
 """
+
 import os
 
 from PIL.ImageQt import ImageQt
 from PyQt6.QtCore import Qt, QRect
 from PyQt6.QtGui import QColor, QPen
 from PyQt6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QFileDialog, QHBoxLayout, QHeaderView,
-    QLabel, QMessageBox, QPushButton, QScrollArea, QSplitter, QTableWidget,
-    QTableWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView,
+    QCheckBox,
+    QFileDialog,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QSplitter,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
 )
 
 from game import labels
-from game import placement
+from game.objects import placement
 from psx.vram import VRAMError
 from gui.widgets import panel_title
 from gui.widgets.pixel_canvas import PixelCanvas, fit_zoom, zoom_label
@@ -27,7 +34,12 @@ from formats.sprites import sprt_edit
 from formats.sprites.sprt_edit_panel import SpriteEditPanel
 from formats.sprites.sprt_parser import SPRTError, load_sprt
 from formats.sprites.sprt_render import (
-    VRAMTextures, draw_cell_borders, piece_color, render_sheet, render_sprite)
+    VRAMTextures,
+    draw_cell_borders,
+    piece_color,
+    render_sheet,
+    render_sprite,
+)
 from gui.i18n import tr as _tr
 
 # Which columns of the sprite table hold the name somebody typed and the
@@ -36,10 +48,8 @@ from gui.i18n import tr as _tr
 NAME_COLUMN = 0
 INDEX_COLUMN = 1
 
-# Sprites are small, so a view opens zoomed to fit rather than at 1:1,
-# where a 24x24 sprite would be a speck in a 900px pane. The caps keep
-# the fit sane in the other direction: a one-piece 8x8 sprite blown up
-# 24x is no more readable than at 8x.
+# A view opens zoomed to fit, because sprites are small. The zoom is limited: an 8x8 sprite is not
+# more readable at 24x than at 8x.
 DEFAULT_ZOOM = 4
 SHEET_MAX_FIT_ZOOM = 4
 SPRITE_MAX_FIT_ZOOM = 8
@@ -61,19 +71,27 @@ class SpriteCanvas(PixelCanvas):
     def __init__(self, parent=None):
         super().__init__(zoom=DEFAULT_ZOOM, parent=parent)
         self.mode = "sheet"
-        self.origin = (0, 0)          # sprite mode: origin inside the image
-        self.cell = (1, 1, 0, 0)      # sheet mode: (w, h, origin x, origin y)
+        self.origin = (0, 0)  # sprite mode: origin inside the image
+        self.cell = (1, 1, 0, 0)  # sheet mode: (w, h, origin x, origin y)
         self.columns = SHEET_COLUMNS
         self.sprite_count = 0
         self.selected = None
-        self.piece_rects = []         # (index, x, y, w, h) in image pixels
+        self.piece_rects = []  # (index, x, y, w, h) in image pixels
         self.highlighted_piece = None
         self.show_origin = True
         self.show_outlines = False
         self.show_grid = True
 
-    def set_content(self, image, mode, origin=(0, 0), cell=(1, 1, 0, 0),
-                    columns=SHEET_COLUMNS, sprite_count=0, piece_rects=()):
+    def set_content(
+        self,
+        image,
+        mode,
+        origin=(0, 0),
+        cell=(1, 1, 0, 0),
+        columns=SHEET_COLUMNS,
+        sprite_count=0,
+        piece_rects=(),
+    ):
         self.mode = mode
         self.origin = origin
         self.cell = cell
@@ -111,7 +129,7 @@ class SpriteCanvas(PixelCanvas):
         s = self.scaled
         cell_w, cell_h = max(s(cw), 1), max(s(ch), 1)
         rows = (self.sprite_count + self.columns - 1) // max(self.columns, 1)
-        # Only the cells the repaint actually touches.
+        # Only the cells in the repainted area.
         first_col = max(0, area.left() // cell_w)
         last_col = min(self.columns - 1, area.right() // cell_w)
         first_row = max(0, area.top() // cell_h)
@@ -133,9 +151,14 @@ class SpriteCanvas(PixelCanvas):
                     painter.drawLine(x, y - 3, x, y + 3)
         if self.selected is not None and self.selected < self.sprite_count:
             painter.setPen(QPen(SELECTION_COLOR, 2))
-            painter.drawRect(QRect((self.selected % self.columns) * cell_w,
-                                   (self.selected // self.columns) * cell_h,
-                                   cell_w, cell_h))
+            painter.drawRect(
+                QRect(
+                    (self.selected % self.columns) * cell_w,
+                    (self.selected // self.columns) * cell_h,
+                    cell_w,
+                    cell_h,
+                )
+            )
 
     def _paint_sprite_overlays(self, painter):
         s = self.scaled
@@ -174,14 +197,13 @@ class SPRTViewer(QWidget):
         self._blob = None
         self.textures = None
         self.current_index = None
-        self._sprite_images = {}     # sprite index -> (PIL image, ox, oy)
-        self._sheet_image = None     # PIL image of the whole bank
-        # The tree row's name, set by MainWindow, so a save dialog opens
-        # with what the file is called rather than its offsets.
+        self._sprite_images = {}  # sprite index -> (PIL image, ox, oy)
+        self._sheet_image = None  # PIL image of the whole bank
+        # The tree row's name, set by MainWindow. Used as the default file name in save dialogs.
         self.export_name = None
         self._source = ("", 0, 0, None)  # dat path, dat_start, offset, chunk
-        self._file_key = None        # which blob is loaded, for _fit_zoom
-        self._fitted_for = None      # (view, file key) the zoom was fitted to
+        self._file_key = None  # which blob is loaded, for _fit_zoom
+        self._fitted_for = None  # (view, file key) the zoom was fitted to
 
         self.canvas = SpriteCanvas()
         self.canvas.clicked.connect(self._on_canvas_clicked)
@@ -193,26 +215,43 @@ class SPRTViewer(QWidget):
 
         self.sprite_table = QTableWidget(0, 7)
         self.sprite_table.setHorizontalHeaderLabels(
-            [_tr("Name"), "#", _tr("Pieces"), "W", "H", _tr("Pages"), _tr("At")])
+            [_tr("Name"), "#", _tr("Pieces"), "W", "H", _tr("Pages"), _tr("At")]
+        )
         self._prepare_table(self.sprite_table)
-        # Double-click (or F2) a Name to say what that sprite is - the
-        # only editable column; _prepare_table's NoEditTriggers is
-        # overridden here rather than there, so the piece table below
-        # stays view-only.
+        # Double-click (or F2) edits a sprite's name. It is the only editable column, so
+        # NoEditTriggers from _prepare_table is overridden here. The piece table below stays
+        # read-only.
         self.sprite_table.setEditTriggers(
-            QAbstractItemView.EditTrigger.DoubleClicked
-            | QAbstractItemView.EditTrigger.EditKeyPressed)
+            QAbstractItemView.EditTrigger.DoubleClicked | QAbstractItemView.EditTrigger.EditKeyPressed
+        )
         self.sprite_table.setToolTip(
-            _tr("Double-click a Name to say what that sprite is.\n\n"
-            "Kept against the bank's own bytes rather than its position, "
-            "so a bank shared by several areas is named once."))
+            _tr(
+                "Double-click a Name to rename the sprite.\n\nNames are stored for the bank's "
+                "contents and not for its position, so a bank shared by several areas is named "
+                "once."
+            )
+        )
         self.sprite_table.itemSelectionChanged.connect(self._on_sprite_row_changed)
         self.sprite_table.itemChanged.connect(self._on_sprite_item_changed)
 
         self.piece_table = QTableWidget(0, 13)
         self.piece_table.setHorizontalHeaderLabels(
-            ["#", _tr("Draw"), "U", "V", "W", "H", _tr("Page"), _tr("bpp"), _tr("CLUT"), _tr("STP"),
-             _tr("Flip"), _tr("Pos"), _tr("At")])
+            [
+                "#",
+                _tr("Draw"),
+                "U",
+                "V",
+                "W",
+                "H",
+                _tr("Page"),
+                _tr("bpp"),
+                _tr("CLUT"),
+                _tr("STP"),
+                _tr("Flip"),
+                _tr("Pos"),
+                _tr("At"),
+            ]
+        )
         self._prepare_table(self.piece_table)
         self.piece_table.itemSelectionChanged.connect(self._on_piece_row_changed)
 
@@ -240,8 +279,10 @@ class SPRTViewer(QWidget):
         pieces_layout = QVBoxLayout(pieces_panel)
         pieces_layout.setContentsMargins(0, 0, 0, 0)
         pieces_layout.setSpacing(0)
-        pieces_layout.addWidget(panel_title.make_panel_title(
-            _tr("Pieces (drawn last to first - piece 0 ends up on top)")))
+        pieces_layout.addWidget(
+            panel_title.make_panel_title(_tr("Pieces (drawn from last to first, so piece 0 is on "
+                                             "top)"))
+        )
         pieces_layout.addWidget(self.piece_table)
         # Painting the selected piece - see formats/sprites/sprt_edit_panel.py.
         self.editor = SpriteEditPanel(self)
@@ -277,8 +318,9 @@ class SPRTViewer(QWidget):
         self.sheet_btn = QPushButton(_tr("Whole bank"))
         self.sheet_btn.setCheckable(True)
         self.sheet_btn.setChecked(True)
-        self.sheet_btn.setToolTip(_tr("Every sprite of this file on one grid, "
-                                  "each drawn around its own origin"))
+        self.sheet_btn.setToolTip(
+            _tr("Every sprite of this file on one grid, " "each drawn around its own origin")
+        )
         self.sheet_btn.toggled.connect(self._on_mode_toggled)
 
         zoom_out = QPushButton(_tr("Zoom Out"))
@@ -291,13 +333,14 @@ class SPRTViewer(QWidget):
 
         self.origin_check = QCheckBox(_tr("Origin"))
         self.origin_check.setChecked(True)
-        self.origin_check.setToolTip(_tr("Crosshair at each sprite's origin - the "
-                                     "point its pieces are placed relative to"))
+        self.origin_check.setToolTip(
+            _tr("Crosshair at each sprite's origin. Its pieces are positioned relative to this "
+                "point.")
+        )
         self.origin_check.toggled.connect(self._on_origin_toggled)
 
         self.outline_check = QCheckBox(_tr("Piece outlines"))
-        self.outline_check.setToolTip(_tr("Outline each piece of the single sprite "
-                                      "in its own colour"))
+        self.outline_check.setToolTip(_tr("Outline each piece of the single sprite " "in its own colour"))
         self.outline_check.setEnabled(False)  # single-sprite view only, and we open on the sheet
         self.outline_check.toggled.connect(self._on_outline_toggled)
 
@@ -306,20 +349,32 @@ class SPRTViewer(QWidget):
         self.grid_check.toggled.connect(self._on_grid_toggled)
 
         export_btn = QPushButton(_tr("Export PNG"))
-        export_btn.setToolTip(_tr("Save what's on screen - the whole bank or the "
-                              "single sprite - as a transparent PNG"))
+        export_btn.setToolTip(
+            _tr("Save the visible bank or sprite as a transparent PNG")
+        )
         export_btn.clicked.connect(self.export_png)
 
         export_all_btn = QPushButton(_tr("Export Sheet"))
         export_all_btn.setToolTip(
-            _tr("Save the whole bank as one PNG - every card laid out on a "
-            "sheet - named after this file in the tree. Works whether or "
-            "not the Whole bank view is on."))
+            _tr(
+                "Save the whole bank as one PNG sheet, named after this file in the tree. Works "
+                "with the Whole bank view on or off."
+            )
+        )
         export_all_btn.clicked.connect(self.export_bank_png)
 
-        for w in (self.sheet_btn, zoom_out, zoom_in, zoom_reset, self.zoom_label,
-                  self.origin_check, self.outline_check, self.grid_check,
-                  export_btn, export_all_btn):
+        for w in (
+            self.sheet_btn,
+            zoom_out,
+            zoom_in,
+            zoom_reset,
+            self.zoom_label,
+            self.origin_check,
+            self.outline_check,
+            self.grid_check,
+            export_btn,
+            export_all_btn,
+        ):
             bar.addWidget(w)
         return bar
 
@@ -334,15 +389,12 @@ class SPRTViewer(QWidget):
 
     # --- loading ---
 
-    def load_sprt_data(self, dat_file_path, dat_start, offset, size,
-                       chunk_index=None, vram_bytes=None):
+    def load_sprt_data(self, dat_file_path, dat_start, offset, size, chunk_index=None, vram_bytes=None):
         """Parse and draw one SPRT blob.
 
-        `vram_bytes` is the area's decompressed VRAM (see
-        psx.vram_viewer.decode_vram_bytes) and is what the pieces are
-        cut out of. Without it the sprites still parse and lay out -
-        they're just drawn as flat blocks, since a piece is nothing but
-        a rectangle of somebody else's VRAM."""
+        `vram_bytes` is the area's unpacked VRAM (see psx.vram_viewer.decode_vram_bytes), which the
+        pieces are cut from. Without it they are drawn as plain blocks.
+        """
         try:
             self.sprt_data = load_sprt(dat_file_path, dat_start, offset, size)
         except (SPRTError, OSError) as e:
@@ -353,21 +405,18 @@ class SPRTViewer(QWidget):
         self._file_key = (dat_file_path, dat_start, offset)
         self.textures = None
         vram_note = _tr("no VRAM for this area - showing piece layout only")
-        # The editor paints into this buffer, so it has to be the very
-        # one the renderer samples - not a copy - or the sprite would
-        # not change as it is drawn on.
+        # The editor and the renderer must use the same buffer, so that the sprite is updated while
+        # painting.
         self._vram = bytearray(vram_bytes) if vram_bytes is not None else None
         self._vram_original = bytes(self._vram) if self._vram else None
-        self.editor.cd_folder = (os.path.dirname(dat_file_path)
-                                 if dat_file_path else None)
+        self.editor.cd_folder = os.path.dirname(dat_file_path) if dat_file_path else None
         self.editor.chunk_index = chunk_index
         # The bank's own bytes and the palettes its pieces already use -
         # a recolour is nearly always to one of those.
         with open(dat_file_path, "rb") as f:
             f.seek(dat_start + offset)
             self._blob = f.read(size)
-        self.editor.set_pool(sprt_edit.clut_pool(self.sprt_data), self._blob,
-                             self.sprt_data)
+        self.editor.set_pool(sprt_edit.clut_pool(self.sprt_data), self._blob, self.sprt_data)
         self.editor.set_piece(None, None)
         if self._vram is not None:
             try:
@@ -410,7 +459,11 @@ class SPRTViewer(QWidget):
             parts.append(vram_note)
         odd = self.sprt_data.odd_pieces
         if odd:
-            parts.append(_tr('{0} piece(s) are not axis-aligned rectangles and are drawn as if they were').format(len(odd)))
+            parts.append(
+                _tr('{0} piece(s) are not axis-aligned rectangles and are drawn as if they were').format(
+                    len(odd)
+                )
+            )
         panel_title.set_info(self.info_label, "  |  ".join(parts))
 
     # --- tables ---
@@ -427,8 +480,14 @@ class SPRTViewer(QWidget):
             named.setFlags(named.flags() | Qt.ItemFlag.ItemIsEditable)
             named.setData(Qt.ItemDataRole.UserRole, sprite.index)
             table.setItem(row, NAME_COLUMN, named)
-            cells = [str(sprite.index), str(len(sprite.pieces)), str(x1 - x0),
-                     str(y1 - y0), pages, f"0x{sprite.offset:X}"]
+            cells = [
+                str(sprite.index),
+                str(len(sprite.pieces)),
+                str(x1 - x0),
+                str(y1 - y0),
+                pages,
+                f"0x{sprite.offset:X}",
+            ]
             for offset, text in enumerate(cells):
                 col = INDEX_COLUMN + offset
                 item = QTableWidgetItem(text)
@@ -441,17 +500,16 @@ class SPRTViewer(QWidget):
             table.selectRow(0)
 
     def _content(self):
-        """The identity of the bank on screen - a hash of its own bytes,
-        which is what a sprite's name is filed under. Empty when nothing
-        is loaded."""
+        """The identity of the bank on screen: a hash of its bytes, used as the key for sprite
+        names. Empty when nothing is loaded.
+        """
         return labels.content_key(self._blob) if self._blob else ""
 
     def _name_of(self, sprite_index):
         content = self._content()
         if not content:
             return ""
-        return placement.model_name(placement.load_model_names(),
-                                    content, sprite_index)
+        return placement.model_name(placement.load_model_names(), content, sprite_index)
 
     def _rename_sprite(self, sprite_index, text):
         """Write one sprite's name out, or clear it."""
@@ -468,8 +526,7 @@ class SPRTViewer(QWidget):
         placement.save_model_names(names)
 
     def _sprite_label(self, index):
-        """"sprite 3" or, once it's named, "sprite 3 (\"Jump Arrow\")" -
-        the phrase every print below builds its text from."""
+        """"sprite 3" or, with a name, "sprite 3 (\"Jump Arrow\")". Used in all messages below."""
         name = self._name_of(index)
         return _tr('sprite {0} ("{1}")').format(index, name) if name else _tr('sprite {0}').format(index)
 
@@ -479,14 +536,11 @@ class SPRTViewer(QWidget):
         self._rename_sprite(item.data(Qt.ItemDataRole.UserRole), item.text())
 
     def _populate_piece_table(self, sprite):
-        """Refill the piece list, keeping whichever piece was selected.
+        """Refill the piece list, keeping the selected piece.
 
-        The selection has to be restored by PIECE, not by row, and the
-        editor driven explicitly afterwards. Leaving it to the signal
-        does not work: the rows are rebuilt with signals blocked, so
-        row 0 stays "selected" from the previous sprite and clicking it
-        emits nothing - which is why a piece would sometimes refuse to
-        open at all."""
+        The rows are rebuilt with signals blocked, so the selection is restored by piece and the
+        editor is updated directly.
+        """
         table = self.piece_table
         was = self._selected_piece()
         table.blockSignals(True)
@@ -520,8 +574,7 @@ class SPRTViewer(QWidget):
                     item.setForeground(QColor(r, g, b))
                 table.setItem(row, col, item)
         table.clearSelection()
-        wanted = was if any(p.index == was for p in pieces) else (
-            pieces[0].index if pieces else None)
+        wanted = was if any(p.index == was for p in pieces) else (pieces[0].index if pieces else None)
         for row, piece in enumerate(pieces):
             if piece.index == wanted:
                 table.selectRow(row)
@@ -551,8 +604,7 @@ class SPRTViewer(QWidget):
         self._print_sprite(index)
 
     def _base_address(self):
-        """Where this SPRT blob starts in the DAT, so a piece can be
-        named by an address rather than by its place in a list."""
+        """Offset of this SPRT blob in the DAT, used to show the address of a piece."""
         if not self._source:
             return 0
         _path, dat_start, offset, _chunk = self._source
@@ -564,9 +616,11 @@ class SPRTViewer(QWidget):
             return
         sprite = data.sprites[index]
         base = self._base_address()
-        print(f"selected: SPRT @ 0x{base:X}  {self._sprite_label(index)} "
-              f"@ 0x{base + sprite.offset:X} (+0x{sprite.offset:X})  "
-              f"{len(sprite.pieces)} piece(s)  extent {sprite.extent()}")
+        print(
+            f"selected: SPRT @ 0x{base:X}  {self._sprite_label(index)} "
+            f"@ 0x{base + sprite.offset:X} (+0x{sprite.offset:X})  "
+            f"{len(sprite.pieces)} piece(s)  extent {sprite.extent()}"
+        )
 
     def _on_piece_row_changed(self):
         rows = self.piece_table.selectionModel().selectedRows()
@@ -590,7 +644,7 @@ class SPRTViewer(QWidget):
         self.editor.set_piece(piece, self._vram, self._vram_original)
 
     def _on_edited(self):
-        """A texel was painted - the cached images are stale."""
+        """A texel was painted, so the cached images are outdated."""
         self._sprite_images.clear()
         self._sheet_image = None
         if self.textures is not None:
@@ -606,15 +660,14 @@ class SPRTViewer(QWidget):
         self._sprite_images.clear()
         self._sheet_image = None
         self._show_current()
-        self._populate_piece_table(
-            self.sprt_data.sprites[self.current_index])
+        self._populate_piece_table(self.sprt_data.sprites[self.current_index])
         if self.stage_edit is not None:
             self.stage_edit(blob, _tr("sprite palette changed"))
 
     def _on_saved_to_img(self):
-        """The editor rewrote TOMBA2.IMG. MainWindow has to know, or an
-        export ships the original IMG beside the rewritten IDX - see
-        MainWindow.img_dirty."""
+        """Emitted after the editor rewrote TOMBA2.IMG. MainWindow then exports the new IMG together
+        with the new IDX - see MainWindow.img_dirty.
+        """
         if self.img_written is not None:
             self.img_written()
 
@@ -627,10 +680,12 @@ class SPRTViewer(QWidget):
         if piece is None:
             return
         base = self._base_address()
-        print(f"selected: SPRT @ 0x{base:X}  {self._sprite_label(self.current_index)} "
-              f"piece {piece.index} @ 0x{base + piece.offset:X} "
-              f"(+0x{piece.offset:X})  page {piece.pg}  clut 0x{piece.clut:X}  "
-              f"{piece.ww}x{piece.hh} at ({piece.pX}, {piece.pY})")
+        print(
+            f"selected: SPRT @ 0x{base:X}  {self._sprite_label(self.current_index)} "
+            f"piece {piece.index} @ 0x{base + piece.offset:X} "
+            f"(+0x{piece.offset:X})  page {piece.pg}  clut 0x{piece.clut:X}  "
+            f"{piece.ww}x{piece.hh} at ({piece.pX}, {piece.pY})"
+        )
 
     def _on_canvas_clicked(self, x, y):
         index = self.canvas.sprite_at(x, y)
@@ -638,14 +693,13 @@ class SPRTViewer(QWidget):
             self.select_sprite(index)
 
     def select_sprite(self, index):
-        """Show sprite `index` on its own - what clicking a cell of the
-        contact sheet does."""
+        """Show only sprite `index`, after a click on the contact sheet."""
         if not self.sprt_data or not (0 <= index < len(self.sprt_data.sprites)):
             return
         self.current_index = index
         self.sprite_table.selectRow(index)
         if self.sheet_btn.isChecked():
-            self.sheet_btn.setChecked(False)   # redraws through _on_mode_toggled
+            self.sheet_btn.setChecked(False)  # redraws through _on_mode_toggled
         else:
             self._show_current()
 
@@ -656,6 +710,7 @@ class SPRTViewer(QWidget):
             if self.piece_table.item(row, 0).data(Qt.ItemDataRole.UserRole) == piece:
                 self.piece_table.selectRow(row)
                 self.piece_table.scrollToItem(self.piece_table.item(row, 0))
+                self._on_piece_row_changed()  # selecting the current row again sends no signal
                 break
         self.sprite_table.scrollToItem(self.sprite_table.item(sprite, INDEX_COLUMN))
 
@@ -670,10 +725,9 @@ class SPRTViewer(QWidget):
         return cached
 
     def _show_current(self, keep_pieces=False):
-        """Redraw. `keep_pieces` skips rebuilding the piece list, which
-        is what painting wants: a texel changes the picture and nothing
-        about the pieces, and rebuilding the list mid-stroke would move
-        the selection out from under the brush."""
+        """Redraw. `keep_pieces` skips rebuilding the piece list. Painting uses it, because painting
+        does not change the pieces, and rebuilding the list would lose the selection.
+        """
         if not self.sprt_data or not self.sprt_data.sprites:
             self.canvas.clear()
             self.piece_table.setRowCount(0)
@@ -687,33 +741,35 @@ class SPRTViewer(QWidget):
 
         if self.sheet_btn.isChecked():
             if self._sheet_image is None:
-                self._sheet_image = render_sheet(
-                    self.sprt_data.sprites, self.textures, SHEET_COLUMNS)
+                self._sheet_image = render_sheet(self.sprt_data.sprites, self.textures, SHEET_COLUMNS)
             image, cell_w, cell_h, ox, oy = self._sheet_image
             self.canvas.set_content(
-                _to_qimage(image), "sheet", cell=(cell_w, cell_h, ox, oy),
-                columns=SHEET_COLUMNS, sprite_count=len(self.sprt_data.sprites))
+                _to_qimage(image),
+                "sheet",
+                cell=(cell_w, cell_h, ox, oy),
+                columns=SHEET_COLUMNS,
+                sprite_count=len(self.sprt_data.sprites),
+            )
             self._fit_zoom("sheet", image.size, SHEET_MAX_FIT_ZOOM)
         else:
             image, sx, sy = self._sprite_image(index)
             x0, y0, _, _ = sprite.extent()
-            rects = [(p.index, p.pX - x0 + 1, p.pY - y0 + 1, p.ww, p.hh)
-                     for p in sprite.pieces]  # +1 for render_sprite's margin
-            self.canvas.set_content(_to_qimage(image), "sprite", origin=(sx, sy),
-                                    piece_rects=rects)
+            rects = [
+                (p.index, p.pX - x0 + 1, p.pY - y0 + 1, p.ww, p.hh) for p in sprite.pieces
+            ]  # +1 for render_sprite's margin
+            self.canvas.set_content(_to_qimage(image), "sprite", origin=(sx, sy), piece_rects=rects)
             self._fit_zoom("sprite", image.size, SPRITE_MAX_FIT_ZOOM)
 
     def _fit_zoom(self, view, image_size, max_zoom):
-        """Pick a zoom that shows the whole thing when a view is first
-        entered - a 400-sprite sheet and a 24x24 sprite want wildly
-        different ones - and then leave it alone, so paging through the
-        bank doesn't keep resizing under the cursor."""
+        """Choose a zoom that shows everything when a view is first opened, because a 400-sprite
+        sheet and a 24x24 sprite need different ones. It is not changed later, so that browsing
+        the bank keeps the zoom.
+        """
         key = (view, self._file_key)
         if key == self._fitted_for:
             return
         self._fitted_for = key
-        self._set_zoom(fit_zoom(image_size, self.scroll_area.viewport().size(),
-                                max_zoom))
+        self._set_zoom(fit_zoom(image_size, self.scroll_area.viewport().size(), max_zoom))
 
     # --- toolbar ---
 
@@ -755,57 +811,53 @@ class SPRTViewer(QWidget):
             image = self._sprite_image(self.current_index or 0)[0]
             default = f"{stem}_{self.current_index or 0:03d}.png"
         path, _unused = QFileDialog.getSaveFileName(
-            self, _tr("Save sprite as PNG"), default, "PNG Image (*.png)")
+            self, _tr("Save sprite as PNG"), default, "PNG Image (*.png)"
+        )
         if not path:
             return
         try:
             image.save(path)
         except OSError as e:
-            QMessageBox.critical(self, _tr("Export failed"), _tr("Couldn't write {0}:\n\n{1}").format(path, e))
+            QMessageBox.critical(
+                self, _tr("Export failed"), _tr("Couldn't write {0}:\n\n{1}").format(path, e)
+            )
             return
         panel_title.set_info(self.info_label, _tr('Wrote {0}').format(os.path.basename(path)))
 
-
     def export_bank_png(self):
-        """The whole bank as one PNG - the contact sheet, saved as seen.
-
-        The sheet is rendered here rather than taken from the canvas,
-        so this works with the single-sprite view on and does not depend
-        on having looked at the bank first.
-
-        Named after the row in the tree, since that is what the file is
-        called everywhere else in the program - the offsets the other
-        export falls back to are only useful for a file nobody has
-        named yet."""
+        """Save the whole bank as one PNG, as the viewer shows it. It is rendered here, so it also
+        works in single-sprite view. The file is named after the row in the tree.
+        """
         if not self.sprt_data or not self.sprt_data.sprites:
             return
         if self._sheet_image is None:
-            self._sheet_image = render_sheet(
-                self.sprt_data.sprites, self.textures, SHEET_COLUMNS)
+            self._sheet_image = render_sheet(self.sprt_data.sprites, self.textures, SHEET_COLUMNS)
         image, cell_w, cell_h, _ox, _oy = self._sheet_image
-        # The Grid checkbox draws cell lines on screen as an overlay,
-        # which is not in the image itself - so the same switch decides
-        # whether they are drawn into the file.
+        # The Grid checkbox draws lines over the image. It also controls whether they are included
+        # in the saved file.
         if self.grid_check.isChecked():
-            image = draw_cell_borders(image, cell_w, cell_h, SHEET_COLUMNS,
-                                      len(self.sprt_data.sprites))
+            image = draw_cell_borders(image, cell_w, cell_h, SHEET_COLUMNS, len(self.sprt_data.sprites))
         _unused, dat_start, offset, chunk = self._source
         area = f"AREA_{chunk:02X}_" if chunk is not None else ""
-        default = (self.export_name
-                   or f"{area}SPRT_{dat_start + offset:08X}") + ".png"
+        default = (self.export_name or f"{area}SPRT_{dat_start + offset:08X}") + ".png"
         path, _picked = QFileDialog.getSaveFileName(
-            self, _tr("Save the whole bank as PNG"), default, "PNG Image (*.png)")
+            self, _tr("Save the whole bank as PNG"), default, "PNG Image (*.png)"
+        )
         if not path:
             return
         try:
             image.save(path)
         except OSError as e:
-            QMessageBox.critical(self, _tr("Export failed"),
-                                 _tr("Couldn't write {0}:\n\n{1}").format(path, e))
+            QMessageBox.critical(
+                self, _tr("Export failed"), _tr("Couldn't write {0}:\n\n{1}").format(path, e)
+            )
             return
         panel_title.set_info(
             self.info_label,
-            _tr('Wrote {0} - {1} sprites, {2}x{3}').format(os.path.basename(path), len(self.sprt_data.sprites), image.width, image.height))
+            _tr('Wrote {0} - {1} sprites, {2}x{3}').format(
+                os.path.basename(path), len(self.sprt_data.sprites), image.width, image.height
+            ),
+        )
 
 
 def _to_qimage(pil_image):

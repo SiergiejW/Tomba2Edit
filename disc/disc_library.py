@@ -1,37 +1,16 @@
-"""Finding the discs already sitting in the project's own iso/ folder.
+"""Lists the discs already sitting in the project's iso/ folder, so one can be picked from a menu.
 
-Opening the voice track normally means browsing to a bin/cue rip by
-hand, every time a disc or a session is opened fresh. Most of the time
-one is already on disk somewhere under the project's iso/ - this lists
-the data tracks found there, so one can be picked from a menu instead
-of a file dialog.
-
-Two shapes show up under iso/, and both are handled:
-
-    a raw dump       a .cue beside one or more .bin/.img files (or a
-                      single .img carrying every track back to back, as
-                      the two preview builds do) - the data track is
-                      whichever TRACK the cue calls MODE2/2352, read out
-                      of the cue rather than guessed at, since a
-                      multi-disc dump can otherwise pick its CD-audio
-                      track by mistake
-    a CD-folder rip   BIN/CD/MOVIE subfolders with the files already
-                      extracted - which is what the tool's own DAT/IDX
-                      reading wants, but carries no raw data track for
-                      voice at all (a CD-folder VOICE.XA is always a
-                      plain 2048-byte-a-sector copy, unusable - see
-                      formats/audio/voice.py). find_discs() leaves a folder
-                      like that out rather than pointing at a file that
-                      cannot work.
+Raw dumps are found through their .cue: the data track is the one marked MODE2/2352. Folders with
+only extracted files (BIN/CD/MOVIE) are left out, because their voice track is not usable.
 """
+
 import os
+import resources
 
 _EXTS = (".bin", ".img", ".car")
 
-# A raw PSX data track is hundreds of megabytes; anything smaller under
-# one of these names is something else entirely - an extracted CD
-# folder's own small .BIN (an overlay, a sound pointer table) rather
-# than a disc image, and voice audio does not survive in it anyway.
+# A raw PSX data track is hundreds of megabytes. A smaller file with one of these names is something
+# else, such as a .BIN overlay from an extracted CD folder.
 _MIN_TRACK_SIZE = 50_000_000
 
 # How deep under one top-level folder to look for a raw dump - some of
@@ -39,9 +18,8 @@ _MIN_TRACK_SIZE = 50_000_000
 # (Fooname/Fooname/Foo (Track 1).bin), so 1 is not enough.
 _MAX_DEPTH = 4
 
-# Relative to this file: disc/ -> project root -> iso.
-DEFAULT_ROOT = os.path.normpath(
-    os.path.join(os.path.dirname(__file__), "..", "iso"))
+DEFAULT_ROOT = resources.beside_app("iso")
+
 
 def _data_track_from_cue(cue_path):
     """The data track's own file, out of a .cue - the FILE line most
@@ -50,6 +28,7 @@ def _data_track_from_cue(cue_path):
     track by mistake. None if the cue has no such track, or can't be
     read at all."""
     from disc.source_disc import data_track, SourceDiscError
+
     try:
         return data_track(cue_path)
     except (SourceDiscError, OSError):
@@ -65,7 +44,7 @@ def _find_in(folder):
     data track over any CD-audio track beside it."""
     candidates = []
     for base, dirs, files in os.walk(folder):
-        depth = base[len(folder):].count(os.sep)
+        depth = base[len(folder) :].count(os.sep)
         if depth >= _MAX_DEPTH:
             dirs[:] = []
         for fname in files:
@@ -84,15 +63,18 @@ def _find_in(folder):
                     candidates.append((size, full))
     if not candidates:
         return None
-    track1 = [c for c in candidates
-              if "track 1" in os.path.basename(c[1]).lower()
-              or "track01" in os.path.basename(c[1]).lower()]
+    track1 = [
+        c
+        for c in candidates
+        if "track 1" in os.path.basename(c[1]).lower() or "track01" in os.path.basename(c[1]).lower()
+    ]
     return max(track1 or candidates)[1]
 
 
 def find_discs(root=DEFAULT_ROOT):
-    """[(label, path)] - one raw data track per top-level folder of
-    `root` that has one to offer, labelled by that folder's own name."""
+    """[(label, path)]: one raw data track per top-level folder of `root`, labelled by the folder's
+    name.
+    """
     if not root or not os.path.isdir(root):
         return []
     out = []

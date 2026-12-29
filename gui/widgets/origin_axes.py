@@ -1,24 +1,12 @@
-"""The world origin, drawn in the 3D views.
+"""The world origin, drawn in the 3D views as three lines: X red, Y green, Z blue.
 
-Every one of them shows something modelled around a point that is not
-on screen anywhere: an SMST's parts each sit around their own origin,
-an animation moves a skeleton about the root, and a room's collision
-and its geometry only line up because they share one. Without a mark
-there is nothing to say where that point is, or which way the axes run,
-so "the model is offset" and "the camera is somewhere odd" look alike.
+Models, skeletons and collision are all placed around this point, so it shows whether a model is
+offset or the camera is. Each line runs both ways, with the negative half dimmed. The axes are the
+program's right-handed ones, where a game-space (x, y, z) becomes (z, -y, x); see game_rest.
 
-Three lines and nothing else: X red, Y green, Z blue, in the same
-right-handed layout the rest of the program uses (see game_rest, where
-a bone's game-space (x, y, z) becomes the viewer's (z, -y, x)). Each is
-drawn both ways from the origin, with the negative half dimmed, so the
-direction an axis runs is readable rather than guessed.
-
-The viewers do not share a shader, but all three declare the same first
-two attributes - position at 0, colour at 1 - so one buffer serves them
-all. The caller binds its own program and sets whatever uniforms that
-program needs before calling draw().
+The viewers use different shaders, but all have position at 0 and colour at 1, so one buffer serves
+them all. The caller binds its program and sets the uniforms before draw().
 """
-import ctypes
 
 import numpy as np
 from OpenGL import GL
@@ -26,19 +14,15 @@ from PyQt6.QtOpenGL import QOpenGLBuffer, QOpenGLVertexArrayObject
 
 from gui import gl_profile
 
-# How long the arms are, as a fraction of the scene's radius - big
-# enough to find, small enough not to sit over the thing being looked
-# at. A model about 1.5 across gets arms of about 0.3.
+# Length of the arms as a fraction of the scene's radius. A model about 1.5 across gets arms of
+# about 0.3.
 LENGTH = 0.2
 
-# What the half of each axis running the negative way is multiplied by.
-# Present but clearly the back half, so the origin reads as a corner
-# rather than a crossing.
+# Length factor for the negative half of each axis. It is shorter, so that the direction of the axis
+# is visible.
 BEHIND = 0.35
 
-AXES = ((1.0, 0.25, 0.25),      # X
-        (0.35, 1.0, 0.35),      # Y
-        (0.35, 0.55, 1.0))      # Z
+AXES = ((1.0, 0.25, 0.25), (0.35, 1.0, 0.35), (0.35, 0.55, 1.0))  # X  # Y  # Z
 
 
 class OriginAxes:

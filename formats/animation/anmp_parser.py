@@ -1,78 +1,26 @@
-"""ANMP (animation) parser - the pose tables TANP, BETP, ALFD and the
-map's ALFP/MDAP all are.
+"""ANMP parser: the pose tables. TANP, BETP, ALFD, ALFP and MDAP are all this format.
 
-format_detect gets as far as saying a blob is one of these: a u32 table
-whose entries are (u24 offset, u8 tag), the offsets climbing, the first
-being the table's own length. What follows is what each of those
-pointers names.
+The file is a u32 table of (u24 offset, u8 tag), one entry per frame, followed by the frames back to
+back. The tag describes the frame's shape:
 
-ONE POINTER, ONE FRAME
+    bits 0-5   how many limbs it rotates
+    bit 6      it also has a scale per limb
+    bit 7      it starts with a root translation
 
-Every pointer is a frame of animation, and the frames sit back to back
-behind the table. Tomba's own TANP is 1152 of them.
+One file can mix frames of different shapes. Every value is 12 bits, three per limb in the order X,
+Y, Z:
 
-THE TAG BYTE IS THE FRAME'S SHAPE
+    rotation     value / 0x1000 of a full turn, unsigned, wraps
+    translation  the root's, signed, in world units
+    scale        shifted left by 3 at run time, so 512 in the file is 1.0
 
-It is not an id. Read it as:
+A plain frame is (limbs + root) * 4.5 bytes, rounded up. A scaled one is 9 bytes a slot. A limb's
+local rotation is Rx * Ry * Rz (FUN_80076904 and f_UpdateActorSequentialAxisPartTransforms).
 
-    bits 0-5   how many limbs this frame rotates
-    bit 7      the frame also carries a root translation, ahead of them
-    bit 6      it carries a scale per limb as well - see below
-
-which makes a plain frame (limbs + root) * 3 values long. Each value is
-12 bits, so it is ceil(slots * 4.5) bytes. Checked against every frame
-on the retail disc: 13440 of 13440 whose pointer has bit 6 clear have
-exactly that many bytes before the next pointer. Tomba's frames are
-0x91 - seventeen limbs and a root - and come to 81 bytes, which is the
-number the Blender scripts this follows had hard-coded.
-
-That the count is per FRAME and not per file is worth knowing: one file
-mixes them. Tomba's TANP has five 20-limb frames among its 18-limb
-ones.
-
-BIT 6 IS A PER-LIMB SCALE
-
-A flagged frame is nine bytes a slot, not four and a half: the three
-rotations as usual, then three more 12-bit values. FUN_80076904 shifts
-each of those left by three and stores them at the part's +0x38, which
-is its scale - so 512 in the file is 4096, or 1.0.
-
-Checked against the whole disc: all 2464 flagged frames end exactly
-where the next frame begins under this layout, as do all 13440
-unflagged ones, and 61737 of the 76203 scale values are exactly 4096.
-It is what the sea anemone stretches with, and the water and earth pigs.
-
-A VALUE
-
-Three per limb, in the order X, Y, Z.
-
-    rotation     value / 0x1000 of a full turn, about x, then y, then z
-    translation  the root's three, signed 12-bit, in world units
-    scale        4096 = 1.0, flagged frames only
-
-The rotation is unsigned and wraps, so 0xFFF and 0 are the same angle.
-FUN_80076904 writes the three straight into the part's rotation SVECTOR
-at +0x08, +0x0A and +0x0C in that order, and
-f_UpdateActorSequentialAxisPartTransforms turns that into a matrix with
-RotMatrixX, then RotMatrixY, then RotMatrixZ - so the limb's local
-rotation is Rx * Ry * Rz.
-
-Both halves are measured, not just read: frame 98 of the ghost guard's
-animation reproduces all sixteen live rotation SVECTORs in a savestate
-value for value, and Rx * Ry * Rz reproduces the matrices the game
-built from them to within 14 parts in 4096 across 33 of 34 characters
-in eleven states - where the next-best axis order is 250 to 2150 out.
-
-WHAT IS NOT IN HERE
-
-Which limb is which piece of the model, and where the joints are. An
-SMST is a list of polygon groups with no skeleton attached (see
-formats/models/smst_parser.py) and nothing in an ANMP names a group. Both
-answers are on the disc, in the 8-byte bone table the area's overlay or
-MAIN.EXE carries - see formats/animation/skeleton_tree.py - but which table belongs
-to which animation is not, so it is chosen elsewhere and not guessed at
-here.
+The file does not say which limb is which piece of the model, or where the joints are. That is in
+the bone tables read by formats/animation/skeleton_tree.py.
 """
+
 import struct
 from dataclasses import dataclass, field
 from gui.i18n import tr as _tr
@@ -90,8 +38,8 @@ SCALE_BIT = 0x40
 # The order the three values come in.
 AXIS_ORDER = ("x", "y", "z")
 
-# A flagged frame carries a scale beside each rotation, so six values a
-# slot rather than three, which packs to whole bytes.
+# A flagged frame also stores a scale for each limb: six values per slot instead of three, which
+# fills whole bytes.
 WIDE_VALUES_PER_LIMB = 6
 WIDE_SLOT_BYTES = 9
 
@@ -106,10 +54,10 @@ class ANMPError(ValueError):
 @dataclass
 class Frame:
     index: int
-    offset: int             # bytes from the start of the blob
+    offset: int  # bytes from the start of the blob
     tag: int
-    limbs: list = field(default_factory=list)   # [(x, y, z) raw, ...]
-    root: tuple = ()        # (x, y, z) signed, or () when bit 7 is clear
+    limbs: list = field(default_factory=list)  # [(x, y, z) raw, ...]
+    root: tuple = ()  # (x, y, z) signed, or () when bit 7 is clear
     scales: list = field(default_factory=list)  # [(x, y, z), ...], bit 6 only
 
     @property
@@ -118,15 +66,15 @@ class Frame:
 
     @property
     def flagged(self):
-        """Whether bit 6 is set - this frame carries scales too."""
+        """Whether bit 6 is set, meaning the frame has scales."""
         return bool(self.tag & SCALE_BIT)
 
     def rotations(self):
         """Each limb's (x, y, z) in radians - the order the file has."""
         import math
+
         turn = VALUE_MASK + 1
-        return [(x / turn * math.tau, y / turn * math.tau, z / turn * math.tau)
-                for x, y, z in self.limbs]
+        return [(x / turn * math.tau, y / turn * math.tau, z / turn * math.tau) for x, y, z in self.limbs]
 
     def translation(self):
         """The root's (x, y, z) in world units, or (0, 0, 0)."""
@@ -136,7 +84,7 @@ class Frame:
         return (float(x), float(y), float(z))
 
     def scaling(self):
-        """Each limb's (x, y, z) scale, 1.0 where the frame carries none."""
+        """Each limb's (x, y, z) scale, 1.0 where the frame has none."""
         if not self.scales:
             return [(1.0, 1.0, 1.0)] * len(self.limbs)
         return [(x / 4096, y / 4096, z / 4096) for x, y, z in self.scales]
@@ -152,16 +100,11 @@ def _shortest_step(a, b):
 
 
 def blend(first, second, amount):
-    """A pose part-way between two frames, as (rotations, translation,
-    scales).
+    """A pose part-way between two frames, as (rotations, translation, scales).
 
-    `amount` runs 0 at `first` to 1 at `second`. Rotations take the
-    short way round each axis; the root translation and the scales are
-    plain lerps.
-
-    Frames of different shapes are not blended - the limbs would not
-    line up - so a pair with different limb counts snaps to whichever
-    of the two is nearer."""
+    `amount` runs from 0 at `first` to 1 at `second`. Rotations take the short way round. Frames
+    with different limb counts cannot be blended, so the nearer one is returned.
+    """
     import math
 
     if second is None or first.limb_count != second.limb_count:
@@ -174,16 +117,13 @@ def blend(first, second, amount):
         x = ax + _shortest_step(ax, bx) * amount
         y = ay + _shortest_step(ay, by) * amount
         z = az + _shortest_step(az, bz) * amount
-        rotations.append((x / turn * math.tau,
-                          y / turn * math.tau,
-                          z / turn * math.tau))
+        rotations.append((x / turn * math.tau, y / turn * math.tau, z / turn * math.tau))
 
     ta, tb = first.translation(), second.translation()
     translation = tuple(a + (b - a) * amount for a, b in zip(ta, tb))
 
     sa, sb = first.scaling(), second.scaling()
-    scales = [tuple(a + (b - a) * amount for a, b in zip(pa, pb))
-              for pa, pb in zip(sa, sb)]
+    scales = [tuple(a + (b - a) * amount for a, b in zip(pa, pb)) for pa, pb in zip(sa, sb)]
     return rotations, translation, scales
 
 
@@ -199,6 +139,7 @@ class ANMPFile:
     @property
     def limb_counts(self):
         from collections import Counter
+
         return Counter(f.limb_count for f in self.frames)
 
 
@@ -208,11 +149,11 @@ def _signed12(value):
 
 
 def frame_size(tag):
-    """How many bytes the frame a pointer with this tag names takes.
+    """Size in bytes of the frame that a pointer with this tag points to.
 
-    Three twelve-bit values a slot, rounded up to whole bytes - or six
-    of them, exactly nine bytes, when bit 6 says the frame carries a
-    scale as well."""
+    Three 12-bit values per slot, rounded up to whole bytes. With bit 6 set there are six values per
+    slot, which is exactly nine bytes.
+    """
     slots = (tag & LIMB_COUNT_MASK) + (1 if tag & ROOT_SLOT_BIT else 0)
     if tag & SCALE_BIT:
         return slots * WIDE_SLOT_BYTES, slots
@@ -252,8 +193,7 @@ def parse_anmp(data, address=0):
             continue
         root, limbs, scales = (), [], []
         if tag & SCALE_BIT:
-            # Nine bytes a slot: rotation then scale, slot by slot, so
-            # each one starts on a byte boundary of its own.
+            # Nine bytes per slot: rotation, then scale. Each slot starts on a byte boundary.
             at = offset
             if tag & ROOT_SLOT_BIT:
                 root = tuple(_unpack_12bit(data, at, VALUES_PER_LIMB))
@@ -261,18 +201,15 @@ def parse_anmp(data, address=0):
             for _limb in range(tag & LIMB_COUNT_MASK):
                 six = _unpack_12bit(data, at, WIDE_VALUES_PER_LIMB)
                 limbs.append(tuple(six[:VALUES_PER_LIMB]))
-                scales.append(tuple(v << SCALE_SHIFT
-                                    for v in six[VALUES_PER_LIMB:]))
+                scales.append(tuple(v << SCALE_SHIFT for v in six[VALUES_PER_LIMB:]))
                 at += WIDE_SLOT_BYTES
         else:
             values = _unpack_12bit(data, offset, slots * VALUES_PER_LIMB)
             if tag & ROOT_SLOT_BIT:
                 root = tuple(values[:VALUES_PER_LIMB])
                 values = values[VALUES_PER_LIMB:]
-            limbs = [tuple(values[n:n + VALUES_PER_LIMB])
-                     for n in range(0, len(values), VALUES_PER_LIMB)]
-        frames.append(Frame(index=i, offset=offset, tag=tag,
-                            limbs=limbs, root=root, scales=scales))
+            limbs = [tuple(values[n : n + VALUES_PER_LIMB]) for n in range(0, len(values), VALUES_PER_LIMB)]
+        frames.append(Frame(index=i, offset=offset, tag=tag, limbs=limbs, root=root, scales=scales))
 
     if not frames:
         raise ANMPError(_tr("no frame in the table could be read"))

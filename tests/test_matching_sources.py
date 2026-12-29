@@ -1,7 +1,8 @@
 import unittest
 from unittest.mock import patch
 
-from game import decomp_view, game_build, matching_sources
+from game.builds import game_build
+from game.native_code import decomp_view, matching_sources
 
 
 class MatchingSourceTests(unittest.TestCase):
@@ -12,12 +13,10 @@ class MatchingSourceTests(unittest.TestCase):
         self.assertIn('src/a0f/a0f.c', text)
         self.assertIn('283a67e30e5dae0a128ee81fec9af2d278990480', text)
         self.assertTrue(text.endswith('}'))
-        self.assertEqual(decomp_view.function_name('A0F', 0x801123F0),
-                         'f_UpdateEvilPigBattleActor')
+        self.assertEqual(decomp_view.function_name('A0F', 0x801123F0), 'f_UpdateEvilPigBattleActor')
 
     def test_same_address_in_another_overlay_is_not_the_boss(self):
-        self.assertNotEqual(matching_sources.function_name('A02', 0x801123F0),
-                            'f_UpdateEvilPigBattleActor')
+        self.assertNotEqual(matching_sources.function_name('A02', 0x801123F0), 'f_UpdateEvilPigBattleActor')
         self.assertIsNone(decomp_view.function_text('A0F', 0x12345678))
 
     def test_address_named_main_function_and_asm_only_function(self):
@@ -70,8 +69,7 @@ done:
 }
 void after(void) { return; }
 '''
-        self.assertEqual([name for name, _ in matching_sources.definitions(text)],
-                         ['near', 'below', 'after'])
+        self.assertEqual([name for name, _ in matching_sources.definitions(text)], ['near', 'below', 'after'])
         self.assertIn('func_801169D8(a)', matching_sources.function_text('A02', 0x801169D8))
 
     def test_handler_text_ignores_ghidra_precedence_and_finds_main(self):
@@ -84,10 +82,14 @@ void after(void) { return; }
     def test_handler_text_translates_another_build(self):
         build = game_build.Build.__new__(game_build.Build)
         build.overlay_base = 0x80109D84
-        with patch.object(game_build.Build, 'us', lambda self, at, image: at - 0x100), \
-                patch.object(game_build, 'current', return_value=build):
-            self.assertEqual(matching_sources.handler_text('A02', 0x80122130),
-                             matching_sources.function_text('A02', 0x80122030))
+        with (
+            patch.object(game_build.Build, 'us', lambda self, at, image: at - 0x100),
+            patch.object(game_build, 'current', return_value=build),
+        ):
+            self.assertEqual(
+                matching_sources.handler_text('A02', 0x80122130),
+                matching_sources.function_text('A02', 0x80122030),
+            )
 
     def test_absent_snapshot_preserves_ghidra_fallback(self):
         matching_sources._image.cache_clear()

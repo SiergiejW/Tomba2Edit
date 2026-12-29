@@ -1,16 +1,16 @@
-"""Skeletal clips stored outside ANMP, decoded from the game's binaries.
+"""Animations as the game plays them, decoded from its code files.
 
-US decomp: f_StartActorSkeletalAnimation (80077C40),
-f_AdvanceActorSkeletalAnimation (80076D68), FUN_80076904.
-Each entry is <pose, payload2, payload4, duration_and_flags> (four u16s).
-Low 12 bits count ticks; 0x2000 tweens towards the next entry. High two
-bits mean inline advance, indirect link, completion, or link + marker.
-A link's u32 destination follows the eight-byte entry. Revisited entry
-addresses identify loops, including intros which must play only once.
+Each step is <pose, payload2, payload4, duration_and_flags>, four u16s. The low 12 bits of the last
+one count ticks and 0x2000 blends towards the next step. The top two bits mean: go on, follow a
+link, finish, or follow a link with a marker. A link's u32 target comes after the eight bytes. An
+animation loops when a link returns to a step already played.
 
-The payloads/events can drive actor logic; this viewer decodes skeletal
-poses only. It does not run that logic or emulate fixed-point rounding.
+Only the poses are used here. The payloads drive game logic, which is not run.
+
+US names: f_StartActorSkeletalAnimation (80077C40), f_AdvanceActorSkeletalAnimation (80076D68),
+FUN_80076904.
 """
+
 from bisect import bisect_right
 from dataclasses import dataclass, field
 import struct
@@ -44,10 +44,9 @@ class Clip:
     steps: list
     loop_start: object = None
     name: str = ""
-    # Bone -> SMST group selections made by actor code when this clip is
-    # started.  ANMP itself only stores transforms; characters such as
-    # Tomba carry alternate heads/hands in the same SMST and the executable
-    # chooses which group each bone draws from the animation id.
+    # Bone -> SMST group selections made by actor code when this clip is started. ANMP itself only
+    # stores transforms; characters such as Tomba have alternate heads/hands in the same SMST and
+    # the executable chooses which group each bone draws from the animation id.
     parts: dict = field(default_factory=dict)
     starts: list = field(init=False)
     duration: int = field(init=False)
@@ -68,8 +67,7 @@ class Clip:
         row = bisect_right(self.starts, tick) - 1
         step = self.steps[row]
         nxt = row + 1 if row + 1 < len(self.steps) else self.loop_start
-        amount = ((tick - self.starts[row]) / max(step.ticks, 1)
-                  if step.blend and nxt is not None else 0.0)
+        amount = (tick - self.starts[row]) / max(step.ticks, 1) if step.blend and nxt is not None else 0.0
         return row, nxt, amount
 
     def advance(self, tick):
@@ -81,15 +79,13 @@ class Clip:
 
 
 def scale_states(clip, frames_by_id):
-    """Effective per-limb scale for every sequence step.
+    """The scale of every limb at each step of a sequence.
 
-    Scale is actor state, not an interpolated channel.  FUN_80076904 only
-    writes it when bit 6 is present, so an ordinary pose keeps the previous
-    values.  When a step tweens, FUN_80075ff8 reads the target immediately
-    and writes that target's scales before it starts advancing rotations.
+    Scale belongs to the actor and is not blended. FUN_80076904 only writes it when bit 6 is set, so
+    an ordinary pose keeps the last values. When a step blends, FUN_80075ff8 writes the target's
+    scales at once, before the rotations start to move.
     """
-    largest = max((frame.limb_count for frame in frames_by_id.values()),
-                  default=0)
+    largest = max((frame.limb_count for frame in frames_by_id.values()), default=0)
     state = [(1.0, 1.0, 1.0)] * largest
     result = []
 
@@ -98,7 +94,7 @@ def scale_states(clip, frames_by_id):
         if len(state) < frame.limb_count:
             state += [(1.0, 1.0, 1.0)] * (frame.limb_count - len(state))
         if frame.scales:
-            state[:frame.limb_count] = frame.scaling()
+            state[: frame.limb_count] = frame.scaling()
 
     for row, step in enumerate(clip.steps):
         frame = frames_by_id[step.pose]
@@ -108,7 +104,7 @@ def scale_states(clip, frames_by_id):
             target = frames_by_id[clip.steps[nxt].pose]
             if target.scales:
                 apply(target)
-        result.append(tuple(state[:frame.limb_count]))
+        result.append(tuple(state[: frame.limb_count]))
     return result
 
 
@@ -162,7 +158,8 @@ def tomba_bank(sources, anmp, resource_id=None):
         return None
     if dict(anmp.limb_counts) != {17: 1147, 19: 5}:
         return None
-    from game import game_build
+    from game.builds import game_build
+
     for label, data in sources:
         if not data.startswith(b"PS-X EXE"):
             continue
@@ -175,19 +172,18 @@ def tomba_bank(sources, anmp, resource_id=None):
         poses = {f.index for f in anmp.frames}
         try:
             pointers = struct.unpack_from("<239I", data, table - base)
-            clips = [read_clip(data, base, p, poses, i)
-                     for i, p in enumerate(pointers)]
+            clips = [read_clip(data, base, p, poses, i) for i, p in enumerate(pointers)]
             # FUN_80054790 indexes one mode byte per animation, then a
             # three-byte tuple for head, left hand and right hand.  These
             # are model-group indices assigned to bones 1, 4 and 7.
             mode_at = modes_at - base
             parts_at = tuples_at - base
-            modes = data[mode_at:mode_at + len(clips)]
+            modes = data[mode_at : mode_at + len(clips)]
             if len(modes) != len(clips):
                 raise SequenceError(_tr("truncated Tomba part-mode table"))
             for clip, mode in zip(clips, modes):
                 at = parts_at + mode * 3
-                groups = data[at:at + 3]
+                groups = data[at : at + 3]
                 if len(groups) != 3:
                     raise SequenceError(_tr("truncated Tomba part-selection table"))
                 clip.parts = dict(zip((1, 4, 7), groups))
@@ -221,8 +217,7 @@ def candidate_banks(data, base, poses, label=N_("Overlay"), min_clips=3):
         if len(unique) < 2:
             return
         clips = [Clip(i, c.steps, c.loop_start) for i, c in enumerate(run)]
-        banks.append(Bank(f"{label} 0x{base + run_at:08X} (candidate)",
-                          base + run_at, clips))
+        banks.append(Bank(f"{label} 0x{base + run_at:08X} (candidate)", base + run_at, clips))
 
     for at in range(0, len(data) - 3, 4):
         pointer = struct.unpack_from("<I", data, at)[0]

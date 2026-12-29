@@ -1,32 +1,22 @@
-"""
-App-wide visual themes, switchable from Settings > Theme.
+"""The program's looks, chosen in Settings > Theme.
 
-- "modern": charcoal panels drawn as rounded cards, one accent colour, pill
-  tabs, tree lines, thin scrollbars, and class-coloured dots for the level
-  editor's rows (gui/widgets/dot_delegate.py). Default.
-- "modern_bright": the same, light.
-- "dark": the platform's default palette, completely unmodified - what
-  this tool looked like before any theme system existed.
-- "bright": the same native style, with an explicit light palette swapped
-  in, otherwise identical to "dark".
-- "grey": Serious Editor classic - Qt's bevelled "Windows" style in the
-  Windows system colours, Microsoft Sans Serif 8pt, flat toolbars, white
-  menu bar, sunken status panes. Default.
+    modern          charcoal panels as rounded cards, one accent colour, pill tabs, tree
+                    lines, thin scrollbars and coloured dots for the level list's rows
+                    (gui/widgets/dot_delegate.py)
+    modern_bright   the same, light
+    dark            the platform's own palette, unchanged
+    bright          the same native style with a light palette
+    grey            Serious Editor classic: Qt's "Windows" style in the Windows system
+                    colours, Microsoft Sans Serif 8pt, flat toolbars, white menu bar
 
-The two modern themes take every colour that isn't grey from ACCENT below:
-change it and the tabs, focus rings, selections, ticks and underlines all
-follow.
+Every colour in the modern themes that is not grey comes from ACCENT below.
 
-Windows' native style renders popup menus (QMenu) via its own OS dark-mode
-setting rather than Qt's QPalette, so on a system running in Windows dark
-mode those popups stay dark even under "bright". A tiny color-only QSS rule
-for QMenu forces it to follow the palette instead.
+Windows draws popup menus by its own dark mode setting, not Qt's palette, so a small QSS rule for
+QMenu makes them follow the theme.
 
-The 3D views' toolbars and overlay labels, and the panel captions, are
-styled here by object name rather than inline, so switching theme restyles
-them live. Glyphs the stylesheet needs (chevrons, ticks, tree lines,
-splitter grips) are drawn into PNGs when a modern theme is applied - QSS
-can't draw them, and SVG would need the Qt SVG module the build leaves out.
+Toolbars, overlay labels and panel captions are styled here by object name, so changing the theme
+restyles them at once. Arrows, ticks, tree lines and grips are drawn into PNGs when a modern theme
+is applied, because QSS cannot draw them and the build leaves out Qt's SVG module.
 """
 
 # ---------------------------------------------------------------------------
@@ -45,10 +35,14 @@ from gui.i18n import N_
 
 THEMES = ("grey", "modern", "modern_bright", "modern_pink", "dark", "bright")
 DEFAULT_THEME = "grey"
-LABELS = {"grey": N_("Grey (default)"), "dark": N_("Classic Dark"),
-          "bright": N_("Classic Bright"),
-          "modern": N_("Modern Dark"), "modern_bright": N_("Modern Bright"),
-          "modern_pink": N_("Strawberry Custard")}
+LABELS = {
+    "grey": N_("Grey (default)"),
+    "dark": N_("Classic Dark"),
+    "bright": N_("Classic Bright"),
+    "modern": N_("Modern Dark"),
+    "modern_bright": N_("Modern Bright"),
+    "modern_pink": N_("Strawberry Custard"),
+}
 
 _native_palette = None
 _native_style = None
@@ -63,18 +57,15 @@ PANEL_TITLE = "panelTitle"
 # A widget property naming the formats/audio/transport_icons.py glyph it shows, so a
 # theme switch can repaint it in the new colours.
 GLYPH_PROPERTY = "themeGlyph"
-# The object name the script editors carry - MAIN.EXE, SOP, TXT2,
-# TXTD - so the modern stylesheet can hand them back the fixed
-# width font it would otherwise take off them. See SCRIPT_FONT.
+# The object name of the script editors (MAIN.EXE, SOP, TXT2, TXTD). The modern stylesheet uses it
+# to set their fixed-width font. See SCRIPT_FONT.
 SCRIPT_EDITOR = "scriptEditor"
 # What those editors are set to in code, and what the classic
 # themes therefore show. Kept here so the two agree.
 SCRIPT_FONT = '"Courier New", Consolas, monospace'
 
-# Applied in the two classic themes - tightens the native style's unusually
-# wide gap between top-level menu bar entries, and gives them a visible
-# hover/press background. The viewer toolbar/overlay/caption rules are what
-# those widgets used to set inline, unchanged.
+# For the two classic themes: closer menu bar entries with a visible hover, and the look of the
+# viewers' toolbars, overlays and captions.
 _BASE_QSS = """
 QMenuBar::item {
     background-color: transparent;
@@ -132,9 +123,8 @@ QToolBar#viewerToolbar QToolButton[run="true"]:enabled:pressed {
 }
 """
 
-# Windows' native style draws QMenu popups and item-view selection off the
-# OS's own light/dark mode rather than QPalette; these colour-only overrides
-# make "bright" follow its palette.
+# Windows' native style colours QMenu popups and selections by the system's light or dark mode and
+# not by QPalette. These colour overrides make "bright" use its palette.
 _BRIGHT_MENU_QSS = _BASE_QSS + """
 QToolBar#viewerToolbar QToolButton[mode="true"]:checked {
     background-color: #cce4f7;
@@ -163,13 +153,13 @@ QTreeView::item:hover, QListView::item:hover, QTableView::item:hover {
 # Serif dialog font, flat toolbars, a white menu bar, sunken status panes.
 # Colours sampled from a screenshot of it.
 _GREY = {
-    "face": "#f0f0f0",      # COLOR_3DFACE
-    "light": "#ffffff",     # COLOR_3DHILIGHT: bevel top-left
+    "face": "#f0f0f0",  # COLOR_3DFACE
+    "light": "#ffffff",  # COLOR_3DHILIGHT: bevel top-left
     "midlight": "#e3e3e3",  # COLOR_3DLIGHT
-    "dark": "#a0a0a0",      # COLOR_3DSHADOW: bevel bottom-right, grey text
-    "shadow": "#696969",    # COLOR_3DDKSHADOW
-    "select": "#0078d7",    # COLOR_HIGHLIGHT
-    "tip": "#ffffe1",       # COLOR_INFOBK
+    "dark": "#a0a0a0",  # COLOR_3DSHADOW: bevel bottom-right, grey text
+    "shadow": "#696969",  # COLOR_3DDKSHADOW
+    "select": "#0078d7",  # COLOR_HIGHLIGHT
+    "tip": "#ffffe1",  # COLOR_INFOBK
     "menu_hover": "#91c9f7",
     "bar_hover": "#e5f3ff",
     "bar_hover_line": "#cce8ff",
@@ -302,17 +292,27 @@ def _grey_palette():
     g = _GREY
     p = QPalette()
     R = QPalette.ColorRole
-    for role, colour in ((R.Window, g["face"]), (R.Button, g["face"]),
-                         (R.WindowText, "#000000"), (R.ButtonText, "#000000"),
-                         (R.Text, "#000000"), (R.Base, "#ffffff"),
-                         (R.AlternateBase, "#f7f7f7"),
-                         (R.Light, g["light"]), (R.Midlight, g["midlight"]),
-                         (R.Mid, g["dark"]), (R.Dark, g["dark"]),
-                         (R.Shadow, g["shadow"]),
-                         (R.Highlight, g["select"]), (R.HighlightedText, "#ffffff"),
-                         (R.ToolTipBase, g["tip"]), (R.ToolTipText, "#000000"),
-                         (R.PlaceholderText, "#6d6d6d"),
-                         (R.Link, "#0066cc"), (R.LinkVisited, "#800080")):
+    for role, colour in (
+        (R.Window, g["face"]),
+        (R.Button, g["face"]),
+        (R.WindowText, "#000000"),
+        (R.ButtonText, "#000000"),
+        (R.Text, "#000000"),
+        (R.Base, "#ffffff"),
+        (R.AlternateBase, "#f7f7f7"),
+        (R.Light, g["light"]),
+        (R.Midlight, g["midlight"]),
+        (R.Mid, g["dark"]),
+        (R.Dark, g["dark"]),
+        (R.Shadow, g["shadow"]),
+        (R.Highlight, g["select"]),
+        (R.HighlightedText, "#ffffff"),
+        (R.ToolTipBase, g["tip"]),
+        (R.ToolTipText, "#000000"),
+        (R.PlaceholderText, "#6d6d6d"),
+        (R.Link, "#0066cc"),
+        (R.LinkVisited, "#800080"),
+    ):
         p.setColor(role, QColor(colour))
     D = QPalette.ColorGroup.Disabled
     # Classic disabled text: 3D shadow grey with a white emboss.
@@ -339,10 +339,14 @@ def _classic_style():
             if control == QStyle.ComplexControl.CC_ComboBox and not option.editable:
                 field = QStyleOptionComboBox(option)
                 field.palette = QPalette(option.palette)
-                for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive,
-                              QPalette.ColorGroup.Disabled):
-                    field.palette.setColor(group, QPalette.ColorRole.Button,
-                                           option.palette.color(group, QPalette.ColorRole.Base))
+                for group in (
+                    QPalette.ColorGroup.Active,
+                    QPalette.ColorGroup.Inactive,
+                    QPalette.ColorGroup.Disabled,
+                ):
+                    field.palette.setColor(
+                        group, QPalette.ColorRole.Button, option.palette.color(group, QPalette.ColorRole.Base)
+                    )
                 field.subControls = option.subControls & ~QStyle.SubControl.SC_ComboBoxArrow
                 super().drawComplexControl(control, field, painter, widget)
                 arrow = QStyleOptionComboBox(option)
@@ -351,7 +355,8 @@ def _classic_style():
                 return
             super().drawComplexControl(control, option, painter, widget)
 
-    # Kept here: Qt owns the C++ side, the overrides live on this object.
+    # A reference is kept here, because Qt owns the C++ object but the Python overrides belong to
+    # this one.
     _classic = ClassicStyle(QStyleFactory.create("windows"))
     return _classic
 
@@ -361,6 +366,7 @@ def _grey_toolbars(app, on):
     16px icon, caption beside it. Restored when leaving grey."""
     from PyQt6.QtCore import QSize
     from PyQt6.QtWidgets import QToolBar
+
     for bar in app.allWidgets():
         if not isinstance(bar, QToolBar) or bar.objectName() == VIEWER_TOOLBAR:
             continue
@@ -376,21 +382,23 @@ def _grey_toolbars(app, on):
             bar.setIconSize(saved[1])
             bar.setProperty("_greySaved", None)
 
+
 # --- modern ---------------------------------------------------------------
+
 
 # The greys of each modern theme, by what they are for.
 _GREYS = {
     "modern": {
-        "ground": "#111111",       # the window behind everything
-        "panel": "#161616",        # a pane: tree, list, editor
-        "card": "#1c1c1c",         # a raised block inside a pane
-        "raised": "#232323",       # a control's own face
+        "ground": "#111111",  # the window behind everything
+        "panel": "#161616",  # a pane: tree, list, editor
+        "card": "#1c1c1c",  # a raised block inside a pane
+        "raised": "#232323",  # a control's own face
         "hover": "#2a2a2a",
-        "line": "#2a2a2a",         # borders
+        "line": "#2a2a2a",  # borders
         "line_strong": "#3c3c3c",  # borders that must be seen: splitters
         "text": "#e8e8e8",
-        "dim": "#8c8c8c",          # captions
-        "faint": "#5a5a5a",        # disabled
+        "dim": "#8c8c8c",  # captions
+        "faint": "#5a5a5a",  # disabled
     },
     "modern_bright": {
         "ground": "#f3f3f4",
@@ -404,15 +412,12 @@ _GREYS = {
         "dim": "#6c6c72",
         "faint": "#a8a8ae",
     },
-    # Pink, with the custard yellow turning up wherever a second
-    # colour is wanted: alternating rows, the played part of a seek
-    # bar, a waveform. The neutrals are not grey - every one of them
-    # leans a few points warm, which is what stops the pink reading as
-    # a tint laid over a grey theme.
+    # Pink, with yellow as the second colour: alternating rows, the played part of a seek bar, a
+    # waveform. The neutral colours are slightly warm, to match the pink.
     "modern_pink": {
-        "ground": "#fcdce9",        # a pink you can see, not an off-white
+        "ground": "#fcdce9",  # a pink you can see, not an off-white
         "panel": "#fff4f8",
-        "card": "#ffeec2",          # the custard
+        "card": "#ffeec2",  # the custard
         "raised": "#fffafc",
         "hover": "#fbcede",
         "line": "#f3b9d1",
@@ -423,8 +428,8 @@ _GREYS = {
     },
 }
 
-# Not a modern theme (no modern stylesheet), but colours() answers for it
-# so hand-painted widgets - piano roll, waveform - match it.
+# Not a modern theme (it has no modern stylesheet), but colours() supports it, so that the piano
+# roll and the waveform match it.
 _OTHER_COLOURS = {
     "grey": {
         "ground": "#f0f0f0",
@@ -437,33 +442,36 @@ _OTHER_COLOURS = {
         "text": "#000000",
         "dim": "#6d6d6d",
         "faint": "#a0a0a0",
-    },
+    }
 }
 
-# A theme may have an accent of its own; the rest take ACCENT above.
+# A theme can have its own accent; the others use ACCENT above.
 _ACCENTS = {"modern_pink": "#e2447d", "grey": "#0078d7"}
-# The second colour, where a theme has one worth using - see
-# colours()["accent2"]. Falls back to the accent itself, so anything
-# painting with it works under every theme without asking which.
+# The second colour, for themes that have one - see colours()["accent2"]. Otherwise it is the
+# accent.
 _ACCENTS_2 = {"modern_pink": "#f5b31a"}
 
 # A 3D view's ground, per theme.
-_VIEW_GROUND = {"modern": (0.0, 0.0, 0.0), "modern_bright": (0.9, 0.9, 0.92),
-                "modern_pink": (0.94, 0.9, 0.92), "grey": (0.3, 0.3, 0.3)}
+_VIEW_GROUND = {
+    "modern": (0.0, 0.0, 0.0),
+    "modern_bright": (0.9, 0.9, 0.92),
+    "modern_pink": (0.94, 0.9, 0.92),
+    "grey": (0.3, 0.3, 0.3),
+}
 
-# Which themes in colours() put dark text on a light ground. Asked by name
-# rather than by measuring, because it also decides which way round the
-# shading goes in things this module does not paint.
-_BRIGHT_MODERN = {"modern": False, "modern_bright": True,
-                  "modern_pink": True, "grey": True}
+# The themes in colours() with dark text on a light background. Listed by name, because the list
+# also sets the shading direction of widgets that are not painted by this module.
+_BRIGHT_MODERN = {"modern": False, "modern_bright": True, "modern_pink": True, "grey": True}
 
 
 def _mix(a, b, t):
     """`a` moved `t` of the way to `b`, as #rrggbb."""
     a, b = QColor(a), QColor(b)
-    return QColor(round(a.red() + (b.red() - a.red()) * t),
-                  round(a.green() + (b.green() - a.green()) * t),
-                  round(a.blue() + (b.blue() - a.blue()) * t)).name()
+    return QColor(
+        round(a.red() + (b.red() - a.red()) * t),
+        round(a.green() + (b.green() - a.green()) * t),
+        round(a.blue() + (b.blue() - a.blue()) * t),
+    ).name()
 
 
 def _rgba(colour, alpha):
@@ -492,8 +500,7 @@ def colours(name=None):
     # and a list looks like it has two rows selected.
     c["row_hover"] = _mix(c["panel"], c["text"], 0.06)
     second = _ACCENTS_2.get(name)
-    c["accent2"] = QColor(second).name() if second and QColor(second).isValid() \
-        else c["accent"]
+    c["accent2"] = QColor(second).name() if second and QColor(second).isValid() else c["accent"]
     luminance = (0.299 * accent.red() + 0.587 * accent.green() + 0.114 * accent.blue()) / 255
     c["accent_text"] = "#141414" if luminance > 0.55 else "#ffffff"
     return c
@@ -526,6 +533,7 @@ def _glyphs(name, c):
         def draw(painter):
             painter.setPen(stroke(colour, width))
             painter.drawPolyline([QPointF(x, y) for x, y in points])
+
         return draw
 
     # Chevrons and a tick, drawn at 2x and shown at 7-9 px.
@@ -546,6 +554,7 @@ def _glyphs(name, c):
             painter.setPen(QPen(line, 1))
             for x1, y1, x2, y2 in segments:
                 painter.drawLine(x1, y1, x2, y2)
+
         return draw
 
     image("vline", size, size, lines((mid, 0, mid, size)))
@@ -565,6 +574,7 @@ def _glyphs(name, c):
             painter.setPen(stroke(c["dim"], 1.6))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawPolyline([QPointF(x, y) for x, y in points])
+
         return draw
 
     closed = ((mid - 2, mid - 4), (mid + 2, mid), (mid - 2, mid + 4))
@@ -585,6 +595,7 @@ def _glyphs(name, c):
 
 def _grip(colour, vertical):
     """Three dots down (vertical) or across a splitter handle."""
+
     def draw(painter):
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(colour))
@@ -592,6 +603,7 @@ def _grip(colour, vertical):
             centre = 6 + n * 10
             x, y = (2, centre) if vertical else (centre, 2)
             painter.drawEllipse(QRectF(x - 1.6, y - 1.6, 3.2, 3.2))
+
     return draw
 
 
@@ -1230,25 +1242,26 @@ def _modern_palette(name):
     custom-painted widgets, native dialogs."""
     c = colours(name)
     p = QPalette()
-    for role, key in ((QPalette.ColorRole.Window, "ground"),
-                      (QPalette.ColorRole.WindowText, "text"),
-                      (QPalette.ColorRole.Base, "panel"),
-                      (QPalette.ColorRole.AlternateBase, "card"),
-                      (QPalette.ColorRole.Text, "text"),
-                      (QPalette.ColorRole.Button, "raised"),
-                      (QPalette.ColorRole.ButtonText, "text"),
-                      (QPalette.ColorRole.ToolTipBase, "raised"),
-                      (QPalette.ColorRole.ToolTipText, "text"),
-                      (QPalette.ColorRole.Highlight, "accent"),
-                      (QPalette.ColorRole.HighlightedText, "accent_text"),
-                      (QPalette.ColorRole.PlaceholderText, "faint"),
-                      (QPalette.ColorRole.Link, "accent"),
-                      (QPalette.ColorRole.Mid, "line"),
-                      (QPalette.ColorRole.Dark, "ground"),
-                      (QPalette.ColorRole.Light, "line_strong")):
+    for role, key in (
+        (QPalette.ColorRole.Window, "ground"),
+        (QPalette.ColorRole.WindowText, "text"),
+        (QPalette.ColorRole.Base, "panel"),
+        (QPalette.ColorRole.AlternateBase, "card"),
+        (QPalette.ColorRole.Text, "text"),
+        (QPalette.ColorRole.Button, "raised"),
+        (QPalette.ColorRole.ButtonText, "text"),
+        (QPalette.ColorRole.ToolTipBase, "raised"),
+        (QPalette.ColorRole.ToolTipText, "text"),
+        (QPalette.ColorRole.Highlight, "accent"),
+        (QPalette.ColorRole.HighlightedText, "accent_text"),
+        (QPalette.ColorRole.PlaceholderText, "faint"),
+        (QPalette.ColorRole.Link, "accent"),
+        (QPalette.ColorRole.Mid, "line"),
+        (QPalette.ColorRole.Dark, "ground"),
+        (QPalette.ColorRole.Light, "line_strong"),
+    ):
         p.setColor(role, QColor(c[key]))
-    for role in (QPalette.ColorRole.Text, QPalette.ColorRole.WindowText,
-                 QPalette.ColorRole.ButtonText):
+    for role in (QPalette.ColorRole.Text, QPalette.ColorRole.WindowText, QPalette.ColorRole.ButtonText):
         p.setColor(QPalette.ColorGroup.Disabled, role, QColor(c["faint"]))
     return p
 
@@ -1263,8 +1276,7 @@ def is_modern():
 
 def is_bright():
     """Whether the theme in use puts dark text on a light ground."""
-    return _current_theme == "bright" or _BRIGHT_MODERN.get(
-        _current_theme, False)
+    return _current_theme == "bright" or _BRIGHT_MODERN.get(_current_theme, False)
 
 
 def is_grey():
@@ -1272,39 +1284,28 @@ def is_grey():
 
 
 def roll_colours():
-    """{role: QColor-able string} for the piano roll.
-
-    Its own palette rather than the stylesheet's, because it is painted
-    by hand: a canvas, lanes, grid lines and a playhead, none of which
-    a widget style has a word for. Everything is derived from the
-    theme's ground and text, so the shading is the same distance from
-    the background whichever way round the two are - which is what
-    makes the roll light under a light theme instead of a dark hole in
-    the middle of a bright window.
-
-    colours() answers with modern greys under the classic themes, so
-    the base is chosen here by brightness rather than by name."""
+    """{role: QColor-able string} for the piano roll. It is painted by hand, so it has its own
+    colours, made from the theme's background and text. The base is chosen by brightness, because
+    colours() gives modern greys under the classic themes.
+    """
     bright = is_bright()
     # A modern theme paints the roll in its own colours; a classic one
     # borrows the modern theme of the same brightness.
     own = _current_theme in _GREYS or _current_theme in _OTHER_COLOURS
-    c = colours(_current_theme if own
-                else ("modern_bright" if bright else "modern"))
+    c = colours(_current_theme if own else ("modern_bright" if bright else "modern"))
     ground = _mix(c["panel"], c["text"], 0.03)
     return {
         "ground": ground,
         "ruler": _mix(ground, c["text"], 0.10),
-        # Black-key lanes: away from the ground in whichever direction
-        # the ground is not, so they read as shaded either way.
+        # Black-key lanes: darker than a light background, lighter than a dark one.
         "lane": _mix(ground, c["text"], 0.07),
         "octave": _mix(ground, c["text"], 0.22),
         "bar": _mix(ground, c["text"], 0.24),
         "beat": _mix(ground, c["text"], 0.09),
         "mark": c["dim"],
         "text": c["dim"],
-        # The playhead is the one thing that must never be lost against
-        # the notes, so it keeps a colour of its own rather than taking
-        # the accent, which a channel colour can sit right next to.
+        # The playhead has its own colour and not the accent, because the accent can be close to a
+        # channel's colour.
         "playhead": "#b8791a" if bright else "#e8b84b",
     }
 
@@ -1317,7 +1318,7 @@ ROOM_VIEW = (0.0, 0.0, 0.0)
 
 
 def view_background(dark=(0.1, 0.1, 0.1)):
-    """(r, g, b) to clear a 3D view to: `dark` unless the theme says else."""
+    """(r, g, b) to clear a 3D view to: `dark` unless the theme has another colour."""
     if _current_theme == "bright":
         return BRIGHT_VIEW
     return _VIEW_GROUND.get(_current_theme, dark)
@@ -1368,6 +1369,7 @@ def apply_theme(app: QApplication, name: str):
     # widgets (the level list's dots, the 3D views' grounds) read the theme
     # when they paint - so repaint both.
     from formats.audio import transport_icons
+
     for widget in app.allWidgets():
         glyph = widget.property(GLYPH_PROPERTY)
         if glyph:

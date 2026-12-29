@@ -32,9 +32,7 @@ def update_pixmap(self, preserve_position=True, immediate=False):
 
         # Scale only horizontally, keep original vertical size
         scaled_pixmap = self.original_pixmap.scaled(
-            scaled_size,
-            Qt.AspectRatioMode.IgnoreAspectRatio,
-            Qt.TransformationMode.FastTransformation
+            scaled_size, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.FastTransformation
         )
         self.image_label.setPixmap(scaled_pixmap)
         self.image_label.setFixedSize(scaled_size)
@@ -51,7 +49,8 @@ def update_pixmap(self, preserve_position=True, immediate=False):
         else:
             new_size = QSize(
                 int(self.original_pixmap.width() * self.zoom_factor),
-                int(self.original_pixmap.height() * self.zoom_factor))
+                int(self.original_pixmap.height() * self.zoom_factor),
+            )
 
         self.image_label.resize(new_size)
         QApplication.processEvents()
@@ -60,15 +59,15 @@ def update_pixmap(self, preserve_position=True, immediate=False):
             new_pixmap = self.original_pixmap
         else:
             new_pixmap = self.original_pixmap.scaled(
-                new_size,
-                Qt.AspectRatioMode.IgnoreAspectRatio,
-                Qt.TransformationMode.FastTransformation)
+                new_size, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.FastTransformation
+            )
 
         self.image_label.setPixmap(new_pixmap)
 
     self.image_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
 
     if preserve_position:
+
         def deferred_scroll():
             QApplication.processEvents()
             new_h_max = h_scroll.maximum()

@@ -1,4 +1,5 @@
 """Export one self-contained Blender script. No add-on or glTF bone conversion required."""
+
 import json
 from pathlib import Path
 from formats.animation.clip_edit import motion
@@ -12,26 +13,40 @@ def write_script(path, owner, clip, frames):
     first = view.pose_first_group
     for i, (name, parent) in enumerate(owner._hierarchy):
         pivot = owner._pivots[i]
-        offset = pivot if parent is None else pivot-owner._pivots[parent]
+        offset = pivot if parent is None else pivot - owner._pivots[parent]
         vertices, faces = [], []
         for g in view.groups:
-            index = g.index-first
+            index = g.index - first
             if not 0 <= index < len(owner._hierarchy):
                 index = view.pose_spares.get(g.index)
             if index != i or g.index in view.hidden_groups:
                 continue
             start = g.first_vertex
-            end = start+g.vertex_count
+            end = start + g.vertex_count
             base = len(vertices)
-            vertices.extend([(v-pivot).tolist() for v in model['vertices'][start:end]])
-            faces.extend([[j-start+base for j in face] for face in model['faces']
-                          if start <= face[0] < end])
+            vertices.extend([(v - pivot).tolist() for v in model['vertices'][start:end]])
+            faces.extend(
+                [[j - start + base for j in face] for face in model['faces'] if start <= face[0] < end]
+            )
         pieces.append([name, parent, offset.tolist(), vertices, faces])
-    doc = dict(clip=motion(clip, frames), parts=pieces, fps=owner._tick_rate,
-               title=_tr("Export edited clip"), error=_tr("Root motion is outside the signed 12-bit range."))
+    doc = dict(
+        clip=motion(clip, frames),
+        parts=pieces,
+        fps=owner._tick_rate,
+        title=_tr("Export edited clip"),
+        error=_tr("Root motion is outside the signed 12-bit range."),
+    )
     path = Path(path)
-    path.write_text("import json\nDATA = json.loads(" + repr(json.dumps(doc)) + ")\n"
-                    + "OUTPUT = " + repr(str(path.with_suffix('.json'))) + "\n" + SCRIPT, encoding='utf8')
+    path.write_text(
+        "import json\nDATA = json.loads("
+        + repr(json.dumps(doc))
+        + ")\n"
+        + "OUTPUT = "
+        + repr(str(path.with_suffix('.json')))
+        + "\n"
+        + SCRIPT,
+        encoding='utf8',
+    )
 
 
 SCRIPT = r"""
@@ -176,4 +191,3 @@ for cls in (ANMP_OT_save, ANMP_PT_clip):
         bpy.utils.unregister_class(old)
     bpy.utils.register_class(cls)
 """
-

@@ -1,31 +1,27 @@
-"""Rebuilding a raw CD sector's error-correction fields.
+"""Rebuilds the checksums of a raw CD sector after its data changed.
 
-A 2352-byte Mode 2 Form 1 sector carries, after its 2048 bytes of user
-data, an EDC checksum and two blocks of Reed-Solomon parity. Change the
-data and those stop matching, so anything that writes into a raw track
-has to put them back.
+A 2352-byte Mode 2 Form 1 sector:
 
     0..11      sync
-    12..15     header - minute, second, frame, mode
+    12..15     header: minute, second, frame, mode
     16..23     subheader, stored twice
     24..2071   user data
     2072..2075 EDC, over bytes 16..2071
     2076..2247 P parity
     2248..2351 Q parity
 
-The parity is computed with the header treated as zero, which is what
-Form 1 requires and what makes the same routine work whatever address a
-sector sits at. Both algorithms are ECMA-130; the tables below are the
-usual formulation of it.
+Form 1 computes the parity with the header taken as zero, so the same data gives the same parity
+anywhere on the disc. Both algorithms are from ECMA-130.
 """
+
 import struct
 
 SECTOR = 2352
 DATA_AT = 24
 DATA_LEN = 2048
-EDC_AT = 0x818          # 2072
-P_AT = 0x81C            # 2076
-Q_AT = 0x8C8            # 2248
+EDC_AT = 0x818  # 2072
+P_AT = 0x81C  # 2076
+Q_AT = 0x8C8  # 2248
 
 MODE2_FORM1 = 1
 
@@ -73,8 +69,8 @@ def _parity(sector, major_count, minor_count, major_mult, minor_inc, at):
 def rebuild(sector):
     """Put a Mode 2 Form 1 sector's EDC and parity back. Edits in place.
 
-    The four header bytes are zeroed for the parity pass and restored
-    after, which is what Form 1 specifies."""
+    The four header bytes are zeroed for the parity pass and restored after, as Form 1 requires.
+    """
     sector = bytearray(sector)
     struct.pack_into("<I", sector, EDC_AT, edc(sector[16:EDC_AT]))
     header = bytes(sector[12:16])
@@ -85,13 +81,13 @@ def rebuild(sector):
     return sector
 
 
-FORM2_EDC_AT = 2348     # 16 (header+subheader) + 8 + 2324 payload
+FORM2_EDC_AT = 2348  # 16 (header+subheader) + 8 + 2324 payload
 
 
 def rebuild_form2(sector):
-    """Put a Mode 2 Form 2 sector's EDC back. Form 2 carries no parity -
-    only a checksum over the subheader and the 2324-byte payload,
-    bytes 16..2347 - so this is the whole fix, unlike Form 1's rebuild()."""
+    """Recompute the EDC of a Mode 2 Form 2 sector. Form 2 has no parity, only a checksum over bytes
+    16..2347 (the subheader and the 2324-byte payload).
+    """
     sector = bytearray(sector)
     struct.pack_into("<I", sector, FORM2_EDC_AT, edc(sector[16:FORM2_EDC_AT]))
     return bytes(sector)
@@ -114,10 +110,9 @@ def msf(lba):
 def make(lba, payload, *, defer_parity=False):
     """A fresh Mode 2 Form 1 sector, for extending a track.
 
-    Built rather than copied because past the end of the image there is
-    nothing to copy: sync pattern, the sector's own address, a data
-    subheader stored twice as Mode 2 requires, then the payload and its
-    error correction."""
+    Contains the sync pattern, the sector's own address, a data subheader stored twice as Mode 2
+    requires, then the payload and its error correction.
+    """
     sector = bytearray(SECTOR)
     sector[0:12] = SYNC
     minute, second, frame = msf(lba)
@@ -125,13 +120,14 @@ def make(lba, payload, *, defer_parity=False):
     # file 1, channel 0, submode "data", coding 0 - and again, as Mode 2
     # keeps two copies of the subheader.
     sector[16:24] = bytes((1, 0, 0x08, 0, 1, 0, 0x08, 0))
-    sector[DATA_AT:DATA_AT + DATA_LEN] = payload.ljust(DATA_LEN, b"\0")
+    sector[DATA_AT : DATA_AT + DATA_LEN] = payload.ljust(DATA_LEN, b"\0")
     return sector if defer_parity else rebuild(sector)
 
 
 def rebuild_many(raw):
     """Rebuild a contiguous batch of Mode 2 Form 1 sectors in parallel."""
     import numpy as np
+
     data = np.frombuffer(raw, dtype=np.uint8).reshape(-1, SECTOR).copy()
     crc = np.zeros(len(data), dtype=np.uint32)
     table = np.asarray(_EDC, dtype=np.uint32)
@@ -153,8 +149,8 @@ def rebuild_many(raw):
             a = forward[a ^ values]
             index = (index + stride) % (count * length)
         a = backward[forward[a] ^ b]
-        data[:, offset:offset+count] = a.T
-        data[:, offset+count:offset+2*count] = (a ^ b).T
+        data[:, offset : offset + count] = a.T
+        data[:, offset + count : offset + 2 * count] = (a ^ b).T
     data[:, 12:16] = header
     return data.tobytes()
 

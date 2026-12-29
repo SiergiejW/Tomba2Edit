@@ -2,22 +2,21 @@
 
 Tomba2Edit uses Blender's built-in **Wavefront OBJ** importer and exporter.
 No add-on, custom Blender format or metadata sidecar is required. Geometry
-goes out as OBJ and comes back as OBJ or as **glTF (.glb)**; a model from
-somewhere else is best brought in as a .glb, which carries its textures and
-vertex colours inside it (see below).
+goes out as OBJ and comes back as OBJ or as **glTF (.glb)**; for a model
+from another source, .glb is recommended, because it contains the textures and vertex colours (see below).
 
 ## Workflow
 
 1. Open your disc in Tomba2Edit. Open an MDAT resource, or open an SMST and
    select **one part** in its parts list.
 2. Click **Export Blender OBJ**. Keep the OBJ, MTL and PNG files together.
-3. In Blender 5.2, use **File â†’ Import â†’ Wavefront (.obj)** with scale **1**,
+3. In Blender 5.2, use **File → Import → Wavefront (.obj)** with scale **1**,
    Forward **-Z**, Up **Y**. One Blender unit represents 100 game units.
 4. Edit or completely replace the mesh. New topology, vertices, faces, UVs and
    vertex colours are supported. Assign the exported `T2_...` materials to new
    faces and keep their names: they identify the game's texture pages, palettes
    and draw settings. Use triangles and quads; triangulate n-gons yourself.
-5. Use **File â†’ Export â†’ Wavefront (.obj)** with scale **1**, Forward **-Z**,
+5. Use **File → Export → Wavefront (.obj)** with scale **1**, Forward **-Z**,
    Up **Y**, **UV Coordinates**, **Materials** and **Vertex Colors** enabled.
    Leave **Triangulated Mesh** disabled to retain quads. Export only the meshes
    being replaced. Blender exports evaluated object transforms.
@@ -79,7 +78,7 @@ through several CLUTs (`Page_0011_CLUT_79D2`, `Page_0011_CLUT_7A12`...) are
 put back as that one 4-bit page with a palette each, so they cost what they
 cost in the source game and match it texel for texel: 0 of 1,985,412 texels
 differ from the VRAM dump for the Village. Any other picture is reduced to
-16 colours, at up to 256 texels a side; the result line says which happened.
+16 colours, at up to 256 texels a side; the result line shows which one was used.
 
 **`mods/Blender-Import-Example`** is the OBJ route with real image files:
 `edited.obj`, `edited.mtl` and 63 PNGs. Keep the folder together and select
@@ -87,12 +86,10 @@ its `edited.obj`.
 
 ### Texture room
 
-New textures go where the replaced model's were, and into VRAM the level
-leaves empty. Both are worked out from the game's files alone: what every
-chunk uploads, the display, and the places the game's code writes itself
-(`psx/vram_map.py`, `RUNTIME` and `AREA_RUNTIME`). If something still has no
-room at full size, the window says how many regions and how small, and asks
-before anything is shrunk or written. `mods/Blender-Import-Example` into Town
+New textures go where the replaced model's were, and into VRAM that the level
+does not use. Both are determined from the game's files: the uploads of every chunk, the display, and the places the game's code writes itself
+(`psx/vram_map.py`, `RUNTIME` and `AREA_RUNTIME`). If some textures do not fit at full size, the window shows how many regions must be reduced and to what
+size, and asks for confirmation before anything is changed. `mods/Blender-Import-Example` into Town
 keeps all 48 of its regions at full size.
 
 ### Vertex colours
@@ -100,8 +97,8 @@ keeps all 48 of its regions at full size.
 Read automatically. This program's OBJ writes 9/15 for unshaded; a PS1
 tool's GLB writes 1.0, and Blender re-encodes on the way out of an OBJ
 (0.695 becomes 0.851) but not a GLB, so the scale is picked from the
-materials and the file type. A file without colours imports evenly lit, and
-the window says so and why.
+materials and the file type. A file without colours is imported with even lighting, and the window
+shows a message with the reason.
 
 Texture preparation includes other staged edits. It only reuses texture space
 freed by the replaced resource and verified gaps between those tiles; other
@@ -142,7 +139,7 @@ through or behind new scenery when it does not match those paths.
 
 * Positions round to integer game units and must fit signed 16-bit storage.
   UVs address the material's 256Ă-256 PSX page and must stay inside 0..1.
-* Vertex colours use the game's 0â€“15 range, represented as 0â€“1 in OBJ; neutral
+* Vertex colours use the game's 0-15 range, represented as 0-1 in OBJ; neutral
   is 9/15. Missing colours preserve matching original packets; new faces
   without colours receive neutral shading. Enable Vertex Colors on export.
 * Matching tolerates reordered faces/vertices and a different first corner of
@@ -160,39 +157,35 @@ through or behind new scenery when it does not match those paths.
   routine reads each count as one byte. The disc's largest cell has 88.
 * An SMST part is limited to 4,096 potential GPU-packet bytes, or its original
   higher cost, because the game may draw multiple instances.
-* An MDAT denser than the original is **imported, with a warning**. The mesh
-  is not simplified for you. See the next section for what the limit really is.
+* An MDAT denser than the original is **imported, with a warning**. The mesh is not
+  simplified automatically. The next section describes the limit.
 
 ## The frame buffer, the drawmap and the DRWB
 
 Every packet of a frame (actors, Tomba, scenery, effects, backdrop, UI) goes
-into one 81,920-byte buffer. Nothing checks it, and Tomba's own state sits
-right after it. The MDAT is one tenant among several: at Town's start the
-stock game uses 29,912 bytes, of which 9,880 are MDAT scenery.
+into one 81,920-byte buffer. There is no overflow check, and Tomba's data is stored directly after
+it. The MDAT is only one part of a frame: at Town's start the original game uses 29,912 bytes, of which 9,880 are MDAT scenery.
 
 The stock game runs close to the limit. In DuckStation with the widescreen
-hack, the untouched disc peaks at **80,432 bytes** in the Town opening. That,
-not the mesh, is why the first full-detail Village port froze, and why the
-shipped one was decimated to fit under Town's own load.
+hack, the untouched disc peaks at **80,432 bytes** in the Town opening. This is why the first full-detail Village port froze, and why the
+released one was simplified to stay below Town's own usage.
 
-### Knowing before the game freezes
+### Checking the limit before a build
 
-A frozen game after an import is this buffer. A real case, from the resume
-state DuckStation saved on exit: draw packets across Tomba's struct at
-0x800E7E68. The level had *fewer* faces than Town (2,621 against 3,378), and
-the area's RAM was untouched. What counts is how much one camera catches, on
-top of everything else in the frame: in the frame that overflowed, the stock
+If the game freezes after an import, this buffer has overflowed. An example from a DuckStation resume
+state: draw packets were written over Tomba's struct at 0x800E7E68. The level had *fewer* faces than Town (2,621 against 3,378), and
+the area's RAM was untouched. The relevant value is the geometry visible from one camera position plus everything
+else in the frame. In the frame that overflowed, the stock
 game writes 73,692 bytes, and the import's scenery cost 8,596 more than
 Town's does from there - 82,288, which is 368 too many.
 
-`game/frame_budget.py` forecasts it. Collision, actors, scripts and camera
+`game/levels/frame_budget.py` estimates this. Collision, actors, scripts and camera
 stay Town's when the MDAT is replaced, so every frame's camera is the stock
-game's. `game/town_views.json` holds 8,799 of them, recorded from the US disc
+game's. `game/levels/town_views.json` holds 8,799 of them, recorded from the US disc
 through the opening and a walk each way along the street, with what each
-frame wrote and how much of that was scenery. A new MDAT's frame is the
-rest, as recorded, plus its own scenery under that camera by the game's own
-rule. Against the disc above, frame for frame over 827 frames: never more
-than 104 bytes out.
+frame wrote and how much of that was scenery. The size of a frame with a
+new MDAT is the recorded size of everything else plus the new scenery visible from that camera,
+calculated with the game's own rule. For the disc above, the error was at most 104 bytes in 827 frames.
 
 * The import window has **Check this selection against the game's frame
   buffer**. It takes a few seconds, runs again before an import, and names
@@ -200,45 +193,44 @@ than 104 bytes out.
   unticking the two it named first was enough for 4:3 (peak 77,988), four
   for an emulator's 16:9 hack as well (76,932) - no patch, no slowdown.
 * **Build Disc** asks when Town does not fit, and can add
-  `game/primitive_buffer.py`'s patch to MAIN.EXE. That removes the freeze;
+  `game/levels/primitive_buffer.py`'s patch to MAIN.EXE. That removes the freeze;
   frames over 65,536 bytes then wait for the GPU, which is slower there.
 * The widescreen hack puts more on screen. Its forecast covers the scenery
-  only, so it is a floor: 79,752 for the stock opening, 80,432 measured.
-* It is blind to what was not recorded: other parts of the level, other
-  events. US retail Town only.
+  only, so the real value is higher: 79,752 estimated and 80,432 measured for the original opening.
+* It does not include other parts of the level or other events, because they were not recorded. It is
+  only available for the US retail Town.
 
-    python -m game.frame_budget MDAT.bin DRWB.bin
+    python -m game.levels.frame_budget MDAT.bin DRWB.bin
 
-How Town decides what to draw (`formats/drawmaps/visibility.py`, ported from
+How Town decides what to draw (`formats/level_drawmaps/visibility.py`, ported from
 the decomp and checked against a savestate):
 
-1. A view triangle from the camera, 80Â° wide and 14,080 units deep at Town's
+1. A view triangle from the camera, 80° wide and 14,080 units deep at Town's
    start, is laid over the drawmap. Cells inside it are listed if the **DRWB**
    allows it: the DRWB's low nibble is the region of the cell Tomba stands in,
    its high nibble the regions a cell is drawn from.
 2. Each listed polygon is transformed and dropped if it faces away or is off
-   screen. Only what survives uses buffer.
+   screen. Only the remaining polygons use the buffer.
 
-So the drawmap and DRWB cannot shrink what is genuinely on screen. What they
-decide is how many polygons the CPU transforms, and that is what makes frames
-late. Importing an MDAT into US Town also stages the DRWB, opened for every
+The drawmap and DRWB therefore do not reduce the visible geometry. They control how many polygons the
+CPU transforms, which affects the frame rate. Importing an MDAT into US Town also stages the DRWB, opened for every
 cell that holds no original packet, so new geometry does not vanish when
 Tomba walks into another region.
 
 Two patches (US retail) go with a level denser than Town:
 
-* `game/primitive_buffer.py` (MAIN.EXE). A frame that follows one over 65,536
+* `game/levels/primitive_buffer.py` (MAIN.EXE). A frame that follows one over 65,536
   bytes waits for the GPU and may then use all 163,840 bytes; lighter frames
   are untouched. Needed even in 4:3: the Village's opening reaches 95,700.
-* `game/view_wedge.py` (A00.BIN). The view triangle is 40Â° either side of the
-  heading, the screen shows 24.6Â° (4:3) or 31.4Â° (16:9 hack). Along the
+* `game/levels/view_wedge.py` (A00.BIN). The view triangle is 40° either side of the
+  heading, the screen shows 24.6° (4:3) or 31.4° (16:9 hack). Along the
   opening route Town transforms 860 to 1,170 polygons a frame, the Village
-  1,400 to 2,000. At 32Â° the Village is 760 to 1,480 and no cell with
+  1,400 to 2,000. At 32° the Village is 760 to 1,480 and no cell with
   something on screen is dropped in either aspect ratio.
 
 ```powershell
-python -m game.primitive_buffer MAIN.EXE MAIN.patched.EXE
-python -m game.view_wedge A00.BIN A00.narrow.BIN
+python -m game.levels.primitive_buffer MAIN.EXE MAIN.patched.EXE
+python -m game.levels.view_wedge A00.BIN A00.narrow.BIN
 ```
 
 Frames on time along the walking route (x 3200..7926, 2,400 game frames,

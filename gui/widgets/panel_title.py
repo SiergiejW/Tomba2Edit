@@ -18,15 +18,10 @@ def make_panel_title(text):
 def make_info_label(text=""):
     """The status line at the bottom of a viewer.
 
-    A QLabel's minimum width is the width of its text, so a status line
-    describing whatever file is open becomes the minimum width of its
-    whole viewer - and, through the QStackedWidget every viewer shares,
-    the minimum width of the pane they all sit in. That is what makes
-    the disc tree jump narrower when a DRWA is opened and narrower again
-    with each longer line set: the tree is being squeezed out by a
-    sentence. Ignored horizontally takes the label out of that sum
-    entirely; a line too long for the window is clipped instead, and
-    set_info() keeps the whole of it in the tooltip."""
+    A QLabel is at least as wide as its text, so a long line would push the file tree aside. Its
+    width is ignored here, and a line that is too long is cut; set_info() puts all of it in the
+    tooltip.
+    """
     label = QLabel(_tr(text) if text else "")
     label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
     label.setToolTip(label.text())

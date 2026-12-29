@@ -1,4 +1,5 @@
 """Render solid collision models with their own depth before overlay fading."""
+
 import numpy as np
 from OpenGL import GL
 from PyQt6.QtGui import QImage
@@ -15,14 +16,19 @@ class NativeModelPass:
         self.vao = QOpenGLVertexArrayObject()
         self.vao.create()
         self.program = gl_draw.ShaderProgram()
-        assert self.program.addShaderFromSourceCode(QOpenGLShader.ShaderTypeBit.Vertex, """
+        assert self.program.addShaderFromSourceCode(
+            QOpenGLShader.ShaderTypeBit.Vertex,
+            """
             #version 330 core
             void main() {
                 vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
                 gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
             }
-        """), self.program.log()
-        assert self.program.addShaderFromSourceCode(QOpenGLShader.ShaderTypeBit.Fragment, """
+        """,
+        ), self.program.log()
+        assert self.program.addShaderFromSourceCode(
+            QOpenGLShader.ShaderTypeBit.Fragment,
+            """
             #version 330 core
             uniform sampler2D modelColor;
             uniform sampler2D modelDepth;
@@ -46,9 +52,11 @@ class NativeModelPass:
                 }
                 outColor = vec4(color.rgb * materialColor, color.a * opacity);
             }
-        """), self.program.log()
+        """,
+        ), self.program.log()
         assert self.program.link(), self.program.log()
         from icons.icons import texture_collision_arrows
+
         image = QImage(texture_collision_arrows)
         if image.isNull():
             raise ValueError(_tr('Bundled collision-arrow texture is missing.'))
@@ -58,8 +66,7 @@ class NativeModelPass:
     @staticmethod
     def _texture(texture, internal, width, height, pixel_format, pixel_type):
         GL.glBindTexture(GL.GL_TEXTURE_2D, texture)
-        GL.glTexImage2D(GL.GL_TEXTURE_2D, 0, internal, width, height, 0,
-                        pixel_format, pixel_type, None)
+        GL.glTexImage2D(GL.GL_TEXTURE_2D, 0, internal, width, height, 0, pixel_format, pixel_type, None)
         GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_NEAREST)
         GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_NEAREST)
 
@@ -88,7 +95,9 @@ class NativeModelPass:
                 GL.glGetUniformiv(source_program.programId(), location, value)
                 saved_uniforms[name] = int(value[0])
         matrix = np.empty(16, dtype=np.float32)
-        GL.glGetUniformfv(source_program.programId(), source_program.uniformLocation('modelViewProjection'), matrix)
+        GL.glGetUniformfv(
+            source_program.programId(), source_program.uniformLocation('modelViewProjection'), matrix
+        )
         inverse = np.linalg.inv(matrix.reshape(4, 4, order='F')).astype(np.float32)
         try:
             # Main-model selection masks must not clip this independent model.
@@ -102,7 +111,14 @@ class NativeModelPass:
             GL.glActiveTexture(GL.GL_TEXTURE0)
             GL.glBindFramebuffer(GL.GL_READ_FRAMEBUFFER, draw_fbo)
             if self.size != (width, height):
-                self._texture(self.scene_depth, GL.GL_DEPTH_COMPONENT24, width, height, GL.GL_DEPTH_COMPONENT, GL.GL_FLOAT)
+                self._texture(
+                    self.scene_depth,
+                    GL.GL_DEPTH_COMPONENT24,
+                    width,
+                    height,
+                    GL.GL_DEPTH_COMPONENT,
+                    GL.GL_FLOAT,
+                )
             else:
                 GL.glBindTexture(GL.GL_TEXTURE_2D, self.scene_depth)
             GL.glCopyTexSubImage2D(GL.GL_TEXTURE_2D, 0, 0, 0, x, y, width, height)
@@ -111,9 +127,15 @@ class NativeModelPass:
                 # Float colour retains source channels >1 until final texture
                 # modulation and framebuffer clamping, like the SMST renderer.
                 self._texture(self.color, GL.GL_RGBA16F, width, height, GL.GL_RGBA, GL.GL_FLOAT)
-                self._texture(self.depth, GL.GL_DEPTH_COMPONENT24, width, height, GL.GL_DEPTH_COMPONENT, GL.GL_FLOAT)
-                GL.glFramebufferTexture2D(GL.GL_FRAMEBUFFER, GL.GL_COLOR_ATTACHMENT0, GL.GL_TEXTURE_2D, self.color, 0)
-                GL.glFramebufferTexture2D(GL.GL_FRAMEBUFFER, GL.GL_DEPTH_ATTACHMENT, GL.GL_TEXTURE_2D, self.depth, 0)
+                self._texture(
+                    self.depth, GL.GL_DEPTH_COMPONENT24, width, height, GL.GL_DEPTH_COMPONENT, GL.GL_FLOAT
+                )
+                GL.glFramebufferTexture2D(
+                    GL.GL_FRAMEBUFFER, GL.GL_COLOR_ATTACHMENT0, GL.GL_TEXTURE_2D, self.color, 0
+                )
+                GL.glFramebufferTexture2D(
+                    GL.GL_FRAMEBUFFER, GL.GL_DEPTH_ATTACHMENT, GL.GL_TEXTURE_2D, self.depth, 0
+                )
                 if GL.glCheckFramebufferStatus(GL.GL_FRAMEBUFFER) != GL.GL_FRAMEBUFFER_COMPLETE:
                     raise RuntimeError(_tr('Collision model framebuffer is incomplete.'))
                 self.size = width, height
@@ -133,11 +155,14 @@ class NativeModelPass:
             GL.glBindFramebuffer(GL.GL_READ_FRAMEBUFFER, read_fbo)
             GL.glViewport(*viewport)
             self.program.bind()
-            for unit, (name, texture) in enumerate((('modelColor', self.color), ('modelDepth', self.depth), ('sceneDepth', self.scene_depth))):
+            for unit, (name, texture) in enumerate(
+                (('modelColor', self.color), ('modelDepth', self.depth), ('sceneDepth', self.scene_depth))
+            ):
                 GL.glActiveTexture(GL.GL_TEXTURE0 + unit)
                 GL.glBindTexture(GL.GL_TEXTURE_2D, texture)
                 self.program.setUniformValue(name, unit)
             from PyQt6.QtGui import QVector2D, QVector3D
+
             self.program.setUniformValue('materialColor', QVector3D(*self.material))
             self.program.setUniformValue('viewportOrigin', QVector2D(x, y))
             GL.glUniformMatrix4fv(self.program.uniformLocation('inverseMVP'), 1, GL.GL_TRUE, inverse)

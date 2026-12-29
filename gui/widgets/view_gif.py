@@ -1,22 +1,21 @@
-"""An animated GIF of what a 3D viewer draws, one game tick a frame.
+"""Saves an animated GIF of what a 3D view draws, one game tick a frame.
 
-The viewers animate on game ticks (formats/animation/clut_animation.py's anim_tick for
-palettes, UV strips and texture-window cells; the level viewer's sprite tick
-for sprites and recorded effects). Setting those clocks by hand and grabbing
-the framebuffer each tick records exactly what the view shows - whatever
-moves it, whole cells and all - without a second renderer to keep in step.
+It sets the viewer's clocks directly (anim_tick of formats/animation/clut_animation.py for palettes,
+UV strips and texture windows; the level viewer's sprite tick for sprites and effects) and grabs the
+picture after each tick, so the GIF matches the view.
 """
+
 from math import gcd
 
 from PIL import Image
 from PyQt6.QtGui import QImage
 from PyQt6.QtWidgets import QFileDialog, QMessageBox
 
-from game import texture_window
+from game.visuals import texture_window
 from formats.animation.clut_animation import TICK_HZ, UV_TICKS_PER_FRAME
 from gui.i18n import tr as _tr
 
-# However long the loop, a GIF stops here - eight seconds of game time.
+# Maximum length of a GIF: eight seconds of game time.
 MAX_FRAMES = 240
 
 
@@ -29,16 +28,20 @@ def lcm(values):
 
 
 def rule_ticks(rule):
-    """Game frames one texture-window rule takes to come round."""
+    """Game frames in one loop of a texture-window rule."""
     cells = (len(rule.cells) if rule.cells else rule.columns * rule.rows) * rule.step
-    scrolls = [texture_window.CELL // gcd(texture_window.CELL, abs(s)) * rule.scroll_step
-               for s in (rule.scroll_u, rule.scroll_v) if s]
+    scrolls = [
+        texture_window.CELL // gcd(texture_window.CELL, abs(s)) * rule.scroll_step
+        for s in (rule.scroll_u, rule.scroll_v)
+        if s
+    ]
     return lcm([cells, *scrolls])
 
 
 def animation_ticks(viewer, cluts=None, windows=True):
-    """[loop length in ticks] of every palette, UV strip and texture-window
-    animation the viewer runs - only those on `cluts` if given."""
+    """[loop length in ticks] of every palette, UV strip and texture-window animation in the viewer,
+    or only those on `cluts`.
+    """
     out = []
     for address, animation in getattr(viewer, "clut_animations", {}).items():
         if cluts is None or address in cluts:
@@ -52,20 +55,17 @@ def animation_ticks(viewer, cluts=None, windows=True):
 
 
 def _pil(image, alpha=False):
-    image = image.convertToFormat(
-        QImage.Format.Format_RGBA8888 if alpha else QImage.Format.Format_RGB888)
+    image = image.convertToFormat(QImage.Format.Format_RGBA8888 if alpha else QImage.Format.Format_RGB888)
     width, height = image.width(), image.height()
     raw = bytes(image.constBits().asstring(image.sizeInBytes()))
     mode = "RGBA" if alpha else "RGB"
-    return Image.frombytes(mode, (width, height), raw, "raw", mode,
-                           image.bytesPerLine())
+    return Image.frombytes(mode, (width, height), raw, "raw", mode, image.bytesPerLine())
 
 
-def record(viewer, ticks, set_tick, *, rate=TICK_HZ, limit=MAX_FRAMES,
-           transparent=False):
-    """[(PIL image, milliseconds), ...] over `ticks` game ticks: `set_tick(t)`
-    puts every clock at t, then the view is grabbed. Frames that come out
-    the same are held rather than repeated."""
+def record(viewer, ticks, set_tick, *, rate=TICK_HZ, limit=MAX_FRAMES, transparent=False):
+    """[(PIL image, milliseconds), ...] over `ticks` game ticks. `set_tick(t)` sets every clock to
+    t, then the view is grabbed. Identical frames are merged into one longer frame.
+    """
     timer = getattr(viewer, "anim_timer", None)
     running = timer is not None and timer.isActive()
     if running:
@@ -84,8 +84,7 @@ def record(viewer, ticks, set_tick, *, rate=TICK_HZ, limit=MAX_FRAMES,
             timer.start()
     if len(frames) > 1 and frames[0][0].tobytes() == frames[-1][0].tobytes():
         frames[0][1] += frames.pop()[1]
-    return [(image, max(20, round(n * 1000 / max(rate, 1))))
-            for image, n in frames]
+    return [(image, max(20, round(n * 1000 / max(rate, 1)))) for image, n in frames]
 
 
 def _transparent_gif(image):
@@ -104,7 +103,7 @@ def _transparent_gif(image):
             pixels[offset] = 255
     indexed.frombytes(bytes(pixels))
     palette = indexed.getpalette()
-    palette[255 * 3:255 * 3 + 3] = [0, 0, 0]
+    palette[255 * 3 : 255 * 3 + 3] = [0, 0, 0]
     indexed.putpalette(palette)
     return indexed
 
@@ -112,20 +111,26 @@ def _transparent_gif(image):
 def save(parent, frames, name, *, transparent=False):
     """Ask where, and write `frames` there. True if written."""
     if not frames:
-        QMessageBox.information(parent, _tr("Nothing to record"),
-                                _tr("Nothing here comes out any different from one "
-                                "game frame to the next."))
+        QMessageBox.information(
+            parent,
+            _tr("Nothing to record"),
+            _tr("This texture has no animation."),
+        )
         return False
-    path, _ = QFileDialog.getSaveFileName(parent, _tr("Save animated GIF"), name + ".gif",
-                                          "GIF image (*.gif)")
+    path, _ = QFileDialog.getSaveFileName(
+        parent, _tr("Save animated GIF"), name + ".gif", "GIF image (*.gif)"
+    )
     if not path:
         return False
-    images = [(_transparent_gif(image) if transparent else image)
-              for image, _ms in frames]
+    images = [(_transparent_gif(image) if transparent else image) for image, _ms in frames]
     try:
-        options = {"save_all": True, "append_images": images[1:],
-                   "duration": [ms for _image, ms in frames], "loop": 0,
-                   "disposal": 2}
+        options = {
+            "save_all": True,
+            "append_images": images[1:],
+            "duration": [ms for _image, ms in frames],
+            "loop": 0,
+            "disposal": 2,
+        }
         if transparent:
             options["transparency"] = 255
         images[0].save(path, **options)
@@ -143,7 +148,7 @@ def set_anim_tick(viewer, tick):
 
 
 def save_view(viewer, name):
-    """The whole view over one loop of everything it animates."""
+    """The whole view over one loop of all its animations."""
     ticks = lcm(animation_ticks(viewer))
     if ticks <= 1:
         return save(viewer, [], name)

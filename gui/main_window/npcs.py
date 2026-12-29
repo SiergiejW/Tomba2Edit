@@ -1,4 +1,5 @@
 """IDX character registrations and complete NPC resource imports."""
+
 import copy
 import json
 import os
@@ -9,8 +10,11 @@ from PyQt6.QtWidgets import QMessageBox
 
 from formats.archive import project_file, repacker
 from formats.archive.idx_parser import parse_idx_file
-from game import game_build, labels as labels_module, npc_catalogue, npc_resources, pickup_edit
-from gui.widgets.import_worker import run_import
+from game import labels as labels_module
+from game.builds import game_build
+from game.characters import npc_catalogue, npc_resources
+from game.objects import pickup_edit
+from gui.dialogs.import_worker import run_import
 from gui.i18n import tr as _tr
 
 
@@ -25,8 +29,10 @@ def remap_project_state(state, before_idx, after_idx):
             addresses[start] = moved
     result = copy.deepcopy(state)
     for key in ('text_files', 'tree_files'):
-        result[key] = {str(addresses.get(int(address), int(address))): value
-                       for address, value in result.get(key, {}).items()}
+        result[key] = {
+            str(addresses.get(int(address), int(address))): value
+            for address, value in result.get(key, {}).items()
+        }
     for record in result.get('pending_replacements', ()):
         record['address'] = addresses.get(record['address'], record['address'])
     return result
@@ -90,8 +96,13 @@ class NpcMixin:
         self.txtd_file_states.clear()
         for viewer in (self.txtd_viewer, self.txt2_viewer, self.mainexe_viewer, self.bins_viewer):
             viewer.clear_cache()
-        for name in ('_model_skeleton_cache', '_overlay_bytes', '_chunk_vram_cache',
-                     '_area_vram_cache', '_npc_catalogue_cache'):
+        for name in (
+            '_model_skeleton_cache',
+            '_overlay_bytes',
+            '_chunk_vram_cache',
+            '_area_vram_cache',
+            '_npc_catalogue_cache',
+        ):
             setattr(self, name, {})
         for name in ('_type_names', '_approvals', '_approved_by_animation'):
             setattr(self, name, None)
@@ -102,8 +113,11 @@ class NpcMixin:
         self._project_snapshot_path = str(root)
         parse_idx_file(self, str(cd))
         self._load_mainexe(str(root / manifest['main_exe']) if manifest.get('main_exe') else None)
-        overlays = [{'name': Path(relative).name, 'size': (root / relative).stat().st_size}
-                    for relative in manifest.get('overlays', ()) if (root / relative).is_file()]
+        overlays = [
+            {'name': Path(relative).name, 'size': (root / relative).stat().st_size}
+            for relative in manifest.get('overlays', ())
+            if (root / relative).is_file()
+        ]
         sop = str(root / manifest['sop_bin']) if manifest.get('sop_bin') else None
         if sop and not any(row['name'].upper() == 'SOP.BIN' for row in overlays):
             overlays.append({'name': 'SOP.BIN', 'size': Path(sop).stat().st_size})
@@ -113,7 +127,10 @@ class NpcMixin:
         panel = self.level_panel
         version = panel.level_version
         self._load_level_editor()
-        if (active_chunk, version) in panel.levels and (active_chunk, version) != (panel.chunk, panel.level_version):
+        if (active_chunk, version) in panel.levels and (active_chunk, version) != (
+            panel.chunk,
+            panel.level_version,
+        ):
             panel.load_area(active_chunk, version=version)
         self._load_img_browser()
         self.widgets_area.setCurrentWidget(self.widgets['Folder'])
@@ -153,8 +170,7 @@ class NpcMixin:
             if cancelled():
                 raise ValueError(_tr('Character search cancelled.'))
             rejected = []
-            result = npc_catalogue.catalogue(exe, overlay, dat, idx, chunk,
-                                             labels=labels, rejected=rejected)
+            result = npc_catalogue.catalogue(exe, overlay, dat, idx, chunk, labels=labels, rejected=rejected)
             if cancelled():
                 raise ValueError(_tr('Character search cancelled.'))
             return result, rejected
@@ -172,10 +188,13 @@ class NpcMixin:
             for n, (chunk, exe, overlay, dat, idx) in enumerate(jobs):
                 if cancelled():
                     raise ValueError(_tr('Character search cancelled.'))
-                progress(_tr('AREA_{0:02X} ({1} of {2}): reading characters…').format(chunk, n + 1, len(jobs)))
+                progress(
+                    _tr('AREA_{0:02X} ({1} of {2}): reading characters…').format(chunk, n + 1, len(jobs))
+                )
                 try:
-                    found.append((chunk, npc_catalogue.catalogue(
-                        exe, overlay, dat, idx, chunk, labels=labels)))
+                    found.append(
+                        (chunk, npc_catalogue.catalogue(exe, overlay, dat, idx, chunk, labels=labels))
+                    )
                 except Exception as error:
                     failed.append((chunk, str(error)))
             return found, failed
@@ -200,15 +219,17 @@ class NpcMixin:
             if cancelled():
                 raise ValueError(_tr('NPC import cancelled.'))
             prepared = npc_resources.prepare_import(
-                exe, overlay, dat, idx, img, destination, recipe, name=name or recipe.name)
+                exe, overlay, dat, idx, img, destination, recipe, name=name or recipe.name
+            )
             if cancelled():
                 raise ValueError(_tr('NPC import cancelled.'))
             return prepared
+
         prepared = run_import(task, parent, reporting=True)
         npc_resources.commit(prepared)
         state = remap_project_state(state, before_idx, idx.read_bytes())
-        # IMG offsets changed with texture uploads; every later build must
-        # carry this working pair rather than the source disc's original IMG.
+        # Texture uploads changed the IMG offsets, so every later build must use this IDX and IMG
+        # together and not the source disc's original IMG.
         state['img_dirty'] = True
         manifest = self._npc_write_manifest(root, state)
         self._npc_reload_project(root, manifest, state, active)
@@ -237,25 +258,32 @@ class NpcMixin:
             previous_label = self.labels.get(content) if content else None
             if content and (previous_label is None or not previous_label.name):
                 kind = item.text().rsplit('.', 1)[-1]
-                self.labels.rename(content, label, kind=kind, start=entry['address'],
-                                   end=entry['address'] + entry['size'] - 1)
+                self.labels.rename(
+                    content,
+                    label,
+                    kind=kind,
+                    start=entry['address'],
+                    end=entry['address'] + entry['size'] - 1,
+                )
                 self.labels_dirty = True
         from formats.archive.idx_parser import apply_labels, apply_labels_flat
+
         apply_labels(self)
         apply_labels_flat(self)
         self.level_panel._placement_files[Path(overlay).name] = Path(overlay).read_bytes()
         self._refresh_edit_status()
 
     def open_npc_catalogue(self, chunk=None, preferred_data=None):
-        from gui.widgets.npc_catalogue_dialog import NpcCatalogueDialog
+        from gui.dialogs.npc_catalogue_dialog import NpcCatalogueDialog
+
         if chunk is None:
             chunk = getattr(self.level_panel, 'chunk', 4) or 4
-        if 26 <= chunk < 48:        # a purified area: its characters come with the area's own
+        if 26 <= chunk < 48:  # a purified area: its characters come from the area's own data
             chunk -= 22
         try:
             self._npc_paths(chunk)
             if not 4 <= chunk < 26:
-                raise ValueError(_tr('Choose a gameplay AREA_04–AREA_19 for the destination NPC catalogue.'))
+                raise ValueError(_tr('Choose a gameplay AREA_04-AREA_19 for the destination NPC catalogue.'))
             if self._npc_materialize_session() is None:
                 return None
             dialog = NpcCatalogueDialog(self, chunk, preferred_data=preferred_data)

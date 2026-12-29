@@ -1,30 +1,42 @@
-"""
-GUI viewer/editor for MAIN.EXE's string pool (see formats/executable/mainbin_parser.py
-and formats/executable/mainbin_editor.py for the scanning/packing logic this wraps).
-Same tree-on-left/text-on-right pattern as TXTDViewer/TXT2Viewer, but
-simpler: entries are a flat list (offset, length, text).
+"""The MAIN.EXE tab: its text on one page, its decompiled C on another.
 
-Saves go through a fixed-budget repack (mainbin_editor.repack_pool) -
-entries in the flowable region get tightly packed on every save; pinned
-entries (no known table reference) are never editable.
-
-The decompiled C of the executable is on a second tab.
+Saving repacks the movable strings into the same space (mainbin_editor.repack_pool). Strings that no
+known table points to cannot be edited.
 """
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QStandardItem, QStandardItemModel, QFont, QBrush, QColor
-from PyQt6.QtWidgets import (QTreeView, QWidget, QVBoxLayout, QSplitter,
-                             QTextEdit, QLabel, QToolButton, QCheckBox,
-                             QHBoxLayout, QTabWidget)
+from PyQt6.QtWidgets import (
+    QTreeView,
+    QWidget,
+    QVBoxLayout,
+    QSplitter,
+    QTextEdit,
+    QLabel,
+    QToolButton,
+    QCheckBox,
+    QHBoxLayout,
+    QTabWidget,
+)
 
 from formats.executable.bins_code_view import BinsCodeView
-from formats.text.txtd_viewer import EntryTextHighlighter, EDITED_ENTRY_COLOR, EXPORTED_ENTRY_COLOR, ENTRY_LOCATION_ROLE
+from formats.text.txtd_viewer import (
+    EntryTextHighlighter,
+    EDITED_ENTRY_COLOR,
+    EXPORTED_ENTRY_COLOR,
+    ENTRY_LOCATION_ROLE,
+)
 from gui.widgets import panel_title
 from gui import theme
-from formats.text.font_preview import FontPreview
+from formats.text.font.font_preview import FontPreview
 from formats.executable.mainbin_editor import (
-    _mainbin_entries, compute_pool_state, detect_build, _is_flowable, UnsupportedExeError,
-    categorize_entries, PINNED_CATEGORY,
+    _mainbin_entries,
+    compute_pool_state,
+    detect_build,
+    _is_flowable,
+    UnsupportedExeError,
+    categorize_entries,
+    PINNED_CATEGORY,
 )
 from formats.executable import mainbin_parser
 from formats.executable.mainbin_parser import encode_bytes, MainBinParseError
@@ -33,13 +45,12 @@ from gui.i18n import tr as _tr
 STATUS_WARNING_COLOR = "#c0392b"
 POOL_OK_COLOR = "#1e7d32"
 POOL_OVER_COLOR = "#c0392b"
-TEXT, CODE = 0, 1           # the tabs
+TEXT, CODE = 0, 1  # the tabs
 
 
 class MainExeViewer(QWidget):
-    # Emitted after any edit changes this file's pending-edit state (i.e.
-    # after every keystroke) - MainWindow listens to know when to enable
-    # Save and how to color this file's own presence in the UI.
+    # Emitted after any edit that changes this file's pending-edit state. MainWindow uses it to
+    # enable Save and to colour the file in the UI.
     content_changed = pyqtSignal()
 
     def __init__(self):
@@ -52,14 +63,13 @@ class MainExeViewer(QWidget):
         self._loading = False
         self._entry_items = {}
         self._entries_by_offset = {}
-        # Category-folder bookkeeping (see load_exe) - lets an entry's
-        # edit state mark/unmark a "*" on the folder it lives in, the
-        # same way MainWindow marks the DAT Assets/MAIN.EXE/BINs tabs.
-        self._folders = {}          # label -> QStandardItem
-        self._folder_labels = {}    # label -> "Label (N)" base text (no "*")
+        # Category folders (see load_exe). Used to mark a folder with "*" when an entry inside it
+        # was edited, as MainWindow does with the DAT Assets, MAIN.EXE and BINs tabs.
+        self._folders = {}  # label -> QStandardItem
+        self._folder_labels = {}  # label -> "Label (N)" base text (no "*")
         self._category_by_offset = {}  # offset -> label
-        # offsets only - text lives in self.entries[i]["text"], mutated in place
-        self._edited_offsets = set()    # pending edit, not yet exported (orange)
+        # only offsets; the text is in self.entries[i]["text"]
+        self._edited_offsets = set()  # pending edit, not yet exported (orange)
         self._exported_offsets = set()  # edited and exported since (green)
         # Entries made before the MAIN.EXE codec learned the system-font
         # offset.  They decode normally, but their custom glyph bytes
@@ -73,7 +83,7 @@ class MainExeViewer(QWidget):
         splitter = QSplitter(Qt.Orientation.Horizontal)
 
         self.tree = QTreeView()
-        self.tree.setProperty("game_text", True)   # never retranslated
+        self.tree.setProperty("game_text", True)  # never retranslated
         self.tree_model = QStandardItemModel()
         self.tree.setModel(self.tree_model)
         self.tree.setHeaderHidden(True)
@@ -98,8 +108,8 @@ class MainExeViewer(QWidget):
         font.setWeight(QFont.Weight.Bold)
         self.text_edit.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
         self.text_edit.setFont(font)
-        # A modern theme's stylesheet would otherwise override the
-        # font just set - see theme.SCRIPT_EDITOR.
+        # Set by name, because a modern theme's stylesheet overrides the font - see
+        # theme.SCRIPT_EDITOR.
         self.text_edit.setObjectName(theme.SCRIPT_EDITOR)
         self.text_edit.setMinimumWidth(400)
         # Keep a reference so it isn't garbage-collected.
@@ -126,7 +136,7 @@ class MainExeViewer(QWidget):
         self.status_label.setWordWrap(True)
         self.status_label.setMaximumWidth(600)
 
-        # MAIN.EXE is drawn in the small font - see formats/text/font_preview.py.
+        # MAIN.EXE is drawn in the small font - see formats/text/font/font_preview.py.
         # Raw text on top, the game's own rendering below, each half.
         edit_side = QWidget()
         edit_side_layout = QVBoxLayout(edit_side)
@@ -136,24 +146,22 @@ class MainExeViewer(QWidget):
         preview_side = QWidget()
         preview_side_layout = QVBoxLayout(preview_side)
         preview_side_layout.setContentsMargins(0, 0, 0, 0)
-        preview_side_layout.addWidget(
-            panel_title.make_panel_title(_tr("In-game preview")))
-        # console_font: the pool is what the console draws, not the game
-        # (see formats/executable/mainbin_parser) - which on the Japanese disc
-        # means a font of the console's own rather than the page's.
-        self.preview = FontPreview(big=False, style="notice",
-                                   console_font=True)
-        # Type a byte, see the glyph that byte draws. Off, a high byte
-        # reads as Latin-1, which is right for the stock discs; on, it
-        # reads and previews as {$XX} - the only way to use a letter
-        # drawn into a spare font-page cell. See mainbin_parser.
+        preview_side_layout.addWidget(panel_title.make_panel_title(_tr("In-game preview")))
+        # console_font: this text is drawn by the console and not by the game (see
+        # formats/executable/mainbin_parser), so the Japanese disc uses the console's font.
+        self.preview = FontPreview(big=False, style="notice", console_font=True)
+        # Whether high bytes are shown as {$XX} with the glyph drawn by that byte. When off, a high
+        # byte is read as Latin-1, which is correct for the original discs. When on, letters drawn
+        # into spare font-page cells can be used. See mainbin_parser.
         self.glyph_bytes = QCheckBox(_tr("Bytes as {$XX} glyphs"))
         self.glyph_bytes.setToolTip(
-            _tr("Show every non-ASCII byte as {$XX} and preview it as font "
-            "page cell 0xXX, instead of reading it as a Latin-1 "
-            "character.\n\nThis is how a glyph drawn into a spare cell "
-            "gets used: put a letter in cell 160 and type {$A0}. What "
-            "gets written to the file is the same byte either way."))
+            _tr(
+                "Show every non-ASCII byte as {$XX} and preview it as font page cell 0xXX, "
+                "instead of as a Latin-1 character.\n\nUse this for a glyph drawn into a spare "
+                "cell: put a letter in cell 160 and type {$A0}. The byte in the file is the same "
+                "in both cases."
+            )
+        )
         self.glyph_bytes.toggled.connect(self._on_glyph_bytes)
         preview_side_layout.addWidget(self.glyph_bytes)
         preview_side_layout.addWidget(self.preview)
@@ -166,10 +174,8 @@ class MainExeViewer(QWidget):
         edit_split.setChildrenCollapsible(False)
         edit_split.setSizes([10000, 10000])
         right_layout.addWidget(edit_split)
-        # The budget line stays under both halves, where it reads as
-        # belonging to the entry rather than to the edit box - with
-        # Zippo beside it, since how much room is left in the pool is
-        # the thing on this tab worth looking at.
+        # The budget line is under both halves, with Zippo next to it, because it applies to the
+        # whole entry.
         pool_side = QVBoxLayout()
         pool_side.setContentsMargins(0, 0, 0, 0)
         pool_side.setSpacing(2)
@@ -190,7 +196,7 @@ class MainExeViewer(QWidget):
         self.tabs = QTabWidget()
         self.tabs.addTab(splitter, _tr("Translation"))
         self.tabs.addTab(self.code_view, _tr("Code"))
-        self.tabs.setTabEnabled(CODE, False)            # until there is a MAIN.EXE
+        self.tabs.setTabEnabled(CODE, False)  # until there is a MAIN.EXE
         self.tabs.currentChanged.connect(self._tab_changed)
         layout.addWidget(self.tabs)
         self.setLayout(layout)
@@ -203,22 +209,15 @@ class MainExeViewer(QWidget):
             self.code_view.load("MAIN")
 
     def _on_glyph_bytes(self, on):
-        """Re-read the pool in the other spelling.
-
-        Decoding is what changes, so the whole pool is scanned again -
-        the entries on screen are the old spelling until it is."""
+        """Read the whole pool again, because the other mode shows it differently."""
         mainbin_parser.set_glyph_bytes(on)
         self.preview.raw_cells = on
         if self.exe_path:
             self.load_exe(self.exe_path)
 
     def reload_preview_font(self, cd_folder, glyph_top=None):
-        """Reload the font page and redraw the selected entry.
-
-        A Translation-tab save rewrites TOMBA2.IMG underneath an already
-        constructed FontSheet.  Without this explicit reload the text
-        box has the new Polish character while the preview keeps drawing
-        the old cell pixels until the disc is reopened.
+        """Reload the font page and redraw the selected entry, after the Translation tab has changed
+        TOMBA2.IMG.
         """
         self.preview.set_source(cd_folder, glyph_top)
         item = self._current_entry_item
@@ -230,12 +229,10 @@ class MainExeViewer(QWidget):
         self._folder_labels = {k: tr(v) for k, v in self._folder_labels.items()}
 
     def load_exe(self, exe_path):
-        """Scan exe_path's string pool and populate the tree. Safe to call
-        again with a new path (e.g. a freshly opened ISO/folder) - fully
-        resets prior state first. For a build this tool doesn't know the
-        pointer tables for (see BUILDS), falls back to a read-only view
-        (self.build stays None) instead of refusing outright - browsing
-        doesn't touch any pointer table, only editing needs the mapping."""
+        """Scan the string pool of exe_path and fill the tree. Can be called again with a new path;
+        the previous state is reset. A build without known pointer tables (see BUILDS) is opened
+        read-only (self.build stays None).
+        """
         shown = self.tabs.currentIndex()
         self.clear_cache()
         self.exe_path = exe_path
@@ -294,7 +291,7 @@ class MainExeViewer(QWidget):
                 self._entry_items[e["offset"]] = item
                 root.appendRow(item)
 
-        #self.tree.expandAll()
+        # self.tree.expandAll()
         self._update_pool_label()
 
     @staticmethod
@@ -328,9 +325,11 @@ class MainExeViewer(QWidget):
         self._loading = False
 
         entry = self._entries_by_offset[offset]
-        print(f"selected: MAIN.EXE string @ 0x{offset:X}  "
-              f"{entry.get('length', len(current_text))} bytes  "
-              f"{len(current_text)} chars")
+        print(
+            f"selected: MAIN.EXE string @ 0x{offset:X}  "
+            f"{entry.get('length', len(current_text))} bytes  "
+            f"{len(current_text)} chars"
+        )
 
         self._update_status(offset, current_text)
 
@@ -384,9 +383,10 @@ class MainExeViewer(QWidget):
         if not _is_flowable(offset, self.build):
             self.status_label.setStyleSheet("color: gray;")
             self.status_label.setText(
-                _tr("This entry has no known pointer-table reference, so it's "
-                "pinned - not editable, to avoid moving or resizing something "
-                "nothing confirmed actually reads.")
+                _tr(
+                    "This entry has no known pointer-table reference, so it cannot be edited. It "
+                    "is not known what reads it, so its position and size must not change."
+                )
             )
             return
 
@@ -403,8 +403,8 @@ class MainExeViewer(QWidget):
         elif offset in self._migration_offsets:
             self.status_label.setStyleSheet("color: gray;")
             self.status_label.setText(
-                _tr("Legacy Polish glyph byte - will be corrected for the "
-                "system font on the next save."))
+                _tr("Legacy Polish glyph byte - will be corrected for the " "system font on the next save.")
+            )
         else:
             self.status_label.setStyleSheet("color: gray;")
             self.status_label.setText("")
@@ -417,8 +417,10 @@ class MainExeViewer(QWidget):
         if self.build is None:
             self.pool_label.setStyleSheet("color: gray;")
             self.pool_label.setText(
-                _tr("Unrecognized game build - pointer tables haven't been mapped for "
-                "this version, so entries are view-only. No editing or saving.")
+                _tr(
+                    "Unrecognized game build - pointer tables haven't been mapped for "
+                    "this version, so entries are view-only. No editing or saving."
+                )
             )
             return
         state = compute_pool_state(self.entries, self.build, self.pending_edits_for_pool())
@@ -426,26 +428,31 @@ class MainExeViewer(QWidget):
         if state["errors"]:
             self.pool_label.setStyleSheet(f"color: {STATUS_WARNING_COLOR};")
             self.pool_label.setText(
-                _tr('Text pool: {0} entry(ies) have invalid text - fix those before the byte count is meaningful.').format(len(state['errors']))
+                _tr(
+                    "Text pool: {0} entry(ies) have invalid text. Fix them to see the correct "
+                    "byte count."
+                ).format(len(state['errors']))
             )
         elif free >= 0:
             self.pool_label.setStyleSheet(f"color: {POOL_OK_COLOR};")
-            self.pool_label.setText(_tr('Text pool: {0} / {1} bytes used - {2} free').format(used, capacity, free))
+            self.pool_label.setText(
+                _tr('Text pool: {0} / {1} bytes used - {2} free').format(used, capacity, free)
+            )
         else:
             self.pool_label.setStyleSheet(f"color: {POOL_OVER_COLOR};")
             self.pool_label.setText(
-                _tr('Text pool: {0} / {1} bytes used - OVER BUDGET by {2} byte(s). Shorten some entries before saving.').format(used, capacity, -free)
+                _tr(
+                    'Text pool: {0} / {1} bytes used - OVER BUDGET by {2} byte(s). Shorten some entries before saving.'
+                ).format(used, capacity, -free)
             )
 
     def apply_import(self, texts):
         """Put imported text into the pool.
 
-        Returns (offsets applied, offsets refused as pinned, ids that
-        named nothing here). A pinned entry is refused rather than
-        written: it has no reference the repacker can move, so its text
-        would either be dropped or land on top of something else. A
-        build whose tables are not mapped has no flowable entries at
-        all, which is what refuses the whole import there."""
+        Returns (offsets applied, offsets rejected as pinned, ids not found here). A pinned entry
+        cannot be moved, so its text is rejected. In a build whose tables are not mapped, all
+        entries are pinned.
+        """
         from formats.text import translation_io
 
         changed, missed = translation_io.apply_pool(self.entries, texts)
@@ -491,8 +498,7 @@ class MainExeViewer(QWidget):
         from its original, edited or already-exported alike."""
         return {
             offset: self._entries_by_offset[offset]["text"]
-            for offset in (self._edited_offsets | self._exported_offsets
-                           | self._migration_offsets)
+            for offset in (self._edited_offsets | self._exported_offsets | self._migration_offsets)
         }
 
     def pending_edits(self):
@@ -500,17 +506,14 @@ class MainExeViewer(QWidget):
         return {offset: self._entries_by_offset[offset]["text"] for offset in self._edited_offsets}
 
     def all_edits(self):
-        """{offset: text} for every entry differing from the on-disk file - what an export must reapply each time."""
+        """{offset: text} for every entry that differs from the file on disk. Every export applies
+        all of them.
+        """
         return self.pending_edits_for_pool()
 
     def _legacy_glyph_offsets(self, exe_path):
-        """Entries whose displayed text re-encodes to different bytes.
-
-        The old MAIN.EXE editor stored a custom font cell directly.  The
-        game subtracts 0x20 before selecting an 8x8 system glyph, so a
-        Polish cell 0x91 must be stored as 0xB1.  mainbin_parser still
-        reads the old spelling for compatibility; this marks it for an
-        automatic, byte-for-byte-length-preserving migration on Save.
+        """Entries that an older version stored with the font cell itself instead of the cell plus
+        0x20 (see mainbin_parser). They are corrected on Save, without changing length.
         """
         try:
             with open(exe_path, "rb") as f:
@@ -524,7 +527,7 @@ class MainExeViewer(QWidget):
             except MainBinParseError:
                 continue
             start = entry["offset"]
-            old = raw[start:start + entry["length"]]
+            old = raw[start : start + entry["length"]]
             if len(canonical) == len(old) and canonical != old:
                 migrated.add(start)
         return migrated
@@ -552,20 +555,17 @@ class MainExeViewer(QWidget):
 
     def project_state(self):
         """JSON-safe edit markers saved with a Translation Project."""
-        return {
-            "edited": sorted(self._edited_offsets),
-            "exported": sorted(self._exported_offsets),
-        }
+        return {"edited": sorted(self._edited_offsets), "exported": sorted(self._exported_offsets)}
 
     def restore_project_state(self, state):
         """Restore orange/green rows and category asterisks after reopen."""
         known = set(self._entries_by_offset)
         self._edited_offsets = {
-            int(offset) for offset in (state or {}).get("edited", ())
-            if int(offset) in known}
+            int(offset) for offset in (state or {}).get("edited", ()) if int(offset) in known
+        }
         self._exported_offsets = {
-            int(offset) for offset in (state or {}).get("exported", ())
-            if int(offset) in known} - self._edited_offsets
+            int(offset) for offset in (state or {}).get("exported", ()) if int(offset) in known
+        } - self._edited_offsets
         for offset, item in self._entry_items.items():
             self._set_item_state(item, offset)
         self._update_pool_label()

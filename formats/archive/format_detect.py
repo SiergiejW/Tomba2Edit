@@ -1,69 +1,30 @@
-"""Working out what a DAT blob is from its own bytes.
+"""Works out what kind of file a DAT entry is from its own bytes.
 
-Every row in the tree is typed from here. The IDX does give each
-SDAT entry an id, and the tool used to read the type off a table of
-them - but those tables are per build (the demo's id 6 is a level where
-retail's is an animation, and its id 7 a drawmap where retail's is
-collision), so they are wrong for any build nobody has written one for,
-and the trailer at the end of each IDX chunk gives no id at all. The
-bytes say the same thing on every build.
+The files carry no magic numbers, and the IDX ids mean different things on different builds. Each
+format does have a header that must agree with the rest of the file, and that is checked here:
 
-Nothing in these formats is tagged - there is no magic number anywhere
-on the disc - so the only thing left to read is the shape. Each format
-opens with a header that has to agree with the rest of the blob: a
-count that has to match a table, a table whose last pointer has to name
-something that ends where the file does. Those constraints are tight
-enough that a blob which holds together as one format essentially never
-holds together as another, which is what makes this worth doing at all.
-
-WHAT EACH DETECTOR ACTUALLY CHECKS
-
-    SMST  u16 0, u16 group count, then that many u32 offsets from the
-          blob start. The first offset has to be the table's own end,
-          they have to climb, and every group they name has to be
-          16 + tris * 36 + quads * 44 bytes long - which, added up, has
-          to come out at the size of the blob. Walked to the byte.
-    MDAT  a DRWA grid (see gui/drwa/drwa_parser.py) whose pointers,
-          taken in order, name polygon groups that run back to back
-          from the end of the grid to the end of the blob. Walked to
-          the byte, without decoding any vertices.
-    SCLD  u16 entry count, then a u16 word-offset per entry, and on
-          some of them a final one that closes the last entry. The
-          first offset has to be the table's own end either way, they
-          have to climb, and each entry's own four pointers have to
+    SMST  u16 0, u16 group count, then that many climbing u32 offsets. Every group is
+          16 + tris * 36 + quads * 44 bytes, and together they fill the file.
+    MDAT  a DRWA grid whose pointers name polygon groups running back to back from the
+          end of the grid to the end of the file.
+    SCLD  u16 entry count and climbing u16 word-offsets; each entry's four pointers
           climb inside it.
-    DRWB  no header at all - the only one on the disc without one. All
-          four are 52 x 52 bytes of flags, so the length is the first
-          test and a row lining up with the row below it is the
-          second.
-    BGMP  0x14-byte header whose map_size field has to equal
-          width * height * 2, with four fields that are 0, 0, 0 and 2
-          on every background on the disc.
-    SPRT  (u16 count, u16 offset) pairs up to where the lowest offset
-          begins, every sprite's 16-byte pieces inside the blob.
-    TXTD  u16 root, u16 count, twelve zero bytes. root is in words from
-          0x10, and has to name the end of the count's own 4-byte
-          table rounded up to 16. Which of the three shapes it is comes
-          from following its pointers: TXTD's reach a sub-table and
-          TXT1's and TXT2's reach text, and between those two it is the
-          slot width that decides, 4 bytes or 2 - the header agrees
-          with either, the pointers only with one.
-    ANMP  a plain u32 table of (u24 offset, u8 tag), the offsets
-          climbing, the first being the table's own length. This is
-          what TANP, BETP, ALFD and the map's "MDAP"/"ALFP" all are -
-          one container under several names, so ANMP is as far as the
-          bytes go. A labels file that knows which name a given file
-          goes by says so, and the tree follows it.
+    DRWB  no header: 52 x 52 bytes of flags.
+    BGMP  a 0x14-byte header whose map_size equals width * height * 2.
+    SPRT  (u16 count, u16 offset) pairs, with every 16-byte piece inside the file.
+    TXTD  u16 root, u16 count, twelve zero bytes. Its pointers reach a sub-table; those
+          of TXT1 (4 bytes a slot) and TXT2 (2 bytes) reach text.
+    ANMP  a u32 table of (u24 offset, u8 tag). TANP, BETP, ALFD, MDAP and ALFP all look
+          the same, so only a labels file can tell them apart.
 
-Confidence is what the walk got through, not a guess: CERTAIN means the
-blob was accounted for to the last byte, STRONG that everything checked
-held but something (usually slack at the end) was left over, LIKELY
-that the header is right and the structure plausible.
+The result has a confidence level: CERTAIN when every byte was accounted for, STRONG when something
+was left over, LIKELY when only the header fits.
 
-Run as a script to check the whole thing against a hand-made map:
+To check it against a hand-made map:
 
     python -m formats.archive.format_detect tomba2/CD docs/reference/TOMBAMAP_us.txt
 """
+
 import os
 import struct
 from dataclasses import dataclass
@@ -73,16 +34,15 @@ CERTAIN = 1.0
 STRONG = 0.8
 LIKELY = 0.5
 
-# Draw codes the geometry formats use, straight out of gui/mdat/mdat.py.
+# Draw codes the geometry formats use, straight out of formats/level_geometry/mdat.py.
 TRI_CODES = frozenset((32, 34, 37, 38, 39, 48, 50, 52, 54))
 QUAD_CODES = frozenset((40, 42, 44, 45, 46, 47, 56, 58, 60, 62))
 
 TRI_SIZE = 36
 QUAD_SIZE = 44
 
-# A group inside an SMST carries twelve bytes between its counts and its
-# first packet; inside an MDAT it carries none. That is the whole
-# difference between the two geometry formats at the group level.
+# A group in an SMST has twelve bytes between its counts and its first packet. A group in an MDAT
+# does not. This is the only difference between the two at group level.
 SMST_GROUP_HEADER = 16
 MDAT_GROUP_HEADER = 4
 
@@ -134,24 +94,26 @@ def _align(value, unit):
 # SMST - a flat set of polygon groups, no drawmap
 # --------------------------------------------------------------------
 
+
 def smst_groups(data):
-    """Every group in an SMST blob, as [(index, offset, tris, quads,
-    size), ...]. Raises FormatError if the blob isn't one - which is what
-    the detector below runs on, and what gui/smst/smst_parser.py builds
-    its meshes from."""
+    """Every group in an SMST blob, as [(index, offset, tris, quads, size), ...]. Raises FormatError
+    if the blob isn't one. Used by the detector below and by formats/models/smst_parser.py.
+    """
     _need(len(data) >= 8, _tr("too short for an SMST header"))
     zero, count = struct.unpack_from("<HH", data, 0)
-    _need(zero == 0, _tr("first word is {0:#x}, an SMST's is 0").format(zero))
+    _need(zero == 0, _tr("the first word is {0:#x}, but it must be 0 in an SMST").format(zero))
     _need(1 <= count <= MAX_SMST_GROUPS, _tr('{0} groups').format(count))
 
     table_end = 4 + count * 4
     _need(table_end <= len(data), _tr("{0} offsets don't fit in {1:#x} bytes").format(count, len(data)))
     offsets = struct.unpack_from(f"<{count}I", data, 4)
-    _need(offsets[0] == table_end,
-          _tr('first offset is {0:#x}, the table ends at {1:#x}').format(offsets[0], table_end))
+    _need(
+        offsets[0] == table_end,
+        _tr('first offset is {0:#x}, the table ends at {1:#x}').format(offsets[0], table_end),
+    )
 
     # An offset equal to an earlier group's is an alias - the game reads
-    # groups only through this table (game/character_swap.py's spares).
+    # groups only through this table (game/characters/character_swap.py's spares).
     groups = []
     own = {}
     top = 0
@@ -160,16 +122,17 @@ def smst_groups(data):
             groups.append((i,) + own[offset][1:])
             continue
         if i:
-            _need(offset > top, _tr("offset {0} ({1:#x}) doesn't climb").format(i, offset))
+            _need(offset > top, _tr("offset {0} ({1:#x}) is not in ascending order").format(i, offset))
         top = offset
-        later = [o for o in offsets[i + 1:] if o > offset]
+        later = [o for o in offsets[i + 1 :] if o > offset]
         limit = min(later) if later else len(data)
-        _need(offset + SMST_GROUP_HEADER <= limit,
-              _tr('group {0} has no room for a header').format(i))
+        _need(offset + SMST_GROUP_HEADER <= limit, _tr("group {0} has no space for a header").format(i))
         tris, quads = struct.unpack_from("<HH", data, offset)
         size = SMST_GROUP_HEADER + tris * TRI_SIZE + quads * QUAD_SIZE
-        _need(offset + size <= limit,
-              _tr('group {0} needs {1:#x} bytes and has {2:#x}').format(i, size, limit - offset))
+        _need(
+            offset + size <= limit,
+            _tr('group {0} needs {1:#x} bytes and has {2:#x}').format(i, size, limit - offset),
+        )
         groups.append((i, offset, tris, quads, size))
         own[offset] = groups[-1]
     return groups
@@ -177,15 +140,13 @@ def smst_groups(data):
 
 def _detect_smst(data):
     groups = smst_groups(data)
-    _need(any(tris or quads for _, _, tris, quads, _ in groups),
-          _tr("every group is empty"))
+    _need(any(tris or quads for _, _, tris, quads, _ in groups), _tr("every group is empty"))
 
     codes = 0
     bad = 0
     for _, offset, tris, quads, _ in groups:
         at = offset + SMST_GROUP_HEADER
-        for count, size, valid in ((tris, TRI_SIZE, TRI_CODES),
-                                   (quads, QUAD_SIZE, QUAD_CODES)):
+        for count, size, valid in ((tris, TRI_SIZE, TRI_CODES), (quads, QUAD_SIZE, QUAD_CODES)):
             for _ in range(count):
                 codes += 1
                 if data[at + 3] not in valid:
@@ -195,8 +156,9 @@ def _detect_smst(data):
 
     used = sum(size for _, _, _, _, size in groups) + 4 + len(groups) * 4
     slack = len(data) - used
-    note = (_tr('{0} groups, {1} packets').format(len(groups), codes)
-            + (_tr(', {0} bytes slack').format(slack) if slack else _tr(", fills the blob exactly")))
+    note = _tr('{0} groups, {1} packets').format(len(groups), codes) + (
+        _tr(', {0} bytes slack').format(slack) if slack else _tr(", fills the blob exactly")
+    )
     if bad:
         note += _tr(', {0} unknown draw codes').format(bad)
     return Match("SMST", CERTAIN if not slack and not bad else STRONG, note)
@@ -206,23 +168,28 @@ def _detect_smst(data):
 # MDAT - a DRWA drawmap with the level's geometry behind it
 # --------------------------------------------------------------------
 
+
 def _detect_mdat(data):
     _need(len(data) >= 8, _tr("too short for a drawmap header"))
-    # Rows first, columns second - see gui/drwa/drwa_parser.py.
+    # Rows first, columns second - see formats/level_drawmaps/drwa_parser.py.
     rows, columns = struct.unpack_from("<HH", data, 0)
     _need(rows and columns, _tr('empty {0}x{1} grid').format(columns, rows))
     cells = rows * columns
     _need(cells <= MAX_DRWA_CELLS, _tr('{0}x{1} is too big for a drawmap').format(columns, rows))
     grid_end = 4 + cells * 2
-    _need(grid_end <= len(data),
-          _tr('a {0}x{1} grid needs {2:#x} bytes, blob is {3:#x}').format(columns, rows, grid_end, len(data)))
+    _need(
+        grid_end <= len(data),
+        _tr('a {0}x{1} grid needs {2:#x} bytes, blob is {3:#x}').format(columns, rows, grid_end, len(data)),
+    )
 
     grid = struct.unpack_from(f"<{cells}H", data, 4)
     data_start = _align(grid_end, POINTER_UNIT)
     pointers = sorted({v for v in grid if v != EMPTY_CELL})
-    _need(pointers, _tr("no cell in the grid points at anything"))
-    _need(pointers[0] * POINTER_UNIT >= data_start,
-          _tr('the lowest pointer names {0:#x}, inside the grid').format(pointers[0] * POINTER_UNIT))
+    _need(pointers, _tr("no cell in the grid has a pointer"))
+    _need(
+        pointers[0] * POINTER_UNIT >= data_start,
+        _tr("the lowest pointer is {0:#x}, inside the grid").format(pointers[0] * POINTER_UNIT),
+    )
 
     at = data_start
     tris = quads = 0
@@ -231,58 +198,68 @@ def _detect_mdat(data):
         offset = value * POINTER_UNIT
         _need(offset >= at, _tr('group at {0:#x} overlaps the one before it').format(offset))
         gaps += offset - at
-        _need(offset + MDAT_GROUP_HEADER <= len(data),
-              _tr('group at {0:#x} starts past the end of the blob').format(offset))
+        _need(
+            offset + MDAT_GROUP_HEADER <= len(data),
+            _tr('group at {0:#x} starts past the end of the blob').format(offset),
+        )
         gtris, gquads = struct.unpack_from("<hh", data, offset)
-        _need(gtris >= 0 and gquads >= 0,
-              _tr('group at {0:#x} has a negative count').format(offset))
+        _need(gtris >= 0 and gquads >= 0, _tr('group at {0:#x} has a negative count').format(offset))
         size = MDAT_GROUP_HEADER + gtris * TRI_SIZE + gquads * QUAD_SIZE
-        _need(offset + size <= len(data),
-              _tr('group at {0:#x} needs {1:#x} bytes past the end of the blob').format(offset, size))
+        _need(
+            offset + size <= len(data),
+            _tr('group at {0:#x} needs {1:#x} bytes past the end of the blob').format(offset, size),
+        )
         tris += gtris
         quads += gquads
         at = offset + size
-    _need(tris or quads, _tr("the grid points only at empty groups"))
+    _need(tris or quads, _tr("the grid only points to empty groups"))
 
     slack = len(data) - at
-    note = (_tr('{0}x{1} drawmap, {2} groups, {3} tris, {4} quads').format(columns, rows, len(pointers), tris, quads))
+    note = _tr('{0}x{1} drawmap, {2} groups, {3} tris, {4} quads').format(
+        columns, rows, len(pointers), tris, quads
+    )
     if not gaps and not slack:
         return Match("MDAT", CERTAIN, note + _tr(", fills the blob exactly"))
-    return Match("MDAT", STRONG,
-                 note + _tr(', {0} bytes between groups, {1} bytes slack').format(gaps, slack))
+    return Match(
+        "MDAT", STRONG, note + _tr(', {0} bytes between groups, {1} bytes slack').format(gaps, slack)
+    )
 
 
 # --------------------------------------------------------------------
 # SCLD - collision paths
 # --------------------------------------------------------------------
 
+
 def _detect_scld(data):
     count = _u16(data, 0)
     _need(1 <= count <= MAX_SCLD_ENTRIES, _tr('{0} entries').format(count))
-    _need(2 + count * 2 <= len(data),
-          _tr("{0} pointers don't fit in {1:#x} bytes").format(count, len(data)))
+    _need(2 + count * 2 <= len(data), _tr("{0} pointers don't fit in {1:#x} bytes").format(count, len(data)))
     pointers = list(struct.unpack_from(f"<{count}H", data, 2))
 
-    # A zero pointer is a hole - parse_scld() skips those entries - so
-    # only the ones that name something have to climb.
+    # A zero pointer is an empty entry, which parse_scld() skips, so only the other pointers have to
+    # be in ascending order.
     real = [p for p in pointers if p]
     _need(real, _tr("every pointer is zero"))
-    _need(all(real[i] <= real[i + 1] for i in range(len(real) - 1)),
-          _tr("the pointers don't climb"))
+    _need(all(real[i] <= real[i + 1] for i in range(len(real) - 1)), _tr("the pointers don't climb"))
 
-    # Two layouts on the disc: most files close the table with one more
-    # offset (the last entry's end), the rest stop at `count` and let
-    # the entry run to the end of the blob. Which one this is settles
-    # itself - the first entry sits right behind whichever table it is.
+    # Most files end the table with one more offset, the end of the last entry; the rest stop at
+    # `count` and let the last entry run to the end. The first entry comes right after the table, so
+    # its offset tells which it is.
     closed = real[0] * 2 == 2 + (count + 1) * 2
-    _need(closed or real[0] * 2 == 2 + count * 2,
-          _tr('the first entry is at {0:#x}, behind neither a {1:#x}- nor a {2:#x}-byte table').format(real[0] * 2, 2 + count * 2, 2 + (count + 1) * 2))
+    _need(
+        closed or real[0] * 2 == 2 + count * 2,
+        _tr('the first entry is at {0:#x}, behind neither a {1:#x}- nor a {2:#x}-byte table').format(
+            real[0] * 2, 2 + count * 2, 2 + (count + 1) * 2
+        ),
+    )
     if closed:
         pointers.append(_u16(data, 2 + count * 2))
         real = [p for p in pointers if p]
-    pointers.append(0)      # so the last entry runs to the end of the blob
-    _need(real[-1] * 2 <= len(data),
-          _tr('the last pointer names {0:#x}, past the end of the blob').format(real[-1] * 2))
+    pointers.append(0)  # so the last entry runs to the end of the blob
+    _need(
+        real[-1] * 2 <= len(data),
+        _tr("the last pointer is {0:#x}, past the end of the file").format(real[-1] * 2),
+    )
 
     entries = 0
     extent = 2 + count * 2
@@ -291,48 +268,69 @@ def _detect_scld(data):
         if not base:
             continue
         limit = pointers[i + 1] * 2 or len(data)
-        _need(base + 20 <= limit, _tr('entry {0} has no room for a header').format(i))
+        _need(base + 20 <= limit, _tr("entry {0} has no space for a header").format(i))
         p1, p2, p3, p4 = struct.unpack_from("<4H", data, base + 12)
-        _need(20 <= p1 * 2 <= p2 * 2 <= p3 * 2 <= p4 * 2,
-              _tr("entry {0}'s four pointers don't climb").format(i))
+        _need(
+            20 <= p1 * 2 <= p2 * 2 <= p3 * 2 <= p4 * 2, _tr("entry {0}'s four pointers are not in "
+                                                            "ascending order").format(i)
+        )
         _need(base + p4 * 2 <= limit, _tr('entry {0} runs past the next one').format(i))
         entries += 1
         extent = max(extent, base + p4 * 2)
 
     slack = len(data) - extent
-    return Match("SCLD", CERTAIN if slack < 0x800 else STRONG,
-                 _tr('{0} collision entries, {1} bytes slack').format(entries, slack))
+    return Match(
+        "SCLD",
+        CERTAIN if slack < 0x800 else STRONG,
+        _tr('{0} collision entries, {1} bytes slack').format(entries, slack),
+    )
 
 
 # --------------------------------------------------------------------
 # BGMP - a tiled background
 # --------------------------------------------------------------------
 
+
 def _detect_bgmp(data):
     _need(len(data) >= 0x14, _tr("too short for a BGMP header"))
-    (texpage, clut, clut_x, clut_y, unk1, unk2,
-     width, height, map_size, unk3, unk4) = struct.unpack_from("<HHHHHHBBHHH", data, 0)
+    texpage, clut, clut_x, clut_y, unk1, unk2, width, height, map_size, unk3, unk4 = struct.unpack_from(
+        "<HHHHHHBBHHH", data, 0
+    )
     _need(width and height, _tr('empty {0}x{1} map').format(width, height))
-    _need(map_size == width * height * 2,
-          _tr("map_size {0:#x} doesn't match {1}x{2}").format(map_size, width, height))
-    _need(0x14 + map_size <= len(data),
-          _tr('a {0}x{1} map needs {2:#x} bytes').format(width, height, 0x14 + map_size))
+    _need(
+        map_size == width * height * 2,
+        _tr("map_size {0:#x} doesn't match {1}x{2}").format(map_size, width, height),
+    )
+    _need(
+        0x14 + map_size <= len(data),
+        _tr('a {0}x{1} map needs {2:#x} bytes').format(width, height, 0x14 + map_size),
+    )
     # Constant across every background on the disc - see
-    # gui/bgmp/bgmp_parser.py. They are what stops a pointer table
+    # formats/level_background/bgmp_parser.py. They are what stops a pointer table
     # happening to have a self-consistent width and height.
-    _need((unk1, unk2, unk3, unk4) == (0, 0, 0, 2),
-          _tr('header constants are {0}, {1}, {2}, {3}, not 0, 0, 0, 2').format(unk1, unk2, unk3, unk4))
+    _need(
+        (unk1, unk2, unk3, unk4) == (0, 0, 0, 2),
+        _tr('header constants are {0}, {1}, {2}, {3}, not 0, 0, 0, 2').format(unk1, unk2, unk3, unk4),
+    )
     # The x/y fields spell out the packed CLUT, and agree with it on
     # every file on the disc.
-    _need(((clut & 0x3F) * 16, (clut >> 6) & 0x1FF) == (clut_x, clut_y),
-          _tr("CLUT {0:#06x} doesn't agree with ({1}, {2})").format(clut, clut_x, clut_y))
-    return Match("BGMP", CERTAIN,
-                 _tr('{0}x{1} tiles from page {2}, {3} bytes slack').format(width, height, texpage, len(data) - 0x14 - map_size))
+    _need(
+        ((clut & 0x3F) * 16, (clut >> 6) & 0x1FF) == (clut_x, clut_y),
+        _tr("CLUT {0:#06x} doesn't agree with ({1}, {2})").format(clut, clut_x, clut_y),
+    )
+    return Match(
+        "BGMP",
+        CERTAIN,
+        _tr('{0}x{1} tiles from page {2}, {3} bytes slack').format(
+            width, height, texpage, len(data) - 0x14 - map_size
+        ),
+    )
 
 
 # --------------------------------------------------------------------
 # SPRT - sprite pieces
 # --------------------------------------------------------------------
+
 
 def _detect_sprt(data):
     pairs = []
@@ -340,15 +338,17 @@ def _detect_sprt(data):
     table_end = 4
     lowest = None
     while True:
-        _need(at + 4 <= len(data), _tr("ran out of blob before the table ended"))
+        _need(at + 4 <= len(data), _tr("the file ends before the table"))
         amount, offset = struct.unpack_from("<HH", data, at)
         pairs.append((amount, offset))
         at += 4
         lowest = offset if lowest is None else min(lowest, offset)
         if table_end == lowest:
             break
-        _need(table_end < lowest,
-              _tr('the table reaches {0:#x}, past the first sprite at {1:#x}').format(table_end, lowest))
+        _need(
+            table_end < lowest,
+            _tr('the table reaches {0:#x}, past the first sprite at {1:#x}').format(table_end, lowest),
+        )
         table_end += 4
 
     table_size = len(pairs) * 4
@@ -356,29 +356,32 @@ def _detect_sprt(data):
     for index, (amount, offset) in enumerate(pairs):
         _need(amount, _tr('sprite {0} has no pieces').format(index))
         end = offset + amount * 0x10
-        _need(offset >= table_size and end <= len(data),
-              _tr("sprite {0}'s {1} pieces at {2:#x} fall outside the blob").format(index, amount, offset))
+        _need(
+            offset >= table_size and end <= len(data),
+            _tr("sprite {0}'s {1} pieces at {2:#x} fall outside the blob").format(index, amount, offset),
+        )
         pieces += amount
 
     covered = max(offset + amount * 0x10 for amount, offset in pairs)
     slack = len(data) - covered
-    return Match("SPRT", CERTAIN if slack < 0x800 else LIKELY,
-                 _tr('{0} sprites, {1} pieces, {2} bytes slack').format(len(pairs), pieces, slack))
+    return Match(
+        "SPRT",
+        CERTAIN if slack < 0x800 else LIKELY,
+        _tr('{0} sprites, {1} pieces, {2} bytes slack').format(len(pairs), pieces, slack),
+    )
 
 
 # --------------------------------------------------------------------
 # TXTD - dialogue
 # --------------------------------------------------------------------
 
-def _text_run(data, at, limit=120):
-    """How much of the run at `at` decodes as the game's own character
-    set, up to its terminator. 1.0 is text, and a pointer table read as
-    text comes out nowhere near it.
 
-    The Japanese disc is read as the units it stores rather than as
-    bytes (see gui/txtd/jptext) - through the byte table its text scores
-    near zero, which left every JP file that merely has a TXTD-shaped
-    header being called one, text or not."""
+def _text_run(data, at, limit=120):
+    """How much of the text at `at` decodes as the game's characters, up to its end: 1.0 is text,
+    and a pointer table scores near zero.
+
+    The Japanese disc is read in its own 16-bit units (see formats/text/jptext.py).
+    """
     from formats.text import dicts
 
     if dicts.japanese_disc():
@@ -409,18 +412,17 @@ def _pointer_shift():
     on the Japanese disc, where a pointer counts units."""
     from formats.text import dicts
     from formats.text import jptext
+
     return jptext.PTR_SHIFT if dicts.japanese_disc() else 0
 
 
 def _table_reads(data, flat):
-    """How well the master table reads at one of its two slot widths, as
-    (fraction of pointers landing on text, pointers tried).
+    """How well the master table reads at one of its two slot widths: (fraction of pointers that
+    land on text, pointers tried).
 
-    TXT2's table is a flat list of 2-byte pointers; TXT1's and TXTD's is
-    (adr, extra) pairs, 4 bytes a slot. The header is self-consistent
-    either way - `root` counts the table's own slots, so both widths
-    agree with it - so the only thing that tells them apart is following
-    the pointers and seeing which width lands on text."""
+    TXT2's table is a list of 2-byte pointers; TXT1's and TXTD's is (adr, extra) pairs, 4 bytes a
+    slot. The header fits both, so the only way to tell is to follow the pointers.
+    """
     root, count = struct.unpack_from("<HH", data, 0)
     step = 2 if flat else 4
     entry_root = root * step + 0x10
@@ -443,8 +445,9 @@ def _table_reads(data, flat):
 
 
 def _subtable_at(data, at):
-    """Whether a TXTD sub-table header sits here - its root counting its
-    own table's slots, the same self-consistency the file header has."""
+    """Whether there is a TXTD sub-table header here. Its root has to match the slot count of its
+    own table, as in the file header.
+    """
     if at < 0 or at + 0x10 > len(data):
         return False
     root, count = struct.unpack_from("<HH", data, at)
@@ -452,9 +455,10 @@ def _subtable_at(data, at):
 
 
 def _flat_units_land_after_terminators(data, root, amount):
-    """How much of a flat table reads as unit-counting pointers into a
-    pool of messages - a pointer that is not the first should land just
-    past a terminator. Returns (fraction, pointers tried)."""
+    """The part of a flat table that is valid as unit-counting pointers into a pool of messages:
+    every pointer except the first must be just after a terminator. Returns (fraction, pointers
+    tried).
+    """
     entry_root = root * 2 + 0x10
     good = tried = 0
     for i in range(amount):
@@ -468,114 +472,131 @@ def _flat_units_land_after_terminators(data, root, amount):
         if target + 2 > len(data):
             break
         tried += 1
-        if (target == entry_root
-                or struct.unpack_from("<H", data, target - 2)[0] == 0xFFFF):
+        if target == entry_root or struct.unpack_from("<H", data, target - 2)[0] == 0xFFFF:
             good += 1
     return (good / tried if tried else 0.0), tried
 
 
 def _detect_txtd_jp(data, root, amount):
-    """Which of the three shapes a Japanese file is.
+    """Which of the three text formats a Japanese file is.
 
-    Not by reading its text. TXT2 there is cell numbers into the font
-    page (see gui/txtd/jptext), and a cell number and a table pointer
-    look exactly alike, so scoring a run cannot tell a TXT2's text from
-    a table - the file that holds the item notices was called a TXTD on
-    that basis, and walked as one produced 5 KB of escapes.
-
-    Structure can tell them apart. A master reaching a sub-table header
-    is a TXTD; one reaching Shift-JIS is a TXT1; and a flat table whose
-    pointers, counted in units, all land just past a terminator is a
-    TXT2. Nothing that is none of the three is claimed at all."""
+    The text is not enough, because TXT2 holds font cell numbers there and those look just like
+    table pointers. The structure does. A master that points at a sub-table header means TXTD, one
+    that points at Shift-JIS means TXT1, and a flat table whose pointers, counted in units, all land
+    just past a terminator means TXT2.
+    """
     first = struct.unpack_from("<H", data, 0x10)[0]
     if _subtable_at(data, (root << 2) + 0x10 + (first << 2)):
-        return Match("TXTD", STRONG,
-                     _tr('{0} master headers, each into its own sub-table').format(amount))
+        return Match("TXTD", STRONG, _tr("{0} master headers, each with its own sub-table").format(amount))
 
     paired, paired_tried = _table_reads(data, flat=False)
     if paired > 0.85:
-        return Match("TXT1", STRONG,
-                     _tr('{0} messages, paired 4-byte table ({1:.0%} reach Shift-JIS)').format(paired_tried, paired))
+        return Match(
+            "TXT1",
+            STRONG,
+            _tr('{0} messages, paired 4-byte table ({1:.0%} reach Shift-JIS)').format(paired_tried, paired),
+        )
 
     flat, flat_tried = _flat_units_land_after_terminators(data, root, amount)
     if flat_tried and flat > 0.9:
-        return Match("TXT2", STRONG,
-                     _tr('{0} messages, flat 2-byte pointer table ({1:.0%} land on a message start)').format(flat_tried, flat))
+        return Match(
+            "TXT2",
+            STRONG,
+            _tr('{0} messages, flat 2-byte pointer table ({1:.0%} land on a message start)').format(
+                flat_tried, flat
+            ),
+        )
 
     _need(False, _tr("no master reaches a sub-table, Shift-JIS or a message pool"))
 
 
 def _detect_txtd(data):
-    """The text container, and which of its three shapes this is.
+    """Whether this is a text file, and which of the three formats.
 
-    All three open the same way, so the header can't tell them apart.
-    What does is where the master pointers land: TXTD's go to a
-    sub-table of (pointer, speaker) pairs and only that sub-table's
-    entries reach the text, while TXT1's and TXT2's go straight at it.
-    Between those two it comes down to the slot width - see
-    _table_reads. Both tests are just following the file's own pointers
-    and asking whether what they name is text."""
+    All three start the same way. TXTD's master pointers lead to a sub-table of (pointer, speaker)
+    pairs, while TXT1's and TXT2's lead straight to the text. Those two differ in slot width; see
+    _table_reads.
+    """
     _need(len(data) >= 0x10, _tr("too short for a TXTD header"))
     root, amount = struct.unpack_from("<HH", data, 0)
     _need(data[4:0x10] == bytes(12), _tr("the twelve bytes after the header aren't zero"))
     _need(amount, _tr("no master headers"))
     expected = _align(amount * 4, 0x10)
-    _need((root << 2) == expected,
-          _tr('root names {0:#x}, the {1}-entry table ends at {2:#x}').format((root << 2) + 0x10, amount, expected + 0x10))
-    _need(0x10 + expected <= len(data),
-          _tr("{0} master headers don't fit in {1:#x} bytes").format(amount, len(data)))
+    _need(
+        (root << 2) == expected,
+        _tr('root names {0:#x}, the {1}-entry table ends at {2:#x}').format(
+            (root << 2) + 0x10, amount, expected + 0x10
+        ),
+    )
+    _need(
+        0x10 + expected <= len(data),
+        _tr("{0} master headers don't fit in {1:#x} bytes").format(amount, len(data)),
+    )
 
     from formats.text import dicts
+
     if dicts.japanese_disc():
         return _detect_txtd_jp(data, root, amount)
 
     first = struct.unpack_from("<H", data, 0x10)[0]
     if _text_run(data, (root << 2) + 0x10 + (first << 2)) <= 0.85:
-        return Match("TXTD", STRONG,
-                     _tr('{0} master headers, each into its own sub-table').format(amount))
+        return Match("TXTD", STRONG, _tr("{0} master headers, each with its own sub-table").format(amount))
 
     flat, flat_tried = _table_reads(data, flat=True)
     paired, paired_tried = _table_reads(data, flat=False)
     if flat > paired:
-        return Match("TXT2", STRONG,
-                     _tr('{0} messages, flat 2-byte pointer table ({1:.0%} reach text, {2:.0%} read as pairs)').format(flat_tried, flat, paired))
-    return Match("TXT1", STRONG,
-                 _tr('{0} messages, paired 4-byte table ({1:.0%} reach text, {2:.0%} read flat)').format(paired_tried, paired, flat))
+        return Match(
+            "TXT2",
+            STRONG,
+            _tr('{0} messages, flat 2-byte pointer table ({1:.0%} reach text, {2:.0%} read as pairs)').format(
+                flat_tried, flat, paired
+            ),
+        )
+    return Match(
+        "TXT1",
+        STRONG,
+        _tr('{0} messages, paired 4-byte table ({1:.0%} reach text, {2:.0%} read flat)').format(
+            paired_tried, paired, flat
+        ),
+    )
 
 
 # --------------------------------------------------------------------
 # DRWB - the second drawmap, one flag byte per cell
 # --------------------------------------------------------------------
 
-# All four on the disc are exactly this square - see
-# gui/drwb/drwb_parser.py, where the stride is measured rather than
-# assumed.
+# All four DRWB files on the disc are this square; see formats/level_drawmaps/drwb_parser.py.
 DRWB_SIDE = 52
 DRWB_SIZE = DRWB_SIDE * DRWB_SIDE
 
 
 def _detect_drwb(data):
-    _need(len(data) == DRWB_SIZE,
-          _tr('{0} bytes, not the {1} every DRWB on the disc is').format(len(data), DRWB_SIZE))
+    _need(
+        len(data) == DRWB_SIZE,
+        _tr("{0} bytes; every DRWB on the disc has {1}").format(len(data), DRWB_SIZE),
+    )
     set_cells = sum(1 for b in data if b)
     _need(set_cells, _tr("every cell is zero"))
 
-    # With nothing in the file to check against itself, the shape is
-    # the evidence: a DRWB draws connected regions, so a cell mostly
-    # matches the one a row below it. Real DRWBs come out 0.59-0.83
-    # here; 2704 bytes of anything else has no reason to.
-    below = sum(1 for i in range(len(data) - DRWB_SIDE)
-                if data[i] == data[i + DRWB_SIDE])
+    # A DRWB has no field for a check, so its shape is used. It has connected regions, so most cells
+    # match the one a row below. Real DRWBs have 0.59-0.83 here; other data of 2704 bytes normally
+    # does not.
+    below = sum(1 for i in range(len(data) - DRWB_SIDE) if data[i] == data[i + DRWB_SIDE])
     agreement = below / (len(data) - DRWB_SIDE)
-    _need(agreement >= 0.5,
-          _tr('only {0:.0%} of cells match the one a row below').format(agreement))
-    return Match("DRWB", STRONG if agreement >= 0.55 else LIKELY,
-                 _tr('{0}x{1} flag cells, {2} set, {3:.0%} row agreement').format(DRWB_SIDE, DRWB_SIDE, set_cells, agreement))
+    _need(agreement >= 0.5, _tr('only {0:.0%} of cells match the one a row below').format(agreement))
+    return Match(
+        "DRWB",
+        STRONG if agreement >= 0.55 else LIKELY,
+        _tr('{0}x{1} flag cells, {2} set, {3:.0%} row agreement').format(
+            DRWB_SIDE, DRWB_SIDE, set_cells, agreement
+        ),
+    )
 
 
 # --------------------------------------------------------------------
 # ANMP - the animation pointer table TANP/BETP/ALFD all share
 # --------------------------------------------------------------------
+
 
 def _detect_anmp(data):
     _need(len(data) >= 8, _tr("too short for a pointer table"))
@@ -588,21 +609,28 @@ def _detect_anmp(data):
     raw = struct.unpack_from(f"<{count}I", data, 0)
     pointers = [v & 0xFFFFFF for v in raw]
     tags = {v >> 24 for v in raw}
-    _need(all(pointers[i] < pointers[i + 1] for i in range(count - 1)),
-          _tr("the pointers don't climb"))
-    _need(pointers[-1] < len(data),
-          _tr('the last pointer names {0:#x}, past the end of the blob').format(pointers[-1]))
+    _need(all(pointers[i] < pointers[i + 1] for i in range(count - 1)), _tr("the pointers don't climb"))
+    _need(
+        pointers[-1] < len(data),
+        _tr("the last pointer is {0:#x}, past the end of the file").format(pointers[-1]),
+    )
 
-    # Every one of these on the disc keeps an even stride between its
-    # pointers - it is a table of fixed-size animation records - which
-    # is the check that stops arbitrary increasing data landing here.
+    # The pointers of all of these on the disc have an even stride, because it is a table of
+    # fixed-size animation records. This check excludes other data with ascending values.
     steps = {pointers[i + 1] - pointers[i] for i in range(count - 1)}
-    _need(len(steps) <= max(2, count // 8),
-          _tr('{0} different strides between {1} pointers').format(len(steps), count))
-    return Match("ANMP", STRONG,
-                 _tr('{0} pointers, stride {1}').format(count, min(steps))
-                 + (f"-{max(steps)}" if len(steps) > 1 else "")
-                 + _tr(', tags {0} (TANP/BETP/ALFD share this layout)').format(', '.join(f'{t:#04x}' for t in sorted(tags))))
+    _need(
+        len(steps) <= max(2, count // 8),
+        _tr('{0} different strides between {1} pointers').format(len(steps), count),
+    )
+    return Match(
+        "ANMP",
+        STRONG,
+        _tr('{0} pointers, stride {1}').format(count, min(steps))
+        + (f"-{max(steps)}" if len(steps) > 1 else "")
+        + _tr(', tags {0} (TANP/BETP/ALFD share this layout)').format(
+            ', '.join(f'{t:#04x}' for t in sorted(tags))
+        ),
+    )
 
 
 _DETECTORS = (
@@ -618,9 +646,7 @@ _DETECTORS = (
 
 
 def identify(data):
-    """Every format `data` reads as, best first. Empty if none of them
-    hold - which is an answer too, and the honest one for the formats
-    nothing here knows how to walk."""
+    """Every format that matches `data`, best first. Empty if none match."""
     matches = []
     for detector in _DETECTORS:
         try:
@@ -638,40 +664,36 @@ def best(data):
 
 
 def identify_at(dat_path, address, size):
-    """Same, for a blob still sitting in the DAT."""
+    """Same, for a blob that is still in the DAT."""
     with open(dat_path, "rb") as f:
         f.seek(address)
         return identify(f.read(size))
 
 
-# What the tree calls a blob nothing here can read.
+# The name in the tree for data of an unknown format.
 UNKNOWN = "bin"
 
 
 def entry_type(dat_file, address, size):
-    """The type to put on one DAT entry, and a line saying how it was
-    reached - what the tree labels every file with, SDAT entries and
-    trail files alike.
+    """The type of one DAT entry and a line describing how it was recognised, for the label in the
+    tree.
 
-    `dat_file` is an open binary handle. There is deliberately no id
-    involved: the IDX's ids mean different things on different builds
-    (the demo's id 6 is a level where retail's is an animation), and
-    reading the blob answers the question for any build without needing
-    a table for it."""
+    `dat_file` is an open binary handle. The IDX's ids are not used, because they mean different
+    things on different builds.
+    """
     try:
         dat_file.seek(address)
         matches = identify(dat_file.read(size))
     except (OSError, ValueError) as e:
         return UNKNOWN, _tr("0x{0:X}, {1} bytes\ncouldn't be read: {2}").format(address, size, e)
     if not matches:
-        return UNKNOWN, _tr('0x{0:X}, {1} bytes\nreads as no known format').format(address, size)
+        return UNKNOWN, _tr("0x{0:X}, {1} bytes\nunknown format").format(address, size)
     detail = "\n".join(str(m) for m in matches)
     return matches[0].kind, _tr('0x{0:X}, {1} bytes\n{2}').format(address, size, detail)
 
 
 def reasons(data):
-    """Why each detector said no, for when a blob won't read as
-    anything. Keyed by the format it was refused as."""
+    """Why each detector rejected the blob, by format. Used when no format matches."""
     out = {}
     for detector in _DETECTORS:
         kind = detector.__name__.replace("_detect_", "").upper()
@@ -687,6 +709,7 @@ def reasons(data):
 # --------------------------------------------------------------------
 # Checking the whole disc against a hand-made map
 # --------------------------------------------------------------------
+
 
 def read_tombamap(path):
     """A TOMBAMAP txt as [(start, end, type, name), ...]. The lines are
@@ -705,16 +728,19 @@ def read_tombamap(path):
     return entries
 
 
-# The map spells some types differently from the tool - one container,
-# two names - so a check against it has to know they're the same thing.
+# The map uses different names for some types, so they have to be treated as equal in this check.
 _MAP_ALIASES = {
-    "TXT1": "TXTD", "TXT2": "TXTD",
+    "TXT1": "TXTD",
+    "TXT2": "TXTD",
     "SPRP": "SPRT",
     "SPRD": "SPRT",
-    "TAND": "ANMP", "TANP": "ANMP",
+    "TAND": "ANMP",
+    "TANP": "ANMP",
     "BETP": "ANMP",
-    "ALFD": "ANMP", "ALFP": "ANMP",
-    "MDAD": "ANMP", "MDAP": "ANMP",
+    "ALFD": "ANMP",
+    "ALFP": "ANMP",
+    "MDAD": "ANMP",
+    "MDAP": "ANMP",
     "UNKB": "ANMP",
 }
 
@@ -737,26 +763,26 @@ def _main(argv):
         if want == "____":
             unnamed += 1
             if matches:
-                print(f"  {start:06X}-{end - 1:06X} map says nothing, reads as "
-                      f"{matches[0]}  [{name}]")
+                print(f"  {start:06X}-{end - 1:06X} map says nothing, reads as " f"{matches[0]}  [{name}]")
             continue
         if got == want:
             agreed += 1
         elif not matches:
             missed += 1
-            print(f"! {start:06X}-{end - 1:06X} map says {kind}, reads as nothing"
-                  f"  [{name}]")
+            print(f"! {start:06X}-{end - 1:06X} map says {kind}, reads as nothing" f"  [{name}]")
         else:
             disagreed += 1
-            print(f"X {start:06X}-{end - 1:06X} map says {kind}, reads as "
-                  f"{matches[0]}  [{name}]")
+            print(f"X {start:06X}-{end - 1:06X} map says {kind}, reads as " f"{matches[0]}  [{name}]")
 
     named = agreed + disagreed + missed
-    print(f"\n{agreed}/{named} named entries agree, {disagreed} disagree, "
-          f"{missed} read as nothing; {unnamed} the map leaves unnamed")
+    print(
+        f"\n{agreed}/{named} named entries agree, {disagreed} disagree, "
+        f"{missed} read as nothing; {unnamed} the map leaves unnamed"
+    )
     return 0
 
 
 if __name__ == "__main__":
     import sys
+
     raise SystemExit(_main(sys.argv))

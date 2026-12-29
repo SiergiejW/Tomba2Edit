@@ -1,1 +1,0 @@
-"""MDAT level geometry."""

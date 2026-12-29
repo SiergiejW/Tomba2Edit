@@ -1,23 +1,37 @@
-"""
-GUI viewer/editor for BIN/SOP.BIN's intro story-crawl text (see
-formats/executable/sop_editor.py for the scanning/packing logic this wraps).
-Same tree-on-left/text-on-right, foldable-pool-budget pattern as
-MainExeViewer - lines share one fixed-capacity pool, tightly repacked
-and reference-patched on save (see sop_editor's own docstring for the
-reference table and shared "blank" pointer this relies on).
+"""The SOP.BIN tab: edits the intro text. All lines share one fixed amount of space and are repacked
+on save; see formats/executable/sop_editor.py.
 """
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QStandardItem, QStandardItemModel, QFont, QBrush, QColor
-from PyQt6.QtWidgets import (QTreeView, QWidget, QVBoxLayout, QSplitter,
-                             QLabel, QToolButton, QTextEdit, QCheckBox)
+from PyQt6.QtWidgets import (
+    QTreeView,
+    QWidget,
+    QVBoxLayout,
+    QSplitter,
+    QLabel,
+    QToolButton,
+    QTextEdit,
+    QCheckBox,
+)
 
-from formats.text.txtd_viewer import EntryTextHighlighter, EDITED_ENTRY_COLOR, EXPORTED_ENTRY_COLOR, ENTRY_LOCATION_ROLE
+from formats.text.txtd_viewer import (
+    EntryTextHighlighter,
+    EDITED_ENTRY_COLOR,
+    EXPORTED_ENTRY_COLOR,
+    ENTRY_LOCATION_ROLE,
+)
 from gui.widgets.margin_text_edit import MarginTextEdit
 from gui.widgets import panel_title
 from gui import theme
-from formats.text.font_preview import FontPreview
-from formats.executable.sop_editor import sop_entries, compute_pool_state, detect_build, UnsupportedSopError, SCREEN_CHAR_LIMIT
+from formats.text.font.font_preview import FontPreview
+from formats.executable.sop_editor import (
+    sop_entries,
+    compute_pool_state,
+    detect_build,
+    UnsupportedSopError,
+    SCREEN_CHAR_LIMIT,
+)
 from formats.executable import mainbin_parser
 from formats.executable.mainbin_parser import encode_bytes, MainBinParseError
 from gui.i18n import tr as _tr
@@ -41,7 +55,7 @@ class SopViewer(QWidget):
         self._loading = False
         self._entry_items = {}
         self._entries_by_offset = {}
-        self._edited_offsets = set()    # pending edit, not yet exported (orange)
+        self._edited_offsets = set()  # pending edit, not yet exported (orange)
         self._exported_offsets = set()  # edited and exported since (green)
         self._original_texts = {}
 
@@ -74,8 +88,8 @@ class SopViewer(QWidget):
         font.setWeight(QFont.Weight.Bold)
         self.text_edit.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
         self.text_edit.setFont(font)
-        # A modern theme's stylesheet would otherwise override the
-        # font just set - see theme.SCRIPT_EDITOR.
+        # Set by name, because a modern theme's stylesheet overrides the font - see
+        # theme.SCRIPT_EDITOR.
         self.text_edit.setObjectName(theme.SCRIPT_EDITOR)
         self.text_edit.setMinimumWidth(400)
         self._highlighter = EntryTextHighlighter(self.text_edit.document())
@@ -100,7 +114,7 @@ class SopViewer(QWidget):
         self.status_label.setWordWrap(True)
         self.status_label.setMaximumWidth(600)
 
-        # SOP BIN is drawn in the big font - see formats/text/font_preview.py.
+        # SOP BIN is drawn in the big font - see formats/text/font/font_preview.py.
         # Raw text on top, the game's own rendering below, each half.
         edit_side = QWidget()
         edit_side_layout = QVBoxLayout(edit_side)
@@ -110,19 +124,20 @@ class SopViewer(QWidget):
         preview_side = QWidget()
         preview_side_layout = QVBoxLayout(preview_side)
         preview_side_layout.setContentsMargins(0, 0, 0, 0)
-        preview_side_layout.addWidget(
-            panel_title.make_panel_title(_tr("In-game preview")))
+        preview_side_layout.addWidget(panel_title.make_panel_title(_tr("In-game preview")))
         # No box: this text is drawn straight onto the scene.
         self.preview = FontPreview(big=True, style=None)
         # The same glyph-byte switch the MAIN.EXE editor has - SOP
         # shares its encoder, so it shares the problem and the fix.
         self.glyph_bytes = QCheckBox(_tr("Bytes as {$XX} glyphs"))
         self.glyph_bytes.setToolTip(
-            _tr("Show every non-ASCII byte as {$XX} and preview it as font "
-            "page cell 0xXX, instead of reading it as a Latin-1 "
-            "character.\n\nThis is how a glyph drawn into a spare cell "
-            "gets used: put a letter in cell 160 and type {$A0}. What "
-            "gets written to the file is the same byte either way."))
+            _tr(
+                "Show every non-ASCII byte as {$XX} and preview it as font page cell 0xXX, "
+                "instead of as a Latin-1 character.\n\nUse this for a glyph drawn into a spare "
+                "cell: put a letter in cell 160 and type {$A0}. The byte in the file is the same "
+                "in both cases."
+            )
+        )
         self.glyph_bytes.toggled.connect(self._on_glyph_bytes)
         preview_side_layout.addWidget(self.glyph_bytes)
         preview_side_layout.addWidget(self.preview)
@@ -135,8 +150,7 @@ class SopViewer(QWidget):
         edit_split.setChildrenCollapsible(False)
         edit_split.setSizes([10000, 10000])
         right_layout.addWidget(edit_split)
-        # The budget line stays under both halves, where it reads as
-        # belonging to the entry rather than to the edit box.
+        # The budget line is under both halves, because it applies to the whole entry.
         right_layout.addWidget(self.pool_toggle)
         right_layout.addWidget(self.pool_label)
         right_layout.addWidget(self.status_label)
@@ -159,9 +173,9 @@ class SopViewer(QWidget):
             self.load_sop(self.sop_path)
 
     def load_sop(self, sop_path):
-        """Scan sop_path's story text and populate the tree. For a build
-        this tool doesn't know the text layout for, falls back to a
-        read-only view (self.build stays None) instead of refusing."""
+        """Scan the story text of sop_path and fill the tree. A build with an unknown text layout is
+        opened read-only (self.build stays None).
+        """
         self.clear_cache()
         self.sop_path = sop_path
         try:
@@ -174,13 +188,9 @@ class SopViewer(QWidget):
         self._original_texts = {e["offset"]: e["text"] for e in self.entries}
         self._entries_by_offset = {e["offset"]: e for e in self.entries}
 
-        # The story displays bottom-to-top (newest line at the bottom,
-        # scrolling up) - i.e. in FILE order reversed - so show it that
-        # way in the tree too. The last entry in file order is always a
-        # 1-3 byte non-narrative fragment (alignment padding, not a
-        # displayed line - see sop_editor's pinned-entry handling) -
-        # hidden from the tree entirely; it stays in self.entries so
-        # repack_pool still leaves it untouched in place.
+        # The story scrolls up, so the file has it in reverse; show it in reading order. The last
+        # entry of the file is 1-3 bytes of padding and is hidden, but kept in self.entries so that
+        # repack_pool leaves it in place.
         display_order = [e for e in reversed(self.entries) if not self._is_trailing_filler(e["offset"])]
 
         root = self.tree_model.invisibleRootItem()
@@ -224,9 +234,11 @@ class SopViewer(QWidget):
         self._loading = False
 
         entry = self._entries_by_offset[offset]
-        print(f"selected: SOP.BIN string @ 0x{offset:X}  "
-              f"{entry.get('length', len(current_text))} bytes  "
-              f"{len(current_text)} chars")
+        print(
+            f"selected: SOP.BIN string @ 0x{offset:X}  "
+            f"{entry.get('length', len(current_text))} bytes  "
+            f"{len(current_text)} chars"
+        )
 
         self._update_status(offset, current_text)
 
@@ -256,10 +268,10 @@ class SopViewer(QWidget):
     def apply_import(self, texts):
         """Put imported text into the story pool.
 
-        Returns (offsets applied, offsets refused, ids that named
-        nothing here). The trailing filler is refused - it is alignment
-        padding with no reference pointing at it - and so is every
-        entry on a build whose layout is not mapped."""
+        Returns (offsets applied, offsets rejected, ids not found here). The filler at the end is
+        rejected, because it is alignment padding without a reference. In a build whose layout is
+        not mapped, every entry is rejected.
+        """
         from formats.text import translation_io
 
         changed, missed = translation_io.apply_pool(self.entries, texts)
@@ -320,7 +332,10 @@ class SopViewer(QWidget):
         if encoded_len > SCREEN_CHAR_LIMIT:
             self.status_label.setStyleSheet(f"color: {SCREEN_OVERFLOW_COLOR}; font-weight: bold;")
             self.status_label.setText(
-                _tr("{0}{1} characters - likely to run off the screen (fits about {2}, past the grey line above). This is a display concern, separate from the save's byte budget.").format(edited_prefix, encoded_len, SCREEN_CHAR_LIMIT)
+                _tr(
+                    "{0}{1} characters - probably too long for the screen (about {2} fit, up to "
+                    "the grey line above). This does not affect the byte limit when saving."
+                ).format(edited_prefix, encoded_len, SCREEN_CHAR_LIMIT)
             )
         elif edited_prefix:
             self.status_label.setStyleSheet("color: gray;")
@@ -337,8 +352,10 @@ class SopViewer(QWidget):
         if self.build is None:
             self.pool_label.setStyleSheet("color: gray;")
             self.pool_label.setText(
-                _tr("Unrecognized game build - text layout hasn't been mapped for "
-                "this version, so lines are view-only. No editing or saving.")
+                _tr(
+                    "Unrecognized game build - text layout hasn't been mapped for "
+                    "this version, so lines are view-only. No editing or saving."
+                )
             )
             return
         state = compute_pool_state(self.entries, self.build, self.pending_edits_for_pool())
@@ -346,15 +363,22 @@ class SopViewer(QWidget):
         if state["errors"]:
             self.pool_label.setStyleSheet(f"color: {STATUS_WARNING_COLOR};")
             self.pool_label.setText(
-                _tr('Text pool: {0} line(s) have invalid text - fix those before the byte count is meaningful.').format(len(state['errors']))
+                _tr(
+                    "Text pool: {0} line(s) have invalid text. Fix them to see the correct byte "
+                    "count."
+                ).format(len(state['errors']))
             )
         elif free >= 0:
             self.pool_label.setStyleSheet(f"color: {POOL_OK_COLOR};")
-            self.pool_label.setText(_tr('Text pool: {0} / {1} bytes used - {2} free').format(used, capacity, free))
+            self.pool_label.setText(
+                _tr('Text pool: {0} / {1} bytes used - {2} free').format(used, capacity, free)
+            )
         else:
             self.pool_label.setStyleSheet(f"color: {POOL_OVER_COLOR};")
             self.pool_label.setText(
-                _tr('Text pool: {0} / {1} bytes used - OVER BUDGET by {2} byte(s). Shorten some lines before saving.').format(used, capacity, -free)
+                _tr(
+                    'Text pool: {0} / {1} bytes used - OVER BUDGET by {2} byte(s). Shorten some lines before saving.'
+                ).format(used, capacity, -free)
             )
 
     def pending_edits_for_pool(self):
@@ -373,7 +397,7 @@ class SopViewer(QWidget):
         return bool(self._edited_offsets)
 
     def pending_state(self):
-        """"edited" | "exported" | None for the file as a whole -
+        """ "edited" | "exported" | None for the file as a whole -
         mirrors TXTDViewer/TXT2Viewer's own pending_state(), so a
         parent tree can color SOP.BIN's own row the same way."""
         if self._edited_offsets:
@@ -398,20 +422,17 @@ class SopViewer(QWidget):
 
     def project_state(self):
         """JSON-safe edit markers saved with a Translation Project."""
-        return {
-            "edited": sorted(self._edited_offsets),
-            "exported": sorted(self._exported_offsets),
-        }
+        return {"edited": sorted(self._edited_offsets), "exported": sorted(self._exported_offsets)}
 
     def restore_project_state(self, state):
         """Restore orange/green rows after reopening a project."""
         known = set(self._entries_by_offset)
         self._edited_offsets = {
-            int(offset) for offset in (state or {}).get("edited", ())
-            if int(offset) in known}
+            int(offset) for offset in (state or {}).get("edited", ()) if int(offset) in known
+        }
         self._exported_offsets = {
-            int(offset) for offset in (state or {}).get("exported", ())
-            if int(offset) in known} - self._edited_offsets
+            int(offset) for offset in (state or {}).get("exported", ()) if int(offset) in known
+        } - self._edited_offsets
         for offset, item in self._entry_items.items():
             self._set_item_state(item, offset)
         self._update_pool_label()

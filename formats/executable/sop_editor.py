@@ -1,36 +1,25 @@
-"""
-Fixed-budget editor for BIN/SOP.BIN's intro story-crawl text.
+"""Edits the intro text in BIN/SOP.BIN without making it longer.
 
-The 12 story lines are addressed through REF_TABLE, a scroll-animation
-reference table: one RAM address per animation frame, mostly repeating
-the previous line's address (hold on screen) or one shared "blank"
-address used between lines. Every slot in every known build resolves to
-one of the 12 lines or that one blank address.
-
-The blank address is not a special-cased sentinel - it's read through
-the same pointer-dereference path as any line, and happens to point at
-padding that decodes to an empty string. Repacking must repatch it to a
-byte still guaranteed zero afterward, alongside every real line's own
-reference; one spare pool byte covers every occurrence, since they all
-share that single address.
+The 12 lines are reached through REF_TABLE, a list with one address per animation frame. Most frames
+repeat a line's address; the ones between lines share an address that points at an empty string.
+Repacking updates every reference and keeps one zero byte for that empty string.
 """
 
 import hashlib
 import struct
 
 from formats.executable.mainbin_parser import (
-    scan_entries, encode_bytes, heuristic_pool_bounds, MainBinParseError)
+    scan_entries,
+    encode_bytes,
+    heuristic_pool_bounds,
+    MainBinParseError,
+)
 from gui.i18n import tr as _tr
 
 TEXT_REGION_START = 0x58  # fixed header size, identical across every known build
 
-# On-screen width limit, in characters - separate from the byte-pool budget
-# above: a line can fit the shared pool and still run off both edges of the
-# screen, since the renderer appears to position each line assuming
-# roughly the original English line's width. Empirically found (not
-# derived from any file structure) - "The letter1 says that Tomba's
-# childhood" (39 chars) was the longest line that stayed fully on screen
-# in a real in-game test; one character more started clipping.
+# How many characters fit on the screen. A line can fit the pool and still run off both edges. Found
+# by testing in the game: 39 characters fit and 40 are cut off.
 SCREEN_CHAR_LIMIT = 39
 
 BUILDS = {
@@ -58,18 +47,11 @@ BUILDS = {
         "flow_region_end": 0x1EC,
         "ref_table": (0x43B4, 0x441C),
     },
-    # Everything here is read off the file itself. ram_base is the one
-    # value that makes all 27 reference slots land exactly on a line
-    # start; ref_table is the only run of RAM pointers into the file,
-    # and it is 27 slots wide on every build; flow_region_end is where
-    # the MIPS prologue (27 bd ff e0) starts, the same way it is on the
-    # Latin builds.
+    # ram_base is the value that makes all 27 references land on the start of a line; ref_table is
+    # the run of those references; flow_region_end is where the code after them starts.
     #
-    # blank_reserve is 0 because this build has no blank slot to point
-    # anywhere: its pause is a real line holding one ideographic space,
-    # so every slot resolves to a line and no guaranteed-zero byte has
-    # to be kept back. It also has no room to keep one - fourteen lines
-    # fill the pool to the byte.
+    # blank_reserve is 0 because this build has no blank slot: its pause is a real line with one
+    # ideographic space. Its fourteen lines fill the pool completely.
     "jp": {
         "label": "Japanese",
         "file_size": 18732,
@@ -82,6 +64,7 @@ BUILDS = {
 }
 
 from formats.executable.additional_layouts import SOP as _ADDITIONAL_BUILDS
+
 BUILDS.update(_ADDITIONAL_BUILDS)
 
 
@@ -104,7 +87,10 @@ def detect_build(sop_path):
             return build
     known = ", ".join(b["label"] for b in BUILDS.values())
     raise UnsupportedSopError(
-        _tr("This SOP.BIN ({0} bytes) doesn't match any build this tool knows the text layout for ({1}) - editing it here would risk corrupting the file, so it's refused rather than guessed at.").format(len(data), known)
+        _tr(
+            "This SOP.BIN ({0} bytes) doesn't match any supported build ({1}). It cannot be "
+            "edited here, because the file could be damaged."
+        ).format(len(data), known)
     )
 
 
@@ -118,16 +104,15 @@ def _heuristic_scan_end(sop_path):
     (the prototypes, the Japanese disc). The start is not guessed: 0x58
     is the header size and holds on every SOP.BIN seen, prototypes
     included. See mainbin_parser.heuristic_pool_bounds."""
-    _start, end = heuristic_pool_bounds(sop_path, TEXT_REGION_START,
-                                        probe_len=4000)
+    _start, end = heuristic_pool_bounds(sop_path, TEXT_REGION_START, probe_len=4000)
     return end
 
 
 def sop_entries(sop_path):
-    """The story's lines, in file order, as [{"offset", "length", "text"}] -
-    or, for an unmapped build, a heuristic estimate (see
-    _heuristic_scan_end) good enough to browse but not to trust for
-    editing."""
+    """The story's lines, in file order, as [{"offset", "length", "text"}]. For an unmapped build
+    the end is estimated (see _heuristic_scan_end), which is only good enough for viewing, not
+    for editing.
+    """
     try:
         region_end = detect_build(sop_path)["flow_region_end"]
     except UnsupportedSopError:
@@ -136,17 +121,12 @@ def sop_entries(sop_path):
 
 
 def build_reference_index(sop_path, entries):
-    """entry_offset -> list of file offsets holding a 4-byte pointer to
-    that entry's RAM address, anywhere in the scroll-animation's
-    reference table. Also returns the shared "blank" slots as a
-    separate list, keyed under None, so repack_pool can repoint all of
-    them together (see module docstring).
+    """entry_offset -> [file offsets of the 4-byte pointers to that entry] in the scroll animation's
+    table. The "blank" slots are listed under None, so that repack_pool can move them together.
 
-    Raises SopEditError if any slot in the table points somewhere that
-    isn't one of the 12 known lines or the single expected blank
-    address - i.e. if this build's table doesn't fully check out the
-    way every known build's does, refuse rather than silently miss a
-    reference."""
+    Raises SopEditError if a pointer leads anywhere but to a known line or the blank, since the
+    table is then not understood.
+    """
     build = detect_build(sop_path)
     with open(sop_path, "rb") as f:
         data = f.read()
@@ -186,19 +166,15 @@ def _is_flowable(offset, entries):
 
 
 def compute_pool_state(entries, build, edits=None):
-    """Live budget check - what a tight repack would need right now,
-    given `edits` ({offset: new_text}) layered on entries' current
-    text. Doesn't touch disk; safe to call on every keystroke.
+    """How full the text pool would be with `edits` ({offset: new_text}) applied. Does not touch the
+    disk, so it can run on every key press.
 
-    Capacity is one byte less than the raw flowable span: repacking
-    reserves one guaranteed-zero byte for the shared "blank" pause
-    reference (see module docstring) - without it, nothing left in the
-    pool would still decode to an empty string for that reference to
-    point at. A build whose table has no blank slot needs no such byte
-    and says so with blank_reserve.
+    One byte is kept as zero for the "blank" pause to point at (see the module docstring), unless
+    the build has none (blank_reserve).
 
-    Returns {"used", "capacity", "free", "errors": {offset: message}}.
-    `free` goes negative on overflow rather than raising."""
+    Returns {"used", "capacity", "free", "errors": {offset: message}}. `free` goes negative when it
+    does not fit.
+    """
     edits = edits or {}
     used = 0
     errors = {}
@@ -216,20 +192,17 @@ def compute_pool_state(entries, build, edits=None):
 
 
 def repack_pool(sop_path, entries, edits, output_path):
-    """Rebuild the story text from scratch: every flowable line's
-    current text (edited or original) packed back-to-back with zero
-    gaps, every reference to it re-patched to its new address, and the
-    shared "blank" reference repatched to a freshly reserved
-    guaranteed-zero byte (see module docstring for why both matter).
-    The pinned trailing filler is never moved or written at all.
+    """Rebuild the story text: every line packed without gaps and every reference pointed at its new
+    place, with the "blank" one on a zero byte kept for it. The filler at the end is never
+    touched.
 
-    Raises SopEditError on a bad build, an edit targeting the pinned
-    filler, invalid text, an over-budget total (check
-    compute_pool_state first for live feedback), or a reference table
-    that doesn't fully check out (see build_reference_index).
+    Raises SopEditError for an unknown build, an edit of the filler, invalid text, a total that does
+    not fit (see compute_pool_state) or a reference table that is not understood (see
+    build_reference_index).
 
-    Returns {"used", "capacity", "free", "entries": [{"offset",
-    "old_text", "new_text", "old_pool_offset", "new_pool_offset"}]}."""
+    Returns {"used", "capacity", "free", "entries": [{"offset", "old_text", "new_text",
+    "old_pool_offset", "new_pool_offset"}]}.
+    """
     build = detect_build(sop_path)
 
     with open(sop_path, "rb") as f:
@@ -243,7 +216,10 @@ def repack_pool(sop_path, entries, edits, output_path):
     pinned_edits = {o for o in edits if not _is_flowable(o, entries)}
     if pinned_edits:
         raise SopEditError(
-            _tr('Entry offset(s) {0} have no known reference and can never be edited - alignment padding, not a displayed line.').format(sorted(hex(o) for o in pinned_edits))
+            _tr(
+                "Entry offset(s) {0} have no known reference and cannot be edited. They are "
+                "alignment padding and not displayed text."
+            ).format(sorted(hex(o) for o in pinned_edits))
         )
 
     refs = build_reference_index(sop_path, entries)
@@ -266,7 +242,9 @@ def repack_pool(sop_path, entries, edits, output_path):
     used = len(new_pool)
     if used > capacity:
         raise SopEditError(
-            _tr('Text pool overflow: {0} byte(s) needed, only {1} available ({2} byte(s) over budget - one byte of the raw {3}-byte span is always reserved for the shared blank reference). Shorten some lines before saving.').format(used, capacity, used - capacity, raw_capacity)
+            _tr(
+                'Text pool overflow: {0} byte(s) needed, only {1} available ({2} byte(s) over budget - one byte of the raw {3}-byte span is always reserved for the shared blank reference). Shorten some lines before saving.'
+            ).format(used, capacity, used - capacity, raw_capacity)
         )
     new_pool += b"\x00" * (raw_capacity - used)
     data[TEXT_REGION_START:flow_end_usable] = new_pool
@@ -275,7 +253,7 @@ def repack_pool(sop_path, entries, edits, output_path):
     blank_target = TEXT_REGION_START + used  # first byte of trailing padding - guaranteed 0x00
     blank_ram = build["ram_base"] + blank_target
     for slot in refs.get(None, []):
-        data[slot:slot + 4] = struct.pack("<I", blank_ram)
+        data[slot : slot + 4] = struct.pack("<I", blank_ram)
 
     report = {"used": used, "capacity": capacity, "free": capacity - used, "entries": []}
     for e in flowable:
@@ -285,11 +263,16 @@ def repack_pool(sop_path, entries, edits, output_path):
         new_ram = build["ram_base"] + new_offset
         packed_ptr = struct.pack("<I", new_ram)
         for slot in refs.get(old_offset, []):
-            data[slot:slot + 4] = packed_ptr
-        report["entries"].append({
-            "offset": old_offset, "old_text": e["text"], "new_text": new_text,
-            "old_pool_offset": old_offset, "new_pool_offset": new_offset,
-        })
+            data[slot : slot + 4] = packed_ptr
+        report["entries"].append(
+            {
+                "offset": old_offset,
+                "old_text": e["text"],
+                "new_text": new_text,
+                "old_pool_offset": old_offset,
+                "new_pool_offset": new_offset,
+            }
+        )
 
     with open(output_path, "wb") as f:
         f.write(data)

@@ -1,23 +1,22 @@
-"""Collision as lines, built and drawn one way by every view that shows it.
+"""Collision drawn as lines, the same way in every view.
 
-A SCLD plane is drawn as the game reads it (formats/collision/scld_geometry.py):
-floors, ceilings and sloped faces as lines from where the plane enters a cell
-to where it leaves, walls as verticals, lane switches as arrows to the plane
-they lead to - plus, optionally, each plane's centre line, the links between
-planes, the cell grid, a cross at every record and translucent curtains.
-CollisionStyle says which, and how they are coloured; the level editor, the
-MDAT view and the SCLD viewer all build from one. A town plane
-(formats/collision/town_collision.py) is its outline in the colour of its kind.
+A SCLD plane is drawn as it is used by the game (formats/level_collision/scld_geometry.py): floors,
+ceilings and slopes as lines from where the plane enters a cell to where it leaves, walls as
+verticals, and lane switches as arrows to the plane they lead to. Optionally also centre lines,
+links between planes, the cell grid, a cross at every record and translucent curtains.
+CollisionStyle selects these and their colours. A town plane
+(formats/level_collision/town_collision.py) is drawn as its outline.
 
-Two layers, drawn at different strengths:
+There are two layers of different strength:
 
     surface    floors, ceilings, arrows and outlines, SURFACE_ALPHA
     vertical   the walls, VERTICAL_ALPHA
 
-and each twice: depth-tested where nothing covers it, then again where
-geometry does at HIDDEN of that, so collision inside a wall still shows.
-Building touches no GL; Overlay.draw() needs the context current.
+Each is drawn twice: normally, and again where geometry covers it at HIDDEN of that strength, so
+collision inside a wall still shows. Building needs no OpenGL; Overlay.draw() needs the context
+current.
 """
+
 import colorsys
 import math
 from functools import lru_cache
@@ -29,26 +28,26 @@ from PyQt6.QtGui import QVector2D
 from PyQt6.QtOpenGL import QOpenGLBuffer, QOpenGLVertexArrayObject
 
 from gui import gl_profile
-from formats.collision import scld_render, surfaces
-from formats.collision.scld_geometry import describe_kind, geometry, view as game_to_view
+from formats.level_collision import scld_render, surfaces
+from formats.level_collision.scld_geometry import describe_kind, geometry, view as game_to_view
 from gui.i18n import N_, tr as _tr
 
-TICK = 12.0                 # half a sample's cross, world units
+TICK = 12.0  # half a sample's cross, world units
 SURFACE_ALPHA = 1.0
 VERTICAL_ALPHA = 0.6
-FAINT_ALPHA = 0.35          # a town's floors: a net of outlines over every street
+FAINT_ALPHA = 0.35  # a town's floors: a net of outlines over every street
 # A town wall or door is also filled in, see-through, so what it covers
 # reads at a glance; floors keep their outline only, over the level.
 FILL_ALPHA = 0.3
 FILLED = ("wall", "door")
 HIDDEN = 0.5
-BURIED = 220.0              # this far behind the geometry a town's lines are half as strong again, world units
+BURIED = 220.0  # this far behind the geometry a town's lines are half as strong again, world units
 DEPTH_UNIT = 3
 LINE_WIDTH = 2.0
-FILL_DEPTH = 40.0           # how far a floor's curtain hangs below it, a ceiling's rises above
-ARROW_HEAD = 90.0           # a lane-switch arrow's head, world units
-POST = 300.0                # the post a lane-switch arrow stands on
-TWO_WAY_SHIFT = 30.0       # each half of the two-way arrow, off the post; shafts overlap
+FILL_DEPTH = 40.0  # how far a floor's curtain hangs below it, a ceiling's rises above
+ARROW_HEAD = 90.0  # a lane-switch arrow's head, world units
+POST = 300.0  # the post a lane-switch arrow stands on
+TWO_WAY_SHIFT = 30.0  # each half of the two-way arrow, off the post; shafts overlap
 
 # Colours, by what a surface is. Floors and walls keep the level editor's green and red.
 PLAIN_SURFACE = (0.3, 0.9, 0.4)
@@ -67,20 +66,33 @@ CELL_COLOR = (0.38, 0.38, 0.45)
 
 # How a SCLD is coloured: (key, menu label, what it means).
 COLOR_MODES = (
-    ("type", N_("What it is"), N_("floor green, ceiling blue, wall red, sloped face orange, "
-                           "Grapple-able gold")),
-    ("plane", N_("Plane"), N_("one hue per plane, stable between views")),
-    ("material", N_("Class (footsteps)"), N_("one hue per surface class - kind bits 8-11, which "
-                                      "pick what Tomba's footsteps do; class 0 is grey")),
-    ("slope", N_("Direction on the map"), N_("by which way the plane runs, seen from above; "
-                                         "parallel planes share a colour")),
+    (
+        "type",
+        N_("What it is"),
+        N_("floor green, ceiling blue, wall red, sloped face orange, " "Grapple-able gold"),
+    ),
+    ("plane", N_("Plane"), N_("one hue per plane, the same in every view")),
+    (
+        "material",
+        N_("Class (footsteps)"),
+        N_(
+            "one hue per surface class - kind bits 8-11, which select the effect of Tomba's "
+            "footsteps; class 0 is grey"
+        ),
+    ),
+    (
+        "slope",
+        N_("Direction on the map"),
+        N_("by the direction of the plane, seen from above; parallel planes share a colour"),
+    ),
 )
 
 
 def material_color(kind):
-    """A surface's colour by its class - the kind's bits 8-11, which pick what
-    Tomba's footsteps do (f_TriggerTombaTerrainFootstep). Class 0, plain ground,
-    is grey; every other value a fixed hue of its own."""
+    """A surface's colour by its class - the kind's bits 8-11, which select the footstep effect
+    (f_TriggerTombaTerrainFootstep). Class 0, plain ground, is grey; every other value has a
+    fixed hue.
+    """
     material = (kind >> 8) & 0xF
     if not material:
         return (0.6, 0.6, 0.62)
@@ -90,24 +102,27 @@ def material_color(kind):
 @dataclass
 class CollisionStyle:
     """What a collision overlay draws and how it colours it - shared by every view."""
+
     floors: bool = True
     ceilings: bool = True
-    slopes: bool = True         # sloped wall faces and other 0x80 records
+    slopes: bool = True  # sloped wall faces and other 0x80 records
     walls: bool = True
-    junction_down: bool = False # selected input for native direction hints
-    junctions: bool = True      # lane switches: arrows to the plane Up / Down leads to
-    links: bool = False         # the plane reached off each end of a plane, and redirect cells
-    baselines: bool = False     # each plane's own line, with an arrow at its end
-    cells: bool = False         # the 64-unit grid cells holding geometry
-    samples: bool = False       # a cross at every record
-    fill: bool = True           # translucent curtains under floors and over ceilings
-    numbers: bool = False       # plane numbers (views that can draw text)
-    kinds: bool = False         # what each surface is, next to its plane number
-    color: str = "type"         # one of COLOR_MODES
-    only_plane: object = None   # an entry index: draw only that plane
+    junction_down: bool = False  # selected input for native direction hints
+    junctions: bool = True  # lane switches: arrows to the plane Up / Down leads to
+    links: bool = False  # the plane reached off each end of a plane, and redirect cells
+    baselines: bool = False  # each plane's own line, with an arrow at its end
+    cells: bool = False  # the 64-unit grid cells holding geometry
+    samples: bool = False  # a cross at every record
+    fill: bool = True  # translucent curtains under floors and over ceilings
+    numbers: bool = False  # plane numbers (views that can draw text)
+    kinds: bool = False  # what each surface is, next to its plane number
+    color: str = "type"  # one of COLOR_MODES
+    only_plane: object = None  # an entry index: draw only that plane
 
 
-IDS = CollisionStyle(numbers=True, kinds=True)      # what the level view builds: whether the names show is its own
+IDS = CollisionStyle(
+    numbers=True, kinds=True
+)  # what the level view builds: whether the names show is its own
 
 
 def _color(style, entry, kind, info):
@@ -121,8 +136,7 @@ def _color(style, entry, kind, info):
         return GRAPPLE_COLOR
     if surfaces.is_water(kind) or surfaces.is_pit(kind):
         return WATER_COLOR if surfaces.is_water(kind) else PIT_COLOR
-    return {"floor": PLAIN_SURFACE, "ceiling": CEILING_COLOR,
-            "wall": PLAIN_WALL}.get(info.role, SLOPE_COLOR)
+    return {"floor": PLAIN_SURFACE, "ceiling": CEILING_COLOR, "wall": PLAIN_WALL}.get(info.role, SLOPE_COLOR)
 
 
 def rgb_of(kind):
@@ -137,34 +151,52 @@ def legend_html(style=None):
     def swatch(rgb):
         r, g, b = (int(c * 255) for c in rgb)
         return f'<span style="background-color:rgb({r},{g},{b});">&nbsp;&nbsp;&nbsp;&nbsp;</span>'
+
     rows = []
     if style.color == "type":
-        rows += [(PLAIN_SURFACE, "floor"), (CEILING_COLOR, "ceiling"),
-                 (PLAIN_WALL, N_("wall - blocks one way along the plane")),
-                 (SLOPE_COLOR, N_("sloped face (kind bit 0x80, not a floor)")),
-                 (GRAPPLE_COLOR, N_("Grapple sticks (wall kind 0x100, ceiling 0x10 / 0x20)")),
-                 (WATER_COLOR, N_("water")), (PIT_COLOR, N_("pit - Tomba falls to his death"))]
+        rows += [
+            (PLAIN_SURFACE, "floor"),
+            (CEILING_COLOR, "ceiling"),
+            (PLAIN_WALL, N_("wall - blocks one direction along the plane")),
+            (SLOPE_COLOR, N_("sloped face (kind bit 0x80, not a floor)")),
+            (GRAPPLE_COLOR, N_("surface for the Grapple (wall kind 0x100, ceiling 0x10 / 0x20)")),
+            (WATER_COLOR, N_("water")),
+            (PIT_COLOR, N_("pit - Tomba falls to his death")),
+        ]
     elif style.color == "plane":
         rows.append(((0.9, 0.5, 0.5), N_("each plane its own hue")))
     elif style.color == "material":
         rows.append((material_color(0), N_("class 0 - plain ground")))
         for c in (1, 2, 3, 4, 5, 6, 7, 10):
-            note = (_tr(" - footstep sound 2") if c in (1, 2) else
-                    _tr(" - footstep sound 0x8A (high nibble 0)") if c in (5, 6) else
-                    _tr(" - footstep sound 0x90") if c == 10 else "")
+            note = (
+                _tr(" - footstep sound 2")
+                if c in (1, 2)
+                else (
+                    _tr(" - footstep sound 0x8A (high nibble 0)")
+                    if c in (5, 6)
+                    else _tr(" - footstep sound 0x90") if c == 10 else ""
+                )
+            )
             rows.append((material_color(c << 8), _tr('class {0}{1}').format(c, note)))
     else:
-        rows.append(((0.9, 0.5, 0.5), N_("hue by which way the plane runs on the map; parallel planes match")))
+        rows.append(
+            ((0.9, 0.5, 0.5), N_("hue by the direction of the plane on the map; parallel planes "
+                                 "match"))
+        )
     if style.junctions:
-        rows += [((1.0, 0.15, 0.9), N_("lane switch: the plane walked, both ways")),
-                 ((1.0, 0.65, 0.0), N_("lane switch: into the plane it switches to"))]
+        rows += [
+            ((1.0, 0.15, 0.9), N_("lane switch: the plane walked, both ways")),
+            ((1.0, 0.65, 0.0), N_("lane switch: into the target plane")),
+        ]
     if style.links:
-        rows += [(LINK_COLOR, N_("plane end leading to another plane")),
-                 (REDIRECT_COLOR, N_("cell that redirects to another plane"))]
+        rows += [
+            (LINK_COLOR, N_("plane end connected to another plane")),
+            (REDIRECT_COLOR, N_("cell that redirects to another plane")),
+        ]
     if style.baselines:
-        rows.append((BASELINE_COLOR, N_("the plane's own line; the arrow is its end")))
+        rows.append((BASELINE_COLOR, N_("the plane's line; the arrow is its end")))
     if style.cells:
-        rows.append((CELL_COLOR, N_("a 64-unit cell holding geometry")))
+        rows.append((CELL_COLOR, N_("a 64-unit cell with geometry")))
     return "<br>".join(f"{swatch(rgb)} {_tr(text)}" for rgb, text in rows)
 
 
@@ -176,8 +208,7 @@ def pick_sample(lines, mvp, scale, x, y, width, height, reach=10):
     samples = getattr(lines, "samples", None) or ()
     if not samples:
         return None
-    points = np.array([(px, py, pz, 1.0) for px, py, pz, _e, _r in samples]) / (
-        scale, scale, scale, 1.0)
+    points = np.array([(px, py, pz, 1.0) for px, py, pz, _e, _r in samples]) / (scale, scale, scale, 1.0)
     matrix = np.array(mvp.data(), dtype=np.float64).reshape(4, 4).T
     clip = points @ matrix.T
     w = clip[:, 3]
@@ -203,10 +234,14 @@ def sample_text(entry, record):
 
 
 TOWN_COLORS = {
-    "floor": (0.3, 0.9, 0.4), "wall": (1.0, 0.35, 0.3),
-    "door": (1.0, 0.85, 0.2), "ladder": (0.3, 0.7, 1.0),
-    "net": (0.7, 0.5, 1.0), "camera": (0.6, 0.6, 0.6),
-    "foothold": (0.4, 1.0, 1.0), "ball": (1.0, 0.6, 1.0),
+    "floor": (0.3, 0.9, 0.4),
+    "wall": (1.0, 0.35, 0.3),
+    "door": (1.0, 0.85, 0.2),
+    "ladder": (0.3, 0.7, 1.0),
+    "net": (0.7, 0.5, 1.0),
+    "camera": (0.6, 0.6, 0.6),
+    "foothold": (0.4, 1.0, 1.0),
+    "ball": (1.0, 0.6, 1.0),
     "other": (0.9, 0.9, 0.9),
 }
 
@@ -217,19 +252,20 @@ class Lines:
     def __init__(self):
         self.surface, self.surface_colors = [], []
         self.vertical, self.vertical_colors = [], []
-        self.fills, self.fill_colors = [], []       # triangles
-        self.arrows, self.arrow_colors = [], []     # native solid-colour models
-        self.faint, self.faint_colors = [], []      # line pairs at FAINT_ALPHA
-        self.samples = []           # (x, y, z, entry, record) per pickable point - see pick_sample
-        self.ranges = {}            # entry index -> (first vertex, count) in surface
-        self.vranges = {}           # the same in vertical
-        self.labels = []            # (position, text, rgb); text translated as it is drawn is (format, name, a town's)
-        self.buried = False         # hidden lines fade by how far behind they are
-        self.linked = set()         # plane ends already joined, so a link is drawn once
+        self.fills, self.fill_colors = [], []  # triangles
+        self.arrows, self.arrow_colors = [], []  # native solid-colour models
+        self.faint, self.faint_colors = [], []  # line pairs at FAINT_ALPHA
+        self.samples = []  # (x, y, z, entry, record) per pickable point - see pick_sample
+        self.ranges = {}  # entry index -> (first vertex, count) in surface
+        self.vranges = {}  # the same in vertical
+        self.labels = []  # (position, text, rgb); text that is translated when drawn is (format, name, a town's)
+        self.buried = False  # hidden lines fade by how far behind they are
+        self.linked = set()  # plane ends already joined, so a link is drawn once
 
     def line(self, a, b, rgb, vertical=False):
-        points, colors = ((self.vertical, self.vertical_colors) if vertical
-                          else (self.surface, self.surface_colors))
+        points, colors = (
+            (self.vertical, self.vertical_colors) if vertical else (self.surface, self.surface_colors)
+        )
         points.extend((a, b))
         colors.extend((rgb, rgb))
 
@@ -239,14 +275,20 @@ class Lines:
     def arrays(self, scale=1.0):
         """((surface positions, colours), (vertical positions, colours)) as
         (n, 3) float32, positions divided by `scale`."""
+
         def pack(points, colors):
-            return (np.asarray(points, dtype=np.float32).reshape(-1, 3) / scale,
-                    np.asarray(colors, dtype=np.float32).reshape(-1, 3))
-        return (pack(self.surface, self.surface_colors),
-                pack(self.vertical, self.vertical_colors),
-                pack(getattr(self, "fills", ()), getattr(self, "fill_colors", ())),
-                pack(getattr(self, "arrows", ()), getattr(self, "arrow_colors", ())),
-                pack(getattr(self, "faint", ()), getattr(self, "faint_colors", ())))
+            return (
+                np.asarray(points, dtype=np.float32).reshape(-1, 3) / scale,
+                np.asarray(colors, dtype=np.float32).reshape(-1, 3),
+            )
+
+        return (
+            pack(self.surface, self.surface_colors),
+            pack(self.vertical, self.vertical_colors),
+            pack(getattr(self, "fills", ()), getattr(self, "fill_colors", ())),
+            pack(getattr(self, "arrows", ()), getattr(self, "arrow_colors", ())),
+            pack(getattr(self, "faint", ()), getattr(self, "faint_colors", ())),
+        )
 
 
 def _cross(lines, x, y, z, rgb):
@@ -277,6 +319,7 @@ def load_arrow_fallback():
     from pathlib import Path
     from icons.icons import model_collision_arrows
     from formats.models.smst_parser import parse_smst
+
     model = parse_smst(Path(model_collision_arrows).read_bytes())
     model['collision_arrow_groups'] = {11: 0, 12: 1}
     return model
@@ -288,7 +331,7 @@ def _native_arrow(lines, model, group_index, origin, toward):
     if model is None or len(model.get('groups', ())) <= group_index:
         return False
     group = model['groups'][group_index]
-    faces = np.asarray(model['faces'][group.first_face:group.first_face + group.face_count], dtype=int)
+    faces = np.asarray(model['faces'][group.first_face : group.first_face + group.face_count], dtype=int)
     vertices = np.asarray(model['vertices'], dtype=float)
     colors = np.asarray(model['vertex_colors'], dtype=float)
     ux, uz = toward
@@ -298,33 +341,53 @@ def _native_arrow(lines, model, group_index, origin, toward):
     ux, uz = ux / norm, uz / norm
     # Authored +Z points at the tip; +X is across the arrow.
     points = vertices[faces].reshape(-1, 3)
-    posed = np.column_stack((points[:, 0] * uz + points[:, 2] * ux,
-                             points[:, 1],
-                             -points[:, 0] * ux + points[:, 2] * uz)) + origin
+    posed = (
+        np.column_stack(
+            (points[:, 0] * uz + points[:, 2] * ux, points[:, 1], -points[:, 0] * ux + points[:, 2] * uz)
+        )
+        + origin
+    )
     lines.arrows.extend(posed)
-    # Keep the source colours unclamped through interpolation, exactly like
-    # the SMST viewer. Some native colour channels deliberately exceed 1.
+    # Do not clamp the source colours before interpolation, like the SMST viewer, because some
+    # native colour channels are above 1.
     native_colors = colors[faces]
     lines.arrow_colors.extend(native_colors.reshape(-1, 3))
     return True
 
 
-LABEL_EVERY = 1500.0        # a long surface says again what it is
-WALL_DEPTH = 200.0          # a wall is a few cells thick: one label
+LABEL_EVERY = 1500.0  # the name is repeated along a long surface
+WALL_DEPTH = 200.0  # a wall is a few cells thick: one label
 
 
 def _kind_labels(lines, g, area, wanted, walls, bounds):
-    """What every surface of a plane is, once for each that goes on without a break."""
+    """The type of every surface of a plane, once per continuous surface."""
+
     def put(point, kind, info, role):
         point = game_to_view(*point)
         if scld_render.contains(bounds, point):
-            lines.labels.append((point, (f"P{g.number} {{0}}", surfaces.title(area, kind, role), False),
-                                 _color(CollisionStyle(), None, kind, info)))
+            lines.labels.append(
+                (
+                    point,
+                    (f"P{g.number} {{0}}", surfaces.title(area, kind, role), False),
+                    _color(CollisionStyle(), None, kind, info),
+                )
+            )
+
     runs = []
-    for seg in sorted((s for s in g.segments if wanted[s.role]), key=lambda s: min(g.s_of(s.a[0], s.a[2]), g.s_of(s.b[0], s.b[2]))):
+    for seg in sorted(
+        (s for s in g.segments if wanted[s.role]),
+        key=lambda s: min(g.s_of(s.a[0], s.a[2]), g.s_of(s.b[0], s.b[2])),
+    ):
         ends = sorted((g.s_of(p[0], p[2]), p[1]) for p in (seg.a, seg.b))
         name = surfaces.title(area, seg.kind, seg.role)
-        run = next((r for r in runs if r[0] == name and abs(r[1][0] - ends[0][0]) <= 4 and abs(r[1][1] - ends[0][1]) <= 4), None)
+        run = next(
+            (
+                r
+                for r in runs
+                if r[0] == name and abs(r[1][0] - ends[0][0]) <= 4 and abs(r[1][1] - ends[0][1]) <= 4
+            ),
+            None,
+        )
         if run is None:
             run = [name, None, []]
             runs.append(run)
@@ -347,9 +410,10 @@ def _kind_labels(lines, g, area, wanted, walls, bounds):
 
 
 def add_scld(lines, entries, bounds=None, style=None, all_entries=None, arrow_model=None, area=None):
-    """Each entry's collision as `style` says. `bounds` (x0, x1, z0, z1) keeps
-    only what stands inside it; `all_entries` are the planes a lane switch or
-    link may lead to (default: `entries`, which a view may have cut down)."""
+    """Each entry's collision, drawn according to `style`. `bounds` (x0, x1, z0, z1) limits it to
+    that area; `all_entries` are the planes that a lane switch or link can lead to (default:
+    `entries`, which a view may have filtered).
+    """
     style = style or CollisionStyle()
     if arrow_model is None and style.junctions:
         arrow_model = load_arrow_fallback()
@@ -387,8 +451,9 @@ def add_scld(lines, entries, bounds=None, style=None, all_entries=None, arrow_mo
                     continue
                 rgb = _color(style, entry, wall.kind, wall.info)
                 lines.line(a, b, rgb, vertical=True)
-                lines.samples.append(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2,
-                                      entry, wall.record))
+                lines.samples.append(
+                    ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, entry, wall.record)
+                )
         if style.junctions:
             for index, j in enumerate(g.junctions):
                 dest = geoms.get(j.dest)
@@ -422,17 +487,27 @@ def add_scld(lines, entries, bounds=None, style=None, all_entries=None, arrow_mo
                 if length:
                     ux, uz = dx / length, dz / length
                     for sign in (1, -1):
-                        lines.line(b, (b[0] - ux * ARROW_HEAD - uz * ARROW_HEAD * 0.5 * sign, b[1],
-                                       b[2] - uz * ARROW_HEAD + ux * ARROW_HEAD * 0.5 * sign),
-                                   BASELINE_COLOR)
+                        lines.line(
+                            b,
+                            (
+                                b[0] - ux * ARROW_HEAD - uz * ARROW_HEAD * 0.5 * sign,
+                                b[1],
+                                b[2] - uz * ARROW_HEAD + ux * ARROW_HEAD * 0.5 * sign,
+                            ),
+                            BASELINE_COLOR,
+                        )
         if style.cells:
             for slot in g.slots:
                 ys = sorted(entry.path[r].pos for r in slot.records if r < len(entry.path))
                 y = ys[len(ys) // 2] if ys else g.baseline_y
                 ox, oz = g.origin
                 x0, z0 = ox + 64 * slot.col, oz + 64 * slot.row
-                corners = [game_to_view(x0, y, z0), game_to_view(x0 + 64, y, z0),
-                           game_to_view(x0 + 64, y, z0 + 64), game_to_view(x0, y, z0 + 64)]
+                corners = [
+                    game_to_view(x0, y, z0),
+                    game_to_view(x0 + 64, y, z0),
+                    game_to_view(x0 + 64, y, z0 + 64),
+                    game_to_view(x0, y, z0 + 64),
+                ]
                 if not inside(bounds, corners[0]):
                     continue
                 for k in range(4):
@@ -442,8 +517,9 @@ def add_scld(lines, entries, bounds=None, style=None, all_entries=None, arrow_mo
             _kind_labels(lines, g, area, wanted, style.walls, bounds)
         if style.numbers and len(lines.labels) == labels:
             mx, mz = (g.x1 + g.x2) / 2, (g.z1 + g.z2) / 2
-            lines.labels.append((game_to_view(mx, g.baseline_y, mz), str(g.number),
-                                 scld_render.entry_color(entry.index)))
+            lines.labels.append(
+                (game_to_view(mx, g.baseline_y, mz), str(g.number), scld_render.entry_color(entry.index))
+            )
         lines.ranges[entry.index] = (first, len(lines.surface) - first)
         lines.vranges[entry.index] = (vfirst, len(lines.vertical) - vfirst)
     # The game has one player-following controller with two model parts,
@@ -453,13 +529,12 @@ def add_scld(lines, entries, bounds=None, style=None, all_entries=None, arrow_mo
     # when its ends are further apart than the reach (Golden Tower's five).
     clusters = []
     for hint in hints:
-        near = [c for c in clusters
-                if any(np.linalg.norm(np.array(h[0]) - hint[0]) <= 110 for h in c)]
+        near = [c for c in clusters if any(np.linalg.norm(np.array(h[0]) - hint[0]) <= 110 for h in c)]
         merged = [hint] + [h for c in near for h in c]
         clusters = [c for c in clusters if not any(c is n for n in near)] + [merged]
-    # As the game shows it: purple both ways along the main plane (the one
-    # whose line carries the row of switch cells), yellow one way into the
-    # plane it switches to, pointing away from the switch.
+    # Colours of the switches: purple in both directions along the main plane (the one whose line
+    # has the row of switch cells), yellow in one direction into the target plane, pointing away
+    # from the switch.
     for cluster in clusters:
         counts = {}
         for h in cluster:
@@ -473,8 +548,7 @@ def add_scld(lines, entries, bounds=None, style=None, all_entries=None, arrow_mo
         shift = np.array((fx, 0.0, fz)) / norm * TWO_WAY_SHIFT
         # Two copies back to back, shafts overlapping over the post.
         for sign in (1, -1):
-            _native_arrow(lines, arrow_model, 11, top + (0, 1, 0) + sign * shift,
-                          (sign * fx, sign * fz))
+            _native_arrow(lines, arrow_model, 11, top + (0, 1, 0) + sign * shift, (sign * fx, sign * fz))
         dest = geoms.get(mains[0][4].dest)
         if dest is None:
             continue
@@ -506,21 +580,21 @@ def _links(lines, entry, g, geoms, bounds, named=False):
         other = geoms.get(number)
         if not number or other is None:
             continue
-        near = min((0, 1), key=lambda k: math.hypot(
-            (other.x1, other.x2)[k] - sx, (other.z1, other.z2)[k] - sz))
+        near = min(
+            (0, 1), key=lambda k: math.hypot((other.x1, other.x2)[k] - sx, (other.z1, other.z2)[k] - sz)
+        )
         key = frozenset(((entry.index, end), (other.entry.index, near)))
         if key in lines.linked:
             continue
         lines.linked.add(key)
         a = game_to_view(sx, g.end_height(end), sz)
-        b = game_to_view((other.x1, other.x2)[near], other.end_height(near),
-                         (other.z1, other.z2)[near])
+        b = game_to_view((other.x1, other.x2)[near], other.end_height(near), (other.z1, other.z2)[near])
         if inside(bounds, a):
             lines.line(a, b, LINK_COLOR)
             if named:
                 back = (other.entry.ls, other.entry.le)[near] == g.number
                 _link_labels(lines, a, b, f"P{g.number} {'↔' if back else '→'} P{number}", LINK_COLOR)
-    told = set()                    # a row of cells redirecting to one plane is named once
+    told = set()  # a row of cells redirecting to one plane is named once
     for r in g.redirects:
         other = geoms.get(r.dest)
         if other is None:
@@ -536,12 +610,19 @@ def _links(lines, entry, g, geoms, bounds, named=False):
 
 
 def add_town(lines, planes, transform=lambda p: p, plain=False):
-    """Town planes outlined, each in its kind's colour - or, `plain`, in the
-    two the level editor draws collision in."""
+    """Town planes as outlines, each in its kind's colour, or with `plain` in the two collision
+    colours of the level editor.
+    """
     for plane in planes:
-        rgb = (TOWN_COLORS.get(plane.kind, TOWN_COLORS["other"]) if not plain
-               else PLAIN_WALL if plane.kind == "wall"
-               else TOWN_COLORS["door"] if plane.kind == "door" else PLAIN_SURFACE)
+        rgb = (
+            TOWN_COLORS.get(plane.kind, TOWN_COLORS["other"])
+            if not plain
+            else (
+                PLAIN_WALL
+                if plane.kind == "wall"
+                else TOWN_COLORS["door"] if plane.kind == "door" else PLAIN_SURFACE
+            )
+        )
         corners = [transform(p) for p in plane.outline()]
         for k, corner in enumerate(corners):
             if plain and rgb == PLAIN_SURFACE:
@@ -560,10 +641,15 @@ class Overlay:
     """Both layers on the GPU, drawn in their passes."""
 
     def __init__(self):
-        self._layers = [[QOpenGLVertexArrayObject(),
-                         QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer),
-                         QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer), 0]
-                        for _ in range(5)]
+        self._layers = [
+            [
+                QOpenGLVertexArrayObject(),
+                QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer),
+                QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer),
+                0,
+            ]
+            for _ in range(5)
+        ]
         self._pending = None
         self._buried, self._depth, self._depth_size = 0.0, None, None
 
@@ -612,8 +698,7 @@ class Overlay:
         clip = self._arrow_points @ np.asarray(mvp.data(), np.float32).reshape(4, 4)
         xyz, w = clip[:, :3], clip[:, 3:4]
         # A triangle may cross the screen even if no vertex is inside it.
-        outside = ((xyz > w).reshape(-1, 3, 3).all(axis=1)
-                   | (xyz < -w).reshape(-1, 3, 3).all(axis=1))
+        outside = (xyz > w).reshape(-1, 3, 3).all(axis=1) | (xyz < -w).reshape(-1, 3, 3).all(axis=1)
         return not outside.any(axis=1).all()
 
     def _scene_depth(self, program, mvp):
@@ -622,14 +707,24 @@ class Overlay:
         length = float(rows[3, :3] @ rows[3, :3])
         if length < 1e-12:
             return False
-        ratio = float(rows[2, :3] @ rows[3, :3]) / length           # z = ratio * w + rest
+        ratio = float(rows[2, :3] @ rows[3, :3]) / length  # z = ratio * w + rest
         x, y, width, height = (int(v) for v in GL.glGetIntegerv(GL.GL_VIEWPORT))
         GL.glActiveTexture(GL.GL_TEXTURE0 + DEPTH_UNIT)
         if self._depth is None:
             self._depth = GL.glGenTextures(1)
         GL.glBindTexture(GL.GL_TEXTURE_2D, self._depth)
         if self._depth_size != (width, height):
-            GL.glTexImage2D(GL.GL_TEXTURE_2D, 0, GL.GL_DEPTH_COMPONENT24, width, height, 0, GL.GL_DEPTH_COMPONENT, GL.GL_FLOAT, None)
+            GL.glTexImage2D(
+                GL.GL_TEXTURE_2D,
+                0,
+                GL.GL_DEPTH_COMPONENT24,
+                width,
+                height,
+                0,
+                GL.GL_DEPTH_COMPONENT,
+                GL.GL_FLOAT,
+                None,
+            )
             GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_NEAREST)
             GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_NEAREST)
             self._depth_size = width, height
@@ -644,10 +739,12 @@ class Overlay:
         """Draw with `program` bound, untextured, taking colour per vertex
         and opacity from its `alpha` uniform."""
         self.sync()
-        wanted = ((self._layers[0], SURFACE_ALPHA, surface, GL.GL_LINES),
-                  (self._layers[1], VERTICAL_ALPHA, vertical, GL.GL_LINES),
-                  (self._layers[2], FILL_ALPHA, surface, GL.GL_TRIANGLES),
-                  (self._layers[4], FAINT_ALPHA, surface, GL.GL_LINES))
+        wanted = (
+            (self._layers[0], SURFACE_ALPHA, surface, GL.GL_LINES),
+            (self._layers[1], VERTICAL_ALPHA, vertical, GL.GL_LINES),
+            (self._layers[2], FILL_ALPHA, surface, GL.GL_TRIANGLES),
+            (self._layers[4], FAINT_ALPHA, surface, GL.GL_LINES),
+        )
         if not any(layer[3] and on for layer, _a, on, _m in wanted) and not (surface and self._layers[3][3]):
             return
         GL.glDepthMask(GL.GL_FALSE)
@@ -671,6 +768,7 @@ class Overlay:
         program.setUniformValue("buriedRange", 0.0)
         if surface and self._layers[3][3] and self._arrows_visible(mvp):
             from gui.widgets.collision_models import NativeModelPass
+
             if not hasattr(self, '_model_pass'):
                 self._model_pass = NativeModelPass()
             self._model_pass.draw(program, self._layers[3][0], self._layers[3][3])
@@ -684,8 +782,7 @@ class Overlay:
         program.setUniformValue("alpha", 1.0)
 
     def draw_surface(self, first, count, layer=0):
-        """Part of the surface (layer 0) or vertical (1) layer again, as it
-        stands - for a highlight."""
+        """Part of the surface (layer 0) or vertical (1) layer drawn again, for a highlight."""
         vao, _vbo, _cbo, total = self._layers[layer]
         if count <= 0 or first >= total:
             return
