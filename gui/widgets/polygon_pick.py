@@ -83,37 +83,65 @@ def nearest_face(origin, direction, vertices, faces, drawable=None, mvp=None):
     optional boolean mask over triangles, so a hidden part cannot be
     picked through the empty space where it is not being drawn. Given
     the view's `mvp`, back faces are skipped (see front_facing)."""
-    if not len(faces):
+    rows, distances = ray_hits(origin, direction, vertices, faces, drawable, mvp)
+    if not len(rows):
         return None
-    if mvp is not None:
-        a = vertices[faces[:, 0]]
-        det = np.einsum(
-            _tr("ij,ij->i"), vertices[faces[:, 1]] - a, np.cross(direction, vertices[faces[:, 2]] - a)
-        )
-        front = front_facing(mvp, vertices, faces, det)
-        drawable = front if drawable is None else (drawable & front)
+    nearest = np.argmin(distances)
+    return int(rows[nearest]), float(distances[nearest])
+
+
+def _ray_candidates(origin, direction, vertices, faces):
+    """Reject faces entirely on one side of either of two planes through
+    the ray. Works on the current pose, including moving actors."""
+    axis = int(np.argmax(np.abs(direction)))
+    along = vertices[:, axis] - origin[axis]
+    rows = None
+    for other in ((axis + 1) % 3, (axis + 2) % 3):
+        side = (vertices[:, other] - origin[other]) * direction[axis] - along * direction[other]
+        # Allow for the barycentric tolerance at edges and vertices.
+        eps = 4e-6 * max(1.0, np.max(np.abs(side)))
+        a, b, c = side[faces[:, 0]], side[faces[:, 1]], side[faces[:, 2]]
+        keep = ~(((a > eps) & (b > eps) & (c > eps)) | ((a < -eps) & (b < -eps) & (c < -eps)))
+        rows = np.flatnonzero(keep) if rows is None else rows[keep]
+        faces = faces[keep]
+    return rows, faces
+
+
+def ray_hits(origin, direction, vertices, faces, drawable=None, mvp=None):
+    """Original face numbers and distances in mesh order for picking and zoom."""
+    if not len(faces):
+        return np.empty(0, dtype=np.intp), np.empty(0)
+    candidates = None
+    if len(faces) >= 512:
+        candidates, faces = _ray_candidates(origin, direction, vertices, faces)
+        if drawable is not None:
+            drawable = drawable[candidates]
     a = vertices[faces[:, 0]]
     edge1 = vertices[faces[:, 1]] - a
     edge2 = vertices[faces[:, 2]] - a
     pvec = np.cross(direction, edge2)
-    det = np.einsum(_tr("ij,ij->i"), edge1, pvec)
+    det = np.einsum("ij,ij->i", edge1, pvec)
     live = np.abs(det) > 1e-12
     if drawable is not None:
         live &= drawable
     if not live.any():
-        return None
+        return np.empty(0, dtype=np.intp), np.empty(0)
     inv = np.zeros_like(det)
     inv[live] = 1.0 / det[live]
     tvec = origin - a
-    u = np.einsum(_tr("ij,ij->i"), tvec, pvec) * inv
+    u = np.einsum("ij,ij->i", tvec, pvec) * inv
     qvec = np.cross(tvec, edge1)
     v = np.einsum("j,ij->i", direction, qvec) * inv
-    t = np.einsum(_tr("ij,ij->i"), edge2, qvec) * inv
+    t = np.einsum("ij,ij->i", edge2, qvec) * inv
     hit = live & (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6) & (t > 1e-6)
-    if not hit.any():
-        return None
-    row = int(np.argmin(np.where(hit, t, np.inf)))
-    return row, float(t[row])
+    rows = np.flatnonzero(hit)
+    if mvp is not None and len(rows):
+        # Usually only a handful of triangles meet the ray. Project those
+        # corners, preserving face order and the near-plane winding test.
+        corners = vertices[faces[rows]].reshape(-1, 3)
+        local = np.arange(len(corners)).reshape(-1, 3)
+        rows = rows[front_facing(mvp, corners, local, det[rows])]
+    return (rows if candidates is None else candidates[rows]), t[rows]
 
 
 def outline_segments(polygon, vertices):

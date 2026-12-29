@@ -5695,4 +5695,7 @@ STRINGS = {
     "Recent ROMs": "最近のROM",
     "File not found": "ファイルが見つかりません",
     "{0} no longer exists and was removed from the list.": "{0} は存在しないため、一覧から削除しました。",
+    "Ceiling (Grapple)": "天井 (フック)",
+    "Wall (Grapple)": "壁 (フック)",
+    "Steep face (Grapple)": "急な面 (フック)",
 }

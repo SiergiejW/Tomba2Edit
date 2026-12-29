@@ -5698,4 +5698,7 @@ STRINGS = {
     "Recent ROMs": "ROM recientes",
     "File not found": "Archivo no encontrado",
     "{0} no longer exists and was removed from the list.": "{0} ya no está ahí, así que se quitó de la lista.",
+    "Ceiling (Grapple)": "Techo (gancho)",
+    "Wall (Grapple)": "Pared (gancho)",
+    "Steep face (Grapple)": "Cara empinada (gancho)",
 }

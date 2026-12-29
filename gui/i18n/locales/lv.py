@@ -5695,4 +5695,7 @@ STRINGS = {
     "Recent ROMs": "Nesenie ROM",
     "File not found": "Fails nav atrasts",
     "{0} no longer exists and was removed from the list.": "{0} vairs nav atrodams, tāpēc tas ir noņemts no saraksta.",
+    "Ceiling (Grapple)": "Griesti (āķis)",
+    "Wall (Grapple)": "Siena (āķis)",
+    "Steep face (Grapple)": "Stāva skaldne (āķis)",
 }

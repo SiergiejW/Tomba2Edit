@@ -5695,4 +5695,7 @@ STRINGS = {
     "Recent ROMs": "Recente ROM's",
     "File not found": "Bestand niet gevonden",
     "{0} no longer exists and was removed from the list.": "{0} bestaat niet meer en is uit de lijst verwijderd.",
+    "Ceiling (Grapple)": "Plafond (grijphaak)",
+    "Wall (Grapple)": "Muur (grijphaak)",
+    "Steep face (Grapple)": "Steil vlak (grijphaak)",
 }

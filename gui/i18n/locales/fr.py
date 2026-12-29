@@ -5712,4 +5712,7 @@ STRINGS = {
     "Recent ROMs": "ROM récentes",
     "File not found": "Fichier introuvable",
     "{0} no longer exists and was removed from the list.": "{0} n'existe plus et a été retiré de la liste.",
+    "Ceiling (Grapple)": "Plafond (grappin)",
+    "Wall (Grapple)": "Mur (grappin)",
+    "Steep face (Grapple)": "Face raide (grappin)",
 }

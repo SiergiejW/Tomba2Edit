@@ -5695,4 +5695,7 @@ STRINGS = {
     "Recent ROMs": "Нещодавні ROM",
     "File not found": "Файл не знайдено",
     "{0} no longer exists and was removed from the list.": "{0} більше не існує, тому запис вилучено зі списку.",
+    "Ceiling (Grapple)": "Стеля (гак)",
+    "Wall (Grapple)": "Стіна (гак)",
+    "Steep face (Grapple)": "Крута грань (гак)",
 }

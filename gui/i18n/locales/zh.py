@@ -5695,4 +5695,7 @@ STRINGS = {
     "Recent ROMs": "最近的 ROM",
     "File not found": "找不到文件",
     "{0} no longer exists and was removed from the list.": "{0} 已不存在，因此已从列表中移除。",
+    "Ceiling (Grapple)": "天花板 (抓钩)",
+    "Wall (Grapple)": "墙 (抓钩)",
+    "Steep face (Grapple)": "陡面 (抓钩)",
 }

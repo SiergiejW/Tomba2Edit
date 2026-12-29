@@ -158,4 +158,14 @@ ROLES = {"floor": N_("Floor"), "ceiling": N_("Ceiling"), "wall": N_("Wall"), "sl
 def title(area, kind, what):
     """What to call a surface (`what`: floor, ceiling, wall or slope) of this kind in that area."""
     found = find(area, kind) if what == "floor" else None
-    return found.name if found and found.key not in ("ground", "dust") else ROLES.get(what, what)
+    if found and found.key not in ("ground", "dust"):
+        return found.name
+    if what == "floor" and is_water(kind):  # a value with no entry in SURFACES
+        return N_("Water")
+    if what == "ceiling" and kind & (GRIP | HANG_LOW):
+        return N_("Ceiling (Grapple)")
+    if what == "wall" and kind & GRAPPLE:
+        return N_("Wall (Grapple)")
+    if what == "slope" and kind & GRAPPLE:
+        return N_("Steep face (Grapple)")
+    return ROLES.get(what, what)

@@ -5,11 +5,12 @@ Every step is a fraction of the size of the scene, because a room is thousands o
 character a couple of hundred. A view sets the size of its scene with set_scene_radius() or frame().
 """
 
-from PyQt6.QtCore import Qt, QTimer, QPoint, QEvent
+from PyQt6.QtCore import Qt, QTimer, QPoint, QEvent, QObject
 from PyQt6.QtGui import QCursor
 import math
 import re
 import sys
+from time import monotonic
 
 import numpy as np
 from gui.i18n import tr as _tr, N_
@@ -288,10 +289,11 @@ class CameraControls:
             Qt.Key.Key_Shift: False,
         }
 
-        # Timer for smooth movement
-        self.key_timer = QTimer()
+        # Idle tabs have no movement timer running.
+        self._motion_at = None
+        self.key_timer = QTimer(widget if isinstance(widget, QObject) else None)
+        self.key_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.key_timer.timeout.connect(self.handle_key_movement)
-        self.key_timer.start(16)
 
     # --- scale ---
 
@@ -382,14 +384,10 @@ class CameraControls:
             -distance * math.sin(v) - centre[1],
             -distance * math.cos(v) * math.cos(h) - centre[2],
         )
-        self._glide = [(self.camera_x, self.camera_y, self.camera_z), target, 0, max(int(frames), 1)]
+        self._start_glide((self.camera_x, self.camera_y, self.camera_z), target, frames)
         self.orbit_distance = distance
         # The whole scene is not a single object to stop at.
         self._framed_on = (centre, radius) if radius < self.scene_extent / 2 else None
-        if getattr(self, "_glide_timer", None) is None:
-            self._glide_timer = QTimer()
-            self._glide_timer.timeout.connect(self._glide_step)
-        self._glide_timer.start(GLIDE_INTERVAL_MS)
 
     def glide_to_points(self, points, margin=2.5):
         """Move smoothly to a cloud of points: what F does in every view, for the selection or the
@@ -431,11 +429,7 @@ class CameraControls:
         turn = (target[3] - start[3] + 180.0) % 360.0 - 180.0
         start = start[:3] + (target[3] - turn, start[4])
         self.camera_x, self.camera_y, self.camera_z, self.camera_angle_h, self.camera_angle_v = start
-        self._glide = [start, target, 0, max(int(frames), 1)]
-        if getattr(self, "_glide_timer", None) is None:
-            self._glide_timer = QTimer()
-            self._glide_timer.timeout.connect(self._glide_step)
-        self._glide_timer.start(GLIDE_INTERVAL_MS)
+        self._start_glide(start, target, frames)
 
     def glide_shot(self, aim, heading, pitch, distance, frames=GLIDE_FRAMES):
         """Ease to `distance` from `aim`, seen from `heading` and `pitch`; `frames` 0 goes there at
@@ -458,11 +452,21 @@ class CameraControls:
         # The short way round.
         turned = end[3] - ((end[3] - self.camera_angle_h + 180.0) % 360.0 - 180.0)
         start = (self.camera_x, self.camera_y, self.camera_z, turned, self.camera_angle_v)
-        self._glide = [start, end, 0, max(int(frames), 1)]
+        self._start_glide(start, end, frames)
+
+    def _frame_interval(self):
+        screen = self.widget.screen()
+        hz = screen.refreshRate() if screen else 60
+        return max(4, min(16, round(1000 / max(1, hz))))
+
+    def _start_glide(self, start, end, frames):
+        duration = max(int(frames), 1) * GLIDE_INTERVAL_MS / 1000
+        self._glide = start, end, monotonic(), duration
         if getattr(self, "_glide_timer", None) is None:
-            self._glide_timer = QTimer()
+            self._glide_timer = QTimer(self.widget)
+            self._glide_timer.setTimerType(Qt.TimerType.PreciseTimer)
             self._glide_timer.timeout.connect(self._glide_step)
-        self._glide_timer.start(GLIDE_INTERVAL_MS)
+        self._glide_timer.start(self._frame_interval())
 
     def place(self):
         """Where the camera stands, or is gliding to, for put()."""
@@ -483,16 +487,14 @@ class CameraControls:
         self.widget.update()
 
     def _glide_step(self):
-        start, target, step, frames = self._glide
-        step += 1
-        t = step / frames
+        start, target, began, duration = self._glide
+        t = min(1.0, (monotonic() - began) / duration)
         eased = t * t * (3.0 - 2.0 * t)
         values = [a + (b - a) * eased for a, b in zip(start, target)]
         self.camera_x, self.camera_y, self.camera_z = values[:3]
         if len(values) == 5:
             self.camera_angle_h, self.camera_angle_v = values[3:]
-        self._glide[2] = step
-        if step >= frames:
+        if t >= 1.0:
             self.stop_glide()
         self.widget.update()
 
@@ -644,16 +646,30 @@ class CameraControls:
         self.camera_z += (right[2] * dx - up[2] * dy) * step
         self._orbit_pivot = self.orbit_pivot()
 
+    def _sync_movement(self):
+        moving = self.camera_mode and any(
+            down and key != Qt.Key.Key_Shift for key, down in self.keys_pressed.items()
+        )
+        if not moving:
+            self.key_timer.stop()
+            self._motion_at = None
+        elif self._motion_at is None:
+            self._motion_at = monotonic()
+            self.key_timer.start(self._frame_interval())
+
     def handle_key_movement(self):
-        """WASD, every tick while the right button looks around."""
-        moved = False
-        step = self._wasd() if self.camera_mode else (0.0, 0.0, 0.0)
+        """Preserve the old 16 ms stride across refresh rates and uneven frames."""
+        if self._motion_at is None:
+            return
+        now = monotonic()
+        # Don't teleport after a long pause in the event loop.
+        scale = min(now - self._motion_at, 0.050) / 0.016
+        self._motion_at = now
+        step = self._wasd()
         if any(step):
-            self.camera_x += step[0]
-            self.camera_y += step[1]
-            self.camera_z += step[2]
-            moved = True
-        if moved:
+            self.camera_x += step[0] * scale
+            self.camera_y += step[1] * scale
+            self.camera_z += step[2] * scale
             self.widget.update()
 
     def _wasd(self):
@@ -696,7 +712,9 @@ class CameraControls:
         """
         if not notches:
             return
+        self.stop_glide()
         if self.camera_mode:
+            self.handle_key_movement()
             self.camera_speed = max(
                 self.camera_speed_min, min(self.camera_speed_max, self.camera_speed * SPEED_STEP**notches)
             )
@@ -766,6 +784,7 @@ class CameraControls:
         if (event.modifiers() & Qt.KeyboardModifier.ShiftModifier) and not self.camera_mode:
             dx, dy = self._scroll_pixels(event)
             if dx or dy:
+                self.stop_glide()
                 self.pan(dx, dy)
                 self.widget.update()
             return
@@ -808,6 +827,7 @@ class CameraControls:
         if self.camera_mode:
             return
         self.camera_mode = True
+        self._sync_movement()
         # Position to restore the pointer to when the button is released, because it is moved to the
         # middle on every move while looking.
         self._restore_pos = QCursor.pos()
@@ -824,7 +844,9 @@ class CameraControls:
         """Give the mouse back, where it was picked up."""
         if not self.camera_mode:
             return
+        self.handle_key_movement()
         self.camera_mode = False
+        self._sync_movement()
         self.widget.setCursor(QCursor(Qt.CursorShape.ArrowCursor))
         if self._restore_pos is not None:
             QCursor.setPos(self._restore_pos)
@@ -839,6 +861,7 @@ class CameraControls:
         """
         panning = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
         if event.button() == Qt.MouseButton.RightButton:
+            self.stop_glide()
             if navigating(event):
                 self.begin_dolly()
             elif self.orbit_view:
@@ -851,6 +874,7 @@ class CameraControls:
             and navigating(event)
         ):
             # A model on its own is circled as a whole, by either button.
+            self.stop_glide()
             (self.begin_turn if self.orbit_view else self.begin_orbit)(panning=panning)
         self.last_pos = event.pos()
 
@@ -893,23 +917,55 @@ class CameraControls:
 
         self.last_pos = event.pos()
 
+    def _movement_key(self, event, down):
+        key = event.key()
+        if key not in self.keys_pressed or event.isAutoRepeat() or self.keys_pressed[key] == down:
+            return
+        # Integrate the last partial tick with the previous direction and speed.
+        self.handle_key_movement()
+        self.keys_pressed[key] = down
+        if down and key != Qt.Key.Key_Shift:
+            self.stop_glide()
+        self._sync_movement()
+
     def keyPressEvent(self, event):
-        """Handle key presses"""
-        if event.key() in self.keys_pressed:
-            self.keys_pressed[event.key()] = True
-            if event.key() != Qt.Key.Key_Shift:
-                self.stop_glide()
+        self._movement_key(event, True)
 
     def keyReleaseEvent(self, event):
-        """Handle key releases"""
-        if event.key() in self.keys_pressed:
-            self.keys_pressed[event.key()] = False
+        self._movement_key(event, False)
 
 
 class CameraEventMixin:
     """Passes a widget's mouse and key events to its `camera_controls`. Every 3D view inherits it,
     ahead of QOpenGLWidget. The widget has to set self.camera_controls in __init__.
     """
+
+    def _refresh_stats(self):
+        """Keep label layout off the camera's frame rate. Flush the last
+        position even when the user stops moving before the next refresh."""
+        if self.stats_label.isHidden():
+            return
+        if not hasattr(self, "_stats_timer"):
+            self._stats_timer = QTimer(self)
+            self._stats_timer.setSingleShot(True)
+            self._stats_timer.timeout.connect(self._flush_stats)
+            self._stats_due = 0.0
+        remaining = self._stats_due - monotonic()
+        if remaining <= 0:
+            self._stats_timer.stop()
+            self._flush_stats()
+        elif not self._stats_timer.isActive():
+            self._stats_timer.start(math.ceil(remaining * 1000))
+
+    def _flush_stats(self):
+        self._stats_due = monotonic() + 1 / 15
+        self._update_stats_label()
+
+    def _set_stats_text(self, text):
+        # Compare with the original text, before place_info wraps and reorders it.
+        if text != getattr(self.stats_label, "arranged", (None,))[0]:
+            self.stats_label.setText(text)
+            self._place_labels()
 
     def _place_labels(self):
         place_info(self.stats_label, self.controls_label, self.width(), self.height())
@@ -935,6 +991,8 @@ class CameraEventMixin:
         # the pointer hidden and the view still turning - or, for the
         # middle button, the drag cursor stuck on.
         self.camera_controls.end_look()
+        for key in self.camera_controls.keys_pressed:
+            self.camera_controls.keys_pressed[key] = False
         self.camera_controls.end_orbit()
         self.camera_controls.end_dolly()
         super().focusOutEvent(event)

@@ -212,6 +212,9 @@ class CloudSurface(QObject):
         GL.glEnable(GL.GL_DEPTH_TEST)
         GL.glDepthMask(False)
         self.vao.bind()
+        # Clouds bind individual 16-colour palettes. Attribute 6 is disabled
+        # in this VAO and its generic value is undefined after mesh draws.
+        GL.glVertexAttrib1f(6, 0.0)
         GL.glActiveTexture(GL.GL_TEXTURE1)
         bound = None
         for texel_class in (1, 2):

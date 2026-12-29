@@ -2314,6 +2314,4 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
         text = line + "\n" + self.camera_controls.status_text()
         # place_info can reorder and wrap the lines. Compare its original
         # input so animation-only repaints don't keep redoing the layout.
-        if text != getattr(self.stats_label, 'arranged', (None,))[0]:
-            self.stats_label.setText(text)
-            self._place_labels()
+        self._set_stats_text(text)

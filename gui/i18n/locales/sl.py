@@ -5695,4 +5695,7 @@ STRINGS = {
     "Recent ROMs": "Nedavni ROM-i",
     "File not found": "Datoteke ni mogoče najti",
     "{0} no longer exists and was removed from the list.": "{0} ne obstaja več, zato je odstranjeno s seznama.",
+    "Ceiling (Grapple)": "Strop (kavelj)",
+    "Wall (Grapple)": "Stena (kavelj)",
+    "Steep face (Grapple)": "Strma ploskev (kavelj)",
 }

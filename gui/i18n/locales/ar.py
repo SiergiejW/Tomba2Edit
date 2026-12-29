@@ -5695,4 +5695,7 @@ STRINGS = {
     "Recent ROMs": "ملفات ROM الأخيرة",
     "File not found": "الملف غير موجود",
     "{0} no longer exists and was removed from the list.": "{0} لم يعد موجودًا، لذا أُزيل من القائمة.",
+    "Ceiling (Grapple)": "سقف (خطّاف)",
+    "Wall (Grapple)": "جدار (خطّاف)",
+    "Steep face (Grapple)": "وجه شديد الانحدار (خطّاف)",
 }

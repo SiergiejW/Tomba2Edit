@@ -116,6 +116,22 @@ def grey_palette(array):
     return out
 
 
+def _palette_layout(cluts, ranges, indices, vertex_count, max_width):
+    """Assign a texel offset per vertex. Fall back to separate textures if
+    two faces share a vertex but need different palettes."""
+    if len(cluts) < 2 or len(cluts) * 16 > max_width:
+        return None
+    offsets = {address: i * 16 for i, address in enumerate(cluts)}
+    bases = np.zeros(vertex_count, dtype=np.float32)
+    per_index = np.repeat(
+        np.array([offsets[r[1]] for r in ranges], dtype=np.float32), [r[3] for r in ranges]
+    )
+    bases[indices] = per_index
+    if not np.array_equal(bases[indices], per_index):
+        return None
+    return offsets, bases
+
+
 class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
     # (group index, polygon index), either of which may be None, so a
     # list beside the view can follow a pick in it.
@@ -141,6 +157,8 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.texcoord_buffer = QOpenGLBuffer()
         self.window_buffer = QOpenGLBuffer()
         self.level_buffer = QOpenGLBuffer()
+        self.palette_buffer = QOpenGLBuffer()
+        self._palette_offsets = {}
         self.index_buffer = QOpenGLBuffer()
         self.shader_program = gl_draw.ShaderProgram()
 
@@ -665,7 +683,8 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                     if tex_id is None or array is None:
                         continue
                     GL.glBindTexture(GL.GL_TEXTURE_1D, tex_id)
-                    GL.glTexSubImage1D(GL.GL_TEXTURE_1D, 0, 0, 16, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE, array)
+                    offset = self._palette_offsets.get(address, 0)
+                    GL.glTexSubImage1D(GL.GL_TEXTURE_1D, 0, offset, 16, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE, array)
             self._cluts_dirty = set()
 
         if self._positions_dirty and not self._geometry_dirty:
@@ -687,11 +706,21 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self._geometry_dirty = False
         self._positions_dirty = False
 
-        if self.clut_map:
-            GL.glDeleteTextures(list(self.clut_map.values()))
-        self.clut_map = {address: self._upload_clut(array) for address, array in self._clut_arrays.items()}
-
         positions, colors, tex_coords, indices, windows, levels = self._arrays
+        if self.clut_map:
+            GL.glDeleteTextures(list(set(self.clut_map.values())))
+        layout = _palette_layout(
+            self._clut_arrays, self.draw_ranges, indices, positions.size // 3,
+            GL.glGetIntegerv(GL.GL_MAX_TEXTURE_SIZE),
+        )
+        if layout is None:
+            self._palette_offsets = {}
+            bases = np.zeros(positions.size // 3, dtype=np.float32)
+            self.clut_map = {address: self._upload_clut(array) for address, array in self._clut_arrays.items()}
+        else:
+            self._palette_offsets, bases = layout
+            atlas = self._upload_clut(np.concatenate(list(self._clut_arrays.values())))
+            self.clut_map = dict.fromkeys(self._clut_arrays, atlas)
         if not self.index_buffer.isCreated():
             self.index_buffer.create()
         self.index_buffer.bind()
@@ -704,6 +733,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             (self.texcoord_buffer, tex_coords, 2, 2),
             (self.window_buffer, windows, 1, 3),
             (self.level_buffer, levels, 1, 4),
+            (self.palette_buffer, bases, 1, 6),
         ):
             if not buffer.isCreated():
                 buffer.create()
@@ -789,7 +819,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
     def _upload_clut(clut_array):
         tex_id = GL.glGenTextures(1)
         GL.glBindTexture(GL.GL_TEXTURE_1D, tex_id)
-        GL.glTexImage1D(GL.GL_TEXTURE_1D, 0, GL.GL_RGBA, 16, 0, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE, clut_array)
+        GL.glTexImage1D(GL.GL_TEXTURE_1D, 0, GL.GL_RGBA, len(clut_array), 0, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE, clut_array)
         GL.glTexParameteri(GL.GL_TEXTURE_1D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_NEAREST)
         GL.glTexParameteri(GL.GL_TEXTURE_1D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_NEAREST)
         return tex_id
@@ -1191,6 +1221,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 // psx/draw_order.py; DEPTH_TIE is its step.
                 layout(location = 4) in float level;
                 layout(location = 5) in float hiddenCell;
+                layout(location = 6) in float paletteBase;
                 uniform mat4 modelViewProjection;
                 // A shift in NDC units, for a selection outline drawn as
                 // the silhouette moved a few pixels each way.
@@ -1212,6 +1243,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 out vec3 originalColor;
                 out vec2 fragTexCoord;
                 flat out int fragFlags;
+                flat out int fragPalette;
                 const float DEPTH_TIE = 4.76837158e-7;
                 void main() {
                     vec3 at = position;
@@ -1232,6 +1264,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                         hazeAmount(at, gl_Position.w, int(flags + 0.5)));
                     fragTexCoord = texCoord;
                     fragFlags = int(flags + 0.5);
+                    fragPalette = int(paletteBase);
                     float vid = float(gl_VertexID);
                     bool drop = hiddenCell > 0.5;
                     for (int i = 0; i < hiddenCount; i++)
@@ -1291,6 +1324,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 // (cell u, cell v, scroll u, scroll v) in texels - see
                 // game/visuals/texture_window.py.
                 flat in int fragFlags;
+                flat in int fragPalette;
                 """
             + depth_cue.PALETTE_GLSL
             + """
@@ -1345,7 +1379,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                         // Cut-out texels stay out of the silhouette.
                         if (useTextures) {
                             float i = floor(texture(indexTexture, windowUv(fragTexCoord + uvOffset)).r * 15.0 + 0.5);
-                            if (texture(clutTexture, (i + 0.5) / 16.0).a < 0.01)
+                            if (texelFetch(clutTexture, fragPalette + int(i), 0).a < 0.01)
                                 discard;
                         }
                         outColor = vec4(flatColor, 1.0);
@@ -1359,7 +1393,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                         // at index / 16.0 is the entry's own edge, and a
                         // whisker short of it is the entry before.
                         float index = floor(texture(indexTexture, windowUv(fragTexCoord + uvOffset)).r * 15.0 + 0.5);
-                        vec4 clutColor = texture(clutTexture, (index + 0.5) / 16.0);
+                        vec4 clutColor = texelFetch(clutTexture, fragPalette + int(index), 0);
                         if (clutColor.a < 0.01)
                             discard;
                         // Alpha 0.5 out of the palette means the entry
@@ -1402,6 +1436,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.texcoord_buffer = QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer)
         self.window_buffer = QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer)
         self.level_buffer = QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer)
+        self.palette_buffer = QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer)
         self.index_buffer = QOpenGLBuffer(QOpenGLBuffer.Type.IndexBuffer)
 
     def resizeGL(self, w, h):
@@ -1429,8 +1464,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             if self.uv_animations:
                 what.append(f"{len(self.uv_animations)} UV")
             line += _tr('  Animated: {0} on part(s) {1}').format(', '.join(what), _runs_text(animated))
-        self.stats_label.setText(line + "\n" + cam.status_text())
-        self._place_labels()
+        self._set_stats_text(line + "\n" + cam.status_text())
 
     def draw_backdrop(self):
         """Anything that goes behind the model, drawn after the clear
@@ -1454,7 +1488,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             GL.glCullFace(GL.GL_BACK)
         else:
             GL.glDisable(GL.GL_CULL_FACE)
-        self._update_stats_label()
+        self._refresh_stats()
         if not self.model_data or not self.draw_ranges:
             return
 
@@ -1572,33 +1606,44 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         # Every range in this pass treats the shared palette's STP bit alike.
         if self.shared_palettes:
             self.shader_program.setUniformValue("stpOpaque", not transparent)
+        first = pending = 0
+        animated = self.uv_offsets
         for group_index, clut, offset, count, is_transparent, face_blend in self.draw_ranges:
             if is_transparent != transparent or group_index in self.hidden_groups:
                 continue
-            if blend is ORDERED:
-                if face_blend != mode:
-                    self._set_blend(face_blend)
-                    self.shader_program.setUniformValue("blendWeight", WEIGHTS[face_blend])
-                    mode = face_blend
-            elif blend is not None and face_blend != blend:
+            if blend is not ORDERED and blend is not None and face_blend != blend:
                 continue
             want = DIMMED_ALPHA if self.highlighted_group not in (None, group_index) else 1.0
+            uv = self.uv_offset_for(group_index, clut) if animated else (0.0, 0.0)
+            carry = self.carries.get(group_index)
+            tex_id = self.clut_map.get(clut)
+            change_blend = blend is ORDERED and face_blend != mode
+            # Only merge neighbours in the index buffer, in original PSX order.
+            if pending:
+                if (offset == first + pending * 4 and not change_blend and want == alpha
+                        and uv == shifted and carry is carried and tex_id == bound):
+                    pending += count
+                    continue
+                gl_draw.draw_elements(GL.GL_TRIANGLES, pending, GL.GL_UNSIGNED_INT, ctypes.c_void_p(first))
+            first, pending = offset, count
+            if change_blend:
+                self._set_blend(face_blend)
+                self.shader_program.setUniformValue("blendWeight", WEIGHTS[face_blend])
+                mode = face_blend
             if want != alpha:
                 self.shader_program.setUniformValue("alpha", want)
                 alpha = want
-            uv = self.uv_offset_for(group_index, clut)
             if uv != shifted:
                 self.shader_program.setUniformValue("uvOffset", QVector2D(*uv))
                 shifted = uv
-            carry = self.carries.get(group_index)
             if carry is not carried:
                 self._set_carry(carry)
                 carried = carry
-            tex_id = self.clut_map.get(clut)
             if tex_id and tex_id != bound:
                 gl_draw.bind_texture(GL.GL_TEXTURE_1D, tex_id)
                 bound = tex_id
-            gl_draw.draw_elements(GL.GL_TRIANGLES, count, GL.GL_UNSIGNED_INT, ctypes.c_void_p(offset))
+        if pending:
+            gl_draw.draw_elements(GL.GL_TRIANGLES, pending, GL.GL_UNSIGNED_INT, ctypes.c_void_p(first))
         if carried is not None:
             self._set_carry(None)
         gl_draw.check_errors()

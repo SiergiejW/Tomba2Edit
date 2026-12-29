@@ -5695,4 +5695,7 @@ STRINGS = {
     "Recent ROMs": "Senaste ROM-filer",
     "File not found": "Filen hittades inte",
     "{0} no longer exists and was removed from the list.": "{0} finns inte längre och togs bort från listan.",
+    "Ceiling (Grapple)": "Tak (änterhake)",
+    "Wall (Grapple)": "Vägg (änterhake)",
+    "Steep face (Grapple)": "Brant yta (änterhake)",
 }

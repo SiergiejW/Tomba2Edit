@@ -52,10 +52,11 @@ TWO_WAY_SHIFT = 30.0  # each half of the two-way arrow, off the post; shafts ove
 # Colours, by what a surface is. Floors and walls keep the level editor's green and red.
 PLAIN_SURFACE = (0.3, 0.9, 0.4)
 PLAIN_WALL = (1.0, 0.35, 0.3)
-CEILING_COLOR = (0.35, 0.65, 1.0)
+CEILING_COLOR = (0.6, 0.82, 1.0)
 SLOPE_COLOR = (1.0, 0.6, 0.2)
 GRAPPLE_COLOR = (1.0, 0.85, 0.2)
-WATER_COLOR = (0.1, 0.8, 0.85)
+WATER_COLOR = (0.08, 0.25, 0.9)
+WATER_TEXT = (0.42, 0.58, 1.0)  # readable on the labels' dark background
 PIT_COLOR = (0.75, 0.3, 0.75)
 JUNCTION_UP = (0.3, 0.95, 1.0)
 JUNCTION_DOWN = (1.0, 0.5, 0.9)
@@ -364,12 +365,13 @@ def _kind_labels(lines, g, area, wanted, walls, bounds):
 
     def put(point, kind, info, role):
         point = game_to_view(*point)
+        rgb = _color(CollisionStyle(), None, kind, info)
         if scld_render.contains(bounds, point):
             lines.labels.append(
                 (
                     point,
                     (f"P{g.number} {{0}}", surfaces.title(area, kind, role), False),
-                    _color(CollisionStyle(), None, kind, info),
+                    WATER_TEXT if rgb == WATER_COLOR else rgb,
                 )
             )
 

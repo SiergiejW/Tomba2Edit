@@ -2,7 +2,7 @@
 import numpy as np
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtOpenGLWidgets import QOpenGLWidget
-from PyQt6.QtOpenGL import QOpenGLShaderProgram, QOpenGLShader, QOpenGLVertexArrayObject, QOpenGLBuffer
+from PyQt6.QtOpenGL import QOpenGLShader, QOpenGLVertexArrayObject, QOpenGLBuffer
 from PyQt6.QtGui import QMatrix4x4, QImage, QAction, QVector2D, QVector4D
 from OpenGL import GL
 import formats.level_geometry.mdat as mdat
@@ -11,7 +11,7 @@ from formats.blender import gltf_export
 from game.visuals import texture_window
 from formats.animation.clut_animation import ClutAnimationMixin
 from gui.widgets.origin_axes import OriginAxes
-from gui import gl_profile
+from gui import gl_draw, gl_profile
 from gui import theme
 from gui.dialogs import export_dialog
 from gui.widgets import collision_overlay, polygon_pick
@@ -58,7 +58,7 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.vertex_buffer = QOpenGLBuffer()
         self.color_buffer = QOpenGLBuffer()
         self.index_buffer = QOpenGLBuffer()
-        self.shader_program = QOpenGLShaderProgram()
+        self.shader_program = gl_draw.ShaderProgram()
         self.texcoord_buffer = QOpenGLBuffer()
         self.window_buffer = QOpenGLBuffer()
         self.level_buffer = QOpenGLBuffer()
@@ -594,10 +594,6 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.uv_offsets.update(offsets)
         self.update()
 
-    def _bind_uv_offset(self, clut_address):
-        du, dv = self.uv_offsets.get(clut_address, (0.0, 0.0))
-        self.shader_program.setUniformValue("uvOffset", QVector2D(du, dv))
-
     def apply_clut_palettes(self, palettes):
         """Put animated palettes on screen (called by ClutAnimationMixin). Only the 16 entries of a
         palette's texture change, so no buffer is rebuilt.
@@ -618,7 +614,6 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                     else self.extract_clut_from_vram(address, transparent)
                 ),
             )
-        self._update_stats_label()
         self.update()
 
     def load_mdat_data(self, dat_file_path, dat_start, offset, size=None):
@@ -785,7 +780,7 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
 
         # Initialize shaders
-        self.shader_program = QOpenGLShaderProgram()
+        self.shader_program = gl_draw.ShaderProgram()
         if not self.shader_program.addShaderFromSourceCode(
             QOpenGLShader.ShaderTypeBit.Vertex,
             """
@@ -973,7 +968,7 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         return array[index] / UNIT_SCALE
 
     def _update_stats_label(self):
-        """Triangle and quad count and the camera position, updated every frame from paintGL()."""
+        """Triangle and quad count and the camera position."""
         tri_count = self.model_data.get('tri_count', 0) if self.model_data else 0
         quad_count = self.model_data.get('quad_count', 0) if self.model_data else 0
         cam = self.camera_controls
@@ -991,8 +986,7 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             line += _tr('  Animated: {0}, {1} tri(s)').format(', '.join(parts), drawn)
             if self.anim_timer.isActive():
                 line += _tr('  tick {0}').format(self.anim_tick)
-        self.stats_label.setText(line + "\n" + cam.status_text())
-        self._place_labels()
+        self._set_stats_text(line + "\n" + cam.status_text())
 
     def paintGL(self):
         if self._outline_arrays is not None:
@@ -1004,9 +998,8 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             GL.glCullFace(GL.GL_BACK)
         else:
             GL.glDisable(GL.GL_CULL_FACE)
-        self._update_stats_label()
+        self._refresh_stats()
         if not self.model_data:
-            print("❌ No model data to draw.")
             return
 
         # Camera setup
@@ -1054,50 +1047,28 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             self.shader_program.setUniformValue(f"window{name}Models", bool(rule and rule.models))
         self.shader_program.setUniformValue("windowModelBit", texture_window.MODEL)
 
-        # First Pass: Opaque objects
+        # Set the sampler once. Skip the other pass before touching any GL
+        # state and leave the UV offset alone across adjacent static ranges.
         GL.glDepthMask(GL.GL_TRUE)
-
-        current_tex_id = None
-        for clut_address, tex_id in self.clut_map.items():
-            if tex_id != current_tex_id:
-                GL.glActiveTexture(GL.GL_TEXTURE1)
-                GL.glBindTexture(GL.GL_TEXTURE_1D, tex_id)
-                self.shader_program.setUniformValue("clutTexture", 1)
-                current_tex_id = tex_id
-
-            offset = self.index_offsets[clut_address]
-            count = self.index_counts[clut_address]
-
-            # Check if this CLUT is transparent or not
-            # You need to store transparency per CLUT! We'll fix that in a second!
-
-            self._bind_uv_offset(clut_address)
-            is_transparent = self.clut_transparency.get(clut_address, False)
-
-            if not is_transparent:
-                GL.glDrawElements(GL.GL_TRIANGLES, count, GL.GL_UNSIGNED_INT, ctypes.c_void_p(offset))
-
-        # Second pass: the semi-transparent faces, in the PSX's "add" mode, B + F. The palette gives
-        # blended texels an alpha of 0.5, so SRC_ALPHA would halve their brightness.
-        GL.glDepthMask(GL.GL_FALSE)
-        GL.glBlendFunc(GL.GL_ONE, GL.GL_ONE)
-
-        current_tex_id = None
-        for clut_address, tex_id in self.clut_map.items():
-            if tex_id != current_tex_id:
-                GL.glActiveTexture(GL.GL_TEXTURE1)
-                GL.glBindTexture(GL.GL_TEXTURE_1D, tex_id)
-                self.shader_program.setUniformValue("clutTexture", 1)
-                current_tex_id = tex_id
-
-            offset = self.index_offsets[clut_address]
-            count = self.index_counts[clut_address]
-
-            self._bind_uv_offset(clut_address)
-            is_transparent = self.clut_transparency.get(clut_address, False)
-
-            if is_transparent:
-                GL.glDrawElements(GL.GL_TRIANGLES, count, GL.GL_UNSIGNED_INT, ctypes.c_void_p(offset))
+        shifted = None
+        for transparent in (False, True):
+            if transparent:
+                # PSX additive mode B + F, in the original palette order.
+                GL.glDepthMask(GL.GL_FALSE)
+                GL.glBlendFunc(GL.GL_ONE, GL.GL_ONE)
+            for address, texture in self.clut_map.items():
+                if self.clut_transparency.get(address, False) != transparent:
+                    continue
+                uv = self.uv_offsets.get(address, (0.0, 0.0))
+                if uv != shifted:
+                    self.shader_program.setUniformValue("uvOffset", QVector2D(*uv))
+                    shifted = uv
+                gl_draw.bind_texture(GL.GL_TEXTURE_1D, texture)
+                gl_draw.draw_elements(
+                    GL.GL_TRIANGLES, self.index_counts[address], GL.GL_UNSIGNED_INT,
+                    ctypes.c_void_p(self.index_offsets[address])
+                )
+        gl_draw.check_errors()
 
         GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)  # Restore normal alpha blending
         GL.glDepthMask(GL.GL_TRUE)  # Restore normal state

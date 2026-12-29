@@ -5695,4 +5695,7 @@ STRINGS = {
     "Recent ROMs": "Viimeisimmät ROMit",
     "File not found": "Tiedostoa ei löydy",
     "{0} no longer exists and was removed from the list.": "{0} ei ole enää olemassa, joten se poistettiin luettelosta.",
+    "Ceiling (Grapple)": "Katto (koukku)",
+    "Wall (Grapple)": "Seinä (koukku)",
+    "Steep face (Grapple)": "Jyrkkä pinta (koukku)",
 }

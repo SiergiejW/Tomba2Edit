@@ -5697,4 +5697,7 @@ STRINGS = {
     "Recent ROMs": "ROM Terbaru",
     "File not found": "File tidak ditemukan",
     "{0} no longer exists and was removed from the list.": "{0} sudah tidak ada, jadi dihapus dari daftar.",
+    "Ceiling (Grapple)": "Langit-langit (kait)",
+    "Wall (Grapple)": "Dinding (kait)",
+    "Steep face (Grapple)": "Permukaan curam (kait)",
 }

@@ -5695,4 +5695,7 @@ STRINGS = {
     "Recent ROMs": "Nedávné ROM",
     "File not found": "Soubor nenalezen",
     "{0} no longer exists and was removed from the list.": "{0} už neexistuje, proto byla položka odebrána ze seznamu.",
+    "Ceiling (Grapple)": "Strop (hák)",
+    "Wall (Grapple)": "Zeď (hák)",
+    "Steep face (Grapple)": "Strmá stěna (hák)",
 }

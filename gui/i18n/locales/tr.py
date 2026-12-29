@@ -5695,4 +5695,7 @@ STRINGS = {
     "Recent ROMs": "Son ROM'lar",
     "File not found": "Dosya bulunamadı",
     "{0} no longer exists and was removed from the list.": "{0} artık yerinde değil, bu yüzden listeden kaldırıldı.",
+    "Ceiling (Grapple)": "Tavan (kanca)",
+    "Wall (Grapple)": "Duvar (kanca)",
+    "Steep face (Grapple)": "Dik yüzey (kanca)",
 }

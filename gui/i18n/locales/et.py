@@ -5695,4 +5695,7 @@ STRINGS = {
     "Recent ROMs": "Hiljutised ROM-id",
     "File not found": "Faili ei leitud",
     "{0} no longer exists and was removed from the list.": "{0} pole enam olemas, seega eemaldati see loendist.",
+    "Ceiling (Grapple)": "Lagi (haak)",
+    "Wall (Grapple)": "Sein (haak)",
+    "Steep face (Grapple)": "Järsk pind (haak)",
 }

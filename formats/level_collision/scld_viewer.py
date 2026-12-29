@@ -3,13 +3,13 @@ import math
 import numpy as np
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtOpenGLWidgets import QOpenGLWidget
-from PyQt6.QtOpenGL import QOpenGLShaderProgram, QOpenGLShader, QOpenGLVertexArrayObject, QOpenGLBuffer
+from PyQt6.QtOpenGL import QOpenGLShader, QOpenGLVertexArrayObject, QOpenGLBuffer
 from PyQt6.QtGui import QMatrix4x4, QAction, QVector3D, QPainter, QColor, QFont
 from OpenGL import GL
 from formats.level_collision.scld_parser import load_scld
 from formats.level_collision.scld_render import UNIT_SCALE, build_points
 from formats.level_collision.scld_geometry import geometry
-from gui import gl_profile
+from gui import gl_draw, gl_profile
 from gui import theme
 from gui.widgets import collision_overlay
 from gui.widgets.collision_options import CollisionOptions, add_menu_button
@@ -51,6 +51,7 @@ class SCLDViewer(CameraEventMixin, QOpenGLWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.scld_data = None
+        self._plane_totals = {}
         # Size of the visible collision in GL units. Used for the clip planes and the camera steps.
         self.scene_radius = 0.0
         # The world origin - see gui/widgets/origin_axes.py.
@@ -102,7 +103,7 @@ class SCLDViewer(CameraEventMixin, QOpenGLWidget):
         self._chunk_index = None
         self._level_loaded_for_chunk = None
 
-        self.shader_program = QOpenGLShaderProgram()
+        self.shader_program = gl_draw.ShaderProgram()
         self.camera_controls = CameraControls(self)
 
         # Set by MainWindow from the tree row. Used as the default file name in save dialogs.
@@ -456,8 +457,11 @@ class SCLDViewer(CameraEventMixin, QOpenGLWidget):
         self.entry_point_ranges = lines.ranges
         self.entry_wall_ranges = lines.vranges
         _points, _colors, _ranges, self.entry_record_pos, self.entry_record_ids = build_points(entries)
+        self._plane_totals = {}
         for entry in entries:
             g = geometry(entry)
+            for kind, count in g.counts().items():
+                self._plane_totals[kind] = self._plane_totals.get(kind, 0) + count
             self.entry_label_pos[entry.index] = tuple(
                 c / UNIT_SCALE for c in (((g.z1 + g.z2) / 2, -g.baseline_y, (g.x1 + g.x2) / 2))
             )
@@ -512,7 +516,7 @@ class SCLDViewer(CameraEventMixin, QOpenGLWidget):
         GL.glEnable(GL.GL_BLEND)
         GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
 
-        self.shader_program = QOpenGLShaderProgram()
+        self.shader_program = gl_draw.ShaderProgram()
         if not self.shader_program.addShaderFromSourceCode(
             QOpenGLShader.ShaderTypeBit.Vertex,
             """
@@ -618,27 +622,22 @@ class SCLDViewer(CameraEventMixin, QOpenGLWidget):
 
     def _update_stats_label(self):
         entries = self.scld_data.entries if self.scld_data else []
-        totals = {"floor": 0, "ceiling": 0, "slope": 0, "wall": 0, "junction": 0}
-        for e in entries:
-            for k, v in geometry(e).counts().items():
-                if k in totals:
-                    totals[k] += v
+        totals = self._plane_totals if entries else {}
         cam = self.camera_controls
-        self.stats_label.setText(
+        self._set_stats_text(
             _tr(
                 'Planes: {0}  Records: {1}\nFloors {2}  Ceilings {3}  Sloped faces {4}  Walls {5}  Lane switches {6}\n'
             ).format(
                 len(entries),
                 sum(len(e.path) for e in entries),
-                totals['floor'],
-                totals['ceiling'],
-                totals['slope'],
-                totals['wall'],
-                totals['junction'],
+                totals.get('floor', 0),
+                totals.get('ceiling', 0),
+                totals.get('slope', 0),
+                totals.get('wall', 0),
+                totals.get('junction', 0),
             )
             + cam.status_text()
         )
-        self._place_labels()
 
     def _model_view_projection(self):
         # Clip planes off the file's own size - see MDATViewer.paintGL.
@@ -666,7 +665,7 @@ class SCLDViewer(CameraEventMixin, QOpenGLWidget):
         GL.glEnable(GL.GL_BLEND)
         GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
         GL.glPolygonMode(GL.GL_FRONT_AND_BACK, GL.GL_FILL)
-        self._update_stats_label()
+        self._refresh_stats()
 
         mvp = self._model_view_projection()
 

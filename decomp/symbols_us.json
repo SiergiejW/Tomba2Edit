@@ -16543,17 +16543,25 @@
 "A00",
 2148706716
 ],
+"f_AppendAreaProgressTimeGlyphs": [
+"MAIN",
+2147992524
+],
 "f_AppendBerryNutsScoreGlyphs": [
 "MAIN",
-2147993172
+2147993224
 ],
 "f_AppendDialogueIconGlyph": [
 "MAIN",
-2147993472
+2147993800
 ],
 "f_AppendDialogueNumberGlyphs": [
 "MAIN",
 2147992228
+],
+"f_AppendDialogueObjectiveGlyphs": [
+"MAIN",
+2147993472
 ],
 "f_AppendFireflyCountGlyphs": [
 "MAIN",
@@ -16561,7 +16569,7 @@
 ],
 "f_AppendIceCandyCountGlyphs": [
 "MAIN",
-2147993224
+2147993172
 ],
 "f_AppendItemNameToPopupText": [
 "MAIN",
@@ -16573,7 +16581,7 @@
 ],
 "f_AppendReflectorProgressGlyphs": [
 "MAIN",
-2147992524
+2147993060
 ],
 "f_AppendWaterTempleActorModelPart": [
 "A08",
@@ -16829,7 +16837,7 @@
 ],
 "f_ComputeDirectionalStereoVolume": [
 "MAIN",
-2147961584
+2147961440
 ],
 "f_ConfigureEvilPigGateForCurrentArea": [
 "A09",
@@ -17545,7 +17553,7 @@
 ],
 "f_LoadClosedClamshellStateScript": [
 "A08",
-2148729708
+2148729892
 ],
 "f_LoadCurrentScriptActorScript": [
 "MAIN",
@@ -17765,7 +17773,7 @@
 ],
 "f_RefreshSoundEffectHandleLifetime": [
 "MAIN",
-2147966244
+2147961400
 ],
 "f_ReleaseActorModelParts": [
 "MAIN",
@@ -18078,6 +18086,10 @@
 "f_RetireInteriorSceneChildren": [
 "MAIN",
 2147641884
+],
+"f_RetireSceneController": [
+"MAIN",
+2147986896
 ],
 "f_RetractDryingRackSegments": [
 "A00",
@@ -18469,7 +18481,7 @@
 ],
 "f_SetCommonAudioMixTarget": [
 "MAIN",
-2147986896
+2147966244
 ],
 "f_SetCurrentScriptActorMode": [
 "MAIN",
@@ -18858,6 +18870,10 @@
 "f_StopSequencedMusic": [
 "MAIN",
 2147962440
+],
+"f_StopSoundEffectHandle": [
+"MAIN",
+2147961584
 ],
 "f_StopVoicePlayback": [
 "MAIN",
@@ -19337,7 +19353,7 @@
 ],
 "f_UpdateClosedClamshellApproachInteraction": [
 "A08",
-2148729892
+2148729708
 ],
 "f_UpdateClosedClamshellQuestActor": [
 "A08",
@@ -19421,7 +19437,7 @@
 ],
 "f_UpdateDialogueTextAnimation": [
 "MAIN",
-2147997100
+2147997076
 ],
 "f_UpdateDonglinInteriorEntranceActor": [
 "A06",

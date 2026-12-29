@@ -5695,4 +5695,7 @@ STRINGS = {
     "Recent ROMs": "हाल के ROM",
     "File not found": "फ़ाइल नहीं मिली",
     "{0} no longer exists and was removed from the list.": "{0} अब वहाँ नहीं है, इसलिए उसे सूची से हटा दिया गया।",
+    "Ceiling (Grapple)": "छत (हुक)",
+    "Wall (Grapple)": "दीवार (हुक)",
+    "Steep face (Grapple)": "खड़ी सतह (हुक)",
 }

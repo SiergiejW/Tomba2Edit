@@ -104,28 +104,16 @@ class PickingMixin:
             if self._face_instance is None or self._pick_vertices is None:
                 self._build_face_index()
             vertices, faces = self._walked_vertices(), self._pick_faces
-            a = vertices[faces[:, 0]]
-            edge1 = vertices[faces[:, 1]] - a
-            edge2 = vertices[faces[:, 2]] - a
-            pvec = np.cross(direction, edge2)
-            det = np.einsum("ij,ij->i", edge1, pvec)
-            live = np.abs(det) > 1e-12
-            inv = np.zeros_like(det)
-            inv[live] = 1.0 / det[live]
-            tvec = origin - a
-            u = np.einsum("ij,ij->i", tvec, pvec) * inv
-            qvec = np.cross(tvec, edge1)
-            v = np.einsum("j,ij->i", direction, qvec) * inv
-            t = np.einsum("ij,ij->i", edge2, qvec) * inv
-            # Only a face turned towards the camera, by GL's rule (counter-clockwise on screen). A
-            # click goes through a back face, such as a room's hidden outer wall.
-            front = polygon_pick.front_facing(self._model_view_projection(), vertices, faces, det)
-            hit = live & front & (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6) & (t > 1e-6)
+            rows, distances = polygon_pick.ray_hits(
+                origin, direction, vertices, faces, mvp=self._model_view_projection()
+            )
+            owners = self._face_instance[rows]
+            hit = np.ones(len(rows), dtype=bool)
             if not self.views.ortho and self._drawmap is not None and not isinstance(self.view, int):
-                hit &= ~self._drawmap.faces
+                hit &= ~self._drawmap.faces[rows]
             hidden = self.hidden_groups | self._flip_hidden()
             if hidden:
-                hit &= ~np.isin(self._face_instance, np.fromiter(hidden, dtype=np.int64))
+                hit &= ~np.isin(owners, np.fromiter(hidden, dtype=np.int64))
             if hit.any():
                 # A room is picked only when the ray hits no other object, because a ray through an
                 # object usually also hits the room's floor or wall.
@@ -143,7 +131,7 @@ class PickingMixin:
                         dtype=np.int64,
                     )
                 if len(rooms):
-                    inside = hit & ~np.isin(self._face_instance, rooms)
+                    inside = hit & ~np.isin(owners, rooms)
                     if inside.any():
                         hit = inside
                 # Polygons drawn by an actor's routine (glare, flames, a chain's glow) are separate
@@ -162,18 +150,19 @@ class PickingMixin:
                         dtype=np.int64,
                     )
                 if len(drawn):
-                    real = hit & ~np.isin(self._face_instance, drawn)
+                    real = hit & ~np.isin(owners, drawn)
                     if real.any() and (
-                        np.where(real, t, np.inf).min() <= np.where(hit, t, np.inf).min() + DRAWN_PICK_SLACK
+                        distances[real].min() <= distances[hit].min() + DRAWN_PICK_SLACK
                     ):
                         hit = real
-                which = int(np.argmin(np.where(hit, t, np.inf)))
-                hit_instance = int(self._face_instance[which])
+                nearest = int(np.argmin(np.where(hit, distances, np.inf)))
+                which = int(rows[nearest])
+                hit_instance = int(owners[nearest])
                 # A recorded effect's frame is its first frame's row.
                 flip = getattr(self.instances[hit_instance], "flip", None)
                 if flip is not None:
                     hit_instance, self._last_face = flip[0], None
-                hit_distance = float(t[which])
+                hit_distance = float(distances[nearest])
                 self._last_face = None if hit_instance in self._walkers else which
 
         near = None if self.views.mode == 6 else self._pick_marker(x, y, origin, direction)
@@ -235,27 +224,53 @@ class PickingMixin:
         matrix = self._model_view_projection()
         right, up = (np.asarray(v, dtype=np.float64) for v in self._camera_axes())
         hidden = self.hidden_groups | self._flip_hidden()
-        best = None
+        indices = []
+        points = np.empty((len(self._sprite_quads), 4, 3), dtype=np.float64)
+        billboards, centres, offsets = [], [], []
         for quad in self._sprite_quads:
             if quad.index in hidden or (quad.pickup and not self.show_pickups):
                 continue
             placed = quad.frame_now(self._sprite_tick)
             if placed is None:
                 continue
+            row = len(indices)
+            indices.append(quad.index)
             if quad.corners is not None:
-                corners = list(self._corners(quad))
+                points[row] = self._corners(quad)
             else:
                 at = self.instances[quad.index] if 0 <= quad.index < len(self.instances) else quad
-                centre = self._walked(np.array((at.x, at.y, at.z)) / UNIT_SCALE, quad.index)
+                billboards.append(row)
+                centres.append((at.x, at.y, at.z))
                 units = quad.units / UNIT_SCALE
                 left = -placed.origin_x * units
                 right_px = (placed.width - placed.origin_x) * units
                 top = placed.origin_y * units
                 bottom = (placed.origin_y - placed.height) * units
-                corners = [
-                    centre + right * ox + up * oy
-                    for ox, oy in ((left, top), (left, bottom), (right_px, bottom), (right_px, top))
-                ]
+                offsets.append((left, right_px, top, bottom))
+        if not indices:
+            return None
+        if billboards:
+            xyz = np.asarray(centres, dtype=np.float64) / UNIT_SCALE
+            if self._walkers:
+                for i, row in enumerate(billboards):
+                    xyz[i] = self._walked(xyz[i], indices[row])
+            shifts = np.asarray(offsets)
+            points[billboards] = (
+                xyz[:, None, :] + shifts[:, [0, 0, 1, 1], None] * right
+                + shifts[:, [2, 3, 3, 2], None] * up
+            )
+        # Cull whole cards in clip space before running the exact Qt pixel
+        # test. Leave a margin for float rounding at sprite boundaries.
+        points = points[:len(indices)]
+        mvp = np.asarray(matrix.data(), dtype=np.float32).reshape(4, 4)
+        clip = points.astype(np.float32) @ mvp[:3] + mvp[3]
+        cursor = (2 * x / max(1, self.width()) - 1, 1 - 2 * y / max(1, self.height()))
+        delta = clip[:, :, :2] - clip[:, :, 3:] * cursor
+        margin = 1e-5 * max(1.0, np.abs(points).max() * np.abs(mvp).max())
+        keep = (delta.min(axis=1) <= margin) & (delta.max(axis=1) >= -margin)
+        best = None
+        for row in np.flatnonzero(keep.all(axis=1)):
+            corners = points[row]
             screen = []
             for point in corners:
                 q = matrix.map(QVector4D(*point, 1.0))
@@ -275,7 +290,7 @@ class PickingMixin:
             centre = np.mean(corners, axis=0)
             distance = float(np.dot(centre - origin, direction))
             if distance > 0 and (best is None or distance < best[1]):
-                best = (quad.index, distance)
+                best = (indices[row], distance)
         return best
 
     def _pick_marker(self, x, y, origin, direction):

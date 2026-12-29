@@ -5694,4 +5694,7 @@ STRINGS = {
     "Recent ROMs": "Վերջին ROM-երը",
     "File not found": "Ֆայլը չի գտնվել",
     "{0} no longer exists and was removed from the list.": "{0} այլևս այնտեղ չէ, ուստի հեռացվել է ցանկից։",
+    "Ceiling (Grapple)": "Առաստաղ (կեռ)",
+    "Wall (Grapple)": "Պատ (կեռ)",
+    "Steep face (Grapple)": "Զառիթափ նիստ (կեռ)",
 }

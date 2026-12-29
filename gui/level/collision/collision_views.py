@@ -582,8 +582,7 @@ class Board(LevelViewer):
             self.update()
 
     def _update_stats_label(self):
-        self.stats_label.setText(self.camera_controls.status_text())
-        self._place_labels()
+        self._set_stats_text(self.camera_controls.status_text())
 
     # A level's own selection has no place here.
     def pick(self, x, y):
