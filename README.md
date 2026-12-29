@@ -43,7 +43,8 @@ New levels are added to the game without replacing the original ones. A project 
 2. Select **Full copy** to copy everything, or **Bare terrain** to copy only the terrain, collision,
    textures, background, doors, passages and rooms.
 3. Under **Opens at**, tick the entrances that should open the new level instead of the original. If no
-   entrance is ticked, the level can only be opened with *Test run*.
+   entrance is ticked, the level can only be reached with *Test run*, or through a door or warp post that
+   you add in the editor.
 4. Edit the new level like any other: replace its geometry with your own from Blender, draw its
    collision, and add objects, NPCs, doors and music.
 
@@ -55,7 +56,6 @@ New levels are added to the game without replacing the original ones. A project 
   progress. Crystals and chests are counted separately.
 * Imported geometry has no collision. Tomba passes through it until collision is added in the
   [collision editor](docs/collision-editing.md).
-* Doors and warp posts added in the editor can lead to a new level.
 * New levels work in every full release of the game, but not in the demos. See
   [version support](docs/version-support.md).
 
@@ -173,7 +173,7 @@ contain the voices and the streamed music. See [disc images](docs/disc-images.md
 * [Skip the intro](docs/skip-intro.md) and go straight to the title screen
 * View the game's code next to its decompiled C code
 
-**Interface languages (25):** English, Arabic, Armenian, Bengali, Chinese, Czech, Dutch, Estonian,
+**Interface languages (25):** English, Arabic, Armenian, Bengali, Chinese (Simplified), Czech, Dutch, Estonian,
 Finnish, French, German, Hindi, Indonesian, Italian, Japanese, Latvian, Polish, Portuguese, Russian,
 Slovenian, Spanish, Swedish, Turkish, Ukrainian and Urdu.
 
