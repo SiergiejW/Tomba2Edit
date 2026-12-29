@@ -516,6 +516,12 @@ class BGMPViewer(QWidget):
         self._update_info(
             _tr('tile ({0},{1}) = 0x{2:04X}: page cell {3} at ({4},{5}), palette {6}').format(col, row, tile.raw, tile.cell, tile.page_x, tile.page_y, tile.palette))
 
+    def select_tile(self, col, row):
+        """Pick a tile of the map as a click on it does, and bring it into view."""
+        self._on_background_clicked(col * TILE, row * TILE)
+        area = self.background_canvas._tile_rect(col, row).center()
+        self.background_scroll.ensureVisible(area.x(), area.y(), 100, 100)
+
     def _on_page_clicked(self, x, y):
         if not self.bgmp_data:
             return

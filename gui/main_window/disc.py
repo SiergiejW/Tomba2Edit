@@ -21,6 +21,8 @@ from formats.executable.mainbin_editor import (
 from formats.executable.sop_editor import (
     SopEditError,
     repack_pool as sop_repack_pool)
+from game import game_build
+from game.run_layouts import SERIALS
 from gui.i18n import tr as _tr
 from gui.main_window import recent as recent_files
 
@@ -40,6 +42,13 @@ class DiscMixin:
             if folder and os.path.isdir(folder) and folder not in hints:
                 hints.append(folder)
 
+        # A .t2p is unpacked elsewhere: what counts is where the file itself is.
+        beside = (os.path.dirname(os.path.abspath(self._project_file_path)) if self._project_file_path
+                  else self._project_snapshot_path)
+        add(source_disc.relative_folder(self.source_disc, beside))
+        if self._project_file_path:
+            add(beside)
+            add(os.path.dirname(beside))
         add(self._project_snapshot_path)
         if self._project_snapshot_path:
             add(os.path.dirname(self._project_snapshot_path))
@@ -164,7 +173,7 @@ class DiscMixin:
         if not ask:
             return None
 
-        wanted = source_disc.describe(self.source_disc)
+        wanted = self._wanted_disc()
         known = bool(self.source_disc)
         answer = QMessageBox.question(
             self, _tr("Which disc?"),
@@ -186,15 +195,50 @@ class DiscMixin:
         if not path:
             return None
 
-        if known and not source_disc.matches(path, self.source_disc):
-            proceed = QMessageBox.warning(
-                self, _tr("That's a different disc"),
-                _tr("{0} isn't the image this project was made from ({1}).\n\nBuilding from the wrong disc produces something that looks right and is subtly not - a different region or revision puts the game's files in different places.\n\nUse it anyway?").format(os.path.basename(path), wanted),
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No)
-            if proceed != QMessageBox.StandardButton.Yes:
-                return None
+        if not self._right_disc(path):
+            return None
         return self.attach_source_disc(path)
+
+    @staticmethod
+    def _version_name(exe):
+        """The release and serial of a MAIN.EXE's bytes, "" when it is none that is known."""
+        name = game_build.layout_name(exe or b"")
+        return f"{_tr(game_build.LABELS[name])}, {SERIALS[name]}" if name else ""
+
+    def _project_version(self):
+        try:
+            with open(self.mainexe_viewer.exe_path or "", "rb") as f:
+                return self._version_name(f.read(game_build.EXE_HEADER))
+        except OSError:
+            return ""
+
+    def _disc_version(self, path):
+        try:
+            return self._version_name(voice.extract_file(source_disc.data_track(path), "MAIN.EXE"))
+        except Exception:                       # not a disc: attach_source_disc() says so
+            return ""
+
+    def _wanted_disc(self):
+        """The disc this project needs, with the release it is."""
+        return ": ".join(filter(None, (self._project_version(), source_disc.describe(self.source_disc))))
+
+    def _right_disc(self, path):
+        """Whether to go on with the disc at `path`: it is the project's, or the user said to use it anyway."""
+        if source_disc.matches(path, self.source_disc):
+            return True
+        try:
+            source_disc.fingerprint(path)
+        except source_disc.SourceDiscError:
+            return True                         # attach_source_disc() says what is wrong with it
+        version, needed = self._disc_version(path), self._project_version()
+        if not (self.source_disc or {}).get("digest") and (not needed or version == needed):
+            return True                         # nothing recorded to tell them apart by
+        offered = ": ".join(filter(None, (version, os.path.basename(path))))
+        return QMessageBox.warning(
+            self, _tr("That's a different disc"),
+            _tr("{0} isn't the image this project was made from ({1}).\n\nBuilding from the wrong disc produces something that looks right and is subtly not - a different region or revision puts the game's files in different places.\n\nUse it anyway?").format(offered, self._wanted_disc()),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
 
     @staticmethod
     def _legacy_source_disc(manifest):
@@ -223,7 +267,7 @@ class DiscMixin:
         path, _ = QFileDialog.getOpenFileName(
             self, _tr("Attach the disc image this project was made from"),
             start, _tr(source_disc.FILTER))
-        if not path:
+        if not path or (getattr(self, "dat_file", None) and not self._right_disc(path)):
             return
         track = self.attach_source_disc(path)
         if track:

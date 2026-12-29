@@ -28,6 +28,7 @@ class ViewerDispatchMixin:
         """Point the IMG tab at the disc that just opened."""
         folder = os.path.dirname(self.dat_file) if self.dat_file else None
         self.img_browser.load(folder)
+        self.img_browser.set_area_names(self._area_names())
 
     def _tab_changed(self, index=None):
         """Fill the Translation tab the first time it is looked at.

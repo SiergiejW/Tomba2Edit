@@ -56,6 +56,7 @@ class LabelsMixin:
         # path from a disc that has since been closed and cleaned up.
         self.bins_viewer.set_descriptions(self.labels.bins if self.labels else None)
         self.voice_panel.set_area_labels(self.labels.bins if self.labels else None)
+        self.img_browser.set_area_names(self._area_names())
         self.builtin_labels_action.setEnabled(self.labels_override is not None)
 
         if self.labels is None:

@@ -1,5 +1,10 @@
 # English (the key) is shown wherever an entry is missing.
 STRINGS = {
+    "Show texture and CLUT in IDX": "Pokaži teksturo in CLUT v IDX",
+    "Go to asset...": "Pojdi na sredstvo...",
+    "What uses this texture": "Kaj uporablja to teksturo",
+    "tile ({0}, {1})": "ploščica ({0}, {1})",
+    "piece {0}": "kos {0}",
     'As in this level': 'Kot v tej stopnji',
     "Couldn't change the save point": 'Točke shranjevanja ni bilo mogoče spremeniti',
     'Look': 'Videz',

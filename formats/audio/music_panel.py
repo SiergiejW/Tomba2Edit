@@ -195,6 +195,9 @@ class MusicPanel(QWidget):
         self.sequence_list = self.transport.add_list(
             columns=[N_("Index"), N_("Length"), N_("Slot"), N_("From"), N_("Use"), N_("Instruments")],
             source=_tr("Sequences"), previews=True)
+        # A double click opens the piano roll here; Return and the button still play.
+        self.sequence_list.cellDoubleClicked.disconnect()
+        self.sequence_list.cellDoubleClicked.connect(lambda *_: self._edit_notes())
         # Only the sequences get a thumbnail. Theirs is free - the
         # notes are already in the file, and drawing them costs a
         # parse. A track's would mean decoding XA off the disc for

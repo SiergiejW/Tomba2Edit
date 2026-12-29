@@ -1,5 +1,10 @@
 # English (the key) is shown wherever an entry is missing.
 STRINGS = {
+    "Show texture and CLUT in IDX": "Rādīt tekstūru un CLUT IDX skatā",
+    "Go to asset...": "Pāriet uz resursu...",
+    "What uses this texture": "Kas izmanto šo tekstūru",
+    "tile ({0}, {1})": "flīze ({0}, {1})",
+    "piece {0}": "gabals {0}",
     'As in this level': 'Kā šajā līmenī',
     "Couldn't change the save point": 'Neizdevās mainīt saglabāšanas punktu',
     'Look': 'Izskats',

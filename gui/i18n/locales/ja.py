@@ -1,5 +1,10 @@
 # English (the key) is shown wherever an entry is missing.
 STRINGS = {
+    "Show texture and CLUT in IDX": "IDXでテクスチャとCLUTを表示",
+    "Go to asset...": "アセットへ移動...",
+    "What uses this texture": "このテクスチャの使用箇所",
+    "tile ({0}, {1})": "タイル ({0}, {1})",
+    "piece {0}": "ピース {0}",
     'As in this level': 'このレベルと同じ',
     "Couldn't change the save point": 'セーブポイントを変更できませんでした',
     'Look': '見た目',

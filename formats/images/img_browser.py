@@ -25,14 +25,14 @@ import struct
 from threading import Event
 
 from PyQt6.QtCore import QObject, QRectF, Qt, QThreadPool, pyqtSignal
-from PyQt6.QtGui import QColor
+from PyQt6.QtGui import QColor, QGuiApplication
 from PyQt6.QtWidgets import (
     QAbstractItemView, QCheckBox, QHBoxLayout, QHeaderView, QLabel,
     QMenu, QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout,
     QWidget,
 )
 
-from formats.images import img_codec
+from formats.images import img_codec, texture_users
 from gui.widgets import panel_title
 from psx import vram_preview
 from psx.vram_viewer import VRAMViewer, decode_vram_bytes
@@ -148,21 +148,33 @@ class _Preview(QObject):
         except Exception as exc:
             self.finished.emit(self, None, str(exc))
             return
-        if not self.cancelled.is_set():
-            self.finished.emit(self, result, "")
+        if self.cancelled.is_set():
+            return
+        self.finished.emit(self, result, "")
+        self.warm()
+
+    def warm(self):
+        """Read what the menu's list of users needs, so it opens at once."""
+        try:
+            texture_users.warm(os.path.dirname(self.path), self.source and self.source[2], self.cancelled.is_set)
+        except (OSError, ValueError, RuntimeError, struct.error):
+            pass                            # read again when it is asked for
 
 
 class IMGBrowser(QWidget):
     """Every chunk in TOMBA2.IMG, and one of them opened."""
 
     show_in_idx = pyqtSignal(int, int, int, int, int)
+    show_users = pyqtSignal(list)           # [texture_users.User] of the texel right-clicked
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.cd_folder = None
         self._chunks = []
         self._pending = None
+        self._warming = None
         self._previews = OrderedDict()
+        self._area_names = {}
 
         self.table = QTableWidget(0, len(COLUMNS), self)
         self.table.setHorizontalHeaderLabels([_tr(c) for c in COLUMNS])
@@ -223,16 +235,46 @@ class IMGBrowser(QWidget):
         layout.addWidget(splitter)
 
     def _texture_menu(self, position):
-        target = self.viewer.texture_at(position)
-        if target is None:
+        if self.viewer.vram_bytes is None:
             return
-        chunk, _, _, address, colours = target
+        target, users = self.viewer.texture_at(position), []
         menu = QMenu(self)
         action = menu.addAction(_tr("Show texture and CLUT in IDX"))
-        action.setText(f"{action.text()}\t{chunk:02X}.VRAM · 0x{address:X} · {colours}")
-        if menu.exec(self.viewer.canvas.mapToGlobal(position)) == action:
-            self.show_in_idx.emit(*target)
+        action.setEnabled(target is not None)
+        go = menu.addAction(_tr("Go to asset..."))
+        if target is not None:
+            chunk, x, y, address, colours = target
+            action.setText(f"{action.text()}\t{chunk:02X}.VRAM · 0x{address:X} · {colours}")
+            QGuiApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                users = texture_users.find(self.cd_folder, chunk, x, y, address)
+            except (OSError, ValueError, struct.error):
+                pass
+            finally:
+                QGuiApplication.restoreOverrideCursor()
+        # Greyed out where no file draws it: the font, the menus and what the game's code draws.
+        go.setEnabled(bool(users))
+        if users:
+            go.setText(f"{go.text()}\t{len(users)}")
+        picked = menu.exec(self.viewer.canvas.mapToGlobal(position))
         menu.deleteLater()
+        if picked is None:
+            return
+        if picked is action:
+            self.show_in_idx.emit(*target)
+        elif picked is go:
+            self.show_users.emit(users)
+
+    def set_area_names(self, names):
+        """{chunk: "AREA_04 Town of the Fishermen"}, as the tree has them."""
+        self._area_names = dict(names)
+        for row, c in enumerate(self._chunks):
+            item = self.table.item(row, 0)
+            if c is not None and item is not None:
+                item.setText(self._area_name(c["chunk"]))
+
+    def _area_name(self, chunk):
+        return self._area_names.get(chunk) or f"AREA_{chunk:02X}"
 
     def load(self, cd_folder):
         """Point the browser at an open disc's CD folder."""
@@ -261,7 +303,7 @@ class IMGBrowser(QWidget):
         self.table.setRowCount(len(chunks) + 1)
         self.table.setItem(0, 0, QTableWidgetItem(_tr(ALL_CHUNKS)))
         for row, c in enumerate(chunks, start=1):
-            cells = (f"AREA_{c['chunk']:02X}",
+            cells = (self._area_name(c["chunk"]),
                      f"0x{c['start']:X}", f"0x{c['end']:X}",
                      f"0x{c['size']:X}",
                      str(c["shards"]) if c["shards"] else "-",
@@ -295,6 +337,13 @@ class IMGBrowser(QWidget):
         if self._pending is not None:
             self._pending.cancelled.set()
             self._pending = None
+        if self._warming is not None:
+            self._warming.cancelled.set()
+            self._warming = None
+
+    def stop(self):
+        """The window is closing."""
+        self._cancel_preview()
 
     def _on_chunk_selected(self):
         self._cancel_preview()
@@ -311,6 +360,7 @@ class IMGBrowser(QWidget):
         cached = self._previews.pop(job.source, None)
         if cached is not None and cached[0] == job.level:
             self._preview_ready(job, cached[1], "")
+            QThreadPool.globalInstance().start(job.warm)
             return
         name = _tr("TOMBA2.IMG (all chunks)") if c is None else f"AREA_{c['chunk']:02X}.IMG"
         self.viewer.info_label.setText(f"{name} …")
@@ -320,7 +370,7 @@ class IMGBrowser(QWidget):
     def _preview_ready(self, job, result, error):
         if job is not self._pending:
             return  # switched areas or opened another disc
-        self._pending = None
+        self._pending, self._warming = None, job
         if result is None:
             self.viewer.info_label.setText(_tr("Couldn't read TOMBA2.IMG: {0}").format(error))
             return

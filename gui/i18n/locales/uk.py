@@ -1,5 +1,10 @@
 # English (the key) is shown wherever an entry is missing.
 STRINGS = {
+    "Show texture and CLUT in IDX": "Показати текстуру й CLUT в IDX",
+    "Go to asset...": "Перейти до ресурсу...",
+    "What uses this texture": "Що використовує цю текстуру",
+    "tile ({0}, {1})": "тайл ({0}, {1})",
+    "piece {0}": "фрагмент {0}",
     'As in this level': 'Як на цьому рівні',
     "Couldn't change the save point": 'Не вдалося змінити точку збереження',
     'Look': 'Вигляд',

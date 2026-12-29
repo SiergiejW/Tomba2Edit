@@ -1,5 +1,10 @@
 # English (the key) is shown wherever an entry is missing.
 STRINGS = {
+    "Show texture and CLUT in IDX": "Dokuyu ve CLUT'u IDX'te göster",
+    "Go to asset...": "Varlığa git...",
+    "What uses this texture": "Bu dokuyu kullananlar",
+    "tile ({0}, {1})": "karo ({0}, {1})",
+    "piece {0}": "parça {0}",
     'As in this level': 'Bu bölümdeki gibi',
     "Couldn't change the save point": 'Kayıt noktası değiştirilemedi',
     'Look': 'Görünüm',

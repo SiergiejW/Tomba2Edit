@@ -649,6 +649,16 @@ class SPRTViewer(QWidget):
         else:
             self._show_current()
 
+    def select_piece(self, sprite, piece):
+        """Show a sprite on its own with one of its pieces picked, as clicking the two rows does."""
+        self.select_sprite(sprite)
+        for row in range(self.piece_table.rowCount()):
+            if self.piece_table.item(row, 0).data(Qt.ItemDataRole.UserRole) == piece:
+                self.piece_table.selectRow(row)
+                self.piece_table.scrollToItem(self.piece_table.item(row, 0))
+                break
+        self.sprite_table.scrollToItem(self.sprite_table.item(sprite, INDEX_COLUMN))
+
     # --- drawing ---
 
     def _sprite_image(self, index):

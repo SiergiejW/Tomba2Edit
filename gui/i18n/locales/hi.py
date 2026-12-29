@@ -1,5 +1,10 @@
 # English (the key) is shown wherever an entry is missing.
 STRINGS = {
+    "Show texture and CLUT in IDX": "IDX में टेक्सचर और CLUT दिखाएँ",
+    "Go to asset...": "एसेट पर जाएँ...",
+    "What uses this texture": "इस टेक्सचर का उपयोग कहाँ होता है",
+    "tile ({0}, {1})": "टाइल ({0}, {1})",
+    "piece {0}": "टुकड़ा {0}",
     'As in this level': 'जैसा इस लेवल में है',
     "Couldn't change the save point": 'सेव पॉइंट बदला नहीं जा सका',
     'Look': 'रूप',

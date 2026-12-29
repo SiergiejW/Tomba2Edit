@@ -1,5 +1,10 @@
 # English (the key) is shown wherever an entry is missing.
 STRINGS = {
+    "Show texture and CLUT in IDX": "Tampilkan tekstur dan CLUT di IDX",
+    "Go to asset...": "Buka aset...",
+    "What uses this texture": "Yang memakai tekstur ini",
+    "tile ({0}, {1})": "ubin ({0}, {1})",
+    "piece {0}": "potongan {0}",
     'As in this level': 'Seperti di level ini',
     "Couldn't change the save point": 'Titik simpan tidak bisa diubah',
     'Look': 'Tampilan',

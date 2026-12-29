@@ -1,5 +1,10 @@
 # English (the key) is shown wherever an entry is missing.
 STRINGS = {
+    "Show texture and CLUT in IDX": "Ցույց տալ տեքստուրան և CLUT-ը IDX-ում",
+    "Go to asset...": "Անցնել ռեսուրսին...",
+    "What uses this texture": "Ինչն է օգտագործում այս տեքստուրան",
+    "tile ({0}, {1})": "սալիկ ({0}, {1})",
+    "piece {0}": "կտոր {0}",
     'As in this level': 'Ինչպես այս մակարդակում',
     "Couldn't change the save point": 'Չհաջողվեց փոխել պահպանման կետը',
     'Look': 'Տեսք',

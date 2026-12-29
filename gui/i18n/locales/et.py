@@ -1,5 +1,10 @@
 # English (the key) is shown wherever an entry is missing.
 STRINGS = {
+    "Show texture and CLUT in IDX": "Näita tekstuuri ja CLUT-i IDX-is",
+    "Go to asset...": "Mine ressursi juurde...",
+    "What uses this texture": "Mis seda tekstuuri kasutab",
+    "tile ({0}, {1})": "paan ({0}, {1})",
+    "piece {0}": "tükk {0}",
     'As in this level': 'Nagu selles tasemes',
     "Couldn't change the save point": 'Salvestuspunkti ei saanud muuta',
     'Look': 'Välimus',

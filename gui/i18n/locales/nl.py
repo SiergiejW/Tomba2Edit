@@ -1,5 +1,10 @@
 # English (the key) is shown wherever an entry is missing.
 STRINGS = {
+    "Show texture and CLUT in IDX": "Textuur en CLUT in IDX tonen",
+    "Go to asset...": "Ga naar asset...",
+    "What uses this texture": "Wat deze textuur gebruikt",
+    "tile ({0}, {1})": "tegel ({0}, {1})",
+    "piece {0}": "stuk {0}",
     'As in this level': 'Zoals in dit level',
     "Couldn't change the save point": 'Het opslagpunt kon niet worden gewijzigd',
     'Look': 'Uiterlijk',

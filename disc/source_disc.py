@@ -343,6 +343,28 @@ def locate(stored, hints=()):
     return None
 
 
+def beside(stored, base):
+    """`stored` with where the disc is seen from the project in `base`, so the two can move together."""
+    path = (stored or {}).get("path")
+    if not path or not base or not os.path.isfile(path):
+        return stored
+    try:
+        relative = os.path.relpath(path, base)
+    except ValueError:                      # another drive
+        return {k: v for k, v in stored.items() if k != "relative"}
+    return {**stored, "relative": relative.replace(os.sep, "/")}
+
+
+def relative_folder(stored, base):
+    """The folder beside() put the disc in, seen from where the project is now, or None."""
+    relative = (stored or {}).get("relative")
+    if not isinstance(relative, str) or not relative or not base:
+        return None
+    if os.path.isabs(relative) or os.path.splitdrive(relative)[0]:
+        return None
+    return os.path.dirname(os.path.normpath(os.path.join(base, relative)))
+
+
 def record(path):
     """The manifest block for a disc, fingerprint plus where it was."""
     track = data_track(path)

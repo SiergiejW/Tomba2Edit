@@ -1,5 +1,10 @@
 # English (the key) is shown wherever an entry is missing.
 STRINGS = {
+    "Show texture and CLUT in IDX": "在 IDX 中显示纹理和 CLUT",
+    "Go to asset...": "转到资源...",
+    "What uses this texture": "使用此纹理的内容",
+    "tile ({0}, {1})": "图块 ({0}, {1})",
+    "piece {0}": "部件 {0}",
     'As in this level': '与本关卡相同',
     "Couldn't change the save point": '无法更改存档点',
     'Look': '外观',

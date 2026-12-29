@@ -1,5 +1,10 @@
 # English (the key) is shown wherever an entry is missing.
 STRINGS = {
+    "Show texture and CLUT in IDX": "IDX میں ٹیکسچر اور CLUT دکھائیں",
+    "Go to asset...": "ایسٹ پر جائیں...",
+    "What uses this texture": "یہ ٹیکسچر کہاں استعمال ہوتا ہے",
+    "tile ({0}, {1})": "ٹائل ({0}, {1})",
+    "piece {0}": "ٹکڑا {0}",
     'As in this level': 'جیسا اس لیول میں ہے',
     "Couldn't change the save point": 'سیو پوائنٹ تبدیل نہیں ہو سکا',
     'Look': 'شکل',

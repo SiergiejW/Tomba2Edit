@@ -148,6 +148,47 @@ def outline_segments(polygon, vertices):
 
 # --- saying which one it is ------------------------------------------
 
+def look_at(viewer, number):
+    """Turn a view to the front of one of its polygons and ease in on it - from the side when
+    something stands straight in front."""
+    model = viewer.model_data or {}
+    polygons = model.get("polygons") or ()
+    if viewer.selected_polygon != number or not 0 <= number < len(polygons):
+        return                              # something else was picked meanwhile
+    if viewer._face_polygon is None:
+        viewer.sight_distance(np.zeros(3), np.array((0.0, 0.0, -1.0)))
+    vertices, faces, owners = viewer._pick_vertices, viewer._pick_faces, viewer._face_polygon
+    if vertices is None or not (owners == number).any():
+        return
+    normals = np.cross(vertices[faces[:, 1]] - vertices[faces[:, 0]], vertices[faces[:, 2]] - vertices[faces[:, 0]])
+    normal = normals[owners == number].sum(axis=0)
+    if not np.linalg.norm(normal):
+        return
+    normal /= np.linalg.norm(normal)
+    first = polygons[number]["first_vertex"]
+    points = vertices[first:first + polygons[number]["vertex_count"]]
+    controls = viewer.camera_controls
+    centre = points.mean(axis=0)
+    distance = 3.0 * max(np.linalg.norm(points - centre, axis=1).max(), controls.scene_extent * 0.05)
+    side = np.cross(normal, (0.0, 1.0, 0.0) if abs(normal[1]) < 0.9 else (1.0, 0.0, 0.0))
+    side /= np.linalg.norm(side)
+    up = np.cross(side, normal)
+    views = [normal] + [normal * np.cos(tilt) + (side * np.cos(turn) + up * np.sin(turn)) * np.sin(tilt)
+                        for tilt in (0.5, 0.9, 1.2) for turn in np.arange(8) * np.pi / 4]
+    chosen = normal
+    for view in views:
+        eye = centre + view * distance
+        seen = np.einsum("ij,ij->i", normals, eye - vertices[faces[:, 0]]) > 0
+        hit = nearest_face(eye, -view, vertices, faces, seen)
+        if hit is not None and owners[hit[0]] == number:
+            chosen = view
+            break
+    controls.camera_angle_h = float(np.degrees(np.arctan2(-chosen[0], chosen[2])))
+    controls.camera_angle_v = float(np.clip(np.degrees(np.arcsin(np.clip(chosen[1], -1, 1))), -80, 80))
+    controls.glide_to_points(points)
+    viewer.update()
+
+
 def describe_polygon(polygon, *, owner=""):
     """One line naming a picked polygon by what it is in the DAT.
 

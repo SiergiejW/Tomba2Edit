@@ -12,6 +12,7 @@ import time
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QFileDialog, QMessageBox
+from disc import source_disc
 from formats.archive import project_file
 from formats.archive.idx_parser import apply_labels, parse_idx_file
 from formats.audio import snd_edit
@@ -152,13 +153,14 @@ class ProjectMixin:
         self.img_dirty = bool(state.get("img_dirty"))
         self._refresh_edit_status()
 
-    def save_translation_project(self, project_dir=None, announce=True, snapshot_only=False):
+    def save_translation_project(self, project_dir=None, announce=True, snapshot_only=False, beside=None):
         """Snapshot translation work into a reopenable project folder.
 
         `project_dir` is the folder to write, or None to ask for one.
         Passing it is how saving to a .t2p works: that packs this same
         tree up afterwards rather than duplicating any of it - see
-        save_project_file() and formats/archive/project_file.
+        save_project_file() and formats/archive/project_file. `beside` is
+        then the folder the .t2p goes in, which the disc is found from.
 
         BIN/ISO input is extracted to a temporary directory, which is a
         poor place to keep a long-running translation: the character
@@ -376,7 +378,7 @@ class ProjectMixin:
                     # absolute path alone died the moment the project or
                     # the disc moved, and took Build Disc and the spoken
                     # dialogue with it - see disc/source_disc.
-                    "source_disc": self.source_disc,
+                    "source_disc": source_disc.beside(self.source_disc, beside or project_dir),
                     "editor_state": project_state,
                     "window": window_state,
                 }
@@ -660,7 +662,8 @@ class ProjectMixin:
         # same in-place save a folder project gets. Packing is then just
         # zipping what is already correct.
         work = self._project_work_dir()
-        if not self.save_translation_project(work, announce=False):
+        if not self.save_translation_project(work, announce=False,
+                                             beside=os.path.dirname(os.path.abspath(path))):
             return False
         try:
             project_file.pack(work, path)

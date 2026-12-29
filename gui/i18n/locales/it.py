@@ -1,5 +1,10 @@
 # English (the key) is shown wherever an entry is missing.
 STRINGS = {
+    "Show texture and CLUT in IDX": "Mostra texture e CLUT nell'IDX",
+    "Go to asset...": "Vai alla risorsa...",
+    "What uses this texture": "Cosa usa questa texture",
+    "tile ({0}, {1})": "tessera ({0}, {1})",
+    "piece {0}": "pezzo {0}",
     'As in this level': 'Come in questo livello',
     "Couldn't change the save point": 'Impossibile cambiare il punto di salvataggio',
     'Look': 'Aspetto',

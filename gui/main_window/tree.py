@@ -3,8 +3,10 @@
 from PyQt6.QtCore import QItemSelectionModel, QTimer, Qt
 from PyQt6.QtGui import QStandardItemModel
 from PyQt6.QtWidgets import QAbstractItemView, QMenu
+from formats.images.texture_users_dialog import TextureUsersDialog
 from formats.archive.idx_parser import LabelNameDelegate, row_label_data, area_index_of
 from gui.i18n import tr as _tr
+from gui.widgets import polygon_pick
 
 
 class TreeMixin:
@@ -120,6 +122,59 @@ class TreeMixin:
                 if self.widgets_area.currentWidget() == self.vram_viewer:
                     self.vram_viewer.show_texture_clut(x, y, address, colours)
                 return
+
+    def _user_row(self, user):
+        """The Indexed View row of a file that draws a texture, in the area it draws it in if it is there."""
+        rows = self.address_rows.get(user.address, ())
+        return next((r for r in rows if self._area_chunk_index(r) == user.chunk), rows[0] if rows else None)
+
+    def show_texture_users(self, users):
+        """The files drawing a texel of the IMG view: a list to go from, or straight there when it is one."""
+        if getattr(self, "_users_dialog", None) is not None:
+            self._users_dialog.close()
+        files = {}
+        for user in users:
+            if self._user_row(user) is not None:
+                files.setdefault(user.address, []).append(user)
+        if not files:
+            return
+        if len(files) == 1 and len(users) == 1:
+            self.reveal_texture_user(users[0])
+            return
+        names, listed = self._area_names(), []
+        for own in files.values():
+            row = self._user_row(own[0])
+            listed.append((f"{names.get(self._area_chunk_index(row), '')} · {row.text()}", row.icon(), own))
+        dialog = self._users_dialog = TextureUsersDialog(listed, self)
+        dialog.chosen.connect(self.reveal_texture_user)
+        dialog.destroyed.connect(lambda _=None, d=dialog: self._users_dialog_gone(d))
+        dialog.show()
+
+    def _users_dialog_gone(self, dialog):
+        if getattr(self, "_users_dialog", None) is dialog:
+            self._users_dialog = None
+
+    def reveal_texture_user(self, user):
+        """Open a file in the Indexed View with the part of it that draws a texture picked, as if clicked."""
+        row = self._user_row(user)
+        if row is None or not self._reveal_idx_item(row):
+            return
+        shown = self.widgets_area.currentWidget()
+        if shown is not self.widgets.get(user.kind):
+            return
+        if user.kind == "SPRT":
+            self.sprt_viewer.select_piece(*user.ref)
+        elif user.kind == "BGMP":
+            self.bgmp_viewer.select_tile(*user.ref)
+        else:
+            viewer = self.mdat_viewer if user.kind == "MDAT" else self.smst_viewer
+            if user.kind == "MDAT":
+                self.mdat_tabs.setCurrentWidget(self.mdat_panel)
+            elif user.owner in viewer.hidden_groups:
+                self.smst_panel._show_all()
+            viewer.select(polygon=user.ref)
+            # After the layout: a view shown for the first time has no size yet.
+            QTimer.singleShot(0, lambda: polygon_pick.look_at(viewer, user.ref))
 
     def _reveal_idx_item(self, target):
         target_index = self.tree_view.model().indexFromItem(target)
