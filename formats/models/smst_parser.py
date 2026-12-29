@@ -222,6 +222,22 @@ def _read_packets(data, at, count, stride, layout, codes, model, group):
         at += stride
 
 
+def texture_polygons(data, pages):
+    """Read texture references for selected pages without building meshes."""
+    for _, offset, tris, quads, _ in smst_groups(data):
+        at = offset + GROUP_HEADER
+        for count, stride, uvs in ((tris, TRI_SIZE, TRI_UVS), (quads, QUAD_SIZE, QUAD_UVS)):
+            for ind in range(at + 3, at + count * stride, stride):
+                page = data[ind + 11] & 0x1f
+                if page in pages:
+                    yield {
+                        "page": page,
+                        "clut": _clut_address(struct.unpack_from("<h", data, ind + 7)[0]),
+                        "texels": [(data[ind + u], data[ind + v]) for u, v in uvs],
+                    }
+            at += count * stride
+
+
 def parse_smst(data, address=0):
     """Every part of one SMST blob, decoded into the same model dict
     formats/geometry/mdat.py returns, with a `groups` list saying which slice of

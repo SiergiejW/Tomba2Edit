@@ -11,7 +11,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from PyQt6.QtCore import QPointF
 from PyQt6.QtWidgets import QApplication
 
-from formats.images import img_colours
+from formats.images import img_codec, img_colours
 from psx import vram, vram_preview as preview, vram_viewer as viewer
 
 
@@ -86,6 +86,149 @@ class ImageColours(unittest.TestCase):
         self.assertTrue(np.array_equal(actual, plain._through_clut().ravel()))
         plain.mode_box.setCurrentIndex(plain.mode_box.findData(viewer.MODE_DIRECT))
         self.assertEqual(plain._image, viewer.vram_direct_image(self.raw))
+
+    def test_animation_uses_first_frame_and_keeps_adjacent_art(self):
+        labels = np.zeros((512, 4096), np.int32)
+        lava = labels[:256, 2560:2816]
+        lava[:64, :64] = self.red + 1
+        lava[64:72, 64:72] = self.blue + 1
+        missing = labels == 0
+        labels[missing] = self.blue + 1
+        shards = [(576, 0, 256, 256), (816, 204, 16, 52)]
+        # A custom first-frame CLUT in the local bank should propagate.
+        local = vram.clut_address(0x3f33)
+        self.raw[local+2] = 31
+        lava[:64, :64] = local + 1
+        img_colours._animation_sheets(labels, missing, self.raw, shards, 14, Path('.'))
+        self.assertEqual(lava[64, 64], self.blue + 1)
+        self.assertEqual(lava[127, 255], local + 1)
+        self.assertEqual(lava[255, 127], local + 1)
+        self.assertEqual(lava[255, 128], self.blue + 1)
+
+    def test_shared_model_needs_identical_art_and_palette_and_keeps_local_uvs(self):
+        # A tiny DAT containing one model for the other half of a shared sheet.
+        with tempfile.TemporaryDirectory() as root:
+            cd = Path(root)
+            idx, dat, img = (cd / ('TOMBA2.' + ext) for ext in ('IDX', 'DAT', 'IMG'))
+            clut = 0x7fe3
+            packet = bytearray(44)
+            packet[3] = 60
+            struct.pack_into('<BBHBBHBBBB', packet, 8, 0, 0, clut, 15, 0, 24, 0, 7, 15, 7)
+            dat.write_bytes(struct.pack('<HHIHH12x', 0, 1, 8, 0, 1) + packet)
+            indices = bytearray(128 * 256)
+            indices[:8] = b'\x11' * 8
+            palette = bytes(2) + b'\x1f' + bytes(29)
+            art = img_codec.compress(indices, 64)
+            bank = img_codec.compress(palette, 16)
+            header = struct.pack('<I', 2)
+            header += struct.pack('<4HI', 512, 256, 64, 256, len(art))
+            header += struct.pack('<4HI', 560, 511, 16, 1, len(bank))
+            img.write_bytes(header.ljust(2048, b'\0') + art + bank)
+            table = bytearray(33 * 2048)
+            struct.pack_into('<6I', table, 32 * 2048, 0, img.stat().st_size, 0,
+                             dat.stat().st_size, 1, 0)
+            idx.write_bytes(table)
+            raw = viewer.decode_vram_bytes(img.read_bytes())
+            labels = np.zeros((512, 4096), np.int32)
+            labels[256, 2048] = self.blue + 1
+            img_colours._shared_models(labels, raw, (idx, dat, 10))
+            self.assertEqual(labels[256, 2048], self.blue + 1)
+            self.assertEqual(labels[263, 2063], clut*32+1)
+            self.assertEqual(labels[263, 2064], 0)
+            for offset in (256*2048+1024, clut*32+2):
+                edited = raw.copy()
+                edited[offset] ^= 1
+                labels.fill(0)
+                img_colours._shared_models(labels, edited, (idx, dat, 10))
+                self.assertFalse(labels.any())
+
+    def test_kujara_icons_follow_the_art_not_the_neighbouring_sprite(self):
+        texels = np.zeros((512, 4096), np.uint8)
+        # Substitute signatures for synthetic pictures, keeping the real
+        # placement, bank validation and gap handling.
+        from unittest.mock import patch
+        for area, x, y, clut in ((8, 72, 0, 0x7ca7), (0x1e, 72, 0, 0x7ca7),
+                                 (9, 192, 160, 0x7aa7), (0x1f, 192, 184, 0x7aa7)):
+            labels = np.zeros_like(texels, np.int32)
+            shards = [(576, 256, 64, 256), (624, 464, 16, 48)]
+            self.raw[clut*32+2] = 9
+            x += 2304
+            y += 256
+            labels[y, x] = self.red + 1
+            with patch.object(img_colours.zlib, 'crc32', return_value=0x64c89787):
+                img_colours._animation_sheets(labels, labels == 0, self.raw, shards,
+                                               area, Path('no-disc'), texels)
+            self.assertEqual(labels[y, x], self.red + 1)
+            self.assertEqual(labels[y+23, x+23], clut*32+1)
+            self.assertEqual(labels[y, x+24], 0)
+            labels.fill(0)
+            img_colours._animation_sheets(labels, labels == 0, self.raw, shards,
+                                           area, Path('no-disc'), texels)
+            self.assertEqual(labels[y+23, x+23], 0)
+
+    def test_water_temple_waves_stop_at_the_adjacent_tiles(self):
+        shards = [(576, 256, 256, 256), (688, 496, 80, 16)]
+        for word in (0x7fad, 0x7d6d, 0x7d2f):
+            self.raw[word*32+2] = 31
+        for area in (12, 0x22):
+            labels = np.zeros((512, 4096), np.int32)
+            labels[320, 2561] = self.blue + 1
+            img_colours._animation_sheets(labels, labels == 0, self.raw, shards, area, Path('.'))
+            self.assertEqual(labels[320, 2561], self.blue + 1)
+            self.assertEqual(labels[471, 2799], 0x7fad*32+1)
+            self.assertEqual(labels[472, 2799], 0)
+            self.assertEqual(labels[471, 2800], 0)
+            self.assertEqual(labels[319, 2816], 0x7d6d*32+1)
+            self.assertEqual(labels[320, 2816], 0x7d2f*32+1)
+
+    def test_resident_effect_reads_exe_and_skips_absent_demo_page(self):
+        with tempfile.TemporaryDirectory() as root:
+            cd = Path(root) / 'CD'
+            cd.mkdir()
+            record = struct.pack('<HHbbbbBBBB', 0x7d78, 30, -5, 5, -5, 5, 165, 213, 0x83, 0xc0)
+            (cd.parent / 'MAIN.EXE').write_bytes(bytes(60) + record)
+            for word in (0x7c38, 0x7d78, 0x3c23):
+                self.raw[word*32+2] = 31
+            labels = np.zeros((512, 4096), np.int32)
+            shards = [(896, 288, 64, 224), (896, 496, 16, 16)]
+            img_colours._animation_sheets(labels, labels == 0, self.raw, shards, 1, cd)
+            self.assertEqual(labels[288, 3584], 0x7d78*32+1)
+            self.assertEqual(labels[287, 3584], 0)
+            self.assertEqual(labels[64, 2048], 0)
+
+    def test_firefly_stream_moves_with_overlay_and_requires_end_marker(self):
+        with tempfile.TemporaryDirectory() as root:
+            cd = Path(root)
+            (cd / 'BIN').mkdir()
+            overlay = cd / 'BIN/A06.BIN'
+            frames = struct.pack('<HHbbbbBBBB', 0x327f, 14, -5, 7, -3, 3, 115, 177, 0x85, 2)
+            overlay.write_bytes(bytes(104) + frames)
+            self.assertFalse(img_colours._effect_streams(cd, 10))
+            frames += struct.pack('<bbbbBBBB', -24, 24, -24, 24, 69, 181, 0x87, 0xc5)
+            overlay.write_bytes(bytes(104) + frames)
+            self.assertEqual(img_colours._effect_streams(cd, 10)[14, 115, 177], 0x327f)
+            labels = np.zeros((512, 4096), np.int32)
+            self.raw[0x327f*32+2] = 31
+            shards = [(896, 0, 128, 256), (1008, 192, 16, 64)]
+            img_colours._animation_sheets(labels, labels == 0, self.raw, shards, 0x20, cd)
+            self.assertTrue((labels[176:224, 3648:3728] == 0x327f*32+1).all())
+            self.assertEqual(labels[224, 3727], 0)
+            self.assertEqual(labels[223, 3728], 0)
+
+    def test_sky_gaps_keep_their_own_row_and_skip_flat_masks(self):
+        labels = np.zeros((512, 4096), np.int32)
+        for word in (0x3ebf, 0x3fbf):
+            self.raw[word*32+2] = 31
+        labels[:16, 3952:3984] = self.blue + 1
+        shards = [(896, 0, 128, 192), (992, 249, 32, 7)]
+        img_colours._animation_sheets(labels, labels == 0, self.raw, shards, 19, Path('.'))
+        self.assertEqual(labels[15, 3936], 0x3ebf*32+1)
+        self.assertEqual(labels[16, 4016], 0x3fbf*32+1)
+        self.assertEqual(labels[0, 3952], self.blue + 1)
+        self.raw[self.red:self.red+32] = b'\xff' * 32
+        pixels = np.ones_like(labels, dtype=np.uint8)
+        img_colours._fill_sheet(labels, pixels, self.raw, (0, 0, 16, 8), (0, 256, 32, 1))
+        self.assertTrue((labels[:8, :64] == self.blue + 1).all())
 
     def test_town_and_mine_strips_keep_their_palette(self):
         labels = np.zeros((512, 4096), np.int32)
