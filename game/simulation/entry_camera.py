@@ -41,6 +41,9 @@ OPENINGS = {
     20: ((15800, -2485, 8122), (17464, -1612, 7637)),
     21: ((12346, -4117, 8818), (12433, -2846, 10829)),
 }
+# The intro has no entrance: its camera (x, y, z, heading, pitch), as the 3D view shows it.
+INTRO_VIEW = (-18.09, -1.93, -1.42, 155.6, 6.2)
+INTRO_DISTANCE = 4.0  # to the point that a middle-drag circles
 
 
 def opening(scene, arrival, view_angle):
@@ -49,6 +52,8 @@ def opening(scene, arrival, view_angle):
     from game.levels import new_levels
     from gui.level.scene.axes import view_point
 
+    if scene.area_index == level_run.INTRO:
+        return _intro_view()
     known = None
     if not arrival and not game_build.current().demo and not new_levels.is_level(scene.overlay_data or b''):
         known = OPENINGS.get(scene.area_index)
@@ -66,6 +71,17 @@ def opening(scene, arrival, view_angle):
         pitch,
         distance * LENS / math.tan(math.radians(view_angle / 2)),
     )
+
+
+def _intro_view():
+    x, y, z, heading, pitch = INTRO_VIEW
+    h, v = math.radians(heading), math.radians(pitch)
+    aim = (
+        INTRO_DISTANCE * math.cos(v) * math.sin(h) - x,
+        -INTRO_DISTANCE * math.sin(v) - y,
+        -INTRO_DISTANCE * math.cos(v) * math.cos(h) - z,
+    )
+    return aim, heading, pitch, INTRO_DISTANCE
 
 
 def shot(scene, arrival=0, stand=None):

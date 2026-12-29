@@ -1,9 +1,11 @@
 # Tomba2Edit
 
-**An editor for _Tomba! 2: The Evil Swine Return_ (PlayStation). It opens a disc image of the game, edits its contents, and builds a new disc image that you can play.**
+**An editor for _Tomba! 2: The Evil Swine Return_ (PlayStation). It opens a disc image of the game, edits its contents, and builds a new disc image that you can play. It supports translating the game into other languages and testing levels directly in the DuckStation emulator.**
 
-You can move objects, edit dialogue and event scripts, replace music, play as another character, edit
-collision, and export levels and models to Blender and back. **Build ROM** creates the new disc image.
+You can add new levels, move objects, edit dialogue and event scripts, translate the game into another language, replace
+music, play as another character, edit collision, and export levels and models to Blender and back.
+**Test run** starts the open level in DuckStation with your current edits, and **Build ROM** creates the
+new disc image.
 
 None of this requires knowledge of the file formats. The known formats are documented in the code and
 in `docs/`.
@@ -29,10 +31,40 @@ waterfalls have the same positions and animations as in the game.
 ### Editing and adding objects
 
 Click an object to select it, then drag it or type its position. Chests, crystals, items, weapons and
-enemies can be added from the palette at the bottom. *Test run* starts the game at the selected place
-to test the change.
+enemies can be added from the palette at the bottom. *Test run* starts the level in DuckStation to test the change.
 
 ![A barrel seesaw selected in the town](docs/screenshots/level-objects.png)
+
+### Adding new levels
+
+New levels are added to the game without replacing the original ones. A project can have up to 16.
+
+1. Click **Add new level...** above the level list and select the level to copy.
+2. Select **Full copy** to copy everything, or **Bare terrain** to copy only the terrain, collision,
+   textures, background, doors, passages and rooms.
+3. Under **Opens at**, tick the entrances that should open the new level instead of the original. If no
+   entrance is ticked, the level can only be opened with *Test run*.
+4. Edit the new level like any other: replace its geometry with your own from Blender, draw its
+   collision, and add objects, NPCs, doors and music.
+
+![The Add new level window](docs/screenshots/new-level.png)
+
+**Important:**
+
+* A new level keeps the area number of the level it was copied from, so both share the same story
+  progress. Crystals and chests are counted separately.
+* Imported geometry has no collision. Tomba passes through it until collision is added in the
+  [collision editor](docs/collision-editing.md).
+* Doors and warp posts added in the editor can lead to a new level.
+* New levels work in every full release of the game, but not in the demos. See
+  [version support](docs/version-support.md).
+
+### Playtest in DuckStation
+
+*Test run* builds a temporary disc image with your current edits and starts the open level in
+[DuckStation](https://www.duckstation.org), without going through the title screen and the intro. You can
+select the starting position and Tomba's equipment, items, completed events and life. Press `F5` to run
+the level again after further edits. DuckStation is not included and has to be installed separately.
 
 ### Collision editor
 
@@ -50,7 +82,9 @@ move the camera. Actions can be edited, reordered, added and deleted.
 
 ### Text and translation
 
-Edited text is previewed in the game's dialogue box, and its voice clip can be played.
+The game can be translated into other languages: dialogue, item names, menus and place names. Edited
+text is previewed in the game's dialogue box, and its voice clip can be played. The whole script can be
+exported to JSON or plain text, translated in another program and imported again.
 
 ![A line of dialogue with its preview](docs/screenshots/text-editing.png)
 
@@ -112,10 +146,11 @@ contain the voices and the streamed music. See [disc images](docs/disc-images.md
 * Add pickups, chests, doors, signs, save points, machines, NPCs and enemies. See
   [placement editing](docs/placement-editing.md).
 * Connect doors and exits to other places. See [warp destinations](docs/warp-destinations.md).
-* Add completely new levels
+* Add up to 16 new levels. See [adding new levels](#adding-new-levels).
 * Export a level to Blender and import the edited version. See the
   [Blender guide](docs/blender-geometry.md).
 * Change a level's weather, haze and music
+* Test a level in DuckStation from a selected position, with selected equipment, items and events
 
 **Characters and pictures**
 * Export models with their textures and animations as glTF/GLB, or as OBJ
@@ -138,7 +173,9 @@ contain the voices and the streamed music. See [disc images](docs/disc-images.md
 * [Skip the intro](docs/skip-intro.md) and go straight to the title screen
 * View the game's code next to its decompiled C code
 
-The interface is available in 25 languages.
+**Interface languages (25):** English, Arabic, Armenian, Bengali, Chinese, Czech, Dutch, Estonian,
+Finnish, French, German, Hindi, Indonesian, Italian, Japanese, Latvian, Polish, Portuguese, Russian,
+Slovenian, Spanish, Swedish, Turkish, Ukrainian and Urdu.
 
 ---
 
@@ -250,9 +287,10 @@ Some parts of the game's data are not documented yet.
 
 ## Credits
 
-This project would not exist without the Tomba Club reverse-engineering
-community. Thanks to everyone who contributed research, testing,
-documentation and technical discoveries.
+Tomba2Edit is developed by **SiergiejW**. It is based on the research of the
+**Tomba Club** reverse-engineering community, in which **Vervalkon**,
+**SiergiejW** and other members took part. Thanks to everyone who contributed
+research, testing, documentation and technical discoveries.
 
 * **[Tomba Club Wiki](https://tomba.club/wiki/Tomba!_2:_The_Evil_Swine_Return/Technical_information)** - technical documentation
 * **[Tomba Club Discord](https://discord.gg/7RPgnxrTt)** - discussion and collaboration
@@ -266,8 +304,10 @@ With thanks to the **Tomba Club** as a whole, and to **Vervalkon**, **Folkin**,
 ## Licence
 
 The code is under the [MIT licence](LICENSE): use, change and share it,
-keeping the copyright notice that credits SiergiejW. The licence does not
-cover Tomba! 2 itself, its data or its artwork, which belong to their owners.
+keeping the notice that credits SiergiejW as the author of the application and
+the [Tomba Club](https://tomba.club) as the source of the research. The licence
+does not cover Tomba! 2 itself, its data or its artwork, which belong to their
+owners.
 
 ---
 
