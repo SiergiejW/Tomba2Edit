@@ -5694,4 +5694,8 @@ STRINGS = {
     "Export level as 3D model…": "Exporter le niveau en modèle 3D…",
     "Save level view as GIF…": "Enregistrer la vue du niveau en GIF…",
     "Draw the area's collision as lines. Click a line for what the record is.": "Dessine la collision de la zone en lignes. Cliquez sur une ligne pour savoir ce qu'est l'enregistrement.",
+    "Recent Projects": "Projets récents",
+    "Recent ROMs": "ROM récentes",
+    "File not found": "Fichier introuvable",
+    "{0} is no longer there, so it was taken off the list.": "{0} n'existe plus et a été retiré de la liste.",
 }

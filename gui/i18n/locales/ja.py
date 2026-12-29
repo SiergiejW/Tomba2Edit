@@ -5677,4 +5677,8 @@ STRINGS = {
     "Export level as 3D model…": "レベルを3Dモデルとして書き出し…",
     "Save level view as GIF…": "レベルの表示をGIFとして保存…",
     "Draw the area's collision as lines. Click a line for what the record is.": "エリアのコリジョンを線で描きます。線をクリックするとレコードの内容が分かります。",
+    "Recent Projects": "最近のプロジェクト",
+    "Recent ROMs": "最近のROM",
+    "File not found": "ファイルが見つかりません",
+    "{0} is no longer there, so it was taken off the list.": "{0} は存在しないため、一覧から削除しました。",
 }

@@ -5677,4 +5677,8 @@ STRINGS = {
     "Export level as 3D model…": "Level exporteren als 3D-model…",
     "Save level view as GIF…": "Levelweergave opslaan als GIF…",
     "Draw the area's collision as lines. Click a line for what the record is.": "Tekent de botsing van het gebied als lijnen. Klik op een lijn om te zien wat het record is.",
+    "Recent Projects": "Recente projecten",
+    "Recent ROMs": "Recente ROM's",
+    "File not found": "Bestand niet gevonden",
+    "{0} is no longer there, so it was taken off the list.": "{0} bestaat niet meer en is uit de lijst verwijderd.",
 }

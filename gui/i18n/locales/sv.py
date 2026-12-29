@@ -5677,4 +5677,8 @@ STRINGS = {
     "Export level as 3D model…": "Exportera banan som 3D-modell…",
     "Save level view as GIF…": "Spara banvyn som GIF…",
     "Draw the area's collision as lines. Click a line for what the record is.": "Ritar områdets kollision som linjer. Klicka på en linje för att se vad posten är.",
+    "Recent Projects": "Senaste projekt",
+    "Recent ROMs": "Senaste ROM-filer",
+    "File not found": "Filen hittades inte",
+    "{0} is no longer there, so it was taken off the list.": "{0} finns inte längre och togs bort från listan.",
 }

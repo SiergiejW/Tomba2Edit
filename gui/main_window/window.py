@@ -74,7 +74,7 @@ from psx.vram_viewer import VRAMViewer
 from gui.main_window.common import _panel_player
 from gui.main_window.tree import TreeMixin
 from gui.main_window.viewers import ViewerDispatchMixin
-from gui.main_window import edit_menu
+from gui.main_window import edit_menu, recent
 from gui.main_window.labels import LabelsMixin
 from gui.main_window.models import ModelsMixin
 from gui.main_window.npcs import NpcMixin
@@ -613,7 +613,7 @@ class MainWindow(TreeMixin, ViewerDispatchMixin, LabelsMixin, ModelsMixin, NpcMi
         advanced_menu.addAction(export_files_action)
         advanced_menu.addAction(export_action)
         advanced_menu.addAction(export_iso_action)
-        file_menu.addSeparator()
+        recent.add_to_menu(self, file_menu)
         exit_action = QAction(_tr("E&xit"), self)
         exit_action.setShortcut("Ctrl+Q")
         exit_action.triggered.connect(self.close)

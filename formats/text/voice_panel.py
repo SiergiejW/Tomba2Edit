@@ -29,7 +29,7 @@ from PyQt6.QtWidgets import (QApplication, QComboBox, QFileDialog,
 from formats.audio import audio_export
 from formats.archive import bin_writer
 from disc import disc_library
-from formats.audio import voice
+from formats.audio import voice, voice_worker
 from formats.audio import xa
 from formats.text import voice_link
 from formats.audio.voice_edit import VoiceEditStore
@@ -238,6 +238,7 @@ class VoicePanel(QWidget):
             try:
                 rows = voice_link.build_transcripts(
                     dat_file, image, catalog, cancelled=cancel.is_set,
+                    channel_resolver=voice_worker.resolve_channels,
                     on_partial=lambda partial: results.put(
                         (generation, image, dat_file, dict(partial), "", False)))
                 results.put((generation, image, dat_file, rows, "", True))

@@ -326,8 +326,8 @@ class LevelViewer(SMSTViewer):
         self.toolbar.insertAction(self.background_action, self.drawmap_action)
         self.colours_action = QAction(_tr("Vertex Colors"), self, checkable=True, checked=True)
         self.wireframe_action = QAction(_tr("Wireframe"), self, checkable=True)
-        for action in (self.colours_action, self.wireframe_action):
-            action.toggled.connect(lambda _on: self.update())
+        for action in (self.texture_mode_action, self.colours_action, self.wireframe_action):
+            action.toggled.connect(lambda _on: self.views.follow_ticks())
         self._drawmap = None
         self._drawmap_buffer = QOpenGLBuffer()
         self._drawmap_bound = False
@@ -964,7 +964,7 @@ class LevelViewer(SMSTViewer):
     def keyPressEvent(self, event):
         if (event.modifiers() == Qt.KeyboardModifier.KeypadModifier
                 and Qt.Key.Key_0 <= event.key() <= Qt.Key.Key_9):
-            self.views.box.setCurrentIndex(event.key() - Qt.Key.Key_0)
+            self.views.choose(event.key() - Qt.Key.Key_0)
             event.accept()
             return
         if event.key()==Qt.Key.Key_Escape and self.translation_gizmo.drag is not None:
@@ -2745,7 +2745,7 @@ class LevelViewer(SMSTViewer):
         """The pickups, after the room's solid faces and before its blended
         ones: an apple inside AREA_09's ice is behind the ice, the way the
         game draws it, rather than floating in front of it."""
-        if self.wireframe_action.isChecked() and not self.views.wire:
+        if self.views.look[2] and not self.views.wire:
             self._draw_wireframe()
         # Upload first: the count is only known once they are.
         self._sync_sprites()
@@ -3286,7 +3286,7 @@ class LevelViewer(SMSTViewer):
         program.setUniformValue('hazeScale', float(self.haze_scale))
         program.setUniformValue('weatherOpacity', float(self.weather_opacity))
         if program is self.shader_program:
-            program.setUniformValue('plainTextures', not self.colours_action.isChecked() and not self.views.wire)
+            program.setUniformValue('plainTextures', not self.views.look[1] and not self.views.wire)
             palette = profile.palette if profile else 0
             if palette == 4:
                 # The same zone branch that draws the gradient skips
@@ -3312,8 +3312,8 @@ class LevelViewer(SMSTViewer):
         self._sync_lines()
         self._upload_part_masks()
         textured = self.texture_mode_enabled
-        if self.views.wire:         # the models in it are drawn as ever
-            self.texture_mode_enabled = True
+        # In a wire view the models are drawn as ever.
+        self.texture_mode_enabled = self.views.wire or self.views.look[0]
         try:
             super().paintGL()
         finally:
@@ -3322,7 +3322,7 @@ class LevelViewer(SMSTViewer):
             # Nothing was drawn, so the mid-pass hook never ran.
             self.draw_sprites()
         # Clean view (Num 6): no annotations, but selection and its handles stay.
-        clean = self.views.mode == 6
+        clean = self.views.shown == 6
         collision = not clean and self.show_collision and self.collision.has_lines()
         lines = not clean and self.show_lines and (self.code_line_count or self.code_blend_count)
         markers = not clean and self.show_markers and self.marker_count

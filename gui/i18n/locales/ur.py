@@ -5665,4 +5665,8 @@ STRINGS = {
     "Export level as 3D model…": "لیول کو 3D ماڈل کے طور پر برآمد کریں…",
     "Save level view as GIF…": "لیول کا منظر GIF کے طور پر محفوظ کریں…",
     "Draw the area's collision as lines. Click a line for what the record is.": "علاقے کا تصادم لکیروں کی صورت میں کھینچتا ہے۔ ریکارڈ کیا ہے یہ دیکھنے کے لیے لکیر پر کلک کریں۔",
+    "Recent Projects": "حالیہ پروجیکٹس",
+    "Recent ROMs": "حالیہ ROM",
+    "File not found": "فائل نہیں ملی",
+    "{0} is no longer there, so it was taken off the list.": "{0} اب وہاں موجود نہیں، اس لیے اسے فہرست سے ہٹا دیا گیا۔",
 }

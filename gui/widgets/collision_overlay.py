@@ -411,7 +411,7 @@ def add_scld(lines, entries, bounds=None, style=None, all_entries=None, arrow_mo
                     _arrow(lines, a, b, JUNCTION_UP if j.direction == "up" else JUNCTION_DOWN, toward)
                 lines.samples.append((a[0], a[1] + POST, a[2], entry, ("junction", index)))
         if style.links:
-            _links(lines, entry, g, geoms, bounds)
+            _links(lines, entry, g, geoms, bounds, style.kinds)
         if style.baselines:
             a = game_to_view(g.x1, g.baseline_y, g.z1)
             b = game_to_view(g.x2, g.baseline_y, g.z2)
@@ -487,7 +487,18 @@ def add_scld(lines, entries, bounds=None, style=None, all_entries=None, arrow_mo
     return lines
 
 
-def _links(lines, entry, g, geoms, bounds):
+def _link_labels(lines, a, b, text, rgb):
+    """The two planes a link joins, along it. Ends that meet have no line to name."""
+    a, b = np.array(a, dtype=float), np.array(b, dtype=float)
+    length = float(np.linalg.norm(b - a))
+    if length < TICK:
+        return
+    count = math.ceil(length / LABEL_EVERY)
+    for n in range(count):
+        lines.labels.append((tuple(a + (b - a) * (n + 0.5) / count), text, rgb))
+
+
+def _links(lines, entry, g, geoms, bounds, named=False):
     """The plane reached off each end of this one (ls / le), and redirect cells."""
     inside = scld_render.contains
     ends = ((0, entry.ls, (g.x1, g.z1)), (1, entry.le, (g.x2, g.z2)))
@@ -506,6 +517,10 @@ def _links(lines, entry, g, geoms, bounds):
                          (other.z1, other.z2)[near])
         if inside(bounds, a):
             lines.line(a, b, LINK_COLOR)
+            if named:
+                back = (other.entry.ls, other.entry.le)[near] == g.number
+                _link_labels(lines, a, b, f"P{g.number} {'↔' if back else '→'} P{number}", LINK_COLOR)
+    told = set()                    # a row of cells redirecting to one plane is named once
     for r in g.redirects:
         other = geoms.get(r.dest)
         if other is None:
@@ -513,7 +528,11 @@ def _links(lines, entry, g, geoms, bounds):
         tx, tz = other.closest_point(r.x, r.z)
         a = game_to_view(r.x, g.baseline_y, r.z)
         if inside(bounds, a):
-            lines.line(a, game_to_view(tx, other.baseline_y, tz), REDIRECT_COLOR)
+            b = game_to_view(tx, other.baseline_y, tz)
+            lines.line(a, b, REDIRECT_COLOR)
+            if named and r.dest not in told and math.dist(a, b) >= TICK:
+                told.add(r.dest)
+                _link_labels(lines, a, b, f"P{g.number} → P{r.dest}", REDIRECT_COLOR)
 
 
 def add_town(lines, planes, transform=lambda p: p, plain=False):

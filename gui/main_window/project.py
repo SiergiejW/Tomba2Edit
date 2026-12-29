@@ -20,6 +20,7 @@ from formats.executable.mainbin_editor import (
 from formats.executable.sop_editor import repack_pool as sop_repack_pool
 from game import labels as labels_module
 from gui.i18n import tr as _tr
+from gui.main_window import recent
 
 
 def _replace(source, destination, tries=40):
@@ -450,6 +451,7 @@ class ProjectMixin:
         self.level_panel.mark_saved()
         if not announce:
             return True
+        recent.remember(self._theme_settings, recent.PROJECTS, project_dir)
         QMessageBox.information(
             self, _tr("Project saved"),
             _tr('Your working copy is now self-contained:\n\n    {0}\n\nTo continue later, choose File > Open Project Folder / Game Folder and select this project folder. It contains the character table and font page with the translated text, so no separate letters.json or temporary extraction is needed.').format(project_dir))
@@ -608,9 +610,8 @@ class ProjectMixin:
                 _tr('{0};;All files (*)').format(_tr(project_file.FILTER)))
         if not path:
             return False
-        work = self._project_work_dir()
         try:
-            manifest = project_file.unpack(path, work)
+            manifest = project_file.read_manifest(path)
         except project_file.ProjectFileError as exc:
             QMessageBox.critical(self, _tr("Couldn't open that project"), str(exc))
             return False
@@ -619,9 +620,19 @@ class ProjectMixin:
                 self, _tr("Couldn't open that project"),
                 _tr("{0} doesn't identify itself as a Tomba 2 project.").format(os.path.basename(path)))
             return False
+        # Asked before unpacking, which empties the folder of the project still open.
+        if not self._confirm_discard_session("project"):
+            return False
+        work = self._project_work_dir()
+        try:
+            project_file.unpack(path, work)
+        except project_file.ProjectFileError as exc:
+            QMessageBox.critical(self, _tr("Couldn't open that project"), str(exc))
+            return False
         self._project_file_path = path
         self._theme_settings.setValue(self.PROJECT_SETTING, path)
-        self.open_folder_dialog(work)
+        recent.remember(self._theme_settings, recent.PROJECTS, path)
+        self.open_folder_dialog(work, confirmed=True)
         # open_folder_dialog names the working directory, which is a
         # temp path and means nothing to anybody. Say what was opened.
         self.folder_info_label.setText(_tr('Loaded project: {0}').format(path))
@@ -659,6 +670,7 @@ class ProjectMixin:
 
         self._project_file_path = path
         self._theme_settings.setValue(self.PROJECT_SETTING, path)
+        recent.remember(self._theme_settings, recent.PROJECTS, path)
         size = os.path.getsize(path) / (1024 * 1024)
         self.folder_info_label.setText(_tr('Loaded project: {0}').format(path))
         self.statusBar().showMessage(

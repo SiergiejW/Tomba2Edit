@@ -5677,4 +5677,8 @@ STRINGS = {
     "Export level as 3D model…": "Exportovat úroveň jako 3D model…",
     "Save level view as GIF…": "Uložit pohled na úroveň jako GIF…",
     "Draw the area's collision as lines. Click a line for what the record is.": "Kreslí kolize oblasti jako čáry. Kliknutím na čáru zjistíte, co je záznam zač.",
+    "Recent Projects": "Nedávné projekty",
+    "Recent ROMs": "Nedávné ROM",
+    "File not found": "Soubor nenalezen",
+    "{0} is no longer there, so it was taken off the list.": "{0} už neexistuje, proto byla položka odebrána ze seznamu.",
 }

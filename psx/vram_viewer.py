@@ -677,7 +677,7 @@ class VRAMViewer(QWidget):
         self._shards = shards
         self._layer = None
 
-    def set_vram_bytes(self, vram_bytes, name="VRAM", *, overview=None):
+    def set_vram_bytes(self, vram_bytes, name="VRAM", *, overview=None, prepared=None):
         """Show a megabyte of VRAM that somebody else has decompressed."""
         self.vram_bytes = bytearray(vram_bytes)
         self.source_name = name
@@ -687,6 +687,12 @@ class VRAMViewer(QWidget):
         self._overview = overview
         if overview is not None:
             self._area_source = None
+        elif prepared is not None:
+            # IMG's worker has already parsed the model UVs and painted this
+            # capture. Keep the same cache contract as _regions / _painted.
+            regions, (layer, spans, self._owners) = prepared
+            self._region_cache[self._area_source] = regions
+            self._layer = ((id(self.vram_bytes), len(self._regions()[0])), layer, spans)
         self._rerender()
         self.canvas.fit()
         return True
@@ -924,7 +930,7 @@ class VRAMViewer(QWidget):
                     layer, spans = self._painted(regions)
                 if self.reach_box.currentData() != REACH_ALL:
                     drawn = layer[..., 3] > 0
-                    rgba[drawn] = layer[drawn]
+                    np.copyto(rgba.view(np.uint32), layer.view(np.uint32), where=drawn[..., None])
             if textured and self.cluts_box.isChecked():
                 if through:
                     spans.add((self.clut_address, self._colours()))

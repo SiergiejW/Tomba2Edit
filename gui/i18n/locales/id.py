@@ -5679,4 +5679,8 @@ STRINGS = {
     "Export level as 3D model…": "Ekspor level sebagai model 3D…",
     "Save level view as GIF…": "Simpan tampilan level sebagai GIF…",
     "Draw the area's collision as lines. Click a line for what the record is.": "Menggambar tabrakan area sebagai garis. Klik garis untuk melihat apa rekaman itu.",
+    "Recent Projects": "Proyek Terbaru",
+    "Recent ROMs": "ROM Terbaru",
+    "File not found": "File tidak ditemukan",
+    "{0} is no longer there, so it was taken off the list.": "{0} sudah tidak ada, jadi dihapus dari daftar.",
 }

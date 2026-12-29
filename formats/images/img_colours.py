@@ -300,7 +300,7 @@ def _animation_sheets(owners, missing, raw, shards, chunk, cd, texels=None):
     upload, with a nonempty CLUT in its paired bank. Model and SPRT edits
     therefore take precedence over a preview of the other frames.
     """
-    if chunk not in (1, 3, 5, 6, 8, 9, 10, 11, 12, 13, 0x19, 0x1b, 0x1c,
+    if chunk not in (1, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 0x19, 0x1b, 0x1c,
                      0x1e, 0x1f, 0x20, 0x21, 0x22) and not 0x0e <= chunk <= 0x13:
         return
     sheets = list(banks(shards))
@@ -333,10 +333,26 @@ def _animation_sheets(owners, missing, raw, shards, chunk, cd, texels=None):
                 box[gaps] = addr + 1
                 return
 
-    if chunk in (8, 9, 0x1e, 0x1f):
+    if chunk in (4, 8, 9, 0x1e, 0x1f):
         if texels is None:
             from psx.vram_viewer import vram_texels
             texels = vram_texels(raw)
+    if chunk == 4:
+        # Exact copies of AREA_03 MDAT page 25, repacked with the same
+        # CLUTs. Keep the red roof separate from the pink pig sign.
+        page = texels[256:512, 2304:2560]
+        if zlib.crc32(page[88:152, :64].tobytes()) == 0x9fae677a:
+            strip(25, 0, 88, 64, 64, 0x7e27)
+        if zlib.crc32(page[88:120, 64:96].tobytes()) == 0x8183faaa:
+            strip(25, 64, 88, 24, 16, 0x7d67)
+            strip(25, 88, 88, 8, 16, 0x7da7)
+            strip(25, 64, 104, 32, 16, 0x7d67)
+        if zlib.crc32(page[8:24, 104:120].tobytes()) == 0xd828ecbf:
+            strip(25, 104, 8, 16, 16, 0x7e67)
+        if zlib.crc32(page[:24, 120:184].tobytes()) == 0xbd91fb10:
+            strip(25, 120, 0, 64, 24, 0x7de7)
+        return
+    if chunk in (8, 9, 0x1e, 0x1f):
         _ranch_icons(texels, chunk, strip)
     if 0x0e <= chunk <= 0x13:
         # All six overlays draw the same ring, three orbs, spark and
@@ -719,7 +735,7 @@ def reconstruct(raw, regions, source, shards, *, with_owners=False):
     return (layer, spans, owners) if with_owners else (layer, spans)
 
 
-def overview(path, chunks):
+def overview(path, chunks, *, cancelled=None):
     """Resolve each visible shard before later uploads replace its palette.
 
     Walk backwards so fully obscured chunks need only a header read.
@@ -737,6 +753,8 @@ def overview(path, chunks):
     outlines, spans = [], set()
     with open(path, 'rb') as img:
         for chunk in reversed(chunks):
+            if cancelled and cancelled():
+                return None
             if not chunk['size']:
                 continue
             img.seek(chunk['start'])

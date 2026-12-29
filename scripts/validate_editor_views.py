@@ -171,6 +171,59 @@ class LayoutTests(unittest.TestCase):
             self.assertEqual(spans[key], v.views.spans[key])
         v.close()
 
+    def test_keypad_during_drag_changes_only_the_dragged_view(self):
+        v = LevelViewer()
+        self.addCleanup(v.close)
+        v.resize(1200, 800)
+        views, camera = v.views, v.camera_controls
+        ticks = lambda: (v.texture_mode_action.isChecked(), v.colours_action.isChecked(), v.wireframe_action.isChecked())
+        press = lambda n: v.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, 48+n, Qt.KeyboardModifier.KeypadModifier))
+
+        def look(key):
+            views.drawing = key
+            try:
+                return views.look, views.wire
+            finally:
+                views.drawing = None
+
+        # One perspective view: a quad's or a flat view's number brings only its look.
+        for key, wanted in ((3, (False, False, True)), (4, (True, True, False)), (7, (False, False, True)),
+                            (0, (True, True, False))):
+            camera.camera_mode = True
+            press(key)
+            self.assertEqual((views.mode, views.quad, ticks()), (5, False, wanted))
+        press(2)
+        self.assertEqual((views.mode, ticks()), (2, (False, True, False)))
+        camera.camera_mode = False
+
+        # A quad: the dragged pane alone, looking around or panning.
+        press(4)
+        before = ticks()
+        views.focus(900, 100)
+        camera.camera_mode = True
+        views.focus(100, 100)                       # the pointer strays over another pane
+        self.assertEqual(views.active, 5)
+        press(3)
+        camera.camera_mode = False
+        self.assertEqual((views.mode, ticks()), (4, before))
+        self.assertEqual(look(5), ((False, False, True), True))
+        self.assertIsNone(views.weather)
+        for key in (7, 8, 9):
+            self.assertEqual(look(key), ((True, True, False), False))
+        views.focus(100, 100)
+        views.pan = QPointF(100, 100)
+        press(1)
+        views.pan = None
+        self.assertEqual(look(7), ((True, False, True), False))
+        self.assertEqual(look(5), ((False, False, True), True))
+
+        # Pressed without a drag, the same number puts the whole layout back.
+        press(4)
+        self.assertEqual((views.mode, views.looks), (4, {}))
+        views.looks[7] = 3
+        v.wireframe_action.setChecked(True)         # a tick goes for every pane
+        self.assertEqual(views.looks, {})
+
     @unittest.skipUnless(Path('tomba2/CD/TOMBA2.IMG').is_file(), 'Local US disc required')
     def test_stills_and_generated_tiles(self):
         shots = Thumbnails('tomba2/CD/TOMBA2.IDX', 'tomba2/CD/TOMBA2.DAT')

@@ -5677,4 +5677,8 @@ STRINGS = {
     "Export level as 3D model…": "Ekspordi tase 3D-mudelina…",
     "Save level view as GIF…": "Salvesta taseme vaade GIF-ina…",
     "Draw the area's collision as lines. Click a line for what the record is.": "Joonistab ala kokkupõrked joontena. Klõpsa joont, et näha, mis kirje see on.",
+    "Recent Projects": "Hiljutised projektid",
+    "Recent ROMs": "Hiljutised ROM-id",
+    "File not found": "Faili ei leitud",
+    "{0} is no longer there, so it was taken off the list.": "{0} pole enam olemas, seega eemaldati see loendist.",
 }

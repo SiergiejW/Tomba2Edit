@@ -5677,4 +5677,8 @@ STRINGS = {
     "Export level as 3D model…": "Eksportēt līmeni kā 3D modeli…",
     "Save level view as GIF…": "Saglabāt līmeņa skatu kā GIF…",
     "Draw the area's collision as lines. Click a line for what the record is.": "Zīmē apgabala sadursmes kā līnijas. Noklikšķiniet uz līnijas, lai redzētu, kas ir ieraksts.",
+    "Recent Projects": "Nesenie projekti",
+    "Recent ROMs": "Nesenie ROM",
+    "File not found": "Fails nav atrasts",
+    "{0} is no longer there, so it was taken off the list.": "{0} vairs nav atrodams, tāpēc tas ir noņemts no saraksta.",
 }

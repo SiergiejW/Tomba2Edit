@@ -155,7 +155,7 @@ def area_regions(idx_path, dat_path, chunk_index):
     showing this more than once should cache the result per area."""
     from gui.level.level_scene import trail_files
     from formats.geometry.mdat import area_mdat_entries, exportMDAT
-    from formats.models.smst_parser import parse_smst
+    from formats.models.smst_parser import texture_polygons
     from formats.sprites.sprt_parser import parse_sprt
     from formats.background.bgmp_parser import parse_bgmp
     from formats.archive.format_detect import FormatError
@@ -198,8 +198,9 @@ def area_regions(idx_path, dat_path, chunk_index):
                     model = exportMDAT(address, dat_path)
                     regions += regions_from_polygons(model.get("polygons"))
                 elif match.kind == "SMST":
-                    model = parse_smst(blob, address=address)
-                    regions += regions_from_polygons(model.get("polygons"))
+                    # The IMG viewer needs the packet UVs, not mesh vertices,
+                    # vertex colours, bounds or per-face drawing order.
+                    regions += regions_from_polygons(texture_polygons(blob, range(32)))
                 elif match.kind == "SPRT":
                     regions += regions_from_sprt(parse_sprt(blob))
                 elif match.kind == "BGMP":

@@ -5677,4 +5677,8 @@ STRINGS = {
     "Export level as 3D model…": "Seviyeyi 3D model olarak dışa aktar…",
     "Save level view as GIF…": "Seviye görünümünü GIF olarak kaydet…",
     "Draw the area's collision as lines. Click a line for what the record is.": "Bölgenin çarpışmasını çizgi olarak çizer. Kaydın ne olduğunu görmek için bir çizgiye tıklayın.",
+    "Recent Projects": "Son Projeler",
+    "Recent ROMs": "Son ROM'lar",
+    "File not found": "Dosya bulunamadı",
+    "{0} is no longer there, so it was taken off the list.": "{0} artık yerinde değil, bu yüzden listeden kaldırıldı.",
 }

@@ -5677,4 +5677,8 @@ STRINGS = {
     "Export level as 3D model…": "تصدير المستوى كنموذج ثلاثي الأبعاد…",
     "Save level view as GIF…": "حفظ عرض المستوى بصيغة GIF…",
     "Draw the area's collision as lines. Click a line for what the record is.": "رسم تصادم المنطقة كخطوط. انقر خطًا لمعرفة ماهية السجل.",
+    "Recent Projects": "المشاريع الأخيرة",
+    "Recent ROMs": "ملفات ROM الأخيرة",
+    "File not found": "الملف غير موجود",
+    "{0} is no longer there, so it was taken off the list.": "{0} لم يعد موجودًا، لذا أُزيل من القائمة.",
 }

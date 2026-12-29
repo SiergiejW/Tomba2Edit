@@ -5677,4 +5677,8 @@ STRINGS = {
     "Export level as 3D model…": "Izvozi raven kot 3D-model…",
     "Save level view as GIF…": "Shrani pogled ravni kot GIF…",
     "Draw the area's collision as lines. Click a line for what the record is.": "Nariše trke območja kot črte. Kliknite črto, da vidite, kaj je zapis.",
+    "Recent Projects": "Nedavni projekti",
+    "Recent ROMs": "Nedavni ROM-i",
+    "File not found": "Datoteke ni mogoče najti",
+    "{0} is no longer there, so it was taken off the list.": "{0} ne obstaja več, zato je odstranjeno s seznama.",
 }

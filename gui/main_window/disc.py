@@ -22,6 +22,7 @@ from formats.executable.sop_editor import (
     SopEditError,
     repack_pool as sop_repack_pool)
 from gui.i18n import tr as _tr
+from gui.main_window import recent as recent_files
 
 
 class DiscMixin:
@@ -679,14 +680,14 @@ class DiscMixin:
             self.bins_viewer.mark_exported()
         self._refresh_edit_status()
 
-    def open_iso_dialog(self, _checked=False, iso_only=False):
+    def open_iso_dialog(self, _checked=False, iso_only=False, path=None):
         """Extract TOMBA2.DAT/IDX/IMG from a disc image into a temp
         folder and populate the tree view. See open_folder_dialog() for
         opening an already-extracted folder instead.
 
         `iso_only` is the File > Open ISO route. The toolbar's opener
         asks for a BIN first, because that is the one that carries the
-        voice track; an ISO cannot."""
+        voice track; an ISO cannot. `path` opens that one without asking."""
         # A different disc has a different font page, so the Translation
         # tab has to read it again next time it is looked at.
         self._translation_loaded = False
@@ -696,7 +697,7 @@ class DiscMixin:
         else:
             title = _tr("Open a Tomba! 2 disc image or cue sheet")
             filters = _tr(source_disc.FILTER)
-        iso_path, _ = QFileDialog.getOpenFileName(self, title, "", filters)
+        iso_path = path or QFileDialog.getOpenFileName(self, title, "", filters)[0]
         if not iso_path:
             return
 
@@ -731,6 +732,7 @@ class DiscMixin:
         self.bins_viewer.clear_cache()
         self.current_iso_path = None
         self._project_snapshot_path = None
+        self._project_file_path = None      # or Save would write this disc over that project
         self._refresh_edit_status()
 
         try:
@@ -761,6 +763,7 @@ class DiscMixin:
         self.source_disc = disc_record
         self._disc_search_failed = False
         self._theme_settings.setValue(self.DISC_SETTING, selected_path)
+        recent_files.remember(self._theme_settings, recent_files.ROMS, selected_path)
         self._load_snd(iso_path)
         self.folder_info_label.setText(_tr('Loaded disc: {0}').format(selected_path))
         # The Dialogues tab reads its audio out of the same track, so
@@ -783,13 +786,14 @@ class DiscMixin:
                 QTimer.singleShot(0, go_on)
         QTimer.singleShot(0, go_on)
 
-    def open_folder_dialog(self, folder=None):
+    def open_folder_dialog(self, folder=None, confirmed=False):
         """Open a project folder or an extracted game-files folder.
 
         `folder` is the one to open, or None to ask. Passing it is how a
         .t2p opens: it is unpacked to a working directory and that is
         handed here, so nothing below had to learn what an archive is -
-        see open_project_file() and formats/archive/project_file."""
+        see open_project_file() and formats/archive/project_file.
+        `confirmed`: unsaved edits have been asked about already."""
         # A different folder may carry a different saved translation.
         self._translation_loaded = False
         if folder is None:
@@ -840,7 +844,7 @@ class DiscMixin:
             )
             return
 
-        if not self._confirm_discard_session("folder"):
+        if not confirmed and not self._confirm_discard_session("folder"):
             return
 
         # No extracted-file tree can stand in for the image, so
@@ -862,6 +866,8 @@ class DiscMixin:
                             or self._legacy_source_disc(manifest))
         self._disc_search_failed = False
         self._project_snapshot_path = project_root
+        if folder != self._project_work:
+            self._project_file_path = None
         if project_root:
             self._restore_project_audio(project_root, manifest)
         self.pending_txtd_edits.clear()
@@ -961,6 +967,8 @@ class DiscMixin:
                 manifest.get("editor_state"))
             self.folder_info_label.setText(
                 _tr('Loaded project: {0}').format(project_root))
+            if folder != self._project_work:
+                recent_files.remember(self._theme_settings, recent_files.PROJECTS, project_root)
         else:
             self.folder_info_label.setText(_tr('Loaded game files: {0}').format(cd_folder))
         selected = self.tree_view.selectionModel().selectedIndexes()

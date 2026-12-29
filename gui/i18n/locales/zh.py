@@ -5677,4 +5677,8 @@ STRINGS = {
     "Export level as 3D model…": "将关卡导出为 3D 模型…",
     "Save level view as GIF…": "将关卡视图保存为 GIF…",
     "Draw the area's collision as lines. Click a line for what the record is.": "将区域的碰撞绘制为线条。点击线条可查看该记录的内容。",
+    "Recent Projects": "最近的项目",
+    "Recent ROMs": "最近的 ROM",
+    "File not found": "找不到文件",
+    "{0} is no longer there, so it was taken off the list.": "{0} 已不存在，因此已从列表中移除。",
 }

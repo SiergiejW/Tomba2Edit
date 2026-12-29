@@ -5677,4 +5677,8 @@ STRINGS = {
     "Export level as 3D model…": "Vie taso 3D-mallina…",
     "Save level view as GIF…": "Tallenna tason näkymä GIF-kuvana…",
     "Draw the area's collision as lines. Click a line for what the record is.": "Piirtää alueen törmäykset viivoina. Napsauta viivaa nähdäksesi, mikä tietue on.",
+    "Recent Projects": "Viimeisimmät projektit",
+    "Recent ROMs": "Viimeisimmät ROMit",
+    "File not found": "Tiedostoa ei löydy",
+    "{0} is no longer there, so it was taken off the list.": "{0} ei ole enää olemassa, joten se poistettiin luettelosta.",
 }

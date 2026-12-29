@@ -5676,4 +5676,8 @@ STRINGS = {
     "Export level as 3D model…": "Արտահանել մակարդակը որպես 3D մոդել…",
     "Save level view as GIF…": "Պահել մակարդակի տեսքը որպես GIF…",
     "Draw the area's collision as lines. Click a line for what the record is.": "Գծում է տարածքի բախումները գծերով։ Սեղմեք գծի վրա՝ տեսնելու, թե ինչ գրառում է։",
+    "Recent Projects": "Վերջին նախագծերը",
+    "Recent ROMs": "Վերջին ROM-երը",
+    "File not found": "Ֆայլը չի գտնվել",
+    "{0} is no longer there, so it was taken off the list.": "{0} այլևս այնտեղ չէ, ուստի հեռացվել է ցանկից։",
 }

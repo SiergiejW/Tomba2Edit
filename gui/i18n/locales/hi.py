@@ -5677,4 +5677,8 @@ STRINGS = {
     "Export level as 3D model…": "लेवल को 3D मॉडल के रूप में निर्यात करें…",
     "Save level view as GIF…": "लेवल का दृश्य GIF के रूप में सहेजें…",
     "Draw the area's collision as lines. Click a line for what the record is.": "क्षेत्र की टक्कर को रेखाओं के रूप में बनाता है। रिकॉर्ड क्या है, यह जानने के लिए रेखा पर क्लिक करें।",
+    "Recent Projects": "हाल के प्रोजेक्ट",
+    "Recent ROMs": "हाल के ROM",
+    "File not found": "फ़ाइल नहीं मिली",
+    "{0} is no longer there, so it was taken off the list.": "{0} अब वहाँ नहीं है, इसलिए उसे सूची से हटा दिया गया।",
 }

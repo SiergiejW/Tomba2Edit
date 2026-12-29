@@ -19,10 +19,12 @@ Two kinds of slack get looked for, because they hide different things:
     chunk slack     bytes inside a chunk past the end of its own shard
                     table. A shard the packer stopped pointing at.
 """
+from collections import OrderedDict
 import os
 import struct
+from threading import Event
 
-from PyQt6.QtCore import QRectF, Qt, pyqtSignal
+from PyQt6.QtCore import QObject, QRectF, Qt, QThreadPool, pyqtSignal
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QAbstractItemView, QCheckBox, QHBoxLayout, QHeaderView, QLabel,
@@ -32,6 +34,7 @@ from PyQt6.QtWidgets import (
 
 from formats.images import img_codec
 from gui.widgets import panel_title
+from psx import vram_preview
 from psx.vram_viewer import VRAMViewer, decode_vram_bytes
 from gui.i18n import tr as _tr, N_
 
@@ -102,6 +105,53 @@ def scan(cd_folder):
     return chunks, gaps, img_size
 
 
+class _Preview(QObject):
+    """One selection. Decode and colour on the pool, create Qt images on the GUI thread."""
+
+    finished = pyqtSignal(object, object, str)
+
+    def __init__(self, cd, chunk, chunks):
+        super().__init__()
+        self.cancelled = Event()
+        self.path = os.path.join(cd, "TOMBA2.IMG")
+        self.chunk = chunk
+        self.chunks = chunks
+        self.source = None
+        self.level = []
+        if chunk is not None:
+            self.source = (os.path.join(cd, "TOMBA2.IDX"),
+                           os.path.join(cd, "TOMBA2.DAT"), chunk["chunk"])
+            self.level = vram_preview.level_regions(self.source[2], self.source[1])
+
+    def run(self):
+        if self.cancelled.is_set():
+            return
+        try:
+            from formats.images.img_colours import overview, reconstruct
+            if self.source is None:
+                result = overview(self.path, self.chunks, cancelled=self.cancelled.is_set)
+            else:
+                with open(self.path, "rb") as img:
+                    img.seek(self.chunk["start"])
+                    data = img.read(self.chunk["size"])
+                shards = [s[:4] for s in img_codec.read_chunk_header(data)[0]]
+                raw = decode_vram_bytes(data)
+                try:
+                    regions = vram_preview.area_regions(*self.source)
+                except (OSError, struct.error):
+                    regions = []
+                if self.cancelled.is_set():
+                    return
+                layer = reconstruct(raw, regions + self.level, self.source, shards,
+                                    with_owners=True)
+                result = raw, shards, (regions, layer)
+        except Exception as exc:
+            self.finished.emit(self, None, str(exc))
+            return
+        if not self.cancelled.is_set():
+            self.finished.emit(self, result, "")
+
+
 class IMGBrowser(QWidget):
     """Every chunk in TOMBA2.IMG, and one of them opened."""
 
@@ -111,6 +161,8 @@ class IMGBrowser(QWidget):
         super().__init__(parent)
         self.cd_folder = None
         self._chunks = []
+        self._pending = None
+        self._previews = OrderedDict()
 
         self.table = QTableWidget(0, len(COLUMNS), self)
         self.table.setHorizontalHeaderLabels([_tr(c) for c in COLUMNS])
@@ -184,6 +236,9 @@ class IMGBrowser(QWidget):
 
     def load(self, cd_folder):
         """Point the browser at an open disc's CD folder."""
+        self._cancel_preview()
+        self._previews.clear()
+        self._chunks = []
         self.cd_folder = cd_folder
         self._shards = []
         self.table.clearSelection()
@@ -236,43 +291,53 @@ class IMGBrowser(QWidget):
         print(f"selected: TOMBA2.IMG  {img_size} bytes  {len(live)} chunk(s)  "
               f"{unreferenced} unreferenced  {slack} slack")
 
+    def _cancel_preview(self):
+        if self._pending is not None:
+            self._pending.cancelled.set()
+            self._pending = None
+
     def _on_chunk_selected(self):
+        self._cancel_preview()
         rows = self.table.selectionModel().selectedRows()
         if not rows or rows[0].row() >= len(self._chunks):
             return
         c = self._chunks[rows[0].row()]
-        path = os.path.join(self.cd_folder, "TOMBA2.IMG")
-        if c is None:
-            self._show_all(path)
-            return
-        if not c["size"]:
-            self._shards = []
-            self.viewer.clear_image()
+        self._shards = []
+        self.viewer.clear_image()
+        if c is not None and not c["size"]:
             self.viewer.info_label.setText(_tr('AREA_{0:02X} has no IMG chunk.').format(c['chunk']))
             return
-        with open(path, "rb") as img:
-            img.seek(c["start"])
-            data = img.read(c["size"])
-        try:
-            self._shards = [s[:4] for s in img_codec.read_chunk_header(data)[0]]
-        except Exception:
-            self._shards = []
-        # What Textured needs to find this area's own art.
-        self.viewer.set_area_source(os.path.join(self.cd_folder, "TOMBA2.IDX"),
-                                    os.path.join(self.cd_folder, "TOMBA2.DAT"),
-                                    c["chunk"], self._shards)
-        self.viewer.set_vram_bytes(decode_vram_bytes(data), f"AREA_{c['chunk']:02X}.IMG")
-        self._outline_shards(self.shards_box.isChecked())
-        print(f"selected: AREA_{c['chunk']:02X}.IMG  chunk @ 0x{c['start']:X}  "
-              f"{len(self._shards)} shard(s)")
+        job = self._pending = _Preview(self.cd_folder, c, self._chunks[1:])
+        cached = self._previews.pop(job.source, None)
+        if cached is not None and cached[0] == job.level:
+            self._preview_ready(job, cached[1], "")
+            return
+        name = _tr("TOMBA2.IMG (all chunks)") if c is None else f"AREA_{c['chunk']:02X}.IMG"
+        self.viewer.info_label.setText(f"{name} …")
+        job.finished.connect(self._preview_ready, Qt.ConnectionType.QueuedConnection)
+        QThreadPool.globalInstance().start(job.run)
 
-    def _show_all(self, path):
-        from formats.images.img_colours import overview
-
-        raw, self._shards, layer = overview(path, self._chunks[1:])
-        self.viewer.set_vram_bytes(raw, _tr("TOMBA2.IMG (all chunks)"), overview=layer)
+    def _preview_ready(self, job, result, error):
+        if job is not self._pending:
+            return  # switched areas or opened another disc
+        self._pending = None
+        if result is None:
+            self.viewer.info_label.setText(_tr("Couldn't read TOMBA2.IMG: {0}").format(error))
+            return
+        if job.source and job.level != vram_preview.level_regions(job.source[2], job.source[1]):
+            self._on_chunk_selected()  # level capture changed during decoding
+            return
+        # Each entry includes a full RGBA image and per-texel CLUT map.
+        self._previews[job.source] = job.level, result
+        if len(self._previews) > 3:
+            self._previews.popitem(last=False)
+        raw, self._shards, layer = result
+        if job.source is None:
+            self.viewer.set_vram_bytes(raw, _tr("TOMBA2.IMG (all chunks)"), overview=layer)
+        else:
+            self.viewer.set_area_source(*job.source, self._shards)
+            self.viewer.set_vram_bytes(raw, f"AREA_{job.source[2]:02X}.IMG", prepared=layer)
         self._outline_shards(self.shards_box.isChecked())
-        print(f"selected: TOMBA2.IMG  all chunks  {len(self._shards)} shard(s)")
 
     def _outline_shards(self, on):
         canvas = self.viewer.canvas

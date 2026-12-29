@@ -34,6 +34,7 @@ class ViewLayout:
         self.mode = self.active = 5
         self.drawing = None
         self.pan = None
+        self.looks = {}         # {pane of a quad: the Num view it is drawn as}
         self.frame((0, 0, 0), 5)
         # Not shown: View > View layout and the Num keys drive it.
         self.box = QComboBox(viewer)
@@ -54,7 +55,7 @@ class ViewLayout:
             action = QAction(f"Num {key}   {name}", viewer)
             action.setCheckable(True)
             action.setChecked(key == 5)
-            action.triggered.connect(lambda _=False, k=key: self.box.setCurrentIndex(k))
+            action.triggered.connect(lambda _=False, k=key: self.choose(k))
             self.group.addAction(action)
             self.actions.append(action)
         self.box.currentIndexChanged.connect(lambda k: self.actions[k].setChecked(True))
@@ -75,16 +76,47 @@ class ViewLayout:
             label.setVisible(v.info_action.isChecked() and not self.quad and self.mode != 6)
         v._place_labels()
 
+    @property
+    def dragging(self):
+        """Whether the mouse is moving a camera now."""
+        camera = self.viewer.camera_controls
+        return self.pan is not None or camera.camera_mode or camera.orbit_mode is not None
+
+    def choose(self, mode):
+        """What Num `mode` does. While a view is dragged only its look changes, never the layout."""
+        if self.dragging or self.viewer._context_press is not None:
+            if self.quad:
+                self.looks[self.active] = mode
+                self.viewer.update()
+                return
+            if self.ortho or mode in AXES or mode in (0, 3, 4):
+                self._tick(mode)
+                return
+        if mode == self.box.currentIndex():
+            self.change(mode)           # back to its own look
+        else:
+            self.box.setCurrentIndex(mode)
+
+    def _tick(self, mode):
+        v = self.viewer
+        for action, on in zip((v.texture_mode_action, v.colours_action, v.wireframe_action, v.collider_ids_action), LOOKS[mode]):
+            if action is not v.collider_ids_action or v.IDS_BY_VIEW:
+                action.setChecked(on)
+
+    def follow_ticks(self):
+        """A Rendering tick was changed: it goes for every pane."""
+        self.looks.clear()
+        self.viewer.update()
+
     def change(self, mode):
         self.mode = mode
+        self.looks.clear()
         self.active = mode if mode in AXES else 5
         self.pan = None
         v = self.viewer
         v.translation_gizmo._sync_key = None
         v._warp_depth_key = None
-        for action, on in zip((v.texture_mode_action, v.colours_action, v.wireframe_action, v.collider_ids_action), LOOKS[mode]):
-            if action is not v.collider_ids_action or v.IDS_BY_VIEW:
-                action.setChecked(on)
+        self._tick(mode)
         self.show_info()
         for label in self.labels.values():
             label.adjustSize()
@@ -109,17 +141,28 @@ class ViewLayout:
         return self.pane in AXES
 
     @property
+    def shown(self):
+        """The Num view this pane is drawn as."""
+        return self.looks.get(self.pane, self.mode)
+
+    @property
+    def look(self):
+        """(textures, vertex colours, wireframe) of this pane."""
+        if self.pane in self.looks:
+            return LOOKS[self.shown][:3]
+        v = self.viewer
+        return tuple(a.isChecked() for a in (v.texture_mode_action, v.colours_action, v.wireframe_action))
+
+    @property
     def wire(self):
         """Whether the level is its lines alone."""
-        v = self.viewer
-        return (self.mode == 0 and self.ortho) or (v.wireframe_action.isChecked() and not v.texture_mode_action.isChecked()
-                                                   and not v.colours_action.isChecked())
+        return (self.shown == 0 and self.ortho) or self.look == (False, False, True)
 
     @property
     def weather(self):
         """Where rain, snow and blowing clouds show: the clean view, or a textured
         quad's perspective pane. None in every view meant for working in."""
-        return self.rect(5) if self.mode in (0, 4, 6) else None
+        return self.rect(5) if self.looks.get(5, self.mode) in (0, 4, 6) else None
 
     def draw_pane(self, key, draw):
         """Run `draw` with the camera and the GL viewport of one pane."""
@@ -153,7 +196,7 @@ class ViewLayout:
                      max(1, y-top if upper else v.height()-y-1))
 
     def focus(self, x, y):
-        if self.viewer.translation_gizmo.drag is not None or self.viewer._moving is not None:
+        if self.viewer.translation_gizmo.drag is not None or self.viewer._moving is not None or self.dragging:
             return self.ortho
         if self.quad:
             for key in self.labels:

@@ -183,7 +183,7 @@ def _check_cancel(cancelled):
 
 
 def build_transcripts(dat_file, image, catalog, on_partial=None,
-                      cancelled=None, resolve_fallback=True):
+                      cancelled=None, resolve_fallback=True, channel_resolver=None):
     """Read IDX-listed TXTD files and their area BIN dispatches off-thread.
 
     catalog contains (area, absolute DAT address, BIN name, IDX row label).
@@ -262,7 +262,8 @@ def build_transcripts(dat_file, image, catalog, on_partial=None,
     # decoder's expensive pass across 32 channels is shared by every BIN.
     lba, sectors = voice.find_track(image)
     keys = list(fallback_tables)
-    found_channels = voice.resolve_channels(
+    resolve = channel_resolver or voice.resolve_channels
+    found_channels = resolve(
         image, lba, [fallback_tables[key] for key in keys],
         progress=(lambda _channel, _total: _check_cancel(cancelled)),
         sectors=sectors)

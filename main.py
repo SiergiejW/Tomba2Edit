@@ -88,6 +88,9 @@ def main():
     app.exec()
 
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "--voice-channel-worker":
+        from formats.audio import voice_worker
+        sys.exit(voice_worker.main(sys.argv[2]))
     if len(sys.argv) > 1 and sys.argv[1] == "--level-load-worker":
         from gui.level import load_worker
         sys.exit(load_worker.main(sys.argv[2:]))

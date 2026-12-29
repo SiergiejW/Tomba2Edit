@@ -142,6 +142,24 @@ class ImageColours(unittest.TestCase):
                 img_colours._shared_models(labels, edited, (idx, dat, 10))
                 self.assertFalse(labels.any())
 
+    def test_town_roof_matches_intro_without_repainting_sign_or_local_uvs(self):
+        from unittest.mock import patch
+        labels = np.zeros((512, 4096), np.int32)
+        shards = [(576, 256, 64, 256), (624, 464, 16, 48)]
+        roof = 0x7e27 * 32
+        self.raw[roof+2] = 9
+        labels[344, 2304] = self.red + 1
+        with patch.object(img_colours.zlib, 'crc32', return_value=0x9fae677a):
+            img_colours._animation_sheets(labels, labels == 0, self.raw, shards,
+                                           4, Path('no-disc'))
+        self.assertEqual(labels[344, 2304], self.red + 1)
+        self.assertEqual(labels[407, 2367], roof + 1)
+        self.assertEqual(np.count_nonzero(labels), 64 * 64)
+        labels.fill(0)
+        img_colours._animation_sheets(labels, labels == 0, self.raw, shards,
+                                       4, Path('no-disc'))
+        self.assertFalse(labels.any())
+
     def test_kujara_icons_follow_the_art_not_the_neighbouring_sprite(self):
         texels = np.zeros((512, 4096), np.uint8)
         # Substitute signatures for synthetic pictures, keeping the real
