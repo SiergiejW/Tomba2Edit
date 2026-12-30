@@ -75,7 +75,10 @@ class CharacterPreview(QWidget):
         self.owner, self.reader = owner, reader
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        row = QHBoxLayout()
+        self.setMinimumWidth(260)
+        self.bar = QWidget()
+        row = QHBoxLayout(self.bar)
+        row.setContentsMargins(0, 0, 0, 0)
         row.addWidget(QLabel(_tr('Animation')))
         self.clip_box = QComboBox()
         self.clip_box.currentIndexChanged.connect(self._pick)
@@ -84,7 +87,7 @@ class CharacterPreview(QWidget):
         self.play.setChecked(True)
         self.play.toggled.connect(self._sync_timer)
         row.addWidget(self.play)
-        layout.addLayout(row)
+        layout.addWidget(self.bar)
         from formats.models.smst_viewer import SMSTViewer
 
         self.view = SMSTViewer(self)
@@ -94,6 +97,7 @@ class CharacterPreview(QWidget):
         self.note = QLabel()
         self.note.setWordWrap(True)
         layout.addWidget(self.note)
+        layout.addStretch()
         self.timer = QTimer(self)
         self.timer.setInterval(self.TICK_MS)
         self.timer.timeout.connect(self._step)
@@ -126,6 +130,16 @@ class CharacterPreview(QWidget):
         self.view.update()
         self.note.clear()
 
+    def _fail(self, text):
+        """Show only `text`: an empty viewer would look like a fault."""
+        self._clear()
+        self._show_view(False)
+        self.note.setText(text)
+
+    def _show_view(self, on):
+        self.bar.setVisible(on)
+        self.view.setVisible(on)
+
     def _pick(self, *_):
         number = self.clip_box.currentData()
         if number is not None and (self.name, number) != self.shown:
@@ -150,8 +164,7 @@ class CharacterPreview(QWidget):
         try:
             files = self._files(name)
         except (OSError, ValueError) as error:
-            self._clear()
-            self.note.setText(str(error))
+            self._fail(str(error))
             return
         self.reader.busy = True
         self.job = ReadJob(self.reader, files, name, number, self)
@@ -179,12 +192,12 @@ class CharacterPreview(QWidget):
         if self.wanted or name != self.name:
             return  # something else was selected meanwhile
         if isinstance(result, str):
-            self._clear()
-            self.note.setText(result)
+            self._fail(result)
             return
         first = self.result is None
         self.result = result
         self.shown = name, result['number']
+        self._show_view(True)
         if first:
             self.clip_box.blockSignals(True)
             self.clip_box.clear()

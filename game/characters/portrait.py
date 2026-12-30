@@ -6,6 +6,7 @@ makes. This also works for a character put together from several model files.
 
 import copy
 import struct
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -13,7 +14,7 @@ from formats.animation.sequences import SequenceError, read_clip
 from formats.models.smst_parser import parse_smst
 from game.builds import game_build
 from game.characters import dialogues, new_npc, stats
-from game.events.event_preview import START_ANIMATION
+from game.events import event_preview
 from game.objects import placement
 from game.simulation import actor_assembly, actor_models, actor_sim
 from gui.i18n import tr as _tr
@@ -23,6 +24,7 @@ from psx.mips import Image
 
 MAX_TICKS = 240
 ZIPPO = 0x80071A3C
+MINER = 0x8011E0C0  # picks the miner by slot
 SETTLE = 12  # frames until an actor has built its model
 
 # US retail update routines; the bosses are in dialogues.ACTORS
@@ -54,6 +56,13 @@ OTHERS = {
     'Parrot': ((7, 0x80118EDC, None),),
     **{f'Tiny Mouse · Village {n}': ((20, 0x80114994, None),) for n in (1, 2, 3, 4, 6)},
     'Trolley operator': ((2, 0x8011E47C, None),),
+    'Miner · Mine entrance': ((1, MINER, 0),),
+    'Miner · Chains': ((1, MINER, 0x6A),),
+    'Rare lifeform collector': ((5, 0x80115198, None),),
+    'Oily Traveller': ((5, 0x80115E04, None),),
+    'Thirsty Traveller': ((1, 0x80120308, None),),
+    'Starving Traveller': ((8, 0x8012CA40, None),),
+    'Traveller · Rucksack': ((8, 0x8012CA40, None),),
     'Circus villager · Bridge': ((7, 0x80120A00, None),),
     'Circus villager · Training': ((7, 0x80120D64, None),),
     **{
@@ -70,6 +79,19 @@ OTHERS = {
         )
     },
 }
+
+# {(area, routine): model file of its room}, for rooms that load it only at some point of the story.
+# It is an index into the resources at the end of the area's IDX chunk, loaded into file slot 15.
+ROOM_FILES = {
+    (1, 0x80120308): 26,
+    (5, 0x80115198): 28,
+    (5, 0x80115E04): 26,
+    (5, 0x801204E8): 32,
+    (8, 0x8013C8A8): 28,
+}
+ROOM_SLOT = 15
+# The game draws nothing for them: they are heard, not seen.
+INVISIBLE = ('Hidden villager',)
 
 
 class NoModel(ValueError):
@@ -124,10 +146,12 @@ class Stage:
             if self.world.spawns(record):
                 self.world.place(record, actor_assembly.degrees_to_units)
 
-    def _bare(self, handler, slot):
+    def _bare(self, handler, slot, room_file=None):
         """An empty actor with this routine, for one that only an event makes."""
         world = self.world
         address = world._bare_world(self.empty)
+        if room_file is not None:
+            world._load_group(SimpleNamespace(r={4: room_file, 5: ROOM_SLOT}))
         world.mem.write(address + actor_sim.CALLBACK, 4, handler)
         world.mem.write(address + actor_sim.SLOT, 1, slot or 0)
         actor = actor_sim.Actor(address, handler)
@@ -177,7 +201,8 @@ class Stage:
             made = (self._made(s, handler, slot) for s in dict.fromkeys(self.seen.get(handler, ())))
             actor = next(filter(None, made), None)
         if actor is None and bare:
-            actor = self._made(lambda: self._bare(handler, slot), handler, None)
+            room_file = ROOM_FILES.get((self.area, us_handler))
+            actor = self._made(lambda: self._bare(handler, slot, room_file), handler, None)
         if actor is not None and us_handler == ZIPPO:
             # He is small until he comes out of Tomba's pocket.
             for n in range(3):
@@ -240,7 +265,7 @@ class Stage:
             call = lambda routine, *more: world.cpu.call(
                 routine, (actor.address, *more), budget=200000, sp=actor_sim.STACK
             )
-            call(START_ANIMATION, number, 0)
+            call(event_preview.START_ANIMATION, number, 0)
             out = []
             for _tick in range(min(max(1, clip.duration), MAX_TICKS)):
                 call(transform)
@@ -320,6 +345,8 @@ class Stages:
 
     def find(self, name, areas=None):
         """(stage, actor) of a character, in one of `areas` if they are given."""
+        if name in INVISIBLE:
+            raise NoModel(_tr('No model could be read for this character.'))
         found = [p for p in places(name) if areas is None or p[0] in areas]
         # A villager in one piece is a sign or a statue that uses the same routine.
         least = 1 if name in ENEMIES else 2

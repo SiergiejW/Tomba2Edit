@@ -4,7 +4,7 @@ import struct
 import unittest
 
 from game.builds import game_build
-from game.characters import dialogues, stats
+from game.characters import behaviour, dialogues, stats
 from game.events import event_script
 from game.playtest import gameplay_settings as gs
 from gui.level.playtest import live, live_actors
@@ -73,6 +73,19 @@ class CharacterTests(unittest.TestCase):
                 self.assertEqual(files | stats.patch_volume(volume, files, values), self.files)
                 with self.assertRaises(ValueError):
                     stats.patch_volume(volume, files, [-1]*len(values))
+
+    def test_enemy_setting_leaves_the_others(self):
+        for name, fields in behaviour.FIELDS.items():
+            volume = stats.VOLUMES[name]
+            before = stats.read_volume(volume, self.files)
+            first = len(before) - len(fields)
+            for n, field in enumerate(fields, first):
+                with self.subTest(enemy=name, field=field.name):
+                    self.assertTrue(field.low < field.high and field.low <= field.default <= field.high)
+                    for value in (field.low, field.high):
+                        values = before[:n] + [value] + before[n+1:]
+                        files = self.files | stats.patch_volume(volume, self.files, values)
+                        self.assertEqual(stats.read_volume(volume, files), values)
 
     def test_wrong_code_refused(self):
         volume = stats.VOLUMES['Flying Spiker']

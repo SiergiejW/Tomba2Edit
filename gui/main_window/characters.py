@@ -15,9 +15,11 @@ from game.characters import dialogues, stats
 from game.playtest import gameplay_settings as gs
 from gui.i18n import tr as _tr
 from gui.main_window.character_preview import CharacterPreview, Reader
+from gui.main_window.character_voice import LineVoice
 from gui.main_window.gameplay import MainCharacter
 
 ROLE = Qt.ItemDataRole.UserRole
+SPEAK = 'characters/playOnClick'
 ERRORS = (OSError, ValueError, struct.error, IndexError, KeyError)
 
 
@@ -196,6 +198,10 @@ class Roster(QWidget):
         self.explicit = QCheckBox(_tr('Only gestures, animations and speaker IDs'))
         self.explicit.toggled.connect(self.show_lines)
         actions.addWidget(self.explicit)
+        self.speak = QCheckBox(_tr('Play a line when clicked'))
+        self.speak.setChecked(True)
+        self.speak.toggled.connect(self._set_speak)
+        actions.addWidget(self.speak)
         self.open = QPushButton(_tr('Go to TXTD in IDX'))
         self.open.clicked.connect(self.open_line)
         actions.addWidget(self.open)
@@ -211,10 +217,15 @@ class Roster(QWidget):
         self.table.setColumnWidth(1, 68)
         self.table.setColumnWidth(2, 135)
         self.table.itemDoubleClicked.connect(self.open_line)
+        self.table.itemClicked.connect(self.say_line)
         b.addWidget(self.table, 1)
         self.hint = QLabel()
         self.hint.setWordWrap(True)
         b.addWidget(self.hint)
+        self.voice_note = QLabel()
+        self.voice_note.setWordWrap(True)
+        b.addWidget(self.voice_note)
+        self.voice = LineVoice(owner, self.voice_note.setText, self)
 
     def populate(self, names, rows, areas):
         current = self.list.currentItem()
@@ -251,6 +262,27 @@ class Roster(QWidget):
         self.preview.show_character(name)
         if self.category != 'Enemies':
             self.show_lines()
+
+    def _set_speak(self, on):
+        self.owner._theme_settings.setValue(SPEAK, on)
+        if not on:
+            self.voice.stop()
+            self.voice_note.clear()
+
+    def say_line(self, item):
+        if self.speak.isChecked():
+            self.voice.play(item.data(ROLE))
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.category != 'Enemies':
+            # The NPC and boss lists share the setting.
+            self.speak.setChecked(self.owner._theme_settings.value(SPEAK, True, bool))
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        if self.category != 'Enemies':
+            self.voice.stop()
 
     def show_lines(self):
         current = self.table.currentItem()
@@ -292,6 +324,7 @@ class Roster(QWidget):
     def open_line(self, *_):
         item = self.table.currentItem()
         if item:
+            self.voice.stop()
             self.owner._show_txtd_entry(*item.data(ROLE))
 
 

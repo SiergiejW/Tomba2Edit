@@ -53,7 +53,7 @@ from formats.text.txt2_viewer import TXT2Viewer
 from formats.text.txtd_viewer import TXTDViewer
 from formats.audio.voices.voice_panel import VoicePanel
 from game.builds import game_build
-from gui import theme, updater
+from gui import crash_report, theme, updater
 from gui.level.level_panel import LevelEditorPanel
 from gui.widgets import panel_title
 from icons.icons import (
@@ -562,12 +562,12 @@ class MainWindow(
         open_iso_action.triggered.connect(lambda: self.open_iso_dialog(iso_only=True))
 
         # The same actions are in the toolbar and the File menu. Opening comes first, projects
-        # before discs, and on the right are the two things to produce. Save IDX/DAT is only in the
-        # menu.
+        # before discs, and on the right are the things to produce. Save IDX/DAT is only in the menu.
+        # The patch and merge buttons are added below, with their menu actions.
         toolbar.addAction(open_action)
         toolbar.addAction(open_project_action)
 
-        toolbar.addSeparator()
+        opened = toolbar.addSeparator()
         toolbar.addAction(export_action)
         toolbar.addAction(export_bin_action)
         toolbar.addAction(save_project_as_action)
@@ -652,6 +652,14 @@ class MainWindow(
         apply_patch_action.setToolTip(_tr("Make a patched disc from an original disc and a patch"))
         apply_patch_action.triggered.connect(lambda: self.apply_patch_dialog())
         file_menu.addAction(apply_patch_action)
+        icons = QStyle.StandardPixmap
+        for action, icon, before in (
+            (apply_patch_action, icons.SP_DialogApplyButton, opened),
+            (merge_action, icons.SP_FileDialogNewFolder, opened),
+            (export_patch_action, icons.SP_ArrowDown, save_project_as_action),
+        ):
+            action.setIcon(self.style().standardIcon(icon))
+            toolbar.insertAction(before, action)
         file_menu.addSeparator()
         edit_menu._add(file_menu, self.level_panel.viewer.export_action, self.level_panel.viewer.gif_action)
         file_menu.addSeparator()
@@ -834,6 +842,11 @@ class MainWindow(
             lambda: updates_at_start.setChecked(updater.check_on_startup_enabled())
         )
         settings_menu.addAction(updates_at_start)
+        if crash_report.SERVICE:
+            send_crashes = settings_menu.addAction(_tr("Send crash reports automatically"))
+            send_crashes.setCheckable(True)
+            send_crashes.setChecked(crash_report.automatic())
+            send_crashes.toggled.connect(crash_report.set_automatic)
         settings_menu.addSeparator()
         settings_menu.addAction(autosave_action)
 

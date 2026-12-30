@@ -88,6 +88,7 @@ FIELDS = {
                 (0x12e34, _square_high, '03004010023c0800e003'),
                 (0x12e40, _square_low, '0100022442342a104300'),
             ),
+            about=N_('Tomba has to be this close, and about level with it, to be shot at.'),
         ),
         gs.Field(N_('Shots in a row · close'), 3, 1, 20, 'A05.BIN', ((0x125c4, 0, '0700023c0224420002a6'),)),
         gs.Field(N_('Shots in a row · middle distance'), 2, 1, 20, 'A05.BIN', ((0x125e8, 0, '____02240224420002a6'),)),
@@ -263,6 +264,7 @@ FIELDS = {
                 (0x14c68, _square_high, '18004200023c____4234'),
                 (0x14c6c, _square_low, '____023c423412180000'),
             ),
+            about=N_('Tomba has to be this close to be shot at.'),
         ),
         gs.Field(N_('Shooting time · short (frames)'), 60, 1, 900, 'A01.BIN', ((0x13a54, 0, '0500401402240b006228'),)),
         gs.Field(
@@ -279,6 +281,7 @@ FIELDS = {
             (
                 (0x13c9c, 0, '06002392422401006324'),
             ),
+            about=N_('The time it spent shooting is added to this.'),
         ),
     ),
     'Blue Sea Anemone': (

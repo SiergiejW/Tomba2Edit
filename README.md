@@ -172,6 +172,9 @@ contain the voices and the streamed music. See [disc images](docs/disc-images.md
 * Update a running test with Live Reload
 
 **Characters and pictures**
+* See each character, enemy and boss in 3D with its animations, and click a line of dialogue to hear it
+* Change how an enemy behaves, for example how far it sees, how fast it moves and how often it shoots. Which
+  settings there are depends on the enemy
 * Export models with their textures and animations as glTF/GLB, or as OBJ
 * Import your own models and animations. See [character swap](docs/character-swap.md).
 * Paint sprites and textures, or import them from PNG
@@ -315,7 +318,8 @@ analysed, and contain the original code comments. Download the file and open it 
 ## Contributing
 
 To report a bug, [open an issue](https://github.com/SiergiejW/Tomba2Edit/issues) with the release of the
-game and the steps to reproduce it. If the program crashed, attach `crash.log` from its folder.
+game and the steps to reproduce it. After a crash, Tomba2Edit offers to open an issue with the error filled in,
+without the names of your folders. The full log is `crash.log` in the program's folder.
 
 Suggestions, translations, documentation, code and research on the game's files are welcome. Research
 tools are in `examples/research/`, and format notes in `docs/reference/`.

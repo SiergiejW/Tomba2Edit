@@ -10,6 +10,7 @@ for _stream in (sys.stdout, sys.stderr):
         _stream.reconfigure(errors="replace")
 
 version = "0.5.3"
+crash_log = None
 
 
 def _install_crash_report():
@@ -36,22 +37,26 @@ def _install_crash_report():
             return
         showing.append(True)
         try:
-            from PyQt6.QtWidgets import QMessageBox
+            message = _tr(
+                "{0}: {1}\n\nThe full traceback is in:\n{2}\n\nThe program has to close now. "
+                "Saved files are not affected. Unsaved work can be restored from the last "
+                "automatic copy at the next start."
+            ).format(kind.__name__, value, log)
+            try:
+                from gui import crash_report
 
-            QMessageBox.critical(
-                None,
-                _tr("Tomba2Edit hit a bug"),
-                _tr(
-                    "{0}: {1}\n\nThe full traceback is in:\n{2}\n\nThe program has to close now. "
-                    "Saved files are not affected. Unsaved work can be restored from the last "
-                    "automatic copy at the next start."
-                ).format(kind.__name__, value, log),
-            )
+                crash_report.show_error(log, text, version, message)
+            except Exception:
+                from PyQt6.QtWidgets import QMessageBox
+
+                QMessageBox.critical(None, _tr("Tomba2Edit hit a bug"), message)
         except Exception:
             pass
         finally:
             showing.clear()
 
+    global crash_log
+    crash_log = log
     sys.excepthook = hook
     # Native crashes (driver, Qt) skip the hook; faulthandler still writes
     # every thread's Python stack to the same log.
@@ -80,8 +85,13 @@ def main():
     i18n.install(app)
     window = MainWindow()
     window.show()
-    QTimer.singleShot(0, window.offer_restore)
-    from gui import updater
+    from gui import crash_report, updater
+
+    def after_start():
+        window.offer_restore()
+        crash_report.offer_last(window, crash_log, version)
+
+    QTimer.singleShot(0, after_start)
 
     updater.schedule_startup_check(window, version)
     # A freeze leaves no traceback. This timer restarts a faulthandler alarm every second while the
@@ -103,6 +113,7 @@ def main():
     except Exception:
         pass
     app.exec()
+    crash_report.mark_seen(crash_log)
 
 
 if __name__ == "__main__":
