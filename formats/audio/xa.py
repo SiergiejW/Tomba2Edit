@@ -136,6 +136,46 @@ def decode_sector(payload, state=None, stereo=False):
     return out, (old, older)
 
 
+def _peaks(payloads, before):
+    """The loudest sample of each mono sector. `before` has the sector ahead of each one on its
+    channel, or b"": the decoder's state is taken from its last group, and nothing older than that
+    can still be heard.
+
+    Every sector is decoded at once, one numpy step per sample. Those steps release the GIL, so the
+    window keeps responding while a worker does this.
+    """
+    import numpy as np
+
+    size = GROUPS * GROUP_LEN
+    lead = [(b[size - GROUP_LEN : size] if len(b) >= size else bytes(GROUP_LEN)) for b in before]
+    raw = np.frombuffer(b"".join(a + p[:size] for a, p in zip(lead, payloads)), np.uint8)
+    raw = raw.reshape(len(payloads), GROUPS + 1, GROUP_LEN)
+    old = np.zeros(len(payloads), np.int32)
+    older, peak = old.copy(), old.copy()
+    filters = np.array([FILTERS[f] if f < len(FILTERS) else FILTERS[0] for f in range(16)], np.int32)
+    for g in range(GROUPS + 1):
+        for unit in range(UNITS):
+            param = raw[:, g, 4 + unit if unit < 4 else 12 + unit - 4]
+            up = 12 - np.minimum(param & 15, 12).astype(np.int32)
+            k0, k1 = filters[param >> 4].T
+            nibbles = raw[:, g, 16 + (unit >> 1) :: 4][:, :UNIT_SAMPLES] >> (4 * (unit & 1)) & 15
+            nibbles = ((nibbles.astype(np.int32) ^ 8) - 8) << up[:, None]
+            for s in range(UNIT_SAMPLES):
+                sample = np.clip(nibbles[:, s] + ((old * k0 + older * k1 + 32) >> 6), -32768, 32767)
+                old, older = sample, old
+                if g:
+                    np.maximum(peak, np.abs(sample), out=peak)
+    return peak
+
+
+def peaks(payloads, before):
+    """_peaks() in parts, so that a long track does not need all its samples at once."""
+    out = []
+    for at in range(0, len(payloads), 4096):
+        out.extend(int(v) for v in _peaks(payloads[at : at + 4096], before[at : at + 4096]))
+    return out
+
+
 def _decode_stereo(payload, state=None):
     """A stereo sector: units alternate speakers, output interleaved."""
     oldl, olderl, oldr, olderr = state or (0, 0, 0, 0)

@@ -355,7 +355,9 @@ def _case_anchor(word, a3_at):
     """
     w = word(a3_at)
     channel = w & 0xFFFF
-    if w >> 26 != 0x09 or (w >> 16) & 31 != 7 or (w >> 21) & 31 != 0 or channel >= BLOCK:
+    if w == 0x00003821:  # addu a3, zero, zero (e.g. A05 master 8)
+        channel = 0
+    elif w >> 16 != 0x2407 or channel >= BLOCK:
         return None
     for back in range(1, 4):
         u = word(a3_at - back * 4)
@@ -640,9 +642,8 @@ def resolve_channels(image, lba, tables, progress=None, sectors=None):
     Entries begin where the last one ended, so on the right channel the boundaries fall into the
     silence between lines. Channels are scored by how often the block before a boundary is quiet.
 
-    All 32 channels are decoded once from start to end, because the ADPCM decoder keeps its state
-    between sectors. That takes tens of seconds, so callers should cache the result and keep this
-    off the GUI thread.
+    Only the blocks before a boundary are decoded, on all 32 channels. That takes a second or two, so
+    keep it off the GUI thread.
     """
     if not tables:
         return []
@@ -653,37 +654,42 @@ def resolve_channels(image, lba, tables, progress=None, sectors=None):
         # not XA audio, and it decodes to nonsense.
         span = min(span, sectors // BLOCK)
     frame = xa.framing(image) or xa.RAW
-    peaks = {}
     stride, payload_at, has_sub = frame
+    wanted = sorted({s - 1 for _off, entries in tables for s, _l in entries[1:] if 0 < s < span})
+    # {channel: {block: amplitude}}; blocks past the end of the file are left out
+    peaks = {channel: {} for channel in range(BLOCK)}
+    places, payloads, before = [], [], []
+
+    def sector(f, block, channel):
+        if block < 0:
+            return b""
+        f.seek((lba + block * BLOCK + channel) * stride)
+        raw = f.read(stride)
+        return raw if len(raw) == stride else b""
+
     with open(image, "rb") as f:
-        for channel in range(BLOCK):
-            if progress:
-                progress(channel, BLOCK)
-            # Decode one sector at a time and discard its samples after
-            # measuring the peak. decode_channel() retains an entire
-            # channel's millions of Python ints; on regional discs the
-            # 32-channel sweep exhausted memory and froze disc opening.
-            state = None
-            measured = []
-            for block in range(span):
-                if progress and block % 32 == 0:
-                    progress(channel, BLOCK)
-                f.seek((lba + block * BLOCK + channel) * stride)
-                raw = f.read(stride)
-                if len(raw) < stride:
-                    break
+        for done, block in enumerate(wanted):
+            if progress and done % 32 == 0:
+                progress(done, len(wanted))
+            for channel in range(BLOCK):
+                raw = sector(f, block, channel)
+                if not raw:
+                    continue
+                payload = raw[payload_at : payload_at + xa.FORM2_LEN]
                 if has_sub:
                     speakers, _rate, bits = xa.coding(raw[xa.SUBHEADER + 3])
                     if bits != 4:
-                        measured.append(0)
+                        peaks[channel][block] = 0
                         continue
-                else:
-                    speakers = 1
-                samples, state = xa.decode_sector(
-                    raw[payload_at : payload_at + xa.FORM2_LEN], state, speakers == 2
-                )
-                measured.append(max((abs(v) for v in samples), default=0))
-            peaks[channel] = measured
+                    if speakers == 2:
+                        samples, _state = xa.decode_sector(payload, None, True)
+                        peaks[channel][block] = max((abs(v) for v in samples), default=0)
+                        continue
+                places.append((channel, block))
+                payloads.append(payload)
+                before.append(sector(f, block - 1, channel)[payload_at : payload_at + xa.FORM2_LEN])
+    for (channel, block), peak in zip(places, xa.peaks(payloads, before)):
+        peaks[channel][block] = peak
 
     out = []
     for _off, entries in tables:
@@ -693,7 +699,7 @@ def resolve_channels(image, lba, tables, progress=None, sectors=None):
             continue
         best, best_score = None, -1.0
         for channel, peak in peaks.items():
-            quiet = sum(1 for b in bounds if b < len(peak) and peak[b - 1] < BOUNDARY_QUIET)
+            quiet = sum(1 for b in bounds if peak.get(b - 1, BOUNDARY_QUIET) < BOUNDARY_QUIET)
             score = quiet / len(bounds)
             if score > best_score:
                 best, best_score = channel, score
