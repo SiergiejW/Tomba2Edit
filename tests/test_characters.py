@@ -203,6 +203,27 @@ class CharacterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             stats.read_volume(volume, self.files | {volume.file: data})
 
+    def test_gestures_of_the_lines(self):
+        def command(at, op, *values, edges=None):
+            return event_script.Command(at, struct.pack('<Hhhh', op, *values), [(at + 8, None)] if edges is None else edges)
+
+        rows = [command(0, 30, 0, 5, 4), command(8, 0, 1, 0, 0), command(16, 1, 1, 1, 7),
+                command(24, 0, 1, 2, 0), command(32, 1, -0x8000 | 1, 3, 9), command(40, 1, 0x4001, 4, 6),
+                command(48, 0, 1, 5, 0, edges=[])]
+        acts = dialogues.gestures(rows)
+        own = lambda at: (acts[at][0].clip, acts[at][0].before)
+        self.assertEqual([own(at) for at in (8, 16, 24)], [(5, None), (7, 5), (None, None)])
+        self.assertEqual(acts[32][1].clip, 9)  # Zippo's
+        self.assertIsNone(acts[32][0].clip)
+        self.assertFalse(acts[40][0].rests)
+        self.assertEqual(own(48), (6, None))
+
+    def test_a_line_after_two_ways_has_no_guessed_gesture(self):
+        rows = [event_script.Command(0, struct.pack('<Hhhh', 43, 0, 0, 0), [(8, None), (16, 4)]),
+                event_script.Command(8, struct.pack('<Hhhh', 30, 0, 5, 4), [(16, None)]),
+                event_script.Command(16, struct.pack('<Hhhh', 0, 1, 0, 0), [])]
+        self.assertIsNone(dialogues.gestures(rows)[16][0].clip)
+
     def test_dialogue_index(self):
         overlays = {i: self.files[game_build.area_image(i)+'.BIN'] for i in dialogues.ACTORS}
         lines, errors = dialogues.collect(self.files[gs.MAIN], overlays, str(ROOT/'CD/TOMBA2.DAT'),

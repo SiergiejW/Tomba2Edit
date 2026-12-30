@@ -104,9 +104,10 @@ class SoundDecode(VoiceDecode):
 class LineVoice(QObject):
     """One player for a list of lines. `show` receives the text for the user."""
 
-    def __init__(self, owner, show, parent):
+    def __init__(self, owner, show, parent, present=None):
+        """`present`(line, samples or None, rate), if given, plays a decoded line instead of this player."""
         super().__init__(parent)
-        self.owner, self.show = owner, show
+        self.owner, self.show, self.present = owner, show, present
         self.player = QMediaPlayer(self)
         self.audio = QAudioOutput(self)
         self.player.setAudioOutput(self.audio)
@@ -131,6 +132,8 @@ class LineVoice(QObject):
         except (OSError, ValueError, KeyError, IndexError) as error:
             self.wanted = None
             self.show(str(error))
+            if self.present:
+                self.present(line, None, 0)
             return
         self.show(_tr('Decoding the linked voice…'))
         self.job = job
@@ -159,6 +162,9 @@ class LineVoice(QObject):
             return
         samples, rate, note = result
         self.show(note)
+        if self.present:
+            self.present(line, samples, rate)
+            return
         if samples is None:
             return
         previous = self.buffer

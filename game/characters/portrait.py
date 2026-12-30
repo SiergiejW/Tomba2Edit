@@ -27,6 +27,8 @@ from psx.mips import Image
 
 MAX_TICKS = 240
 ZIPPO = 0x80071A3C
+REST_CLIP = 0x7B  # in an actor: the animation it goes back to
+SILENT = 60  # ticks a line without a voice is up, at least
 MINER = 0x8011E0C0  # picks the miner by slot
 RANCH_KUJARA = 0x80137748  # leans on a slope
 ACT_BUDGET = 400000
@@ -424,6 +426,70 @@ class Stage:
         loop = clip.starts[clip.loop_start] if clip.loop_start is not None and clip.duration <= MAX_TICKS else None
         return out, loop
 
+    def speak(self, actor, acting, ticks):
+        """The same as frames(), for a line that is up for `ticks`: the animations of a dialogues.Acting,
+        joined as f_RunScriptedPresentationAnimationCommand joins them. It ends in the rest animation,
+        which loops."""
+        world, at = self.world, actor.address
+        models, _banks = world._maps()
+        transform = world._transform_of(actor.handler)
+        table = acting.table if acting.table and actor_sim._in_ram(acting.table) else self._table(actor)
+        still = [world._parts(actor, models)] * max(ticks, SILENT)
+        if transform is None or not table:
+            return still, None
+        ram = bytes(world.mem.ram)
+        clips = {}
+
+        def clip_of(number):
+            if number not in clips:
+                clips[number] = self._clip(ram, table, number)
+            return clips[number]
+
+        rest = world.mem.read(at + REST_CLIP, 1)
+        rest = next((n for n in (rest, 0) if clip_of(n)), None)
+        named = lambda number: rest if number is None or not clip_of(number) else number
+        clip, before = named(acting.clip), named(acting.before)
+        if clip is None:
+            return still, None
+        world_before = world.snapshot()
+        try:
+            call = lambda routine, *more: world.cpu.call(routine, (at, *more), budget=200000, sp=actor_sim.STACK)
+            start = lambda number, ease: call(event_preview.START_ANIMATION, number, ease)
+            world.mem.write(at + 0x7C, 4, table)
+            out = []
+
+            def run(count, seen=True):
+                for _tick in range(count):
+                    call(transform)
+                    if seen:
+                        out.append(world._parts(actor, models))
+                    call(actor_sim.ADVANCE_SKELETAL)
+
+            ease = 0
+            if before is not None and before != clip:
+                start(before, 0)
+                run(min(clip_of(before).duration, MAX_TICKS), seen=False)
+                ease = acting.ease
+            start(clip, ease)
+            whole = min(clip_of(clip).duration, MAX_TICKS) + ease
+            ticks = max(ticks, SILENT if clip == rest else whole)
+            if acting.once and rest is not None and clip != rest and whole < ticks:
+                run(whole)
+                start(rest, acting.ease)
+                clip = rest
+            run(ticks - len(out))
+            if rest is None:
+                return out, len(out) - 1
+            ease = 0 if clip == rest and clip_of(rest).loop_start is None else acting.ease
+            if clip != rest or ease:
+                start(rest, ease)
+            first, idle = len(out) + ease, clip_of(rest)
+            run(ease + min(max(1, idle.duration), MAX_TICKS))
+            looped = idle.loop_start is not None and idle.duration <= MAX_TICKS
+            return out, first + idle.starts[idle.loop_start] if looped else len(out) - 1
+        finally:
+            world.restore(world_before)
+
     def act(self, actor, start, prepare=((), 0), recording=None, handler=None):
         """The parts at each tick of an action (`sounds.Start`), run by the character's own code, or by
         the routine `handler`."""
@@ -613,6 +679,28 @@ class Stages:
             self.kept = {k: v for k, v in self.kept.items() if k[0] == area}
             self.kept[key] = Stage(*self.files(area), area, purified)
         return self.kept[key]
+
+    def speaker(self, name, acting, purified, areas, member=0):
+        """(stage, actor, Acting) of a character who says a line: as it is in the level of the line, if it can
+        be read there. The characters of a level share a table of animations, so their numbers are only kept
+        in that level. Zippo has one of his own everywhere."""
+        if name == 'Zippo':
+            stage, actor = self.find(name, {0} & set(areas) or areas, member)
+            return stage, actor, replace(acting, table=None)
+        if acting.handler and acting.area in areas:
+            slots = [slot for area, handler, slot in places(name, member) if (area, handler) == (acting.area, acting.handler)]
+            stage = self.stage(acting.area, purified and acting.area + 4 + PURIFIED_OFFSET in PURIFIED_CHUNKS)
+            for bare in (False, True):
+                actor = stage.find(acting.handler, slots[0] if slots else None, bare)
+                if actor is not None and stage.world.mem.read(actor.address + actor_sim.PART_COUNT, 1) >= 2:
+                    return stage, actor, acting
+        try:
+            stage, actor = self.find(name, {acting.area} & set(areas) or areas, member)
+        except NoModel:
+            stage, actor = self.find(name, areas, member)
+        if stage.area != acting.area:
+            acting = replace(acting, clip=None, before=None, table=None)
+        return stage, actor, acting
 
     def find(self, name, areas=None, member=0):
         """(stage, actor) of a character, in one of `areas` if they are given."""

@@ -24,6 +24,7 @@ from gui.widgets.row_hover import whole_rows
 
 ROLE = Qt.ItemDataRole.UserRole
 COPIES = ROLE + 1
+ACTING = ROLE + 2
 FIGHTERS = 'Enemies', 'Bosses', 'Animals'  # lists with settings and actions
 TALKERS = 'NPC', 'Bosses'  # lists with dialogue
 SIMULATED = 'Enemies', 'Bosses'  # their actions run in the preview, with the sounds in step
@@ -264,7 +265,7 @@ class Roster(QWidget):
         self.voice_note = QLabel()
         self.voice_note.setWordWrap(True)
         b.addWidget(self.voice_note)
-        self.voice = LineVoice(owner, self.voice_note.setText, self)
+        self.voice = LineVoice(owner, self.voice_note.setText, self, self.present)
 
     def populate(self, names, rows, areas):
         current = self.list.currentItem()
@@ -324,6 +325,8 @@ class Roster(QWidget):
         for player in (self.voice, self.sample):
             if player:
                 player.stop()
+        if self.preview.speaking():
+            self.preview.play.setChecked(False)
 
     def show_actions(self):
         self.sample.stop()
@@ -472,7 +475,12 @@ class Roster(QWidget):
     def say_line(self, item):
         self.hush()
         if self.speak.isChecked():
+            self.acting = item.data(ACTING)
             self.voice.play(item.data(ROLE))
+
+    def present(self, key, samples, rate):
+        """The voice of a line is ready, or it has none."""
+        self.preview.say(key, self.acting, samples, rate)
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -504,12 +512,15 @@ class Roster(QWidget):
             row = self.table.rowCount()
             self.table.insertRow(row)
             key = places[0][1]
+            # A copy of the text can have a gesture where this one has none.
+            acting = next((each.acting for each in copies if each.acting and each.acting.clip is not None), line.acting)
             if old == key:
                 selected = row
             for col, value in enumerate(cells):
                 cell = QTableWidgetItem(value)
                 cell.setData(ROLE, key)
                 cell.setData(COPIES, places)
+                cell.setData(ACTING, acting)
                 cell.setToolTip(f'AREA_{line.chunk:02X} · TXTD 0x{line.address:06X} · {line.master}.{line.entry} · {cells[2]}' +
                                 (f' · Event Blocks 0x{line.command:08X}' if line.command else '') +
                                 '\n' + line.text +
@@ -530,7 +541,7 @@ class Roster(QWidget):
         item = self.table.currentItem()
         if not item:
             return
-        self.voice.stop()
+        self.hush()
         places = item.data(COPIES)
         key = places[0][1]
         if len(places) > 1:

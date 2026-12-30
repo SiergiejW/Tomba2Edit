@@ -1,6 +1,8 @@
 """3D preview of the character selected in the Characters tab, with its animations."""
 
+import math
 import os
+from dataclasses import dataclass, field
 from pathlib import Path
 from time import monotonic
 
@@ -11,10 +13,39 @@ from PyQt6.QtWidgets import (QComboBox, QMenu, QHBoxLayout, QLabel, QVBoxLayout,
 
 from game.builds import game_build
 from formats.audio import transport_icons
-from game.characters import portrait, showcase, stats
+from game.characters import dialogues, portrait, showcase, stats
 from gui.main_window.character_voice import sound_source, soundtrack
 from gui.i18n import tr as _tr
 from gui.level.events.decoders import VoiceDecode
+from gui.level.scene.constants import PURIFIED_CHUNKS
+
+
+@dataclass(frozen=True)
+class Speech:
+    """A line said by the character, in the place of a `sounds.Action`."""
+
+    key: tuple  # (chunk, address, master, entry)
+    acting: dialogues.Acting
+    samples: object = field(default=None, compare=False, repr=False)
+    rate: int = field(default=0, compare=False)
+    start = motion = clip = None
+
+    def label(self, _tr=str):
+        return f'TXTD {self.key[2]}.{self.key[3]}'
+
+    def ticks(self):
+        return 0 if self.samples is None else math.ceil(len(self.samples) * 30 / self.rate)
+
+    def pcm(self):
+        """Stereo, at the rate of the sounds."""
+        if self.samples is None:
+            return None
+        import numpy as np
+
+        samples = np.asarray(self.samples, dtype=float)
+        count = int(len(samples) * 44100 / self.rate)
+        mono = np.interp(np.arange(count) * self.rate / 44100, np.arange(len(samples)), samples)
+        return np.repeat(np.clip(mono, -32768, 32767).astype('<i2'), 2).tobytes()
 
 
 class Reader:
@@ -37,14 +68,22 @@ class Reader:
             self.stages, self.vram, self.stamp = portrait.Stages(None), {}, {}
         self.stamp.update(stamp)
         self.stages.files = files.__getitem__
-        stage, actor = self.stages.find(name, files, member)
+        speech = action if isinstance(action, Speech) else None
+        if speech:
+            purified = speech.key[0] in PURIFIED_CHUNKS
+            stage, actor, acting = self.stages.speaker(name, speech.acting, purified, files, member)
+        else:
+            stage, actor = self.stages.find(name, files, member)
         clips = stage.clips(actor)
         if number is None and clips:
             number = clips[0][0]
         motion = action and action.motion
         boss = name in stats.BOSSES
         take = showcase.Take(action, boss)
-        if action and action.start:
+        if speech:
+            frames, loop = stage.speak(actor, acting, speech.ticks())
+            number = acting.clip
+        elif action and action.start:
             frames, loop = stage.act(actor, action.start, portrait.PREPARE.get(name, ((), 0)), take,
                                      portrait.battle(name, stage.area)), 0
         else:
@@ -66,7 +105,7 @@ class Reader:
             poses, hidden = portrait.moved(poses, hidden, loop, motion)
             fades = [{}] * len(poses)
             loop = 0
-        pcm, error = None, ''
+        pcm, error = speech and speech.pcm(), ''
         if take.events and source is not None:
             try:
                 pcm = soundtrack(source, files[stage.area][0], stage.overlay, stage.area, take.events, len(poses))
@@ -280,6 +319,15 @@ class CharacterPreview(QWidget):
             self.clip_box.blockSignals(False)
         self._ask(action.clip, action)
 
+    def say(self, key, acting, samples, rate):
+        """Say a line, with the gesture its script starts for it."""
+        if self.name:
+            self.play.setChecked(True)
+            self._ask(self.clip_box.currentData(), Speech(key, acting, samples, rate))
+
+    def speaking(self):
+        return bool(self.shown and isinstance(self.shown[3], Speech))
+
     def _ask(self, number, action=None):
         if not self.name:
             return
@@ -299,7 +347,7 @@ class CharacterPreview(QWidget):
             return
         (name, number, member, action), self.wanted = self.wanted, None
         try:
-            files = self._files(name, member)
+            files = self._files(name, member, action.acting.area if isinstance(action, Speech) else None)
         except (OSError, ValueError) as error:
             self._fail(str(error))
             return
@@ -316,13 +364,14 @@ class CharacterPreview(QWidget):
         self.job.decoded.connect(self.job.deleteLater)
         self.job.start()
 
-    def _files(self, name, member):
+    def _files(self, name, member, also=None):
         panel, window = self.owner.level_panel, self.owner
         if not window.dat_file or not panel.main_path:
             raise ValueError(_tr('Open a game or project first.'))
         dat, files = Path(window.dat_file), {}
         game_build.use(str(panel.main_path))
-        for area, _handler, _slot in portrait.places(name, member):
+        areas = [place[0] for place in portrait.places(name, member)]
+        for area in (*areas, *(() if also is None else (also,))):
             overlay = window.bin_file_path(game_build.area_image(area) + '.BIN')
             if overlay and Path(overlay).is_file():
                 files[area] = Path(panel.main_path), Path(overlay), dat, dat.with_name('TOMBA2.IDX')
@@ -342,7 +391,9 @@ class CharacterPreview(QWidget):
                 self._fail(result)
             return
         first = self.result is None
-        reframe = first or action != self.shown[3]
+        speech = isinstance(action, Speech)
+        # The camera stays from one line to the next.
+        reframe = first or action != self.shown[3] and not (speech and (self.speaking() or not self.enemy))
         self.result = result
         self.shown = name, result['number'], member, action
         self._show_view(True)
@@ -365,7 +416,7 @@ class CharacterPreview(QWidget):
         view.cards = result['cards']
         view.prepare_buffers()
         view.set_pose(result['poses'][0], result['pivots'])
-        if reframe or self.enemy:
+        if reframe or self.enemy and not speech:
             self._frame(action and (action.start or action.motion))
         self.tick = 0
         end = len(result['poses']) - 1
@@ -375,7 +426,7 @@ class CharacterPreview(QWidget):
                 control.setValue(0)
         self.frame.setSuffix(f' / {end}')
         self.timeline.setVisible(end > 0)
-        if action:
+        if action and not speech:
             self.heard[self.name, action] = [(n, pitch) for _tick, n, pitch, _volume in result['events']]
         cues = [f'{t} · 0x{n:02X}' for t, n, *_ in result['events']]
         self.slider.setToolTip('\n'.join(cues))
@@ -481,7 +532,8 @@ class CharacterPreview(QWidget):
 
     def _start_sound(self):
         self._stop_sound()
-        if not self.result['pcm']:
+        pcm = (self.result['pcm'] or b'')[self.tick * 1470 * 4:]
+        if not pcm:
             return
         if self.sink is None:
             fmt = QAudioFormat()
@@ -491,7 +543,7 @@ class CharacterPreview(QWidget):
             self.sink = QAudioSink(fmt, self)
             self.sink.setBufferSize(1470 * 4)
         self.audio_buffer = QBuffer(self)
-        self.audio_buffer.setData(self.result['pcm'][self.tick * 1470 * 4:])
+        self.audio_buffer.setData(pcm)
         self.audio_buffer.open(QIODevice.OpenModeFlag.ReadOnly)
         self.sink.start(self.audio_buffer)
 

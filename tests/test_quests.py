@@ -47,11 +47,34 @@ class Calls(unittest.TestCase):
     def test_a_loaded_number_is_not_guessed(self):
         self.assertIsNone(quests._argument([0x24040009, 0x90440000, 0x0C010000, 0], 2))
 
+    def test_the_register_an_instruction_changes(self):
+        self.assertEqual(quests._written(0x8C420000), 2)  # lw v0, 0(v0)
+        self.assertEqual(quests._written(0x00431021), 2)  # addu v0, v0, v1
+        self.assertIsNone(quests._written(0xA0430000))  # sb v1, 0(v0)
+
     def test_change_refuses_a_changed_program(self):
         use = quests.Use("A00.BIN", 0, quests.START, 7, 4, True)
         self.assertEqual(quests.change_use(struct.pack("<4H", 18, 0, 7, 0), use, 9)[4:6], b"\x09\0")
         with self.assertRaises(ValueError):
             quests.change_use(bytes(8), use, 9)
+
+
+class Releases(unittest.TestCase):
+    def tearDown(self):
+        game_build.use(None)
+
+    def test_every_language_has_the_same_places(self):
+        found = {}
+        for name in ("us-retail", "eu-retail", "de-retail", "jp-retail"):
+            folder = ROOT / "work/version_support" / name
+            if not (folder / "BIN/A00.BIN").exists():
+                self.skipTest("Local releases required")
+            game_build.use(str(folder / "MAIN.EXE"))
+            programs = {p.name: p.read_bytes() for p in (folder / "BIN").glob("A??.BIN")}
+            uses = quests.find_uses((folder / "MAIN.EXE").read_bytes(), programs)
+            found[name] = sorted((u.image, u.kind, u.quest) for rows in uses.values() for u in rows)
+        for name, places in found.items():
+            self.assertEqual(places, found["us-retail"], name)
 
 
 @unittest.skipUnless(EXE.exists() and (ROOT / "tomba2/BIN/A00.BIN").exists(), "Local US retail required")

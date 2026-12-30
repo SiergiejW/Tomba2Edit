@@ -118,6 +118,20 @@ SAME = N_('Same line elsewhere')
 
 
 @dataclass(frozen=True)
+class Acting:
+    """What the speaker does while a line is up. An animation is None for the one it rests in."""
+
+    area: int
+    handler: int = None  # US routine whose table the numbers are from; None: the speaker's usual one
+    table: int = None  # the animations the script was started with, if they are known
+    clip: int = None
+    before: int = None  # the animation it eases out of
+    ease: int = 4
+    rests: bool = True  # goes back to rest when the line closes
+    once: bool = False  # goes back as soon as the animation has ended
+
+
+@dataclass(frozen=True)
 class Line:
     actor: str
     chunk: int
@@ -127,6 +141,7 @@ class Line:
     text: str
     evidence: str
     command: int = 0
+    acting: Acting = None
 
 
 def merged(lines):
@@ -176,11 +191,66 @@ def presentations(nodes, actor):
         yield (flags & 0xfff, entry), (who, source, c.address)
 
 
-def evidence(exe, overlay, area, build):
+def _after(c, state):
+    """(animation of the script's actor, of Zippo) after a command, None for the rest pose."""
+    o, who, clip = c.operands, 0, None
+    if c.opcode == 30:
+        who, clip = o[0] & 1, o[1]
+    elif c.opcode in (57, 58) and not (c.opcode == 58 and o[0] & 0x7FFF == 2):
+        who, clip = bool(o[0] & 0x8000), o[1]
+    elif c.opcode == 1:
+        who, clip = bool(o[0] & 0x8000), o[2] if o[0] & 0x4000 else -1
+    else:
+        return state
+    return tuple((clip if clip >= 0 else None) if n == who else old for n, old in enumerate(state))
+
+
+def gestures(nodes):
+    """{address of a text command: (Acting of the script's actor, of Zippo)}, without their area. An
+    animation goes on over the commands that follow it. Where the ways to a line differ in it, the actor
+    is taken to rest."""
+    at = {c.address: c for c in nodes}
+    states = {nodes[0].address: {(None, None)}} if nodes else {}
+    pending = list(states)
+    while pending:
+        here = pending.pop()
+        after = {_after(at[here], state) for state in states[here]}
+        for target, _place in at[here].edges:
+            if target in at and not after <= states.setdefault(target, set()):
+                states[target] |= after
+                pending.append(target)
+    out = {}
+    for c in nodes:
+        if c.opcode not in (0, 1):
+            continue
+        both = []
+        for who in (0, 1):
+            clips = {state[who] for state in states.get(c.address, ())}
+            clip = clips.pop() if len(clips) == 1 else None
+            flags = c.operands[0]
+            if c.opcode == 1 and bool(flags & 0x8000) == bool(who):
+                gesture = c.operands[2] if c.operands[2] >= 0 else None
+                both.append(Acting(0, clip=gesture, before=clip, rests=not flags & 0x4000, once=bool(flags & 0x2000)))
+            else:
+                both.append(Acting(0, clip=clip))
+        out[c.address] = tuple(both)
+    return out
+
+
+def evidence(exe, overlay, area, build, acting=None):
+    """{(text group, entry): {(speaker, reason, address of the command)}}. `acting` receives
+    {(speaker, address of the command): Acting}."""
+    acting = {} if acting is None else acting
     result = defaultdict(set)
     read = script.reader(exe, overlay)
     seen = set()
-    def add(actor, bindings):
+
+    def keep(actor, nodes, handler, table):
+        for address, (own, zippo) in gestures(nodes).items():
+            acting.setdefault((actor, address), replace(own, area=area, handler=handler, table=table))
+            acting.setdefault(('Zippo', address), replace(zippo, area=area))
+
+    def add(actor, bindings, handler=None):
         for binding in bindings:
             if (actor, binding.script) in seen:
                 continue
@@ -189,6 +259,7 @@ def evidence(exe, overlay, area, build):
                 nodes = script.read_graph(read, binding.script)
             except ValueError:
                 continue
+            keep(actor, nodes, handler, binding.animations)
             for key, row in presentations(nodes, actor):
                 result[key].add(row)
 
@@ -196,7 +267,7 @@ def evidence(exe, overlay, area, build):
         for us in handlers:
             address = build.overlay(game_build.area_image(area), us)
             if address and script.BASE <= address < script.BASE + len(overlay):
-                add(actor, script.discover(exe, overlay, address))
+                add(actor, script.discover(exe, overlay, address), us)
     if area == 6:
         # A single scene handler dispatches six villagers by actor +03.
         address = build.overlay('A06', 0x8013AA14)
@@ -204,7 +275,7 @@ def evidence(exe, overlay, area, build):
             for slot, name in enumerate(('Forest guide', 'Donglin villager · House', 'Fruit seller',
                                          'Donglin villager · Laughter', 'Donglin villager · Ghosts',
                                          'Firefly researcher')):
-                add(name, script.pages_for_variant(exe, overlay, address, slot) or ())
+                add(name, script.pages_for_variant(exe, overlay, address, slot) or (), 0x8013AA14)
     if area == 5:
         # f_UpdateThreeSistersCutsceneActorA/B/C load separate, adjacent
         # scripts. Their common setup function is not a speaking actor.
@@ -215,6 +286,7 @@ def evidence(exe, overlay, area, build):
                     nodes = script.read_graph(read, address)
                 except ValueError:
                     continue
+                keep(actor, nodes, None, None)
                 for key, row in presentations(nodes, actor):
                     if key[0] == 12:
                         result[key].add(row)
@@ -309,7 +381,7 @@ def collect(exe, overlays, dat, idx, pending, progress=lambda *_: None):
     build = game_build.identify_bytes(exe)
     if not game_build.layout_name(exe) or build.demo or build != game_build.current():
         raise ValueError('Dialogue indexing needs a recognized full game.')
-    lines, errors, caches = [], [], {}
+    lines, errors, caches, acting = [], [], {}, {}
     for chunk in range(4, 35):
         progress(chunk-4, 31)
         area = chunk-4-(PURIFIED_OFFSET if chunk in PURIFIED_CHUNKS else 0)
@@ -327,7 +399,7 @@ def collect(exe, overlays, dat, idx, pending, progress=lambda *_: None):
             if area not in caches:
                 caches[area] = {}
                 try:
-                    caches[area] = evidence(exe, overlays[area], area, build)
+                    caches[area] = evidence(exe, overlays[area], area, build, acting.setdefault(area, {}))
                 except (KeyError, ValueError, IndexError, struct.error):
                     errors.append(f'AREA_{chunk:02X} · Event Blocks')
             for master, group in enumerate(bank['entries'][1:], 1):
@@ -336,7 +408,8 @@ def collect(exe, overlays, dat, idx, pending, progress=lambda *_: None):
                     if not text or text == 'END!':
                         continue
                     actor, reason, at = speaker(area, master, index, value.get('extra', 0xffff), caches[area])
-                    lines.append(Line(actor, chunk, address, master, index, text, reason, at))
+                    lines.append(Line(actor, chunk, address, master, index, text, reason, at,
+                                      acting.get(area, {}).get((actor, at)) or Acting(area)))
         except (OSError, KeyError, ValueError, IndexError, struct.error):
             errors.append(f'AREA_{chunk:02X} · TXTD')
     progress(31, 31)

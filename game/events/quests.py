@@ -23,6 +23,8 @@ _TABLE, _AMOUNTS = 0x800A33C8, 0x800A3B38
 _START, _COMPLETE = 0x80040B48, 0x80040C00
 _STATES = 0x800BF8B4  # a byte for each quest: 0 not started, 255 completed
 
+REACH = 64  # instructions followed from where a register gets the upper half of an address
+
 START, COMPLETE, CHECK = "start", "complete", "check"
 _COMMANDS = {18: START, 19: COMPLETE}
 _CHECK_COMMAND = 44
@@ -143,6 +145,73 @@ def _argument(words, at):
     return None
 
 
+def _written(word):
+    """The register an instruction changes, or None."""
+    op = word >> 26
+    if op == 0:
+        return word >> 11 & 31
+    if 8 <= op <= 15 or 32 <= op <= 38:
+        return word >> 16 & 31
+    return None
+
+
+def _next(words, start, n):
+    """[(the words that can run after n and its delay slot, whether a call comes first)], or None if
+    the word n does not jump."""
+    word = words[n]
+    op, low = word >> 26, word & 0xFFFF
+    target = n + 1 + (low ^ 0x8000) - 0x8000
+    jump = ((start + n * 4 & 0xF0000000 | (word & 0x3FFFFFF) << 2) - start) // 4
+    if op == 2:
+        return [(jump, False)]
+    if op == 3 or op == 0 and word & 63 == 9:  # a call returns behind its delay slot
+        return [(n + 2, True)]
+    if op == 0 and word & 63 == 8:
+        return []
+    if op == 4 and not word >> 16 & 0x3FF:  # beq zero, zero
+        return [(target, False)]
+    if op in (1, 4, 5, 6, 7):
+        return [(n + 2, False), (target, False)]
+    return None
+
+
+def _loaded_bytes(words, start, states):
+    """{(word, address)} of the quests' states read as single bytes, through a register that still
+    has the upper half of the address on some path from where it was set."""
+    out = set()
+    halves = {states + 1 + 0x8000 >> 16, states + COUNT + 0x8000 >> 16}
+    for first, word in enumerate(words):
+        if word >> 26 != 15 or word & 0xFFFF not in halves:
+            continue
+        register, value = word >> 16 & 31, (word & 0xFFFF) << 16
+
+        def step(n):
+            """Whether the register keeps its value behind the word n."""
+            word = words[n]
+            if word >> 26 == 36 and word >> 21 & 31 == register:  # lbu
+                address = value + ((word & 0xFFFF) ^ 0x8000) - 0x8000
+                if states < address <= states + COUNT:
+                    out.add((n, address))
+            return _written(word) != register
+
+        # In the delay slot of a jump, the next word is where that goes.
+        ways = _next(words, start, first - 1) if first else None
+        todo, seen = [n for n, _call in ways] if ways is not None else [first + 1], set()
+        while todo and len(seen) < REACH:
+            n = todo.pop(0)
+            if n in seen or not 0 <= n < len(words) - 1:
+                continue
+            seen.add(n)
+            ways = _next(words, start, n)
+            if ways is None:
+                if step(n):
+                    todo.append(n + 1)
+            elif step(n + 1):
+                saved = 16 <= register <= 23 or register == 30
+                todo += [m for m, call in ways if saved or not call]
+    return out
+
+
 def find_uses(exe, overlays):
     """{quest number: [Use]} in MAIN.EXE and {name: bytes} overlays. Quests whose number the code
     computes are not found."""
@@ -158,22 +227,15 @@ def find_uses(exe, overlays):
     images += [(name, data, event_script.BASE, 0) for name, data in overlays.items()]
     for name, data, start, skipped in images:
         words = struct.unpack("<%dI" % (len(data) // 4), data[: len(data) // 4 * 4])
-        high = {}
         for n, word in enumerate(words):
             if word in calls and 0 < n < len(words) - 1:
                 found = _argument(words, n)
                 if found and 1 <= found[0] <= COUNT:
                     use = Use(name, start + n * 4, calls[word], found[0], skipped + found[1] * 4, False)
                     out.setdefault(use.quest, []).append(use)
-            op = word >> 26
-            if op == 15:
-                high[word >> 16 & 31] = n, (word & 0xFFFF) << 16
-            elif op == 36 and states and (word >> 21 & 31) in high:  # lbu
-                at, value = high[word >> 21 & 31]
-                address = value + ((word & 0xFFFF) ^ 0x8000) - 0x8000
-                if n - at < 24 and states < address <= states + COUNT:
-                    use = Use(name, start + n * 4, CHECK, address - states, None, False)
-                    out.setdefault(use.quest, []).append(use)
+        for n, address in sorted(_loaded_bytes(words, start, states) if states else ()):
+            use = Use(name, start + n * 4, CHECK, address - states, None, False)
+            out.setdefault(use.quest, []).append(use)
         if skipped:
             continue  # the scripts of MAIN.EXE do not name quests
         read_data = event_script.reader(exe, data)
