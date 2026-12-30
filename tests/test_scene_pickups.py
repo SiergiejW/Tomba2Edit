@@ -166,7 +166,7 @@ class ScenePickupTests(unittest.TestCase):
     def test_unsupported_table_or_rotation_is_rejected(self):
         target = scene()
         with self.assertRaisesRegex(PlacementError, "does not call"):
-            target.add_pickup(pickup(table=99))
+            target.add_pickup(pickup(table=41))
         added = target.add_pickup(pickup())
         with self.assertRaisesRegex(PlacementError, "orientation from collision"):
             target.rotate_pickup(added, 90)

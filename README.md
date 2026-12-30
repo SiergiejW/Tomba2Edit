@@ -59,7 +59,8 @@ New levels are added to the game without replacing the original ones. A project 
 
 1. Click **Add new level...** above the level list and select the level to copy.
 2. Select **Full copy** to copy everything, or **Bare terrain** to copy only the terrain, collision,
-   textures, background, doors, passages and rooms.
+   textures, background, doors, passages and rooms. With **Empty dialogue texts** the bare level starts
+   with blank texts to write your own in; the original keeps its own.
 3. Under **Opens at**, tick the entrances that should open the new level instead of the original. If no
    entrance is ticked, the level can only be reached with *Test run*, or through a door or warp post that
    you add in the editor.
@@ -161,7 +162,8 @@ contain the voices and the streamed music. See [disc images](docs/disc-images.md
 
 **Levels**
 * Add pickups, chests, doors, signs, save points, machines, NPCs and enemies. See
-  [placement editing](docs/placement-editing.md).
+  [placement editing](docs/placement-editing.md). Levels whose lists of pickups are full, or that have none,
+  get another one by themselves
 * Connect doors and exits to other places. See [warp destinations](docs/warp-destinations.md).
 * Add up to 16 new levels. See [adding new levels](#adding-new-levels).
 * Export a level to Blender and import the edited version. See the

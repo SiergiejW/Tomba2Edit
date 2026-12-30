@@ -85,6 +85,13 @@ class LevelDialog(QDialog):
                 group.addButton(button)
                 column.addWidget(button)
                 column.addWidget(_note(text))
+            self.blank = QCheckBox(_tr("Empty dialogue texts"), self)
+            self.blank.setToolTip(
+                _tr("The texts keep their numbers and have nothing in them, ready to be written in the IDX tab.")
+            )
+            column.addWidget(self.blank)
+            self.bare.toggled.connect(self._bare_toggled)
+            self._bare_toggled(False)
             form.addRow(_tr('Start with'), column)
         else:
             self.full.hide()
@@ -113,6 +120,11 @@ class LevelDialog(QDialog):
         self.arrivals.itemChanged.connect(self._check)
         self.always.toggled.connect(self._fill)
         self._fill()
+
+    def _bare_toggled(self, on):
+        """The people of a full copy say the original's lines."""
+        self.blank.setEnabled(on)
+        self.blank.setChecked(on)
 
     def source(self):
         return self.level.chunk if self.level else self.panel.copy_source(*self.template.currentData())
@@ -288,6 +300,7 @@ def add(panel, template=None):
     if not dialog.exec():
         return
     source, name, arrivals = dialog.source(), dialog.name.text().strip(), dialog.chosen()
+    texts = not dialog.blank.isChecked()
     bare, always, stopped = dialog.bare.isChecked(), dialog.always.isChecked(), dialog.stopped()
 
     def change(files):
@@ -304,6 +317,7 @@ def add(panel, template=None):
             bare,
             always,
             stopped,
+            texts,
         )
 
     page = os.path.getsize(panel.idx_path) // 0x800

@@ -27,14 +27,14 @@ class NewLevelTests(unittest.TestCase):
             for name in map(new_levels.overlay_name, range(placement.AREA_COUNT))
         }
 
-    def add(self, source, name='Mine', arrivals=(), bare=False, always=True, onto=None, stopped=False):
+    def add(self, source, name='Mine', arrivals=(), bare=False, always=True, onto=None, stopped=False, texts=True):
         dat, idx, img, exe = (
             (onto[x] for x in ('TOMBA2.DAT', 'TOMBA2.IDX', 'TOMBA2.IMG', 'MAIN.EXE'))
             if onto
             else (*self.archives, self.exe)
         )
         return new_levels.add(
-            dat, idx, img, exe, self.overlays, source, name, arrivals, bare, always, stopped
+            dat, idx, img, exe, self.overlays, source, name, arrivals, bare, always, stopped, texts
         )
 
     def drop(self, files, chunk):
@@ -142,6 +142,61 @@ class NewLevelTests(unittest.TestCase):
                 self.assertIn(
                     0, {scene for scene, _rows in bare_level.scene_lists(original, area).values()}, area
                 )
+
+    def test_empty_texts_keep_their_numbers(self):
+        from formats.text import txtd, txtd_edit
+
+        for source in (5, 9, 13):
+            whole, empty = (self.add(source, bare=True, texts=texts) for texts in (True, False))
+            self.assertEqual(len(whole['TOMBA2.DAT']), len(empty['TOMBA2.DAT']))
+            self.assertEqual(whole['TOMBA2.IDX'], empty['TOMBA2.IDX'])
+            start = new_levels.chunk_bytes(whole['TOMBA2.IDX'], 48)
+            geometry = whole['TOMBA2.DAT'][start[2] : start[3]]
+            at = start[2] + new_levels._file_span(geometry, whole['TOMBA2.IDX'], 48, 13)[0]
+            read = []
+            for files in (whole, empty):
+                with tempfile.TemporaryDirectory() as folder:
+                    path = Path(folder) / 'DAT'
+                    path.write_bytes(files['TOMBA2.DAT'])
+                    read.append(txtd.preview(str(path), at, verbose=False)['entries'])
+                    original = new_levels.chunk_bytes(files['TOMBA2.IDX'], source)
+                    self.assertEqual(  # the template keeps its own
+                        files['TOMBA2.DAT'][original[2] : original[3]], self.archives[0][original[2] : original[3]]
+                    )
+            old, new = read
+            self.assertEqual([g['entry_amount'] for g in old], [g['entry_amount'] for g in new])
+            self.assertEqual([e['text'] for e in old[0]['entries']], [e['text'] for e in new[0]['entries']])
+            texts = {e['text'] for g in new[1:] for e in g['entries'] if not txtd_edit.is_end(e)}
+            self.assertEqual(texts, {'{$END}\n\n{$FF}'})
+
+    def test_a_text_added_to_an_empty_level_is_saved(self):
+        from formats.archive import repacker
+        from formats.text import txtd, txtd_edit, txtd_packer
+
+        files, line = self.add(5, bare=True, texts=False), 'Hello! ' * 2400 + '{$END}\n\n{$FF}'
+        with tempfile.TemporaryDirectory() as folder:
+            paths = [str(Path(folder) / name) for name in ('DAT', 'IDX', 'DAT2', 'IDX2')]
+            for path, name in zip(paths, ('TOMBA2.DAT', 'TOMBA2.IDX')):
+                Path(path).write_bytes(files[name])
+
+            def where(idx, dat):
+                start = new_levels.chunk_bytes(idx, 48)
+                return start[2] + new_levels._file_span(dat[start[2] : start[3]], idx, 48, 13)[0]
+
+            data = txtd.preview(paths[0], where(files['TOMBA2.IDX'], files['TOMBA2.DAT']), verbose=False)
+            number = txtd_edit.add_entry(data, 1)
+            data['entries'][1]['entries'][number]['text'] = line
+            page = files['TOMBA2.IDX'][48 * 2048 :]
+            (count,) = struct.unpack_from('<I', page, 16)
+            slot = next(n for n in range(count) if page[20 + 4 * n + 3] == 13)
+            edit = {'area': 48, 'file_idx': slot, 'data': txtd_packer.pack_txtd(data)}
+            repacker.repack_files(paths[0], paths[1], [edit], paths[2], paths[3])
+            dat, idx = (Path(path).read_bytes() for path in paths[2:])
+            self.assertGreater(len(dat), len(files['TOMBA2.DAT']))
+            again = txtd.preview(paths[2], where(idx, dat), verbose=False)
+            self.assertEqual(again['entries'][1]['entries'][number]['text'], line)
+            made = new_levels.stored_overlay(dat, idx, 48)
+            self.assertEqual(made[: len(self.overlay(files, 48))], self.overlay(files, 48))
 
     def test_the_bare_ranch_has_no_poles(self):
         from formats.level_drawmaps import drwa_parser as drwa

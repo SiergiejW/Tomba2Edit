@@ -91,11 +91,10 @@ class PickupsMixin:
         return sorted({*new_levels.own_tables(self.overlay_data).values(), *emptied.values()})
 
     def pickup_table_for_view(self, view=None):
-        """A native selector already called by this area's overlay.
+        """The pickup table a new item of that view fits best, None in an area without one.
 
         An interior chest may share an outdoor table; the actor's interior
-        flag gates visibility. Do not invent a selector for an area without
-        a native pickup table, because nothing would call it in the game.
+        flag gates visibility.
         """
         room = self._pickup_view(view)
         given = self._given_tables()
@@ -111,9 +110,7 @@ class PickupsMixin:
             matches = [r for r in self.pickups if not r.type & INTERIOR_FLAG]
         if not matches:
             matches = list(self.pickups)
-        if not matches:
-            raise placement_module.PlacementError(_tr("This area has no native pickup table to extend."))
-        return matches[0].table
+        return matches[0].table if matches else None
 
     def pickup_position(self, point, plane=0, *, snap_ground=False, view=None, locked_plane=False):
         """(view point, native plane) suitable for a persistent pickup.
@@ -177,7 +174,7 @@ class PickupsMixin:
                 _tr("An extracted overlay and MAIN.EXE are required to add pickups.")
             )
         known_tables = {p.table for p in self.pickups}.union(self._given_tables())
-        if record.table not in known_tables:
+        if record.table not in known_tables and record.table < placement_module.PICKUP_TABLE_COUNT:
             raise placement_module.PlacementError(
                 _tr("This area's native spawner does not call that pickup table.")
             )

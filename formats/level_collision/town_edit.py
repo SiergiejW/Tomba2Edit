@@ -316,11 +316,11 @@ def _split(sizes, here, there):
 def _gap(overlay, exe):
     """(start, end) overlay offsets of the longest free piece of the window; (0, 0) when there is none."""
     from game.levels import clone_environment
-    from game.objects import object_copy, pickup_edit, placement
+    from game.objects import object_copy, pickup_edit, pickup_tables, placement
 
     if exe is None or not pickup_edit.window_supported():
         return 0, 0
-    used = list(object_copy.moved_slots(exe))
+    used = object_copy.moved_slots(exe) + pickup_tables.spans(overlay)
     for address in pickup_edit._exe_table(exe)[1]:
         at = address - placement.OVERLAY_BASE
         if pickup_edit.TABLES_OFFSET <= at < pickup_edit.WINDOW_LIMIT:

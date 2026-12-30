@@ -24,7 +24,7 @@ SET_ANIMATION = 0x80054DAC  # f_SetTombaAnimation(tomba, animation, blend)
 TRANSFORM = 0x800518FC
 HOLDS = {0x45: 0x1C, 0x5F: 0x1C}  # {type: Tomba's animation}, else 0x1E
 BELOW = 0x50  # from Tomba to the top of what he carries
-KIND, HALF_WIDTH, REACH = 0x02, 0x62, 0x84
+KIND, OWNER, HALF_WIDTH, REACH = 0x02, 0x10, 0x62, 0x84
 FACING, PITCH = sim.TURN + 2, sim.TURN + 4
 BOSS_PITCH = 0xFF00
 # Shadows are drawn by f_UpdateEvilPigShadowActor. No enemy or animal has one. The size is 0xA0 by
@@ -118,6 +118,56 @@ class Swallowed(Hold):
         return [replace(p, position=p.position + shift) for p in w._parts(self.player, self.models)]
 
 
+class Vanishing(Hold):
+    """Tomba caught by the hands of the Donglin pig, which then makes him invisible. Until it touches him he
+    stands there: the preview has no floor for his own code. The change is that code (action 0x3A)."""
+
+    IDLE, CHANGE, HIDDEN = 2, 0x3A, 2  # his animation, his action, its step in which he is not drawn
+    REACHING, CAUGHT = 2, 0x29  # the step of the hands in which they fly at him, and their mark that they met him
+    OVERLAP, SILENCE = 0x80022F04, 0x8001CF2C  # f_TestActorCylinderOverlap, f_StopVoicePlayback
+    LETTERBOX = 0x1F800137
+
+    def __init__(self, stage, actor, ahead):
+        super().__init__(stage, actor)
+        w, build = self.world, game_build.current()
+        for n, value in enumerate((1, 0, 0, 0)):
+            w.mem.write(sim.PLAYER + 4 + n, 1, value)
+        w.mem.write(self.LETTERBOX, 1, 0)
+        stage._put_tomba(self.at, ahead, 0)
+        animate, self.overlap, self.silence = map(build.main, (SET_ANIMATION, self.OVERLAP, self.SILENCE))
+        if animate:
+            w.cpu.call(animate, (sim.PLAYER, self.IDLE, 0), budget=200000, sp=sim.STACK)
+        self.gone = False
+
+    def before(self):
+        w = self.world
+        hands = w.by_address.get(w.mem.read(self.at + OWNER, 4))
+        if hands and self.overlap and w.mem.read(hands.address + 5, 1) == self.REACHING:
+            w.cpu.call(self.overlap, (sim.PLAYER, hands.address), budget=100000, sp=sim.STACK)
+            if w.cpu.r[2]:
+                w.mem.write(hands.address + self.CAUGHT, 1, 1)
+
+    def place(self, shift=0):
+        w = self.world
+        if self.gone or not self.transform:
+            return []
+        if w.mem.read(sim.PLAYER + 5, 1) == self.CHANGE:
+            previous = w.cpu.hooks.get(self.silence)
+            w.cpu.hooks[self.silence] = lambda cpu: 0  # it waits for the CD
+            try:
+                w._run_player()
+            finally:
+                if previous is None:
+                    del w.cpu.hooks[self.silence]
+                else:
+                    w.cpu.hooks[self.silence] = previous
+            self.gone = self.player.dead or w.mem.read(sim.PLAYER + 6, 1) >= self.HIDDEN
+        else:
+            for routine in (self.transform, sim.ADVANCE_SKELETAL):
+                w.cpu.call(routine, (sim.PLAYER,), budget=300000, sp=sim.STACK)
+        return [replace(p, position=p.position + shift) for p in w._parts(self.player, self.models)]
+
+
 class Take:
     def __init__(self, action, boss=False):
         self.action, self.boss = action, boss
@@ -138,10 +188,16 @@ class Take:
             self.hold = Hold(stage, actor, self.boss)
         elif self.action.name == sounds.SWALLOWS:
             self.hold = Swallowed(stage, actor, self.action.start.ahead)
+        elif self.action.name == sounds.VANISHES:
+            self.hold = Vanishing(stage, actor, self.action.start.ahead)
         self.models = models
         self.banks = w._maps()[1]
         self.sprites = {}
         self.first = len(w.actors)
+        # What it made before the action and still leads, such as the hands of the Donglin pig.
+        self.led = [a for a in w.actors
+                    if a is not actor and not a.dead and w.mem.read(a.address + OWNER, 4) == actor.address
+                    and w._parts(a, models)]
         self.origin = w._position(actor.address)
         yaw = w.mem.read(actor.address + sim.TURN + 2, 2) & 4095
         self.small = 2 if w.mem.read(actor.address + SCALE, 2) == SMALL else 1
@@ -191,8 +247,8 @@ class Take:
                 parts.extend(self.hold.place(shift))
         self.shadows.append(self.shadow(shift) if self.boss and not self.actor.dead else None)
         painters, sprites = [], []
-        for obj in w.actors[self.first:]:
-            if obj.dead:
+        for obj in self.led + w.actors[self.first:]:
+            if obj.dead or obj.player:
                 continue
             if not obj.handler:
                 obj.handler = w.mem.read(obj.address + sim.CALLBACK, 4)
@@ -214,6 +270,8 @@ class Take:
             if obj.dead:
                 continue
             obj.ran = True
+            if obj in self.led and not self.body:
+                continue  # not drawn, like the character
             here = w._position(obj.address)
             local = self.turn @ (here + shift - self.origin)
             pieces = w._parts(obj, self.models)

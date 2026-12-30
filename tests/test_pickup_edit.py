@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from game.builds import game_build
-from game.objects import pickup_edit as edit, placement as p
+from game.objects import pickup_edit as edit, pickup_tables, placement as p
 
 
 def fixture():
@@ -394,6 +394,97 @@ class RetailNativePickupTests(unittest.TestCase):
             ]
         self.assertEqual([f.frame for f in art.frames], [9])
         self.assertFalse(art.resident)
+
+
+GAME = Path(__file__).resolve().parents[1] / "tomba2"
+
+
+@unittest.skipUnless((GAME / "BIN/A09.BIN").is_file(), "Local US disc required")
+class ExtraTableTests(unittest.TestCase):
+    """Tables a level gets when it has none of a kind, or no room in its own."""
+
+    def setUp(self):
+        game_build.use(str(GAME / "MAIN.EXE"))
+        self.addCleanup(game_build.use, None)
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.exe = self.root / "MAIN.EXE"
+        self.exe.write_bytes((GAME / "MAIN.EXE").read_bytes())
+
+    def filled(self, letter, each=1):
+        """The overlay of an area with `each` more items of every category."""
+        area, path = "0123456789ABCDEFGHIJKL".index(letter), self.root / f"A0{letter}.BIN"
+        path.write_bytes((GAME / f"BIN/A0{letter}.BIN").read_bytes())
+        records = p.load_pickups(path, self.exe)
+        for category in ("chest", "crystal", "apple"):
+            for n in range(each):
+                records.append(
+                    edit.new_pickup(
+                        category, records, self.exe, [path], position=(n, 0, 5), overlay_path=path, area=area
+                    )
+                )
+        overlay, exe, done = edit.stage_pickups(path.read_bytes(), self.exe.read_bytes(), records, area)
+        path.write_bytes(overlay)
+        self.exe.write_bytes(exe)
+        return area, path, done
+
+    def test_every_kind_of_area_takes_more_than_its_tables_hold(self):
+        for letter in "0379GL":  # its tables get full; no objects at all; chests only; none; one chest; six sections
+            with self.subTest(letter):
+                self.exe.write_bytes((GAME / "MAIN.EXE").read_bytes())
+                objects = len(p.load_placements(GAME / f"BIN/A0{letter}.BIN", self.exe, "0123456789ABCDEFGHIJKL".index(letter)))
+                area, path, done = self.filled(letter, 34)
+                key = lambda r: (r.table, r.index, r.offset, r.x, r.bit)
+                found = p.load_pickups(path, self.exe)
+                self.assertEqual(sorted(map(key, found)), sorted(map(key, done)))
+                self.assertLessEqual(max(r.index for r in found), 31)
+                self.assertEqual(len(p.load_placements(path, self.exe, area)), objects)  # their starts are not shown
+                self.assertGreater(len({r.table for r in found if r.table >= p.PICKUP_TABLE_COUNT}), 1)
+                again = edit.stage_pickups(path.read_bytes(), self.exe.read_bytes(), found, area)
+                self.assertEqual(again[:2], (path.read_bytes(), self.exe.read_bytes()))
+
+    def test_the_games_own_code_reads_them(self):
+        from game.levels import new_levels
+        from psx.cpu import CPU
+
+        _area, path, done = self.filled("9", 3)
+        overlay, exe = path.read_bytes(), self.exe.read_bytes()
+        cpu, made = CPU(), []
+        cpu.mem.load(0x80010000, exe[0x800:])
+        cpu.mem.load(p.OVERLAY_BASE, overlay)
+
+        def allocate(state):
+            made.append(0x801F1000 + 0x200 * len(made))
+            return made[-1]
+
+        cpu.hooks[game_build.here(0x80072DDC)] = allocate  # f_AllocateActor
+        cpu.hooks[new_levels.DESTROY] = lambda state: 0
+        word = p.PICKUP_TABLES + 4 * new_levels.SELECTOR
+        before, actor = cpu.mem.read(word, 4), 0x801F0000
+        for start, kind in pickup_tables.blocks(overlay).values():
+            cpu.mem.load(actor, bytes(0x200))
+            made.clear()
+            cpu.call(p.OVERLAY_BASE + start + pickup_tables.CODE_AT, (actor,), sp=0x801FFF00)
+            self.assertEqual(cpu.mem.read(word, 4), before)
+            if kind == "chest":
+                rows = [r for r in done if r.chest]
+                self.assertEqual([cpu.mem.read(a + 0x2E, 2) for a in made], [r.x for r in rows])
+            else:
+                self.assertEqual(cpu.mem.read(actor + 0x6C, 4), p.OVERLAY_BASE + start + pickup_tables.TABLE_AT)
+
+    def test_an_emptied_one_is_used_again(self):
+        from game.objects import removal
+
+        area, path, done = self.filled("9")
+        chest = next(r for r in done if r.chest)
+        path.write_bytes(removal.pickup(path.read_bytes(), self.exe.read_bytes(), chest))
+        left = p.load_pickups(path, self.exe)
+        self.assertEqual(len(left), 2)
+        again = edit.new_pickup("chest", left, self.exe, [path], overlay_path=path, area=area)
+        self.assertEqual(again.table, chest.table)
+        _overlay, exe, _records = edit.stage_pickups(path.read_bytes(), self.exe.read_bytes(), left + [again], area)
+        self.assertEqual(exe, self.exe.read_bytes())
 
 
 if __name__ == "__main__":

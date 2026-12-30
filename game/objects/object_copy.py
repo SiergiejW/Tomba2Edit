@@ -112,6 +112,7 @@ def free_from(exe, overlay):
     """Overlay offset behind the last table any level has in the free memory."""
     from formats.level_collision import town_collision
     from game.levels import new_levels
+    from game.objects import pickup_tables
 
     # A bare level's sentinel is in its header, outside the table window.
     pickups = [
@@ -123,12 +124,13 @@ def free_from(exe, overlay):
         pickup_edit.TABLES_OFFSET,
         (town_collision.window(overlay) or (0, 0))[1],
         *(end for _start, end in moved_slots(exe)),
+        *(end for _start, end in pickup_tables.spans(overlay)),
     ]
     return max(ends + [e for e in pickups if e > pickup_edit.TABLES_OFFSET]) + 15 & ~15
 
 
 def _free_slot(exe, size, overlay=b""):
-    from game.objects import guests
+    from game.objects import guests, pickup_tables
     from formats.level_collision import town_collision
 
     pickups = pickup_edit._exe_table(exe)[1]
@@ -148,6 +150,7 @@ def _free_slot(exe, size, overlay=b""):
             at = (max(over) + 0xF) & ~0xF
         return None if at + size > pickup_edit.tables_limit(exe) else at
 
+    taken += pickup_tables.spans(overlay)
     at = slot(guests.spans(overlay))
     if at is None:
         raise placement.PlacementError(guests.no_room(overlay, lambda left: slot(left) is not None))
@@ -201,46 +204,84 @@ def copy_placement(overlay, exe, source, position, slot=None, handler=None, reco
     table = section_table(overlay, exe, source, position)
     if table is not None:
         record, source = record or overlay[source : source + size], table
-    out, exe = bytearray(overlay), bytearray(exe)
     references = _references(exe)
-
-    def length(start):
-        count = 0
-        while placement._record(overlay, start + count * size) is not None:
-            count += 1
-        return count if count and overlay[start + count * size] == placement.END else 0
-
     for number, (address, _write) in enumerate(references):
         start = address - placement.OVERLAY_BASE
         if 0 <= start <= source and not (source - start) % size:
-            count = length(start)
+            count = _length(overlay, start)
             if source < start + max(count, record is not None) * size:
                 break
     else:
         raise placement.PlacementError(_tr("The game's pointer to this object's table was not found."))
-    if count >= capacity(number):
-        raise placement.PlacementError(
-            _tr('The placement table is full ({0} objects).').format(capacity(number))
-        )
-    size_here = slot_bytes(number)
     record = bytearray(record or overlay[source : source + size])
     struct.pack_into("<3h", record, placement.POSITION_AT, *(int(round(v)) for v in position))
     if slot is not None:
         record[9] = slot
     if handler is not None:
         struct.pack_into("<I", record, size - 4, handler)
-    payload = bytes(overlay[start : start + count * size]) + bytes(record) + bytes([placement.END])
+    return _add(overlay, exe, number, bytes(record))
+
+
+def _length(overlay, start):
+    count, size = 0, placement.RECORD_SIZE
+    while placement._record(overlay, start + count * size) is not None:
+        count += 1
+    return count if count and overlay[start + count * size] == placement.END else 0
+
+
+def _add(overlay, exe, number, record):
+    """(overlay, MAIN.EXE) with `record` at the end of the table `number` in _references(). A level
+    without a table gets one."""
+    out, exe, size = bytearray(overlay), bytearray(exe), placement.RECORD_SIZE
+    references = _references(exe)
+    address, own = references[number]
+    start = address - placement.OVERLAY_BASE
+    count = _length(overlay, start) if address else 0
+    if count >= capacity(number):
+        raise placement.PlacementError(
+            _tr('The placement table is full ({0} objects).').format(capacity(number))
+        )
+    size_here = slot_bytes(number)
+    payload = (bytes(overlay[start : start + count * size]) if count else b"") + record + bytes([placement.END])
     if start >= pickup_edit.TABLES_OFFSET:  # already moved: grows in place
         target = start
     else:
         target = _free_slot(exe, size_here, overlay)
-        for original, write in references:
+        for original, write in references if address else [(address, own)]:
             if original == address:
                 write(exe, placement.OVERLAY_BASE + target)
     if len(out) < target + size_here:
         out.extend(bytes(target + size_here - len(out)))
     out[target : target + size_here] = payload.ljust(size_here, b"\0")
     return bytes(out), bytes(exe)
+
+
+def add_everywhere(overlay, exe, area, record):
+    """(overlay, MAIN.EXE) with `record` in every object table of the area."""
+    from game.levels import new_levels
+
+    done = set()
+    for n, (_address, sites) in enumerate(new_levels.object_tables(exe, area)):
+        address = new_levels.object_tables(exe, area)[n][0]  # an earlier one may have moved it
+        if address not in done:
+            overlay, exe = _add(overlay, exe, table_number(exe, sites[0]), record)
+            done.add(new_levels.object_tables(exe, area)[n][0])
+    return overlay, exe
+
+
+def moved_records(overlay, before, after, area):
+    """{old overlay offset: new one} of the area's object records whose table moved between two MAIN.EXE."""
+    from game.levels import new_levels
+
+    out = {}
+    for (old, _sites), (new, _same) in zip(
+        new_levels.object_tables(before, area), new_levels.object_tables(after, area)
+    ):
+        if old and new != old:
+            start, target = old - placement.OVERLAY_BASE, new - placement.OVERLAY_BASE
+            for at in range(0, _length(overlay, start) * placement.RECORD_SIZE, placement.RECORD_SIZE):
+                out[start + at] = target + at
+    return out
 
 
 def copy_scene_record(overlay, table_at, source, position):

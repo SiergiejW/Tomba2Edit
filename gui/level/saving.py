@@ -26,7 +26,10 @@ class SavingMixin:
         from game.objects import pickup_edit
 
         pickup_edit.stage_pickups(
-            Path(self.scene.overlay_path).read_bytes(), Path(self.exe_path).read_bytes(), self.scene.pickups
+            Path(self.scene.overlay_path).read_bytes(),
+            Path(self.exe_path).read_bytes(),
+            self.scene.pickups,
+            self.scene.area_index,
         )
 
     def is_new(self, record):
@@ -267,7 +270,7 @@ class SavingMixin:
             from game.characters import new_npc
 
             native = self._stage_seeds(bytearray(new_npc.follow_sections(old_overlay, bytes(native))))
-            from game.objects import machines, props, warp_doors, warp_posts
+            from game.objects import machines, object_copy, props, warp_doors, warp_posts
 
             plane_of = lambda at: self.scene.pickup_position(view_point(at), 0, view=None)[1]
             overlay = warp_posts.refresh(bytes(native), self.scene.placements, plane_of)
@@ -279,7 +282,9 @@ class SavingMixin:
             dropped = []
             while True:
                 try:
-                    staged = pickup_edit.stage_pickups(overlay, old_exe, self.scene.pickups)
+                    staged = pickup_edit.stage_pickups(
+                        overlay, old_exe, self.scene.pickups, self.scene.area_index
+                    )
                     break
                 except pickup_edit.NoRoom as exc:  # what doesn't fit must not keep the rest from being saved
                     fresh = [r for r in self.scene.pickups if r.table == exc.table and self.is_new(r)]
@@ -308,7 +313,12 @@ class SavingMixin:
             for before in self.scene.pickups:
                 before.__dict__.update(updated[before.table, before.index].__dict__)
             self.scene.overlay_data = overlay
+            moved = object_copy.moved_records(old_overlay, old_exe, exe, self.scene.area_index)
+            for record in self.scene.placements if moved else ():
+                record.offset = moved.get(record.offset, record.offset)
             self._placement_dirty = False
+            if moved:  # the snapshots name the old places
+                self.undo.keep(self.undo.settled())
             self._scene_memory_cache.clear()
             if announce:
                 self.viewer.show_status(

@@ -150,7 +150,12 @@ ROOM_SLOT = 15
 
 # {name: (((offset in the actor, value), ...), ticks to run first)}, for an enemy placed as a variant
 # that only sits there, and for one placed above the ground
-PREPARE = {'Koma Pig · Town': (((3, 0),), 60), 'Rock Crab': (((3, 0),), 0)}
+PREPARE = {
+    'Koma Pig · Town': (((3, 0),), 60),
+    'Rock Crab': (((3, 0),), 0),
+    # Its full size: its introduction, which sets it up, starts from a sixteenth of it.
+    'Ghost Guard': (tuple((0xB8 + n, value) for n, value in enumerate((0, 0x10) * 3)), 0),
+}
 JUMP = 300  # more in one tick is not movement: the code moved the actor to its path
 FAR = 1700  # end of a recording, so that the character stays large enough to see
 
@@ -426,6 +431,9 @@ class Stage:
             write(at + height, 2, read(at + height, 2) - start.raised & 0xFFFF)
             for offset, value in start.set:
                 write(at + offset, 1, value)
+            for address, size, value in start.world:
+                write(game_build.current().main(address), size, value)
+            stays = {tuple(start.state[:2]), *start.through}
             models, _banks = world._maps()
             first = last = world._position(at)
             shift, out = np.zeros(3), []
@@ -436,7 +444,9 @@ class Stage:
                 if recording is not None:
                     recording.before()
                 world._run_free(actor, ACT_BUDGET)
-                if actor.dead or _tick and tuple(read(at + 4 + n, 1) for n in range(2)) != tuple(start.state[:2]):
+                state = tuple(read(at + 4 + n, 1) for n in range(2))
+                gone = actor.dead or state in start.unseen
+                if actor.dead or _tick and state not in stays:
                     break
                 here = world._position(at)
                 if np.linalg.norm(here - last) > JUMP:
@@ -446,11 +456,13 @@ class Stage:
                     break
                 if np.linalg.norm(here + shift - first) > FAR:
                     break
-                out.append([replace(part, position=part.position + shift) for part in world._parts(actor, models)])
+                out.append([] if gone else [
+                    replace(part, position=part.position + shift) for part in world._parts(actor, models)
+                ])
                 if recording is not None:
                     recording.capture(shift, out)
             if recording is not None:
-                recording.finish(actor.dead, shift, out)
+                recording.finish(gone, shift, out)
         finally:
             if recording is not None:
                 recording.restore()

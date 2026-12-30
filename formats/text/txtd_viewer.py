@@ -28,6 +28,7 @@ from PyQt6.QtWidgets import (
     QSlider,
 )
 import formats.text.txtd as txtd
+from formats.text import txtd_edit
 from formats.audio.voices import voice_link
 from formats.audio import audio_export
 from disc import disc_library
@@ -278,6 +279,21 @@ class TXTDViewer(QWidget):
         tree_panel_layout.setSpacing(0)
         tree_panel_layout.addWidget(panel_title.make_panel_title(_tr("Master / Header")))
         tree_panel_layout.addWidget(self.tree)
+        entry_row = QHBoxLayout()
+        self.add_entry_button = QPushButton(_tr("Add entry"))
+        self.add_entry_button.setToolTip(
+            _tr("Add an empty text at the end of the selected master. The numbers of the others stay the same.")
+        )
+        self.add_entry_button.clicked.connect(self.add_entry)
+        self.remove_entry_button = QPushButton(_tr("Remove entry"))
+        self.remove_entry_button.setToolTip(
+            _tr("Remove the last entry of the selected master, if it was added in the editor")
+        )
+        self.remove_entry_button.clicked.connect(self.remove_entry)
+        entry_row.addWidget(self.add_entry_button)
+        entry_row.addWidget(self.remove_entry_button)
+        tree_panel_layout.addLayout(entry_row)
+        self._refresh_entry_buttons()
         tree_panel.setLayout(tree_panel_layout)
 
         right_panel = QWidget()
@@ -477,6 +493,88 @@ class TXTDViewer(QWidget):
         self.tree.selectionModel().selectionChanged.connect(self.on_tree_selection_changed)
         self.text_edit.textChanged.connect(self._on_text_changed)
 
+    def _selected_master(self):
+        """The number of the master that is selected, or whose entry is; None without one."""
+        index = self.tree.currentIndex()
+        if not self.current_data or not index.isValid():
+            return None
+        return index.parent().row() if index.parent().isValid() else index.row()
+
+    def _refresh_entry_buttons(self):
+        master = self._selected_master()
+        self.add_entry_button.setEnabled(
+            master is not None and None not in (self.chunk_index, self.file_index, self.id_val)
+        )
+        last = None if master is None else txtd_edit.count(self.current_data["entries"][master]) - 1
+        self.remove_entry_button.setEnabled(
+            last is not None and last >= 0 and self._is_added((master, last))
+        )
+
+    def _is_added(self, location):
+        """Whether the file on the disc has no text there: nothing, or the END mark."""
+        return self._original_entry_texts.get(location, "END!") == "END!"
+
+    def add_entry(self):
+        """A new text at the end of the selected master, ready to be typed."""
+        master = self._selected_master()
+        if master is None:
+            return
+        group = self.current_data["entries"][master]
+        try:
+            number = txtd_edit.add_entry(self.current_data, master)
+        except ValueError:
+            QMessageBox.information(self, _tr("Add entry"), _tr("This master cannot hold any more entries."))
+            return
+        item = QStandardItem(QIcon(icon_TXTD_entry), "")
+        item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+        self._master_items[master].insertRow(number, item)
+        self._edited_locations.add((master, number))
+        self._renumber(master)
+        self._set_entry_item_label(item, group["entries"][number], (master, number))
+        self._emit_change()
+        self.select_entry(master, number)
+        self.text_edit.setFocus()
+
+    def remove_entry(self):
+        master = self._selected_master()
+        if master is None:
+            return
+        number = txtd_edit.count(self.current_data["entries"][master]) - 1
+        if number < 0 or not self._is_added((master, number)):
+            return
+        if number:
+            self.select_entry(master, number - 1)
+        else:
+            self.tree.setCurrentIndex(self.tree_model.indexFromItem(self._master_items[master]))
+        txtd_edit.remove_entry(self.current_data, master)
+        self._edited_locations.discard((master, number))
+        self._exported_locations.discard((master, number))
+        self._master_items[master].removeRow(number)
+        self._renumber(master)
+        self._refresh_master_color(master)
+        self._emit_change()
+        self._refresh_entry_buttons()
+
+    def _renumber(self, master):
+        """The rows of a master after one came or went."""
+        item, group = self._master_items[master], self.current_data["entries"][master]
+        for location in [key for key in self._entry_items if key[0] == master]:
+            del self._entry_items[location]
+        for number in range(item.rowCount()):
+            self._entry_items[master, number] = item.child(number)
+            item.child(number).setData((master, number), ENTRY_LOCATION_ROLE)
+        item.setText(
+            _tr('Master Header {0:04X} ({1} entries)').format(
+                self.current_data["master_headers"][master]["adr"], group["entry_amount"]
+            )
+        )
+
+    def _emit_change(self):
+        if None not in (self.chunk_index, self.file_index, self.id_val, self.dat_start, self.offset):
+            self.content_changed.emit(
+                self.chunk_index, self.file_index, self.id_val, self.dat_start, self.offset, self.current_data
+            )
+
     @staticmethod
     def _entry_preview_text(text):
         """Collapse an entry's raw text into a single readable line for the
@@ -673,6 +771,7 @@ class TXTDViewer(QWidget):
                 self._refresh_master_color(m_idx)
 
             self.tree.expandAll()
+            self._refresh_entry_buttons()
             print("Tree view populated successfully")
 
         except Exception as e:
@@ -705,6 +804,7 @@ class TXTDViewer(QWidget):
             self.voice_seek.setRange(0, 0)
             self._show_voice_time(0, 0)
             selected_indexes = self.tree.selectionModel().selectedIndexes()
+            self._refresh_entry_buttons()
             if not selected_indexes:
                 self._current_entry_item = None
                 return
@@ -1202,10 +1302,7 @@ class TXTDViewer(QWidget):
         # Update the tree label while the user types.
         self._set_entry_item_label(self._current_entry_item, entry, location)
 
-        if None not in (self.chunk_index, self.file_index, self.id_val, self.dat_start, self.offset):
-            self.content_changed.emit(
-                self.chunk_index, self.file_index, self.id_val, self.dat_start, self.offset, self.current_data
-            )
+        self._emit_change()
         self._update_screen_width_status(entry["text"], edited=True)
         self.preview.set_text(entry["text"])
 
@@ -1394,3 +1491,4 @@ class TXTDViewer(QWidget):
         self.text_edit.clear()
         self.text_edit.setReadOnly(True)
         self.status_label.setText("")
+        self._refresh_entry_buttons()

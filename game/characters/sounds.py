@@ -24,6 +24,16 @@ RUNS = N_('Runs')
 ATTACKS = N_('Attacks')
 SHRINKS = N_('Shrinks for "Ball to the Pigs"')
 FLIES = N_('Flies')
+VANISHES = N_('Makes Tomba invisible')
+COPIES = N_('Attacks with a copied weapon')
+# The item table's own names, by item number.
+WEAPONS = ('Blackjack', 'Grapple', 'Doka Pin', 'Boomerang', 'Ice Boomerang', 'Glacier Boomerang',
+           'Hammer', 'Fire Hammer', 'Torch Hammer')
+STORED_WEAPON = 0x800BF88C  # the weapon Tomba has equipped, which the Last Evil Pig copies
+TOMBA_LIFE = 0x800E7FEE
+CAMERA_STEP = 0x800E806E  # 3: it has reached what it was sent to
+GHOSTS_THROWN = 0x800BFA1C  # src_PurpleGhostDamageDealt: the Ghost Guard gives up at the third
+TREASURE_SCENE = 0x800BFA22  # src_TreasureHouseCutscene: from 0x2B the statue bursts
 
 
 @dataclass(frozen=True)
@@ -62,6 +72,9 @@ class Start:
     raised: int = 0  # how far above its place the character starts, or below it if negative
     set: tuple = ()  # ((offset in the actor, value), ...) of other bytes
     lands: bool = False  # ends when the character falls back to where it was
+    through: tuple = ()  # ((lifecycle, action), ...) the action goes on in
+    unseen: tuple = ()  # the ones of these in which the game does not draw the character
+    world: tuple = ()  # ((US address, size, value), ...) of the game's own variables
 
 
 @dataclass(frozen=True)
@@ -73,6 +86,11 @@ class Action:
     clip: int | None = None  # number of its animation
     motion: Motion | None = None
     start: Start | None = None
+    weapon: int | None = None  # item number of the weapon it attacks with
+
+    def label(self, tr):
+        """Its name for the list. `tr` translates."""
+        return tr(self.name) + ('' if self.weapon is None else ' · ' + WEAPONS[self.weapon])
 
 
 def _maybe(name, sound, pitch=0):
@@ -187,14 +205,14 @@ ACTIONS = {
         _SHRINKS,
     ),
     'Koma Pig · Forest': (
-        _act(APPEARS, 1, 5),
+        _act(APPEARS, 1, 5, through=((1, 0),), unseen=((1, 5),), ticks=80),
         _act(N_('Looks around'), 1, 0),
-        _act(HOVERS, 1, 3),
         _act(FLIES, 1, 2),
-        _act(MOVE[0], 1, 4),
-        Action(N_('Hits Tomba'), 0x94),
+        _act(VANISHES, 1, 3, sound=0x94, ticks=110, ahead=450, through=((1, 4), (4, 0), (4, 1)),
+             unseen=((4, 0), (4, 1))),
+        _act(N_('Its hands miss Tomba'), 1, 3, ticks=260, ahead=2500),
         _act(GRABBED, 2, 1, sound=0x95, ticks=60),
-        _act(GONE, 2, 0, sound=0x1B),
+        _act(GONE, 2, 0, sound=0x1B, unseen=((4, 0),)),
         _SHRINKS,
     ),
     'Koma Pig · Water Temple': (
@@ -212,9 +230,18 @@ ACTIONS = {
     ),
     'Ghost Guard': (
         _act(APPEARS, 1, 0, sound=0x8F),
-        _act(N_('Changes its look'), 1, 1, sound=0x92, ticks=300),
-        _act(N_('Sticks out its tongue'), 2, 5, sound=0x93),
-        Action(GONE, 0x85, -3),
+        _act(IDLE[0], 1, 1, ticks=60),
+        # 0x40: ticks left, 0x44: speed, 0x64: where it stands (1 behind, 2 ahead), 0xBE: backwards
+        _act(MOVE[0], 1, 1, 4, sound=0x8F, ticks=24, set=((0x40, 16), (0x45, 0x18), (0xBE, 0))),
+        _act(MOVE[1], 1, 1, 4, sound=0x8F, ticks=24, set=((0x40, 16), (0x45, 0x18), (0xBE, 1))),
+        _act(N_('Sticks out its tongue 1'), 1, 1, 5, sound=0x92, ticks=135, set=((0x64, 0),)),
+        _act(N_('Sticks out its tongue 2'), 1, 1, 5, sound=0x92, ticks=135, set=((0x64, 1),)),
+        _act(N_('Hit by a ghost 1'), 2, 5, sound=0x93, set=((0xBF, 0),)),
+        _act(N_('Hit by a ghost 2'), 2, 5, sound=0x93, set=((0xBF, 1),)),
+        _act(N_('Defeated'), 2, 5, sound=0x93, ticks=300,
+             world=((TOMBA_LIFE, 2, 8), (GHOSTS_THROWN, 1, 2), (CAMERA_STEP, 1, 3))),
+        _act(N_('The statue bursts'), 4, 6, sound=0x85, pitch=-3, through=((4, 7),),
+             world=((TREASURE_SCENE, 1, 0x2B),)),
     ),
     'Ghost': (
         _act(HOVERS, 1, 1),
@@ -325,7 +352,8 @@ ACTIONS = {
         _act(N_('Spinning leap'), 1, 6, sound=0x8C),
     ),
     'Last Evil Pig': _boss(
-        _act(N_('Attacks with a copied weapon'), 1, 5, sound=0x86),
+        *(Action(COPIES, 0x86, start=Start((1, 5), ahead=300, world=((STORED_WEAPON, 1, n),)), weapon=n)
+          for n in range(len(WEAPONS))),
         _act(N_('Charges several times'), 1, 6, sound=0x8B),
     ),
 }

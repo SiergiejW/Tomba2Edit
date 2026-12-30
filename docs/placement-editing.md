@@ -18,8 +18,16 @@ color, lane, position, and behavior. A new record joins one of the area's
 own tables holding the same kind of record: chests go to a chest table
 (walked by `f_SpawnPersistentPickupPlacementTable`), everything else to a
 loose-pickup table (walked by the 32-record cluster manager). Retail never
-mixes the two. Each table holds at most 32 records. An area without a
-native table of the right kind needs its spawn code implemented first.
+mixes the two. Each table holds at most 32 records.
+
+Where an area has no table of the right kind, or its tables are full, it
+gets another one (`game/objects/pickup_tables.py`). MAIN.EXE's array of
+42 pointers is fully used, so the table lies in the area's own overlay with
+a short program in front of it, and a record in the area's object tables
+runs that program once. It lends the array's entry to the game's own
+routine and puts it back. The memory for moved tables is shared by all
+levels; the editor says when it is used up. The one section of Kujara
+Village the game loads without objects (section 4) shows none of these.
 
 ## Doors, tunnels and machines
 

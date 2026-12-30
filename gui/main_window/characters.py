@@ -314,7 +314,7 @@ class Roster(QWidget):
         actions = sounds.ACTIONS.get(self.title.text(), ())
         self.actions.setRowCount(len(actions))
         for row, action in enumerate(actions):
-            name = _tr(action.name)
+            name = action.label(_tr)
             if self.silent(action):
                 name += ' · ' + _tr('Sound only')
             if not action.sure:
@@ -375,7 +375,7 @@ class Roster(QWidget):
 
     def _print_action(self, item):
         action = item.data(ROLE)
-        facts = [self.category, self.title.text(), action.name]
+        facts = [self.category, self.title.text(), action.label(str)]
         if action.start:
             facts.append('state ' + '.'.join(map(str, action.start.state)))
         if action.sound is not None:

@@ -384,7 +384,7 @@ class CharacterPreview(QWidget):
         """What the preview shows now, for the console."""
         result = self.result
         address, number, step = result['playing']
-        facts = [name, action.name if action else 'preview', area]
+        facts = [name, action.label(str) if action else 'preview', area]
         if address is not None:
             facts.append(f'ANMP 0x{address:06X}')
         if number is not None or result['number'] is not None and not action:
@@ -456,8 +456,9 @@ class CharacterPreview(QWidget):
             far = np.percentile(particles, (2, 98), axis=0)
             if self.result['impacts']:
                 far = np.vstack((far, [point / UNIT_SCALE for _, point in self.result['impacts']]))
-            # A shot can leave the picture: the character must not become tiny.
-            room = 1.8 * (high - low).max()
+            # A shot can leave the picture: the character must not become tiny. With Tomba in it, the effects
+            # surround the two of them.
+            room = (.3 if self.result['ghost'] else 1.8) * (high - low).max()
             coords = np.vstack((coords, np.clip(far, low - room, high + room)))
         heading, pitch = 31., 10.
         rotation = rot_y(heading * 4096 / 360.)

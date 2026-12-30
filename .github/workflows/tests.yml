@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: [windows-latest, ubuntu-latest, macos-15-intel]  # the queue for macos-latest (arm64) often times out
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:

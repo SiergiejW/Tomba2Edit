@@ -62,6 +62,7 @@ SPAWN = 0x8004D8D8  # creates a whole table: (selector, 0)
 DESTROY = 0x8007A624
 GROUND = (3, 3, 9)  # type, pool and kind of an object that draws a level's terrain
 FLUSH = (0x80080890, 0x800858F0, 0x800808A0)  # enter critical section, FlushCache, leave
+TEXTS = 13  # the number of the dialogue file in an SDAT
 SELECTOR = 8  # selector 0 is the pointer array's ninth entry
 OUTRO = 21
 DOOR_TIME = 120  # ticks; the longest door takes about 50
@@ -630,7 +631,9 @@ def pickups(overlay, exe):
             and all(placement._ordered(r.bit for r in run if r.apple is which) for which in (True, False))
         ):
             tables.append(run)
-    return tables
+    from game.objects import pickup_tables
+
+    return pickup_tables.merged(overlay, tables)
 
 
 def _exits_restored(overlay):
@@ -652,6 +655,8 @@ def _exits_restored(overlay):
 def make_overlay(exe, overlay, area, bare, others=()):
     """The new level's overlay. `others` are [(MAIN.EXE view, overlay)] of every level on the disc,
     whose save bits its own crystals and chests must not share."""
+    from game.objects import pickup_tables
+
     size = HEADER_END - BASE
     exe, own, given = view(exe, overlay), words(overlay), own_tables(overlay)
     overlay = _exits_restored(overlay)
@@ -670,8 +675,12 @@ def make_overlay(exe, overlay, area, bare, others=()):
     tables = pickups(overlay, exe)
     bits = _free_bits(exe, others) if tables and not bare else None
     for table in tables:
+        extra = table[0].table >= placement.PICKUP_TABLE_COUNT
+        if extra and bare:
+            continue
         site = placement.PICKUP_TABLES + 4 * table[0].table
-        (own[site],) = struct.unpack_from('<I', exe, _at(site))
+        if not extra:
+            (own[site],) = struct.unpack_from('<I', exe, _at(site))
         if bare:
             own[site] = EMPTY
             continue
@@ -701,6 +710,7 @@ def make_overlay(exe, overlay, area, bare, others=()):
         lists, stays, doors = bare_level.strip(exe, overlay, area, placed, MANAGER)
         out[: HEADER - BASE] = lists[: HEADER - BASE].ljust(HEADER - BASE, b'\0')
         out[size:] = lists[size:]
+        out = bytearray(pickup_tables.without(out))
     if given:
         out[CHESTS - BASE : size] = stub
     if bare:
@@ -777,7 +787,11 @@ def make_overlay(exe, overlay, area, bare, others=()):
     from game.objects import object_copy
 
     taken = [(pickup_edit.CUSTOM_OFFSET, pickup_edit.TABLES_OFFSET), town_collision.window(overlay) or (0, 0)]
-    taken += [(t[0].offset, t[0].offset + pickup_edit.TABLE_CAPACITY) for t in tables]
+    taken += [
+        (t[0].offset, t[0].offset + pickup_edit.TABLE_CAPACITY)
+        for t in tables
+        if t[0].table < placement.PICKUP_TABLE_COUNT
+    ] + pickup_tables.spans(out)
     objects = {}
     for address, sites in object_tables(exe, area):
         objects.setdefault(address, []).append(sites)
@@ -850,18 +864,49 @@ def _record(slot, handler):
 def _without_poles(geometry, idx, page):
     from game.levels import bare_level
 
-    at = page * repacker.CHUNK_SIZE
-    (count,) = struct.unpack_from('<I', idx, at + 16)
-    entries = [(v >> 24, v & 0xFFFFFF) for v in struct.unpack_from(f'<{count}I', idx, at + 20)]
-    room = next((n for n, (number, _at) in enumerate(entries) if number == game_build.slot(8)), None)
-    if room is None:
+    span = _file_span(geometry, idx, page, game_build.slot(8))
+    if span is None:
         return geometry
-    start = entries[room][1]
-    end = min((where for _n, where in entries if where > start), default=len(geometry))
+    start, end = span
     return geometry[:start] + bare_level.without_poles(geometry[start:end]) + geometry[end:]
 
 
-def _repack(dat, idx, img, page, overlay, poles=True):
+def _file_span(geometry, idx, page, slot):
+    """(start, end) of a page's file with that number in its SDAT, or None."""
+    at = page * repacker.CHUNK_SIZE
+    (count,) = struct.unpack_from('<I', idx, at + 16)
+    entries = [(v >> 24, v & 0xFFFFFF) for v in struct.unpack_from(f'<{count}I', idx, at + 20)]
+    start = next((where for number, where in entries if number == slot), None)
+    if start is None:
+        return None
+    return start, min((where for _n, where in entries if where > start), default=len(geometry))
+
+
+def _blank_texts(geometry, idx, page):
+    """The SDAT with empty dialogue texts, in files of the same size."""
+    import os
+    import tempfile
+
+    from formats.text import txtd, txtd_edit, txtd_packer
+
+    span = _file_span(geometry, idx, page, game_build.slot(TEXTS))
+    if span is None:
+        return geometry
+    handle, path = tempfile.mkstemp()
+    try:
+        with os.fdopen(handle, 'wb') as out:
+            out.write(geometry)
+        data = txtd.preview(path, span[0], verbose=False)
+    finally:
+        os.unlink(path)
+    txtd_edit.blank(data)
+    packed = txtd_packer.pack_txtd(data)
+    if len(packed) > span[1] - span[0]:
+        return geometry
+    return geometry[: span[0]] + packed.ljust(span[1] - span[0], b'\0') + geometry[span[1] :]
+
+
+def _repack(dat, idx, img, page, overlay, poles=True, texts=True):
     """The three archives with page `page` copied to a new last page."""
     chunks = repacker._idx_chunks_from_bytes(idx, len(dat))
     source = chunks[page]
@@ -878,6 +923,8 @@ def _repack(dat, idx, img, page, overlay, poles=True):
     geometry = dat[source['dat_start'] : source['dat_end']]
     if not poles:
         geometry = _without_poles(geometry, idx, page)
+    if not texts:
+        geometry = _blank_texts(geometry, idx, page)
     data = bytearray(dat[:split_at] + geometry + dat[split_at:])
     data = bytearray(repacker.pad_to_sector(data))
     move = lambda pair: (pair[0] + len(geometry), pair[1] + len(geometry)) if pair[0] else (0, 0)
@@ -943,8 +990,8 @@ def supported(chunk):
     return FIRST_AREA_CHUNK <= chunk < FIRST_AREA_CHUNK + placement.AREA_COUNT + PURIFIED_OFFSET
 
 
-def add(dat, idx, img, exe, overlays, source, name, arrivals=(), bare=False, always=True, stopped=False):
-    """{file name: bytes} with a new level made from page `source`.
+def add(dat, idx, img, exe, overlays, source, name, arrivals=(), bare=False, always=True, stopped=False, texts=True):
+    """{file name: bytes} with a new level made from page `source`. Without `texts` its dialogue is empty.
 
     `overlays` are the game's own, {'A00.BIN': bytes, ...}."""
     known = levels(exe)
@@ -975,7 +1022,7 @@ def add(dat, idx, img, exe, overlays, source, name, arrivals=(), bare=False, alw
     from game.levels import bare_level
 
     made = make_overlay(main, overlay, area, bare, others)
-    data, index, textures = _repack(dat, idx, img, source, made, not bare or area != bare_level.RANCH)
+    data, index, textures = _repack(dat, idx, img, source, made, not bare or area != bare_level.RANCH, texts)
     main = write(
         main,
         [

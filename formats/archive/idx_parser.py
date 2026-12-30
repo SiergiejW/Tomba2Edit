@@ -539,12 +539,16 @@ def parse_idx_file(main_window, cd_folder):
     #
     # Every cursed area has a purified one with the same text: 05/1B, 06/1C, 08/1E, 09/1F, 0A/20,
     # 0B/21, 0C/22. They are separate files, so translating one leaves the other as it was. Keyed by
-    # content hash, so a pair that is no longer identical is not listed.
+    # content hash, so a pair that is no longer identical is not listed. The copy a level added in
+    # the editor has is its own.
+    from game.levels import new_levels
+
     main_window.txtd_twins = {}
     same = {}
     for address in main_window.address_locations:
         key = main_window.address_content.get(address)
-        if key:
+        own = all(chunk >= new_levels.FIRST for chunk, _file in main_window.address_locations[address])
+        if key and not own:
             same.setdefault(key, []).append(address)
     for addresses in same.values():
         if len(addresses) > 1:

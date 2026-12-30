@@ -2,12 +2,14 @@ import os
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 from PyQt6.QtWidgets import QApplication
 from formats.text.txtd_viewer import TXTDViewer
-from formats.text import txtd
+from formats.audio.voices import voice_link
+from formats.text import txtd, txtd_packer
 
 
 class TextVoiceLabelsTests(unittest.TestCase):
@@ -77,6 +79,54 @@ class TextVoiceLabelsTests(unittest.TestCase):
             self.assertIn('Detective', viewer.text_edit.toPlainText())
             error.assert_not_called()
             parse.assert_called_once()
+
+
+@unittest.skipUnless(Path('tomba2/CD/TOMBA2.DAT').exists(), 'Local retail required')
+class EntryTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def viewer(self):
+        from gui.level.scene.files import area_files
+
+        start, files = area_files('tomba2/CD/TOMBA2.IDX', 9)
+        index, _, offset, _ = next(row for row in files if row[1] == 13)
+        viewer = TXTDViewer()
+        self.addCleanup(viewer.close)
+        viewer.load_txtd_data('tomba2/CD/TOMBA2.DAT', start, offset, 9, index, 13)
+        return viewer
+
+    def read(self, packed):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'text'
+            path.write_bytes(packed)
+            return txtd.preview(str(path), 0, verbose=False)
+
+    def test_an_added_entry_is_written_and_moves_no_other(self):
+        viewer, changes = self.viewer(), []
+        before = [[e['text'] for e in g['entries']] for g in viewer.current_data['entries']]
+        viewer.content_changed.connect(lambda *args: changes.append(viewer.pending_state()))
+        viewer.select_entry(2, 0)
+        self.assertFalse(viewer.remove_entry_button.isEnabled())
+        viewer.add_entry()
+        number = len(before[2]) - 1
+        self.assertEqual(viewer.selected_location(), (2, number))
+        viewer.text_edit.setPlainText('A new line{$END}\n\n{$FF}')
+        self.assertEqual(set(changes), {'edited'})
+        after = self.read(txtd_packer.pack_txtd(viewer.current_data))
+        texts = [[e['text'] for e in g['entries']] for g in after['entries']]
+        self.assertEqual(texts[2], [*before[2][:-1], 'A new line{$END}\n\n{$FF}', 'END!'])
+        self.assertEqual(texts[:2] + texts[3:], before[:2] + before[3:])
+        self.assertFalse(voice_link.has_voice(after['entries'][2]['entries'][number]))
+        # the END row behind it is still not editable
+        viewer.select_entry(2, number + 1)
+        self.assertTrue(viewer.text_edit.isReadOnly())
+        viewer.select_entry(2, number)
+        viewer.remove_entry()
+        self.assertIsNone(viewer.pending_state())
+        self.assertEqual([[e['text'] for e in g['entries']] for g in viewer.current_data['entries']], before)
+        self.assertFalse(viewer.remove_entry_button.isEnabled())
 
 
 if __name__ == '__main__':

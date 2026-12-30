@@ -428,13 +428,19 @@ def emptied_tables(overlay, exe):
         for kind, mark in EMPTIED.items():
             if at > 0 and overlay[at : at + len(mark)] == mark:
                 out.setdefault(kind, table)
+    from game.objects import pickup_tables
+
+    for table, (at, kind) in pickup_tables.blocks(overlay).items():
+        if overlay[at + pickup_tables.TABLE_AT] == placement.END:
+            out.setdefault(kind, table)
     return out
 
 
-def table_for(category, pickups, preferred=None, given=None):
+def table_for(category, pickups, preferred=None, given=None, spare=None):
     """The table a new pickup of `category` joins: one of this area's own
     tables holding the same kind of record, with room left. `given` are the
-    ones a new level was given, {kind: table}, which may still be empty."""
+    ones a new level was given, {kind: table}, which may still be empty. `spare` is the number of a
+    table the level can get when none has room."""
     want = "chest" if category == "chest" else "loose"
     by = {}
     for record in pickups:
@@ -446,6 +452,8 @@ def table_for(category, pickups, preferred=None, given=None):
         return min(fits, key=lambda t: len(by[t]))
     if (given or {}).get(want) and given[want] not in by:
         return given[want]
+    if spare is not None:
+        return spare
     if any(table_kind(rows) == want for rows in by.values()):
         raise placement.PlacementError(
             _tr('Every native {0} table in this area is full ({1} records).').format(want, MAX_TABLE_RECORDS)
@@ -600,10 +608,12 @@ def new_pickup(
                 "RAM is not known.")
         )
     from game.levels import new_levels
+    from game.objects import pickup_tables
 
     data = Path(overlay_path).read_bytes() if overlay_path else b""
     given = {**emptied_tables(data, Path(exe_path).read_bytes()), **new_levels.own_tables(data)}
-    table = table_for(category, pickups, preferred=table, given=given)
+    spare = pickup_tables.free_number(data, pickups) if overlay_path else None
+    table = table_for(category, pickups, preferred=table, given=given, spare=spare)
     if interior is not None and category != "chest":
         raise placement.PlacementError(_tr("Native interior placement currently supports chests only."))
     if reward is None:
@@ -837,18 +847,26 @@ class NoRoom(placement.PlacementError):
 
 def written(overlay, exe, table):
     """How many pickups the files have in that table."""
-    at, count = _exe_table(bytearray(exe))[1][table] - placement.OVERLAY_BASE, 0
+    from game.objects import pickup_tables
+
+    if table >= placement.PICKUP_TABLE_COUNT:
+        block = pickup_tables.blocks(overlay).get(table)
+        at = -1 if block is None else block[0] + pickup_tables.TABLE_AT
+    else:
+        at = _exe_table(bytearray(exe))[1][table] - placement.OVERLAY_BASE
+    count = 0
     while at >= 0 and placement._pickup(overlay, at + count * placement.PICKUP_SIZE) is not None:
         count += 1
     return count
 
 
-def stage_pickups(overlay_bytes, exe_bytes, pickups):
+def stage_pickups(overlay_bytes, exe_bytes, pickups, area=None):
     """(overlay, MAIN.EXE, records) ready to stage together.
 
     A table of the same size is changed in place. A longer one moves to the free-RAM window
     (WINDOW_START..WINDOW_END), because the overlay's heap starts right after its file. Every
-    pointer to it in MAIN.EXE is updated. The input records are not changed.
+    pointer to it in MAIN.EXE is updated. A table the level does not have yet is made
+    (pickup_tables), which takes the number of the area. The input records are not changed.
     """
     overlay, exe = bytearray(overlay_bytes), bytearray(exe_bytes)
     pointer_at, addresses = _exe_table(exe)
@@ -864,26 +882,36 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
     reserved.append((CUSTOM_OFFSET, TABLES_OFFSET))
     from formats.level_collision import town_collision
     from game.levels import new_levels
-    from game.objects import guests, object_copy
+    from game.objects import guests, object_copy, pickup_tables
 
     reserved.extend(object_copy.moved_slots(exe))
     reserved.extend(filter(None, (town_collision.window(overlay_bytes),)))
+    extra = pickup_tables.blocks(overlay_bytes)
+    reserved.extend(pickup_tables.spans(overlay_bytes))
     hosted = guests.spans(overlay_bytes)
 
-    def slot(taken):
+    def slot(taken, size=TABLE_CAPACITY):
         target = TABLES_OFFSET
-        while overlaps := [hi for lo, hi in taken if target < hi and target + TABLE_CAPACITY > lo]:
+        while overlaps := [hi for lo, hi in taken if target < hi and target + size > lo]:
             target = (max(overlaps) + 0xF) & ~0xF
-        return None if target + TABLE_CAPACITY > tables_limit(exe) else target
+        return None if target + size > tables_limit(exe) else target
 
     groups = {}
     for record in pickups:
-        if not 0 <= record.table < placement.PICKUP_TABLE_COUNT:
+        if not 0 <= record.table < placement.PICKUP_TABLE_COUNT and (
+            record.table not in extra and (area is None or not pickup_tables.supported())
+        ):
             raise placement.PlacementError(_tr("Pickup table index is outside MAIN.EXE's array."))
         groups.setdefault(record.table, []).append(record)
-    updated = []
+    updated, made = [], []
     for table, records in groups.items():
-        address = addresses[table]
+        own = table >= placement.PICKUP_TABLE_COUNT
+        if own and table not in extra:
+            made.append((table, records))
+            continue
+        address = (
+            placement.OVERLAY_BASE + extra[table][0] + pickup_tables.TABLE_AT if own else addresses[table]
+        )
         old_at = address - placement.OVERLAY_BASE
         old, at = [], old_at
         if at < 0:
@@ -892,7 +920,7 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
             old.append(record)
             at += placement.PICKUP_SIZE
         empty = not old and overlay_bytes[old_at : old_at + 4] == b"\xff" * 4 and address == new_levels.EMPTY
-        emptied = overlay_bytes[old_at : old_at + 8] in EMPTIED.values()
+        emptied = own or overlay_bytes[old_at : old_at + 8] in EMPTIED.values()
         if not (old or empty or emptied) or at >= len(overlay_bytes) or overlay_bytes[at] != placement.END:
             raise placement.PlacementError(_tr("The original native pickup table could not be verified."))
         if len(records) < len(old):
@@ -909,7 +937,7 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
             if len(set(bits)) != len(bits):
                 raise placement.PlacementError(_tr("Two pickups share one collected-item save bit."))
         payload = b"".join(pack_pickup(r) for r in records)
-        if growing and not empty and TABLES_OFFSET <= old_at < WINDOW_LIMIT:
+        if own or growing and not empty and TABLES_OFFSET <= old_at < WINDOW_LIMIT:
             # Already in its own window slot, sized for a full table.
             target = old_at
             overlay[target : target + len(payload) + 1] = payload + bytes([placement.END])
@@ -938,6 +966,22 @@ def stage_pickups(overlay_bytes, exe_bytes, pickups):
             target = old_at
             overlay[target : target + len(payload)] = payload
         updated.extend(replace(r, offset=target + i * placement.PICKUP_SIZE) for i, r in enumerate(records))
+    for table, records in made:
+        size = pickup_tables.size()
+        target = slot(reserved + hosted, size)
+        if target is None:
+            said = guests.no_room(overlay_bytes, lambda left: slot(reserved + left, size) is not None)
+            raise NoRoom(said, table)
+        try:
+            overlay, exe = pickup_tables.add(
+                bytes(overlay), bytes(exe), area, table, table_kind(records), target
+            )
+        except placement.PlacementError as exc:
+            raise NoRoom(str(exc), table) from exc
+        overlay, exe, done = stage_pickups(overlay, exe, records)
+        updated.extend(done)
+        reserved.extend(object_copy.moved_slots(exe))
+        reserved.append((target, target + size))
     return bytes(overlay), bytes(exe), updated
 
 

@@ -420,7 +420,11 @@ def find_pickups(data, exe_path):
             record.index, record.table = i, number
         tables.append(run)
     spans = [(t[0].offset, t[-1].offset + PICKUP_SIZE) for t in tables]
-    return [t for t in tables if not any(lo < t[0].offset < hi for lo, hi in spans)]
+    from game.objects import pickup_tables
+
+    return pickup_tables.merged(
+        data, [t for t in tables if not any(lo < t[0].offset < hi for lo, hi in spans)]
+    )
 
 
 def _pointer_array(addresses):
@@ -551,7 +555,7 @@ def load_placements(overlay_path, exe_path=None, area=None):
                 lone.last, lone.table = True, max((r.table for r in found), default=-1) + 1
                 known.add(at)
                 found.append(lone)
-    return found
+    return _own_objects(data, found)
 
 
 def records(data):
@@ -559,7 +563,7 @@ def records(data):
     from game.levels import new_levels
 
     if new_levels.is_level(data):
-        return new_levels.placements(data)
+        return _own_objects(data, new_levels.placements(data))
     tables = find_tables(data)
     # A table grown by game/objects/object_copy.py leaves its old self behind: drop it.
     from game.objects import pickup_edit
@@ -575,7 +579,15 @@ def records(data):
     tables = [
         t for t in tables if t in moved or not any(len(m) >= len(t) and all(map(same, t, m)) for m in moved)
     ]
-    return [record for table in tables for record in table]
+    return _own_objects(data, [record for table in tables for record in table])
+
+
+def _own_objects(data, found):
+    """`found` without the records that only start one of the level's own pickup tables."""
+    from game.objects import pickup_tables
+
+    starts = pickup_tables.handlers(data)
+    return [r for r in found if r.handler not in starts] if starts else found
 
 
 def patch(data, placements):
