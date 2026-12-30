@@ -1,9 +1,10 @@
-"""What the enemies and animals do, and the sound the game plays for it.
+"""What the enemies and animals do, and the sound the game plays for it, if any.
 
-Read from the calls of f_PlaySoundEffect in each character's own code. Actions marked "sure" follow
+Read from each character's own code and its calls of f_PlaySoundEffect. Actions marked "sure" follow
 from that code: for example, a shot plays its sound right after it creates the projectile. For the
 others the code shows only when the sound is played.
 
+Most actions also have a `Start`: the preview puts the character in that state and runs its own code.
 The animations and speeds of the animals come from the same code: units of 1/256 per tick.
 """
 
@@ -49,100 +50,227 @@ class Motion:
 
 
 @dataclass(frozen=True)
+class Start:
+    """The state in which the character's code begins an action. The action ends when it changes."""
+
+    state: tuple  # the actor's bytes from +4: lifecycle, action, step, part of the step
+    ticks: int = 200  # at most
+    ahead: int = 600  # where Tomba stands, in front of the character
+    above: int = 0
+    raised: int = 0  # how far above its place the character starts
+    set: tuple = ()  # ((offset in the actor, value), ...) of other bytes
+    lands: bool = False  # ends when the character falls back to where it was
+
+
+@dataclass(frozen=True)
 class Action:
     name: str
-    sound: int  # below 0x80 the same in all areas, from 0x80 a sound of the character's area
+    sound: int | None = None  # below 0x80 the same in all areas, from 0x80 a sound of the character's area
     pitch: int = 0
     sure: bool = True
     clip: int | None = None  # number of its animation
     motion: Motion | None = None
+    start: Start | None = None
 
 
 def _maybe(name, sound, pitch=0):
     return Action(name, sound, pitch, False)
 
 
+def _act(name, *state, sound=None, pitch=0, **more):
+    return Action(name, sound, pitch, start=Start(state, **more))
+
+
+# Used where the movement alone does not show what the character is doing.
+IDLE = N_('Idle 1'), N_('Idle 2'), N_('Idle 3')
+MOVE = N_('Movement 1'), N_('Movement 2')
+ATTACK = N_('Attack 1'), N_('Attack 2'), N_('Attack 3')
+WALKS = N_('Walks')
+TURNS = N_('Turns around')
+HOVERS = N_('Hovers')
+APPEARS = N_('Appears')
+FALLS = N_('Falls over')
+DIVES = N_('Dives')
+
 _GONE = Action(GONE, 0x1B)
 _SHRINKS = Action(SHRINKS, 0x37, 32)
-_KOKKA = (
-    _maybe(FLIES, 0x90),
-    _maybe(N_('Flaps its wings'), 0x8F),
-    Action(STUNNED, 0x91),
-    Action(GRABBED, 0x91),
-    Action(KNOCKED, 0x91),
-    _GONE,
-)
+
+
+def _hurt(stunned=None, grabbed=None, knocked=None, stunned_name=STUNNED):
+    """The three reactions to Tomba that most enemies share, with their sounds."""
+    return (
+        _act(stunned_name, 2, 0, sound=stunned),
+        _act(GRABBED, 2, 1, sound=grabbed, ticks=60),
+        _act(KNOCKED, 2, 2, sound=knocked),
+    )
+
 
 ACTIONS = {
-    'Flying Spiker': (Action(SHOOTS, 0x8D), Action(GONE, 0x8C)),
+    'Flying Spiker': (
+        _act(FLIES, 1, 0),
+        _act(N_('Flies down'), 1, 3),
+        _act(SHOOTS, 1, 1, sound=0x8D),
+        _act(MOVE[0], 1, 2),
+        Action(GONE, 0x8C),
+    ),
     'Crab': (
-        _maybe(ATTACKS, 0x8E),
-        Action(GRABBED, 0x8F),
-        Action(HIT, 0x8F),
-        Action(N_('Defeated'), 0x8F),
+        _act(ATTACK[0], 1, 2, sound=0x8E),
+        _act(ATTACK[1], 1, 3, sound=0x8E),
+        _act(ATTACK[2], 1, 4, sound=0x8E),
+        *_hurt(0x8F, 0x8F, 0x8F, HIT),
         _maybe(N_('Loses a part of its body'), 0x1B),
         _maybe(N_('Lands'), 0x07, 7),
     ),
-    'Rock Crab': (),
+    'Rock Crab': (
+        _act(N_('Knocked onto its back'), 1, 0, set=((0x2B, 2),), lands=True),
+        _act(N_('Gets up'), 1, 0, 3, set=((0x40, 60), (0x41, 0), (0x54, 0), (0x55, 8)), ticks=90),
+    ),
     'Koma Pig · Town': (
-        _maybe(RUNS, 0x87),
-        Action(GRABBED, 0x89),
-        Action(HIT, 0x88),
-        Action(KNOCKED, 0x88),
+        _act(WALKS, 1, 1, sound=0x87, ahead=3000),
+        _act(IDLE[0], 1, 2),
+        _act(TURNS, 1, 3),
+        _act(N_('Swings its fork 1'), 1, 14),
+        _act(N_('Swings its fork 2'), 1, 15),
+        _act(N_('Jumps up'), 1, 5),
+        _act(N_('Long jump'), 1, 13),
+        _act(N_('Charges'), 1, 6),
+        _act(ATTACK[0], 1, 11),
+        _act(ATTACK[1], 1, 12),
+        _act(MOVE[0], 1, 7),
+        _act(MOVE[1], 1, 8),
+        _act(FALLS, 1, 9),
+        *_hurt(0x88, 0x89, 0x88, HIT),
         _GONE,
     ),
     'Koma Pig · Mine': (
-        _maybe(ATTACKS, 0x8A, 7),
-        Action(GRABBED, 0x90),
-        Action(HIT, 0x8F),
-        Action(KNOCKED, 0x8F),
+        _act(FLIES, 1, 1),
+        _act(N_('Turns around in the air'), 1, 2),
+        _act(HOVERS, 1, 5),
+        _act(ATTACKS, 1, 4, sound=0x8A, pitch=7),
+        _act(MOVE[0], 1, 9),
+        *_hurt(0x8F, 0x90, 0x8F, HIT),
         _SHRINKS,
     ),
     'Koma Pig · Ranch': (
-        _maybe(RUNS, 0x8D),
-        Action(GRABBED, 0x8B, 4),
-        Action(HIT, 0x8B),
+        _act(WALKS, 1, 1),
+        _act(N_('Looks around'), 1, 10),
+        _act(TURNS, 1, 9),
+        _act(IDLE[0], 1, 3),
+        _act(IDLE[1], 1, 4),
+        _act(IDLE[2], 1, 5),
+        _act(ATTACK[0], 1, 6, sound=0x8D),
+        _act(ATTACK[1], 1, 7),
+        _act(ATTACK[2], 1, 8),
+        _act(MOVE[0], 1, 2),
+        _act(N_('Falls forward'), 1, 13),
+        _act(N_('Falls backward'), 1, 12),
+        _act(GRABBED, 2, 1, sound=0x8B, pitch=4, ticks=60),
+        _act(HIT, 2, 0, sound=0x8B),
         Action(KNOCKED, 0x8B),
         _SHRINKS,
     ),
-    'Koma Pig · Forest': (Action(N_('Hits Tomba'), 0x94), Action(GRABBED, 0x95), _GONE, _SHRINKS),
+    'Koma Pig · Forest': (
+        _act(APPEARS, 1, 5),
+        _act(N_('Looks around'), 1, 0),
+        _act(HOVERS, 1, 3),
+        _act(FLIES, 1, 2),
+        _act(MOVE[0], 1, 4),
+        Action(N_('Hits Tomba'), 0x94),
+        _act(GRABBED, 2, 1, sound=0x95, ticks=60),
+        _act(GONE, 2, 0, sound=0x1B),
+        _SHRINKS,
+    ),
     'Koma Pig · Water Temple': (
-        Action(SHOOTS, 0x88, 29),
-        _maybe(N_('Jumps out of the water'), 0x88, 8),
+        _act(N_('Comes up'), 1, 0),
+        _act(IDLE[0], 1, 1),
+        _act(MOVE[0], 1, 2),
+        _act(SHOOTS, 1, 6, sound=0x88, pitch=29),
+        _act(N_('Slides on its belly'), 1, 7, sound=0x07, pitch=5),
+        _act(DIVES, 1, 3, sound=0x88, pitch=8),
+        _act(N_('Jumps out of the water'), 1, 9, sound=0x88, pitch=8),
         _maybe(N_('Lands'), 0x0F, -5),
-        Action(STUNNED, 0x84),
-        Action(GRABBED, 0x85),
-        Action(KNOCKED, 0x86),
+        *_hurt(0x84, 0x85, 0x86),
         _GONE,
         _SHRINKS,
     ),
-    'Ghost Guard': (_maybe(ATTACKS, 0x8F), _maybe(N_('Changes its look'), 0x92), Action(GONE, 0x85, -3)),
+    'Ghost Guard': (
+        _act(APPEARS, 1, 0, sound=0x8F),
+        _act(N_('Changes its look'), 1, 1, sound=0x92, ticks=300),
+        _act(N_('Sticks out its tongue'), 2, 5, sound=0x93),
+        Action(GONE, 0x85, -3),
+    ),
     'Ghost': (
+        _act(HOVERS, 1, 1),
+        _act(FLIES, 1, 0, ticks=60),
+        _act(MOVE[0], 1, 3, ticks=60),
         _maybe(N_('Flies in the Treasure House'), 0x8F, 15),
         _maybe(N_('Appears in the Treasure House'), 0x94, -10),
-        Action(GRABBED, 0x95),
+        _act(GRABBED, 2, 1, sound=0x95, ticks=60),
         Action(N_('Shows a message'), 0x91),
     ),
-    'Banshee': (_maybe(ATTACKS, 0x8F), Action(STUNNED, 0x90), Action(GRABBED, 0x95), _GONE),
-    'Capper': (Action(N_('Starts inhaling'), 0x93), Action(N_('Put out'), 0x93), _GONE),
-    'Toradako': (Action(SHOOTS, 0x8D), _GONE),
+    'Banshee': (
+        _act(N_('Rises from the ground'), 1, 2),
+        _act(HOVERS, 1, 3),
+        _act(TURNS, 1, 6),
+        _act(ATTACKS, 1, 5, sound=0x8F),
+        _act(N_('Sinks into the ground'), 1, 4, raised=490),
+        *_hurt(0x90, 0x95),
+        _GONE,
+    ),
+    'Capper': (
+        _act(IDLE[0], 1, 1),
+        _act(N_('Looks around'), 1, 2),
+        _act(N_('Crawls'), 1, 3),
+        _act(N_('Inhales'), 1, 6, sound=0x93),
+        _act(N_('Put out'), 2, 4, sound=0x93),
+        _act(N_('Slides away'), 2, 1),
+        _act(KNOCKED, 2, 2),
+        _GONE,
+    ),
+    'Toradako': (
+        _act(SHOOTS, 1, 3, sound=0x8D),
+        _act(N_('Jumps and shoots'), 1, 3, sound=0x8D, above=250),
+        _act(N_('Jumps'), 1, 1, 4),
+        *_hurt(),
+        _GONE,
+    ),
     'Armadillo': (
-        Action(N_('Starts rolling'), 0x07),
-        _maybe(N_('Rolls'), 0x92),
-        Action(STUNNED, 0x93),
-        Action(GRABBED, 0x93),
-        Action(KNOCKED, 0x93),
+        _act(WALKS, 1, 1),
+        _act(N_('Starts rolling'), 1, 2, sound=0x07, ticks=62),
+        _act(N_('Rolls'), 1, 2, sound=0x92),
+        *_hurt(0x93, 0x93, 0x93),
         _GONE,
     ),
-    'Kokka Bird · Red / Blue': _KOKKA,
-    'Blue Sea Anemone': (Action(N_('Sprays'), 0x94), Action(N_('Keeps spraying'), 0x95), Action(GRABBED, 0x08, 18)),
-    'Pink Sea Anemone': (
-        Action(N_('Sprays'), 0x89),
-        Action(N_('Keeps spraying'), 0x8A),
+    'Kokka Bird · Red / Blue': (
+        _act(N_('Takes off'), 1, 1, sound=0x8F),
+        _act(FLIES, 1, 2, sound=0x8F),
+        _act(N_('Dives at Tomba'), 1, 4, sound=0x90),
+        *_hurt(0x91, 0x91, 0x91),
+        _GONE,
+    ),
+    'Blue Sea Anemone': (
+        _act(N_('Opens'), 1, 0, ahead=300),
+        _act(N_('Sprays'), 1, 1, sound=0x94, ahead=300),
+        _act(N_('Keeps spraying'), 1, 1, sound=0x95, ahead=300),
+        _act(MOVE[0], 1, 2),
         Action(GRABBED, 0x08, 18),
+    ),
+    'Pink Sea Anemone': (
+        _act(N_('Opens'), 1, 0, ahead=300),
+        _act(N_('Sprays'), 1, 1, sound=0x89, ahead=300),
+        _act(N_('Keeps spraying'), 1, 1, sound=0x8A, ahead=300),
+        _act(MOVE[0], 1, 2),
+        Action(GRABBED, 0x08, 18),
+        _act(KNOCKED, 2, 2),
         _GONE,
     ),
-    'Giant Ice Pig': (Action(N_('Throws at Tomba'), 0x8E),),
+    'Giant Ice Pig': (
+        _act(IDLE[0], 1, 0, ahead=900),
+        _act(TURNS, 1, 1),
+        _act(N_('Throws at Tomba'), 1, 2, sound=0x8E, ticks=80),
+        _act(MOVE[0], 1, 3),
+        _act(HIT, 2, 5, sound=0x95, pitch=15),
+    ),
     'Kujara · Summit': (
         Action(RUNS, 0x89, clip=2, motion=Motion(speed=9929, slowing=300, ticks=33)),
         Action(N_('Jumps'), 0x8A, clip=3, motion=Motion(speed=0x400, jump=0x1100, rising=0x60, falling=0x180)),

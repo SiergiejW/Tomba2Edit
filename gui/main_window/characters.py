@@ -289,19 +289,22 @@ class Roster(QWidget):
             name = _tr(action.name)
             if not action.sure:
                 name = _tr('{0} (not certain)').format(name)
-            for col, text in enumerate((name, f'0x{action.sound:02X}')):
+            for col, text in enumerate((name, '-' if action.sound is None else f'0x{action.sound:02X}')):
                 cell = QTableWidgetItem(text)
                 cell.setData(ROLE, action)
                 if not action.sure:
                     cell.setToolTip(_tr('The code shows when this sound is played, but not clearly what the '
                                         'character does at that moment.'))
                 self.actions.setItem(row, col, cell)
-        self.sound_note.setText(_tr('Click an action to hear its sound.') if actions else
-                                _tr('No sounds were found in the code of this character.'))
+        self.sound_note.setText(_tr('Click an action to see it and hear its sound.') if actions else
+                                _tr('No actions were found in the code of this character.'))
 
     def play_action(self, item):
-        self.voice.play((stats.VOLUMES[self.title.text()].area, item.data(ROLE)))
-        self.preview.show_action(item.data(ROLE))
+        action = item.data(ROLE)
+        self.voice.stop()
+        if action.sound is not None:
+            self.voice.play((stats.VOLUMES[self.title.text()].area, action))
+        self.preview.show_action(action)
 
     def _set_speak(self, on):
         self.owner._theme_settings.setValue(SPEAK, on)

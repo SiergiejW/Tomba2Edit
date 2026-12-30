@@ -21,7 +21,7 @@ class Reader:
         self.vram = {}  # {chunk: (bytes, index image)}
         self.busy = False
 
-    def read(self, files, name, number, member=0, motion=None):
+    def read(self, files, name, number, member=0, action=None):
         """`files` is {area: (MAIN.EXE, overlay, TOMBA2.DAT, TOMBA2.IDX)}."""
         stamp = {
             path: (os.stat(path).st_mtime_ns, os.stat(path).st_size)
@@ -36,9 +36,15 @@ class Reader:
         clips = stage.clips(actor)
         if number is None and clips:
             number = clips[0][0]
-        frames, loop = stage.frames(actor, number)
+        motion = action and action.motion
+        if action and action.start:
+            frames, loop = stage.act(actor, action.start, portrait.PREPARE.get(name, ((), 0))), 0
+        else:
+            frames, loop = stage.frames(actor, number)
         model, poses, pivots, hidden = stage.model(actor, frames)
-        if motion:
+        if action and action.start:
+            poses = portrait.from_the_side(poses)
+        elif motion:
             poses, hidden = portrait.moved(poses, hidden, loop, motion)
             loop = 0
         chunk = stage.chunk
@@ -56,9 +62,9 @@ class Reader:
 
 
 class ReadJob(VoiceDecode):
-    def __init__(self, reader, files, name, number, member, motion, parent):
+    def __init__(self, reader, files, name, number, member, action, parent):
         QObject.__init__(self, parent)
-        self.args, self.worker = (reader, files, name, number, member, motion), None
+        self.args, self.worker = (reader, files, name, number, member, action), None
 
     def run(self):
         reader, *request = self.args
@@ -111,7 +117,7 @@ class CharacterPreview(QWidget):
         self.retry.setSingleShot(True)
         self.retry.setInterval(60)
         self.retry.timeout.connect(self._start)
-        self.name = self.wanted = self.shown = None  # (name, animation number, member, motion)
+        self.name = self.wanted = self.shown = None  # (name, animation number, member, action)
         self.job = self.result = None
         self.tick = 0
 
@@ -164,7 +170,13 @@ class CharacterPreview(QWidget):
             self._ask(number)
 
     def show_action(self, action):
-        """Play the animation of a `sounds.Action`, with its movement."""
+        """Play a `sounds.Action`, with its movement."""
+        if action.start and self.name:
+            self.play.setChecked(True)
+            if self._member():
+                self.member_box.setCurrentIndex(0)  # the actions are read from the first version
+            self._ask(self.clip_box.currentData(), action)
+            return
         if action.clip is None or not self.name:
             return
         self.play.setChecked(True)
@@ -173,12 +185,12 @@ class CharacterPreview(QWidget):
             self.clip_box.blockSignals(True)
             self.clip_box.setCurrentIndex(at)
             self.clip_box.blockSignals(False)
-        self._ask(action.clip, action.motion)
+        self._ask(action.clip, action)
 
-    def _ask(self, number, motion=None):
+    def _ask(self, number, action=None):
         if not self.name:
             return
-        self.wanted = self.name, number, self._member(), motion
+        self.wanted = self.name, number, self._member(), action
         if not self.result:
             self.note.setText(_tr('Reading the model…'))
         self._start()
@@ -190,15 +202,15 @@ class CharacterPreview(QWidget):
         if self.reader.busy:
             self.retry.start()
             return
-        (name, number, member, motion), self.wanted = self.wanted, None
+        (name, number, member, action), self.wanted = self.wanted, None
         try:
             files = self._files(name, member)
         except (OSError, ValueError) as error:
             self._fail(str(error))
             return
         self.reader.busy = True
-        self.job = ReadJob(self.reader, files, name, number, member, motion, self)
-        self.job.shown = name, member, motion
+        self.job = ReadJob(self.reader, files, name, number, member, action, self)
+        self.job.shown = name, member, action
         self.job.decoded.connect(self._ready)
         self.job.decoded.connect(self.job.deleteLater)
         self.job.start()
@@ -218,16 +230,19 @@ class CharacterPreview(QWidget):
         return files
 
     def _ready(self, result):
-        name, member, motion = self.sender().shown
+        name, member, action = self.sender().shown
         if self.wanted or (name, member) != (self.name, self._member()):
             return  # something else was selected meanwhile
         if isinstance(result, str):
-            self._fail(result)
+            if action and self.result:
+                self.note.setText(result)
+            else:
+                self._fail(result)
             return
         first = self.result is None
-        reframe = first or motion != self.shown[3]
+        reframe = first or action != self.shown[3]
         self.result = result
-        self.shown = name, result['number'], member, motion
+        self.shown = name, result['number'], member, action
         self._show_view(True)
         if first:
             self.clip_box.blockSignals(True)
@@ -246,7 +261,7 @@ class CharacterPreview(QWidget):
         view.prepare_buffers()
         view.set_pose(result['poses'][0], result['pivots'])
         if reframe:
-            self._frame(motion)
+            self._frame(action and (action.start or action.motion))
         self.tick = 0
         area = self.owner._area_names().get(result['chunk'], f"AREA_{result['chunk']:02X}")
         self.note.setText(
@@ -255,17 +270,16 @@ class CharacterPreview(QWidget):
         )
         self._sync_timer()
 
-    def _frame(self, motion):
+    def _frame(self, moves):
         """Point the camera at the character, or at the whole way it moves."""
         from gui.widgets.camera_controls import scene_of
 
         view, poses = self.view, self.result['poses']
         view.frame_model()
-        if not motion:
+        if not moves:
             return
-        path = motion.path()
         points = []
-        for tick in (0, max(range(len(path)), key=lambda n: path[n][1]), len(path) - 1):
+        for tick in {round(n * (len(poses) - 1) / 11) for n in range(12)}:
             view.set_pose(poses[tick], self.result['pivots'])
             points.extend(view._positions())
         view.set_pose(poses[0], self.result['pivots'])

@@ -6,6 +6,7 @@ makes. This also works for a character put together from several model files.
 
 import copy
 import struct
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -26,6 +27,7 @@ from psx.mips import Image
 MAX_TICKS = 240
 ZIPPO = 0x80071A3C
 MINER = 0x8011E0C0  # picks the miner by slot
+ACT_BUDGET = 400000
 SETTLE = 12  # frames until an actor has built its model
 
 # US retail update routines; the bosses are in dialogues.ACTORS
@@ -144,6 +146,12 @@ ROOM_FILES = {
     (8, 0x8013C8A8): 28,
 }
 ROOM_SLOT = 15
+
+# {name: (((offset in the actor, value), ...), ticks to run first)}, for an enemy placed as a variant
+# that only sits there, and for one placed above the ground
+PREPARE = {'Koma Pig · Town': (((3, 0),), 60), 'Rock Crab': (((3, 0),), 0)}
+JUMP = 300  # more in one tick is not movement: the code moved the actor to its path
+FAR = 1700  # end of a recording, so that the character stays large enough to see
 
 
 class NoModel(ValueError):
@@ -354,6 +362,61 @@ class Stage:
         loop = clip.starts[clip.loop_start] if clip.loop_start is not None and clip.duration <= MAX_TICKS else None
         return out, loop
 
+    def act(self, actor, start, prepare=((), 0)):
+        """The parts at each tick of an action (`sounds.Start`), run by the character's own code."""
+        world, at = self.world, actor.address
+        read, write = world.mem.read, world.mem.write
+        before = world.snapshot()
+        try:
+            actor = world.by_address[at]
+            changes, ticks = prepare
+            for offset, value in changes:
+                write(at + offset, 1, value)
+            for _tick in range(ticks):
+                self._put_tomba(at, 5000, 0)
+                world._run_free(actor, ACT_BUDGET)
+            for n, value in enumerate((*start.state, 0, 0)[:4]):
+                write(at + 4 + n, 1, value)
+            height = actor_sim.POSITION + 6
+            write(at + height, 2, read(at + height, 2) - start.raised & 0xFFFF)
+            for offset, value in start.set:
+                write(at + offset, 1, value)
+            models, _banks = world._maps()
+            first = last = world._position(at)
+            shift, out = np.zeros(3), []
+            self._put_tomba(at, start.ahead, start.above)
+            for _tick in range(start.ticks):
+                world._run_free(actor, ACT_BUDGET)
+                if actor.dead or _tick and tuple(read(at + 4 + n, 1) for n in range(2)) != tuple(start.state[:2]):
+                    break
+                here = world._position(at)
+                if np.linalg.norm(here - last) > JUMP:
+                    shift = shift + last - here
+                last = here
+                if start.lands and (here + shift)[1] > first[1]:
+                    break
+                if np.linalg.norm(here + shift - first) > FAR:
+                    break
+                out.append([replace(part, position=part.position + shift) for part in world._parts(actor, models)])
+        finally:
+            world.restore(before)
+        if not any(out):
+            raise NoModel(_tr('This action could not be shown.'))
+        return out
+
+    def _put_tomba(self, at, ahead, above):
+        """Tomba in front of the actor and in the same part of the level."""
+        read, write = self.world.mem.read, self.world.mem.write
+        yaw = (read(at + actor_sim.TURN + 2, 2) & 4095) * np.pi / 2048
+        spot = self.world._position(at) + (np.cos(yaw) * ahead, 0, -np.sin(yaw) * ahead)
+        spot[1] -= above
+        zone = read(at + actor_sim.ZONE_FIELD, 1) & 127
+        write(actor_sim.ZONE, 1, zone)
+        write(actor_sim.PLAYER + actor_sim.ZONE_FIELD, 1, zone)
+        for n, value in enumerate(spot):
+            write(actor_sim.PLAYER + 0x2E + 4 * n, 2, int(value) & 0xFFFF)
+            write(event_preview.TOMBA_SCRATCH + 2 * n, 2, int(value) & 0xFFFF)
+
     def model(self, actor, frames):
         """(model for SMSTViewer, [transforms of each frame], pivots, [parts hidden in each frame]).
         The character stands at the origin and faces the camera."""
@@ -432,6 +495,15 @@ def moved(poses, hidden, loop, motion):
         unseen.append(hidden[tick])
         tick = tick + 1 if tick + 1 < len(poses) else loop or 0
     return out, unseen
+
+
+def from_the_side(poses):
+    """The same poses seen from the side, if the character moves forward or back."""
+    way = np.array([[offset for _matrix, offset in pose] for pose in poses]).mean(axis=1)
+    if np.ptp(way[:, 2]) < 120 and np.ptp(way[:, 0]) < 120:
+        return poses
+    side = actor_assembly.rot_y(1024)
+    return [[(side @ matrix, side @ offset) for matrix, offset in pose] for pose in poses]
 
 
 class Stages:
