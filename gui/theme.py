@@ -434,16 +434,16 @@ _GREYS = {
         "faint": "#c986a2",
     },
     "modern_berry": {
-        "ground": "#1d0f18",
-        "panel": "#251420",
-        "card": "#321a29",
-        "raised": "#3b2031",
-        "hover": "#4a283d",
-        "line": "#4f2c42",
-        "line_strong": "#8a4468",
-        "text": "#fbe6ee",
-        "dim": "#c491aa",
-        "faint": "#7f5a6d",
+        "ground": "#190f20",
+        "panel": "#20142a",
+        "card": "#2b1a38",
+        "raised": "#332044",
+        "hover": "#412855",
+        "line": "#462c5a",
+        "line_strong": "#7d4690",
+        "text": "#f5e8fb",
+        "dim": "#b797c8",
+        "faint": "#745c85",
     },
 }
 
@@ -465,7 +465,7 @@ _OTHER_COLOURS = {
 }
 
 # A theme can have its own accent; the others use ACCENT above.
-_ACCENTS = {"modern_pink": "#e2447d", "modern_berry": "#f0578f", "grey": "#0078d7"}
+_ACCENTS = {"modern_pink": "#e2447d", "modern_berry": "#e85aa8", "grey": "#0078d7"}
 # The second colour, for themes that have one - see colours()["accent2"]. Otherwise it is the
 # accent.
 _ACCENTS_2 = {"modern_pink": "#f5b31a", "modern_berry": "#f0b84a"}

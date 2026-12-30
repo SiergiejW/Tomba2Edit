@@ -153,20 +153,29 @@ float hash(vec3 p){
     p += dot(p, p.yxz+33.33);
     return fract((p.x+p.y)*p.z);
 }
-// Points of light on a sphere round the camera, each twinkling in its own time.
-vec3 starry(vec3 ray){
-    vec3 rgb = vec3(0.);
+// Four thin points that narrow in a curve from the middle. `at` is 1 at the tip of a point.
+float sparkle(vec2 at){
+    at = sqrt(abs(at));
+    return smoothstep(0.,.45,1.-at.x-at.y);
+}
+// `rgb` with stars on a sphere round the camera, each twinkling in its own time.
+vec3 starry(vec3 rgb, vec3 ray, float much){
+    vec3 dx = dFdx(ray)*.25, dy = dFdy(ray)*.25;
     for(int k=0;k<2;k++){
-        float many = k==0 ? 62. : 31.;
+        float many = k==0 ? 46. : 27.;
         vec3 cell = floor(ray*many);
-        float h = hash(cell+float(k)*17.);
-        if(h < (k==0 ? .90 : .95)) continue;
+        if(hash(cell+float(k)*17.) < (k==0 ? .945 : .965)) continue;
         vec3 spread = vec3(hash(cell+3.),hash(cell+5.),hash(cell+7.));
         vec3 there = normalize(cell + .3 + .4*spread);
-        float away = length(ray-there), size = (k==0 ? .0014 : .0023)*(.7+.6*spread.x);
-        float glow = exp(-away*away/(size*size)) + (k==0 ? 0. : .16*exp(-away/(size*2.4)));
-        float light = (.35+.65*spread.y)*(.72+.28*sin(time*(.7+1.9*spread.z)+40.*spread.x));
-        rgb += glow*light*mix(vec3(.72,.82,1.),vec3(1.,.88,.74),spread.z);
+        vec3 side = normalize(cross(there, vec3(0.,1.,.0001))), top = cross(side, there);
+        float bold = step(.72, hash(cell+11.));  // a few stand out
+        float size = (k==0 ? .0040 : .0062)*(.75+.5*spread.x)*(1.+.45*bold), shape = 0.;
+        for(int n=0;n<4;n++){  // the points are thinner than a pixel
+            vec3 off = ray + dx*(n%2==0 ? -1. : 1.) + dy*(n<2 ? -1. : 1.) - there;
+            shape += .25*sparkle(vec2(dot(off,side), dot(off,top))/size);
+        }
+        float light = (.5+.5*spread.y)*(.72+.28*sin(time*(.7+1.9*spread.z)+40.*spread.x));
+        rgb = mix(rgb, mix(vec3(.60,.77,1.),vec3(.82,.91,1.),spread.z), min(shape*light*(1.+1.1*bold),1.)*much);
     }
     return rgb;
 }
@@ -186,7 +195,7 @@ void main(){
     if(layered>0.){
         rgb = sky(.5 + .42*screen.y + .3*(ray.y+.17) + (fog.b-.5)*.5);
         shade = mix(rgb, mist, .25) * vec3(.93,.95,.98);
-        if(stars>0.) rgb += starry(ray)*smoothstep(.12,.55,.5+.42*screen.y+.3*(ray.y+.17));
+        if(stars>0.) rgb = starry(rgb, ray, smoothstep(.12,.55,.5+.42*screen.y+.3*(ray.y+.17)));
     }
     rgb = mix(rgb, mix(shade,lit,clamp(fog.g/max(fog.r,.001),0.,1.)), fog.r*mix(1.,.86,layered));
     if(size>0.){
@@ -212,7 +221,7 @@ SKIES = {
     "modern_pink": ("#ffffff", "#dfe1e6", "#a9d2ee", "#fbeeb0", "#f3a0a4"),
     "modern_berry": ("#0c0a18", "#1b1c36", "#1d3c66", "#6b5233", "#5c1f3a"),
 }
-CLOUDS = {"modern_pink": ("#f6f3f8", "#ffffff"), "modern_berry": ("#1c1830", "#7a7099")}  # in shade, lit
+CLOUDS = {"modern_pink": ("#f6f3f8", "#ffffff"), "modern_berry": ("#08060f", "#2b2640")}  # in shade, lit
 NIGHTS = {"modern_berry"}  # skies with stars
 
 
