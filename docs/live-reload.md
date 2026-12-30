@@ -8,14 +8,19 @@ Live Reload puts your changes into a game that is already running in DuckStation
 
 | Change | When you see it |
 | --- | --- |
-| Level geometry, collision, dialogue, event scripts, object settings | At once |
+| Geometry and collision in the current room | On the next frame |
+| Dialogue and event scripts | The next time the game reads the line or runs the command |
+| Enemy behaviour | The next time the enemy uses the changed setting |
 | Position of an object that has not moved since the level was loaded | At once |
 | Added and removed objects, textures, music | After you enter the level again |
 | Another level | When you go there |
 
-The editor waits for a safe moment. If Tomba is talking to someone or the level is loading, it asks you to try
-again later. If a change does not fit in the running game, it says so and leaves the game as it was. `F5`
-starts a new test with everything in it.
+If the editor asks you to finish a conversation or wait for the level to load, press **Live Reload** again
+when the game is ready. If a change does not fit, the editor leaves the running game alone. Only use
+`F5` when you want to start a fresh test. A test launched without **Quick start** cannot be linked mid-game.
+
+The editor checks Tomba's exact position and the game's progress data before it resumes play.
+Normal physics still apply when play resumes. If you remove the floor under Tomba, he can fall.
 
 ## Systems
 
@@ -27,7 +32,7 @@ starts a new test with everything in it.
 
 ## How it works
 
-The test runs with the whole disc image loaded into DuckStation's memory. The editor writes the changed sectors
-into that copy, so that the game reads them the next time it loads the level. It then pauses the game through
-DuckStation's debugger, compares the memory with the version it knows, writes the differences and lets the game
-go on. Your disc image and your DuckStation settings are not changed.
+DuckStation loads a copy of the test disc into memory. The editor pauses the game between frames, checks
+the loaded resources and updates both the active level and that copy of the disc. It reads back the changes
+and checks that Tomba's coordinates and progress still match the values from the start of the frame.
+Your original disc image and regular DuckStation settings stay unchanged.

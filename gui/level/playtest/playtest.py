@@ -526,8 +526,15 @@ def live_reload(panel):
     session = getattr(panel, '_live_session', None)
     if session and session.alive() and session.project == str(panel.window().dat_file):
         update(panel, session)
-    else:
-        launch(panel, repeat=True)
+        return
+    process = getattr(panel, '_test_process', None)
+    if process is not None and process.poll() is None:
+        QMessageBox.information(
+            panel, _tr('Live Reload'),
+            _tr('This test is not linked to the open project. Live Reload needs a test started with Quick start.'),
+        )
+        return
+    launch(panel, repeat=True)
 
 
 def update(panel, session):
@@ -659,6 +666,7 @@ def launch(panel, *, repeat=False):
             env=quick_start.environment(cue) if port else None,
         )
         panel._last_test_run = selection
+        panel._test_process = process
         panel._live_session = None
         if port:
             session.process = process

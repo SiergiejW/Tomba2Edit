@@ -55,8 +55,8 @@ def actors(debug, build=None):
                 yield base+i, struct.unpack_from('<I', row, sim.CALLBACK)[0], row
 
 
-def cylinder(volume, data):
-    values = [struct.unpack_from('<h', data, at)[0] if at is not None else None
+def cylinder(volume, data, build=game_build.US):
+    values = [struct.unpack_from('<h', data, gs.here(build, volume.file, at))[0] if at is not None else None
               for at in volume.sites[0]]
     if values[1] is None:
         values[1] = values[0] * 2
@@ -79,7 +79,7 @@ def plan(rows, area, name, main, before, after, build=game_build.US):
         try:
             for data in (before, after):
                 stats.read_volume(volume, {gs.MAIN: main, name: data})  # an error if the code differs
-            old, new = cylinder(volume, before), cylinder(volume, after)
+            old, new = cylinder(volume, before, build), cylinder(volume, after, build)
         except (ValueError, struct.error, IndexError):
             continue
         callbacks = [build.overlay(game_build.area_image(area), a) for a in callbacks]

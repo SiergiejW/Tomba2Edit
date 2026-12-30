@@ -37,7 +37,7 @@ ACTORS = {
     },
     4: {
         'Koma': (0x8012FA5C, 0x80130B74), 'Ima': (0x8012FDEC, 0x801314D4),
-        'Pham’s daughter 3': (0x8013001C, 0x80131AA4), 'Leaf Traveller': (0x8012A180,),
+        'Rioma': (0x8013001C, 0x80131AA4), 'Leaf Traveller': (0x8012A180,),
         'Santa': (0x801368A0,), 'Pham': (0x80136CB8,), 'Ranch hand': (0x80139614,),
         'Brown Dwarf': (0x80139D8C,), 'Green Dwarf': (0x8013A294,), 'Tiny Mouse': (0x80123EC8,),
         'Zippo': (0x8012296C,),
@@ -46,7 +46,7 @@ ACTORS = {
         'Charles': (0x80113D24,), 'Kainen': (0x801145F0,), 'Rare lifeform collector': (0x80114CC8,),
         'Oily Traveller': (0x80115B48,), 'Pham': (0x8011A260,), 'Ranch hand': (0x8011FF44,),
         'Sculptor': (0x801204E8,), 'Kujara washer': (0x80121FF4,),
-        'Koma': (0x80118574,), 'Ima': (0x80118DBC,), 'Pham’s daughter 3': (0x80119490,),
+        'Koma': (0x80118574,), 'Ima': (0x80118DBC,), 'Rioma': (0x80119490,),
     },
     6: {
         'Baron': (0x80123018,), 'Charles': (0x80127C28,), 'Laughing Traveller': (0x80128A70,),
@@ -112,7 +112,7 @@ EVENT = N_('Event page')
 TAG = N_('Speaker ID')
 ESTIMATE = N_('Scene estimate')
 TAGS = {0: 'Zippo', 1: 'Charles', 2: 'Kainen'}
-SISTERS = ('Koma', 'Ima', 'Pham’s daughter 3')
+SISTERS = ('Koma', 'Ima', 'Rioma')
 SHARED = N_('Shared response')
 
 

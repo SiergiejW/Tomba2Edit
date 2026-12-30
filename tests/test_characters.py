@@ -2,12 +2,14 @@
 from pathlib import Path
 import struct
 import unittest
+from unittest.mock import Mock, patch
 
 from game.builds import game_build
 from game.characters import behaviour, dialogues, stats
 from game.events import event_script
 from game.playtest import gameplay_settings as gs
-from gui.level.playtest import live, live_actors
+from game.simulation import actor_sim
+from gui.level.playtest import live, live_actors, live_level, playtest
 
 
 ROOT = Path(__file__).resolve().parents[1] / 'tomba2'
@@ -51,6 +53,49 @@ class FakeRAM:
         self.data[address] = value
 
 
+class PositionTests(unittest.TestCase):
+    def setUp(self):
+        self.ram = FakeRAM()
+        self.xyz = game_build.TOMBA + actor_sim.POSITION
+        self.ram.write(self.xyz, struct.pack('<3i', 470753281, -252444675, 635564032))
+        self.ram.write(live_level.AREA, bytes([8, 2]).ljust(actor_sim.SAVE_BLOCK_SIZE, bytes(1)))
+        for addr in (0x80180000, 0x80180080, 0x80108F9C):
+            self.ram.write(addr, bytes(4))
+        self.saved = live.player_state(self.ram, game_build.US)
+
+    def test_mixed_reload_preserves_subpixel_position_and_progress(self):
+        edits = [(addr, bytes(4), b'next') for addr in (0x80180000, 0x80180080, 0x80108F9C)]
+        live.apply_verified(self.ram, edits, protected=self.saved)
+        self.assertEqual(self.saved, live.player_state(self.ram, game_build.US))
+        self.assertEqual([self.ram.read(a, 4) for a, _, _ in edits], [b'next'] * 3)
+
+    def test_reject_an_overlap_before_writing_any_part(self):
+        for at in (self.xyz - 1, self.xyz + 11, live_level.AREA + 100):
+            with self.subTest(address=at), patch.object(self.ram, 'write') as write:
+                edits = [(0x80180000, bytes(4), b'next'), (at, bytes(2), b'xx')]
+                with self.assertRaises(live.Busy):
+                    live.apply_verified(self.ram, edits, protected=self.saved)
+                write.assert_not_called()
+
+    def test_failed_state_check_reverts_updated_resources(self):
+        with self.assertRaises(live.Busy):
+            live.apply_verified(self.ram, [(0x80180000, bytes(4), b'next')], protected=[(self.xyz, bytes(12))])
+        self.assertEqual(self.ram.read(0x80180000, 4), bytes(4))
+
+    def test_running_unlinked_test_never_starts_another_emulator(self):
+        panel = Mock(_loading=False, _live_session=None)
+        panel._test_process.poll.return_value = None
+        with patch.object(playtest, 'launch') as launch, patch.object(playtest.QMessageBox, 'information'):
+            playtest.live_reload(panel)
+            launch.assert_not_called()
+            panel._test_process.terminate.assert_not_called()
+
+    def test_short_memory_read_is_not_a_valid_snapshot(self):
+        debug = live.Debugger(Mock())
+        with patch.object(debug, 'command', return_value=b'1234'), self.assertRaises(ValueError):
+            debug.read(self.xyz, 12)
+
+
 class ReloadTests(unittest.TestCase):
     def test_failed_comparison_rolls_back_earlier_writes(self):
         ram = FakeRAM()
@@ -67,6 +112,53 @@ class CharacterTests(unittest.TestCase):
         game_build.use(str(ROOT/gs.MAIN))
         cls.files = {p.name: p.read_bytes() for p in (ROOT/'BIN').glob('A0*.BIN')}
         cls.files[gs.MAIN] = (ROOT/gs.MAIN).read_bytes()
+
+    def test_water_temple_combined_reload(self):
+        from formats.level_collision.scld_parser import parse_scld
+        from formats.level_drawmaps.drwa_parser import parse_drwa, QUAD_VERTS, TRI_VERTS
+        from formats.text import txtd
+
+        dat = ROOT / 'CD/TOMBA2.DAT'
+        original = live_level.Archive.of(dat.read_bytes(), dat.with_suffix('.IDX').read_bytes())
+        page = 12
+        files = original.ranges(page)
+        keys = {k[2]: k for k in files if k[0] == 'file'}
+        keys[8] = ('trail', 17)  # Water Temple uses the same slot for four rooms.
+        table = {slot: game_build.US.area_base + offset for slot, offset in original.pages[page]['sdat_pointers']}
+        ram = bytearray(0x200000 + 0x400)  # PSX RAM and scratchpad
+        debug = Mock()
+
+        def region(addr, n):
+            start = addr - 0x80000000 if addr >= 0x80000000 else 0x200000 + addr - 0x1F800000
+            return slice(start, start + n)
+
+        debug.read.side_effect = lambda addr, n: bytes(ram[region(addr, n)])
+        debug.write.side_effect = lambda addr, data: ram.__setitem__(region(addr, len(data)), data)
+        geom = next(g for g in parse_drwa(original.get(page, keys[8])).groups if g.vertices)
+        plane = next(e for e in parse_scld(original.get(page, keys[7])).entries if e.path)
+        text = files[keys[13]][0]
+        line = txtd.preview(str(dat), text, verbose=False)['entries'][1]['entries'][0]
+        edits = {8: geom.offset + 4 + (TRI_VERTS if geom.tris else QUAD_VERTS)[0][0],
+                 7: plane.ptr3 + 2, 13: line['real'] - text}
+        data = bytearray(original.dat)
+        for slot, offset in edits.items():
+            raw = original.get(page, keys[slot])
+            debug.write(table[slot], raw)
+            data[files[keys[slot]][0] + offset] ^= 1
+        desired = live_level.Archive.of(bytes(data), original.idx)
+        args = (debug, game_build.US, original, desired, [(page, keys[s]) for s in edits],
+                lambda p, k: [original.get(p, k)], page, table)
+        debug.write(live_level.CONVERSATION, b'\x01')
+        with self.assertRaises(live.Busy):
+            live_level.in_memory(*args)
+        debug.write(live_level.CONVERSATION, b'\0')
+        changes, now, later, wait = live_level.in_memory(*args)
+        self.assertEqual(len(now), 3)
+        self.assertFalse(later or wait)
+        live.apply_verified(debug, changes, protected=live.player_state(debug, game_build.US))
+        for slot in edits:
+            expected = desired.get(page, keys[slot])
+            self.assertEqual(debug.read(table[slot], len(expected)), expected)
 
     def test_native_round_trip(self):
         for name, volume in stats.VOLUMES.items():

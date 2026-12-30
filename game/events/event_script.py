@@ -713,9 +713,10 @@ def read_graph(read, entry, limit=256):
     """Read both conditional paths, preserving headers, padding and pointers.
 
     Jumps from an area script into a resident one stay external pointers.
-    A plain action's branch form always takes its pointer, so unreadable
-    bytes after it are a dead fall-through, not part of the script."""
-    pending, nodes = [(entry, None)], {}
+    Only conditions need both paths. For any other branch form, unreadable
+    bytes after it are a dead fall-through, not part of the script. The first
+    of those bytes may still look like commands: they are dropped as well."""
+    pending, nodes, came_from = [(entry, None)], {}, {}
     while pending:
         at, parent = pending.pop(0)
         if at in nodes:
@@ -730,19 +731,28 @@ def read_graph(read, entry, limit=256):
             size = 24 if mode == 0x6000 else 16 if mode in (0x2000, 0x4000, 0xA000, 0xE000) else 8
             raw = read(at, size)
         except ValueError:
-            if parent is not None and parent.branch is not None and not two_way(parent.opcode):
-                parent.edges = [(t, p) for t, p in parent.edges if p is not None]
-                parent.dead_tail = True
-                continue
-            raise
+            tail = []
+            while parent is not None and (parent.branch is None or parent.opcode in CONDITION_OPS):
+                tail.append(parent)
+                parent = came_from[parent.address]
+            if parent is None or any(node.branch is not None for node in tail):
+                raise
+            for node in tail:
+                del nodes[node.address]
+            parent.edges = [(t, p) for t, p in parent.edges if p is not None]
+            parent.dead_tail = True
+            continue
         edges = [] if mode >= 0x8000 else [(at + size, None)]
         if mode in (0x4000, 0x6000):
             pos = 20 if mode == 0x6000 else 12
             edges.append((struct.unpack_from('<I', raw, pos)[0], pos))
         node = nodes[at] = Command(at, raw, edges)
+        came_from[at] = parent
         follow = [t for t, p in edges if not (p is not None and entry >= BASE and t < BASE)]
         pending[0:0] = [(t, node) for t in follow]
     ordered = list(nodes.values())
+    if any(target not in nodes for node in ordered for target, at in node.edges if at is None):
+        raise ValueError(_tr('Script edges overlap command operands.'))
     for node in ordered:
         if any(other.address < node.address < other.address + len(other.raw) for other in ordered):
             raise ValueError(_tr('Script edges overlap command operands.'))

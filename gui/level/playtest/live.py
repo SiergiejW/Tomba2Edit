@@ -12,6 +12,7 @@ import struct
 from game.builds import game_build
 from game.levels import new_levels
 from game.objects import pickup_edit, placement
+from game.simulation import actor_sim
 from gui.i18n import tr as _tr
 from gui.level.playtest import live_actors, live_disc, live_level
 from gui.level.playtest.live_level import DAT, IDX, IMG, Busy, NeedsRestart
@@ -71,7 +72,10 @@ class Debugger:
         return data
 
     def read(self, address, count):
-        return bytes.fromhex(self.command(f'm{address:x},{count:x}').decode('ascii'))
+        data = bytes.fromhex(self.command(f'm{address:x},{count:x}').decode('ascii'))
+        if len(data) != count:
+            raise ValueError(_tr('Incomplete reply from DuckStation.'))
+        return data
 
     def write(self, address, data):
         if self.command(f'M{address:x},{len(data):x}:{data.hex()}') != b'OK':
@@ -88,8 +92,26 @@ class Debugger:
             self.command(f'z1,{address:x},4')
 
 
-def apply_verified(debug, changes):
+def player_state(debug, build):
+    """Capture the exact fixed-point coordinates and save block at the frame boundary."""
+    player = build.main(game_build.TOMBA)
+    save = build.main(live_level.AREA)
+    if not player or not save:
+        raise NeedsRestart(_tr('Live Reload does not support this version of the game.'))
+    position = player + actor_sim.POSITION
+    return ((position, debug.read(position, 12)), (save, debug.read(save, actor_sim.SAVE_BLOCK_SIZE)))
+
+
+def apply_verified(debug, changes, *, protected=()):
     """Write [(address, bytes there, new bytes)] and read them back. On an error it is all undone."""
+    changes = tuple(changes)
+    protected = tuple(protected)
+    for address, old, new in changes:
+        if len(old) != len(new):
+            raise ValueError(_tr('Incomplete reply from DuckStation.'))
+        for start, data in protected:
+            if address < start + len(data) and start < address + len(new):
+                raise Busy(_tr("Live Reload would overwrite Tomba's position or progress."))
     changed = []
     try:
         for address, old, new in changes:
@@ -99,6 +121,9 @@ def apply_verified(debug, changes):
             debug.write(address, new)
             if debug.read(address, len(new)) != new:
                 raise ValueError(_tr('DuckStation did not take the update.'))
+        for start, data in protected:
+            if debug.read(start, len(data)) != data:
+                raise Busy(_tr('The game changed the data during the update.'))
     except (OSError, ValueError):
         for address, old in reversed(changed):
             debug.write(address, old)
@@ -225,12 +250,13 @@ class Session:
             debug.command('?')
             try:
                 debug.run_to(build.main(live_level.FRAME))
+                protected = player_state(debug, build)
                 changes, now, more = self._memory(
                     debug, build, files, changed, level_files, archives, seen, sizes
                 )
                 before = self.disc.write(writes)
                 try:
-                    apply_verified(debug, changes)
+                    apply_verified(debug, changes, protected=protected)
                 except Exception:
                     self.disc.undo(before)
                     raise

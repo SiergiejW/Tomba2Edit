@@ -394,8 +394,7 @@ class Characters(QWidget):
         self.owner = owner
         layout = QVBoxLayout(self)
         header = QHBoxLayout()
-        self.status = QLabel()
-        header.addWidget(self.status, 1)
+        header.addStretch(1)
         for label, fn in [('Refresh', self.refresh), ('Live Reload', self.live)]:
             button = QPushButton(_tr(label))
             if label == 'Live Reload':
@@ -404,7 +403,9 @@ class Characters(QWidget):
             header.addWidget(button)
         layout.addLayout(header)
         self.tabs = QTabWidget()
-        layout.addWidget(self.tabs)
+        layout.addWidget(self.tabs, 1)
+        self.status = QLabel()
+        layout.addWidget(self.status)
         tomba = QWidget()
         player = QVBoxLayout(tomba)
         self.movement = Parameters(owner)

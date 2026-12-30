@@ -99,7 +99,7 @@ GROUPS = {
         ('Miner', 21, 0x8010FDB4, None),
         ('Koma', 21, 0x8010FF10, None),
         ('Ima', 21, 0x80110094, None),
-        ('Pham’s daughter 3', 21, 0x80110218, None),
+        ('Rioma', 21, 0x80110218, None),
         ('Pham', 21, 0x8011039C, None),
     ),
     'Kujara · Summit': (
@@ -117,7 +117,7 @@ GROUPS = {
     'Pham’s daughters': (
         ('Koma', 5, 0x801171BC, None),
         ('Ima', 5, 0x801174AC, None),
-        ('Pham’s daughter 3', 5, 0x80117984, None),
+        ('Rioma', 5, 0x80117984, None),
     ),
 }
 # {(area, routine): routine that creates it}, for an actor that needs data from there
