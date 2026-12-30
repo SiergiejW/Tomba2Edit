@@ -1,0 +1,382 @@
+"""Character tables, actor dialogue and shortcuts into the existing editors."""
+from collections import defaultdict
+from pathlib import Path
+import struct
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import (
+    QAbstractItemView, QCheckBox, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+    QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QSplitter,
+    QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+)
+
+from game.builds import game_build
+from game.characters import dialogues, stats
+from game.playtest import gameplay_settings as gs
+from gui.i18n import tr as _tr
+from gui.main_window.gameplay import MainCharacter
+
+ROLE = Qt.ItemDataRole.UserRole
+ERRORS = (OSError, ValueError, struct.error, IndexError, KeyError)
+
+
+class Parameters(QWidget):
+    """One guarded edit per committed spin box value, or a single reset."""
+
+    def __init__(self, owner):
+        super().__init__()
+        self.owner = owner
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.boxes = []
+        self.paths = {}
+
+    def load(self, actor):
+        while self.grid.count():
+            widget = self.grid.takeAt(0).widget()
+            widget.hide()
+            widget.deleteLater()
+        self.boxes = []
+        self.paths = {}
+        self.volume = stats.VOLUMES.get(actor)
+        if not self.volume and actor != 'Tomba':
+            return
+        try:
+            path = getattr(self.owner.level_panel, 'main_path', None)
+            if not self.owner.dat_file or not path:
+                raise ValueError(_tr('Open a game or project first.'))
+            self.paths = {gs.MAIN: Path(path)}
+            exe = Path(path).read_bytes()
+            if not game_build.layout_name(exe):
+                raise ValueError(_tr('Unknown game build.'))
+            files = {gs.MAIN: exe}
+            if self.volume:
+                name = self.volume.file
+                source = self.owner.bin_file_path(name)
+                if not source:
+                    raise ValueError(f'{name} is missing.')
+                self.paths[name] = Path(source)
+                files[name] = Path(source).read_bytes()
+                self.fields = stats.fields_for(self.volume)
+                self.before = stats.read_volume(self.volume, files)
+                for col, field in enumerate(self.fields):
+                    row, column = divmod(col, 4)
+                    label = QLabel(' / '.join(_tr(n) for n in field.name.split(' / ')))
+                    label.setToolTip(_tr(field.about))
+                    self.grid.addWidget(label, 2*row, column)
+                    self._add(col, 2*row+1, column)
+                self.grid.addWidget(QLabel(_tr('Parameters') + ' · ' + name), 2*row+2, 0, 1, 4)
+                last = 4
+            else:
+                self.fields = gs.MOVEMENT
+                self.before = gs.read(self.fields, files)
+                count = len(gs.MOVEMENT_ABOUT)
+                for col, field in enumerate(self.fields[:count], 1):
+                    label = QLabel(_tr(field.name.split(' · ')[-1]))
+                    label.setToolTip(_tr(field.about))
+                    self.grid.addWidget(label, 0, col)
+                for row, name in enumerate(gs.PROFILES, 1):
+                    self.grid.addWidget(QLabel(_tr(name)), row, 0)
+                    for col in range(count):
+                        self._add((row-1)*count+col, row, col+1)
+                last = count+1
+                try:
+                    self.before.extend(gs.read(stats.CLOTHES, files))
+                except ERRORS:
+                    pass  # The movement table can be present without matching suit code.
+                else:
+                    self.fields += stats.CLOTHES
+                    self.grid.addWidget(QLabel(_tr(stats.CLOTHES[0].name)), 5, 0, 1, 2)
+                    self._add(len(self.fields)-1, 5, 2)
+                hint = QLabel(_tr(gs.PROFILE_ABOUT))
+                hint.setWordWrap(True)
+                self.grid.addWidget(hint, 6, 0, 1, last)
+            reset = QPushButton(_tr('Restore defaults'))
+            reset.clicked.connect(lambda: self.commit([field.default for field in self.fields]))
+            self.grid.addWidget(reset, 1, last)
+        except ERRORS as error:
+            self.grid.addWidget(QLabel(str(error)), 0, 0)
+
+    def _add(self, index, row, col):
+        field = self.fields[index]
+        box = QSpinBox()
+        box.setRange(field.low, field.high)
+        box.setValue(self.before[index])
+        box.setKeyboardTracking(False)
+        box.setAccessibleName(_tr(field.name))
+        box.setToolTip((_tr(field.about) + '\n' if field.about else '') +
+                       _tr('Default {0}, from {1} to {2}').format(field.default, field.low, field.high))
+        self.boxes.append(box)
+        self.grid.addWidget(box, row, col)
+        box.valueChanged.connect(lambda: self.commit([b.value() for b in self.boxes]))
+
+    def commit(self, values):
+        if values == self.before:
+            return
+        panel = self.owner.level_panel
+        try:
+            if not panel.main_path or Path(panel.main_path) != self.paths[gs.MAIN]:
+                raise ValueError(_tr('Settings changed. Reopen this dialog.'))
+            if not panel.apply_changes():
+                return
+            files = {key: path.read_bytes() for key, path in self.paths.items()}
+            if self.volume:
+                before = stats.read_volume(self.volume, files)
+                changed = stats.patch_volume(self.volume, files, values)
+            else:
+                count = len(gs.MOVEMENT)
+                before = gs.read(gs.MOVEMENT, files)
+                if len(values) > count:
+                    before.extend(gs.read(stats.CLOTHES, files))
+                changed = gs.patch(gs.MOVEMENT, files, values[:count])
+                if values[count:] != before[count:]:
+                    changed.update(gs.patch(stats.CLOTHES, files | changed, values[count:]))
+            if before != self.before:
+                raise ValueError(_tr('Settings changed. Reopen this dialog.'))
+            written = panel._write_placement_files({str(self.paths[k]): data for k, data in changed.items()})
+            panel._placement_files.update(written)
+            panel._scene_memory_cache.clear()
+            overlay = getattr(panel.scene, 'overlay_path', None)
+            if self.volume and overlay and Path(overlay) == self.paths[self.volume.file]:
+                panel.scene.overlay_data = changed[self.volume.file]
+            self.before = values
+            self.owner._refresh_edit_status()
+            self.owner.statusBar().showMessage(_tr('Gameplay settings applied. Save the project to keep them.'), 8000)
+        except ERRORS as error:
+            QMessageBox.warning(self, _tr('Characters'), str(error))
+        finally:
+            for box, value in zip(self.boxes, self.before):
+                box.blockSignals(True)
+                box.setValue(value)
+                box.blockSignals(False)
+
+
+class Roster(QWidget):
+    def __init__(self, owner, category):
+        super().__init__()
+        self.owner, self.category, self.rows = owner, category, {}
+        layout = QHBoxLayout(self)
+        split = QSplitter()
+        layout.addWidget(split)
+        left, right = QWidget(), QWidget()
+        split.addWidget(left)
+        split.addWidget(right)
+        split.setSizes([280, 820])
+        a, b = QVBoxLayout(left), QVBoxLayout(right)
+        for side in (a, b):
+            side.setContentsMargins(0, 0, 0, 0)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText(_tr('Search characters…'))
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self.filter)
+        a.addWidget(self.search)
+        self.list = QListWidget()
+        self.list.currentItemChanged.connect(self.select)
+        a.addWidget(self.list)
+        self.title = QLabel()
+        b.addWidget(self.title)
+        self.parameters = Parameters(owner)
+        b.addWidget(self.parameters)
+        if category == 'Enemies':
+            note = QLabel(_tr('Linked fields share one value. '
+                              'Some actions override the initial values.'))
+            note.setWordWrap(True)
+            b.addWidget(note)
+            b.addStretch()
+            return
+        actions = QHBoxLayout()
+        self.find = QLineEdit()
+        self.find.setPlaceholderText(_tr('Search dialogue or area…'))
+        self.find.setClearButtonEnabled(True)
+        self.find.textChanged.connect(self.show_lines)
+        actions.addWidget(self.find, 1)
+        self.explicit = QCheckBox(_tr('Only gestures, animations and speaker IDs'))
+        self.explicit.toggled.connect(self.show_lines)
+        actions.addWidget(self.explicit)
+        self.open = QPushButton(_tr('Go to TXTD in IDX'))
+        self.open.clicked.connect(self.open_line)
+        actions.addWidget(self.open)
+        b.addLayout(actions)
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels([_tr(t) for t in ('Area', 'TXTD', 'Speaker source', 'Dialogue')])
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.verticalHeader().hide()
+        self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.table.setColumnWidth(0, 190)
+        self.table.setColumnWidth(1, 68)
+        self.table.setColumnWidth(2, 135)
+        self.table.itemDoubleClicked.connect(self.open_line)
+        b.addWidget(self.table, 1)
+        self.hint = QLabel()
+        self.hint.setWordWrap(True)
+        b.addWidget(self.hint)
+
+    def populate(self, names, rows, areas):
+        current = self.list.currentItem()
+        old = current.data(ROLE) if current else None
+        self.rows, self.areas = rows, areas
+        self.list.blockSignals(True)
+        self.list.clear()
+        for name in names:
+            count = len(rows.get(name, ()))
+            item = QListWidgetItem(name + (f'  ·  {count}' if count else ''))
+            item.setData(ROLE, name)
+            self.list.addItem(item)
+            if name == old:
+                self.list.setCurrentItem(item)
+        self.list.blockSignals(False)
+        self.filter()
+        self.select()
+
+    def filter(self):
+        first = None
+        for i in range(self.list.count()):
+            item = self.list.item(i)
+            item.setHidden(self.search.text().casefold() not in item.text().casefold())
+            if not item.isHidden() and first is None:
+                first = item
+        if not self.list.currentItem() or self.list.currentItem().isHidden():
+            self.list.setCurrentItem(first)
+
+    def select(self, *_):
+        item = self.list.currentItem()
+        name = item.data(ROLE) if item else ''
+        self.title.setText(name)
+        self.parameters.load(name)
+        if self.category != 'Enemies':
+            self.show_lines()
+
+    def show_lines(self):
+        current = self.table.currentItem()
+        old = current.data(ROLE) if current else None
+        selected = 0
+        self.table.setRowCount(0)
+        query = self.find.text().casefold()
+        lines = self.rows.get(self.title.text(), ())
+        for line in lines:
+            if self.explicit.isChecked() and line.evidence not in (
+                    dialogues.GESTURE, dialogues.ANIMATION, dialogues.TAG):
+                continue
+            area = self.areas.get(line.chunk, f'AREA_{line.chunk:02X}')
+            cells = (area, f'{line.master}.{line.entry}', _tr(line.evidence), line.text)
+            if query not in ' '.join(cells).casefold():
+                continue
+            row = self.table.rowCount()
+            self.table.insertRow(row)
+            key = (line.chunk, line.address, line.master, line.entry)
+            if old == key:
+                selected = row
+            for col, value in enumerate(cells):
+                cell = QTableWidgetItem(value)
+                cell.setData(ROLE, key)
+                cell.setToolTip(f'AREA_{line.chunk:02X} · TXTD {line.address:06X}' +
+                                (f' · Event Blocks 0x{line.command:08X}' if line.command else '') +
+                                '\n' + line.text)
+                self.table.setItem(row, col, cell)
+        self.table.resizeRowsToContents()
+        self.open.setEnabled(bool(self.table.rowCount()))
+        if self.table.rowCount():
+            self.table.setCurrentCell(selected, 3)
+            self.hint.setText(_tr('Double-click to edit. Scene estimates and runtime selectors can include other speakers.'))
+        elif lines:
+            self.hint.setText(_tr('No dialogue matches these filters.'))
+        else:
+            self.hint.setText(_tr('No dialogue could be assigned to this character.'))
+
+    def open_line(self, *_):
+        item = self.table.currentItem()
+        if item:
+            self.owner._show_txtd_entry(*item.data(ROLE))
+
+
+class Characters(QWidget):
+    def __init__(self, owner):
+        super().__init__()
+        self.owner = owner
+        layout = QVBoxLayout(self)
+        header = QHBoxLayout()
+        self.status = QLabel()
+        header.addWidget(self.status, 1)
+        for label, fn in [('Refresh', self.refresh), ('Live Reload', self.live)]:
+            button = QPushButton(_tr(label))
+            if label == 'Live Reload':
+                button.setToolTip(owner.level_panel.viewer.live_action.toolTip())
+            button.clicked.connect(fn)
+            header.addWidget(button)
+        layout.addLayout(header)
+        self.tabs = QTabWidget()
+        layout.addWidget(self.tabs)
+        tomba = QWidget()
+        player = QVBoxLayout(tomba)
+        self.movement = Parameters(owner)
+        self.appearance = MainCharacter(owner)
+        player.addWidget(self.movement)
+        player.addWidget(self.appearance, 1)
+        self.tabs.addTab(tomba, 'Tomba')
+        self.npcs = Roster(owner, 'NPC')
+        self.bosses = Roster(owner, 'Bosses')
+        self.enemies = Roster(owner, 'Enemies')
+        for page in (self.npcs, self.bosses, self.enemies):
+            self.tabs.addTab(page, _tr(page.category))
+        self.indexed = False
+        self.tabs.currentChanged.connect(self.activate)
+
+    def refresh(self):
+        self.indexed = False
+        self.movement.load('Tomba')
+        self.appearance.refresh()
+        self.activate()
+
+    def activate(self, *_):
+        page = self.tabs.currentWidget()
+        self.status.setText(_tr('Changes are applied to the working files. Save the project to keep them.'))
+        if page == self.enemies:
+            self.enemies.populate(stats.ENEMIES, {}, {})
+        elif page in (self.npcs, self.bosses):
+            if not self.indexed:
+                self.scan()
+            self.status.setText(self.summary)
+
+    def scan(self):
+        from gui.dialogs.task_progress import run_task
+        window = self.owner
+        rows, areas = defaultdict(list), {}
+        try:
+            if not window.dat_file or not window.level_panel.main_path:
+                raise ValueError(_tr('Open a game or project first.'))
+            main = Path(window.level_panel.main_path)
+            game_build.use(str(main))
+            exe = main.read_bytes()
+            dat = str(window.dat_file)
+            idx = str(Path(dat).with_name('TOMBA2.IDX'))
+            areas = window._area_names()
+            overlays = {}
+            for area in dialogues.ACTORS:
+                path = window.bin_file_path(game_build.area_image(area) + '.BIN')
+                if path and Path(path).is_file():
+                    overlays[area] = Path(path).read_bytes()
+            pending = {key: edit['data'] for key, edit in window.pending_txtd_edits.items()
+                       if edit['kind'] == 'txtd'}
+            lines, errors = run_task(self, _tr('Characters'), _tr('Reading Event Blocks…'),
+                                     lambda progress: dialogues.collect(exe, overlays, dat, idx, pending, progress))
+            for line in lines:
+                speakers = dialogues.SISTERS if line.evidence == dialogues.SHARED else (line.actor,)
+                for speaker in speakers:
+                    rows[speaker].append(line)
+            self.summary = _tr('{0} dialogue entries, including area variants.').format(len(lines))
+            if errors:
+                self.summary += '  ' + ', '.join(errors)
+        except ERRORS as error:
+            self.summary = str(error)
+        first = ['Zippo', 'Charles', 'Tabby', 'Kainen']
+        names = set(rows).union(*(set(mapping) for mapping in dialogues.ACTORS.values()))
+        names.update(('Parrot', 'Yan'))
+        self.npcs.populate(first + sorted(names.difference(stats.BOSSES, first)), rows, areas)
+        self.bosses.populate(stats.BOSSES, rows, areas)
+        self.indexed = True
+
+    def live(self):
+        from gui.level.playtest.playtest import live_reload
+        live_reload(self.owner.level_panel)

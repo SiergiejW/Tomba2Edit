@@ -1,8 +1,11 @@
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
 from game.builds import game_build
 from game.native_code import decomp_view, matching_sources
+
+GHIDRA = Path(__file__).resolve().parents[1] / 'decomp/MAIN.EXE_US_DECOMP.c'
 
 
 class MatchingSourceTests(unittest.TestCase):
@@ -23,6 +26,7 @@ class MatchingSourceTests(unittest.TestCase):
         self.assertIn('func_8001CAC0(', matching_sources.function_text('MAIN', 0x8001CAC0))
         self.assertIsNone(matching_sources.function_text('A07', 0x80114ADC))
 
+    @unittest.skipUnless(GHIDRA.is_file(), 'decompiler export required')
     def test_existing_ghidra_definition_keeps_precedence(self):
         text = decomp_view.function_text('A02', 0x80122030)
         self.assertIn('FUN_A02__80122030', text)
@@ -91,6 +95,7 @@ void after(void) { return; }
                 matching_sources.function_text('A02', 0x80122030),
             )
 
+    @unittest.skipUnless(GHIDRA.is_file(), 'decompiler export required')
     def test_absent_snapshot_preserves_ghidra_fallback(self):
         matching_sources._image.cache_clear()
         try:

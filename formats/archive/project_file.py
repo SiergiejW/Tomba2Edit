@@ -89,6 +89,10 @@ def members(folder, manifest):
         full = os.path.join(folder, relative)
         if os.path.isfile(full):
             found.append((full, relative.replace(os.sep, "/")))
+    for name in manifest.get("movies") or ():
+        relative = "movies/" + os.path.basename(name)
+        if os.path.isfile(os.path.join(folder, relative)):
+            found.append((os.path.join(folder, relative), relative))
     for relative in manifest.get("overlays", []):
         if not isinstance(relative, str):
             raise ProjectFileError(_tr("Invalid overlay path in project manifest."))

@@ -15,7 +15,7 @@ import lzma
 import re
 from pathlib import Path
 
-from PyQt6.QtCore import QLibraryInfo, QSettings, Qt, QTranslator
+from PyQt6.QtCore import QLibraryInfo, QLocale, QSettings, Qt, QTranslator
 from PyQt6.QtWidgets import QApplication
 
 # code -> the language's own name, in menu order
@@ -53,9 +53,19 @@ def _settings():
     return QSettings("Tomba2Edit", "Tomba2Edit")
 
 
+def system_language(preferred=None):
+    """The first of the system's display languages that has a translation, or English."""
+    for name in QLocale.system().uiLanguages() if preferred is None else preferred:
+        code = re.split(r"[-_]", name)[0].lower()
+        if code in LANGUAGES:
+            return code
+    return "en"
+
+
 def saved_language():
-    code = _settings().value("language", "en")
-    return code if code in LANGUAGES else "en"
+    """The language chosen in the menu. Until one is chosen, the system's."""
+    code = _settings().value("language")
+    return code if code in LANGUAGES else system_language()
 
 
 def save_language(code):
@@ -184,7 +194,7 @@ def translator_from(written_in):
 
 
 def install(app):
-    """Start the app in the saved language."""
+    """Start the app in the chosen language or the system's."""
     global language, _catalog
     language = saved_language()
     _catalog = load_catalog(language)

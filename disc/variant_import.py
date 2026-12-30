@@ -17,6 +17,7 @@ import sys
 import zlib
 
 from disc.source_disc import data_track, cue_tracks
+from gui.i18n import tr as _tr
 
 SECTOR = 2352
 BLOCK_SECTORS = 16
@@ -27,6 +28,10 @@ class VariantError(Exception):
     pass
 
 
+class WrongBase(VariantError):
+    """The patch was made for a different disc image."""
+
+
 def _copy(src, dst):
     shutil.copyfile(src, dst)
     return dst
@@ -35,26 +40,41 @@ def _copy(src, dst):
 # --- PPF -----------------------------------------------------------------
 
 
-def apply_ppf(patch_path, image_path):
-    """Apply a PPF2/PPF3 patch to `image_path` in place; returns bytes changed."""
+PPF_CHECK_AT = 0x9320  # the 1024 bytes of the original that a patch can include for checking
+
+
+def apply_ppf(patch_path, image_path, check=True):
+    """Apply a PPF2/PPF3 patch to `image_path` in place; returns bytes changed. With `check`, a
+    patch for another image raises WrongBase before anything is written."""
     with open(patch_path, "rb") as f:
         p = f.read()
     magic = p[:5]
+    block = None
     if magic == b"PPF30":
         pos = 60
-        if p[57]:  # block check, 1024 bytes
+        if p[57]:
+            block = p[pos : pos + 1024]
             pos += 1024
         undo = bool(p[58])
         wide = True
     elif magic == b"PPF20":
         pos = 56 + 4 + 1024  # header, size, block check
+        block = p[60:pos]
         undo = False
         wide = False
     else:
-        raise VariantError("Only PPF2 and PPF3 patches are supported.")
+        raise VariantError(_tr("Only PPF2 and PPF3 patches are supported."))
+    end = len(p)
+    note = p.rfind(b"@BEGIN_FILE_ID.DIZ")  # an optional description after the last record
+    if note >= pos and p.find(b"@END_FILE_ID.DIZ", note) > 0:
+        end = note
     changed = 0
     with open(image_path, "r+b") as img:
-        while pos < len(p):
+        if check and block:
+            img.seek(0x80A0 if p[56] == 1 and wide else PPF_CHECK_AT)
+            if img.read(1024) != block:
+                raise WrongBase(_tr("This patch was made for a different disc image."))
+        while pos < end:
             if wide:
                 off = struct.unpack_from("<Q", p, pos)[0]
                 pos += 8
@@ -65,8 +85,8 @@ def apply_ppf(patch_path, image_path):
             pos += 1
             data = p[pos : pos + n]
             pos += n + (n if undo else 0)
-            if len(data) < n:  # trailing file-id block
-                break
+            if len(data) < n:
+                raise VariantError(_tr("The patch file is incomplete."))
             img.seek(off)
             img.write(data)
             changed += n
@@ -113,18 +133,21 @@ def _code_table():
 _TABLE = None
 
 
-def apply_xdelta(patch_path, source_path, out_path):
+def apply_xdelta(patch_path, source_path, out_path, progress=None):
     global _TABLE
     if _TABLE is None:
         _TABLE = _code_table()
     with open(patch_path, "rb") as f:
         d = f.read()
     if d[:3] != b"\xd6\xc3\xc4":
-        raise VariantError("Not a VCDIFF/xdelta patch.")
+        raise VariantError(_tr("Not an xdelta patch."))
     ind = d[4]
     i = 5
     if ind & 1:
-        raise VariantError("Secondary-compressed xdelta patches are not supported.")
+        raise VariantError(
+            _tr("This xdelta patch has secondary compression (LZMA or DJW), which is not supported here. "
+                "Apply it with xdelta3 or Delta Patcher.")
+        )
     if ind & 2:
         raise VariantError("Custom code tables are not supported.")
     if ind & 4:
@@ -134,6 +157,8 @@ def apply_xdelta(patch_path, source_path, out_path):
     out = open(out_path, "wb")
     try:
         while i < len(d):
+            if progress:
+                progress(i, len(d))
             win = d[i]
             i += 1
             seg_len = seg_pos = 0
@@ -156,7 +181,9 @@ def apply_xdelta(patch_path, source_path, out_path):
             dlen, i = _varint(d, i)
             ilen, i = _varint(d, i)
             alen, i = _varint(d, i)
+            checksum = None
             if win & 4:
+                checksum = struct.unpack_from(">I", d, i)[0]
                 i += 4
             data = d[i : i + dlen]
             inst = d[i + dlen : i + dlen + ilen]
@@ -209,13 +236,18 @@ def apply_xdelta(patch_path, source_path, out_path):
                             chunk = segment[a : a + size]
                             target += chunk
                             if len(chunk) < size:
-                                raise VariantError("Copy runs past the source.")
+                                raise WrongBase(_tr("This patch was made for a different disc image."))
                         else:
                             s = a - seg_n
-                            for k in range(size):  # may overlap itself
-                                target.append(target[s + k])
+                            if s + size <= len(target):
+                                target += target[s : s + size]
+                            else:  # overlaps itself
+                                for k in range(size):
+                                    target.append(target[s + k])
             if len(target) != tlen:
-                raise VariantError("Window decoded to the wrong length.")
+                raise VariantError(_tr("The patch file is incomplete."))
+            if checksum is not None and zlib.adler32(target) != checksum:
+                raise WrongBase(_tr("This patch was made for a different disc image."))
             out.write(target)
     finally:
         src.close()
@@ -276,7 +308,7 @@ def write_cue(cue_path, bin_name):
         f.write('FILE "%s" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n' % bin_name)
 
 
-def convert(patch_path, base, out_dir, name=None):
+def convert(patch_path, base, out_dir, name=None, check=True, progress=None):
     """Build a BIN/CUE in `out_dir` from `patch_path` (and `base`, a cue or
     track, for the patch kinds). Returns the new cue path."""
     os.makedirs(out_dir, exist_ok=True)
@@ -291,15 +323,15 @@ def convert(patch_path, base, out_dir, name=None):
         write_cue(cue, os.path.basename(out_bin))
         return cue
     if not base:
-        raise VariantError("This patch needs the base disc it was made for.")
+        raise VariantError(_tr("This patch needs the disc it was made for."))
     track = data_track(base)
     if magic == b"PPF30" or magic == b"PPF20":
         _copy(track, out_bin)
-        apply_ppf(patch_path, out_bin)
+        apply_ppf(patch_path, out_bin, check)
     elif magic[:3] == b"\xd6\xc3\xc4":
-        apply_xdelta(patch_path, track, out_bin)
+        apply_xdelta(patch_path, track, out_bin, progress)
     else:
-        raise VariantError("Unknown patch format.")
+        raise VariantError(_tr("This is not a PPF or xdelta patch."))
     if os.path.splitext(base)[1].lower() == ".cue":
         # keep the base disc's other tracks (CD audio) and their layout
         for path, kind in cue_tracks(base):

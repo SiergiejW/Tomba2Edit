@@ -187,7 +187,11 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
         )
         self.test_action = QAction(_tr("Test run"), self)
         self.test_action.setIcon(transport_icons.icon("step_forward", QColor("#ffffff")))
-        for action in (self.edit_action, self.test_action, self.preview_action):
+        self.live_action = QAction(_tr("Live Reload"), self)
+        self.live_action.setToolTip(_tr(
+            "Quick start updates movement and matching actors in RAM. Other edits restart the test at its start point."
+        ))
+        for action in (self.edit_action, self.test_action, self.live_action, self.preview_action):
             self.mode_bar.addAction(action)
         for action in (self.edit_action, self.preview_action):
             action.setCheckable(True)

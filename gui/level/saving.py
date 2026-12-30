@@ -283,7 +283,7 @@ class SavingMixin:
                     break
                 except pickup_edit.NoRoom as exc:  # what doesn't fit must not keep the rest from being saved
                     fresh = [r for r in self.scene.pickups if r.table == exc.table and self.is_new(r)]
-                    if not fresh:
+                    if not fresh or self.quiet_errors is not None:
                         raise
                     dropped += [self.take_off(r) for r in fresh]
                     said = str(exc)
@@ -315,6 +315,9 @@ class SavingMixin:
                     _tr("Level changes applied. Save Project or Build ROM to keep them."), done=True
                 )
         except (ValueError, OSError) as exc:
+            if self.quiet_errors is not None:  # an autosave: nobody asked for it, so no message
+                self.quiet_errors.append(str(exc))
+                return False
             QMessageBox.critical(self, _tr("Couldn't apply level changes"), str(exc))
             return False
         return True

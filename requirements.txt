@@ -1,0 +1,4 @@
+PyQt6>=6.6
+numpy<2
+pillow
+PyOpenGL

@@ -234,6 +234,9 @@ class LevelGallery(QWidget):
             return
         chunk, version = item.data(Qt.ItemDataRole.UserRole)
         menu = QMenu(self)
+        menu.addAction(_tr("Open this level"), lambda: self._open(item)).setEnabled(
+            (chunk, version) != (panel.chunk, panel.level_version)
+        )
         menu.addAction(_tr("Duplicate level…"), lambda: self._add((chunk, version))).setEnabled(
             panel.can_copy(chunk, version)
         )

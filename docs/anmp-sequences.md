@@ -87,9 +87,3 @@ only its own scale. This prevents the anemone head width from multiplying
 through all four ancestors. Sea Anemone glTF export bakes those world-space
 joint transforms onto flat animated joints, since an ordinary glTF hierarchy
 would necessarily inherit the parent width and recreate the same error.
-
-Parser regression checks (no ROM needed):
-
-```text
-python -m unittest discover -s tests -p test_anmp_sequences.py -v
-```

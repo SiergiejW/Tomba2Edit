@@ -4,17 +4,23 @@ It runs on start (unless turned off) and from Settings > Check for Updates. The 
 newer release are shown together, with Download and Install, Skip This Update (remembered per
 version, for the start check only) and Remind Me Later.
 
-Windows allows a running exe to be renamed but not deleted. So it becomes <name>.old, the download
-takes its name, and the new one starts when this one has closed. The .old is removed on the next
-start. When running from source, or with no exe to fetch, the button opens the release page.
+A release has an .exe for Windows, and archives for macOS (the .app) and Linux (the program), which
+.github/workflows/mac-linux.yml adds. Windows allows a running exe to be renamed but not deleted. So
+the installed program becomes <name>.old, the new one takes its name, and it starts when this one has
+closed. The .old is removed on the next start. When running from source, or with nothing to fetch,
+the button opens the release page.
 
-HTTPS goes through QtNetwork (schannel on Windows) because the build leaves out libssl/libcrypto;
-see main.spec.
+HTTPS goes through QtNetwork (schannel on Windows) because the Windows build leaves out
+libssl/libcrypto; see main.spec.
 """
 
 import os
+import platform
 import re
+import shutil
+import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 from PyQt6.QtCore import QObject, QSettings, Qt, QTimer, QUrl, pyqtSignal
@@ -75,21 +81,80 @@ def newer_releases(releases, current):
     return [release for _, release in found]
 
 
-def _exe_asset(release):
-    if sys.platform != "win32":
+def _asset(release):
+    """The release's file for this system and processor, or None."""
+    machine = platform.machine().lower()
+    machine = {"amd64": "x86_64", "aarch64": "arm64"}.get(machine, machine)
+    if sys.platform == "win32":
+        wanted = r".*\.exe"
+    elif sys.platform == "darwin":
+        wanted = rf".*macos-{machine}\.zip"
+    elif sys.platform.startswith("linux"):
+        wanted = rf".*linux-{machine}\.tar\.gz"
+    else:
         return None
     for asset in release.get("assets", []):
-        if asset.get("name", "").lower().endswith(".exe"):
+        if re.fullmatch(wanted, asset.get("name", "").lower()):
             return asset
     return None
 
 
-def _installed_exe():
-    """The exe this build runs from, when it can be replaced in place."""
-    if not getattr(sys, "frozen", False) or sys.platform != "win32":
-        return None
+def _program():
+    """The file this build runs from; on macOS the .app folder around it."""
     exe = Path(sys.executable)
-    return exe if os.access(exe.parent, os.W_OK) else None
+    if sys.platform == "darwin":
+        return next((folder for folder in exe.parents if folder.suffix == ".app"), exe)
+    return exe
+
+
+def _installed():
+    """The program, when it can be replaced in place."""
+    if not getattr(sys, "frozen", False):
+        return None
+    program = _program()
+    return program if os.access(program.parent, os.W_OK) else None
+
+
+def _delete(path):
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink(missing_ok=True)
+
+
+def _unpacked(archive, target):
+    """The new program from a downloaded file, next to `target`. Raises OSError."""
+    if sys.platform == "win32":
+        return archive
+    folder = target.with_name(target.name + ".unpacked")
+    _delete(folder)
+    try:
+        if sys.platform == "darwin":  # zipfile loses the links and permissions of an .app
+            done = subprocess.run(["ditto", "-x", "-k", str(archive), str(folder)], capture_output=True)
+            if done.returncode:
+                raise OSError(done.stderr.decode("utf-8", "replace").strip())
+            found = next(folder.glob("*.app"), None)
+        else:
+            folder.mkdir()
+            found = None
+            with tarfile.open(archive) as tar:
+                member = next((m for m in tar if m.isfile()), None)
+                if member is not None:
+                    found = folder / "program"
+                    with tar.extractfile(member) as source, open(found, "wb") as out:
+                        shutil.copyfileobj(source, out)
+                    found.chmod(0o755)
+        if found is None:
+            raise OSError(_tr("The downloaded file does not contain the program."))
+        ready = target.with_name(target.name + ".ready")
+        _delete(ready)
+        found.rename(ready)
+    except tarfile.TarError as error:
+        raise OSError(str(error)) from error
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+        archive.unlink(missing_ok=True)
+    return ready
 
 
 def _request(url):
@@ -163,8 +228,8 @@ class UpdateDialog(QDialog):
         super().__init__(parent)
         self.current = current
         self.latest = releases[0]
-        self.asset = _exe_asset(self.latest)
-        self.target = _installed_exe() if self.asset else None
+        self.asset = _asset(self.latest)
+        self.target = _installed() if self.asset else None
         self._network = QNetworkAccessManager(self)
         self._reply = None
         self._file = None
@@ -327,17 +392,18 @@ class UpdateDialog(QDialog):
         exe = self.target
         old = exe.with_name(exe.name + ".old")
         try:
-            old.unlink(missing_ok=True)
+            part = _unpacked(part, exe)
+            _delete(old)
             exe.rename(old)
         except OSError as e:
-            part.unlink(missing_ok=True)
+            _delete(part)
             self._fail(str(e))
             return
         try:
             part.rename(exe)
         except OSError as e:
             old.rename(exe)  # put this build back
-            part.unlink(missing_ok=True)
+            _delete(part)
             self._fail(str(e))
             return
         self.accept()
@@ -346,8 +412,6 @@ class UpdateDialog(QDialog):
 
 def _restart_into(exe, window):
     """Quit through the window (so unsaved work is asked about), then start exe."""
-    import subprocess
-
     app = QApplication.instance()
 
     def launch():
@@ -355,7 +419,8 @@ def _restart_into(exe, window):
         # folder, which is about to be deleted.
         env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
         flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-        subprocess.Popen([str(exe)], env=env, cwd=str(exe.parent), creationflags=flags, close_fds=True)
+        command = ["open", "-n", str(exe)] if exe.suffix == ".app" else [str(exe)]
+        subprocess.Popen(command, env=env, cwd=str(exe.parent), creationflags=flags, close_fds=True)
 
     app.aboutToQuit.connect(launch)
     if window is None or window.close():
@@ -393,14 +458,14 @@ def remove_leftovers():
     for a moment after the new one starts, so retry a few times."""
     if not getattr(sys, "frozen", False):
         return
-    exe = Path(sys.executable)
-    leftovers = [exe.with_name(exe.name + ".old"), exe.with_name(exe.name + ".new")]
+    program = _program()
+    leftovers = [program.with_name(program.name + end) for end in (".old", ".new", ".ready")]
 
     def attempt(tries_left):
         remaining = False
         for path in leftovers:
             try:
-                path.unlink(missing_ok=True)
+                _delete(path)
             except OSError:
                 remaining = True
         if remaining and tries_left:

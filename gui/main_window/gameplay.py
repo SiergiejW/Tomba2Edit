@@ -157,7 +157,7 @@ def settings_dialog(parent, spec, values):
         form(QVBoxLayout(race), 6)
         grid(QVBoxLayout(seeds), columns(6, 4), [_tr('Seed {0}').format(i) for i in range(1, 6)], 6)
     elif fields == settings.MOVEMENT:
-        grid(layout, columns(0, 4), [_tr(name) for name in settings.PROFILES], 0)
+        grid(layout, columns(0, len(settings.MOVEMENT_ABOUT)), [_tr(name) for name in settings.PROFILES], 0)
     elif fields == settings.KUJARA_LEVELS:
         grid(
             layout,
@@ -222,14 +222,9 @@ class MainCharacter(QWidget):
         layout = QVBoxLayout(self)
         buttons = QHBoxLayout()
         layout.addLayout(buttons)
-        for title, action in [
-            ('Swap character…', owner.open_character_swap),
-            ('Movement…', lambda: edit(owner, PLAYER)),
-            ('Refresh', self.refresh),
-        ]:
-            button = QPushButton(_tr(title))
-            button.clicked.connect(action)
-            buttons.addWidget(button)
+        button = QPushButton(_tr('Swap character…'))
+        button.clicked.connect(owner.open_character_swap)
+        buttons.addWidget(button)
         buttons.addStretch()
         self.status = QLabel()
         layout.addWidget(self.status)

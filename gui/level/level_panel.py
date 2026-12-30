@@ -119,6 +119,7 @@ class LevelEditorPanel(
         self._scene_memory_cache = {}
         self._placement_dirty = False
         self._placement_files = {}
+        self.quiet_errors = None  # a list during an autosave, which shows no messages
 
         # Pre-rendered phases of the background, flipped by a timer -
         # the same trick the BGMP viewer uses, since re-rendering a
@@ -146,6 +147,7 @@ class LevelEditorPanel(
         self.viewer.warp_requested.connect(self._go_to_warp)
         self.viewer.edit_requested.connect(self._edit_instance)
         self.viewer.test_action.triggered.connect(self._test_run)
+        self.viewer.live_action.triggered.connect(self._live_reload)
         self.viewer.test_action.setToolTip(
             _tr("Configure Test run. F5 repeats the last run with current edits.")
         )
@@ -480,6 +482,11 @@ class LevelEditorPanel(
         before, after = QHBoxLayout(), QHBoxLayout()
         before.addWidget(self.level_label)
         before.addWidget(self.summary, 1)
+        self.memory_button = QPushButton(self)
+        self.memory_button.setFlat(True)
+        self.memory_button.hide()
+        self.memory_button.clicked.connect(self._open_memory)
+        before.addWidget(self.memory_button)
         before.addWidget(self.progress_label)
         before.addWidget(self.progress_box)
         top.addLayout(before, 1)
@@ -727,6 +734,8 @@ class LevelEditorPanel(
         """
         self._cancel_load()
         self._warp_first = self._door_first = None
+        self._live_session = None
+        self._last_test_run = None
         self.scene = None
         back, self._come_back = self._come_back, None
         self.dat_path = dat_path
@@ -833,6 +842,10 @@ class LevelEditorPanel(
         except (OSError, ValueError, struct.error):
             return False
         return bool(room_entries(self.idx_path, self.dat_path, chunk))
+
+    def _live_reload(self):
+        from gui.level.playtest.playtest import live_reload
+        live_reload(self)
 
     def _test_run(self, *, repeat=False):
         from gui.level.playtest.playtest import launch
@@ -1463,6 +1476,47 @@ class LevelEditorPanel(
             and not getattr(self, '_loading', False)
         )
 
+    def memory_rooms(self, chunk):
+        """[Room] of a level: how much of the memory for added content is used."""
+        from game.levels import level_files, level_memory
+
+        path = self.overlay_for_area(chunk)
+        if not path or not self.main_path:
+            return []
+        exe = Path(level_files.exe_for(self.main_path, path)).read_bytes()
+        with open(self.idx_path, "rb") as idx:
+            idx.seek(chunk * 0x800)
+            head = idx.read(8)
+        textures = max(int.from_bytes(head[4:], "little") - int.from_bytes(head[:4], "little"), 0)
+        entry = {"kind": "sdat", "area": chunk, "size": 0, "address": 0, "key": None, "trail": None}
+        budget = getattr(self.window(), "_geometry_growth_budget", None)
+        # The Water Temple loads its sections one at a time, so this sum does not apply to it.
+        free = None if budget is None or self._area_of(chunk) == 8 else budget(entry)
+        return level_memory.program_rooms(
+            exe, Path(path).read_bytes(), self._area_of(chunk)
+        ) + level_memory.file_rooms(free, textures)
+
+    def show_memory(self):
+        """The fullest kind of memory of the level, on the button over the view."""
+        from gui.dialogs.level_memory import amount
+
+        try:
+            rooms = self.memory_rooms(self.chunk)
+        except (OSError, ValueError, IndexError):
+            rooms = []
+        self.memory_button.setVisible(bool(rooms))
+        if rooms:
+            fullest = max(rooms, key=lambda room: room.share)
+            self.memory_button.setText(_tr("Memory: {0}%").format(round(fullest.share * 100)))
+            self.memory_button.setToolTip("\n".join(f"{_tr(r.label)}: {amount(r)}" for r in rooms))
+
+    def _open_memory(self):
+        from gui.dialogs.level_memory import MemoryDialog
+
+        if self.apply_changes():
+            MemoryDialog(self).exec()
+            self.show_memory()
+
     def _open_area_scripts(self):
         """The Event Editor on the area script actor."""
         if self.scene is None or not self.apply_changes():
@@ -1492,6 +1546,8 @@ class LevelEditorPanel(
     def _undo_changed(self):
         self.undo_button.setEnabled(bool(self.undo.undo_stack))
         self.redo_button.setEnabled(bool(self.undo.redo_stack))
+        if self.scene is not None and not getattr(self, "_loading", False):
+            self.show_memory()
 
     def _close_events(self):
         """Close the Events window, putting back anything it previewed."""

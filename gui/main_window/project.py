@@ -198,7 +198,7 @@ class ProjectMixin:
         try:
             os.makedirs(cd_dir, exist_ok=True)
         except OSError as exc:
-            QMessageBox.critical(self, _tr("Project save failed"), str(exc))
+            self._show_save_error(_tr("Project save failed"), str(exc))
             return False
 
         edits = self._pack_pending_txtd_edits()
@@ -348,6 +348,11 @@ class ProjectMixin:
                     except OSError:
                         stage_voice_index = stage_voice_blob = None
 
+                movies = sorted(self.movie_panel.replaced)
+                for name in movies:
+                    os.makedirs(os.path.join(stage, "movies"), exist_ok=True)
+                    shutil.copyfile(self.movie_panel.replaced[name], os.path.join(stage, "movies", name))
+
                 manifest = {
                     "format": "tomba2edit-translation-project",
                     "version": 3,
@@ -360,6 +365,7 @@ class ProjectMixin:
                     "labels": "labels.json" if stage_labels else None,
                     "voice_index": ("voice/edits.json" if stage_voice_index else None),
                     "voice_blob": ("voice/edits.bin" if stage_voice_blob else None),
+                    "movies": movies,
                     "source_image": self.current_iso_path,
                     # What the disc is, not only where it was. An
                     # absolute path alone died the moment the project or
@@ -397,10 +403,13 @@ class ProjectMixin:
                     os.makedirs(out_voice, exist_ok=True)
                     _replace(stage_voice_index, os.path.join(out_voice, "edits.json"))
                     _replace(stage_voice_blob, os.path.join(out_voice, "edits.bin"))
+                for name in movies:
+                    os.makedirs(os.path.join(project_dir, "movies"), exist_ok=True)
+                    _replace(os.path.join(stage, "movies", name), os.path.join(project_dir, "movies", name))
                 _replace(stage_manifest, os.path.join(project_dir, "tomba2project.json"))
 
         except Exception as exc:
-            QMessageBox.critical(self, _tr("Project save failed"), str(exc))
+            self._show_save_error(_tr("Project save failed"), str(exc))
             return False
 
         if in_place:
@@ -437,6 +446,8 @@ class ProjectMixin:
         self.level_panel.mark_saved()
         if not announce:
             return True
+        self.mark_work_saved()
+        self.autosave.discard()
         recent.remember(self._theme_settings, recent.PROJECTS, project_dir)
         QMessageBox.information(
             self,
@@ -478,6 +489,7 @@ class ProjectMixin:
                 or self.bins_viewer.has_pending_edits()
                 or translation.active().chars
                 or self.level_panel.has_unsaved_changes()
+                or self._restored_work
             )
             if has_work:
                 answer = QMessageBox.question(
@@ -499,6 +511,20 @@ class ProjectMixin:
                         return False
                 elif answer != QMessageBox.StandardButton.No:
                     return False
+        elif (self._project_file_path or self._project_snapshot_path) and self.has_unsaved_work():
+            name = os.path.basename(self._project_file_path or self._project_snapshot_path)
+            answer = QMessageBox.question(
+                self,
+                _tr("Save the project first?"),
+                _tr("{0} has changes that are not saved.").format(name),
+                QMessageBox.StandardButton.Save
+                | QMessageBox.StandardButton.Discard
+                | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Save,
+            )
+            if answer == QMessageBox.StandardButton.Save:
+                return bool(self.save_project())
+            return answer == QMessageBox.StandardButton.Discard
         return True
 
     # ------------------------------------------------------------------ A project as one file
@@ -534,6 +560,12 @@ class ProjectMixin:
                     apply_labels(self)
                 except (OSError, ValueError, labels_module.LabelError):
                     pass
+
+        paths = {
+            os.path.basename(name): os.path.join(project_root, "movies", os.path.basename(name))
+            for name in manifest.get("movies") or ()
+        }
+        self.movie_panel.set_replaced({name: path for name, path in paths.items() if os.path.isfile(path)})
 
         index = manifest.get("voice_index")
         blob = manifest.get("voice_blob")
@@ -673,6 +705,8 @@ class ProjectMixin:
             return False
 
         self._project_file_path = path
+        self.mark_work_saved()
+        self.autosave.discard()
         self._theme_settings.setValue(self.PROJECT_SETTING, path)
         recent.remember(self._theme_settings, recent.PROJECTS, path)
         size = os.path.getsize(path) / (1024 * 1024)

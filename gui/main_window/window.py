@@ -82,7 +82,7 @@ from gui.main_window.labels import LabelsMixin
 from gui.main_window.models import ModelsMixin
 from gui.main_window.npcs import NpcMixin
 from gui.main_window.character_swap import CharacterSwapMixin
-from gui.main_window import gameplay
+from gui.main_window import characters, gameplay
 from gui.main_window.skip_intro import SkipIntroMixin
 from gui.main_window.files import FileEditsMixin
 from gui.main_window.textures import TextureMigrationMixin
@@ -90,6 +90,10 @@ from gui.main_window.text import TextMixin
 from gui.main_window.vram import VramMixin
 from gui.main_window.disc import DiscMixin
 from gui.main_window.project import ProjectMixin
+from gui.main_window.changes import ChangesMixin
+from gui.main_window.project_check import ProjectCheckMixin
+from gui.main_window.patches import PatchMixin
+from gui.main_window.autosave import Autosave, AutosaveMixin
 from gui.main_window.last_view import LastViewMixin
 from gui import i18n
 from gui.i18n import tr as _tr, N_
@@ -109,6 +113,10 @@ class MainWindow(
     VramMixin,
     DiscMixin,
     ProjectMixin,
+    ChangesMixin,
+    ProjectCheckMixin,
+    PatchMixin,
+    AutosaveMixin,
     LastViewMixin,
     QMainWindow,
 ):
@@ -155,7 +163,7 @@ class MainWindow(
 
     WORK_PREFIX = "tomba2project-"
     # Other leftovers that can be made again. Not the unpacked discs: those can hold edits of a session that crashed.
-    TEMP_PREFIXES = ("tomba2bin_", "Tomba2Test-", "tomba-blend-", "tomba-level-load-")
+    TEMP_PREFIXES = ("tomba2bin_", "Tomba2Test-", "tomba-blend-", "tomba-level-load-", "tomba2edit_movies_")
 
     def _choose_language(self, code):
         i18n.set_language(code)
@@ -289,9 +297,9 @@ class MainWindow(
         self.exported_addresses = set()
         self.translation_tab = self.font_page_view
         self.main_tabs.addTab(self.translation_tab, _tr("Translation"))
-        self.main_character = gameplay.MainCharacter(self)
+        self.main_character = characters.Characters(self)
         # Second, right after the level editor.
-        self.main_tabs.insertTab(1, self.main_character, _tr("Main Character"))
+        self.main_tabs.insertTab(1, self.main_character, _tr("Characters"))
         # Loaded when the tab is first opened. Finding the codes used by the disc's text means
         # reading every text file, which takes about a minute.
         self._translation_loaded = False
@@ -358,6 +366,9 @@ class MainWindow(
         # the directory it is unpacked into while it is open.
         self._project_file_path = None
         self._project_work = None
+        self._saved_signature = None  # see gui/main_window/autosave.py
+        self._restored_work = False
+        self._quiet_errors = None
         # TOMBA2.SND - the music and the sound effects - held the way
         # MAIN.EXE and SOP.BIN are, so a sequence or a swapped sound can
         # be edited and saved with no disc attached.
@@ -609,6 +620,31 @@ class MainWindow(
         file_menu.addAction(save_project_as_action)
         file_menu.addAction(export_bin_action)
         file_menu.addSeparator()
+        changes_action = QAction(_tr("Changes in This Project..."), self)
+        changes_action.setToolTip(_tr("List what differs from the original disc and restore parts of it"))
+        changes_action.triggered.connect(lambda: self.show_changes())
+        file_menu.addAction(changes_action)
+        merge_action = QAction(_tr("Merge Project..."), self)
+        merge_action.setToolTip(_tr("Take the changes of another project into this one"))
+        merge_action.triggered.connect(lambda: self.merge_project())
+        check_action = file_menu.addAction(_tr("Check Project..."))
+        check_action.setStatusTip(
+            _tr("Look for doors that lead nowhere, floors without collision, missing letters and full memory")
+        )
+        check_action.triggered.connect(lambda: self.show_project_check())
+        file_menu.addAction(merge_action)
+        file_menu.addSeparator()
+        export_patch_action = QAction(_tr("Export Patch..."), self)
+        export_patch_action.setToolTip(
+            _tr("Save only the changes as a small xdelta or PPF file, for sharing a mod without the game")
+        )
+        export_patch_action.triggered.connect(lambda: self.export_patch())
+        file_menu.addAction(export_patch_action)
+        apply_patch_action = QAction(_tr("Apply Patch..."), self)
+        apply_patch_action.setToolTip(_tr("Make a patched disc from an original disc and a patch"))
+        apply_patch_action.triggered.connect(lambda: self.apply_patch_dialog())
+        file_menu.addAction(apply_patch_action)
+        file_menu.addSeparator()
         edit_menu._add(file_menu, self.level_panel.viewer.export_action, self.level_panel.viewer.gif_action)
         file_menu.addSeparator()
         file_menu.addAction(import_labels_action)
@@ -649,6 +685,15 @@ class MainWindow(
         # The script is exported as one file for translation and imported as one file - see
         # import_text() and formats/text/translation_io.
         text_menu = self.menuBar().addMenu(_tr("T&ranslation"))
+        self._script_search = None
+        search_action = QAction(_tr("Find and Replace..."), self)
+        search_action.setShortcut("Ctrl+Shift+F")
+        search_action.setToolTip(
+            _tr("Search all dialogue at once, and list texts that are not translated or too long")
+        )
+        search_action.triggered.connect(lambda: self.open_script_search())
+        text_menu.addAction(search_action)
+        text_menu.addSeparator()
         export_text_menu = text_menu.addMenu(_tr("Export Text"))
         for label, tip, slot in (
             (
@@ -708,6 +753,10 @@ class MainWindow(
                 _tr(spec[0]) + "…", lambda checked=False, item=spec: gameplay.edit(self, item)
             )
             action.setToolTip(_tr(spec[2]))
+        quests_action = mods_menu.addAction(_tr("Quests..."), self.open_quests)
+        quests_action.setToolTip(
+            _tr("Names, AP rewards and order of the quests, and where each one is started and completed")
+        )
         self.skip_logos_action = QAction(_tr("Boot Straight to the Title"), self, checkable=True)
         self.skip_logos_action.setToolTip(
             _tr(
@@ -760,10 +809,19 @@ class MainWindow(
         updates_at_start = QAction(_tr("Check for updates at startup"), self, checkable=True)
         updates_at_start.setChecked(updater.check_on_startup_enabled())
         updates_at_start.toggled.connect(updater.set_check_on_startup)
+        self.autosave = Autosave(self)
+        autosave_action = QAction(_tr("Autosave every 5 minutes"), self, checkable=True)
+        autosave_action.setToolTip(
+            _tr("Keeps a copy of unsaved work, which is offered at the next start if the program crashed")
+        )
+        autosave_action.setChecked(self.autosave.enabled())
+        autosave_action.toggled.connect(self.autosave.set_enabled)
         settings_menu.aboutToShow.connect(
             lambda: updates_at_start.setChecked(updater.check_on_startup_enabled())
         )
         settings_menu.addAction(updates_at_start)
+        settings_menu.addSeparator()
+        settings_menu.addAction(autosave_action)
 
         self.folder_info_label = QLabel(_tr("Select a Tomba! 2 ISO file to begin"))
         self.statusBar().addPermanentWidget(self.folder_info_label)
@@ -871,6 +929,7 @@ class MainWindow(
         if not self._confirm_project_before_close(event):
             event.ignore()
             return
+        self.autosave.stop()
         self.img_browser.stop()
         self.voice_panel.reset_disc()
         if self.iso_handler:

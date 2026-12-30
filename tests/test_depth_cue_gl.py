@@ -202,7 +202,12 @@ class DepthCueGLTests(unittest.TestCase):
         self.assertTrue(sky_gradient.ranch_gradient((4.142, 8.7, 19.968), v._sky_anchors))
         v.set_background(sky_gradient.image('A04.BIN'))
         try:
-            for progress, expected in [('fresh', (144, 136, 184)), ('stopped', (0, 0, 0))]:
+            for area, progress, expected in [
+                (4, 'fresh', (144, 136, 184)),
+                (4, 'stopped', (144, 136, 184)),  # the ranch keeps its clear colour
+                (5, 'stopped', (0, 0, 0)),
+            ]:
+                v.scene.area_index = area
                 v.scene.progress = progress
                 v.draw_backdrop()
                 pixel = GL.glReadPixels(32, 32, 1, 1, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE)

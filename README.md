@@ -124,8 +124,11 @@ Play the music, edit its notes or replace a track, and save the movies as video 
 
 1. Make a disc image of **your own copy** of the game. A **BIN/CUE** of the US release works best: only
    BIN/CUE keeps the music, the voices and the movie sound.
-2. Download Tomba2Edit for Windows from the
-   [Releases page](https://github.com/SiergiejW/Tomba2Edit/releases), or [run it from source](#running-from-source).
+2. Download Tomba2Edit from the [Releases page](https://github.com/SiergiejW/Tomba2Edit/releases), or
+   [run it from source](#running-from-source). The Windows version is the `.exe`. Releases that also have
+   macOS and Linux versions list them as separate files: `macOS-arm64` for Apple processors,
+   `macOS-x86_64` for Intel Macs, and `Linux-x86_64`. The macOS version is not signed, so the first time
+   open it with right-click > Open.
 3. Press **Open ROM** and choose `Track 1.bin`.
 4. Make your changes and press **Save Project**.
 5. Press **Build ROM** to create a disc image that you can play.
@@ -150,6 +153,7 @@ contain the voices and the streamed music. See [disc images](docs/disc-images.md
 * Export a level to Blender and import the edited version. See the
   [Blender guide](docs/blender-geometry.md).
 * Change a level's weather, haze and music
+* See how much memory a level still has for textures, models, objects and code
 * Test a level in DuckStation from a selected position, with selected equipment, items and events
 
 **Characters and pictures**
@@ -160,15 +164,23 @@ contain the voices and the streamed music. See [disc images](docs/disc-images.md
 
 **Text**
 * Export the whole script to JSON or plain text for translation, and import it again
+* Find and replace in all texts, and list the ones that are not translated or too long for the screen
 * Edit item names, menus and place names
+* Edit quests: their names, AP rewards and order in the menu, and which quest a place in the game uses
 * Japanese text, including characters from the console's BIOS font
 
 **Sound and movies**
 * Export music, voices and sound effects to WAV or MP3
 * Export and import MIDI, or change the notes in the editor
 * Save movies as pictures or, with [ffmpeg](https://ffmpeg.org) installed, as MP4, MKV or AVI
+* Replace the picture or the sound of a movie with your own video or audio file (also needs ffmpeg)
 
-**Whole discs**
+**Projects and discs**
+* Share a mod as an xdelta or PPF patch, which does not contain the whole game, and apply such patches
+* Check a project before building it: doors that lead nowhere, floors without collision, letters missing
+  from the font and full memory
+* List what a project changes, restore parts of it, and merge another project into it
+* Recover unsaved work after a crash from an automatic copy, saved every 5 minutes
 * Replace any file and rebuild the disc
 * [Skip the intro](docs/skip-intro.md) and go straight to the title screen
 * View the game's code next to its decompiled C code
@@ -206,7 +218,7 @@ a Mac) to orbit.
 Python 3.10 is required, which is also the version used for the release builds.
 
 ```bash
-pip install PyQt6 numpy pillow PyOpenGL
+pip install -r requirements.txt
 python main.py
 ```
 
@@ -218,6 +230,9 @@ python -m psx.native.build
 ```
 
 `pip install lameenc` adds MP3 export. To build an executable, run `pyinstaller main.spec`.
+
+`python scripts/run_tests.py` runs the tests. The ones that need the game's files are skipped if those
+are not in `tomba2/`. GitHub runs the others on Windows, macOS and Linux after every push.
 
 ---
 
@@ -246,6 +261,7 @@ docs/          guides, format notes and screenshots
 examples/      small research tools and older experiments
 icons/         icons used by the program
 scripts/       development tools
+tests/         automatic tests
 ```
 
 Each folder in `formats/` contains the parser, the renderer and the user interface panel of its file

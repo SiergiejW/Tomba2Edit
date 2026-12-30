@@ -19,6 +19,7 @@ from gui.level.level_scene import LevelScene
 from gui.level.scene.constants import BOTH, TIME_STOPPED
 from gui.level.scene.instance import instance_key
 from gui.level.scene import addresses
+from gui.level.scene.axes import view_point
 from gui.level.scene.constants import PURIFIED_CHUNKS
 from gui.level.scene.files import stopped_chunk
 
@@ -146,6 +147,27 @@ class LoadingMixin:
             QApplication.instance().aboutToQuit.connect(self.shutdown_loaders)
             self._shutdown_hook = True
         loader.start()
+
+    def go_to(self, chunk, version=None, match=None, then=None):
+        """Open a level, select its first object that match(instance) accepts, move the camera to it
+        and call then()."""
+        if self.chunk == chunk and version in (None, self.level_version) and self.scene and not self._loading:
+            self._arrive(match, then)
+            return
+        self._go_when_loaded = chunk, match, then
+        self.load_area(chunk, version)
+
+    def look_at(self, point):
+        """Move the camera to a point in game units."""
+        self._fly(view_point(point), self._shot_at(point))
+
+    def _arrive(self, match, then):
+        found = next((i for i in self.scene.instances if match and match(i)), None)
+        if found is not None:
+            self.viewer.select(found.index)
+            self.viewer.frame_selection()
+        if then is not None and (found is not None or match is None):
+            then()
 
     def _release_loader(self, loader):
         if loader in self._loaders:
@@ -346,6 +368,10 @@ class LoadingMixin:
                 if other is not None:
                     self.viewer.select(other.index)
                     self._fly((other.x, other.y, other.z), self._shot_at(other.game_position))
+            self.show_memory()
+            place, self._go_when_loaded = getattr(self, "_go_when_loaded", None), None
+            if place is not None and place[0] == self.chunk:
+                self._arrive(*place[1:])
             wanted, self._select_when_loaded = self._select_when_loaded, None
             made = next(
                 (

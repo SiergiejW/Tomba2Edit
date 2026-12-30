@@ -3,8 +3,9 @@
 
     pyinstaller main.spec
 
-It builds for the system it runs on: an .exe on Windows, an .app on macOS. A Mac build only runs on
-the kind of processor of the Python that made it, unless `target_arch` below is 'universal2' and all
+It builds for the system it runs on: an .exe on Windows, an .app on macOS, one executable file on
+Linux. .github/workflows/mac-linux.yml makes the last two for a release. A Mac build only runs on the
+kind of processor of the Python that made it, unless `target_arch` below is 'universal2' and all
 installed wheels are too. An unsigned .app has to be opened with right-click > Open the first time, or
 after:
 
@@ -76,13 +77,15 @@ _check_python()
 # Matched against the name each binary is bundled under, lowercased.
 #
 # Qt6Network has to stay: the update check (gui/updater.py) and Qt6Multimedia.dll need it.
-# libssl/libcrypto can go, because HTTPS goes through schannel.
+# libssl/libcrypto can go on Windows and macOS, because HTTPS goes through the system's own TLS.
 EXCLUDED_BINARIES = (
     "opengl32sw",
     "qt6pdf",
-    "qt6qml", "qt6quick", "qt6svg", "qt6dbus",
-    "libcrypto", "libssl",
+    "qt6qml", "qt6quick", "qt6svg",
 )
+# On Linux QtGui needs QtDBus, and HTTPS goes through OpenSSL.
+if not sys.platform.startswith("linux"):
+    EXCLUDED_BINARIES += ("qt6dbus", "libcrypto", "libssl")
 
 # Never imported by anything here; a hook or a stray reference can drag
 # them in regardless. QtNetwork stays for the reason above.
@@ -149,7 +152,10 @@ def _packed_resources():
     for code, strings in catalogs.items():
         catalog(code, [strings.get(key) for key in keys])
     source = root / "decomp/MAIN.EXE_US_DECOMP.c"
-    pack(source.name, source.read_bytes(), "decomp")
+    if source.is_file():
+        pack(source.name, source.read_bytes(), "decomp")
+    else:  # it is not in the repository
+        print(f"spec: {source.name} is missing - this build shows less C code")
     return files, set(catalogs)
 
 

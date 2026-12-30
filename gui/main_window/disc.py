@@ -85,6 +85,8 @@ class DiscMixin:
                 panel.set_image(track)
             except Exception:
                 pass
+        if not self.movie_panel.movies:
+            self.movie_panel.set_source(track)
         self._refresh_edit_status()
         if not quiet and not source_disc.is_raw_track(record):
             QMessageBox.information(
@@ -321,7 +323,11 @@ class DiscMixin:
 
     def _confirm_discard_session(self, opening):
         """Ask before replacing the session, only if there are unsaved changes, and list them."""
+        if not self.has_unsaved_work():
+            return True
         unsaved = []
+        if self._restored_work:
+            unsaved.append(_tr("work restored from the automatic copy"))
         if self.pending_txtd_edits:
             unsaved.append(_tr('{0} TXTD/TXT2 edit(s)').format(len(self.pending_txtd_edits)))
         if self.pending_file_edits:
@@ -348,12 +354,13 @@ class DiscMixin:
         )
         return proceed == QMessageBox.StandardButton.Yes
 
-    def export_bin(self, _checked=False, *, test_run=None, target=None):
+    def export_bin(self, _checked=False, *, test_run=None, target=None, patch=None, test_ready=None):
         """Write the edits into a copy of the disc's data track.
 
         Unlike Save ISO, this keeps the disc playable: only the sectors of edited files are
         rewritten, so the music and voice stay as they were. The audio track and the cue sheet are
-        copied along.
+        copied along. With `patch`, the track is temporary and its difference from the original is
+        written to that path.
         """
         import tempfile
 
@@ -400,6 +407,7 @@ class DiscMixin:
             and not sop_edits
             and not self.img_dirty
             and not voice_edits
+            and not self.movie_panel.replaced
             and not level_replacements
             # An edited sequence or a replaced sound effect changes TOMBA2.SND, which is written
             # below, so it has to be counted here.
@@ -408,15 +416,17 @@ class DiscMixin:
         ):
             QMessageBox.information(self, _tr("Nothing to save"), _tr("No edits are pending."))
             return
+        if test_run is None and not self.check_before_build():
+            return
         is_car = os.path.splitext(source)[1].lower() == ".car"
         extension = ".car" if is_car else ".bin"
         default = os.path.splitext(os.path.basename(source))[0] + " (edited)" + extension
         filters = (
             _tr("Special Edition disc (*.car);;Disc track (*.bin)") if is_car else _tr("Disc track (*.bin)")
         )
-        if test_run is None:
+        if test_run is None and patch is None:
             target, _ = QFileDialog.getSaveFileName(self, _tr("Save patched disc image"), default, filters)
-        if not target:
+        if not target and not patch:
             return
 
         edits = self._pack_pending_txtd_edits()
@@ -425,6 +435,8 @@ class DiscMixin:
         edits += self._pack_pending_file_edits()
         replacements = dict(level_replacements)
         with tempfile.TemporaryDirectory(prefix="tomba2bin_") as work:
+            if patch:
+                target = os.path.join(work, "patched" + extension)
             try:
                 if edits:
                     from formats.archive.repacker import repack_files
@@ -524,7 +536,12 @@ class DiscMixin:
             try:
                 if test_run is not None:
                     test_run.patch(replacements, self._mod_source)
-                notes = bin_writer.patch_track(source, target, replacements, quick_test=test_run is not None)
+                    if test_ready and test_ready(replacements, source, voice_edits):
+                        self.statusBar().clearMessage()
+                        return
+                notes = bin_writer.patch_track(
+                    source, target, replacements, quick_test=test_run is not None or patch is not None
+                )
                 if voice_edits:
                     bin_writer.write_sectors(target, voice_edits.sectors)
                     notes.append(
@@ -537,9 +554,18 @@ class DiscMixin:
                             else ""
                         )
                     )
+                if self.movie_panel.replaced:
+                    from formats.movies import movie_import
+
+                    written = movie_import.write_to_disc(target, self.movie_panel.replaced)
+                    notes.append(_tr("Movies replaced: {0}").format(", ".join(written)))
             except Exception as exc:
                 QMessageBox.critical(self, _tr("Save failed"), str(exc))
                 self.statusBar().clearMessage()
+                return
+            if patch:
+                self.statusBar().clearMessage()
+                self._write_patch(source, target, patch)
                 return
 
         # The track is already written at this point. An exception that leaves a slot would close
@@ -900,6 +926,7 @@ class DiscMixin:
             )
             return
 
+        self.movie_panel.set_replaced({})
         self._load_mainexe(self.iso_handler.extracted_files.get("MAIN.EXE"))
         self._load_bins(self.iso_handler.bin_overlays, self.iso_handler.extracted_files.get("SOP.BIN"))
 
@@ -925,6 +952,8 @@ class DiscMixin:
         )
         # If the Translation tab is already visible, load its data now.
         self._tab_changed()
+        self.mark_work_saved()
+        self.autosave.discard()
 
     def _fill_media_tabs(self, path, steps):
         """Read the disc's sound and movies one tab at a time, so that the window stays responsive."""
@@ -997,6 +1026,7 @@ class DiscMixin:
         if not confirmed and not self._confirm_discard_session("folder"):
             return
 
+        self.movie_panel.set_replaced({})
         # Extracted files cannot replace the disc image, so export_iso() needs an attached disc.
         self.voice_panel.reset_disc()
         self.sfx_panel.reset_bank()
@@ -1101,6 +1131,10 @@ class DiscMixin:
             self.movie_panel.set_source(candidate_dir)
             if self.movie_panel.movies:
                 break
+        else:
+            track = self.current_iso_path or (self.source_disc or {}).get("path")
+            if track and os.path.isfile(track):
+                self.movie_panel.set_source(track)
 
         # Load the saved character table and font page now, even if the Translation tab is not open,
         # and then refresh MAIN.EXE's preview, which uses them.
@@ -1118,6 +1152,8 @@ class DiscMixin:
         if selected:
             self.on_tree_selection_changed()
         self._restore_window_state(window_state)
+        self.mark_work_saved()
+        self.autosave.discard()
 
     def export_iso(self):
         """Rebuild the currently opened disc as a new .iso with the pending TXTD edits in

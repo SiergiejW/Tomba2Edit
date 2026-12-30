@@ -182,12 +182,14 @@ def boot_program(cue, build):
     return ['-exe', str(program)]
 
 
-def prepare(executable, cue, video=None):
+def prepare(executable, cue, video=None, *, live_port=None):
     """Build a throwaway portable instance beside the temporary test image."""
     root = executable.parent
     if not executable.name.lower().startswith('duckstation') or not (root / 'resources').is_dir():
         raise ValueError(_tr('Quick start needs a DuckStation Windows installation.'))
     config = _settings(executable, video.game_ini if video else GAME_INI)
+    if live_port:
+        config['Debug'] = {'EnableGDBServer': 'true', 'GDBServerPort': str(live_port)}
     if video is not None:
         video.restore(config, QSettings('Tomba2Edit', 'Tomba2Edit'))
     destination = Path(cue).parent / 'DuckStation'

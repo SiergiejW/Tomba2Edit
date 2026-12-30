@@ -389,6 +389,7 @@ MOVEMENT_ABOUT = (
     N_("Tomba's maximum speed. Dashing adds about a fifth."),
     N_('Speed lost every frame after letting go or turning back. Lower slides further.'),
     N_('Speed at the start of a jump. Higher jumps higher; some suits add to it.'),
+    N_('Initial horizontal speed when starting to run. Dashing also scales this value.'),
 )
 PROFILE_ABOUT = N_("The row for Tomba's current pants is used. In the Taboo state that state's "
                    "row is used instead.")
@@ -400,6 +401,7 @@ for i, profile in enumerate(PROFILES):
             (N_('Max speed'), 0x94D60 + i * 8, (6912, 7680, 8448, 8960)[i], 1024, 16000),
             (N_('Braking'), 0x94D62 + i * 8, 640, 1, 4096),
             (N_('Jump power'), 0x94D7C + i * 2, 14976 + i * 512, 7000, 24000),
+            (N_('Start speed'), 0x94D5C + i * 8, 3072, 1, 12000),
         ),
         MOVEMENT_ABOUT,
     ):
@@ -462,7 +464,7 @@ def read(fields, files):
         if (
             exe[at(0x94D54) : at(0x94D54) + 8] != bytes.fromhex('1020301820000000')
             or exe[at(0x94D84) : at(0x94D84) + 8] != bytes.fromhex('80bd00000011c012')
-            or any(exe[at(i) : at(i) + 2] != b'\x00\x0c' for i in range(0x94D5C, 0x94D7C, 8))
+            or any(at(i) != at(0x94D5C) + i - 0x94D5C for i in range(0x94D5C, 0x94D84, 2))
         ):
             raise ValueError('Unrecognized movement table.')
     if fields == TROLLEY:

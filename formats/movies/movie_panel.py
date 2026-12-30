@@ -6,6 +6,7 @@ instead.
 """
 
 import os
+import tempfile
 from contextlib import contextmanager
 
 import numpy as np
@@ -44,7 +45,7 @@ from formats.audio import audio_export
 from formats.movies import psxstr
 from gui.widgets import mascot
 from gui.widgets import panel_title
-from formats.movies import movie_export
+from formats.movies import movie_export, movie_import
 from formats.audio.transport_icons import set_glyph
 from gui.widgets.waveform import WaveView, peaks
 from formats.movies.movie_screen import MovieScreen, clock
@@ -131,6 +132,9 @@ class MoviePanel(QWidget):
         self.source = None
         self.movies = []
         self.movie = None
+        self.originals = {}  # name -> the disc's Movie
+        self.replaced = {}  # name -> file with its new sectors (formats/movies/movie_import.py)
+        self._work = None
         self._decoder = None
         self._cache = {}
         self._current = 0
@@ -277,7 +281,23 @@ class MoviePanel(QWidget):
         transport.addWidget(QLabel(_tr("Volume")))
         transport.addWidget(self.volume)
 
+        self.replace_button = QPushButton(_tr("Replace..."))
+        self.replace_button.setToolTip(
+            _tr(
+                "Use the picture, the sound or both from a video or audio file. The movie keeps its "
+                "length: a longer file is cut."
+            )
+        )
+        self.replace_button.clicked.connect(self._replace)
+        self.restore_button = QPushButton(_tr("Restore original"))
+        self.restore_button.setToolTip(_tr("Discard the replacement and use the disc's movie again"))
+        self.restore_button.clicked.connect(self._restore)
+
         exports = QHBoxLayout()
+        exports.addWidget(QLabel(_tr("Import")))
+        exports.addWidget(self.replace_button)
+        exports.addWidget(self.restore_button)
+        exports.addSpacing(12)
         exports.addWidget(QLabel(_tr("Export")))
         exports.addWidget(self.range_box)
         for button in (self.save_frame, self.save_frames, self.save_video, self.save_audio, self.save_str):
@@ -358,6 +378,8 @@ class MoviePanel(QWidget):
             )
             return
 
+        self.originals = {movie.name: movie for movie in self.movies}
+        self.movies = [self._shown(movie) for movie in self.movies]
         self.list.setRowCount(len(self.movies))
         for row, movie in enumerate(self.movies):
             sound = (
@@ -366,7 +388,7 @@ class MoviePanel(QWidget):
                 else _tr("not in a folder copy")
             )
             values = (
-                movie.name,
+                movie.name + (" *" if movie.name in self.replaced else ""),
                 str(len(movie.frames)),
                 clock(movie.duration),
                 f"{movie.width}x{movie.height}",
@@ -419,6 +441,7 @@ class MoviePanel(QWidget):
         self._decoder.start()
         self._enable(True)
         self.save_audio.setEnabled(self.movie.has_audio)
+        self.restore_button.setEnabled(self.movie.name in self.replaced)
         self._show_wave()
         self.show_frame(0)
         panel_title.set_info(
@@ -452,8 +475,10 @@ class MoviePanel(QWidget):
             self.save_audio,
             self.save_str,
             self.range_box,
+            self.replace_button,
         ):
             widget.setEnabled(on)
+        self.restore_button.setEnabled(on and self.movie is not None and self.movie.name in self.replaced)
 
     # --- showing frames ------------------------------------------------
 
@@ -872,6 +897,123 @@ class MoviePanel(QWidget):
                 + ("." if self.movie.raw else _tr(", picture only."))
             ),
         )
+
+    # --- importing ------------------------------------------------------
+
+    def _shown(self, movie):
+        path = self.replaced.get(movie.name)
+        try:
+            return movie_import.open_replaced(movie.name, path) if path else movie
+        except OSError:
+            return movie
+
+    def set_replaced(self, paths):
+        """Use {movie name: file} as the replaced movies, from a project or none for a new disc."""
+        if paths == self.replaced:
+            return
+        self.replaced = dict(paths)
+        if self.originals:
+            self._reload(self.movie.name if self.movie else None)
+
+    def _reload(self, name):
+        """Show the list again after a replacement and select movie `name`."""
+        self.stop()
+        for row, original in enumerate(self.originals.values()):
+            self.movies[row] = self._shown(original)
+            self.list.item(row, 0).setText(original.name + (" *" if original.name in self.replaced else ""))
+        names = list(self.originals)
+        self._chose(names.index(name) if name in names else 0)
+
+    def _replace(self):
+        if not self.movie:
+            return
+        original = self.originals[self.movie.name]
+        if not original.raw:
+            QMessageBox.information(
+                self,
+                _tr("Replace movie"),
+                _tr("Movies can only be replaced on a disc opened from its .cue or .bin file."),
+            )
+            return
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            _tr("Select a video or audio file"),
+            "",
+            _tr("Video and audio (*.mp4 *.mkv *.avi *.mov *.webm *.wav *.mp3 *.flac *.str);;All files (*)"),
+        )
+        if path:
+            self.replace_with(path)
+
+    def replace_with(self, path):
+        """Replace the current movie with a video, an audio file or an .STR of the same layout."""
+        from gui.dialogs.task_progress import run_task
+
+        original = self.originals[self.movie.name]
+        try:
+            if path.lower().endswith(".str") and movie_import.fits(original, path):
+                self._use(path)
+                return
+            info = movie_import.probe(path)
+            picture, sound = info["video"], info["audio"] and original.has_audio
+            if picture and sound:
+                box = QMessageBox(self)
+                box.setIcon(QMessageBox.Icon.Question)
+                box.setWindowTitle(_tr("Replace movie"))
+                box.setText(_tr("What should be taken from {0}?").format(os.path.basename(path)))
+                both = box.addButton(_tr("Picture and sound"), QMessageBox.ButtonRole.AcceptRole)
+                only_picture = box.addButton(_tr("Only the picture"), QMessageBox.ButtonRole.AcceptRole)
+                only_sound = box.addButton(_tr("Only the sound"), QMessageBox.ButtonRole.AcceptRole)
+                box.addButton(QMessageBox.StandardButton.Cancel)
+                box.setDefaultButton(both)
+                box.exec()
+                if box.clickedButton() not in (both, only_picture, only_sound):
+                    return
+                picture = box.clickedButton() is not only_sound
+                sound = box.clickedButton() is not only_picture
+            base = self.movie  # keeps an earlier replacement of the other part
+            handle, target = tempfile.mkstemp(suffix=".str", dir=self._work_dir())
+            os.close(handle)
+
+            def work(progress):
+                movie_import.replace(
+                    base,
+                    target,
+                    movie_import.frames(path, base) if picture else None,
+                    movie_import.sound(path, base) if sound else None,
+                    progress,
+                )
+
+            self.stop()
+            run_task(self, _tr("Replace movie"), _tr("Converting {0}...").format(os.path.basename(path)), work)
+        except Exception as exc:
+            QMessageBox.critical(self, _tr("Could not replace the movie"), str(exc))
+            return
+        self._use(target)
+        text = _tr("{0} was replaced. Save the project or build the disc to keep it.").format(original.name)
+        difference = info["seconds"] - original.duration
+        if info["seconds"] and difference > 0.5:
+            text += " " + _tr("The file is {0:.1f} s longer than the movie, so its end was cut.").format(difference)
+        elif info["seconds"] and difference < -0.5:
+            text += " " + _tr("The file is {0:.1f} s shorter than the movie, so the rest is black and silent.").format(
+                -difference
+            )
+        panel_title.set_info(self.status, text)
+
+    def _use(self, path):
+        name = self.movie.name
+        self.replaced = {**self.replaced, name: path}
+        self._reload(name)
+
+    def _restore(self):
+        if self.movie and self.movie.name in self.replaced:
+            name = self.movie.name
+            self.replaced = {n: p for n, p in self.replaced.items() if n != name}
+            self._reload(name)
+
+    def _work_dir(self):
+        if self._work is None:
+            self._work = tempfile.TemporaryDirectory(prefix="tomba2edit_movies_", ignore_cleanup_errors=True)
+        return self._work.name
 
     # --- shutting down --------------------------------------------------
 

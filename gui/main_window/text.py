@@ -228,38 +228,128 @@ class TextMixin:
         records = self._records_for_file(entry)
         self._write_text_export(records, f"{entry['address']:08X}.json")
 
-    def export_text_all(self):
-        """The disc's whole script - every text file in the DAT, plus
-        MAIN.EXE's and SOP.BIN's pools where they are readable."""
+    def all_text_records(self):
+        """(records, what could not be read) of the whole script: every text file in the DAT, and the
+        texts of MAIN.EXE and SOP.BIN."""
         from formats.text import translation_io
 
+        records, failed = [], []
+        for entry in self._text_files():
+            try:
+                records += self._records_for_file(entry)
+            except Exception as exc:
+                failed.append(f"{entry['label']}: {exc}")
+        exe = getattr(self.mainexe_viewer, "entries", None)
+        if exe:
+            records += translation_io.pool_records("mainexe", exe, "MAIN.EXE")
+        sop = getattr(getattr(self.bins_viewer, "sop_viewer", None), "entries", None)
+        if sop:
+            records += translation_io.pool_records("sop", sop, "SOP.BIN")
+        else:
+            failed.append(
+                _tr("SOP.BIN is not open. Select it in the BINs tab first to include its story text")
+            )
+        return records, failed
+
+    def original_texts(self):
+        """Every text of the original disc as a set, or None without the disc."""
+        import struct
+        import tempfile
+
+        from formats.audio.voices import voice
+        from formats.executable.mainbin_editor import _mainbin_entries
+        from formats.executable.sop_editor import sop_entries
+        from formats.text import txt2, txtd
+
+        image = self.require_source_disc(_tr("compare the texts with the original"))
+        if not image:
+            return None
+        idx = voice.extract_file(image, "TOMBA2.IDX") or b""
+        texts = set()
+        with tempfile.TemporaryDirectory(prefix="tomba2bin_") as work:
+            dat = os.path.join(work, "TOMBA2.DAT")
+            with open(dat, "wb") as f:
+                f.write(voice.extract_file(image, "TOMBA2.DAT") or b"")
+            for entry in self._text_files():
+                at = entry["chunk"] * 0x800
+                if at + 0x800 > len(idx):
+                    continue
+                dat_start, _end, count = struct.unpack_from("<3I", idx, at + 8)
+                if entry["file"] >= count:
+                    continue
+                pointer = struct.unpack_from("<I", idx, at + 20 + 4 * entry["file"])[0]
+                if pointer >> 24 != entry["id"]:
+                    continue
+                address = dat_start + (pointer & 0xFFFFFF)
+                if entry["kind"] == "TXTD":
+                    groups = txtd.preview(dat, address, verbose=False).get("entries", [])
+                    texts.update(e["text"] for group in groups for e in group.get("entries", []))
+                else:
+                    data = txt2.preview(dat, address, size=entry["size"], id_val=entry["id"])
+                    texts.update(e["text"] for e in data.get("entries", []))
+            for name, parser in (("MAIN.EXE", _mainbin_entries), ("SOP.BIN", sop_entries)):
+                path = os.path.join(work, name)
+                with open(path, "wb") as f:
+                    f.write(voice.extract_file(image, name) or b"")
+                try:
+                    texts.update(e["text"] for e in parser(path))
+                except ValueError:
+                    pass  # a build whose layout is not known: its texts are not listed either
+        return texts
+
+    def show_text_entry(self, identifier):
+        """Open the entry with a translation_io id in its own tab."""
+        from formats.text import translation_io
+
+        kind, address, *rest = translation_io.parse_id(identifier)
+        if kind == "mainexe":
+            self.main_tabs.setCurrentWidget(self.mainexe_viewer)
+            viewer, key = self.mainexe_viewer, address
+        elif kind == "sop":
+            self.main_tabs.setCurrentWidget(self.bins_viewer)
+            row = self.bins_viewer._sop_item
+            if row is not None:
+                self.bins_viewer.tree.setCurrentIndex(row.index())
+            viewer, key = self.bins_viewer.sop_viewer, address
+        else:
+            if not self.reveal_address(address):
+                return
+            viewer = self.txtd_viewer if kind == "txtd" else self.txt2_viewer
+            key = tuple(rest) if kind == "txtd" else rest[0]
+        item = viewer._entry_items.get(key)
+        if item is not None:
+            viewer.tree.setCurrentIndex(item.index())
+            viewer.tree.scrollTo(item.index())
+
+    def open_quests(self):
+        """Mods > Quests."""
+        from gui.dialogs import quests
+
+        return quests.edit(self)
+
+    def open_script_search(self):
+        """Translation > Find and Replace."""
         if not self.dat_file:
             QMessageBox.information(self, _tr("No disc open"), _tr("Open an ISO or a CD folder first."))
             return
-        records = []
-        failed = []
+        from gui.dialogs.script_search import ScriptSearch
+
+        if self._script_search is None:
+            self._script_search = ScriptSearch(self)
+        self._script_search.originals = None  # another disc may have been opened since
+        self._script_search.show()
+        self._script_search.raise_()
+        self._script_search.activateWindow()
+
+    def export_text_all(self):
+        """The disc's whole script - every text file in the DAT, plus
+        MAIN.EXE's and SOP.BIN's pools where they are readable."""
+        if not self.dat_file:
+            QMessageBox.information(self, _tr("No disc open"), _tr("Open an ISO or a CD folder first."))
+            return
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            for entry in self._text_files():
-                try:
-                    records += self._records_for_file(entry)
-                except Exception as exc:
-                    failed.append(f"{entry['label']}: {exc}")
-            exe = getattr(self.mainexe_viewer, "entries", None)
-            if exe:
-                records += translation_io.pool_records("mainexe", exe, "MAIN.EXE")
-            sop = getattr(getattr(self.bins_viewer, "sop_viewer", None), "entries", None)
-            if sop:
-                records += translation_io.pool_records("sop", sop, "SOP.BIN")
-            else:
-                # SOP.BIN is only read when it is picked in the BINs tab, so it is loaded here.
-                # Otherwise the export would be missing twelve lines.
-                failed.append(
-                    _tr(
-                        "SOP.BIN is not open. Select it in the BINs tab first to include its "
-                        "story text"
-                    )
-                )
+            records, failed = self.all_text_records()
         finally:
             QApplication.restoreOverrideCursor()
         if failed:
@@ -949,8 +1039,7 @@ class TextMixin:
                     twin_chunk, twin_file = where[0]
                     edits.append({"area": twin_chunk, "file_idx": twin_file, "data": packed_bytes})
         except txtd_packer.TxtdPackError as e:
-            QMessageBox.critical(
-                self,
+            self._show_save_error(
                 _tr("Text encoding error"),
                 _tr(
                     "Couldn't encode an entry's text:\n\n{0}\n\nFix that entry and try exporting again."

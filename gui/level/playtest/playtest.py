@@ -499,9 +499,36 @@ class _Folder:
         shutil.rmtree(self.name, ignore_errors=True)
 
 
-def launch(panel, *, repeat=False):
+def live_reload(panel):
+    if not panel.scene or panel._loading:
+        QMessageBox.information(panel, _tr('Live Reload'), _tr('Load a level in the Level Editor first.'))
+        return
+    if panel.viewer.test_action.isEnabled():
+        launch(panel, repeat=True, reload=True)
+
+
+def launch(panel, *, repeat=False, reload=False):
+    from gui.level.playtest.live import Session, Snapshot, local_port
+
     window = panel.window()
     work = None
+    previous_session = getattr(panel, '_live_session', None) if reload else None
+    if previous_session and previous_session.project != str(window.dat_file):
+        previous_session = None
+    snapshot = None
+    applied = False
+
+    def prepare_test(files, source, voice):
+        nonlocal snapshot, applied
+        snapshot = Snapshot.capture(files, source, voice)
+        if previous_session:
+            try:
+                applied = previous_session.update(snapshot)
+            except (OSError, ValueError) as error:
+                # Do not silently discard a running test after a failed RAM write.
+                raise ValueError(_tr('Live Reload failed. Start a new Test run.') + ' ' + str(error)) from error
+        return applied
+
     try:
         selection = getattr(panel, '_last_test_run', None) if repeat else None
         if selection and getattr(panel, '_test_view', None) != panel.view_box.currentData():
@@ -531,12 +558,21 @@ def launch(panel, *, repeat=False):
         panel.viewer.test_action.setEnabled(False)
         work = _Folder()
         target = str(Path(work.name) / 'Playtest.bin')
-        cue = window.export_bin(test_run=run, target=target)
+        cue = window.export_bin(test_run=run, target=target, test_ready=prepare_test)
         if not cue:
             work.cleanup()
+            if applied:
+                message = {
+                    'movement': _tr('Movement updated in DuckStation and verified.'),
+                    'actors': _tr('Updated active actors until respawn. F5 rebuilds the test disc.'),
+                    'unchanged': _tr('No new changes. F5 starts a fresh test.'),
+                }[applied]
+                window.statusBar().showMessage(message, 10000)
+                panel.viewer.show_status(message, done=True)
             return
         extra = []
         video = None
+        port = None
         from gui.level.playtest import quick_start
 
         if os.name == 'nt' and window._theme_settings.value('playtest/quick', True, bool):
@@ -546,8 +582,10 @@ def launch(panel, *, repeat=False):
                     window._theme_settings.value('playtest/rememberVideo', True, bool),
                     panel.scene.build_name,
                 )
-                executable, extra = quick_start.prepare(executable, cue, video)
+                port = local_port()
+                executable, extra = quick_start.prepare(executable, cue, video, live_port=port)
             except (OSError, ValueError, configparser.Error) as exc:
+                port = None
                 video = None
                 message = _tr(
                     'Quick start is unavailable. Use your regular DuckStation settings and memory cards?'
@@ -569,8 +607,19 @@ def launch(panel, *, repeat=False):
             [str(executable), '-batch', '-fastboot', *extra, cue], cwd=executable.parent
         )
         panel._last_test_run = selection
+        panel._live_session = Session(process, port, snapshot, str(window.dat_file)) if port else None
         threading.Thread(target=_cleanup, args=(process, work, video), daemon=True).start()
-        panel.viewer.show_status(_tr('Test run started in DuckStation.'), done=True)
+        message = _tr('Test run started in DuckStation.')
+        if previous_session and previous_session.process.poll() is None and port:
+            # Only replace an isolated, memory-card-free test after its
+            # successor was built and launched successfully.
+            try:
+                previous_session.process.terminate()
+                message = _tr('Reloaded the test from its starting point.')
+            except OSError:
+                message = _tr('New test started. Close the previous test window manually.')
+        panel.viewer.show_status(message, done=True)
+        window.statusBar().showMessage(message, 8000)
     except (ValueError, OSError) as exc:
         if work is not None:
             work.cleanup()

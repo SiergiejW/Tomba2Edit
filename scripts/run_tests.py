@@ -1,0 +1,59 @@
+"""Runs every test file in its own process, several at a time:
+
+    python scripts/run_tests.py [name ...]
+
+A name is a part of a file name, for example `quests`. Tests that need the game's files are skipped
+where those are not in tomba2/. Without a screen, set QT_QPA_PLATFORM=offscreen: it has no OpenGL, so
+the drawing tests are skipped too.
+"""
+
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+# The longest ones, started first.
+SLOW = (
+    "character_swap guests minigame_areas machines slide new_levels npc_page_flow warp_sounds "
+    "warp_destinations native_cpu"
+).split()
+TIMEOUT = 1500
+
+
+def run(path):
+    """(file name, exit code, tests run, tests skipped, output)"""
+    # Its own TEMP: the program deletes its old temporary folders when it starts.
+    with tempfile.TemporaryDirectory(prefix="tests_", ignore_cleanup_errors=True) as temp:
+        env = dict(os.environ, TEMP=temp, TMP=temp, TMPDIR=temp, PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
+        env["PYTHONPATH"] = str(ROOT / "tests")
+        command = [sys.executable, "-m", "unittest", "discover", "-v", "-t", ".", "-s", "tests", "-p", path.name]
+        try:
+            done = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, timeout=TIMEOUT)
+            code, text = done.returncode, done.stderr.decode("utf-8", "replace")
+        except subprocess.TimeoutExpired:
+            code, text = 1, f"no result after {TIMEOUT} seconds"
+    ran = re.search(r"Ran (\d+) test", text)
+    if not ran:
+        code = code or 1  # it ended before unittest could report
+    return path.name, code, int(ran[1]) if ran else 0, text.count("... skipped"), text
+
+
+def main(names):
+    files = [p for p in sorted((ROOT / "tests").glob("test_*.py")) if not names or any(n in p.name for n in names)]
+    files.sort(key=lambda p: next((n for n, name in enumerate(SLOW) if p.stem == "test_" + name), len(SLOW)))
+    with ThreadPoolExecutor(max(1, min(7, (os.cpu_count() or 2) - 1))) as pool:
+        results = list(pool.map(run, files))
+    failed = [r for r in results if r[1]]
+    for name, code, _ran, _skipped, text in failed:
+        print(f"\n=== {name} (exit code {code})\n{text[-6000:]}")
+    print(f"\n{len(files)} files, {sum(r[2] for r in results)} tests, {sum(r[3] for r in results)} skipped")
+    print("Failed: " + ", ".join(r[0] for r in failed) if failed else "All passed")
+    return bool(failed) or not files
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

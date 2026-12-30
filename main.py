@@ -1,4 +1,5 @@
 import sys
+from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QApplication
 from gui.i18n import tr as _tr
 
@@ -42,7 +43,8 @@ def _install_crash_report():
                 _tr("Tomba2Edit hit a bug"),
                 _tr(
                     "{0}: {1}\n\nThe full traceback is in:\n{2}\n\nThe program has to close now. "
-                    "Saved files are not affected; unsaved edits are lost."
+                    "Saved files are not affected. Unsaved work can be restored from the last "
+                    "automatic copy at the next start."
                 ).format(kind.__name__, value, log),
             )
         except Exception:
@@ -78,6 +80,7 @@ def main():
     i18n.install(app)
     window = MainWindow()
     window.show()
+    QTimer.singleShot(0, window.offer_restore)
     from gui import updater
 
     updater.schedule_startup_check(window, version)
@@ -86,7 +89,6 @@ def main():
     # crash.log.
     try:
         import faulthandler
-        from PyQt6.QtCore import QTimer
 
         stream = globals().get("_fault_log")
         if stream is not None:
