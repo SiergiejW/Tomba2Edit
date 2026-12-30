@@ -1,4 +1,4 @@
-"""Levels > Level Map: every level as a box and every door or warp between levels as an arrow."""
+"""File > Level Map: every level as a box and every door or warp between levels as an arrow."""
 
 import math
 

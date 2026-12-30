@@ -31,7 +31,8 @@ waterfalls have the same positions and animations as in the game.
 ### Editing and adding objects
 
 Click an object to select it, then drag it or type its position. Chests, crystals, items, weapons and
-enemies can be added from the palette at the bottom. *Test run* starts the level in DuckStation to test the change.
+enemies can be added from the palette at the bottom. `Ctrl+click` selects several objects, to move, copy,
+duplicate or delete them together. *Test run* starts the level in DuckStation to test the change.
 
 ![A barrel seesaw selected in the town](docs/screenshots/level-objects.png)
 
@@ -49,7 +50,8 @@ DuckStation is not included and has to be installed separately.
 * **Live Reload** changes the game that is already running, and Tomba stays where he is. Changes to level
   geometry, collision, dialogue, event scripts and object settings are visible at once. Added and removed
   objects, textures and music appear after you enter the level again. If a change does not fit in the running
-  game, the editor says so and leaves it as it was. Live Reload needs Windows and the *Quick start* option.
+  game, the editor says so and leaves it as it was. It needs the *Quick start* option, and works on Windows
+  and with the DuckStation AppImage on Linux (not tried there yet). See [Live Reload](docs/live-reload.md).
 
 ### Adding new levels
 
@@ -93,7 +95,8 @@ move the camera. Actions can be edited, reordered, added and deleted.
 
 The game can be translated into other languages: dialogue, item names, menus and place names. Edited
 text is previewed in the game's dialogue box, and its voice clip can be played. The whole script can be
-exported to JSON or plain text, translated in another program and imported again.
+exported to JSON, a spreadsheet (CSV), Poedit and Weblate (PO) or plain text, translated in another program
+and imported again. See [translating the game](docs/translating.md).
 
 ![A line of dialogue with its preview](docs/screenshots/text-editing.png)
 
@@ -144,6 +147,8 @@ Play the music, edit its notes or replace a track, and save the movies as video 
 
 Your original disc image is never changed by saving a project.
 
+[Your first mod](docs/first-mod.md) goes through these steps with an example.
+
 ISO images, extracted folders and Special Edition CAR images are supported too, but a plain ISO cannot
 contain the voices and the streamed music. See [disc images](docs/disc-images.md) for details and
 [version support](docs/version-support.md) for the European, Japanese and demo releases.
@@ -173,10 +178,13 @@ contain the voices and the streamed music. See [disc images](docs/disc-images.md
 * Save an animation or a level view as a GIF
 
 **Text**
-* Export the whole script to JSON or plain text for translation, and import it again
+* Export the whole script with the original lines and speakers to JSON, CSV, PO or plain text, and import the
+  translation
+* Keep a glossary of names, and mark the lines that need another look
 * Find and replace in all texts, and list the ones that are not translated or too long for the screen
 * Edit item names, menus and place names
 * Edit quests: their names, AP rewards and order in the menu, and which quest a place in the game uses
+* Add one new quest, in the only record that the game left empty
 * Japanese text, including characters from the console's BIOS font
 
 **Sound and movies**
@@ -186,10 +194,14 @@ contain the voices and the streamed music. See [disc images](docs/disc-images.md
 * Replace the picture or the sound of a movie with your own video or audio file (also needs ffmpeg)
 
 **Projects and discs**
-* Share a mod as an xdelta or PPF patch, which does not contain the whole game, and apply such patches
+* Share a mod as an xdelta or PPF patch, which does not contain the whole game, and apply such patches. A text
+  file with the mod's title, version and required disc is written next to it. See
+  [sharing a mod](docs/sharing-mods.md).
 * Check a project before building it: doors that lead nowhere, floors without collision, letters missing
   from the font and full memory
-* List what a project changes, restore parts of it, and merge another project into it
+* See which level leads to which on a map, with the levels that have no way in or out
+* List what a project changes, restore parts of it, and merge another project into it. See
+  [working with other people](docs/merging-projects.md).
 * Recover unsaved work after a crash from an automatic copy, saved every 5 minutes
 * Replace any file and rebuild the disc
 * [Skip the intro](docs/skip-intro.md) and go straight to the title screen
@@ -216,6 +228,8 @@ Hold the **right mouse button** to look around and move with the keys.
 | `Shift` + middle-drag           | Pan                              |
 | Wheel                           | Zoom                             |
 | Click                           | Select; click again for one part |
+| `Ctrl` + click                  | Select several objects           |
+| `Ctrl` + `D`                    | Duplicate the selection          |
 | `F`                             | Move to the selection            |
 
 **On a trackpad:** scroll or pinch to zoom, `Shift` + scroll to pan, and drag with `Alt` (`Option` on
