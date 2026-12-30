@@ -43,6 +43,7 @@ from formats.blender import gltf_export
 from gui.widgets.origin_axes import OriginAxes
 from gui.i18n import tr as _tr, N_
 from gui.widgets.row_hover import whole_rows
+from gui.widgets.halo import Halo
 
 
 class SCLDViewer(CameraEventMixin, QOpenGLWidget):
@@ -204,11 +205,13 @@ class SCLDViewer(CameraEventMixin, QOpenGLWidget):
 
         self.stats_label = QLabel(self)
         self.stats_label.setObjectName("viewerOverlay")
+        Halo(self.stats_label)
         self.stats_label.raise_()
 
         self.controls_label = QLabel(self)
         self.controls_label.setObjectName("viewerOverlay")
         self.controls_label.setText(_tr(CONTROLS_HINT))
+        Halo(self.controls_label)
         self.controls_label.raise_()
 
         layout = QVBoxLayout(self)

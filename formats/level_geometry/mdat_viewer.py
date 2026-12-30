@@ -30,6 +30,7 @@ from formats.level_collision.scld_render import UNIT_SCALE, room_bounds, entries
 import ctypes
 from PyQt6.QtWidgets import QVBoxLayout, QLabel, QToolBar, QMessageBox, QStyle
 from gui.i18n import tr as _tr
+from gui.widgets.halo import Halo
 
 # The selection outline: yellow for the selected polygon, darker amber for the other polygons of its
 # drawmap entry.
@@ -200,12 +201,14 @@ class MDATViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         # paintGL().
         self.stats_label = QLabel(self)
         self.stats_label.setObjectName("viewerOverlay")
+        Halo(self.stats_label)
         self.stats_label.raise_()
 
         # Controls hint overlay - static, bottom-right corner.
         self.controls_label = QLabel(self)
         self.controls_label.setObjectName("viewerOverlay")
         self.controls_label.setText(_tr("Left-click: select polygon\n") + _tr(CONTROLS_HINT))
+        Halo(self.controls_label)
         self.controls_label.raise_()
         from gui.widgets.camera_controls import install_orbit_view
 

@@ -40,6 +40,7 @@ from game import labels
 from game.objects import placement
 from formats.models.smst_parser import parse_smst, read_smst_bytes
 from gui.i18n import tr as _tr
+from gui.widgets.halo import Halo
 
 # World units per GL unit. A level is thousands of units across and uses 1000
 # (formats/level_collision/scld_render.UNIT_SCALE). A character is about 200, so it needs a smaller
@@ -343,11 +344,13 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
         self.stats_label = QLabel(self)
         self.stats_label.setObjectName("viewerOverlay")
+        Halo(self.stats_label)
         self.stats_label.raise_()
 
         self.controls_label = QLabel(self)
         self.controls_label.setObjectName("viewerOverlay")
         self.controls_label.setText(_tr(CONTROLS_HINT))
+        Halo(self.controls_label)
         self.controls_label.raise_()
         from gui.widgets.camera_controls import install_orbit_view
 

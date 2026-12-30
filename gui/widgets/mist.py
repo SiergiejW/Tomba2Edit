@@ -41,9 +41,10 @@ void look(out vec3 eye, out vec3 ray){
 }
 """
 
-# r: how much mist is on the ray, g: how much light it catches.
+# r: how much mist is on the ray, g: how much light it catches, b: how far the layers of a sky are
+# pushed up or down there.
 CLOUD = RAY + """
-uniform float time, reach, scale;
+uniform float time, reach, scale, layered;
 
 float hash(vec3 p){
     p = fract(p*.3183099+.1);
@@ -69,9 +70,37 @@ float billow(vec3 p){
     vec3 go = vec3(.10,.17,-.08)*time;
     return .5*(layers(p+1.5*bend+go) + layers(p*1.07-1.5*bend.zxy-go+11.));
 }
+// Round puffs: high in the middle of each cell and low where the cells meet.
+float puffs(vec3 p){
+    vec3 i = floor(p), f = fract(p);
+    float near = 1.;
+    for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) for(int z=-1;z<=1;z++){
+        vec3 c = vec3(x,y,z), at = i+c;
+        vec3 d = c + .15 + .7*vec3(hash(at),hash(at+37.),hash(at+71.)) - f;
+        near = min(near, dot(d,d));
+    }
+    return 1.-near;
+}
+float cumulus(vec3 p){
+    return .47*puffs(p) + .27*puffs(p*2.3+3.) + .16*puffs(p*4.9+8.) + .10*puffs(p*10.3+1.);
+}
+void clouds(vec3 ray){
+    vec3 p = ray*vec3(2.6,4.2,2.6) + vec3(.014*time,0.,.008*time);
+    p += .2*(vec3(noise(p*1.7+4.), noise(p*1.7+13.), noise(p*1.7+29.)) - .5);  // no even circles
+    float where = layers(p*.62+20.);  // gathers them into banks, with open sky between
+    float full = cumulus(p), above = cumulus(p+vec3(.05,.17,.03));
+    float thick = smoothstep(.0,.34, full - .40 - .95*(.62-where));
+    float light = clamp(.55 + 2.6*(full-above), 0., 1.);
+    // The layers have the soft lumps of the clouds on their edges.
+    color = vec4(thick, thick*light, .5 + .9*(where-.5) + .5*(full-.62), 1.);
+}
 void main(){
     vec3 eye, ray;
     look(eye, ray);
+    if(layered>0.){
+        clouds(ray);
+        return;
+    }
     const int STEPS = 14;
     float far = 5.2, each = far/float(STEPS), clear = 1., light = 0.;
     for(int i=0;i<STEPS;i++){
@@ -93,13 +122,26 @@ SCENE = RAY + """
 uniform sampler2D cloud;
 uniform vec3 ground, glow, mist, lit, grid;
 uniform float floorY, size;
+uniform float layered;  // 1: a sky of five layers of colour with white clouds
+uniform vec3 layer0, layer1, layer2, layer3, layer4;  // from the bottom
 
+vec3 sky(float height){
+    vec3 rgb = mix(layer0, layer1, smoothstep(.05,.30,height));
+    rgb = mix(rgb, layer2, smoothstep(.20,.50,height));
+    rgb = mix(rgb, layer3, smoothstep(.45,.72,height));
+    return mix(rgb, layer4, smoothstep(.66,1.,height));
+}
 void main(){
     vec3 eye, ray;
     look(eye, ray);
-    vec2 fog = texture(cloud, screen*.5+.5).rg;
+    vec3 fog = texture(cloud, screen*.5+.5).rgb;
     vec3 rgb = mix(ground, glow, .55*exp(-1.7*dot(screen,screen)));
-    rgb = mix(rgb, mix(mist,lit,clamp(fog.g/max(fog.r,.001),0.,1.)), fog.r);
+    vec3 shade = mist;
+    if(layered>0.){
+        rgb = sky(.5 + .42*screen.y + .3*(ray.y+.17) + (fog.b-.5)*.5);
+        shade = mix(rgb, mist, .25) * vec3(.93,.95,.98);
+    }
+    rgb = mix(rgb, mix(shade,lit,clamp(fog.g/max(fog.r,.001),0.,1.)), fog.r*mix(1.,.86,layered));
     if(size>0.){
         float t = (floorY-eye.y)/min(-.0001,ray.y);
         vec2 at = (eye+t*ray).xz, pos = at/size;
@@ -110,12 +152,16 @@ void main(){
             rgb = mix(rgb, grid, exp(-.009*dot(pos,pos))*min(1.,line*.13+point*.27));
         }
     }
-    rgb *= 1.-.12*dot(screen,screen);
+    rgb *= 1.-.12*(1.-layered)*dot(screen,screen);
     // Less than one step of colour, so that the soft gradients show no bands.
     float grain = fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     color = vec4(rgb + (grain-.5)/255., 1.);
 }
 """
+
+
+# A sky in layers, from the bottom to the top: {theme: colours}.
+SKIES = {"modern_pink": ("#ffffff", "#dfe1e6", "#a9d2ee", "#fbeeb0", "#f3a0a4")}
 
 
 def _rgb(name):
@@ -129,6 +175,10 @@ def colours():
     first, second = _rgb(c['accent']), _rgb(c['accent2'])
     ground = np.array(theme.view_background((.03, .03, .045)))
     mix = lambda a, b, part: a + (b - a) * part
+    sky = SKIES.get(theme._current_theme)
+    if sky:
+        return dict({f'layer{n}': _rgb(colour) for n, colour in enumerate(sky)}, ground=ground, glow=ground,
+                    mist=_rgb('#f6f3f8'), lit=np.ones(3), grid=mix(first, np.zeros(3), .45))
     if ground.mean() > .5:
         return dict(ground=mix(ground, first, .05), glow=mix(ground, np.ones(3), .6),
                     mist=mix(ground, first, .34), lit=mix(np.ones(3), second, .12),
@@ -194,18 +244,21 @@ class Mist:
                 GL.glTexParameteri(GL.GL_TEXTURE_2D, side, GL.GL_LINEAR)
             for side in (GL.GL_TEXTURE_WRAP_S, GL.GL_TEXTURE_WRAP_T):
                 GL.glTexParameteri(GL.GL_TEXTURE_2D, side, GL.GL_CLAMP_TO_EDGE)
+        values = {name: QVector3D(*(float(v) for v in rgb)) for name, rgb in colours().items()}
+        layered = 1. if 'layer0' in values else 0.
         unproject = view._model_view_projection().inverted()[0]
         self.buffer.bind()
         GL.glViewport(0, 0, small.width(), small.height())
         self._fill(self.cloud, dict(
             unproject=unproject, time=20. if still else float(monotonic() - self.epoch + 20.),
-            reach=float(view.camera_controls.orbit_distance), scale=float(view.scene_radius or 5.)))
+            layered=layered, reach=float(view.camera_controls.orbit_distance),
+            scale=float(view.scene_radius or 5.)))
         GL.glBindFramebuffer(GL.GL_FRAMEBUFFER, int(target))
         GL.glViewport(x, y, width, height)
         GL.glActiveTexture(GL.GL_TEXTURE0)
         GL.glBindTexture(GL.GL_TEXTURE_2D, self.buffer.texture())
-        values = {name: QVector3D(*(float(v) for v in rgb)) for name, rgb in colours().items()}
         values.update(unproject=unproject, cloud=0, size=0. if floor is None else float(size),
+                      layered=layered,
                       floorY=float(floor or 0.))
         self._fill(self.scene, values)
         GL.glBindTexture(GL.GL_TEXTURE_2D, 0)

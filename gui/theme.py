@@ -91,16 +91,14 @@ QToolBar#viewerToolbar QToolButton[mode="true"]:checked {
     background-color: rgba(255, 255, 255, 240);
 }
 QLabel#viewerOverlay {
-    background-color: rgba(0, 0, 0, 128);
-    color: white;
+    /* its colours come from gui/widgets/halo.py */
+    background-color: transparent;
     padding: 4px 6px;
-    border-radius: 4px;
     font-family: Consolas, monospace;
     font-size: 11px;
 }
 QLabel#viewerOverlay[stacked="true"] {
     padding: 1px 6px;
-    border-radius: 2px;
 }
 QLabel#panelTitle {
     color: #b8b8b8;
@@ -265,7 +263,6 @@ QToolBar#viewerToolbar QToolButton[mode="true"]:checked {{
 }}
 QLabel#viewerOverlay {{
     background-color: transparent;
-    color: #ffffff;
     border: none;
     padding: 2px 4px;
 }}
@@ -754,11 +751,14 @@ QPushButton[themeGlyph] {{
     min-width: 22px;
     min-height: 22px;
 }}
-QPushButton[themeGlyph="play"], QPushButton[themeGlyph="pause"] {{
+QPushButton[themeGlyph="play"], QPushButton[themeGlyph="pause"],
+QToolButton[themeGlyph="play"], QToolButton[themeGlyph="pause"],
+QToolButton[themeGlyph="play"]:checked, QToolButton[themeGlyph="pause"]:checked {{
     background-color: {c["accent"]};
     border-color: {c["accent"]};
 }}
-QPushButton[themeGlyph="play"]:hover, QPushButton[themeGlyph="pause"]:hover {{
+QPushButton[themeGlyph="play"]:hover, QPushButton[themeGlyph="pause"]:hover,
+QToolButton[themeGlyph="play"]:hover, QToolButton[themeGlyph="pause"]:hover {{
     background-color: {c["accent_hover"]};
     border-color: {c["accent_hover"]};
 }}
@@ -1184,18 +1184,13 @@ QToolBar#viewerToolbar QToolButton[mode="true"]:checked {{
     background-color: {_rgba(_mix(c["raised"], "#ffffff", 0.7 if is_bright() else 0.22), 235)};
 }}
 QLabel#viewerOverlay {{
-    background-color: rgba(17, 17, 17, 200);
-    color: #b0b0b0;
-    border: 1px solid rgba(255, 255, 255, 30);
+    background-color: transparent;
     padding: 6px 8px;
-    border-radius: 8px;
     font-family: Consolas, "Cascadia Mono", monospace;
     font-size: 11px;
 }}
 QLabel#viewerOverlay[stacked="true"] {{
-    border: none;
     padding: 2px 8px;
-    border-radius: 3px;
 }}
 QLabel#panelTitle {{
     color: {c["dim"]};

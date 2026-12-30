@@ -1,16 +1,18 @@
 """Character tables, actor dialogue and shortcuts into the existing editors."""
 from collections import defaultdict
+from dataclasses import replace
 from pathlib import Path
 import struct
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QCursor
 from PyQt6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton, QSpinBox, QSplitter,
-    QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QTabWidget, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget, QWidgetAction,
 )
 
+from formats.audio import transport_icons
 from game.builds import game_build
 from game.characters import dialogues, portrait, sounds, stats
 from game.playtest import gameplay_settings as gs
@@ -344,29 +346,67 @@ class Roster(QWidget):
         if not item:
             return
         action = item.data(ROLE)
+        place = self.actions.viewport().mapToGlobal(point)
+        if self.category not in SIMULATED or not action.start or self.preview.sounds_of(action) is not None:
+            self.action_menu(action, place)
+            return
+        # Only a run of the action tells all of its sounds.
+        self.actions.setCurrentItem(item)
+        self.play_action(item)
+
+        def ready(_result):
+            if self.actions.currentRow() == row and self.actions.isVisible():
+                QTimer.singleShot(0, lambda: self.action_menu(action, place))
+
+        row = item.row()
+        self.preview.then = ready
+
+    def sounds_of(self, action):
+        """[(number, pitch)] of an action, each once, in the order they are played."""
+        first = [] if action.sound is None else [(action.sound, action.pitch)]
+        return list(dict.fromkeys(self.preview.sounds_of(action) or first))
+
+    def action_menu(self, action, place):
         menu = QMenu(self)
-        play = sound = animation = None
-        if action.sound is not None:
-            play = menu.addAction(_tr('Play sound'))
-            sound = menu.addAction(_tr('Go to sound in SFX'))
+        animation = None
+        for number, pitch in self.sounds_of(action):
+            menu.addAction(self._sound_row(menu, replace(action, sound=number, pitch=pitch)))
         if action.start or action.clip is not None:
             animation = menu.addAction(_tr('Go to animation in IDX'))
         if menu.isEmpty():
             return
-        chosen = menu.exec(self.actions.viewport().mapToGlobal(point))
-        if chosen is None:
-            return
-        if chosen is play:
-            self.preview.play.setChecked(False)
-            self.sample.play((self.area(), action))
-        elif chosen is sound:
-            self.sample.stop()
-            try:
-                self.owner.show_sound(self.area(), action.sound, action.pitch)
-            except ERRORS as error:
-                self.sound_note.setText(str(error))
-        elif chosen is animation:
+        chosen = menu.exec(place)
+        if chosen is not None and chosen is animation:
             self.preview.go_to_animation(action)
+
+    def _sound_row(self, menu, action):
+        """One sound in the menu: a button that plays it and leaves the menu open, and the way to it."""
+        row = QWidget()
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(4, 1, 8, 1)
+        play, go = QToolButton(), QToolButton()
+        transport_icons.set_glyph(play, 'play', 'Play sound')
+        play.setFixedSize(24, 24)
+        go.setText(f"0x{action.sound:02X} · {_tr('Go to sound in SFX')}")
+        go.setAutoRaise(True)
+        play.clicked.connect(lambda: self.hear(action))
+        go.clicked.connect(lambda: (menu.close(), self.go_to_sound(action)))
+        layout.addWidget(play)
+        layout.addWidget(go, 1)
+        entry = QWidgetAction(menu)
+        entry.setDefaultWidget(row)
+        return entry
+
+    def hear(self, action):
+        self.preview.play.setChecked(False)
+        self.sample.play((self.area(), action))
+
+    def go_to_sound(self, action):
+        self.sample.stop()
+        try:
+            self.owner.show_sound(self.area(), action.sound, action.pitch)
+        except ERRORS as error:
+            self.sound_note.setText(str(error))
 
     def _log_action(self, row, column, previous, *_):
         item = self.actions.item(row, 0)

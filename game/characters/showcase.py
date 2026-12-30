@@ -36,6 +36,7 @@ BOSS_PITCH = 0xFF00
 # 0xDC, or half of it for a small pig (scale +0xB8), and shrinks and fades with the height.
 SCALE, SMALL = 0xB8, 0x800
 SHADOW = (0xA0, 0xDC)
+SHADOW_STRENGTH = .3  # of the game's: the preview is darker than its levels, where a full one is black
 SHADOW_MODEL = 0x8009FAE8  # one square of 0x24 bytes, drawn by 0x80027768: see shadow()
 
 
@@ -206,13 +207,17 @@ class Take:
                     if a is not actor and not a.dead and w.mem.read(a.address + OWNER, 4) == actor.address
                     and w._parts(a, models)]
         self.origin = w._position(actor.address)
-        # How high the game keeps a standing Evil Pig over the terrain.
-        low, high = (w.mem.read(actor.address + at, 2) for at in (REACH + 2, REACH))
-        self.floor = low - high if self.boss else None
         yaw = w.mem.read(actor.address + sim.TURN + 2, 2) & 4095
         self.small = 2 if w.mem.read(actor.address + SCALE, 2) == SMALL else 1
         self.turn = VIEW_AXES @ actor_assembly.rot_y(-yaw)
         self.body = w._parts(actor, models)
+        if self.boss:
+            # The floor is under the lowest point of the pose he stands in.
+            shape, (pose,), *_more = stage.model(actor, [self.body])
+            vertices = np.array(shape['vertices'], dtype=float)
+            self.floor = -min(
+                (vertices[g.first_vertex:g.first_vertex + g.vertex_count] @ turn.T + place)[:, 1].min()
+                for g, (turn, place) in zip(shape['groups'], pose) if g.vertex_count)
         self.owners = w.part_owner.copy()
         self.drawing = False
         if self.action.name in (sounds.GONE, sounds.TRANSFORM):
@@ -393,7 +398,7 @@ class Take:
             struct.unpack('4b', bytes(data[at] for at in (0x1C, 0x1D, 0x20, 0x21))),
             struct.unpack('4b', data[0x0F:0x1C:4]))]
         # Darker colours subtract less from the floor.
-        colours = [tuple(c * dark / 0x4000 for c in data[at:at + 3]) for at in range(0x0C, 0x1C, 4)]
+        colours = [tuple(c * dark / 0x4000 * SHADOW_STRENGTH for c in data[at:at + 3]) for at in range(0x0C, 0x1C, 4)]
         return corners, uv, colours, clut, True, page & 0x7F
 
     def add_effects(self, model, hidden):

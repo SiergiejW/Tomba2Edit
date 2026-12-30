@@ -9,6 +9,7 @@ from PyQt6.QtGui import QAction, QActionGroup, QMatrix4x4
 from PyQt6.QtWidgets import QComboBox, QLabel
 
 from gui.i18n import tr as _tr
+from gui.widgets.halo import Halo
 
 # The indexes are also the numpad shortcuts. The perspective camera stays in the upper right, even
 # when the other panes are zoomed.
@@ -73,6 +74,7 @@ class ViewLayout:
             label = QLabel(_tr("Perspective") if key == 5 else names[key], viewer)
             label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             label.setObjectName("viewerOverlay")
+            Halo(label)
             label.adjustSize()
             label.hide()
             self.labels[key] = label

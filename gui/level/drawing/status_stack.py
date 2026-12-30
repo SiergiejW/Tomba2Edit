@@ -4,7 +4,9 @@ the ones it pushed down fading out under it."""
 import time
 
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtWidgets import QGraphicsOpacityEffect, QLabel
+from PyQt6.QtWidgets import QLabel
+
+from gui.widgets.halo import Halo
 
 LIMIT = 6
 PUSHED, DONE, FADE = 1.0, 4.0, 2.0  # seconds: in full once pushed down, once done; then fading
@@ -54,8 +56,7 @@ class StatusStack:
         label.setObjectName("viewerOverlay")
         label.setProperty("stacked", True)  # gui/theme.py: less padding
         label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        label.fade = QGraphicsOpacityEffect(label)
-        label.setGraphicsEffect(label.fade)
+        label.fade = Halo(label)
         label.show()
         label.raise_()
         return label

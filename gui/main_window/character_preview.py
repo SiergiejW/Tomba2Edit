@@ -170,6 +170,7 @@ class CharacterPreview(QWidget):
         self.job = self.result = None
         self.tick = 0
         self.then = None  # called with the next result that is shown
+        self.heard = {}  # {(character, action): [(sound, pitch)] in the order they were played}
 
     def show_character(self, name):
         if name == self.name and self.result:
@@ -198,6 +199,10 @@ class CharacterPreview(QWidget):
         menu.addAction(_tr('Go to animation in IDX'))
         if menu.exec(self.clip_box.mapToGlobal(point)):
             self.go_to_animation()
+
+    def sounds_of(self, action):
+        """[(sound, pitch)] an action has played here, or None before it was shown."""
+        return self.heard.get((self.name, action))
 
     def go_to_animation(self, action=None):
         """Open the animation of an action, or of the clip in the list, in the Indexed View."""
@@ -365,6 +370,8 @@ class CharacterPreview(QWidget):
                 control.setValue(0)
         self.frame.setSuffix(f' / {end}')
         self.timeline.setVisible(end > 0)
+        if action:
+            self.heard[self.name, action] = [(n, pitch) for _tick, n, pitch, _volume in result['events']]
         cues = [f'{t} · 0x{n:02X}' for t, n, *_ in result['events']]
         self.slider.setToolTip('\n'.join(cues))
         area = self.owner._area_names().get(result['chunk'], f"AREA_{result['chunk']:02X}")
@@ -444,7 +451,7 @@ class CharacterPreview(QWidget):
                 far = np.vstack((far, [point / UNIT_SCALE for _, point in self.result['impacts']]))
             # A shot can leave the picture: the character must not become tiny. With Tomba in it, the effects
             # surround the two of them. The attacks of a boss cross its whole arena.
-            room = (.3 if self.result['ghost'] else 1.8 if floor is None else 3.6) * (high - low).max()
+            room = (.3 if self.result['ghost'] else 1.8 if floor is None else 2.7) * (high - low).max()
             coords = np.vstack((coords, np.clip(far, low - room, high + room)))
         heading, pitch = 31., 10.
         rotation = rot_y(heading * 4096 / 360.)
