@@ -1,4 +1,4 @@
-"""The stage of the Characters previews: the shadow, the silhouette of Tomba and the effects.
+"""The stage of the Characters previews: the silhouette of Tomba and the effects.
 
 The flat cards of an effect turn with the camera, as in the game.
 """
@@ -14,7 +14,6 @@ from gui.widgets.camera_controls import view_rotation
 
 class Arena(SMSTViewer):
     ghost = frozenset()
-    shadow = None  # see Mist.draw()
     cards = {}  # {group: the point each of its vertices turns about, nan for a solid shape}
     _faced = None  # what the cards were last turned for
 
@@ -24,9 +23,6 @@ class Arena(SMSTViewer):
         self.stats_label.hide()
         self.controls_label.hide()
         self.setToolTip(self.controls_label.text())
-
-    def backdrop(self):
-        return dict(super().backdrop(), shadow=self.shadow)
 
     def _positions(self):
         self._faced = None

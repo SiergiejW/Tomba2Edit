@@ -80,8 +80,8 @@ class Reader:
         return dict(
             model=model, poses=poses, pivots=pivots, hidden=hidden, loop=loop, clips=clips,
             number=number, vram=self.vram[chunk], chunk=chunk,
-            playing=take.playing or stage.playing(actor, number), shadows=take.shadows, turn=take.turn,
-            ghost=ghost, cards=cards, events=take.events, impacts=take.impacts, pcm=pcm, audio_error=error,
+            playing=take.playing or stage.playing(actor, number),
+            ghost=ghost, cards=cards, floor=take.floor, events=take.events, impacts=take.impacts, pcm=pcm, audio_error=error,
         )
 
 
@@ -149,11 +149,10 @@ class CharacterPreview(QWidget):
         for button, step in ((back, -1), (ahead, 1)):
             button.setAutoRepeat(True)
             button.clicked.connect(lambda _, delta=step: self.seek(self.tick + delta))
-        for widget in (back, self.play, self.stop_button):
+        for widget in (back, self.play, self.stop_button, ahead):
             controls.addWidget(widget)
         controls.addWidget(self.slider, 1)
         controls.addWidget(self.frame)
-        controls.addWidget(ahead)
         layout.addWidget(self.timeline)
         self.timeline.hide()
         self.note = QLabel()
@@ -359,7 +358,6 @@ class CharacterPreview(QWidget):
         if reframe or self.enemy:
             self._frame(action and (action.start or action.motion))
         self.tick = 0
-        self._drop_shadow()
         end = len(result['poses']) - 1
         for control in (self.slider, self.frame):
             with QSignalBlocker(control):
@@ -395,20 +393,6 @@ class CharacterPreview(QWidget):
         if result['events']:
             facts.append('sounds ' + ', '.join(f'0x{n:02X}@{t}' for t, n, *_ in result['events']))
         print('loaded: ' + ' | '.join(facts))
-
-    def _drop_shadow(self):
-        """The shadow of this tick, on the floor of the stage."""
-        from formats.models.smst_viewer import UNIT_SCALE
-
-        shadows = self.result['shadows']
-        now = shadows[self.tick] if self.tick < len(shadows) else None
-        if now is None:
-            self.view.shadow = None
-            return
-        x, _y, z, wide, deep, dark = now
-        turn = self.result['turn'][[0, 2]][:, [0, 2]]
-        # Into the axes of the level, where the shadow does not turn with the character.
-        self.view.shadow = (*(v / UNIT_SCALE for v in (x, z, wide, deep)), dark * .62, turn.T)
 
     def _frame(self, moves):
         """Use a fixed viewing angle and fit the whole action before the first frame."""
@@ -448,7 +432,9 @@ class CharacterPreview(QWidget):
             return
         coords = np.array(points) / UNIT_SCALE
         low, high = coords.min(axis=0), coords.max(axis=0)
-        view.floor_y = low[1] - .045
+        floor = self.result['floor']
+        # Just under the shadow, which is a part of the scene.
+        view.floor_y = low[1] - .045 if floor is None else -floor / UNIT_SCALE - .01
         view.grid_size = max(.55, (high[1] - low[1]) * .31)
         fx = [v for v in groups[len(poses[0]):] if len(v)]
         if fx:
@@ -457,8 +443,8 @@ class CharacterPreview(QWidget):
             if self.result['impacts']:
                 far = np.vstack((far, [point / UNIT_SCALE for _, point in self.result['impacts']]))
             # A shot can leave the picture: the character must not become tiny. With Tomba in it, the effects
-            # surround the two of them.
-            room = (.3 if self.result['ghost'] else 1.8) * (high - low).max()
+            # surround the two of them. The attacks of a boss cross its whole arena.
+            room = (.3 if self.result['ghost'] else 1.8 if floor is None else 3.6) * (high - low).max()
             coords = np.vstack((coords, np.clip(far, low - room, high + room)))
         heading, pitch = 31., 10.
         rotation = rot_y(heading * 4096 / 360.)
@@ -518,7 +504,6 @@ class CharacterPreview(QWidget):
             with QSignalBlocker(control):
                 control.setValue(tick)
         self.view.hidden_groups = set(self.result['hidden'][tick])
-        self._drop_shadow()
         self.view.set_pose(self.result['poses'][tick], self.result['pivots'])
 
     def _step(self):

@@ -1610,7 +1610,8 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         if mode == ADD:  # B + F
             GL.glBlendFunc(GL.GL_ONE, GL.GL_ONE)
         elif mode == SUBTRACT:  # B - F
-            GL.glBlendEquation(GL.GL_FUNC_REVERSE_SUBTRACT)
+            # Only the colour: without its alpha the picture has a hole there.
+            GL.glBlendEquationSeparate(GL.GL_FUNC_REVERSE_SUBTRACT, GL.GL_FUNC_ADD)
             GL.glBlendFunc(GL.GL_ONE, GL.GL_ONE)
         elif mode == QUARTER:  # B + F/4
             GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE)

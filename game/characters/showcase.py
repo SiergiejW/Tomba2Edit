@@ -1,6 +1,8 @@
 """An isolated run of one action. Times are game ticks, including the first pose at tick zero."""
 from contextlib import contextmanager
 from dataclasses import replace
+import struct
+
 import numpy as np
 
 from formats.audio.sounds import sfx_uses
@@ -15,6 +17,9 @@ from gui.level.scene.shapes import camera_facing_frames, drawn_model
 WALL = 900
 TERRAIN = (0x800495DC, 0x80047468)  # f_ClassifyActorDirectionalTerrain: AlongFacing, Contact
 TAIL = 36
+# Effects are drawn this far from the character. The fireballs and sparks of the Evil Pigs need up to 5700;
+# what the game has not placed yet is over 12000 away.
+FAR = 6000
 
 
 # How the game holds Tomba and the character he grabbed together. He sits on one of these types
@@ -30,7 +35,8 @@ BOSS_PITCH = 0xFF00
 # Shadows are drawn by f_UpdateEvilPigShadowActor. No enemy or animal has one. The size is 0xA0 by
 # 0xDC, or half of it for a small pig (scale +0xB8), and shrinks and fades with the height.
 SCALE, SMALL = 0xB8, 0x800
-SHADOW, SHADOW_EDGE = (0xA0, 0xDC), 37
+SHADOW = (0xA0, 0xDC)
+SHADOW_MODEL = 0x8009FAE8  # one square of 0x24 bytes, drawn by 0x80027768: see shadow()
 
 
 class Hold:
@@ -173,7 +179,8 @@ class Take:
         self.action, self.boss = action, boss
         self.hold = self.turn = None
         self.playing = None  # what Stage.playing() gives for the first animation of the action
-        self.shadows = []  # (x, y, z, half width, half depth, darkness) of each tick, or None
+        self.floor = None  # of a boss: how far it is under the place where the action starts
+        self.shadows = []  # the polygon of the shadow at each tick, or None
         self.events = []
         self.polys = {}
         self.centres = {}  # tick: the point each vertex of its effects turns about, nan for a solid shape
@@ -199,6 +206,9 @@ class Take:
                     if a is not actor and not a.dead and w.mem.read(a.address + OWNER, 4) == actor.address
                     and w._parts(a, models)]
         self.origin = w._position(actor.address)
+        # How high the game keeps a standing Evil Pig over the terrain.
+        low, high = (w.mem.read(actor.address + at, 2) for at in (REACH + 2, REACH))
+        self.floor = low - high if self.boss else None
         yaw = w.mem.read(actor.address + sim.TURN + 2, 2) & 4095
         self.small = 2 if w.mem.read(actor.address + SCALE, 2) == SMALL else 1
         self.turn = VIEW_AXES @ actor_assembly.rot_y(-yaw)
@@ -275,14 +285,14 @@ class Take:
             here = w._position(obj.address)
             local = self.turn @ (here + shift - self.origin)
             pieces = w._parts(obj, self.models)
-            if np.linalg.norm(local) < 2100:
+            if np.linalg.norm(local) < FAR:
                 parts.extend(replace(p, position=p.position + shift) for p in pieces)
             if w.mem.read(obj.address + sim.BANK, 4) in self.banks:
                 w._sprite(obj, self.banks)
                 sprites.extend(self.sprite(obj, here))
             elif not pieces or w.mem.read(obj.address + sim.DRAW, 4):
                 painters.append(obj)
-        polys = []
+        polys = [(self.shadows[-1], None)] if self.shadows[-1] else []
         if painters:
             self.drawing = True
             pool = w.pool_used.copy()
@@ -291,7 +301,7 @@ class Take:
             self.drawing = False
             for child in painters:
                 near = [p for p in child.polys
-                        if all(np.linalg.norm(v + shift - self.origin) < 2000 for v in p[0])]
+                        if all(np.linalg.norm(v + shift - self.origin) < FAR for v in p[0])]
                 polys.extend(self.facing(near, w._position(child.address)))
         polys.extend(sprites)
         if polys:
@@ -338,7 +348,7 @@ class Take:
     def sprite(self, obj, here):
         """Bank-backed effect sprites use the actor's current sequence pointer, not an SMST."""
         from formats.sprites.sprt_parser import parse_sprt
-        if not obj.frames or np.linalg.norm(here - self.origin) > 2000:
+        if not obj.frames or np.linalg.norm(here - self.origin) > FAR:
             return
         if obj.bank not in self.sprites:
             address, length = self.world.files[obj.bank]
@@ -366,14 +376,25 @@ class Take:
             self.capture(shift, out)
 
     def shadow(self, shift):
-        away = self.world._position(self.actor.address) + shift - self.origin
-        height = int(-away[1]) >> 4
+        """The game's own shadow square on the floor under the character, or None when it is too high."""
+        here = self.world._position(self.actor.address)
+        floor = self.origin[1] + self.floor - shift[1]
+        height = int(floor - here[1]) >> 4
         dark, size = min(0x80 - height, 0x80), min(0x100 - height, 0x100)
-        if dark <= 0 or size <= 0:
+        model = game_build.current().main(SHADOW_MODEL)
+        if dark <= 0 or size <= 0 or not model:
             return None
-        x, _, z = self.turn @ away
-        half = [(side // self.small * size >> 11) * 4 * SHADOW_EDGE / 16 for side in SHADOW]
-        return x, 0., z, *half, dark / 0x80
+        data = bytes(self.world.mem.bytes(model, 0x24))
+        clut, page = (struct.unpack_from('<H', data, at)[0] for at in (2, 6))
+        uv = [tuple(data[at:at + 2]) for at in (0, 4, 8, 10)]
+        # The corners: x at +0x1C, +0x1D, +0x20, +0x21 and z in the last byte of each colour, 1/16 unit.
+        wide, deep = ((side // self.small * size >> 11) / 4 for side in SHADOW)
+        corners = [here * (1, 0, 1) + (x * wide, floor, z * deep) for x, z in zip(
+            struct.unpack('4b', bytes(data[at] for at in (0x1C, 0x1D, 0x20, 0x21))),
+            struct.unpack('4b', data[0x0F:0x1C:4]))]
+        # Darker colours subtract less from the floor.
+        colours = [tuple(c * dark / 0x4000 for c in data[at:at + 3]) for at in range(0x0C, 0x1C, 4)]
+        return corners, uv, colours, clut, True, page & 0x7F
 
     def add_effects(self, model, hidden):
         """One static mesh per captured frame. The same hidden mask works when seeking backwards.

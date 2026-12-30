@@ -75,9 +75,12 @@ def _shape(name):
         _triangle(path, 6.5, 3, 5.5, 10)
         path.addRoundedRect(QRectF(12.5, 3, 2, 10), 0.8, 0.8)
     elif name == "step_back":
-        _triangle(path, 4.5, 3, 7, 10, pointing_right=False)
+        # Half of a pause and half of a play: one frame, then stopped again.
+        _triangle(path, 2, 2.5, 7.5, 11, pointing_right=False)
+        path.addRoundedRect(QRectF(10.8, 2.5, 3.2, 11), 1, 1)
     elif name == "step_forward":
-        _triangle(path, 4.5, 3, 7, 10)
+        path.addRoundedRect(QRectF(2, 2.5, 3.2, 11), 1, 1)
+        _triangle(path, 6.5, 2.5, 7.5, 11)
     elif name in ("undo", "redo"):
         # An arrow curling back on itself: a stroked arc for the curl,
         # a filled head on the end it points at. Mirrored for redo, so

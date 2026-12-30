@@ -10,7 +10,7 @@ from time import monotonic
 import numpy as np
 from OpenGL import GL
 from PyQt6.QtCore import QSize, QTimer
-from PyQt6.QtGui import QColor, QMatrix2x2, QVector3D, QVector4D
+from PyQt6.QtGui import QColor, QVector3D
 from PyQt6.QtOpenGL import QOpenGLFramebufferObject, QOpenGLShader, QOpenGLVertexArrayObject
 
 from gui import theme
@@ -93,9 +93,6 @@ SCENE = RAY + """
 uniform sampler2D cloud;
 uniform vec3 ground, glow, mist, lit, grid;
 uniform float floorY, size;
-uniform vec4 shadow;   // x, z and the two half widths
-uniform mat2 turned;
-uniform float dark, soft;
 
 void main(){
     vec3 eye, ray;
@@ -110,10 +107,7 @@ void main(){
         float line = 1.-smoothstep(.05,1.,min(d.x,d.y));
         float point = 1.-smoothstep(.3,1.55,length(d));
         if(ray.y<0. && t>0.){
-            rgb *= 1.-soft*exp(-.65*dot(pos,pos));
             rgb = mix(rgb, grid, exp(-.009*dot(pos,pos))*min(1.,line*.13+point*.27));
-            vec2 s = turned*(at-shadow.xy)/max(shadow.zw,vec2(.0001));
-            rgb *= 1.-dark*(1.-smoothstep(.35,1.,length(s)));
         }
     }
     rgb *= 1.-.12*dot(screen,screen);
@@ -139,10 +133,14 @@ def colours():
         return dict(ground=mix(ground, first, .05), glow=mix(ground, np.ones(3), .6),
                     mist=mix(ground, first, .34), lit=mix(np.ones(3), second, .12),
                     grid=mix(first, np.zeros(3), .45))
-    violet = np.array([.42, .36, .62])
-    return dict(ground=ground * .8 + violet * .07, glow=ground * .8 + mix(violet, second, .35) * .17,
-                mist=mix(ground, mix(first, violet, .45), .2), lit=mix(ground, mix(first, np.ones(3), .12), .6),
-                grid=mix(np.ones(3), mix(first, violet, .5), .35))
+    # A neutral grey ground looks brown between the blue billows of the default theme.
+    default = theme._current_theme == theme.DEFAULT_THEME
+    deep = np.array([.07, .16, .42] if default else [.42, .36, .62])
+    if default:
+        ground = ground * .3 + deep * .12
+    return dict(ground=ground * .8 + deep * .07, glow=ground * .8 + mix(deep, second, .35) * .17,
+                mist=mix(ground, mix(first, deep, .45), .2), lit=mix(ground, mix(first, np.ones(3), .12), .3 if default else .6),
+                grid=mix(np.ones(3), mix(first, deep, .5), .35))
 
 
 class Mist:
@@ -177,9 +175,9 @@ class Mist:
         self.triangle.release()
         program.release()
 
-    def draw(self, still=False, floor=None, size=0., shadow=None):
-        """`floor` and `size` place the grid. `shadow` is (x, z, half width, half depth, darkness,
-        2x2 rotation). A `still` picture is the same each time, for a recording."""
+    def draw(self, still=False, floor=None, size=0.):
+        """`floor` and `size` place the grid. A `still` picture is the same each time, for a
+        recording."""
         if self.failed:
             return
         view = self.view
@@ -208,11 +206,7 @@ class Mist:
         GL.glBindTexture(GL.GL_TEXTURE_2D, self.buffer.texture())
         values = {name: QVector3D(*(float(v) for v in rgb)) for name, rgb in colours().items()}
         values.update(unproject=unproject, cloud=0, size=0. if floor is None else float(size),
-                      floorY=float(floor or 0.), dark=0., soft=.25)
-        if shadow:
-            *place, dark, turned = shadow
-            values.update(shadow=QVector4D(*place), dark=float(dark), soft=0.,
-                          turned=QMatrix2x2([float(v) for v in np.ravel(turned)]))
+                      floorY=float(floor or 0.))
         self._fill(self.scene, values)
         GL.glBindTexture(GL.GL_TEXTURE_2D, 0)
         GL.glEnable(GL.GL_BLEND)

@@ -211,6 +211,7 @@ class Stage:
             self.records = []
         self.empty = world.snapshot()
         self.parsed = {}
+        self.tables = {}  # {routine: its table of animations, when only its code names it}
         self.seen = {}  # {state: {routine: [start that made it]}}
         self.state = ()  # ((address, value), ...) set before the actors are made
 
@@ -312,12 +313,9 @@ class Stage:
     def clips(self, actor):
         """[(number, ticks)] of the actor's animations."""
         world = self.world
-        table = world.mem.read(actor.address + 0x7C, 4)
-        if not actor_sim._in_ram(table):
-            table = self._literal_table(actor)
-            if not table:
-                return []
-            world.mem.write(actor.address + 0x7C, 4, table)
+        table = self._table(actor)
+        if not table:
+            return []
         ram, found = bytes(world.mem.ram), []
         for number in range(256):
             clip = self._clip(ram, table, number)
@@ -325,6 +323,16 @@ class Stage:
                 break
             found.append((number, clip.duration))
         return found
+
+    def _table(self, actor):
+        """Its table of animations, or 0. Some characters keep other things at +0x7C, such as the place
+        they return to, so a table found in the code is not written there."""
+        table = self.world.mem.read(actor.address + 0x7C, 4)
+        if actor_sim._in_ram(table):
+            return table
+        if actor.handler not in self.tables:
+            self.tables[actor.handler] = self._literal_table(actor)
+        return self.tables[actor.handler]
 
     def _clip(self, ram, table, number):
         pointer = self.world.mem.read(table + number * 4, 4)
@@ -353,8 +361,8 @@ class Stage:
         read = self.world.mem.read
         anmp = self.dat_address(read(actor.address + actor_sim.BANK, 4))
         step = read(actor.address + actor_sim.ANIM_STEP, 4) & 0xFFFFFF | 0x80000000
-        table = read(actor.address + 0x7C, 4)
-        if actor_sim._in_ram(table):
+        table = self._table(actor)
+        if table:
             ram = bytes(self.world.mem.ram)
             for number in range(256):
                 clip = self._clip(ram, table, number)
@@ -386,8 +394,8 @@ class Stage:
         models, _banks = world._maps()
         still = [world._parts(actor, models)]
         transform = world._transform_of(actor.handler)
-        table = world.mem.read(actor.address + 0x7C, 4)
-        if number is None or transform is None or not actor_sim._in_ram(table):
+        table = self._table(actor)
+        if number is None or transform is None or not table:
             return still, None
         clip = self._clip(bytes(world.mem.ram), table, number)
         if clip is None:
@@ -397,6 +405,7 @@ class Stage:
             call = lambda routine, *more: world.cpu.call(
                 routine, (actor.address, *more), budget=200000, sp=actor_sim.STACK
             )
+            world.mem.write(actor.address + 0x7C, 4, table)
             call(event_preview.START_ANIMATION, number, 0)
             out = []
             for _tick in range(min(max(1, clip.duration), MAX_TICKS)):
