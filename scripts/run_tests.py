@@ -61,8 +61,10 @@ def main(names):
     failed = [r for r in results if r[1]]
     for name, code, _ran, _skipped, text in failed:
         print(f"\n=== {name} (exit code {code})\n{text[-6000:]}")
-        if os.environ.get("GITHUB_ACTIONS"):  # shown on the page of the run, which needs no signing in
-            print(f"::error title={name}::" + brief(text).replace("%", "%25").replace("\n", "%0A"))
+    if failed and os.environ.get("GITHUB_ACTIONS"):
+        # Shown on the page of the run, which needs no signing in. One for all: it shows at most ten.
+        report = "\n\n".join(f"{name}\n{brief(text)}" for name, _code, _ran, _skipped, text in failed)
+        print("::error title=Failed tests::" + report.replace("%", "%25").replace("\n", "%0A"))
     print(f"\n{len(files)} files, {sum(r[2] for r in results)} tests, {sum(r[3] for r in results)} skipped")
     print("Failed: " + ", ".join(r[0] for r in failed) if failed else "All passed")
     return bool(failed) or not files
