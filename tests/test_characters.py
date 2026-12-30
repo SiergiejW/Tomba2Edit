@@ -29,6 +29,12 @@ class SpeakerTests(unittest.TestCase):
         events = {(1, 5): {('Zippo', dialogues.ANIMATION, 0x80100000)}}
         self.assertEqual(dialogues.speaker(12, 1, 5, 0x505, events)[0], 'Ghost Pig')
 
+    def test_repeated_text_is_listed_once(self):
+        line = lambda entry, text, kind: dialogues.Line('Ark', 4, 0, 1, entry, text, kind)
+        found = dialogues.merged([line(0, 'a', dialogues.ESTIMATE), line(1, 'b', dialogues.EVENT),
+                                  line(2, 'a', dialogues.GESTURE)])
+        self.assertEqual([[each.entry for each in copies] for copies in found], [[2, 0], [1]])
+
     def test_selector_is_not_a_literal(self):
         events = {(3, -1): {('Kainen', dialogues.GESTURE, 0x80110000)}}
         self.assertEqual(dialogues.speaker(0, 3, 5, 0x401, events)[:2], ('Kainen', dialogues.DYNAMIC))

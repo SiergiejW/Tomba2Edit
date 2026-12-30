@@ -172,7 +172,8 @@ contain the voices and the streamed music. See [disc images](docs/disc-images.md
 * Update a running test with Live Reload
 
 **Characters and pictures**
-* See each character, enemy and boss in 3D with its animations, and click a line of dialogue to hear it
+* See each character, enemy, animal and boss in 3D with its animations, and click a line of dialogue to hear it
+* See what an enemy does and hear the sound the game plays for it
 * Change how an enemy behaves, for example how far it sees, how fast it moves and how often it shoots. Which
   settings there are depends on the enemy
 * Export models with their textures and animations as glTF/GLB, or as OBJ

@@ -17,6 +17,7 @@ from game.characters import dialogues, new_npc, stats
 from game.events import event_preview
 from game.objects import placement
 from game.simulation import actor_assembly, actor_models, actor_sim
+from gui.i18n import N_
 from gui.i18n import tr as _tr
 from gui.level.scene.axes import VIEW_AXES
 from gui.level.scene.constants import PURIFIED_CHUNKS, PURIFIED_OFFSET
@@ -63,6 +64,9 @@ OTHERS = {
     'Thirsty Traveller': ((1, 0x80120308, None),),
     'Starving Traveller': ((8, 0x8012CA40, None),),
     'Traveller · Rucksack': ((8, 0x8012CA40, None),),
+    'Mermaid': ((8, 0x80130070, 1),),
+    'Mermaid · Shy': ((8, 0x80130070, 0),),
+    'Hidden villager': ((1, 0x8011AB80, None),),
     'Circus villager · Bridge': ((7, 0x80120A00, None),),
     'Circus villager · Training': ((7, 0x80120D64, None),),
     **{
@@ -80,9 +84,55 @@ OTHERS = {
     },
 }
 
+# Several characters, or versions of one, under one name: (name, area, routine, slot[, part model])
+GROUPS = {
+    dialogues.PASSERS_BY: (
+        ('Miner 1', 2, 0x8011D4E8, 0x00),
+        ('Miner 2', 2, 0x8011D4E8, 0x61),
+        ('Miner 3', 2, 0x8011D4E8, 0x44),
+    ),
+    'Party guests': (
+        ('Charles', 21, 0x8010DB68, None),
+        ('Zippo', 21, 0x8010D8F0, None),
+        ('Gran', 21, 0x8010FA48, None),
+        ('Ark', 21, 0x8010FC58, None),
+        ('Miner', 21, 0x8010FDB4, None),
+        ('Koma', 21, 0x8010FF10, None),
+        ('Ima', 21, 0x80110094, None),
+        ('Pham’s daughter 3', 21, 0x80110218, None),
+        ('Pham', 21, 0x8011039C, None),
+    ),
+    'Kujara · Summit': (
+        (N_('Unwashed'), 5, 0x80125BA4, None),
+        (N_('Washed'), 5, 0x8011F7A4, None),
+        (N_('Sheared'), 5, 0x8011DDC0, 4),
+    ),
+    'Capper': (
+        (N_('Burning'), 1, 0x801222FC, None),
+        (N_('Put out'), 1, 0x801222FC, None, 0x2D),
+        (N_('On a pipe'), 1, 0x8011B91C, None),
+        (N_('On a pipe, flattened'), 1, 0x8011B91C, None, 0x12),
+        (N_('On a pipe, flattened, put out'), 1, 0x8011B91C, None, 0x2B),
+    ),
+    'Pham’s daughters': (
+        ('Koma', 5, 0x801171BC, None),
+        ('Ima', 5, 0x801174AC, None),
+        ('Pham’s daughter 3', 5, 0x80117984, None),
+    ),
+}
+# {(area, routine): routine that creates it}, for an actor that needs data from there
+SPAWNERS = {(2, 0x8011D4E8): 0x8011D788}
+# {(area, routine): ((address, value), ...)}: the state of the game the actor needs
+STATE = {
+    (2, 0x8011D4E8): ((0x800BF9F9, 3),),  # progress of the town: enough for all three miners
+    (5, 0x8011DDC0): ((actor_sim.INSIDE, 1), (0x800BF8CD, 0xFF)),  # after "Static Explosion"
+}
+VERSION_FILE, SET_PART_MODEL = 12, 0x80051B04
+
 # {(area, routine): model file of its room}, for rooms that load it only at some point of the story.
 # It is an index into the resources at the end of the area's IDX chunk, loaded into file slot 15.
 ROOM_FILES = {
+    (1, 0x8011AB80): 24,
     (1, 0x80120308): 26,
     (5, 0x80115198): 28,
     (5, 0x80115E04): 26,
@@ -90,16 +140,21 @@ ROOM_FILES = {
     (8, 0x8013C8A8): 28,
 }
 ROOM_SLOT = 15
-# The game draws nothing for them: they are heard, not seen.
-INVISIBLE = ('Hidden villager',)
 
 
 class NoModel(ValueError):
     """The character's code did not build a model that can be shown."""
 
 
-def places(name):
+def members(name):
+    """Names of the characters in a group, or []."""
+    return [member[0] for member in GROUPS.get(name, ())]
+
+
+def places(name, member=0):
     """[(area, US routine, slot or None)] where the character can be read."""
+    if name in GROUPS:
+        return [GROUPS[name][member][1:4]]
     if name in ENEMIES:
         return [(stats.VOLUMES[name].area, handler, None) for handler in ENEMIES[name]]
     found = [
@@ -146,12 +201,14 @@ class Stage:
             if self.world.spawns(record):
                 self.world.place(record, actor_assembly.degrees_to_units)
 
-    def _bare(self, handler, slot, room_file=None):
+    def _bare(self, handler, slot, room_file=None, state=()):
         """An empty actor with this routine, for one that only an event makes."""
         world = self.world
         address = world._bare_world(self.empty)
         if room_file is not None:
             world._load_group(SimpleNamespace(r={4: room_file, 5: ROOM_SLOT}))
+        for at, value in state:
+            world.mem.write(game_build.current().address(at), 1, value)
         world.mem.write(address + actor_sim.CALLBACK, 4, handler)
         world.mem.write(address + actor_sim.SLOT, 1, slot or 0)
         actor = actor_sim.Actor(address, handler)
@@ -201,13 +258,23 @@ class Stage:
             made = (self._made(s, handler, slot) for s in dict.fromkeys(self.seen.get(handler, ())))
             actor = next(filter(None, made), None)
         if actor is None and bare:
-            room_file = ROOM_FILES.get((self.area, us_handler))
-            actor = self._made(lambda: self._bare(handler, slot, room_file), handler, None)
+            key = self.area, us_handler
+            spawner = SPAWNERS.get(key)
+            made_by = game_build.current().address(spawner, game_build.area_image(self.area)) if spawner else handler
+            start = lambda: self._bare(made_by, 0 if spawner else slot, ROOM_FILES.get(key), STATE.get(key, ()))
+            actor = self._made(start, handler, slot if spawner else None)
         if actor is not None and us_handler == ZIPPO:
             # He is small until he comes out of Tomba's pocket.
             for n in range(3):
                 self.world.mem.write(actor.address + 0xB8 + 2 * n, 2, 0xC00)
         return actor
+
+    def swap_part(self, actor, model):
+        """Give the first part another model of VERSION_FILE, as the game does for a Capper."""
+        world = self.world
+        part = world.mem.read(actor.address + actor_sim.PARTS, 4)
+        routine = game_build.current().address(SET_PART_MODEL)
+        world.cpu.call(routine, (part, VERSION_FILE, model), budget=100000, sp=actor_sim.STACK)
 
     def clips(self, actor):
         """[(number, ticks)] of the actor's animations."""
@@ -343,13 +410,12 @@ class Stages:
             self.kept[key] = Stage(*self.files(area), area, purified)
         return self.kept[key]
 
-    def find(self, name, areas=None):
+    def find(self, name, areas=None, member=0):
         """(stage, actor) of a character, in one of `areas` if they are given."""
-        if name in INVISIBLE:
-            raise NoModel(_tr('No model could be read for this character.'))
-        found = [p for p in places(name) if areas is None or p[0] in areas]
+        found = [p for p in places(name, member) if areas is None or p[0] in areas]
         # A villager in one piece is a sign or a statue that uses the same routine.
         least = 1 if name in ENEMIES else 2
+        version = GROUPS[name][member][4:] if name in GROUPS else ()
         for bare in (False, True):
             for where, handler, slot in found:
                 for purified in (False, True):
@@ -358,5 +424,7 @@ class Stages:
                     stage = self.stage(where, purified)
                     actor = stage.find(handler, slot, bare)
                     if actor is not None and stage.world.mem.read(actor.address + actor_sim.PART_COUNT, 1) >= least:
+                        for model in version:
+                            stage.swap_part(actor, model)
                         return stage, actor
         raise NoModel(_tr('No model could be read for this character.'))

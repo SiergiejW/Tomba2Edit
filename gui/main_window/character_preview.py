@@ -21,7 +21,7 @@ class Reader:
         self.vram = {}  # {chunk: (bytes, index image)}
         self.busy = False
 
-    def read(self, files, name, number):
+    def read(self, files, name, number, member=0):
         """`files` is {area: (MAIN.EXE, overlay, TOMBA2.DAT, TOMBA2.IDX)}."""
         stamp = {
             path: (os.stat(path).st_mtime_ns, os.stat(path).st_size)
@@ -32,7 +32,7 @@ class Reader:
             self.stages, self.vram, self.stamp = portrait.Stages(None), {}, {}
         self.stamp.update(stamp)
         self.stages.files = files.__getitem__
-        stage, actor = self.stages.find(name, areas=files)
+        stage, actor = self.stages.find(name, files, member)
         clips = stage.clips(actor)
         if number is None and clips:
             number = clips[0][0]
@@ -53,9 +53,9 @@ class Reader:
 
 
 class ReadJob(VoiceDecode):
-    def __init__(self, reader, files, name, number, parent):
+    def __init__(self, reader, files, name, number, member, parent):
         QObject.__init__(self, parent)
-        self.args, self.worker = (reader, files, name, number), None
+        self.args, self.worker = (reader, files, name, number, member), None
 
     def run(self):
         reader, *request = self.args
@@ -76,6 +76,9 @@ class CharacterPreview(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.setMinimumWidth(260)
+        self.member_box = QComboBox()
+        self.member_box.currentIndexChanged.connect(self._pick_member)
+        layout.addWidget(self.member_box)
         self.bar = QWidget()
         row = QHBoxLayout(self.bar)
         row.setContentsMargins(0, 0, 0, 0)
@@ -105,7 +108,7 @@ class CharacterPreview(QWidget):
         self.retry.setSingleShot(True)
         self.retry.setInterval(60)
         self.retry.timeout.connect(self._start)
-        self.name = self.wanted = self.shown = None  # wanted, shown: (name, animation number)
+        self.name = self.wanted = self.shown = None  # (name, animation number, member)
         self.job = self.result = None
         self.tick = 0
 
@@ -113,9 +116,21 @@ class CharacterPreview(QWidget):
         if name == self.name and self.result:
             return
         self.name = name
+        names = portrait.members(name) if name else []
+        self.member_box.blockSignals(True)
+        self.member_box.clear()
+        self.member_box.addItems([_tr(each) for each in names])
+        self.member_box.blockSignals(False)
+        self.member_box.setVisible(bool(names))
+        self._pick_member()
+
+    def _pick_member(self, *_):
         self._clear()
         self.clip_box.clear()
         self._ask(None)
+
+    def _member(self):
+        return max(0, self.member_box.currentIndex())
 
     def refresh(self):
         """Read the character again, after its files changed."""
@@ -142,13 +157,13 @@ class CharacterPreview(QWidget):
 
     def _pick(self, *_):
         number = self.clip_box.currentData()
-        if number is not None and (self.name, number) != self.shown:
+        if number is not None and (self.name, number, self._member()) != self.shown:
             self._ask(number)
 
     def _ask(self, number):
         if not self.name:
             return
-        self.wanted = self.name, number
+        self.wanted = self.name, number, self._member()
         if not self.result:
             self.note.setText(_tr('Reading the model…'))
         self._start()
@@ -160,26 +175,26 @@ class CharacterPreview(QWidget):
         if self.reader.busy:
             self.retry.start()
             return
-        (name, number), self.wanted = self.wanted, None
+        (name, number, member), self.wanted = self.wanted, None
         try:
-            files = self._files(name)
+            files = self._files(name, member)
         except (OSError, ValueError) as error:
             self._fail(str(error))
             return
         self.reader.busy = True
-        self.job = ReadJob(self.reader, files, name, number, self)
-        self.job.name = name
+        self.job = ReadJob(self.reader, files, name, number, member, self)
+        self.job.shown = name, member
         self.job.decoded.connect(self._ready)
         self.job.decoded.connect(self.job.deleteLater)
         self.job.start()
 
-    def _files(self, name):
+    def _files(self, name, member):
         panel, window = self.owner.level_panel, self.owner
         if not window.dat_file or not panel.main_path:
             raise ValueError(_tr('Open a game or project first.'))
         dat, files = Path(window.dat_file), {}
         game_build.use(str(panel.main_path))
-        for area, _handler, _slot in portrait.places(name):
+        for area, _handler, _slot in portrait.places(name, member):
             overlay = window.bin_file_path(game_build.area_image(area) + '.BIN')
             if overlay and Path(overlay).is_file():
                 files[area] = Path(panel.main_path), Path(overlay), dat, dat.with_name('TOMBA2.IDX')
@@ -188,15 +203,15 @@ class CharacterPreview(QWidget):
         return files
 
     def _ready(self, result):
-        name = self.sender().name if self.sender() else self.name
-        if self.wanted or name != self.name:
+        name, member = self.sender().shown
+        if self.wanted or (name, member) != (self.name, self._member()):
             return  # something else was selected meanwhile
         if isinstance(result, str):
             self._fail(result)
             return
         first = self.result is None
         self.result = result
-        self.shown = name, result['number']
+        self.shown = name, result['number'], member
         self._show_view(True)
         if first:
             self.clip_box.blockSignals(True)

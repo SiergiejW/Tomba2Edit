@@ -568,14 +568,12 @@ class MainWindow(
         toolbar.addAction(open_project_action)
 
         opened = toolbar.addSeparator()
-        toolbar.addAction(export_action)
         toolbar.addAction(export_bin_action)
         toolbar.addAction(save_project_as_action)
         # Toolbar buttons have shorter captions than the menu, for example for "Save Project As...".
         for action, caption in (
             (open_project_action, N_("Open Project")),
             (open_action, N_("Open ROM")),
-            (export_action, N_("Export raw binary")),
             (export_bin_action, N_("Build ROM")),
             (save_project_as_action, N_("Save Project")),
         ):

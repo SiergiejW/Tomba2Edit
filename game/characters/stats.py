@@ -68,7 +68,8 @@ VOLUMES.update({
     'Flying Paon': regular(7, (288, 576, 384, 400), 0x1DCF4),
     'Giant Ice Pig': Volume(4, (), (), 'scale'),
 })
-ENEMIES = tuple(name for name in VOLUMES if name not in BOSSES)
+ANIMALS = 'Kujara · Summit', 'Flying Paon'
+ENEMIES = tuple(name for name in VOLUMES if name not in (*BOSSES, *ANIMALS))
 
 COLUMNS = (N_('Radius'), N_('Diameter'), N_('Vertical offset'), N_('Height'))
 CLOTHES = (gs.scalar(N_('Suit jump adjustment'), 6464, 0, 10000, gs.MAIN, 0x467AC,

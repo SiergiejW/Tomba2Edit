@@ -4,21 +4,24 @@ from pathlib import Path
 import struct
 
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QCursor
 from PyQt6.QtWidgets import (
     QAbstractItemView, QCheckBox, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-    QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QSplitter,
+    QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton, QSpinBox, QSplitter,
     QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from game.builds import game_build
-from game.characters import dialogues, stats
+from game.characters import dialogues, sounds, stats
 from game.playtest import gameplay_settings as gs
 from gui.i18n import tr as _tr
 from gui.main_window.character_preview import CharacterPreview, Reader
-from gui.main_window.character_voice import LineVoice
+from gui.main_window.character_voice import ActionSound, LineVoice
 from gui.main_window.gameplay import MainCharacter
 
 ROLE = Qt.ItemDataRole.UserRole
+COPIES = ROLE + 1
+FIGHTERS = 'Enemies', 'Animals'  # lists with settings and sounds in place of dialogue
 SPEAK = 'characters/playOnClick'
 ERRORS = (OSError, ValueError, struct.error, IndexError, KeyError)
 
@@ -182,12 +185,24 @@ class Roster(QWidget):
         b.addWidget(self.title)
         self.parameters = Parameters(owner)
         b.addWidget(self.parameters)
-        if category == 'Enemies':
+        if category in FIGHTERS:
             note = QLabel(_tr('Linked fields share one value. '
                               'Some actions override the initial values.'))
             note.setWordWrap(True)
             b.addWidget(note)
-            b.addStretch()
+            self.actions = QTableWidget(0, 2)
+            self.actions.setHorizontalHeaderLabels([_tr('Action'), _tr('Sound')])
+            self.actions.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+            self.actions.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+            self.actions.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+            self.actions.verticalHeader().hide()
+            self.actions.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+            self.actions.itemClicked.connect(self.play_action)
+            b.addWidget(self.actions, 1)
+            self.sound_note = QLabel()
+            self.sound_note.setWordWrap(True)
+            b.addWidget(self.sound_note)
+            self.voice = ActionSound(owner, self.sound_note.setText, self)
             return
         actions = QHBoxLayout()
         self.find = QLineEdit()
@@ -234,7 +249,7 @@ class Roster(QWidget):
         self.list.blockSignals(True)
         self.list.clear()
         for name in names:
-            count = len(rows.get(name, ()))
+            count = len(dialogues.merged(rows.get(name, ())))
             item = QListWidgetItem(name + (f'  ·  {count}' if count else ''))
             item.setData(ROLE, name)
             self.list.addItem(item)
@@ -260,8 +275,31 @@ class Roster(QWidget):
         self.title.setText(name)
         self.parameters.load(name)
         self.preview.show_character(name)
-        if self.category != 'Enemies':
+        if self.category in FIGHTERS:
+            self.show_actions()
+        else:
             self.show_lines()
+
+    def show_actions(self):
+        self.voice.stop()
+        actions = sounds.ACTIONS.get(self.title.text(), ())
+        self.actions.setRowCount(len(actions))
+        for row, action in enumerate(actions):
+            name = _tr(action.name)
+            if not action.sure:
+                name = _tr('{0} (not certain)').format(name)
+            for col, text in enumerate((name, f'0x{action.sound:02X}')):
+                cell = QTableWidgetItem(text)
+                cell.setData(ROLE, action)
+                if not action.sure:
+                    cell.setToolTip(_tr('The code shows when this sound is played, but not clearly what the '
+                                        'character does at that moment.'))
+                self.actions.setItem(row, col, cell)
+        self.sound_note.setText(_tr('Click an action to hear its sound.') if actions else
+                                _tr('No sounds were found in the code of this character.'))
+
+    def play_action(self, item):
+        self.voice.play((stats.VOLUMES[self.title.text()].area, item.data(ROLE)))
 
     def _set_speak(self, on):
         self.owner._theme_settings.setValue(SPEAK, on)
@@ -275,14 +313,13 @@ class Roster(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
-        if self.category != 'Enemies':
+        if self.category not in FIGHTERS:
             # The NPC and boss lists share the setting.
             self.speak.setChecked(self.owner._theme_settings.value(SPEAK, True, bool))
 
     def hideEvent(self, event):
         super().hideEvent(event)
-        if self.category != 'Enemies':
-            self.voice.stop()
+        self.voice.stop()
 
     def show_lines(self):
         current = self.table.currentItem()
@@ -290,26 +327,31 @@ class Roster(QWidget):
         selected = 0
         self.table.setRowCount(0)
         query = self.find.text().casefold()
-        lines = self.rows.get(self.title.text(), ())
-        for line in lines:
+        lines = dialogues.merged(self.rows.get(self.title.text(), ()))
+        for copies in lines:
+            line = copies[0]
             if self.explicit.isChecked() and line.evidence not in (
                     dialogues.GESTURE, dialogues.ANIMATION, dialogues.TAG):
                 continue
-            area = self.areas.get(line.chunk, f'AREA_{line.chunk:02X}')
-            cells = (area, f'{line.master}.{line.entry}', _tr(line.evidence), line.text)
-            if query not in ' '.join(cells).casefold():
+            places = [(self._place(each), (each.chunk, each.address, each.master, each.entry)) for each in copies]
+            number = f'{line.master}.{line.entry}' + (f'  +{len(copies) - 1}' if len(copies) > 1 else '')
+            cells = (self._area(line), number, _tr(line.evidence), line.text)
+            if query not in ' '.join((*cells, *(place for place, _key in places))).casefold():
                 continue
             row = self.table.rowCount()
             self.table.insertRow(row)
-            key = (line.chunk, line.address, line.master, line.entry)
+            key = places[0][1]
             if old == key:
                 selected = row
             for col, value in enumerate(cells):
                 cell = QTableWidgetItem(value)
                 cell.setData(ROLE, key)
+                cell.setData(COPIES, places)
                 cell.setToolTip(f'AREA_{line.chunk:02X} · TXTD {line.address:06X}' +
                                 (f' · Event Blocks 0x{line.command:08X}' if line.command else '') +
-                                '\n' + line.text)
+                                '\n' + line.text +
+                                ('\n\n' + _tr('The same text is in:') + '\n' + '\n'.join(p for p, _key in places)
+                                 if len(places) > 1 else ''))
                 self.table.setItem(row, col, cell)
         self.table.resizeRowsToContents()
         self.open.setEnabled(bool(self.table.rowCount()))
@@ -323,9 +365,27 @@ class Roster(QWidget):
 
     def open_line(self, *_):
         item = self.table.currentItem()
-        if item:
-            self.voice.stop()
-            self.owner._show_txtd_entry(*item.data(ROLE))
+        if not item:
+            return
+        self.voice.stop()
+        places = item.data(COPIES)
+        key = places[0][1]
+        if len(places) > 1:
+            # Each copy is a text of its own: a change in one does not change the others.
+            menu = QMenu(self)
+            for place, each in places:
+                menu.addAction(place).setData(each)
+            chosen = menu.exec(QCursor.pos())
+            if chosen is None:
+                return
+            key = chosen.data()
+        self.owner._show_txtd_entry(*key)
+
+    def _area(self, line):
+        return self.areas.get(line.chunk, f'AREA_{line.chunk:02X}')
+
+    def _place(self, line):
+        return f'{self._area(line)} · {line.master}.{line.entry}'
 
 
 class Characters(QWidget):
@@ -356,14 +416,15 @@ class Characters(QWidget):
         self.npcs = Roster(owner, 'NPC', reader)
         self.bosses = Roster(owner, 'Bosses', reader)
         self.enemies = Roster(owner, 'Enemies', reader)
-        for page in (self.npcs, self.bosses, self.enemies):
+        self.animals = Roster(owner, 'Animals', reader)
+        for page in (self.npcs, self.bosses, self.enemies, self.animals):
             self.tabs.addTab(page, _tr(page.category))
         self.indexed = False
         self.tabs.currentChanged.connect(self.activate)
 
     def refresh(self):
         self.indexed = False
-        for page in (self.npcs, self.bosses, self.enemies):
+        for page in (self.npcs, self.bosses, self.enemies, self.animals):
             page.preview.refresh()
         self.movement.load('Tomba')
         self.appearance.refresh()
@@ -374,6 +435,8 @@ class Characters(QWidget):
         self.status.setText(_tr('Changes are applied to the working files. Save the project to keep them.'))
         if page == self.enemies:
             self.enemies.populate(stats.ENEMIES, {}, {})
+        elif page == self.animals:
+            self.animals.populate(stats.ANIMALS, {}, {})
         elif page in (self.npcs, self.bosses):
             if not self.indexed:
                 self.scan()

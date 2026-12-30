@@ -11,6 +11,10 @@ from game.events import event_script as script
 from gui.i18n import N_
 
 
+# The miners walking around the town all say the same lines. A02 8011D788 creates them, and the text
+# group (18-24) depends on the progress of the story.
+PASSERS_BY = 'Miner · Passers-by'
+
 # Entry points from scene actors, placement handlers and their talk routines.
 # The same character often uses different handlers and models across areas.
 ACTORS = {
@@ -28,7 +32,7 @@ ACTORS = {
         'Gran': (0x801213AC,), 'Charles': (0x8011C52C, 0x8011CBD4), 'Mole': (0x80122728,),
         'Chef': (0x80122030,), 'Potter': (0x80123BB8,), 'Miner · Kiln': (0x8011E2D8, 0x801203F0),
         'Trolley operator': (0x8011E6EC,), 'Miner · Pot': (0x8011E7C8,),
-        'Miner · Ring': (0x8011F504,), 'Miner · Tools': (0x8011F8E0,),
+        'Miner · Ring': (0x8011F504,), PASSERS_BY: (0x8011D4E8,), 'Miner · Tools': (0x8011F8E0,),
         'Mother': (0x80121AA4,),
     },
     4: {
@@ -87,12 +91,12 @@ for area, handler, other in zip(range(10, 16),
 CONTEXT = {
     0: 'Fisherman|Zippo|Kainen|Ark|Win|Fisherman|Zippo|Ark|Fisherman',
     1: 'Miner · Mine entrance|Miner · Chains|Gran|Mole|Mole|Thirsty Traveller|Trolley operator|Trolley operator|Trolley operator|Hidden villager|Miner · Chains|Last Evil Pig',
-    2: 'Ark|Gran|Mole|Miner · Tools|Gran|Chef|Trolley operator|Miner · Pot|Charles|Potter|Mother|Chef|Chef|Miner · Kiln|Miner · Kiln|Potter|Miner · Ring|Mother|Miner · Stairs|Miner · Trolley stop|Miner · Steam|Miner · Tools|Miner · Tools|Miner · Tools',
+    2: 'Ark|Gran|Mole|Miner · Tools|Gran|Chef|Trolley operator|Miner · Pot|Charles|Potter|Mother|Chef|Chef|Miner · Kiln|Miner · Kiln|Potter|Miner · Ring|' + '|'.join([PASSERS_BY] * 7),
     4: 'Ima|Koma|Pham|Leaf Traveller|Pham’s daughters|Zippo|Brown Dwarf|Tiny Mouse',
-    5: 'Pham|Ranch hand|Charles|Kainen|Rare lifeform collector|Kujara washer|Mirror owner|Pham’s daughters|Pham|Sculptor|Sculptor|Pham’s daughters|Oily Traveller|Kujara washer|Kujara washer|Kujara washer|Ranch hand',
-    6: 'Mirror owner|Firefly researcher|Hidden villager|Forest guide|Forest guide|Donglin villager · House|Painter|Donglin villager · Ghosts|Mizuno the Witch|Fruit seller|Donglin villager · Laughter|Laughing Traveller|Charles|Baron|Tiny Mouse',
+    5: 'Pham|Ranch hand|Charles|Kainen|Rare lifeform collector|Kujara washer|Mizuno the Witch|Pham’s daughters|Pham|Sculptor|Sculptor|Pham’s daughters|Oily Traveller|Kujara washer|Kujara washer|Kujara washer|Ranch hand',
+    6: 'Mizuno the Witch|Firefly researcher|Hidden villager|Forest guide|Forest guide|Donglin villager · House|Painter|Donglin villager · Ghosts|Mizuno the Witch|Fruit seller|Donglin villager · Laughter|Laughing Traveller|Charles|Baron|Tiny Mouse',
     7: 'Brown Dwarf|Pig Elder|Circus villager · Bridge|Basket Woman|Clown|Circus villager · Well|Pig Elder|Fountain statue|Invisible Traveller|Mother’s son|Ice Candy seller|Ice Candy seller|Pig Suit Kid|Pig Elder|Circus villager · Training|Rare lifeform collector|Circus villager · Entrance|Ranch hand|Tiny Mouse',
-    8: 'Sculptor|Mermaid · Harp|Water Temple · Spiked hair|Mermaid · Harp|Raft owner|Mermaid · Harp|Water Temple · Blue beard|Tiny Mouse|Ranch hand|Tiny Mouse|Mermaid|Starving Traveller|Traveller · Rucksack|Shy villager|Water Temple · Dark room|Pig Elder|Temple artisan|Amulet owner',
+    8: 'Sculptor|Mermaid · Harp|Water Temple · Spiked hair|Mermaid · Harp|Raft owner|Mermaid · Harp|Water Temple · Blue beard|Tiny Mouse|Ranch hand|Tiny Mouse|Mermaid|Starving Traveller|Traveller · Rucksack|Mermaid · Shy|Water Temple · Dark room|Pig Elder|Temple artisan|Amulet owner',
     9: 'Last Evil Pig', 15: 'Pig Elder|Tabby|Last Evil Pig', 19: 'Pig Elder',
     20: 'Tiny Mouse · Harvest|Tiny Mouse · Harvest|Tiny Mouse · Harvest|Tiny Mouse · Village',
     21: 'Tabby|Kainen|Party guests|Win',
@@ -122,6 +126,16 @@ class Line:
     text: str
     evidence: str
     command: int = 0
+
+
+def merged(lines):
+    """[[line, its copies...]]: every text once, in the order of `lines`. The copies are the same text in
+    other areas or text groups. The first of each list is the one whose speaker is the most certain."""
+    order = GESTURE, ANIMATION, EVENT, TAG, SHARED, DYNAMIC, ESTIMATE
+    found = {}
+    for line in lines:
+        found.setdefault(line.text, []).append(line)
+    return [sorted(copies, key=lambda line: order.index(line.evidence)) for copies in found.values()]
 
 
 def presentations(nodes, actor):
@@ -188,6 +202,9 @@ def evidence(exe, overlay, area, build):
                 for key, row in presentations(nodes, actor):
                     if key[0] == 12:
                         result[key].add(row)
+    if area == 2:
+        for master in range(18, 25):
+            result[master, -1].add((PASSERS_BY, GESTURE, 0))
     if area == 0:
         add('Zippo', script.conversations(exe, overlay, area, [], range(128)))
     return result
