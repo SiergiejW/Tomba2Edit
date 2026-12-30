@@ -6004,4 +6004,6 @@ STRINGS = {
     'Values the game has already changed': 'Hodnoty, které hra již změnila',
     'Wait until the level finishes loading, then use Live Reload again.': 'Počkejte, až se úroveň dokončí načítání, a poté znovu použijte Live Reload.',
     '{0} no longer fits on the test disc.': '{0} se už nevejde na testovací disk.',
+    "Skip the boss's intro dialogue": 'Přeskočit úvodní dialog bosse',
+    'The fight starts at once, as when Tomba comes back after losing it. The Pig Bag of this boss is already used.': 'Souboj začne hned, jako když se Tomba vrátí po prohře. Pytel na prase pro tohoto bosse je už použitý.',
 }

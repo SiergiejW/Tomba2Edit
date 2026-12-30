@@ -40,6 +40,7 @@ enemies can be added from the palette at the bottom. *Test run* starts the level
 *Test run* builds a temporary disc image with your current edits and starts the open level in
 [DuckStation](https://www.duckstation.org), without going through the title screen and the intro. A window
 opens first, where you select the starting position and Tomba's equipment, items, completed events and life.
+In boss levels it can also skip the boss's intro dialogue.
 DuckStation is not included and has to be installed separately.
 
 ![The Test run window with the starting position and Tomba's equipment](docs/screenshots/playtest.png)

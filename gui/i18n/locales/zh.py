@@ -6004,4 +6004,6 @@ STRINGS = {
     'Values the game has already changed': '游戏已更改的值',
     'Wait until the level finishes loading, then use Live Reload again.': '等待关卡完全加载后，再次使用实时重载。',
     '{0} no longer fits on the test disc.': '{0} 不再适合于测试光盘。',
+    "Skip the boss's intro dialogue": '跳过首领的开场对话',
+    'The fight starts at once, as when Tomba comes back after losing it. The Pig Bag of this boss is already used.': '战斗立即开始，如同 Tomba 战败后再次返回时一样。该首领的猪袋已被用掉。',
 }

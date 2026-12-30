@@ -6004,4 +6004,6 @@ STRINGS = {
     'Values the game has already changed': 'Vrednosti, ki jih je že spremenila igra',
     'Wait until the level finishes loading, then use Live Reload again.': 'Počakaj, da se raven konča s prenosom, nato ponovno uporabi Live Reload.',
     '{0} no longer fits on the test disc.': '{0} ne gre več na testni disk.',
+    "Skip the boss's intro dialogue": 'Preskoči uvodni dialog šefa',
+    'The fight starts at once, as when Tomba comes back after losing it. The Pig Bag of this boss is already used.': 'Boj se začne takoj, kot takrat, ko se Tomba vrne po porazu. Vreča za prašiča za tega šefa je že porabljena.',
 }

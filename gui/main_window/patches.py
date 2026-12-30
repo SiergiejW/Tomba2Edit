@@ -17,7 +17,7 @@ def apply_patch(patch, base, target, check=True, progress=None):
     """Write `target`, the disc track `base` (a cue sheet or a track) with `patch` applied, with its
     cue sheet and audio. Returns the path of the disc to open."""
     track = source_disc.data_track(base)
-    if os.path.normcase(os.path.abspath(track)) == os.path.normcase(os.path.abspath(target)):
+    if source_disc.same_file(track, target):
         raise variant_import.VariantError(_tr("Save the patched disc under a different name."))
     with open(patch, "rb") as f:
         magic = f.read(5)

@@ -6004,4 +6004,6 @@ STRINGS = {
     'Wait until the level finishes loading, then use Live Reload again.': 'انتظر حتى ينتهي تحميل المستوى، ثم استخدم إعادة التحميل المباشر مرة أخرى.',
     '{0} no longer fits on the test disc.': '{0} لم يعد يتناسب مع قرص الاختبار.',
     'Dialogue': 'الحوار',
+    "Skip the boss's intro dialogue": 'تخطي حوار بداية الزعيم',
+    'The fight starts at once, as when Tomba comes back after losing it. The Pig Bag of this boss is already used.': 'يبدأ القتال فورًا، كما يحدث عندما يعود تومبا بعد الخسارة. كيس الخنزير الخاص بهذا الزعيم مستخدم بالفعل.',
 }

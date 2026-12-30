@@ -1,3 +1,4 @@
+import struct
 import unittest
 from pathlib import Path
 
@@ -61,6 +62,24 @@ class TestRuns(unittest.TestCase):
         for area in (3, 9, 15, 20, 21, 22):
             with self.assertRaises(ValueError):
                 self.build(area, 2)
+
+    def test_a_skipped_boss_intro_starts_the_fight(self):
+        for number, area in enumerate(level_run.BOSSES):
+            bag = level_run.FIRST_BAG + number
+            state = test_state.State({0: 1, 10: 1, 5: 1, bag: 1})
+            built = {}
+            for skip, items in ((True, {0: 1, 10: 1, 5: 1}), (False, state.items)):
+                files = {'MAIN.EXE': self.main}
+                level_run.LevelRun(area, 0, 0, False, state=state, skip_boss_intro=skip).patch(
+                    files, lambda patch: (ROOT / patch.relative).read_bytes()
+                )
+                self.assertEqual(files['SOP.BIN'], self.build(area, state=test_state.State(items))['SOP.BIN'])
+                built[skip] = files['GAME.BIN']
+            store = struct.pack('<II', 0x24090000 | 1 << number, 0xA1090000 | level_run.FIGHTS_STARTED)
+            self.assertIn(store, built[True])
+            self.assertNotIn(store, built[False])
+            self.assertIn(bag, state.items)
+        self.build(6)  # other levels have no such option
 
     def test_special_entrances(self):
         for area in range(9, 21):

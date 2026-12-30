@@ -6006,4 +6006,6 @@ STRINGS = {
     'Values the game has already changed': 'Nilai yang telah diubah oleh permainan',
     'Wait until the level finishes loading, then use Live Reload again.': 'Tunggu hingga level selesai memuat, lalu gunakan Live Reload lagi.',
     '{0} no longer fits on the test disc.': '{0} tidak muat lagi di disc uji coba.',
+    "Skip the boss's intro dialogue": 'Lewati dialog pembuka bos',
+    'The fight starts at once, as when Tomba comes back after losing it. The Pig Bag of this boss is already used.': 'Pertarungan langsung dimulai, seperti saat Tomba kembali setelah kalah. Kantong Babi untuk bos ini sudah terpakai.',
 }

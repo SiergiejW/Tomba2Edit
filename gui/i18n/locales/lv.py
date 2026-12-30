@@ -6004,4 +6004,6 @@ STRINGS = {
     'Values the game has already changed': 'Spēles jau izmainītas vērtības',
     'Wait until the level finishes loading, then use Live Reload again.': 'Pagaidiet, līdz līmenis pabeigs ielādi, un vēlreiz izmantojiet Live Reload.',
     '{0} no longer fits on the test disc.': '{0} vairs neietilpst testa diskā.',
+    "Skip the boss's intro dialogue": 'Izlaist bosa ievada dialogu',
+    'The fight starts at once, as when Tomba comes back after losing it. The Pig Bag of this boss is already used.': 'Cīņa sākas uzreiz, tāpat kā tad, kad Tomba atgriežas pēc zaudējuma. Šī bosa cūku maiss jau ir izlietots.',
 }

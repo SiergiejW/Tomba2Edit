@@ -138,14 +138,10 @@ def patch_track(source, destination, replacements, progress=None, *, quick_test=
     `replacements` is {FILENAME: bytes}. Returns a note per file with whether it was written in
     place or appended.
     """
-    from disc.source_disc import data_track
+    from disc.source_disc import data_track, same_file
 
     source = data_track(source)
-    if (
-        os.path.normcase(os.path.abspath(source)) == os.path.normcase(os.path.abspath(destination))
-        or os.path.exists(destination)
-        and os.path.samefile(source, destination)
-    ):
+    if same_file(source, destination):
         raise BinWriteError(_tr("Write the patched track to a new file. It cannot replace the "
                                 "file that is being read."))
     with open(source, "rb") as f:
@@ -327,7 +323,7 @@ def _copy_cue_tracks(source_cue, source, target):
     of that file. Split dumps can use any names for their audio files, so the names are taken from
     the CUE.
     """
-    from disc.source_disc import _ANY_INDEX_RE, _TRACK_RE, audio_start
+    from disc.source_disc import _ANY_INDEX_RE, _TRACK_RE, audio_start, same_file
 
     split = audio_start(source)
     inside = moved = False
@@ -336,18 +332,18 @@ def _copy_cue_tracks(source_cue, source, target):
     out_dir = os.path.dirname(os.path.abspath(target))
     out_stem = os.path.splitext(os.path.basename(target))[0]
     cue_target = os.path.join(out_dir, out_stem + ".cue")
-    if os.path.normcase(os.path.abspath(source_cue)) == os.path.normcase(cue_target):
+    if same_file(source_cue, cue_target):
         raise BinWriteError(
             _tr("The output cue would overwrite the source cue. " "Choose another output name or folder.")
         )
-    mapped = {os.path.normcase(os.path.abspath(source)): os.path.basename(target)}
+    mapped = {os.path.abspath(source): os.path.basename(target)}
     copies, lines = [], []
     with open(source_cue, "r", encoding="utf-8-sig", errors="replace") as f:
         for line in f:
             match = file_line.match(line.rstrip("\r\n"))
             if match:
                 listed = os.path.abspath(os.path.join(folder, match.group(2) or match.group(3)))
-                key = os.path.normcase(listed)
+                key = next((path for path in mapped if same_file(path, listed)), listed)
                 if key not in mapped:
                     if not os.path.isfile(listed):
                         raise BinWriteError(_tr("The cue's audio file is missing: {0}").format(listed))
@@ -355,7 +351,7 @@ def _copy_cue_tracks(source_cue, source, target):
                     name = f"{out_stem} (Track {len(mapped) + 1 + (split is not None)}){suffix}"
                     copied = os.path.join(out_dir, name)
                     if (
-                        os.path.normcase(copied) != key
+                        os.path.normcase(copied) != os.path.normcase(listed)
                         and os.path.exists(copied)
                         and os.path.samefile(copied, listed)
                     ):

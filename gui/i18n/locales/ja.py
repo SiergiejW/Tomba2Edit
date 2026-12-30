@@ -6004,4 +6004,6 @@ STRINGS = {
     'Values the game has already changed': 'ゲームによって既に変更された値',
     'Wait until the level finishes loading, then use Live Reload again.': 'レベルのロードが完了するまで待ってから、再度ライブリロードを使用してください。',
     '{0} no longer fits on the test disc.': '{0}はテストディスクに収まりません。',
+    "Skip the boss's intro dialogue": 'ボスの冒頭の会話をスキップ',
+    'The fight starts at once, as when Tomba comes back after losing it. The Pig Bag of this boss is already used.': '負けた後にトンバが戻ってきたときと同じように、すぐに戦いが始まります。このボスのブタ袋は使用済みになります。',
 }

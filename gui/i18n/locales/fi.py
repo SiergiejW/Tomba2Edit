@@ -6004,4 +6004,6 @@ STRINGS = {
     'Values the game has already changed': 'Arvot, jotka peli on jo muuttanut',
     'Wait until the level finishes loading, then use Live Reload again.': 'Odota, että taso latautuu loppuun, ja käytä sitten Live Reloadia uudelleen.',
     '{0} no longer fits on the test disc.': '{0} ei enää mahdu testilevylle.',
+    "Skip the boss's intro dialogue": 'Ohita pomon alkudialogi',
+    'The fight starts at once, as when Tomba comes back after losing it. The Pig Bag of this boss is already used.': 'Taistelu alkaa heti, kuten silloin kun Tomba palaa hävittyään. Tämän pomon sikapussi on jo käytetty.',
 }

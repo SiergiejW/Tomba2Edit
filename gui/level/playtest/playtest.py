@@ -33,6 +33,7 @@ from game.playtest import test_state
 from game.builds.run_layouts import SERIALS
 from game.playtest.typical_state import typical
 from game.playtest.level_run import (
+    BOSSES,
     EXPERIMENTAL_STOPPED,
     INTRO,
     OUTRO,
@@ -416,6 +417,15 @@ def options(panel):
         form.addRow(hint)
     elif area in (INTRO, OUTRO):
         form.addRow(QLabel(_tr('This scene follows the original game script.')))
+    skip_boss = None
+    if area in BOSSES:
+        skip_boss = QCheckBox(_tr("Skip the boss's intro dialogue"))
+        skip_boss.setChecked(settings.value('playtest/skipBossIntro', False, bool))
+        skip_boss.setToolTip(
+            _tr('The fight starts at once, as when Tomba comes back after losing it. '
+                'The Pig Bag of this boss is already used.')
+        )
+        form.addRow(skip_boss)
     tomba = _LAST[0] if test_state.supported() else test_state.State()
     state_panel = None
     if area != INTRO and test_state.supported():
@@ -441,6 +451,8 @@ def options(panel):
         if os.name == 'nt':
             settings.setValue('playtest/quick', quick.isChecked())
             settings.setValue('playtest/rememberVideo', remember_video.isChecked())
+        if skip_boss is not None:
+            settings.setValue('playtest/skipBossIntro', skip_boss.isChecked())
         kind = mode.currentData()
         number, plane = arrival.currentIndex(), None
         position = tuple(box.value() for box in boxes) if kind != 'entry' else None
@@ -473,6 +485,7 @@ def options(panel):
             interior,
             interior_flags,
             panel.chunk if made else None,
+            skip_boss is not None and skip_boss.isChecked(),
         )
     dialog.deleteLater()
 

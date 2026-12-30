@@ -6004,4 +6004,6 @@ STRINGS = {
     'Values the game has already changed': 'Väärtused, mille mäng on juba muutnud',
     'Wait until the level finishes loading, then use Live Reload again.': "Oota, kuni tase on täielikult laetud, seejärel kasuta Live Reload'i uuesti.",
     '{0} no longer fits on the test disc.': '{0} ei mahu enam testplaadile.',
+    "Skip the boss's intro dialogue": 'Jäta bossi sissejuhatav dialoog vahele',
+    'The fight starts at once, as when Tomba comes back after losing it. The Pig Bag of this boss is already used.': 'Võitlus algab kohe, nagu siis, kui Tomba pärast kaotust naaseb. Selle bossi seakott on juba kasutatud.',
 }

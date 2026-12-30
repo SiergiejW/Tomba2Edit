@@ -6004,4 +6004,6 @@ STRINGS = {
     'Values the game has already changed': 'खेल द्वारा पहले से बदले गए मान',
     'Wait until the level finishes loading, then use Live Reload again.': 'स्तर पूरी तरह से लोड होने तक प्रतीक्षा करें, फिर लाइव रीलोड का फिर से उपयोग करें।',
     '{0} no longer fits on the test disc.': '{0} अब टेस्ट डिस्क पर फिट नहीं होता है।',
+    "Skip the boss's intro dialogue": 'बॉस का शुरुआती संवाद छोड़ें',
+    'The fight starts at once, as when Tomba comes back after losing it. The Pig Bag of this boss is already used.': 'लड़ाई तुरंत शुरू होती है, जैसे हारने के बाद Tomba के लौटने पर होता है। इस बॉस का पिग बैग पहले ही इस्तेमाल हो चुका है।',
 }

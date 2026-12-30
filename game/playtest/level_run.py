@@ -12,6 +12,9 @@ from gui.i18n import tr as _tr
 
 INTRO = -1
 OUTRO = 21
+BOSSES = range(10, 16)
+FIGHTS_STARTED = 0x1AA  # src_EvilPigFightsStarted from src_CurrentArea, one bit per boss
+FIRST_BAG = 23  # Pig Bag item of the first boss; the intro uses the bag up
 PURIFIABLE = (1, 2, 4, 5, 6, 7, 8)
 # Overlay IDs, not DAT chunks. A01 and A05-A08 have their own stopped-time
 # drawers (depth_cue.BLACK) and actor paths. A00/A02/A04 only respond to
@@ -294,6 +297,7 @@ class LevelRun:
     interior: int = None
     interior_flags: int = None
     chunk: int = None  # a level the project adds
+    skip_boss_intro: bool = False  # as when Tomba comes back after losing the fight
 
     def patch(self, files, source):
         main = files['MAIN.EXE']
@@ -366,10 +370,16 @@ class LevelRun:
             and not town_clone.linked(main)
         ):
             raise ValueError(_tr('Select a linked level clone.'))
-        custom = self.area != INTRO and self.state is not None and not self.state.is_fresh()
+        skip_boss = self.skip_boss_intro and self.area in BOSSES
+        state = self.state
+        if skip_boss and state is not None:
+            bag = FIRST_BAG + self.area - BOSSES[0]
+            items = {item: count for item, count in state.items.items() if item != bag}
+            state = test_state.State(items, state.events, state.status, state.life, state.equipment)
+        custom = self.area != INTRO and state is not None and not state.is_fresh()
         if custom:
             files['SOP.BIN'] = test_state.patch(
-                files.get('SOP.BIN') or source(skip_intro.SOP), self.state, main
+                files.get('SOP.BIN') or source(skip_intro.SOP), state, main
             )
         title = bytearray(files.get('DEMO.BIN') or source(skip_intro.TITLE))
         game = bytearray(files.get('GAME.BIN') or source(skip_intro.GAME))
@@ -400,6 +410,8 @@ class LevelRun:
             ]
             if self.version == 2:
                 rows += ['addiu t1,zero,255', 'sb t1,388(t0)']  # Cappers removed (0x800BF9F4)
+        if skip_boss:
+            rows += [f'addiu t1,zero,{1 << self.area - BOSSES[0]}', f'sb t1,{FIGHTS_STARTED}(t0)']
         room = self.interior
         if room is None and arrivals and arrivals[arrival][4] & 0x800:
             room = arrivals[arrival][4] >> 12

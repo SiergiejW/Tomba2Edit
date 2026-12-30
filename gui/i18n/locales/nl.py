@@ -6004,4 +6004,6 @@ STRINGS = {
     'Values the game has already changed': 'Waarden die het spel al heeft gewijzigd',
     'Wait until the level finishes loading, then use Live Reload again.': 'Wacht tot het level volledig is geladen, gebruik dan Live Reload opnieuw.',
     '{0} no longer fits on the test disc.': '{0} past niet meer op de testschijf.',
+    "Skip the boss's intro dialogue": 'Introductiedialoog van de baas overslaan',
+    'The fight starts at once, as when Tomba comes back after losing it. The Pig Bag of this boss is already used.': 'Het gevecht begint meteen, zoals wanneer Tomba terugkomt na een nederlaag. De varkenszak voor deze baas is al gebruikt.',
 }

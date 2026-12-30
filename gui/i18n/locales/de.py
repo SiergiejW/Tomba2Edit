@@ -6021,4 +6021,6 @@ STRINGS = {
     'Values the game has already changed': 'Werte, die das Spiel bereits verändert hat',
     'Wait until the level finishes loading, then use Live Reload again.': 'Warte, bis das Level vollständig geladen ist, und verwende dann Live Reload erneut.',
     '{0} no longer fits on the test disc.': '{0} passt nicht mehr auf die Test-Disc.',
+    "Skip the boss's intro dialogue": 'Einleitungsdialog des Bosses überspringen',
+    'The fight starts at once, as when Tomba comes back after losing it. The Pig Bag of this boss is already used.': 'Der Kampf beginnt sofort, wie wenn Tomba nach einer Niederlage zurückkehrt. Der Schweinebeutel für diesen Boss ist bereits verbraucht.',
 }

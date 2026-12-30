@@ -1,9 +1,11 @@
 """Disc descriptors, Special Edition images and lossless raw-sector export."""
 
+import os
 from pathlib import Path
 import struct
 import tempfile
 import unittest
+from unittest import mock
 
 from disc import cdsector, source_disc
 from disc.iso_handler import ISOHandler
@@ -203,6 +205,13 @@ class DiscImageTests(unittest.TestCase):
                 f'FILE "{name} (Track 2).bin" BINARY\n TRACK 02 AUDIO\n  INDEX 00 00:00:00\n  INDEX 01 00:00:03',
                 text,
             )
+
+    def test_names_in_another_case_on_a_mac(self):
+        # normcase changes nothing there, but the disk still ignores case
+        with mock.patch("os.path.normcase", os.fspath):
+            self.test_music_in_the_same_file_gets_its_own_so_the_data_can_grow()
+            with self.assertRaises(bin_writer.BinWriteError):  # it would replace the source cue
+                bin_writer.copy_audio_track(self.folder / "game.cue", self.folder / "GAME.bin")
 
     def test_source_cannot_be_overwritten(self):
         with self.assertRaises(bin_writer.BinWriteError):

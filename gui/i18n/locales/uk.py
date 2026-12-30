@@ -6004,4 +6004,6 @@ STRINGS = {
     'Values the game has already changed': 'Значення, які гра вже змінила',
     'Wait until the level finishes loading, then use Live Reload again.': 'Зачекайте, поки рівень повністю завантажиться, а потім знову використайте Live Reload.',
     '{0} no longer fits on the test disc.': '{0} більше не поміщається на тестовий диск.',
+    "Skip the boss's intro dialogue": 'Пропустити вступний діалог боса',
+    'The fight starts at once, as when Tomba comes back after losing it. The Pig Bag of this boss is already used.': 'Бій починається одразу, як тоді, коли Томба повертається після поразки. Мішок для свині цього боса вже використано.',
 }

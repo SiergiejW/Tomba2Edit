@@ -46,6 +46,16 @@ class SourceDiscError(Exception):
     """Raised when an image can't be read or is a different disc."""
 
 
+def same_file(a, b):
+    """Whether two paths name one file. macOS ignores case in file names, but normcase does not."""
+    if os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b)):
+        return True
+    try:
+        return os.path.samefile(a, b)
+    except OSError:  # one of them does not exist
+        return False
+
+
 # ----------------------------------------------------------------------
 # Cue sheets
 # ----------------------------------------------------------------------
@@ -136,14 +146,14 @@ def audio_start(track_path):
     cue = None if os.path.splitext(track_path)[1].lower() == ".car" else cue_beside(track_path)
     if not cue:
         return None
-    folder, target = os.path.dirname(os.path.abspath(cue)), os.path.normcase(os.path.abspath(track_path))
+    folder = os.path.dirname(os.path.abspath(cue))
     inside = audio = False
     with open(cue, "r", encoding="utf-8-sig", errors="replace") as f:
         for line in f:
             match = _FILE_RE.match(line)
             if match:
                 listed = os.path.join(folder, match.group(1) or match.group(2))
-                inside, audio = os.path.normcase(os.path.abspath(listed)) == target, False
+                inside, audio = same_file(listed, track_path), False
                 continue
             match = _TRACK_RE.match(line)
             if match:
@@ -162,14 +172,13 @@ def cue_beside(track_path):
     folder = os.path.dirname(os.path.abspath(track_path))
     if not os.path.isdir(folder):
         return None
-    target = os.path.normcase(os.path.abspath(track_path))
     for name in sorted(os.listdir(folder)):
         if not name.lower().endswith(".cue"):
             continue
         candidate = os.path.join(folder, name)
         try:
             for listed, _kind in cue_tracks(candidate):
-                if os.path.normcase(os.path.abspath(listed)) == target:
+                if same_file(listed, track_path):
                     return candidate
         except (OSError, SourceDiscError):
             continue

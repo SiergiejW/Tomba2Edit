@@ -6003,4 +6003,6 @@ STRINGS = {
     'Values the game has already changed': 'Խաղը արդեն փոփոխած արժեքներ',
     'Wait until the level finishes loading, then use Live Reload again.': 'Կարծրացրեք մակարդակի լցվելը, ապա կրկին օգտագործեք Live Reload-ը։',
     '{0} no longer fits on the test disc.': '{0} այլևս չի տեղավորվում թեստային սկավառակի վրա։',
+    "Skip the boss's intro dialogue": 'Բաց թողնել բոսի սկզբնական երկխոսությունը',
+    'The fight starts at once, as when Tomba comes back after losing it. The Pig Bag of this boss is already used.': 'Մարտը սկսվում է անմիջապես, ինչպես երբ Տոմբան վերադառնում է պարտվելուց հետո։ Այս բոսի խոզի պարկն արդեն օգտագործված է։',
 }
