@@ -353,7 +353,9 @@ class Roster(QWidget):
         return self.category in SIMULATED and not action.start
 
     def area(self):
-        return portrait.places(self.title.text())[0][0]
+        """The area whose code the actions were read from: a sound number means another sound elsewhere."""
+        name = self.title.text()
+        return portrait.places(name, portrait.ACTING.get(name, 0))[0][0]
 
     def preview_sound(self, point):
         item = self.actions.itemAt(point)
