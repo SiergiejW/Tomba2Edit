@@ -58,6 +58,7 @@ _native_style = None
 _native_font = None
 _style_in_use = None
 _current_theme = DEFAULT_THEME
+_OWN_BACKGROUND = {"grey": "modern_pink"}  # theme -> one of BACKGROUNDS, where it is not its own
 _background = ""  # one of BACKGROUNDS, or that of the theme
 
 # Object names the stylesheets below key on.
@@ -1344,7 +1345,7 @@ def view_background(dark=(0.1, 0.1, 0.1)):
 
 def background():
     """The theme whose background the 3D views have."""
-    return _background or _current_theme
+    return _background or _OWN_BACKGROUND.get(_current_theme, _current_theme)
 
 
 def set_background(app, name):
