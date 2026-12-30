@@ -35,6 +35,21 @@ enemies can be added from the palette at the bottom. *Test run* starts the level
 
 ![A barrel seesaw selected in the town](docs/screenshots/level-objects.png)
 
+### Playtest in DuckStation
+
+*Test run* builds a temporary disc image with your current edits and starts the open level in
+[DuckStation](https://www.duckstation.org), without going through the title screen and the intro. A window
+opens first, where you select the starting position and Tomba's equipment, items, completed events and life.
+DuckStation is not included and has to be installed separately.
+
+![The Test run window with the starting position and Tomba's equipment](docs/screenshots/playtest.png)
+
+* `F5` runs the level again with your latest edits and the same settings.
+* **Live Reload** changes the game that is already running, and Tomba stays where he is. Changes to level
+  geometry, collision, dialogue, event scripts and object settings are visible at once. Added and removed
+  objects, textures and music appear after you enter the level again. If a change does not fit in the running
+  game, the editor says so and leaves it as it was. Live Reload needs Windows and the *Quick start* option.
+
 ### Adding new levels
 
 New levels are added to the game without replacing the original ones. A project can have up to 16.
@@ -58,13 +73,6 @@ New levels are added to the game without replacing the original ones. A project 
   [collision editor](docs/collision-editing.md).
 * New levels work in every full release of the game, but not in the demos. See
   [version support](docs/version-support.md).
-
-### Playtest in DuckStation
-
-*Test run* builds a temporary disc image with your current edits and starts the open level in
-[DuckStation](https://www.duckstation.org), without going through the title screen and the intro. You can
-select the starting position and Tomba's equipment, items, completed events and life. Press `F5` to run
-the level again after further edits. DuckStation is not included and has to be installed separately.
 
 ### Collision editor
 
@@ -155,6 +163,7 @@ contain the voices and the streamed music. See [disc images](docs/disc-images.md
 * Change a level's weather, haze and music
 * See how much memory a level still has for textures, models, objects and code
 * Test a level in DuckStation from a selected position, with selected equipment, items and events
+* Update a running test with Live Reload
 
 **Characters and pictures**
 * Export models with their textures and animations as glTF/GLB, or as OBJ

@@ -3,6 +3,7 @@
 import os
 import configparser
 import shutil
+import struct
 import subprocess
 import tempfile
 import threading

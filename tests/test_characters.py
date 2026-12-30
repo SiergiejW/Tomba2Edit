@@ -2,7 +2,6 @@
 from pathlib import Path
 import struct
 import unittest
-from unittest.mock import Mock, patch
 
 from game.builds import game_build
 from game.characters import dialogues, stats
@@ -100,40 +99,20 @@ class CharacterTests(unittest.TestCase):
         self.assertEqual(lookup[9, 8, 52].evidence, dialogues.SHARED)
         self.assertEqual(lookup[9, 8, 2].actor, 'Zippo')
 
-    def test_reload_checks_the_complete_export(self):
-        old = live.Snapshot.capture(self.files, 'source', None)
-        self.assertIsNotNone(old)
-        self.assertIsNone(live.Snapshot.capture(self.files, 'source', True))
-        process = Mock()
-        process.poll.return_value = None
-        session = live.Session(process, 123, old, 'path')
-        self.assertEqual(session.update(old), 'unchanged')
-        vals = gs.read(gs.MOVEMENT, self.files)
-        vals[1] += 500
-        edited = self.files | gs.patch(gs.MOVEMENT, self.files, vals)
-        edited['TOMBA2.DAT'] = b'changed'
-        self.assertFalse(session.update(live.Snapshot.capture(edited, 'source', None)))
-        del edited['TOMBA2.DAT']
-        new = live.Snapshot.capture(edited, 'source', None)
-        self.assertEqual(new.other, old.other)
-        self.assertNotEqual(new.table, old.table)
-        self.assertEqual(new.address, 0x800A455C)
-
     def test_actor_checks_both_identity_and_current_values(self):
         v = stats.VOLUMES['Flying Spiker']
         values = stats.read_volume(v, self.files)
         values[0] += 4
         old = self.files[v.file]
         new = stats.patch_volume(v, self.files, values)[v.file]
-        ram = FakeRAM()
-        ram.data = {live_actors.AREA: bytes([8]), live_actors.placement.OVERLAY_BASE: old[:32]}
-        args = ram, 8, v.file, self.files[gs.MAIN], old, new
+        args = 8, v.file, self.files[gs.MAIN], old, new
         row = bytearray(264)
         row[4] = 1
         row[128:136] = live_actors.cylinder(v, old)
-        with patch.object(live_actors, 'actors', return_value=[(1000, 0x801383F0, row)]):
-            self.assertEqual(live_actors.plan(*args), [(1128, bytes(row[128:136]), live_actors.cylinder(v, new))])
-            row[128] += 1
-            self.assertIsNone(live_actors.plan(*args))
-        with patch.object(live_actors, 'actors', return_value=[(1000, 0x80111111, row)]):
-            self.assertIsNone(live_actors.plan(*args))
+        rows = [(1000, 0x801383F0, row)]
+        self.assertEqual(
+            live_actors.plan(rows, *args), [(1128, bytes(row[128:136]), live_actors.cylinder(v, new))]
+        )
+        self.assertEqual(live_actors.plan([(1000, 0x80111111, row)], *args), [])  # another actor
+        row[128] += 1  # the game has changed it since
+        self.assertEqual(live_actors.plan(rows, *args), [])

@@ -33,13 +33,24 @@ def run(path):
         command = [sys.executable, "-m", "unittest", "discover", "-v", "-t", ".", "-s", "tests", "-p", path.name]
         try:
             done = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, timeout=TIMEOUT)
-            code, text = done.returncode, done.stderr.decode("utf-8", "replace")
+            code, text = done.returncode, done.stderr.decode("utf-8", "replace").replace("\r\n", "\n")
         except subprocess.TimeoutExpired:
             code, text = 1, f"no result after {TIMEOUT} seconds"
     ran = re.search(r"Ran (\d+) test", text)
     if not ran:
         code = code or 1  # it ended before unittest could report
     return path.name, code, int(ran[1]) if ran else 0, text.count("... skipped"), text
+
+
+def brief(text):
+    """The names of the failed tests and the last line of each error."""
+    out = []
+    for part in re.split(r"^=+\n", text, flags=re.M)[1:]:
+        title, _, report = part.partition("\n")
+        report = re.split(r"^-+\n", report, flags=re.M)[1:2]
+        last = [line for line in "".join(report).splitlines() if line and not line.startswith(" ")]
+        out += [title, *last[-1:]]
+    return "\n".join(out) or text[-1500:].strip()
 
 
 def main(names):
@@ -50,6 +61,8 @@ def main(names):
     failed = [r for r in results if r[1]]
     for name, code, _ran, _skipped, text in failed:
         print(f"\n=== {name} (exit code {code})\n{text[-6000:]}")
+        if os.environ.get("GITHUB_ACTIONS"):  # shown on the page of the run, which needs no signing in
+            print(f"::error title={name}::" + brief(text).replace("%", "%25").replace("\n", "%0A"))
     print(f"\n{len(files)} files, {sum(r[2] for r in results)} tests, {sum(r[3] for r in results)} skipped")
     print("Failed: " + ", ".join(r[0] for r in failed) if failed else "All passed")
     return bool(failed) or not files

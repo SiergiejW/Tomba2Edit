@@ -17,7 +17,6 @@ from gui.level.playtest import live_actors, live_disc, live_level
 from gui.level.playtest.live_level import DAT, IDX, IMG, Busy, NeedsRestart
 
 MAIN = 'MAIN.EXE'
-FRAME = 0x80051E60  # f_DispatchCooperativeWorkers: starts a frame, when no level code is running
 DISC_FILES = 0x800BE100  # (first sector, size) of the files the game opened when it started
 DISC_FILES_SIZE = 0x200
 
@@ -33,12 +32,25 @@ class Debugger:
 
     def __init__(self, sock):
         self.sock = sock
+        self.waiting = b''
 
     def _byte(self):
-        value = self.sock.recv(1)
-        if not value:
+        if not self.waiting:
+            self.waiting = self.sock.recv(0x8000)
+        if not self.waiting:
             raise ConnectionError('DuckStation disconnected.')
+        value, self.waiting = self.waiting[:1], self.waiting[1:]
         return value
+
+    def _until(self, end):
+        """The bytes up to `end`, which is dropped."""
+        while (at := self.waiting.find(end)) < 0:
+            more = self.sock.recv(0x8000) if len(self.waiting) <= 0x4000 else b''
+            if not more:
+                raise ConnectionError('DuckStation sent no complete reply.')
+            self.waiting += more
+        data, self.waiting = self.waiting[:at], self.waiting[at + 1 :]
+        return data
 
     def command(self, message, reply=True):
         payload = message.encode('ascii')
@@ -52,16 +64,11 @@ class Debugger:
                 break
         else:
             raise ValueError('Missing debugger reply.')
-        data = bytearray()
-        while len(data) <= 0x4000:
-            char = self._byte()
-            if char == b'#':
-                if int(self._byte() + self._byte(), 16) != sum(data) & 255:
-                    raise ValueError('Bad debugger checksum.')
-                self.sock.sendall(b'+')
-                return bytes(data)
-            data.extend(char)
-        raise ValueError('Oversized debugger reply.')
+        data = self._until(b'#')
+        if int(self._byte() + self._byte(), 16) != sum(data) & 255:
+            raise ValueError('Bad debugger checksum.')
+        self.sock.sendall(b'+')
+        return data
 
     def read(self, address, count):
         return bytes.fromhex(self.command(f'm{address:x},{count:x}').decode('ascii'))
@@ -124,12 +131,8 @@ def prepare(files, run, original):
         name = new_levels.overlay_name(run.area)
         program = files.get(name) or original(name)
         files[name] = program.ljust(pickup_edit.WINDOW_END - build.overlay_base, b'\0')
-    from game.playtest.level_run import purified_mask
-
-    purified = purified_mask(run.area, run.version) >> run.area & 1
-    page = run.chunk or new_levels.native_chunk(run.area, bool(purified))
     dat, idx = (files.get(name) or original(name) for name in (DAT, IDX))
-    files[DAT], files[IDX] = live_level.reserve(dat, idx, page, build.area_base)
+    files[DAT], files[IDX] = live_level.reserve(dat, idx, build.area_base)
 
 
 @dataclass
@@ -150,6 +153,7 @@ class Session:
 
     def __post_init__(self):
         self._original = {}
+        self._seen = {}  # file of the project -> its contents so far
         if self.boot is None:
             self.boot = {name: self.disc.read(name) for name in self.disc.records if self._used(name)}
 
@@ -180,6 +184,7 @@ class Session:
             return Result()
 
         writes, later, level_files, archives = [], [], [], None
+        seen = {key: list(found) for key, found in self._seen.items()}
         if changed & {DAT, IDX}:
             before, after = (
                 live_level.Archive.of(self._file(f, DAT), self._file(f, IDX)) for f in (old, files)
@@ -187,12 +192,15 @@ class Session:
             boot = live_level.Archive.of(self.boot[DAT], self.boot[IDX])
             archives = boot, before, after
             level_files = live_level.changed_files(before, after)
+            for page, key in level_files:
+                _add(seen, (page, key), boot.get(page, key), before.get(page, key), after.get(page, key))
             dat, idx = live_level.on_disc(boot, after, live_level.changed_files(boot, after))
             writes += self.disc.changes(DAT, dat) + self.disc.changes(IDX, idx)
         sizes = []
         for name in sorted(changed - {DAT, IDX, MAIN}):
             data = self._file(files, name)
             if name.endswith('.BIN'):
+                _add(seen, name, self.boot[name], self._file(old, name), data)
                 data = data.ljust(len(self.boot[name]), b'\0')
             size = self.disc.records[name][1]
             if -(-len(data) // live_disc.DATA) > self.disc.sectors(name):
@@ -207,6 +215,8 @@ class Session:
         writes += self._voices(sectors)
 
         build = game_build.identify_bytes(self.boot[MAIN])
+        if build.demo or None in map(build.main, live_level.ADDRESSES):
+            raise NeedsRestart(_tr('Live Reload does not support this version of the game.'))
         if not self.disc.attach(self.process):
             raise NeedsRestart(_tr('The disc of the running test was not found in the memory of DuckStation.'))
         with socket.create_connection(('127.0.0.1', self.port), timeout=5) as sock:
@@ -214,17 +224,19 @@ class Session:
             debug = Debugger(sock)
             debug.command('?')
             try:
-                debug.run_to(build.main(FRAME))
-                changes, now, more = self._memory(debug, build, files, changed, level_files, archives, sizes)
+                debug.run_to(build.main(live_level.FRAME))
+                changes, now, more = self._memory(
+                    debug, build, files, changed, level_files, archives, seen, sizes
+                )
                 before = self.disc.write(writes)
                 try:
                     apply_verified(debug, changes)
-                except (OSError, ValueError):
+                except Exception:
                     self.disc.undo(before)
                     raise
             finally:
                 debug.command('c', reply=False)
-        self.files, self.sectors = files, sectors
+        self.files, self.sectors, self._seen = files, sectors, seen
         return Result(sorted(now), sorted({*later, *more}))
 
     def _voices(self, sectors):
@@ -238,7 +250,7 @@ class Session:
                     out.append((lba, f.read(live_disc.SECTOR)))
         return out
 
-    def _memory(self, debug, build, files, changed, level_files, archives, sizes):
+    def _memory(self, debug, build, files, changed, level_files, archives, seen, sizes):
         """(memory changes, names of what changes now, names of what changes on the next load)."""
         now, later = set(), set()
         changes = []
@@ -262,13 +274,19 @@ class Session:
 
         if archives is None:
             boot = live_level.Archive.of(self.boot[DAT], self.boot[IDX])
-            before = after = boot
+            after = live_level.Archive.of(self._file(files, DAT), self._file(files, IDX))
         else:
-            boot, before, after = archives
+            boot, _before, after = archives
         table = live_level.file_table(debug, build)
         area, page = live_level.loaded_page(debug, build, boot, table)
-        found, here, more = live_level.in_memory(
-            debug, build, boot, before, after, level_files, page, table
+
+        def earlier(page, key):
+            return seen.get((page, key)) or [boot.get(page, key), after.get(page, key)]
+
+        # Also the files that are as on the boot disc again.
+        touched = {*live_level.changed_files(boot, after), *(key for key in seen if isinstance(key, tuple))}
+        found, here, more, wait = live_level.in_memory(
+            debug, build, boot, after, sorted(touched, key=str), earlier, page, table
         )
         changes += found
         now |= here
@@ -278,18 +296,21 @@ class Session:
 
         name = new_levels.overlay_name(area)
         if page >= new_levels.FIRST:
-            key = list(after.ranges(page))[-1]
-            if (page, key) not in level_files:
-                return changes, now, later
-            versions = [boot.get(page, key), before.get(page, key)]
-            desired = after.get(page, key)
-        elif name in changed:
-            versions = [self.boot[name], self._file(self.files, name)]
-            desired = self._file(files, name)
+            key = page, list(after.ranges(page))[-1]
+            desired, fresh = after.get(*key), key in level_files
         else:
+            key, desired, fresh = name, self._file(files, name), name in changed
+        same = {page, *range(4), *(new_levels.native_chunk(area, purified) for purified in (False, True))}
+        if {n for n in programs if n != name} or {p for p, _key in level_files} - same:
+            later.add(_tr('Other levels'))
+        if key not in seen:
             return changes, now, later
-        found, more = self._program(debug, build, files, area, name, versions, desired)
-        return changes + found, now | {_tr('Objects and behaviour')}, later | more
+        if wait and fresh:  # the program may already use what is missing
+            raise NeedsRestart(_tr('The new models or animations do not fit in the running test.'))
+        found, more = self._program(debug, build, files, area, name, seen[key], desired)
+        if found:
+            now.add(_tr('Objects and behaviour'))
+        return changes + found, now, later | (more if fresh else set())
 
     def _size(self, debug, build, name, size):
         """A program that got longer: its size in the game's own list of disc files."""
@@ -312,7 +333,6 @@ class Session:
     def _program(self, debug, build, files, area, name, versions, desired):
         """The level's program: objects, scripts and code."""
         size = max(map(len, [*versions, desired]))
-        previous = versions[1]
         limit = max(len(versions[0]), pickup_edit.WINDOW_END - build.overlay_base)
         if size > (limit if pickup_edit.window_supported() else len(versions[0])):
             raise NeedsRestart(_tr("The level's program has become too long."))
@@ -321,7 +341,7 @@ class Session:
         rows = []
         if build.identity:
             rows = list(live_actors.actors(debug))
-            spans = _spans(padded[1], goal)
+            spans = [span for v in padded for span in _spans(v, goal)]
             for at in live_actors.scripts(rows):
                 if any(a <= at - build.overlay_base < b for a, b in spans):
                     raise Busy(_tr('Finish the conversation in the game, then use Live Reload again.'))
@@ -331,11 +351,18 @@ class Session:
             later.add(_tr('Values the game has already changed'))
         if build.identity:
             main = self._file(files, MAIN)
-            changes += live_actors.plan(rows, area, name, main, previous, desired)
-        keys = [{(r.offset, r.key()) for r in placement.records(data)} for data in (previous, desired)]
-        if keys[0] != keys[1]:
+            for version in versions:
+                if version != desired:
+                    changes += live_actors.plan(rows, area, name, main, version, desired)
+        keys = [{(r.offset, r.key()) for r in placement.records(data)} for data in (*versions, desired)]
+        if any(k != keys[-1] for k in keys):
             later.add(_tr('Added and removed objects'))
         return changes, later
+
+
+def _add(seen, key, *versions):
+    found = seen.setdefault(key, [])
+    found += [data for i, data in enumerate(versions) if data not in found and data not in versions[:i]]
 
 
 def _spans(old, new):

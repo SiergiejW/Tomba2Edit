@@ -133,6 +133,12 @@ class PlacementUiTests(unittest.TestCase):
         QTest.mouseClick(inner, Qt.MouseButton.LeftButton, pos=inner.actionGeometry(plain).center())
         self.assertFalse(inner.isVisible())  # anything but a tick closes it as ever
 
+    def test_reopening_the_files_has_no_level_for_a_moment(self):
+        scene, chunk, loading = self.panel.scene, self.panel.chunk, getattr(self.panel, "_loading", False)
+        self.addCleanup(lambda: vars(self.panel).update(scene=scene, chunk=chunk, _loading=loading))
+        vars(self.panel).update(scene=object(), chunk=None, _loading=False)
+        self.panel._undo_changed()  # it once read the memory use of level None
+
     def test_a_name_far_behind_what_is_drawn_fades(self):
         import numpy as np
         from gui.level.drawing.view_tags import TagOverlay

@@ -22,12 +22,22 @@ SECTION_SIZE = 0x11000  # file 15 is moved up by this there
 SECTIONS = range(17, 21)
 FIRST_ROOM = 13  # trail files from here on are the level's own
 ROOM = 15  # the file an interior is loaded over
+FIRST_PAGE = new_levels.FIRST_AREA_CHUNK
 AREA_END = 0x801FD000
 SECTOR = repacker.CD_SECTOR_SIZE
 PACKET = 0x1000
+# How the spare memory of a level is shared out between its files.
+SHARES = {8: ('MDAT', 4), 7: ('SCLD', 2), 13: ('TXTD', 2), 12: ('SMST', 4), 14: ('ANMP', 1)}
+MOST = 0x10000
+MODELS = 12
+PATH = 0x1F8001C8  # the address of the collision, then five into the path Tomba is on
 CONVERSATION = 0x800BF843  # src_ConversationProgress, 0 when nobody talks
 VISIBILITY = 0x800F2418  # 0 makes the game read the level grid's size again
 LOADED = 0x1F80019B
+FRAME = 0x80051E60  # f_DispatchCooperativeWorkers: starts a frame, when no level code is running
+AREA, PURIFIED_BITS = 0x800BF870, 0x800BFE56
+# In the order of the US version; build.main() finds them in the others.
+ADDRESSES = game_build.US_FILE_TABLE, CONVERSATION, VISIBILITY, FRAME, AREA, PURIFIED_BITS
 # These three are only reached through the file table, so everything inside them can move.
 MOVABLE = {'MDAT': N_('Level geometry'), 'SCLD': N_('Collision'), 'TXTD': N_('Dialogue')}
 
@@ -87,20 +97,28 @@ def _grow(archive, page, key, count):
             else (s, e)
             for s, e in c['trail_ranges']
         ]
-    archive.dat = archive.dat[:at] + bytes(count) + archive.dat[at:]
+    archive.dat[at:at] = bytes(count)
 
 
-def reserve(dat, idx, page, area_base):
-    """(DAT, IDX) with free space after the geometry, collision and texts of a level, as far as the
-    game's memory allows."""
-    archive = Archive.of(dat, idx)
+def reserve(dat, idx, area_base):
+    """(DAT, IDX) with free space after the files of every level that can grow, as far as the game's
+    memory allows."""
+    archive = Archive.of(bytearray(dat), idx)
+    for page in range(FIRST_PAGE, len(archive.pages)):
+        _reserve(archive, page, area_base)
+    idx = repacker._idx_bytes_from_chunks(archive.pages, idx)
+    repacker._idx_chunks_from_bytes(idx, len(archive.dat))
+    return bytes(archive.dat), idx
+
+
+def _reserve(archive, page, area_base):
     chunk = archive.pages[page]
     start, end = chunk['dat_start'], chunk['dat_end']
     inside = [
         s for c in archive.pages for s, _e in c['trail_ranges'] if start < s < end
     ]
     if start == end or inside:
-        return dat, idx
+        return
     keys = {key[2]: key for key in archive.ranges(page) if key[0] == 'file'}
     rooms = [k for k in archive.ranges(page) if k[0] == 'trail' and k[1] >= FIRST_ROOM]
     if page >= new_levels.FIRST and rooms:
@@ -119,10 +137,11 @@ def reserve(dat, idx, page, area_base):
     free = max(0, AREA_END - area_base - used) // SECTOR
     kinds = {}
     for key in keys.values():
-        if size(key):
+        kind, share = SHARES.get(key[2], ('', 0))
+        if share and size(key):
             found = format_detect.best(archive.get(page, key))
-            if found and found.kind in MOVABLE:
-                kinds[key] = {'MDAT': 4, 'SCLD': 2, 'TXTD': 2}[found.kind]
+            if found and found.kind == kind:
+                kinds[key] = share
     if rooms and ROOM in keys and free >= 6:
         free -= 1
         for key in rooms:
@@ -131,7 +150,7 @@ def reserve(dat, idx, page, area_base):
         space = min(SECTION_SIZE - size(key), 0x2000) // SECTOR * SECTOR
         if space > 0:
             _grow(archive, page, key, space)
-    free = min(free * SECTOR, 0x8000)
+    free = min(free * SECTOR, MOST)
     total = sum(kinds.values())
     left = free
     for n, (key, weight) in enumerate(kinds.items()):
@@ -139,9 +158,6 @@ def reserve(dat, idx, page, area_base):
         left -= space
         if space:
             _grow(archive, page, key, space)
-    idx = repacker._idx_bytes_from_chunks(archive.pages, idx)
-    repacker._idx_chunks_from_bytes(idx, len(archive.dat))
-    return archive.dat, idx
 
 
 def _fit(data, size):
@@ -232,26 +248,114 @@ def file_table(debug, build):
 def loaded_page(debug, build, boot, table):
     """(area, page) of the level in memory."""
     waiting = Busy(_tr('Wait until the level finishes loading, then use Live Reload again.'))
-    area = debug.read(build.main(0x800BF870), 1)[0]
+    area = debug.read(build.main(AREA), 1)[0]
     if area >= 22 or debug.read(LOADED, 1) == b'\0':
         raise waiting
     inside = 0
     if new_levels.INSIDE and len(boot.pages) > new_levels.FIRST:
         inside = debug.read(new_levels.INSIDE, 1)[0] & 127
-    purified = struct.unpack('<H', debug.read(build.main(0x800BFE56), 2))[0] >> area & 1
-    page = inside or new_levels.native_chunk(area, bool(purified) and area in PURIFIED)
-    if page >= len(boot.pages):
-        raise waiting
-    moved = SECTION_SIZE if page in WATER else 0
-    slots = {}
-    for slot, offset in boot.pages[page]['sdat_pointers']:
-        slots[slot] = build.area_base + offset + (moved if slot == ROOM else 0)
-    if not slots or any(table[slot] != address for slot, address in slots.items()):
-        raise waiting
-    return area, page
+    purified = struct.unpack('<H', debug.read(build.main(PURIFIED_BITS), 2))[0] >> area & 1
+    pages = [new_levels.native_chunk(area, version) for version in (bool(purified), not purified)]
+    for page in [inside] if inside else pages:  # with time stopped, a cursed level opens its other page
+        if page < len(boot.pages) and _in_place(build, boot, page, table):
+            return area, page
+    raise waiting
 
 
-PURIFIED = (1, 2, 4, 5, 6, 7, 8)
+def _in_place(build, boot, page, table):
+    """Are the files of a page where the game loads them?"""
+    chunk = boot.pages[page]
+    if chunk['dat_start'] == chunk['dat_end']:
+        return False
+    slots = dict(chunk['sdat_pointers'])
+    if page in WATER and ROOM in slots:
+        slots[ROOM] += SECTION_SIZE
+    # The list of models can be at the end of its file: see add_models.
+    return all(
+        table[slot] == build.area_base + offset
+        or slot == MODELS and build.area_base + offset < table[slot] < AREA_END
+        for slot, offset in slots.items()
+    )
+
+
+def _path_pointers(debug, address, new):
+    """Changes to the addresses that the game keeps of the path Tomba is on, for new collision data."""
+    base, *kept = struct.unpack('<6I', debug.read(PATH, 24))
+    if base != address:
+        return []
+    old = struct.unpack('<128H', debug.read(address, 256))
+    new = struct.unpack('<128H', new[:256].ljust(256, b'\0')), new
+
+    def pointers(offset, read):
+        plane = address + 2 * offset
+        rows = struct.unpack('<4H', read(2 * offset + 12))
+        return [plane + 0x14, *(plane + 2 * row for row in rows)]
+
+    for number in range(1, min(old[0], 127) + 1):
+        if pointers(old[number], lambda at: debug.read(address + at, 8)) == kept:
+            if number > new[0][0]:
+                raise Busy(_tr('Tomba is on a path that was removed. Move him to another one first.'))
+            want = pointers(new[0][number], lambda at: new[1][at : at + 8])
+            if want == kept:
+                return []
+            return [(PATH + 4, struct.pack('<5I', *kept), struct.pack('<5I', *want))]
+    return []
+
+
+def _models(data):
+    """The models of an SMST file: a 16-bit 0, their count, an offset of each, then their data."""
+    count = struct.unpack_from('<H', data, 2)[0]
+    offsets = struct.unpack_from(f'<{count}I', data, 4)
+    ends = sorted({*offsets, len(data)})
+    if offsets and (min(offsets) < 4 + 4 * count or max(offsets) >= len(data)):
+        raise ValueError(_tr('The models of the level could not be read.'))
+    return [data[at : ends[ends.index(at) + 1]] for at in offsets]
+
+
+def add_models(debug, pointer, address, size, versions, desired):
+    """[(address, bytes there, new bytes)] that add new and changed models after the ones in memory, or
+    None without room for them. Objects keep pointers to their models, so nothing in use is moved. The
+    game adds a model's offset to the address at `pointer`, so the list of offsets can come last."""
+    base = struct.unpack('<I', debug.read(pointer, 4))[0]
+    count = struct.unpack('<H', debug.read(base + 2, 2))[0]
+    head = debug.read(base, 4 + 4 * count)
+    old = [(base + offset) & 0xFFFFFFFF for offset in struct.unpack_from(f'<{count}I', head, 4)]
+    if base == address:
+        ends = [len(v.rstrip(b'\0')) for v in versions if v[: len(head)] == head]
+        if not ends:
+            raise ValueError(_tr('The models of the level could not be read.'))
+        end = address + max(ends)
+    else:
+        end = base + len(head)
+    end = end + 3 & ~3
+    added, places = bytearray(), []
+    for number, model in enumerate(_models(desired)):
+        if number < count and _same(debug, old[number], model):
+            places.append(old[number])
+            continue
+        places.append(end + len(added))
+        added += model.ljust(-(-len(model) // 4) * 4, b'\0')
+    if not added and places == old:
+        return []
+    base = end + len(added)
+    added += struct.pack('<HH', 0, len(places)) + b''.join(
+        struct.pack('<I', place - base & 0xFFFFFFFF) for place in places
+    )
+    if end + len(added) > address + size:
+        return None
+    changes = [
+        (end + a, debug.read(end + a, len(part)), part)
+        for a in range(0, len(added), PACKET)
+        for part in [bytes(added[a : a + PACKET])]
+    ]
+    return [*changes, (pointer, debug.read(pointer, 4), struct.pack('<I', base))]
+
+
+def _same(debug, address, data):
+    return all(
+        debug.read(address + a, min(PACKET, len(data) - a)) == data[a : a + PACKET]
+        for a in range(0, len(data), PACKET)
+    )
 
 
 def _holds(debug, address, versions):
@@ -260,18 +364,20 @@ def _holds(debug, address, versions):
     return size > 0 and debug.read(address, size) in [v[:size] for v in versions]
 
 
-def in_memory(debug, build, boot, old, new, changed, page, table):
-    """(memory changes, what was updated, what is updated when the level loads again)."""
-    changes, now, later = [], set(), set()
+def in_memory(debug, build, boot, new, changed, seen, page, table):
+    """(memory changes, what is updated, what is updated when the level loads again, whether
+    something new is missing until then). `changed` is every file that differs from the boot disc, `seen`
+    the earlier contents of each."""
+    changes, now, later, wait = [], set(), set(), False
     for where, key in changed:
-        resident = where < 4
+        resident = where < FIRST_PAGE
         if where != page and not resident:
             continue
         ranges = boot.ranges(where)[key]
         size = ranges[1] - ranges[0]
         if not size:
             continue
-        versions = [_fit(a.get(where, key), size) for a in (boot, old)]
+        versions = [_fit(data, size) for data in seen(where, key)]
         desired = _fit(new.get(where, key), size)
         found = format_detect.best(new.get(where, key))
         kind = found.kind if found else ''
@@ -285,6 +391,8 @@ def in_memory(debug, build, boot, old, new, changed, page, table):
         else:
             slot = key[2]
         address = table[slot]
+        if slot == MODELS and not resident:
+            address = build.area_base + ranges[0] - boot.pages[where]['dat_start']
         limit = AREA_END if not resident else build.area_base
         if not (0x80010000 <= address and address + size <= limit) or not _holds(
             debug, address, versions + [desired]
@@ -293,18 +401,34 @@ def in_memory(debug, build, boot, old, new, changed, page, table):
                 raise NeedsRestart(_tr('Files that the game loads only once have changed.'))
             later.add(name)  # another room is loaded there
             continue
-        same_layout = len(old.get(where, key).rstrip(b'\0')) == len(new.get(where, key).rstrip(b'\0'))
-        if kind not in MOVABLE and not same_layout:
+        if debug.read(address, 64) == desired[:64] and _same(debug, address, desired):
+            continue
+        if slot == MODELS and kind == 'SMST' and not resident:
+            pointer = build.main(game_build.US_FILE_TABLE) + 4 * slot
+            found = add_models(debug, pointer, address, size, versions, desired.rstrip(b'\0'))
+            if found is None:
+                later.add(name)
+                wait = True
+            elif found:
+                changes += found
+                now.add(name)
+            continue
+        lengths = {len(data.rstrip(b'\0')) for data in [*versions, desired]}
+        if kind not in MOVABLE and len(lengths) > 1:
             if resident:
                 raise NeedsRestart(_tr('Files that the game loads only once have changed.'))
             later.add(name)
+            wait = True
             continue
         if kind == 'TXTD' and debug.read(build.main(CONVERSATION), 1) != b'\0':
             raise Busy(_tr('Finish the conversation in the game, then use Live Reload again.'))
         found, _left = delta(debug, address, versions, desired, label=name)
         changes += found
-        now.add(name)
-        if kind == 'MDAT' and slot == 8:
+        if found:
+            now.add(name)
+        if found and kind == 'SCLD':
+            changes += _path_pointers(debug, address, desired)
+        if found and kind == 'MDAT' and slot == 8:
             state = build.main(VISIBILITY)
             changes.append((state, debug.read(state, 1), b'\0'))
-    return changes, now, later
+    return changes, now, later, wait

@@ -16,6 +16,7 @@ from disc.iso9660 import ISO9660Reader
 from formats.archive.bin_writer import _records
 
 SECTOR, DATA_AT, DATA = cdsector.SECTOR, cdsector.DATA_AT, cdsector.DATA_LEN
+GAP, LARGEST = 32, 2048  # sectors
 FIRST = 16  # the volume descriptor: no other sector is the same
 
 
@@ -156,24 +157,36 @@ class Disc:
         built = cdsector.rebuild_many(block.tobytes())
         return [(lba + int(row), built[i * SECTOR : (i + 1) * SECTOR]) for i, row in enumerate(rows)]
 
+    def _current(self, lba):
+        return self.changed.get(lba) or self._file(lba, 1).tobytes()
+
     def write(self, sectors):
         """Write [(sector, raw bytes)] into the emulator's copy. On an error it is as before."""
-        done = []
+        wanted, done = dict(sectors), []
+        # One write for each group of nearby sectors: every call takes about 2 ms.
+        groups = []
+        for lba in sorted(wanted):
+            if groups and lba - groups[-1][-1] <= GAP and lba - groups[-1][0] < LARGEST:
+                groups[-1].extend(range(groups[-1][-1] + 1, lba + 1))
+            else:
+                groups.append([lba])
         try:
-            for lba, raw in sectors:
-                old = self.changed.get(lba) or self._file(lba, 1).tobytes()
-                address = self.address + lba * SECTOR
-                if self.memory.read(address, SECTOR) != old:
-                    raise ValueError(f'Sector {lba} of the test disc is not where it was.')
-                self.memory.write(address, raw)
-                done.append((lba, old))
-                self.changed[lba] = raw
+            for group in groups:
+                old = [self._current(lba) for lba in group]
+                address = self.address + group[0] * SECTOR
+                if self.memory.read(address, len(group) * SECTOR) != b''.join(old):
+                    raise ValueError(f'Sector {group[0]} of the test disc is not where it was.')
+                done.append((group, old))
+                self._put(group, [wanted.get(lba, raw) for lba, raw in zip(group, old)])
         except (OSError, ValueError):
             self.undo(done)
             raise
         return done
 
+    def _put(self, group, raws):
+        self.memory.write(self.address + group[0] * SECTOR, b''.join(raws))
+        self.changed.update(zip(group, raws))
+
     def undo(self, done):
-        for lba, old in reversed(done):
-            self.memory.write(self.address + lba * SECTOR, old)
-            self.changed[lba] = old
+        for group, old in reversed(done):
+            self._put(group, old)

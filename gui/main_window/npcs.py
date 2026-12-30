@@ -126,7 +126,11 @@ class NpcMixin:
         self.load_translation_tab(str(cd))
         panel = self.level_panel
         version = panel.level_version
+        session = panel._live_session
         self._load_level_editor()
+        if session is not None:  # the same project, so its test goes on
+            session.project = str(self.dat_file)
+            panel._live_session = session
         if (active_chunk, version) in panel.levels and (active_chunk, version) != (
             panel.chunk,
             panel.level_version,
