@@ -203,6 +203,21 @@ def paint(chunk, new_shards):
     return _assemble(records, bodies)
 
 
+def _all_chunks(idx_bytes, img_bytes):
+    """Whether a chunk of exactly the right length begins at every place the IDX names."""
+    for chunk in range(len(idx_bytes) // IDX_STRIDE):
+        start, end = struct.unpack_from("<2I", idx_bytes, chunk * IDX_STRIDE)
+        if end <= start:
+            continue
+        try:
+            shards, first = img_codec.read_chunk_header(img_bytes[start:end])
+        except (ValueError, IndexError, struct.error):
+            return False
+        if not shards or first + sum(shard[4] for shard in shards) != end - start:
+            return False
+    return True
+
+
 def check(idx_bytes, img_bytes):
     """What is wrong with using this IDX beside this IMG, if anything. When their offsets do not
     match, all the disc's artwork turns to noise, so check before an export.
@@ -221,7 +236,8 @@ def check(idx_bytes, img_bytes):
                     chunk, start, end, len(img_bytes)
                 )
             )
-    if highest and highest != len(img_bytes):
+    # Some discs have unused bytes behind the last chunk. That is no problem while every chunk is there.
+    if highest and (highest > len(img_bytes) or highest < len(img_bytes) and not _all_chunks(idx_bytes, img_bytes)):
         problems.append(
             _tr(
                 "the IDX's last chunk ends at {0} but TOMBA2.IMG is {1} bytes. The two files do "

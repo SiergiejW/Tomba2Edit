@@ -9,7 +9,7 @@ for _stream in (sys.stdout, sys.stderr):
     if _stream is not None and hasattr(_stream, "reconfigure"):
         _stream.reconfigure(errors="replace")
 
-version = "0.5.3"
+version = "0.5.4"
 crash_log = None
 
 

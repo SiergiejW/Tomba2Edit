@@ -80,14 +80,15 @@ class ProjectCheckMixin:
                 drawn[char] = glyph is None or any(map(any, glyph))
             return drawn[char]
 
+        small = self._small_font_files()
         for record in records:
             if known is not None and record["text"] in known:
                 continue
-            kind = translation_io.parse_id(record["id"])[0]
+            kind, address = translation_io.parse_id(record["id"])[:2]
             if kind not in ("txtd", "txt2"):
                 continue
             text = record["text"]
-            missing = txtd_packer.unencodable(text, cells=(kind == "txt2"))
+            missing = txtd_packer.unencodable(text, cells=address in small)
             blank = []
             if page is not None and kind == "txtd":
                 plain = TAG.sub("", text)

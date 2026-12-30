@@ -126,6 +126,11 @@ class TextMixin:
             }
         return [found[a] for a in sorted(found)]
 
+    def _small_font_files(self):
+        """The addresses of the TXT2 files. Only they are written in the cells of the small font; TXT1
+        has the same layout with the letters of the dialogue."""
+        return {entry["address"] for entry in self._text_files() if entry["kind"] == "TXT2"}
+
     def _records_for_file(self, entry, only=None):
         """One text file's records, off the viewer's own copy so that
         edits already made go out with the export."""
@@ -631,10 +636,11 @@ class TextMixin:
         from formats.executable.mainbin_parser import encode_bytes, MainBinParseError
 
         game, pool = [], []
+        small = self._small_font_files()
         for kind, texts in grouped.items():
-            for text in texts.values():
+            for key, text in texts.items():
                 if kind in ("txtd", "txt2"):
-                    for char in txtd_packer.unencodable(text, cells=(kind == "txt2")):
+                    for char in txtd_packer.unencodable(text, cells=key[0] in small):
                         if char not in game:
                             game.append(char)
                 else:

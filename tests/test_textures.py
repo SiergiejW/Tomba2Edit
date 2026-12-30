@@ -15,6 +15,23 @@ def empty_chunk():
     return struct.pack('<I', 0) + bytes(0x800 - 4)
 
 
+class CheckTests(unittest.TestCase):
+    def setUp(self):
+        self.img, self.idx = b'', b''
+        for seed in (1, 90):
+            chunk = img_writer.add_shards(empty_chunk(), [(100, 10, 8, 6, pixels(8, 6, seed))])
+            self.idx += struct.pack('<2I', len(self.img), len(self.img) + len(chunk)).ljust(0x800, b'\0')
+            self.img += chunk
+
+    def test_unused_bytes_at_the_end_are_no_problem(self):
+        self.assertEqual(img_writer.check(self.idx, self.img), [])
+        self.assertEqual(img_writer.check(self.idx, self.img + bytes(range(256)) * 8), [])
+
+    def test_files_of_two_discs_are_a_problem(self):
+        self.assertTrue(img_writer.check(self.idx, empty_chunk() + self.img))
+        self.assertTrue(img_writer.check(self.idx, self.img[:-0x800]))
+
+
 class PaintTests(unittest.TestCase):
     def setUp(self):
         self.chunk = img_writer.add_shards(
