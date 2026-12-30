@@ -21,6 +21,7 @@ from formats.models.smst_viewer import BLEND_NAMES, SMSTViewer
 from game import labels
 from game.objects import placement
 from gui.i18n import tr as _tr
+from gui.widgets.row_hover import whole_rows
 from gui.widgets.texture_panel import TexturePanel
 from psx import vram as psx_vram
 
@@ -54,7 +55,7 @@ class SMSTPanel(QWidget):
                 "see game/objects/placement.py. The Level Editor uses the same names."
             )
         )
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        whole_rows(self.table)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         # Double-click (or F2) to rename a part - NoEditTriggers here
         # left the tooltip's own instructions unreachable: nothing could

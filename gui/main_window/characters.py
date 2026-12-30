@@ -18,6 +18,7 @@ from gui.i18n import tr as _tr
 from gui.main_window.character_preview import CharacterPreview, Reader
 from gui.main_window.character_voice import ActionSound, LineVoice
 from gui.main_window.gameplay import MainCharacter
+from gui.widgets.row_hover import whole_rows
 
 ROLE = Qt.ItemDataRole.UserRole
 COPIES = ROLE + 1
@@ -193,7 +194,7 @@ class Roster(QWidget):
             self.actions = QTableWidget(0, 2)
             self.actions.setHorizontalHeaderLabels([_tr('Action'), _tr('Sound')])
             self.actions.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-            self.actions.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+            whole_rows(self.actions)
             self.actions.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
             self.actions.verticalHeader().hide()
             self.actions.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -224,7 +225,7 @@ class Roster(QWidget):
         self.table = QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels([_tr(t) for t in ('Area', 'TXTD', 'Speaker source', 'Dialogue')])
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        whole_rows(self.table)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.verticalHeader().hide()
         self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
@@ -300,6 +301,7 @@ class Roster(QWidget):
 
     def play_action(self, item):
         self.voice.play((stats.VOLUMES[self.title.text()].area, item.data(ROLE)))
+        self.preview.show_action(item.data(ROLE))
 
     def _set_speak(self, on):
         self.owner._theme_settings.setValue(SPEAK, on)

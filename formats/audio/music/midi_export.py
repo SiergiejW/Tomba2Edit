@@ -21,7 +21,6 @@ from PyQt6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
-    QAbstractItemView,
     QHeaderView,
     QCheckBox,
 )
@@ -31,6 +30,7 @@ from formats.audio.transport_icons import set_glyph
 from gui.widgets import mascot
 from gui.widgets.waveform import WaveView, peaks
 from gui.i18n import tr as _tr
+from gui.widgets.row_hover import whole_rows
 
 SETTINGS = ("Tomba2Edit", "Tomba2Edit")
 LAST_FONT = "midi/last_soundfont"
@@ -257,7 +257,7 @@ class MidiExportDialog(QDialog):
         self.table.setHorizontalHeaderLabels(
             [_tr("Channel"), _tr("Notes"), _tr("Program in the game"), _tr("Send it out as")]
         )
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        whole_rows(self.table)
         self.table.verticalHeader().setVisible(False)
         head = self.table.horizontalHeader()
         for i in range(4):

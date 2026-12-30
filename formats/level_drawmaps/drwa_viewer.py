@@ -33,6 +33,7 @@ from formats.level_drawmaps.drwa_parser import DRWAError, load_drwa
 from formats.level_drawmaps.drwa_render import COLOR_MODES, group_colors, render_footprint, render_grid
 from gui.widgets.pixel_canvas import PixelCanvas, fit_zoom, zoom_label
 from gui.i18n import tr as _tr
+from gui.widgets.row_hover import whole_rows
 
 # A drawmap has at most 64 cells across, so it is enlarged. The footprint is about a thousand pixels
 # wide, so it is reduced.
@@ -582,7 +583,7 @@ def _titled(parent, title, widget):
 
 
 def _prepare_table(table):
-    table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+    whole_rows(table)
     table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
     table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
     table.verticalHeader().setVisible(False)

@@ -39,6 +39,7 @@ from formats.level_background.bgmp_render import (
 )
 from gui.widgets.pixel_canvas import PixelCanvas, fit_zoom, zoom_label
 from gui.i18n import tr as _tr
+from gui.widgets.row_hover import whole_rows
 
 # Frames per second of the palette-cycling preview. The real rate is in the game's code; this value
 # is slow enough to see the steps.
@@ -666,7 +667,7 @@ def _titled(parent, title, widget):
 
 
 def _prepare_table(table):
-    table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+    whole_rows(table)
     table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
     table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
     table.verticalHeader().setVisible(False)

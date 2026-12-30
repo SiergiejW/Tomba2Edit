@@ -26,7 +26,6 @@ from PyQt6.QtWidgets import (
     QSlider,
     QSpinBox,
     QStyle,
-    QStyledItemDelegate,
     QStyleOptionButton,
     QStyleOptionViewItem,
     QTableWidget,
@@ -40,6 +39,7 @@ from formats.audio.transport_icons import set_glyph
 from gui.widgets.waveform import WaveDelegate, WaveView, peaks
 from gui.i18n import tr as _tr
 from gui.i18n import N_, label_compound
+from gui.widgets.row_hover import RowHoverDelegate, whole_rows
 
 KEY = Qt.ItemDataRole.UserRole
 DESCRIPTION = Qt.ItemDataRole.UserRole + 1
@@ -92,7 +92,7 @@ class FlagItem(QTableWidgetItem):
         return self._rank() < other._rank() if isinstance(other, FlagItem) else super().__lt__(other)
 
 
-class FlagDelegate(QStyledItemDelegate):
+class FlagDelegate(RowHoverDelegate):
     """Draws a FlagItem's tick mid-cell, as the theme draws any checkbox."""
 
     def __init__(self, table):
@@ -604,7 +604,7 @@ class AudioTransport(QWidget):
         table = QTableWidget(0, 1 + lead + len(columns))
         table.columns, table.source = list(columns), source
         table.name_col = lead
-        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        whole_rows(table)
         table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         table.verticalHeader().setVisible(False)
         table.setSortingEnabled(True)

@@ -37,6 +37,7 @@ from gui.widgets import panel_title
 from psx import vram_preview
 from psx.vram_viewer import VRAMViewer, decode_vram_bytes
 from gui.i18n import tr as _tr, N_
+from gui.widgets.row_hover import whole_rows
 
 # The first row of the list: all chunks' shards in one VRAM, later ones over earlier ones.
 ALL_CHUNKS = N_("(all chunks)")
@@ -209,7 +210,7 @@ class IMGBrowser(QWidget):
 
         self.table = QTableWidget(0, len(COLUMNS), self)
         self.table.setHorizontalHeaderLabels([_tr(c) for c in COLUMNS])
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        whole_rows(self.table)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().setVisible(False)

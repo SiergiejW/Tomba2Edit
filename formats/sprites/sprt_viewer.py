@@ -41,6 +41,7 @@ from formats.sprites.sprt_render import (
     render_sprite,
 )
 from gui.i18n import tr as _tr
+from gui.widgets.row_hover import whole_rows
 
 # Which columns of the sprite table hold the name somebody typed and the
 # sprite's own index - see formats/models/smst_viewer.py's NAME_COLUMN/
@@ -380,7 +381,7 @@ class SPRTViewer(QWidget):
 
     @staticmethod
     def _prepare_table(table):
-        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        whole_rows(table)
         table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         table.verticalHeader().setVisible(False)

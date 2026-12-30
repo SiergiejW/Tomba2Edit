@@ -26,6 +26,7 @@ from psx import vram as psx_vram
 from gui.widgets import panel_title
 from psx.vram_viewer import VRAMCanvas, decode_vram_bytes, vram_index_image
 from gui.i18n import tr as _tr
+from gui.widgets.row_hover import whole_rows
 
 # The IDX record stride, the same 0x800 every other reader of it uses.
 IDX_STRIDE = 0x800
@@ -70,7 +71,7 @@ class IMGViewer(QWidget):
         self.table.setHorizontalHeaderLabels(
             ["#", "X", "Y", "W", "H", _tr("Packed"), _tr("Raw"), _tr("Ratio")]
         )
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        whole_rows(self.table)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().setVisible(False)

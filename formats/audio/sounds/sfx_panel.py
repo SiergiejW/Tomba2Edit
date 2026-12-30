@@ -16,7 +16,6 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QMenu,
     QPushButton,
-    QStyledItemDelegate,
     QVBoxLayout,
     QWidget,
 )
@@ -32,6 +31,7 @@ from gui.widgets import mascot
 from formats.audio.audio_transport import AudioTransport, FlagDelegate, FlagItem, KEY
 from gui.widgets.name_store import NameStore
 from gui.i18n import tr as _tr, N_
+from gui.widgets.row_hover import RowHoverDelegate
 
 
 def seconds(samples, rate):
@@ -41,7 +41,7 @@ def seconds(samples, rate):
     return f"{value:4.1f}s" if value >= 10 else f"{value:4.2f}s"
 
 
-class SoundNameDelegate(QStyledItemDelegate):
+class SoundNameDelegate(RowHoverDelegate):
     def __init__(self, table, edited_keys):
         super().__init__(table)
         self.edited_keys = edited_keys

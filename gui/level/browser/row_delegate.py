@@ -7,9 +7,10 @@ ordinary checkable ones.
 
 from PyQt6.QtCore import QEvent, QPointF, QRect, QRectF, Qt
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
-from PyQt6.QtWidgets import QStyle, QStyledItemDelegate
+from PyQt6.QtWidgets import QStyle
 
 from gui.widgets.dot_delegate import DOT_COLOR, _checked, _color
+from gui.widgets.row_hover import RowHoverDelegate
 
 BASE = Qt.ItemDataRole.UserRole + 60
 DEPTH = BASE  # depth of the row in the tree
@@ -27,7 +28,7 @@ LEFT = 6
 ROW_HEIGHT = 26
 
 
-class RowDelegate(QStyledItemDelegate):
+class RowDelegate(RowHoverDelegate):
     def __init__(self, parent=None, on_fold=None):
         super().__init__(parent)
         self.on_fold = on_fold  # called with the row's data when its arrow is hit

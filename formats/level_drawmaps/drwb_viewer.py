@@ -37,6 +37,7 @@ from formats.level_drawmaps.drwb_render import COLOR_MODES, render_grid, render_
 from formats.level_geometry.mdat import area_mdat_entries
 from gui.widgets.pixel_canvas import PixelCanvas, fit_zoom, zoom_label
 from gui.i18n import tr as _tr
+from gui.widgets.row_hover import whole_rows
 
 GRID_MAX_FIT_ZOOM = 16
 PLANES_MAX_FIT_ZOOM = 4
@@ -525,7 +526,7 @@ def _titled(parent, title, widget):
 
 
 def _prepare_table(table):
-    table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+    whole_rows(table)
     table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
     table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
     table.verticalHeader().setVisible(False)

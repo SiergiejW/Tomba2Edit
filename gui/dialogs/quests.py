@@ -31,6 +31,7 @@ from PyQt6.QtWidgets import (
 )
 from game.events import event_script, quests
 from gui.i18n import N_, tr as _tr
+from gui.widgets.row_hover import whole_rows
 
 KINDS = {
     quests.START: N_("Starts it"),
@@ -52,7 +53,7 @@ def _item(text, value=None):
 def _table(headers, stretch):
     table = QTableWidget(0, len(headers))
     table.setHorizontalHeaderLabels(headers)
-    table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+    whole_rows(table)
     table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
     table.verticalHeader().hide()
     table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)

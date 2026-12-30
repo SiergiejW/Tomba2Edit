@@ -42,6 +42,7 @@ from PyQt6.QtWidgets import (
 from formats.blender import gltf_export
 from gui.widgets.origin_axes import OriginAxes
 from gui.i18n import tr as _tr, N_
+from gui.widgets.row_hover import whole_rows
 
 
 class SCLDViewer(CameraEventMixin, QOpenGLWidget):
@@ -869,7 +870,7 @@ class SCLDDebugPanel(QWidget):
         self.table.setHorizontalHeaderLabels([_tr(c) for c in self.HEADERS])
         for column, tip in enumerate(self.TIPS):
             self.table.horizontalHeaderItem(column).setToolTip(_tr(tip))
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        whole_rows(self.table)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().setVisible(False)

@@ -7,7 +7,6 @@ import re
 from PyQt6.QtCore import QAbstractTableModel, QModelIndex, Qt
 from PyQt6.QtGui import QColor, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import (
-    QAbstractItemView,
     QApplication,
     QCheckBox,
     QComboBox,
@@ -28,6 +27,7 @@ from PyQt6.QtWidgets import (
 from formats.text import translation_io
 from game import glossary
 from gui.i18n import N_, tr as _tr
+from gui.widgets.row_hover import whole_rows
 
 TAG = re.compile(r"\{[^{}]*\}")
 MATCH_COLOR = "#e67e22"
@@ -136,7 +136,7 @@ class ScriptSearch(QDialog):
         self.model = _Rows(self)
         self.table = QTableView()
         self.table.setModel(self.model)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        whole_rows(self.table)
         self.table.verticalHeader().hide()
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.table.setColumnWidth(0, 200)

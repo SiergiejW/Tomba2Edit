@@ -21,7 +21,7 @@ class Reader:
         self.vram = {}  # {chunk: (bytes, index image)}
         self.busy = False
 
-    def read(self, files, name, number, member=0):
+    def read(self, files, name, number, member=0, motion=None):
         """`files` is {area: (MAIN.EXE, overlay, TOMBA2.DAT, TOMBA2.IDX)}."""
         stamp = {
             path: (os.stat(path).st_mtime_ns, os.stat(path).st_size)
@@ -38,6 +38,9 @@ class Reader:
             number = clips[0][0]
         frames, loop = stage.frames(actor, number)
         model, poses, pivots, hidden = stage.model(actor, frames)
+        if motion:
+            poses, hidden = portrait.moved(poses, hidden, loop, motion)
+            loop = 0
         chunk = stage.chunk
         if chunk not in self.vram:
             from gui.level.loading.load_worker import load_vram
@@ -53,9 +56,9 @@ class Reader:
 
 
 class ReadJob(VoiceDecode):
-    def __init__(self, reader, files, name, number, member, parent):
+    def __init__(self, reader, files, name, number, member, motion, parent):
         QObject.__init__(self, parent)
-        self.args, self.worker = (reader, files, name, number, member), None
+        self.args, self.worker = (reader, files, name, number, member, motion), None
 
     def run(self):
         reader, *request = self.args
@@ -108,7 +111,7 @@ class CharacterPreview(QWidget):
         self.retry.setSingleShot(True)
         self.retry.setInterval(60)
         self.retry.timeout.connect(self._start)
-        self.name = self.wanted = self.shown = None  # (name, animation number, member)
+        self.name = self.wanted = self.shown = None  # (name, animation number, member, motion)
         self.job = self.result = None
         self.tick = 0
 
@@ -157,13 +160,25 @@ class CharacterPreview(QWidget):
 
     def _pick(self, *_):
         number = self.clip_box.currentData()
-        if number is not None and (self.name, number, self._member()) != self.shown:
+        if number is not None and (self.name, number, self._member(), None) != self.shown:
             self._ask(number)
 
-    def _ask(self, number):
+    def show_action(self, action):
+        """Play the animation of a `sounds.Action`, with its movement."""
+        if action.clip is None or not self.name:
+            return
+        self.play.setChecked(True)
+        at = self.clip_box.findData(action.clip)
+        if at >= 0:
+            self.clip_box.blockSignals(True)
+            self.clip_box.setCurrentIndex(at)
+            self.clip_box.blockSignals(False)
+        self._ask(action.clip, action.motion)
+
+    def _ask(self, number, motion=None):
         if not self.name:
             return
-        self.wanted = self.name, number, self._member()
+        self.wanted = self.name, number, self._member(), motion
         if not self.result:
             self.note.setText(_tr('Reading the model…'))
         self._start()
@@ -175,15 +190,15 @@ class CharacterPreview(QWidget):
         if self.reader.busy:
             self.retry.start()
             return
-        (name, number, member), self.wanted = self.wanted, None
+        (name, number, member, motion), self.wanted = self.wanted, None
         try:
             files = self._files(name, member)
         except (OSError, ValueError) as error:
             self._fail(str(error))
             return
         self.reader.busy = True
-        self.job = ReadJob(self.reader, files, name, number, member, self)
-        self.job.shown = name, member
+        self.job = ReadJob(self.reader, files, name, number, member, motion, self)
+        self.job.shown = name, member, motion
         self.job.decoded.connect(self._ready)
         self.job.decoded.connect(self.job.deleteLater)
         self.job.start()
@@ -203,15 +218,16 @@ class CharacterPreview(QWidget):
         return files
 
     def _ready(self, result):
-        name, member = self.sender().shown
+        name, member, motion = self.sender().shown
         if self.wanted or (name, member) != (self.name, self._member()):
             return  # something else was selected meanwhile
         if isinstance(result, str):
             self._fail(result)
             return
         first = self.result is None
+        reframe = first or motion != self.shown[3]
         self.result = result
-        self.shown = name, result['number'], member
+        self.shown = name, result['number'], member, motion
         self._show_view(True)
         if first:
             self.clip_box.blockSignals(True)
@@ -229,8 +245,8 @@ class CharacterPreview(QWidget):
         view.pose_pivots = result['pivots']
         view.prepare_buffers()
         view.set_pose(result['poses'][0], result['pivots'])
-        if first:
-            view.frame_model()
+        if reframe:
+            self._frame(motion)
         self.tick = 0
         area = self.owner._area_names().get(result['chunk'], f"AREA_{result['chunk']:02X}")
         self.note.setText(
@@ -238,6 +254,22 @@ class CharacterPreview(QWidget):
             + ('' if result['clips'] else ' · ' + _tr('This model has no animation table.'))
         )
         self._sync_timer()
+
+    def _frame(self, motion):
+        """Point the camera at the character, or at the whole way it moves."""
+        from gui.widgets.camera_controls import scene_of
+
+        view, poses = self.view, self.result['poses']
+        view.frame_model()
+        if not motion:
+            return
+        path = motion.path()
+        points = []
+        for tick in (0, max(range(len(path)), key=lambda n: path[n][1]), len(path) - 1):
+            view.set_pose(poses[tick], self.result['pivots'])
+            points.extend(view._positions())
+        view.set_pose(poses[0], self.result['pivots'])
+        view.camera_controls.glide_frame(*scene_of(points), heading=0.0, pitch=0.0)
 
     def _sync_timer(self, *_):
         if self.result and len(self.result['poses']) > 1 and self.play.isChecked() and self.isVisible():

@@ -15,10 +15,11 @@ import struct
 
 from PyQt6.QtCore import QRect, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPen, QPixmap
-from PyQt6.QtWidgets import QSizePolicy, QStyledItemDelegate, QWidget
+from PyQt6.QtWidgets import QSizePolicy, QWidget
 
 from gui import theme
 from gui.i18n import tr as _tr
+from gui.widgets.row_hover import RowHoverDelegate
 
 try:
     import numpy as _np
@@ -440,7 +441,7 @@ class MiniWave:
         return picture
 
 
-class WaveDelegate(QStyledItemDelegate):
+class WaveDelegate(RowHoverDelegate):
     """Paints a row's thumbnail in its column.
 
     `provider(key)` returns the row's preview, an envelope or a Notes, or None if it is not ready.

@@ -60,7 +60,6 @@ OTHERS = {
     'Miner · Mine entrance': ((1, MINER, 0),),
     'Miner · Chains': ((1, MINER, 0x6A),),
     'Rare lifeform collector': ((5, 0x80115198, None),),
-    'Oily Traveller': ((5, 0x80115E04, None),),
     'Thirsty Traveller': ((1, 0x80120308, None),),
     'Starving Traveller': ((8, 0x8012CA40, None),),
     'Traveller · Rucksack': ((8, 0x8012CA40, None),),
@@ -84,7 +83,7 @@ OTHERS = {
     },
 }
 
-# Several characters, or versions of one, under one name: (name, area, routine, slot[, part model])
+# Several characters, or versions of one, under one name: (name, area, routine, slot[, part model or state])
 GROUPS = {
     dialogues.PASSERS_BY: (
         ('Miner 1', 2, 0x8011D4E8, 0x00),
@@ -114,6 +113,10 @@ GROUPS = {
         (N_('On a pipe, flattened'), 1, 0x8011B91C, None, 0x12),
         (N_('On a pipe, flattened, put out'), 1, 0x8011B91C, None, 0x2B),
     ),
+    'Oily Traveller': (
+        (N_('Oily'), 5, 0x80115E04, None),
+        (N_('Clean'), 5, 0x80115E04, None, ((0x800BF911, 0xFF),)),
+    ),
     'Pham’s daughters': (
         ('Koma', 5, 0x801171BC, None),
         ('Ima', 5, 0x801174AC, None),
@@ -128,6 +131,7 @@ STATE = {
     (5, 0x8011DDC0): ((actor_sim.INSIDE, 1), (0x800BF8CD, 0xFF)),  # after "Static Explosion"
 }
 VERSION_FILE, SET_PART_MODEL = 12, 0x80051B04
+TINT, TINT_MODE = 0x18, 2  # colour added to the model in this render mode
 
 # {(area, routine): model file of its room}, for rooms that load it only at some point of the story.
 # It is an index into the resources at the end of the area's IDX chunk, loaded into file slot 15.
@@ -185,7 +189,8 @@ class Stage:
             self.records = []
         self.empty = world.snapshot()
         self.parsed = {}
-        self.seen = None  # {routine: [start that made it]}
+        self.seen = {}  # {state: {routine: [start that made it]}}
+        self.state = ()  # ((address, value), ...) set before the actors are made
 
     def _starts(self):
         """The ways the game fills the area: its placement table and each of its scenes."""
@@ -201,14 +206,13 @@ class Stage:
             if self.world.spawns(record):
                 self.world.place(record, actor_assembly.degrees_to_units)
 
-    def _bare(self, handler, slot, room_file=None, state=()):
+    def _bare(self, handler, slot, room_file=None):
         """An empty actor with this routine, for one that only an event makes."""
         world = self.world
         address = world._bare_world(self.empty)
         if room_file is not None:
             world._load_group(SimpleNamespace(r={4: room_file, 5: ROOM_SLOT}))
-        for at, value in state:
-            world.mem.write(game_build.current().address(at), 1, value)
+        self._set_state()
         world.mem.write(address + actor_sim.CALLBACK, 4, handler)
         world.mem.write(address + actor_sim.SLOT, 1, slot or 0)
         actor = actor_sim.Actor(address, handler)
@@ -220,6 +224,7 @@ class Stage:
         world = self.world
         world.restore(self.empty)
         world.pool_used.clear()
+        self._set_state()
         start()
         world.run(SETTLE, workers=False)
         world._map_cache = None
@@ -230,6 +235,10 @@ class Stage:
                 out.append(({actor.handler, *(actor.born or ())[:1]}, actor))
         return out
 
+    def _set_state(self):
+        for at, value in self.state:
+            self.world.mem.write(game_build.current().address(at), 1, value)
+
     def _made(self, start, handler, slot):
         for handlers, actor in self._run(start):
             number = self.world.mem.read(actor.address + actor_sim.SLOT, 1) & 0x7F
@@ -237,11 +246,12 @@ class Stage:
                 return actor
         return None
 
-    def find(self, us_handler, slot=None, bare=False):
+    def find(self, us_handler, slot=None, bare=False, state=()):
         """The character's actor, ready to be posed, or None. `bare` also tries the routine alone."""
         handler = game_build.current().address(us_handler, game_build.area_image(self.area))
         if not handler:
             return None
+        self.state = state
         starts = [
             lambda r=record: self.world.place(r, actor_assembly.degrees_to_units)
             for record in self.records
@@ -249,19 +259,20 @@ class Stage:
         ]
         actor = next(filter(None, (self._made(s, handler, slot) for s in starts[:4])), None)
         if actor is None:
-            if self.seen is None:
-                self.seen = {}
+            if state not in self.seen:
+                seen = self.seen[state] = {}
                 for start in self._starts():
                     for handlers, _actor in self._run(start):
                         for each in handlers:
-                            self.seen.setdefault(each, []).append(start)
-            made = (self._made(s, handler, slot) for s in dict.fromkeys(self.seen.get(handler, ())))
+                            seen.setdefault(each, []).append(start)
+            made = (self._made(s, handler, slot) for s in dict.fromkeys(self.seen[state].get(handler, ())))
             actor = next(filter(None, made), None)
         if actor is None and bare:
             key = self.area, us_handler
             spawner = SPAWNERS.get(key)
             made_by = game_build.current().address(spawner, game_build.area_image(self.area)) if spawner else handler
-            start = lambda: self._bare(made_by, 0 if spawner else slot, ROOM_FILES.get(key), STATE.get(key, ()))
+            self.state = (*STATE.get(key, ()), *state)
+            start = lambda: self._bare(made_by, 0 if spawner else slot, ROOM_FILES.get(key))
             actor = self._made(start, handler, slot if spawner else None)
         if actor is not None and us_handler == ZIPPO:
             # He is small until he comes out of Tomba's pocket.
@@ -352,6 +363,7 @@ class Stage:
                                face_flags=[], face_levels=[], tri_count=0, quad_count=0, groups=[])
         for key in order:
             groups.append(self._append(out, key[1], blends[key]))
+        self._tint(actor, out)
         if not out['faces']:
             raise NoModel(_tr('No model could be read for this character.'))
         poses, hidden = [], []
@@ -368,6 +380,18 @@ class Stage:
             ])
             hidden.append({n for n, key in enumerate(order) if key not in at})
         return out, poses, np.zeros((len(order), 3)), hidden
+
+    def _tint(self, actor, out):
+        read, at = self.world.mem.read, actor.address
+        if read(at + actor_sim.RENDER_MODE, 1) & actor_sim.RENDER_MODE_MASK != TINT_MODE:
+            return
+        # Under 0x81 the game darkens by the distance from 0x7F.
+        added = [read(at + TINT + n, 1) for n in range(3)]
+        added = [(value - 0x7F if value <= 0x80 else value) / 0x80 for value in added]
+        out['vertex_colors'] = [
+            [f'{min(2.0, max(0.0, float(c) + more)):.6f}' for c, more in zip(color, added)]
+            for color in out['vertex_colors']
+        ]
 
     def _append(self, out, source, blend):
         file_id, number = source
@@ -396,6 +420,20 @@ class Stage:
         return group
 
 
+def moved(poses, hidden, loop, motion):
+    """The poses and hidden parts of an animation while the character moves, seen from the side."""
+    path = motion.path()
+    middle = path[-1][0] / 2
+    side = actor_assembly.rot_y(1024)
+    out, unseen, tick = [], [], 0
+    for along, up in path:
+        shift = side @ np.array([0.0, 0.0, along - middle]) + np.array([0.0, up, 0.0])
+        out.append([(side @ matrix, side @ offset + shift) for matrix, offset in poses[tick]])
+        unseen.append(hidden[tick])
+        tick = tick + 1 if tick + 1 < len(poses) else loop or 0
+    return out, unseen
+
+
 class Stages:
     """Finds a character in all of its areas, and keeps the area used last."""
 
@@ -415,16 +453,17 @@ class Stages:
         found = [p for p in places(name, member) if areas is None or p[0] in areas]
         # A villager in one piece is a sign or a statue that uses the same routine.
         least = 1 if name in ENEMIES else 2
-        version = GROUPS[name][member][4:] if name in GROUPS else ()
+        version = (*GROUPS.get(name, ((),) * (member + 1))[member][4:], None)[0]
+        state = version if isinstance(version, tuple) else ()
         for bare in (False, True):
             for where, handler, slot in found:
                 for purified in (False, True):
                     if purified and where + 4 + PURIFIED_OFFSET not in PURIFIED_CHUNKS:
                         continue
                     stage = self.stage(where, purified)
-                    actor = stage.find(handler, slot, bare)
+                    actor = stage.find(handler, slot, bare, state)
                     if actor is not None and stage.world.mem.read(actor.address + actor_sim.PART_COUNT, 1) >= least:
-                        for model in version:
-                            stage.swap_part(actor, model)
+                        if isinstance(version, int):
+                            stage.swap_part(actor, version)
                         return stage, actor
         raise NoModel(_tr('No model could be read for this character.'))

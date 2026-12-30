@@ -1,6 +1,6 @@
 """Character index over Event Blocks and the actual TXTD banks of the open game."""
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import re
 import struct
 
@@ -68,7 +68,7 @@ ACTORS = {
     8: {
         'Water Temple · Spiked hair': (0x80139710,), 'Raft owner': (0x8013A398,),
         'Temple artisan': (0x8013C6B4,), 'Mermaid · Harp': (0x80132228,),
-        'Water Temple · Dark room': (0x8013A9F8,), 'Amulet owner': (0x8013C8A8,),
+        'Water Temple · Dark room': (0x8013A9F8,), '100-Year-Old Man': (0x8013C8A8,),
         'Tiny Mouse': (0x8012BC44, 0x8012C524, 0x80120BC8), 'Mermaid': (0x80130070,),
         'Water Temple · Blue beard': (0x8013BCAC,), 'Sculptor': (0x80121C2C,),
     },
@@ -96,7 +96,7 @@ CONTEXT = {
     5: 'Pham|Ranch hand|Charles|Kainen|Rare lifeform collector|Kujara washer|Mizuno the Witch|Pham’s daughters|Pham|Sculptor|Sculptor|Pham’s daughters|Oily Traveller|Kujara washer|Kujara washer|Kujara washer|Ranch hand',
     6: 'Mizuno the Witch|Firefly researcher|Hidden villager|Forest guide|Forest guide|Donglin villager · House|Painter|Donglin villager · Ghosts|Mizuno the Witch|Fruit seller|Donglin villager · Laughter|Laughing Traveller|Charles|Baron|Tiny Mouse',
     7: 'Brown Dwarf|Pig Elder|Circus villager · Bridge|Basket Woman|Clown|Circus villager · Well|Pig Elder|Fountain statue|Invisible Traveller|Mother’s son|Ice Candy seller|Ice Candy seller|Pig Suit Kid|Pig Elder|Circus villager · Training|Rare lifeform collector|Circus villager · Entrance|Ranch hand|Tiny Mouse',
-    8: 'Sculptor|Mermaid · Harp|Water Temple · Spiked hair|Mermaid · Harp|Raft owner|Mermaid · Harp|Water Temple · Blue beard|Tiny Mouse|Ranch hand|Tiny Mouse|Mermaid|Starving Traveller|Traveller · Rucksack|Mermaid · Shy|Water Temple · Dark room|Pig Elder|Temple artisan|Amulet owner',
+    8: 'Sculptor|Mermaid · Harp|Water Temple · Spiked hair|Mermaid · Harp|Raft owner|Mermaid · Harp|Water Temple · Blue beard|Tiny Mouse|Ranch hand|Tiny Mouse|Mermaid|Starving Traveller|Traveller · Rucksack|Mermaid · Shy|Water Temple · Dark room|Pig Elder|Temple artisan|100-Year-Old Man',
     9: 'Last Evil Pig', 15: 'Pig Elder|Tabby|Last Evil Pig', 19: 'Pig Elder',
     20: 'Tiny Mouse · Harvest|Tiny Mouse · Harvest|Tiny Mouse · Harvest|Tiny Mouse · Village',
     21: 'Tabby|Kainen|Party guests|Win',
@@ -114,6 +114,7 @@ ESTIMATE = N_('Scene estimate')
 TAGS = {0: 'Zippo', 1: 'Charles', 2: 'Kainen'}
 SISTERS = ('Koma', 'Ima', 'Rioma')
 SHARED = N_('Shared response')
+SAME = N_('Same line elsewhere')
 
 
 @dataclass(frozen=True)
@@ -131,11 +132,26 @@ class Line:
 def merged(lines):
     """[[line, its copies...]]: every text once, in the order of `lines`. The copies are the same text in
     other areas or text groups. The first of each list is the one whose speaker is the most certain."""
-    order = GESTURE, ANIMATION, EVENT, TAG, SHARED, DYNAMIC, ESTIMATE
+    order = GESTURE, ANIMATION, EVENT, TAG, SHARED, SAME, DYNAMIC, ESTIMATE
     found = {}
     for line in lines:
         found.setdefault(line.text, []).append(line)
     return [sorted(copies, key=lambda line: order.index(line.evidence)) for copies in found.values()]
+
+
+def settled(lines):
+    """The same lines. Where the speaker is only a guess, but a script names one speaker of the same text
+    in another place, that speaker is used."""
+    known = defaultdict(set)
+    for line in lines:
+        if line.evidence in (GESTURE, ANIMATION, EVENT, TAG):
+            known[line.text].add(line.actor)
+    return [
+        replace(line, actor=next(iter(known[line.text])), evidence=SAME)
+        if line.evidence in (DYNAMIC, ESTIMATE) and line.actor != PASSERS_BY and len(known.get(line.text, ())) == 1
+        else line
+        for line in lines
+    ]
 
 
 def presentations(nodes, actor):
@@ -324,4 +340,4 @@ def collect(exe, overlays, dat, idx, pending, progress=lambda *_: None):
         except (OSError, KeyError, ValueError, IndexError, struct.error):
             errors.append(f'AREA_{chunk:02X} · TXTD')
     progress(31, 31)
-    return lines, errors
+    return settled(lines), errors

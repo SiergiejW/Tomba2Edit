@@ -52,6 +52,7 @@ import struct
 import time
 from gui.i18n import tr as _tr
 from gui.i18n import in_english
+from gui.widgets.row_hover import whole_rows
 
 # How fast an animation runs.
 #
@@ -144,7 +145,7 @@ class ANMPViewer(QWidget):
 
         self.frames_table = QTableWidget(0, 4)
         self.frames_table.setHorizontalHeaderLabels([_tr("Frame"), _tr("Limbs"), _tr("Tag"), _tr("Offset")])
-        self.frames_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        whole_rows(self.frames_table)
         self.frames_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         # Only the Name cells are editable (per-item flags).
         self.frames_table.setEditTriggers(

@@ -3,6 +3,8 @@
 Read from the calls of f_PlaySoundEffect in each character's own code. Actions marked "sure" follow
 from that code: for example, a shot plays its sound right after it creates the projectile. For the
 others the code shows only when the sound is played.
+
+The animations and speeds of the animals come from the same code: units of 1/256 per tick.
 """
 
 from dataclasses import dataclass
@@ -22,11 +24,38 @@ FLIES = N_('Flies')
 
 
 @dataclass(frozen=True)
+class Motion:
+    """How the character moves while its animation plays."""
+
+    speed: int = 0  # forward
+    slowing: int = 0
+    jump: int = 0  # upward speed at the start of a jump
+    rising: int = 0  # taken from the upward speed each tick, until the highest point
+    falling: int = 0  # the same after it
+    ticks: int = 0  # length of a motion that is not a jump
+
+    def path(self):
+        """[(forward, up)] of each tick, in the units of the model."""
+        out, along, up, speed, rise = [(0, 0)], 0, 0, self.speed, self.jump
+        while len(out) < (self.ticks or 300):
+            along += speed
+            up += rise
+            speed = max(0, speed - self.slowing)
+            rise -= self.rising if rise > 0 else self.falling
+            if self.jump and up <= 0:
+                break
+            out.append((along / 256, up / 256))
+        return out
+
+
+@dataclass(frozen=True)
 class Action:
     name: str
     sound: int  # below 0x80 the same in all areas, from 0x80 a sound of the character's area
     pitch: int = 0
     sure: bool = True
+    clip: int | None = None  # number of its animation
+    motion: Motion | None = None
 
 
 def _maybe(name, sound, pitch=0):
@@ -115,14 +144,17 @@ ACTIONS = {
     ),
     'Giant Ice Pig': (Action(N_('Throws at Tomba'), 0x8E),),
     'Kujara · Summit': (
-        Action(RUNS, 0x89),
-        Action(N_('Jumps'), 0x8A),
+        Action(RUNS, 0x89, clip=2, motion=Motion(speed=9929, slowing=300, ticks=33)),
+        Action(N_('Jumps'), 0x8A, clip=3, motion=Motion(speed=0x400, jump=0x1100, rising=0x60, falling=0x180)),
+        Action(N_('In the air'), 0x06, 30, clip=3),
         Action(N_('Lands'), 0x89),
         Action(GRABBED, 0x8B),
-        Action(HIT, 0x0E),
-        _maybe(N_('Rests'), 0x06, 30),
+        Action(HIT, 0x0E, clip=3, motion=Motion(jump=0x2600, rising=0x200, falling=0x200)),
         Action(N_('Being washed'), 0x93),
         _maybe(N_('Washing finished'), 0x10, 3),
     ),
-    'Flying Paon': (Action(N_('Cries out'), 0x83), _maybe(N_('Stomps'), 0x82)),
+    'Flying Paon': (
+        Action(N_('Cries out'), 0x83, clip=4),
+        Action(N_('Walks'), 0x82, clip=1, motion=Motion(speed=0xC00, ticks=60)),
+    ),
 }

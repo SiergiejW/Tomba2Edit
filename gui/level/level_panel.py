@@ -57,6 +57,7 @@ from gui.level.scene import addresses
 from gui.level.scene.axes import door_offset, view_point
 from gui.level.scene.constants import FIRST_AREA_CHUNK, PURIFIED_CHUNKS, PURIFIED_OFFSET
 from gui.level.scene.files import stopped_chunk
+from gui.widgets.row_hover import whole_rows
 
 COLUMNS = [N_("Instance"), N_("Model"), "X", "Y", "Z", N_("Angle")]
 THROUGH = 1200.0  # how far past a passage the view goes, game units: into the space behind it
@@ -217,7 +218,7 @@ class LevelEditorPanel(
 
         self.table = QTableWidget(0, len(COLUMNS), self)
         self.table.setHorizontalHeaderLabels([_tr(c) for c in COLUMNS])
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        whole_rows(self.table)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().setVisible(False)

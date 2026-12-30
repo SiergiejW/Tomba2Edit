@@ -50,6 +50,7 @@ from formats.audio.transport_icons import set_glyph
 from gui.widgets.waveform import WaveView, peaks
 from formats.movies.movie_screen import MovieScreen, clock
 from gui.i18n import tr as _tr
+from gui.widgets.row_hover import whole_rows
 
 # How far ahead of the playhead the worker decodes, and how many frames
 # are kept at all. 300 frames of 320x240 RGB is about 70 MB, which buys
@@ -151,7 +152,7 @@ class MoviePanel(QWidget):
         self.list.setHorizontalHeaderLabels(
             [_tr("Movie"), _tr("Frames"), _tr("Length"), _tr("Size"), _tr("Sound")]
         )
-        self.list.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        whole_rows(self.list)
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.list.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.list.verticalHeader().setVisible(False)

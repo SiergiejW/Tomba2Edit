@@ -31,6 +31,7 @@ from game.characters import character_swap as swap
 from game.levels import minigame_levels
 from game.playtest import gameplay_settings as settings
 from gui.i18n import N_, tr as _tr
+from gui.widgets.row_hover import whole_rows
 from game.characters import body_parts, costumes
 
 GAMES = (
@@ -234,7 +235,7 @@ class MainCharacter(QWidget):
         )
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        whole_rows(self.table)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.details = QTableWidget(0, 6)
         self.details.setHorizontalHeaderLabels(
