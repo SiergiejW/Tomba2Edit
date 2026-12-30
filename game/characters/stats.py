@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import struct
 
 from game.builds import game_build
+from game.characters import behaviour
 from game.playtest import gameplay_settings as gs
 from gui.i18n import N_
 
@@ -128,6 +129,7 @@ EXTRA[VOLUMES['Giant Ice Pig']] = (
     gs.scalar(N_('Initial scale · 2'), 4608, 2048, 8192, 'A04.BIN', 0x2963C, '000e02240224b80002a6'),
     gs.scalar(N_('Frozen scale'), 3584, 2048, 8192, 'A04.BIN', 0x29648, '050060120224b80002a6'),
 )
+EXTRA.update({VOLUMES[name]: fields for name, fields in behaviour.FIELDS.items()})
 
 
 def fields_for(volume):

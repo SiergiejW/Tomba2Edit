@@ -1,0 +1,335 @@
+"""Models and animations of the characters listed in the Characters tab.
+
+The game's own code sets the character up in its area, and the parts are read from the actor it
+makes. This also works for a character put together from several model files.
+"""
+
+import copy
+import struct
+
+import numpy as np
+
+from formats.animation.sequences import SequenceError, read_clip
+from formats.models.smst_parser import parse_smst
+from game.builds import game_build
+from game.characters import dialogues, new_npc, stats
+from game.events.event_preview import START_ANIMATION
+from game.objects import placement
+from game.simulation import actor_assembly, actor_models, actor_sim
+from gui.i18n import tr as _tr
+from gui.level.scene.axes import VIEW_AXES
+from gui.level.scene.constants import PURIFIED_CHUNKS, PURIFIED_OFFSET
+from psx.mips import Image
+
+MAX_TICKS = 240
+ZIPPO = 0x80071A3C
+SETTLE = 12  # frames until an actor has built its model
+
+# US retail update routines; the bosses are in dialogues.ACTORS
+ENEMIES = {
+    'Flying Spiker': (0x801383F0,),
+    'Crab': (0x801356F8,),
+    'Rock Crab': (0x8012E194,),
+    'Koma Pig · Town': (0x80145230,),
+    'Koma Pig · Mine': (0x80119778,),
+    'Koma Pig · Ranch': (0x80124394,),
+    'Koma Pig · Forest': (0x80130F1C,),
+    'Koma Pig · Water Temple': (0x801327A8,),
+    'Kujara · Summit': (0x80125BA4,),
+    'Ghost Guard': (0x8013275C,),
+    'Ghost': (0x8012EF54,),
+    'Banshee': (0x80134564,),
+    'Capper': (0x801222FC,),
+    'Toradako': (0x8011A95C,),
+    'Armadillo': (0x80133A88,),
+    'Kokka Bird · Red / Blue': (0x80131F6C, 0x8012CBD4),
+    'Blue Sea Anemone': (0x801280AC,),
+    'Pink Sea Anemone': (0x8011C4D0,),
+    'Flying Paon': (0x80126BD8,),
+    'Giant Ice Pig': (0x801337DC,),
+}
+# (area, routine, slot) of characters that share a routine or are missing from dialogues.ACTORS
+OTHERS = {
+    'Zippo': ((0, ZIPPO, None),),
+    'Parrot': ((7, 0x80118EDC, None),),
+    **{f'Tiny Mouse · Village {n}': ((20, 0x80114994, None),) for n in (1, 2, 3, 4, 6)},
+    'Trolley operator': ((2, 0x8011E47C, None),),
+    'Circus villager · Bridge': ((7, 0x80120A00, None),),
+    'Circus villager · Training': ((7, 0x80120D64, None),),
+    **{
+        name: ((6, 0x8013AA14, slot),)
+        for slot, name in enumerate(
+            (
+                'Forest guide',
+                'Donglin villager · House',
+                'Fruit seller',
+                'Donglin villager · Laughter',
+                'Donglin villager · Ghosts',
+                'Firefly researcher',
+            )
+        )
+    },
+}
+
+
+class NoModel(ValueError):
+    """The character's code did not build a model that can be shown."""
+
+
+def places(name):
+    """[(area, US routine, slot or None)] where the character can be read."""
+    if name in ENEMIES:
+        return [(stats.VOLUMES[name].area, handler, None) for handler in ENEMIES[name]]
+    found = [
+        (area, handler, None)
+        for area, actors in dialogues.ACTORS.items()
+        for handler in actors.get(name, ())
+    ]
+    return list(OTHERS.get(name, ())) + found
+
+
+class Stage:
+    """One area in which characters are set up. Keep it for the next character of the same area."""
+
+    def __init__(self, exe, overlay, dat, idx, area, purified=False):
+        self.area = area
+        with open(overlay, 'rb') as file:
+            self.overlay = file.read()
+        self.chunk = chunk = area + 4 + (PURIFIED_OFFSET if purified else 0)
+        self.world = world = actor_sim.World(
+            str(exe), str(overlay), str(dat), str(idx), chunk, area, purified=purified
+        )
+        world.static_edit = True
+        world.start_workers()
+        self.spawner = actor_sim.find_scene_spawner(self.overlay)
+        try:
+            self.records = placement.load_placements(str(overlay), str(exe), area)
+        except (OSError, ValueError):
+            self.records = []
+        self.empty = world.snapshot()
+        self.parsed = {}
+        self.seen = None  # {routine: [start that made it]}
+
+    def _starts(self):
+        """The ways the game fills the area: its placement table and each of its scenes."""
+        world = self.world
+        yield self._place_all
+        if self.spawner:
+            world.restore(self.empty)
+            for scene in [s for s in range(actor_sim.MAX_SCENES) if world._scene_listed(self.spawner, s)]:
+                yield lambda s=scene: world.enter_scene(self.spawner, self.area, s)
+
+    def _place_all(self):
+        for record in self.records:
+            if self.world.spawns(record):
+                self.world.place(record, actor_assembly.degrees_to_units)
+
+    def _bare(self, handler, slot):
+        """An empty actor with this routine, for one that only an event makes."""
+        world = self.world
+        address = world._bare_world(self.empty)
+        world.mem.write(address + actor_sim.CALLBACK, 4, handler)
+        world.mem.write(address + actor_sim.SLOT, 1, slot or 0)
+        actor = actor_sim.Actor(address, handler)
+        world.actors.append(actor)
+        world.by_address[address] = actor
+
+    def _run(self, start):
+        """Every actor `start` makes that has a model: [(routine it began with, actor)]."""
+        world = self.world
+        world.restore(self.empty)
+        world.pool_used.clear()
+        start()
+        world.run(SETTLE, workers=False)
+        world._map_cache = None
+        models, _banks = world._maps()
+        out = []
+        for actor in world.actors:
+            if not actor.dead and world._parts(actor, models):
+                out.append(({actor.handler, *(actor.born or ())[:1]}, actor))
+        return out
+
+    def _made(self, start, handler, slot):
+        for handlers, actor in self._run(start):
+            number = self.world.mem.read(actor.address + actor_sim.SLOT, 1) & 0x7F
+            if handler in handlers and slot in (None, number):
+                return actor
+        return None
+
+    def find(self, us_handler, slot=None, bare=False):
+        """The character's actor, ready to be posed, or None. `bare` also tries the routine alone."""
+        handler = game_build.current().address(us_handler, game_build.area_image(self.area))
+        if not handler:
+            return None
+        starts = [
+            lambda r=record: self.world.place(r, actor_assembly.degrees_to_units)
+            for record in self.records
+            if record.handler == handler
+        ]
+        actor = next(filter(None, (self._made(s, handler, slot) for s in starts[:4])), None)
+        if actor is None:
+            if self.seen is None:
+                self.seen = {}
+                for start in self._starts():
+                    for handlers, _actor in self._run(start):
+                        for each in handlers:
+                            self.seen.setdefault(each, []).append(start)
+            made = (self._made(s, handler, slot) for s in dict.fromkeys(self.seen.get(handler, ())))
+            actor = next(filter(None, made), None)
+        if actor is None and bare:
+            actor = self._made(lambda: self._bare(handler, slot), handler, None)
+        if actor is not None and us_handler == ZIPPO:
+            # He is small until he comes out of Tomba's pocket.
+            for n in range(3):
+                self.world.mem.write(actor.address + 0xB8 + 2 * n, 2, 0xC00)
+        return actor
+
+    def clips(self, actor):
+        """[(number, ticks)] of the actor's animations."""
+        world = self.world
+        table = world.mem.read(actor.address + 0x7C, 4)
+        if not actor_sim._in_ram(table):
+            table = self._literal_table(actor)
+            if not table:
+                return []
+            world.mem.write(actor.address + 0x7C, 4, table)
+        ram, found = bytes(world.mem.ram), []
+        for number in range(256):
+            clip = self._clip(ram, table, number)
+            if clip is None:
+                break
+            found.append((number, clip.duration))
+        return found
+
+    def _clip(self, ram, table, number):
+        pointer = self.world.mem.read(table + number * 4, 4)
+        if not actor_sim._in_ram(pointer):
+            return None
+        try:
+            return read_clip(ram, actor_sim.RAM_BASE, pointer, actor_sim._ANY_POSE)
+        except (SequenceError, struct.error, IndexError):
+            return None
+
+    def _literal_table(self, actor):
+        """The table a character gets when a conversation starts, if its code names only one."""
+        ram, base = self.world.mem.ram, 0x80000000
+        images = (
+            Image(bytes(ram[0x10000 : actor_sim.OVERLAY_BASE - base]), 0x80010000),
+            Image(bytes(ram[actor_sim.OVERLAY_BASE - base : actor_sim.AREA_BASE - base]), actor_sim.OVERLAY_BASE),
+        )
+        found = {}
+        new_npc._scan(images, actor.handler, actor_models.DEPTH, set(), found)
+        tables = list(dict.fromkeys(found.get('tables', ())))
+        return tables[0] if len(tables) == 1 else 0
+
+    def frames(self, actor, number=None):
+        """([parts of each tick], tick the animation loops from or None). Without a number, the pose
+        the actor stands in."""
+        world = self.world
+        models, _banks = world._maps()
+        still = [world._parts(actor, models)]
+        transform = world._transform_of(actor.handler)
+        table = world.mem.read(actor.address + 0x7C, 4)
+        if number is None or transform is None or not actor_sim._in_ram(table):
+            return still, None
+        clip = self._clip(bytes(world.mem.ram), table, number)
+        if clip is None:
+            return still, None
+        before = world.snapshot()
+        try:
+            call = lambda routine, *more: world.cpu.call(
+                routine, (actor.address, *more), budget=200000, sp=actor_sim.STACK
+            )
+            call(START_ANIMATION, number, 0)
+            out = []
+            for _tick in range(min(max(1, clip.duration), MAX_TICKS)):
+                call(transform)
+                out.append(world._parts(actor, models))
+                call(actor_sim.ADVANCE_SKELETAL)
+        finally:
+            world.restore(before)
+        loop = clip.starts[clip.loop_start] if clip.loop_start is not None and clip.duration <= MAX_TICKS else None
+        return out, loop
+
+    def model(self, actor, frames):
+        """(model for SMSTViewer, [transforms of each frame], pivots, [parts hidden in each frame]).
+        The character stands at the origin and faces the camera."""
+        order = list(dict.fromkeys((p.address, p.source) for parts in frames for p in parts))
+        blends = {(p.address, p.source): p.blend for parts in frames for p in parts}
+        groups, out = [], dict(vertices=[], vertex_colors=[], texture_coords=[], faces=[], texture_info=[],
+                               face_flags=[], face_levels=[], tri_count=0, quad_count=0, groups=[])
+        for key in order:
+            groups.append(self._append(out, key[1], blends[key]))
+        if not out['faces']:
+            raise NoModel(_tr('No model could be read for this character.'))
+        poses, hidden = [], []
+        nothing = np.eye(3), np.zeros(3)
+        origin = self.world._position(actor.address)
+        yaw = self.world.mem.read(actor.address + actor_sim.TURN + 2, 2) & 4095
+        turn = VIEW_AXES @ actor_assembly.rot_y(-yaw)
+        for parts in frames:
+            at = {(p.address, p.source): p for p in parts}
+            poses.append([
+                (turn @ at[key].matrix @ VIEW_AXES, turn @ (at[key].position - origin))
+                if key in at else nothing
+                for key in order
+            ])
+            hidden.append({n for n, key in enumerate(order) if key not in at})
+        return out, poses, np.zeros((len(order), 3)), hidden
+
+    def _append(self, out, source, blend):
+        file_id, number = source
+        if file_id not in self.parsed:
+            slots = {actor_sim.TRAIL_ID + trail: slot for slot, trail in self.world.trail_slots.items()}
+            address, size = self.world.files[slots.get(file_id, file_id)]
+            self.parsed[file_id] = parse_smst(bytes(self.world.mem.bytes(address, size)))
+        model = self.parsed[file_id]
+        group = copy.copy(model['groups'][number])
+        first, face = group.first_vertex, group.first_face
+        shift = len(out['vertices']) - first
+        for name in ('vertices', 'vertex_colors', 'texture_coords'):
+            out[name].extend(model[name][first : first + group.vertex_count])
+        at = len(out['faces'])
+        for n in range(face, face + group.face_count):
+            out['faces'].append([v + shift for v in model['faces'][n]])
+            page, clut, semi, mode = model['texture_info'][n]
+            out['texture_info'].append((page, clut, semi if blend is None else blend, mode))
+            for name, empty in (('face_flags', 0), ('face_levels', 0.0)):
+                values = model.get(name) or ()
+                out[name].append(values[n] if n < len(values) else empty)
+        group.index, group.first_vertex, group.first_face = len(out['groups']), first + shift, at
+        out['groups'].append(group)
+        out['tri_count'] += group.tris
+        out['quad_count'] += group.quads
+        return group
+
+
+class Stages:
+    """Finds a character in all of its areas, and keeps the area used last."""
+
+    def __init__(self, files):
+        """`files`(area) gives the paths of MAIN.EXE, the overlay, TOMBA2.DAT and TOMBA2.IDX."""
+        self.files, self.kept = files, {}
+
+    def stage(self, area, purified):
+        key = area, purified
+        if key not in self.kept:
+            self.kept = {k: v for k, v in self.kept.items() if k[0] == area}
+            self.kept[key] = Stage(*self.files(area), area, purified)
+        return self.kept[key]
+
+    def find(self, name, areas=None):
+        """(stage, actor) of a character, in one of `areas` if they are given."""
+        found = [p for p in places(name) if areas is None or p[0] in areas]
+        # A villager in one piece is a sign or a statue that uses the same routine.
+        least = 1 if name in ENEMIES else 2
+        for bare in (False, True):
+            for where, handler, slot in found:
+                for purified in (False, True):
+                    if purified and where + 4 + PURIFIED_OFFSET not in PURIFIED_CHUNKS:
+                        continue
+                    stage = self.stage(where, purified)
+                    actor = stage.find(handler, slot, bare)
+                    if actor is not None and stage.world.mem.read(actor.address + actor_sim.PART_COUNT, 1) >= least:
+                        return stage, actor
+        raise NoModel(_tr('No model could be read for this character.'))

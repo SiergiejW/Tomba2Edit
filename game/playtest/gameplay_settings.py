@@ -30,17 +30,24 @@ class Field:
     about: str = ''
     time: bool = False  # counted in frames: see time_text
 
+    def check(self, data, offset, guard, build):
+        around = data[offset - 4 : offset] + data[offset + 2 : offset + 8]
+        # '__' stands for a byte that another setting changes
+        pairs = zip(re.findall('..', guard), around, strict=False)
+        expected = bytes(found if pair == '__' else int(pair, 16) for pair, found in pairs)
+        if guard and not _alike(around, expected, build.identity):
+            raise ValueError(f'{self.file} has incompatible code for {self.name}.')
+
+    def write(self, data, value, build):
+        for offset, bias, _ in self.sites:
+            struct.pack_into(self.fmt, data, here(build, self.file, offset), value * self.scale + bias)
+
     def read(self, files, build=game_build.US):
         data = files[self.file]
         values = set()
         for offset, bias, guard in self.sites:
             offset = here(build, self.file, offset)
-            if guard and not _alike(
-                data[offset - 4 : offset] + data[offset + 2 : offset + 8],
-                bytes.fromhex(guard),
-                build.identity,
-            ):
-                raise ValueError(f'{self.file} has incompatible code for {self.name}.')
+            self.check(data, offset, guard, build)
             raw = struct.unpack_from(self.fmt, data, offset)[0] - bias
             value, remainder = divmod(raw, self.scale)
             if remainder or not self.low <= value <= self.high:
@@ -500,10 +507,7 @@ def patch(fields, files, values):
             )
             rows[field.row][field.column] = value
             continue
-        for offset, bias, _ in field.sites:
-            struct.pack_into(
-                field.fmt, out[field.file], here(build, field.file, offset), value * field.scale + bias
-            )
+        field.write(out[field.file], value, build)
     for (file, table), rows in tables.items():
         out[file] = bytearray(_TABLES[table][1](bytes(out[file]), [tuple(row) for row in rows], build))
     read(fields, out)

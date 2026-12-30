@@ -14,6 +14,7 @@ from game.builds import game_build
 from game.characters import dialogues, stats
 from game.playtest import gameplay_settings as gs
 from gui.i18n import tr as _tr
+from gui.main_window.character_preview import CharacterPreview, Reader
 from gui.main_window.gameplay import MainCharacter
 
 ROLE = Qt.ItemDataRole.UserRole
@@ -152,7 +153,7 @@ class Parameters(QWidget):
 
 
 class Roster(QWidget):
-    def __init__(self, owner, category):
+    def __init__(self, owner, category, reader):
         super().__init__()
         self.owner, self.category, self.rows = owner, category, {}
         layout = QHBoxLayout(self)
@@ -161,7 +162,9 @@ class Roster(QWidget):
         left, right = QWidget(), QWidget()
         split.addWidget(left)
         split.addWidget(right)
-        split.setSizes([280, 820])
+        self.preview = CharacterPreview(owner, reader)
+        split.addWidget(self.preview)
+        split.setSizes([240, 560, 420])
         a, b = QVBoxLayout(left), QVBoxLayout(right)
         for side in (a, b):
             side.setContentsMargins(0, 0, 0, 0)
@@ -245,6 +248,7 @@ class Roster(QWidget):
         name = item.data(ROLE) if item else ''
         self.title.setText(name)
         self.parameters.load(name)
+        self.preview.show_character(name)
         if self.category != 'Enemies':
             self.show_lines()
 
@@ -315,9 +319,10 @@ class Characters(QWidget):
         player.addWidget(self.movement)
         player.addWidget(self.appearance, 1)
         self.tabs.addTab(tomba, 'Tomba')
-        self.npcs = Roster(owner, 'NPC')
-        self.bosses = Roster(owner, 'Bosses')
-        self.enemies = Roster(owner, 'Enemies')
+        reader = Reader()
+        self.npcs = Roster(owner, 'NPC', reader)
+        self.bosses = Roster(owner, 'Bosses', reader)
+        self.enemies = Roster(owner, 'Enemies', reader)
         for page in (self.npcs, self.bosses, self.enemies):
             self.tabs.addTab(page, _tr(page.category))
         self.indexed = False
@@ -325,6 +330,8 @@ class Characters(QWidget):
 
     def refresh(self):
         self.indexed = False
+        for page in (self.npcs, self.bosses, self.enemies):
+            page.preview.refresh()
         self.movement.load('Tomba')
         self.appearance.refresh()
         self.activate()
