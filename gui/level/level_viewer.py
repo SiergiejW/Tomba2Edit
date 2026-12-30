@@ -115,7 +115,7 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
     part_changed = pyqtSignal(object, object)
     face_changed = pyqtSignal(object)  # the selected triangle or quad, or None
     pickup_dropped = pyqtSignal(str, object)
-    duplicate_requested = pyqtSignal(int, object)  # (instance index, drop point)
+    duplicate_requested = pyqtSignal(int)
     copy_requested = pyqtSignal(int)
     paste_requested = pyqtSignal(object)  # (drop point)
     delete_requested = pyqtSignal(int)
@@ -138,6 +138,9 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
 
         self.translation_gizmo = TranslationGizmo(self)
         self.selected = None
+        self.also = []  # rows of the other selected objects
+        self._follow = None  # see group_begin()
+        self.edit_starting.connect(self.group_begin)
         self._moving = None
         self._context_press = None
         self.setAcceptDrops(True)
@@ -491,7 +494,7 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
         # Whether any code-drawn line is a frame of a recorded clip: then the
         # lines are rebuilt as the clock steps (A08's ripple rings).
         self._line_flips = any(getattr(line, "period", None) for line in getattr(scene, "lines", None) or ())
-        self.selected = None
+        self.selected, self.also, self._follow = None, [], None
         self.hidden_groups = set()
         self.highlighted_group = None
         self.pose = None
@@ -1124,6 +1127,60 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
                 self.scene._move_pickup_contents(other)
             self._stood[other.index] = place(other)
 
+    def chosen(self):
+        """The rows of all selected objects, the one the panel shows first."""
+        return [] if self.selected is None else [self.selected, *self.also]
+
+    def toggle(self, index):
+        """Ctrl+click: add an object to the selection or take it out."""
+        if index is None or not 0 <= index < len(self.instances) or self.instances[index].role == "room":
+            return
+        rows = [i for i in self.chosen() if self.instances[i].role != "room"]
+        rows = [i for i in rows if i != index] if index in rows else [index, *rows]
+        self.select(rows[0] if rows else None, rows[1:])
+
+    def group_begin(self):
+        """Remember where the selected objects are: until group_end() the others follow the first."""
+        self._follow = None
+        if not self.also or self.selected is None:
+            return
+        first, held = self.instances[self.selected], {}
+        for index in self.also:
+            i = self.instances[index]
+            if i.movable and not i.authored and i.pickup_parent not in (self.selected, *self.also):
+                held[index] = i.x, i.y, i.z, i.angle, i.pickup and i.pickup.plane
+        self._follow = (first.x, first.y, first.z), held
+
+    def group_end(self):
+        self._follow = None
+
+    def _bring_group(self, index):
+        """Move the other selected objects by as much as the first one moved since group_begin()."""
+        if self._follow is None or index != self.selected:
+            return
+        start, held = self._follow
+        first = self.instances[index]
+        dx, dy, dz = (now - was for now, was in zip((first.x, first.y, first.z), start))
+        for row, (x, y, z, angle, plane) in held.items():
+            i, target = self.instances[row], (x + dx, y + dy, z + dz)
+            if max(map(abs, target)) > 32767:
+                continue
+            i.x, i.y, i.z, i.angle = x, y, z, angle
+            if i.pickup is not None:
+                i.pickup.plane = plane
+                try:
+                    if dx or dz:
+                        self.scene.move_pickup(i, (target[0], y, target[2]))
+                    if dy:
+                        self.scene.move_pickup(i, target, axis="vertical")
+                except ValueError:
+                    pass  # no path there: it stays
+                self.scene._move_pickup_contents(i)
+            else:
+                i.x, i.y, i.z = target
+            i.to_record()
+            self._bring_companions(row)
+
     def _corners(self, quad):
         """A captured card's corners, GL units, where its row has them now."""
         row = self.instances[quad.index] if 0 <= quad.index < len(self.instances) else None
@@ -1135,6 +1192,7 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
         in the SMST viewer.
         """
         self._bring_companions(index)
+        self._bring_group(index)
         self._moving_positions = None
         self.refresh_positions()
         self.rebuild_markers()
@@ -1195,10 +1253,13 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
     def instances(self):
         return (self.model_data or {}).get("groups") or ()
 
-    def select(self, index):
+    def select(self, index, also=()):
+        """Select one object, and with `also` more of them (chosen())."""
         if index is not None and not 0 <= index < len(self.instances):
             index = None
         self.selected = index
+        self.also = [i for i in also if i != index and 0 <= i < len(self.instances)] if index is not None else []
+        self._follow = None
         self.selected_part = None
         self.selected_face = None
         self._part_exact = False
@@ -1208,16 +1269,11 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
         self.selection_changed.emit(index)
 
     def _build_selection(self):
-        """A box around the selected instance, in its class's colour, and a white one around its
+        """A box around each selected instance, in its class's colour, and a white one around the
         picked part. Drawn over everything, so that it is visible behind walls.
         """
         positions, colors = [], []
-        instance = (
-            self.instances[self.selected]
-            if self.selected is not None and self.selected < len(self.instances)
-            else None
-        )
-        if instance is not None:
+        for instance in [self.instances[i] for i in self.chosen() if i < len(self.instances)]:
             outlined = (
                 self._outline_ranges(instance)
                 or self._outline_sprites(instance)
@@ -1228,7 +1284,7 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
                 from gui.level.scene.instance import instance_color
 
                 self._box_lines(box, instance_color(instance), positions, colors)
-            part = self._part_box(instance, self.selected_part)
+            part = self._part_box(instance, self.selected_part) if instance.index == self.selected else None
             if part is not None and not self._outline_ranges(instance):
                 self._box_lines(part, PART_COLOR, positions, colors)
         face = self.selected_face
@@ -1282,14 +1338,18 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
         return instance
 
     def _draw_selection_outline(self):
-        """The selected object's silhouette ringed in its class colour, over
+        for index in reversed(self.chosen()):
+            self._ring_object(index)
+
+    def _ring_object(self, index):
+        """A selected object's silhouette ringed in its class colour, over
         everything: faces (cut-out texels left out) and billboards alike are
         masked into the stencil, then redrawn shifted every way outside it.
         With a part picked the object is ringed in grey and the part in
         its colour. Needs the mesh shader bound with the matrix set."""
-        if self.selected is None or self.selected >= len(self.instances):
+        if index >= len(self.instances):
             return
-        instance = self.instances[self.selected]
+        instance = self.instances[index]
         if instance.index in self.hidden_groups:
             return
         instance = self._frame_shown(instance)
@@ -1303,7 +1363,7 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
         width, height = max(self.width(), 1), max(self.height(), 1)
         textured = self.texture_mode_enabled and bool(self.vram_raw_bytes) and self.index_texture is not None
         camera = self._camera_axes()
-        part_spans = self._selected_part_spans(instance) if ranges else []
+        part_spans = self._selected_part_spans(instance) if ranges and index == self.selected else []
         state = {"colour": QVector3D(*instance_color(instance)), "keep": []}
 
         offsets = [

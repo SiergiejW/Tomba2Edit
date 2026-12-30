@@ -1,5 +1,6 @@
 """Which file of a release the updater takes, and unpacking it over the installed program."""
 
+import hashlib
 import io
 import os
 from pathlib import Path
@@ -37,6 +38,22 @@ class Assets(unittest.TestCase):
     def test_no_file_for_this_system(self):
         self.assertIsNone(self.chosen("linux", "aarch64"))
         self.assertIsNone(self.chosen("darwin", "arm64", {"assets": [{"name": NAMES[0]}]}))
+
+
+class Checksum(unittest.TestCase):
+    def problem(self, data, **asset):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "Tomba2Edit.new"
+            path.write_bytes(data)
+            return updater._problem(path, asset)
+
+    def test_only_the_published_file_is_installed(self):
+        digest = "sha256:" + hashlib.sha256(b"new").hexdigest()
+        self.assertIsNone(self.problem(b"new", size=3, digest=digest))
+        self.assertIn("checksum", self.problem(b"bad", size=3, digest=digest))
+        self.assertIn("incomplete", self.problem(b"ne", size=3, digest=digest))
+        self.assertIn("no checksum", self.problem(b"new", size=3))
+        self.assertIn("no checksum", self.problem(b"new", size=3, digest="md5:00"))
 
 
 class Linux(unittest.TestCase):

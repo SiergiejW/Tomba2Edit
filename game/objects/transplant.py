@@ -13,7 +13,8 @@ TEMPORARY = (*range(1, 16), 24, 25, 31)
 FULL = 0x400  # an offset this far from its base is not into the same table
 MOST = 0x4000
 
-Function = namedtuple("Function", "start end calls refs spans tables bytes")
+# runs: the [(start, end)] of it that can be reached; what is between them is not taken along
+Function = namedtuple("Function", "start end calls refs spans tables bytes runs")
 Table = namedtuple("Table", "at count low default")
 WEAPON_KINDS = 0, 11
 
@@ -171,7 +172,7 @@ class Program:
                         if keep is None or _whole(table) or n + table.low in keep:
                             merge(self.word(address + 4 * n), regs)
         end = max(state) + 4
-        return Function(min(state), end, calls, refs, spans, tables, narrow - wide)
+        return Function(min(state), end, calls, refs, spans, tables, narrow - wide, _runs(state))
 
     def _table(self, jump, address):
         """The jump table read by the `jr` at `jump`: its length is in the test before it."""
@@ -267,7 +268,7 @@ class Program:
         parts = list(blocks)
         for table, _start in tables.values():
             blocks.append((table.at, table.at + 4 * table.count))
-        blocks += [(f.start, f.end) for f in functions.values()]
+        blocks += [run for f in functions.values() for run in f.runs]
         joined = []
         for begin, stop in sorted(blocks):
             if joined and begin <= joined[-1][1]:
@@ -282,11 +283,27 @@ def _whole(table):
     return (table.low, table.count) == WEAPON_KINDS
 
 
+def _runs(addresses):
+    """[(start, end)] of the instructions at `addresses`."""
+    out = []
+    for at in sorted(addresses):
+        if out and out[-1][1] == at:
+            out[-1][1] += 4
+        else:
+            out.append([at, at + 4])
+    return tuple(map(tuple, out))
+
+
 class Closure:
     def __init__(self, program, functions, blocks, tables, keep, cut, parts, stays):
         self.program, self.functions, self.blocks, self.tables = program, functions, blocks, tables
         self.keep, self.cut, self.parts, self.stays = keep, cut, parts, stays
         self.size = sum(b - a for a, b in blocks)
+        self._holds = _within([run for f in functions.values() for run in f.runs])
+
+    def code(self, f):
+        """The addresses of the instructions of a Function that are taken along."""
+        return [at for a, b in f.runs for at in range(a, b, 4)]
 
     def outside(self):
         """The addresses of the resident program and of memory it uses."""
@@ -316,7 +333,6 @@ class Closure:
         or address: what to call or read in its place}."""
         instead, spots, at = instead or {}, [], address
         for begin, stop in self.blocks:
-            at += (begin - at) % 4
             spots.append((begin, stop, at))
             at += stop - begin
         firsts = [s[0] for s in spots]
@@ -333,10 +349,9 @@ class Closure:
                 begin - program.base : stop - program.base
             ]
         put = lambda old, word: struct.pack_into("<I", out, moved(old) - address, word & 0xFFFFFFFF)
-        code = [(f.start, f.end) for f in self.functions.values()]
         for begin, stop, _new in spots:
             for old in range(begin, stop, 4):
-                if any(a <= old < b for a, b in code):
+                if self._holds(old):
                     continue
                 target = instead.get(
                     program.word(old), moved(program.word(old)) if program.inside(program.word(old)) else None
@@ -352,11 +367,14 @@ class Closure:
                 put(table.at + 4 * n, moved(case))
         highs = {}
         for f in self.functions.values():
-            for old in range(f.start, f.end, 4):  # jumps inside it, also in cases that are left out
+            for old in self.code(f):
                 word = program.word(old)
-                if word >> 26 == 2:
+                if word >> 26 in (1, 4, 5, 6, 7):
+                    target = moved(old + 4 + _signed(word & 0xFFFF) * 4)
+                    put(old, word & 0xFFFF0000 | (target - moved(old) - 4 >> 2) & 0xFFFF)
+                elif word >> 26 == 2:
                     target = moved((word & 0x3FFFFFF) << 2 | 0x80000000)
-                    put(old, 0x08000000 | (target or moved(old)) >> 2 & 0x3FFFFFF)
+                    put(old, 0x08000000 | target >> 2 & 0x3FFFFFF)
                 elif word >> 26 == 3:
                     call = (word & 0x3FFFFFF) << 2 | 0x80000000
                     target = instead.get(call, moved(call) if program.inside(call) else call)

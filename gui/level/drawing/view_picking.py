@@ -449,27 +449,36 @@ class PickingMixin:
         self._place_labels()
 
     def drop_to_ground(self):
-        """Put the selected object's lowest point on the ground straight under it."""
-        instance = next((i for i in self.instances if i.index == self.selected), None)
-        if instance is None or not instance.movable or instance.authored or getattr(self, "loading", False):
+        """Put the lowest point of each selected object on the ground straight under it."""
+        if getattr(self, "loading", False):
             return
-        drop = self.scene.ground_drop(instance)
-        if drop is None:
+        rows = [self.instances[i] for i in self.chosen()]
+        drops = [(i, self.scene.ground_drop(i)) for i in rows if i.movable and not i.authored]
+        if not drops:
+            return
+        drops = [(instance, drop) for instance, drop in drops if drop is not None]
+        if not drops:
             self.show_status(_tr("There is no ground under this object."), done=True)
             return
         self.edit_starting.emit()
-        try:
-            if instance.pickup is not None:
-                self.scene.move_pickup(instance, (instance.x, instance.y - drop, instance.z), axis="vertical")
-            else:
-                instance.y -= drop
-                instance.to_record()
-        except ValueError as error:
+        self.group_end()
+        moved = 0
+        for instance, drop in drops:
+            try:
+                if instance.pickup is not None:
+                    self.scene.move_pickup(instance, (instance.x, instance.y - drop, instance.z), axis="vertical")
+                else:
+                    instance.y -= drop
+                    instance.to_record()
+            except ValueError as error:
+                self.show_status(str(error), done=True)
+                continue
+            moved += 1
+            self.refresh_instance(instance.index)
+        if moved:
+            self.instance_moved.emit(self.selected)
+        else:
             self.edit_cancelled.emit()
-            self.show_status(str(error), done=True)
-            return
-        self.refresh_instance(instance.index)
-        self.instance_moved.emit(instance.index)
 
     def _finish_move(self, cancel=False):
         if self._moving is None:
@@ -487,6 +496,7 @@ class PickingMixin:
                 self.scene._move_pickup_contents(instance)
             instance.to_record()
             self.refresh_instance(index)
+            self.group_end()
         else:
             self.instance_moved.emit(index)
         self.unsetCursor()
@@ -556,7 +566,7 @@ class PickingMixin:
         if self._context_press is not None and event.button() == Qt.MouseButton.RightButton:
             point, index = self._context_press
             self._context_press = None
-            if index != self.selected:  # already selected: its picked face stays
+            if index not in self.chosen():  # already selected: its picked face stays
                 self.select(index)
             menu = QMenu(self)
             instance = self.instances[index]
@@ -576,13 +586,8 @@ class PickingMixin:
                 menu.addAction(_tr("Edit collision…"), lambda: self.collision_edit_requested.emit())
                 menu.addSeparator()
             if self._duplicable(instance) and not getattr(self, "loading", False) and self.edit_mode:
-                action = menu.addAction(_tr("Duplicate"))
-                # The copy lands beside the original, not on top of it.
-                spot = self.placement_point(point.x() + 70, point.y())
-                action.triggered.connect(
-                    lambda checked=False, i=index, s=spot: s is not None
-                    and self.duplicate_requested.emit(i, tuple(s))
-                )
+                action = menu.addAction(_tr("Duplicate") + "\tCtrl+D")
+                action.triggered.connect(lambda checked=False, i=index: self.duplicate_requested.emit(i))
                 menu.addSeparator()
             destinations = getattr(instance, 'warp_destinations', ())
             if destinations:
@@ -665,6 +670,9 @@ class PickingMixin:
         point = event.position().toPoint()
         index = self.pick(point.x(), point.y())
         face = self._last_face
+        if event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier):
+            self.toggle(index)
+            return
         if index is not None and index == self.selected:
             part = self._part_under(index)
             self.select_part(None if part == self.selected_part else part)

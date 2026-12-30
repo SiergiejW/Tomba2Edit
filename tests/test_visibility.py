@@ -125,7 +125,8 @@ class PrimitiveBufferTests(unittest.TestCase):
         data = bytearray(0x800 + 0x50000)
         data[:8] = b'PS-X EXE'
         struct.pack_into('<I', data, 0x18, 0x80010000)
-        for address, content in ((primitive_buffer.LOOP, loop), (primitive_buffer.ROUTINE, strings)):
+        hooks = [(address, stock) for address, stock, _new in primitive_buffer.HOOKS]
+        for address, content in ((primitive_buffer.LOOP, loop), (primitive_buffer.ROUTINE, strings), *hooks):
             at = 0x800 + address - 0x80010000
             data[at : at + len(content)] = content
         return bytes(data)
@@ -138,6 +139,31 @@ class PrimitiveBufferTests(unittest.TestCase):
         self.assertEqual(len(patched), len(stock))
         self.assertEqual(primitive_buffer.apply(patched), patched)
         self.assertEqual(primitive_buffer.remove(patched), stock)
+
+    def test_the_first_version_of_the_patch_is_replaced(self):
+        stock = self.exe(primitive_buffer.LOOP_STOCK, primitive_buffer.STRINGS)
+        text = primitive_buffer.OLD_ROUTINE.ljust(len(primitive_buffer.STRINGS), b'\0')
+        older = self.exe(primitive_buffer.LOOP_PATCHED, text)
+        self.assertFalse(primitive_buffer.is_applied(older))
+        self.assertTrue(primitive_buffer.is_applied(primitive_buffer.apply(older)))
+        self.assertEqual(primitive_buffer.remove(older), stock)
+
+    def test_the_routines_fit_and_wait_for_what_they_load(self):
+        from tests.test_warp_doors import load_delays
+
+        code = primitive_buffer.ROUTINE_CODE
+        self.assertLessEqual(len(code), len(primitive_buffer.STRINGS))
+        self.assertEqual(load_delays(code, primitive_buffer.ROUTINE), [])
+
+    def test_each_routine_does_what_it_replaced_and_goes_back(self):
+        code = primitive_buffer.ROUTINE_CODE
+        words = struct.unpack(f'<{len(code) // 4}I', code)
+        for address, stock, new in primitive_buffer.HOOKS:
+            first, second = struct.unpack('<2I', stock)
+            at = words.index(first)
+            self.assertEqual(words[at + 1], 2 << 26 | (address + 8 >> 2) & 0x3FFFFFF)
+            self.assertEqual(words[at + 2], second)
+            self.assertEqual(struct.unpack('<I', new[:4])[0] >> 26, 2)
 
     def test_other_builds_are_refused(self):
         with self.assertRaises(primitive_buffer.PatchError):

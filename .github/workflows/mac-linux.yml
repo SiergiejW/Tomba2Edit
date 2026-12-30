@@ -1,6 +1,6 @@
-# Builds the macOS and Linux programs and adds them to a published release. The Windows program is
-# built by hand. A manual run only keeps the files with the run.
-name: Mac and Linux builds
+# Builds the programs, opens each one to see that it starts, and adds them to a published release. A
+# Windows program uploaded by hand is kept. A manual run only keeps the files with the run.
+name: Release builds
 
 on:
   release:
@@ -22,6 +22,8 @@ jobs:
             file: Tomba2Edit-macOS-x86_64.zip
           - os: ubuntu-22.04  # an older glibc, so that it also runs on older systems
             file: Tomba2Edit-Linux-x86_64.tar.gz
+          - os: windows-latest
+            file: Tomba2Edit.exe
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -37,10 +39,23 @@ jobs:
           sudo apt-get install -y libegl1 libgl1 libopengl0 libxkbcommon0 libxkbcommon-x11-0 \
             libdbus-1-3 libfontconfig1 libpulse0 libpulse-mainloop-glib0 libva2 libva-drm2 \
             libva-x11-2 libxrandr2 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
-            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0
+            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
+            xvfb libgl1-mesa-dri
       - run: pip install -r requirements.txt lameenc pyinstaller
       - run: python -m psx.native.build
       - run: pyinstaller --noconfirm main.spec
+      - name: Open the program
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) xvfb-run -a python scripts/try_build.py dist/Tomba2Edit ;;
+            macOS) python scripts/try_build.py dist/Tomba2Edit.app/Contents/MacOS/Tomba2Edit ;;
+            *) python scripts/try_build.py dist/Tomba2Edit.exe ;;
+          esac
+      - name: Take the Windows program
+        if: runner.os == 'Windows'
+        shell: bash
+        run: cp dist/Tomba2Edit.exe "${{ matrix.file }}"
       - name: Pack the app
         if: runner.os == 'macOS'
         run: ditto -c -k --keepParent dist/Tomba2Edit.app "${{ matrix.file }}"
@@ -56,4 +71,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" "${{ matrix.file }}" --clobber
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ] && gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qi '\.exe$'; then
+            echo "The release has a Windows program already."
+          else
+            gh release upload "$TAG" "${{ matrix.file }}" --clobber
+          fi

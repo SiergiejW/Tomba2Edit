@@ -19,6 +19,7 @@ PLACE = 0x800E7EAA  # which part of the level Tomba is in
 RESOLVE, POSE = 0x8004766C, 0x800517F8
 BARRELS, SWING, PLATFORM, ROPE, BOARD = 0x8012EB54, 0x80133C14, 0x80136158, 0x80131D08, 0x80133D6C
 BARREL_KINDS, SWING_HEIGHTS = 0x8014A334, 0x8014A6E4
+BARRELS_TURNED = 0x800BF9D2  # a bit per barrel of the town
 SEESAW_PLANT, ITS_PLANT = (
     0x8014A34C,
     0x282,
@@ -96,6 +97,7 @@ HIVE, HIVE_SPOTS, HIVE_GONE, SCALES, SCALES_HANG, SCALES_MOVED = (
 ARMADILLO, ARMADILLO_PATHS = 0x80133A88, 0x80141E1C
 SPIKER, SPIKER_PATHS, BANSHEE, TORADAKO = 0x801383F0, 0x80146EA0, 0x80134564, 0x8011A95C
 TORADAKO_SEEN, TORADAKO_SEES = 0x8012B118, 0x8011BCB0
+OIL_DRAWN, OIL = 0x8013788C, 0x8013F60C  # what it spits
 RED_BIRD, BLUE_BIRD, BIRD_STANDS, BIRD_SPOTS, BLUE_BIRD_SEEN, BIRDS_FREED = (
     0x80131F6C,
     0x8012CBD4,
@@ -185,6 +187,7 @@ _BUILD = game_build.Addresses(
         "SPAWN_ITEM",
         "ITEM_TABLES",
         "PURIFIED",
+        "BARRELS_TURNED",
         "TIME",
         "PLANTS",
         "PLANTS_BROKEN",
@@ -283,7 +286,7 @@ _BUILD = game_build.Addresses(
             "A06",
         ),
         **dict.fromkeys(("LAVA_BLOB", "BLOB_PATHS", "BLOB_SLEEPS", "BLOB_KEPT"), "A01"),
-        **dict.fromkeys(("TORADAKO", "TORADAKO_SEEN", "TORADAKO_SEES"), "A05"),
+        **dict.fromkeys(("TORADAKO", "TORADAKO_SEEN", "TORADAKO_SEES", "OIL_DRAWN", "OIL"), "A05"),
         "SPIKER": "A08",
         "SPIKER_PATHS": "A08",
         **dict.fromkeys(
@@ -413,7 +416,22 @@ TOUCHED = {
     "swing": (2, 7),
     "bundle": (0x37,),
     "fire_anemone": (0x21,),
+    # what they throw or shoot, and what is left of a pig
+    "toradako": (0x21,),
+    "spiker": (0x5B,),
+    "sea_pig": (0x5B, 0x56),
+    "koma_town": (0x56,),
+    "koma_mine": (0x21, 0x56),
+    "koma_ranch": (0x43, 0x56),
+    "koma_pig": (0x48, 0x56),
 }  # what else its own level treats as one
+# the first guests.MADE whose guests of that kind are complete
+RENEWED = {
+    **dict.fromkeys(
+        ("toradako", "spiker", "sea_pig", "crab", "koma_town", "koma_mine", "koma_ranch", "koma_pig"), 1
+    ),
+    **dict.fromkeys(("barrel", "barrel_swing", "seesaw"), 2),
+}
 MARK, GUEST = b"T2MACHN", guests.MARK  # and which FAMILY the block is of
 MARK_AT = new_npc.BLOCK - 8
 STUB = 12
@@ -540,7 +558,7 @@ ALL = (
     Machine("hive", N_("Swinging cocoon"), 6, "HIVE", (1, 4, 0x3C), 0, PATHED, 0, None, 0, 700),
     Machine("scales", N_("Basket balance"), 6, "SCALES", (3, 4, 0), 0, PATHED | TURNS, 3, None, 0, -600),
     Machine("armadillo", N_("Armadillo"), 4, "ARMADILLO", (3, 2, 0x29), 0, PATHED, 1, None, 0, 140),
-    Machine("spiker", N_("Flying spiker"), 8, "SPIKER", (3, 2, 0x60), 0, PATHED, 2, None, 0, 700),
+    Machine("spiker", N_("Flying spiker"), 8, "SPIKER", (3, 2, 0x60), 0, PATHED, 2, None, 0, 400),
     Machine("banshee", N_("Banshee"), 6, "BANSHEE", (3, 2, 0x45), 0, PATHED, 0x80, None, 0, 200),
     Machine("lava_blob", N_("Capper"), 1, "LAVA_BLOB", (1, 2, 25), 0, PATHED, 0, None, 0, 140),
     Machine("koma_pig", N_("Koma pig (forest)"), 6, "KOMA_PIG", (3, 2, 65), 0, PATHED, 0, None, 0, 300),
@@ -707,10 +725,11 @@ GIVES_BY = {
 #     quiet     it goes without the effects of its own level
 #     keeps     where in the actor it keeps its place (three numbers and a zero), which it
 #               is told every frame
+#     hides     the path of its own level on which it hides from Tomba
 Around = namedtuple(
     "Around",
-    "told held seen inside hands limits along grabbed loose rise none quiet keeps",
-    defaults=((), (), (), (), None, (), 0, None, None, 0, (), False, 0),
+    "told held seen inside hands limits along grabbed loose rise none quiet keeps hides",
+    defaults=((), (), (), (), None, (), 0, None, None, 0, (), False, 0, None),
 )
 _spots = lambda table, at=0: tuple(
     (table, at + n, field, 2) for n, field in ((0, 0x2E), (2, 0x32), (4, 0x36))
@@ -736,7 +755,7 @@ AROUND = {
     "lava_blob": Around(
         (("BLOB_PATHS", 5, 0x2A, 1),), (("PLACE", None),), none=("BLOB_SLEEPS", "BLOB_KEPT"), quiet=True
     ),
-    "koma_pig": Around(held=(("ROOM", 5),), inside=(("ON_GROUND", None),), quiet=True),
+    "koma_pig": Around(held=(("ROOM", 2),), inside=(("ON_GROUND", None),), quiet=True),
     "geyser": Around((("GEYSER_PATHS", 3, 0x2A, 1),), seen=("GEYSER_SEEN",)),
     "flame": Around(
         (*((("FLAME_SPOTS"), 2 * n, 0x70 + 2 * n, 2) for n in range(3)), ("FLAME_PATHS", 4, 0x76, 1)),
@@ -750,7 +769,7 @@ AROUND = {
         none=("CAMERA_KEPT", "CAMERA_LOOKS", "CAMERA_MOVES", "CAMERA_THERE"),
     ),
     "ball": Around(held=(("PURIFIED", 0),), quiet=True),
-    "crab": Around((("CRAB_PATHS", 2, 0x2A, 1),), seen=("CRAB_SEEN",), quiet=True),
+    "crab": Around((("CRAB_PATHS", 2, 0x2A, 1),), seen=("CRAB_SEEN",), quiet=True, hides=10),
     "sea_pig": Around((("SEA_PIG_PATHS", 1, 0x2A, 1),), seen=("SEA_PIG_SEEN",), quiet=True),
     "bridge": Around(),
     "drum": Around(),
@@ -1572,6 +1591,8 @@ def _settle(overlay, exe, area, machine, home, looks):
         read: (lambda address, n=at - 0x80100000 + blocks + turns + gives: address + n)
         for read, at in stand_ins.items()
     }
+    # with all of the town's barrels turned, or none, its seesaws swing without end; 7 is what a game starts with
+    reads.update({BARRELS_TURNED: 7} if machine.routine == "BARRELS" else {})
     # a chain drops Tomba into the mine's lava
     reads.update(
         {PURIFIED: 0xFFFF} if machine.key == "chain" else {TIMES_HIT: 0} if machine.key == "ice_pig" else {}
@@ -1621,6 +1642,8 @@ def _settle(overlay, exe, area, machine, home, looks):
         else ()
     ):
         overlay = _unlimited(overlay, source.closure(roots, keep, cut), moved, limit)
+    if machine.key in AROUND and AROUND[machine.key].hides and area != machine.area:
+        overlay = _unhidden(overlay, source.closure(roots, keep, cut), moved, AROUND[machine.key].hides)
     if machine.key in AROUND and AROUND[machine.key].loose:
         overlay = _loosened(overlay, source, moved, globals()[AROUND[machine.key].loose])
     return overlay, guests.ready(exe)
@@ -1679,10 +1702,26 @@ def _unlimited(overlay, closure, moved, limit):
     limit. For a limit below 0, all values are.
     """
     out, found = bytearray(overlay), [
-        at for f in closure.functions.values() for at in _limited(closure.program, f, limit)
+        at for f in closure.functions.values() for at in _limited(closure.program, f, limit) if moved(at)
     ]
     for at in found:
         struct.pack_into("<H", out, moved(at) - placement.OVERLAY_BASE, 0x8000 if limit >= 0 else 0x7FFF)
+    if not found:
+        raise ValueError(_tr("Objects cannot be copied to other levels in this version of the "
+                             "game."))
+    return bytes(out)
+
+
+def _unhidden(overlay, closure, moved, path):
+    """Where a routine compares Tomba's path with `path` (`lbu r, ROOM` next to `addiu r, zero, path`), it never is."""
+    out, word, found = bytearray(overlay), closure.program.word, []
+    for f in closure.functions.values():
+        for at in closure.code(f):
+            if word(at) >> 26 == 36 and word(at) & 0xFFFF == ROOM & 0xFFFF:
+                near = range(max(f.start, at - 12), min(f.end, at + 16), 4)
+                found += [n for n in near if moved(n) and word(n) & 0xFFE0FFFF == 0x24000000 | path]
+    for at in found:
+        struct.pack_into("<H", out, moved(at) - placement.OVERLAY_BASE, 0x7FFF)
     if not found:
         raise ValueError(_tr("Objects cannot be copied to other levels in this version of the "
                              "game."))
@@ -1703,7 +1742,7 @@ def _captures(source, closure):
     out = set()
     for f in closure.functions.values():
         given = {}
-        for at in range(f.start, f.end, 4):
+        for at in closure.code(f):
             word = source.word(at)
             if word >> 21 == 0x120 and word & 0xFFFF == 0x18:
                 given[word >> 16 & 31] = at
@@ -1845,6 +1884,8 @@ ONLY_THERE = {
     "fire_anemone": ("FLAME_DRAWN",),
     "ice_pig": ("ICE_PIG_BEGINS",),
     "ball": ("CAPTIVE",),
+    "toradako": ("OIL_DRAWN",),
+    "koma_mine": ("FLAME_DRAWN",),
 }
 
 
@@ -2379,6 +2420,21 @@ def _hovers(address, machine, moved, goods, first, exe):
     )
 
 
+def _shoots(draw, stream, each, make):
+    """The routine `make` for a machine whose shot is a sprite: its texture comes along. each: bytes per frame."""
+
+    def shoots(address, machine, moved, goods, first, exe):
+        code, inner = make(address, machine, moved, goods, first, exe)
+        if goods.frames:
+            inner[globals()[draw]] = len(code)
+            code += guest_look.framed(
+                address + len(code), moved(globals()[draw]), moved(globals()[stream]), goods, first, each
+            )
+        return code, inner
+
+    return shoots
+
+
 def _plainer(source):
     """The geyser's level with one picture for all of the geyser's foot and one for all of its top."""
     image = bytearray(source.image)
@@ -2676,7 +2732,8 @@ BEFORE = {
     "crab": _swims,
     "sea_pig": _swims,
     "lava_blob": _capper,
-    "koma_mine": _hovers,
+    "koma_mine": _shoots("FLAME_DRAWN", "FLAMES", 8, _hovers),
+    "toradako": _shoots("OIL_DRAWN", "OIL", 16, _around),
 }
 
 
@@ -2876,6 +2933,20 @@ def settles(overlay, machine):
 def add(overlay, exe, table, position, plane, machine, angle=0, chosen=Choice(), guest=None):
     """(overlay, MAIN.EXE, handler) with a new `machine` at `position` over the path `plane`. guest: (this area,
     the overlay of the machine's own level, its looks as for _settle) when it is not this level's."""
+    out, exe, address = _put(overlay, exe, position[1], plane, machine, chosen, guest)
+    first, alloc, group = machine.head
+    record = bytearray(20)
+    record[0], record[1], record[8] = first, alloc, group
+    struct.pack_into("<h", record, 10, round(angle))
+    out, exe = object_copy.copy_placement(
+        out, exe, table, position, slot=slot_of(out, address), handler=address, record=bytes(record)
+    )
+    return out, exe, address
+
+
+def _put(overlay, exe, height, plane, machine, chosen, guest):
+    """(overlay, MAIN.EXE, handler) with a row for a machine, which no record names yet. The arguments are add's."""
+    overlay = _swept(overlay)
     kind, spot = family(machine), None
     if guest:
         area, home, looks = guest
@@ -2924,16 +2995,64 @@ def add(overlay, exe, table, position, plane, machine, angle=0, chosen=Choice(),
         for n, line in enumerate((f"lui t0, {high:#x}", f"j {block:#x}", f"addiu t0, t0, {low}"))
     ]
     out[spot : spot + SIZE] = struct.pack("<3I", *stub) + _pack(
-        guest[1] if guest and kind is MOVES else out, machine, position[1], plane, chosen, _home(out, at)
+        guest[1] if guest and kind is MOVES else out, machine, height, plane, chosen, _home(out, at)
     )
-    first, alloc, group = machine.head
-    record = bytearray(20)
-    record[0], record[1], record[8] = first, alloc, group
-    struct.pack_into("<h", record, 10, round(angle))
-    out, exe = object_copy.copy_placement(
-        bytes(out), exe, table, position, slot=slot_of(out, address), handler=address, record=bytes(record)
-    )
-    return out, exe, address
+    return bytes(out), exe, address
+
+
+def outdated(overlay):
+    """The Machines in this level whose code is of an earlier version and incomplete (guests.deaf)."""
+    return list(dict.fromkeys(machine for _package, rows in _placed(overlay) for machine, *_rest in rows))
+
+
+def _placed(overlay, current=False):
+    """[(package, [(machine, handler, choice, plane)])] of the outdated packages; `current`: of the others too."""
+    found = []
+    for package in guests.packages(overlay):
+        if package.kind >= len(ALL) or not (current or guests.deaf(overlay, package)):
+            continue
+        rows = []
+        for block in _guest_blocks(package):
+            kind = _family_of(overlay, block)
+            for spot in range(block + kind.rows, block + kind.rows + _rows(kind) * SIZE, SIZE) if kind else ():
+                handler = new_npc.BASE + spot
+                machine = read(overlay, handler)
+                if machine is not None:
+                    row = kind.row.unpack_from(overlay, spot + STUB)
+                    rows.append((machine, handler, choice(overlay, handler), row[3 if kind.row is ROW else 5]))
+        found.append((package, rows))
+    return found
+
+
+def renew(overlay, exe, guest):
+    """(overlay, MAIN.EXE) with today's code for everything `outdated` finds, where it stands and as it was set up.
+    guest(machine): what add gets as `guest`."""
+    try:
+        return _renewed(overlay, exe, guest, False)
+    except ValueError:  # the free memory may be in pieces that are too small: lay everything out again
+        return _renewed(overlay, exe, guest, True)
+
+
+def _renewed(overlay, exe, guest, current):
+    packages = sorted(_placed(overlay, current), key=lambda one: one[0].start - one[0].end)
+    out, rows = bytearray(overlay), [row for _package, rows in packages for row in rows]
+    placed = {}
+    for record in (r for table in placement.find_tables(overlay) for r in table):
+        placed.setdefault(record.handler, []).append(record)
+    for _machine, handler, _chosen, _plane in rows:
+        clear(out, handler)
+    out = bytes(out)
+    for machine, handler, chosen, plane in rows:
+        records = placed.get(handler, ())
+        if not records:
+            continue
+        out, exe, address = _put(out, exe, records[0].y, plane, machine, chosen, guest(machine))
+        out = bytearray(out)
+        for record in records:
+            out[record.offset + 9] = slot_of(out, address)
+            struct.pack_into("<I", out, record.offset + 16, address)
+        out = bytes(out)
+    return out, exe
 
 
 def change(overlay, handler, plane, height, machine, chosen):
@@ -2958,12 +3077,25 @@ def clear(out, handler):
     out[at - STUB : at - STUB + SIZE] = bytes(SIZE)
     package = _package(out, block)
     if package:
-        if not any(
-            any(out[s + kind.rows : s + kind.rows + _rows(kind) * SIZE]) for s in _guest_blocks(package)
-        ):
+        if _empty(out, package):
             guests.dismiss(out, package.number)
     elif not any(out[block + kind.rows : block + kind.rows + _rows(kind) * SIZE]):
         out[block : block + new_npc.BLOCK] = bytes(new_npc.BLOCK)
+
+
+def _empty(overlay, package):
+    """Whether no machine is left in that package. Behind its blocks is more code, which is no block."""
+    kinds = [(s, kind) for s in _guest_blocks(package) if (kind := _family_of(overlay, s))]
+    return bool(kinds) and not any(any(overlay[s + k.rows : s + k.rows + _rows(k) * SIZE]) for s, k in kinds)
+
+
+def _swept(overlay):
+    """The overlay without the empty packages that earlier versions left when the last machine was deleted."""
+    out = bytearray(overlay)
+    for package in reversed(guests.packages(overlay)):
+        if package.kind < len(ALL) and _empty(out, package):
+            guests.dismiss(out, package.number)
+    return bytes(out)
 
 
 def refresh(overlay, instances, plane_of):

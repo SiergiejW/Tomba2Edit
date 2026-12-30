@@ -4,8 +4,10 @@ import configparser
 import hashlib
 import json
 import mmap
+import os
 from pathlib import Path
 import shutil
+import sys
 
 from PyQt6.QtCore import QSettings, QStandardPaths
 
@@ -19,6 +21,11 @@ from gui.i18n import tr as _tr
 GAME_INI = SERIALS['us-retail'] + '.ini'
 GRAPHICS = ('GPU', 'Display', 'PostProcessing', 'InternalPostProcessing')
 MAIN_VIDEO = ('DisableAllEnhancements', 'SyncToHostRefreshRate', 'StartFullscreen')
+
+
+LINUX = sys.platform.startswith('linux')
+AVAILABLE = LINUX or sys.platform == 'win32'
+FOLDER = 'duckstation' if LINUX else 'DuckStation'  # the test's own settings, beside its disc
 
 
 def _read(path):
@@ -51,10 +58,16 @@ def _apply(config, graphics):
 
 
 def _profile(executable):
+    """The folder with the user's DuckStation settings."""
+    if LINUX:
+        home = os.environ.get('XDG_CONFIG_HOME', '')
+        return (Path(home) if os.path.isabs(home) else Path.home() / '.local' / 'share') / 'duckstation'
     root = executable.parent
     if not (root / 'portable.txt').is_file():
-        docs = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
-        root = Path(docs) / 'DuckStation'
+        places = QStandardPaths.StandardLocation
+        root = Path(QStandardPaths.writableLocation(places.DocumentsLocation)) / 'DuckStation'
+        if not root.is_dir():  # newer versions
+            root = Path(QStandardPaths.writableLocation(places.GenericDataLocation)) / 'DuckStation'
     return root
 
 
@@ -183,9 +196,15 @@ def boot_program(cue, build):
 
 
 def prepare(executable, cue, video=None, *, live_port=None):
-    """Build a throwaway portable instance beside the temporary test image."""
+    """Build a throwaway portable instance beside the temporary test image. On Linux, only its
+    settings: see environment()."""
     root = executable.parent
-    if not executable.name.lower().startswith('duckstation') or not (root / 'resources').is_dir():
+    portable = (root / 'portable.txt').is_file() or (root / 'settings.ini').is_file()
+    if LINUX and (not executable.name.lower().startswith('duckstation') or portable):
+        raise ValueError(_tr('Quick start needs the DuckStation AppImage, not in portable mode.'))
+    if not LINUX and (
+        not executable.name.lower().startswith('duckstation') or not (root / 'resources').is_dir()
+    ):
         raise ValueError(_tr('Quick start needs a DuckStation Windows installation.'))
     config = _settings(executable, video.game_ini if video else GAME_INI)
     if live_port:
@@ -193,17 +212,18 @@ def prepare(executable, cue, video=None, *, live_port=None):
         config['CDROM']['LoadImageToRAM'] = 'true'  # Live Reload changes this copy of the image
     if video is not None:
         video.restore(config, QSettings('Tomba2Edit', 'Tomba2Edit'))
-    destination = Path(cue).parent / 'DuckStation'
+    destination = Path(cue).parent / FOLDER
     destination.mkdir()
-    (destination / 'portable.txt').touch()
     with (destination / 'settings.ini').open('w', encoding='utf-8') as stream:
         config.write(stream)
-    for path in (executable, *root.glob('*.dll'), root / 'qt.conf'):
-        if path.is_file():
-            shutil.copyfile(path, destination / path.name)
-    for folder in ('QtPlugins', 'resources', 'translations'):
-        if (root / folder).is_dir():
-            shutil.copytree(root / folder, destination / folder)
+    if not LINUX:
+        (destination / 'portable.txt').touch()
+        for path in (executable, *root.glob('*.dll'), root / 'qt.conf'):
+            if path.is_file():
+                shutil.copyfile(path, destination / path.name)
+        for folder in ('QtPlugins', 'resources', 'translations'):
+            if (root / folder).is_dir():
+                shutil.copytree(root / folder, destination / folder)
     profile = _profile(executable)
     shaders = profile / _read(profile / 'settings.ini').get('Folders', 'Shaders', fallback='shaders')
     if shaders.is_dir() and any(
@@ -211,4 +231,10 @@ def prepare(executable, cue, video=None, *, live_port=None):
         for section in ('InternalPostProcessing', 'PostProcessing')
     ):
         shutil.copytree(shaders, destination / 'shaders')
-    return destination / executable.name, boot_program(cue, video.build if video else 'us-retail')
+    program = executable if LINUX else destination / executable.name
+    return program, boot_program(cue, video.build if video else 'us-retail')
+
+
+def environment(cue):
+    """The environment variables of a quick start, or None for the usual ones."""
+    return {**os.environ, 'XDG_CONFIG_HOME': str(Path(cue).parent)} if LINUX else None

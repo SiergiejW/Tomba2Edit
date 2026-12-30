@@ -13,6 +13,9 @@ from gui.level.scene.axes import view_point
 from gui.level.scene.constants import FIRST_AREA_CHUNK, SIGN_ASIDE
 
 
+BESIDE = 300  # game units from the original to its duplicate
+
+
 class AddObjectsMixin:
     """The add, copy and paste actions of the LevelEditorPanel."""
 
@@ -225,34 +228,46 @@ class AddObjectsMixin:
         )
         return names[name] if ok else None
 
-    def _duplicate(self, index, point):
-        """Right-click Duplicate: a copy of that object beside it."""
+    def _duplicate(self, index=None, point=None):
+        """Ctrl+D and right-click Duplicate: a copy of the selected objects beside them."""
+        from gui.level import clipboard
+
         kept = self._clip
-        self._copy(index)
-        self._paste(point)
-        self._clip = kept
+        try:
+            if point is None and (first := next(iter(self._picked(index)), None)) is not None:
+                # Along Tomba's path, so that the copies stand on the same floor.
+                dx, dz = self.scene.collision_direction(first) or (1.0, 0.0)
+                foot = clipboard.foot(self.scene, first)
+                point = foot[0] + dz * BESIDE, foot[1], foot[2] + dx * BESIDE  # the view's axes
+            if self._copy(index):
+                self._paste(point, level=True)
+        finally:
+            self._clip = kept
 
     def _copy(self, index=None):
-        """Ctrl+C: the selected object, to paste here or in another level."""
+        """Ctrl+C: the selected objects, to paste here or in another level. Whether they were copied."""
         from gui.level import clipboard
 
         if self.scene is None:
-            return
+            return False
         self._clip = None
         try:
             if getattr(self, "_loading", False):
                 raise ValueError(_tr("Wait until the level has finished loading."))
-            self._clip = clipboard.take(
-                self, self._instance(self.viewer.selected if index is None else index)
-            )
+            self._clip, skipped = clipboard.take_all(self, self._picked(index))
         except (ValueError, OSError) as exc:
             QMessageBox.information(self, _tr("Couldn't copy this"), str(exc))
-            return
-        self.viewer.show_status(
-            _tr("Copied {0}. Ctrl+V pastes it at the cursor.").format(self._clip.label), done=True
-        )
+            return False
+        if len(self._clip) == 1 and not skipped:
+            said = _tr("Copied {0}. Ctrl+V pastes it at the cursor.").format(self._clip[0].label)
+        else:
+            said = _tr("Copied {0} objects. Ctrl+V pastes them at the cursor.").format(len(self._clip))
+            if skipped:
+                said += " " + _tr("{0} cannot be copied.").format(skipped)
+        self.viewer.show_status(said, done=True)
+        return True
 
-    def _paste(self, point=None):
+    def _paste(self, point=None, level=False):
         """Ctrl+V: what was copied, under the cursor or in the middle of the view."""
         from PyQt6.QtGui import QCursor
         from gui.level import clipboard
@@ -272,16 +287,18 @@ class AddObjectsMixin:
                 point = self.viewer.placement_point(at.x(), at.y())
             if point is None:
                 raise ValueError(_tr("It cannot be placed there."))
-            if self._clip.kind == 'pickup':
-                done = clipboard.put(self, self._clip, tuple(point))
-            else:
-                with self.undo.files():
-                    done = clipboard.put(self, self._clip, tuple(point))
+            done = clipboard.put_all(self, self._clip, tuple(point), level)
         except (ValueError, OSError) as exc:
             QMessageBox.information(self, _tr("Couldn't paste this"), str(exc))
             return
         if done:
-            self.viewer.show_status(_tr('Pasted {0}.').format(self._clip.label), done=True)
+            several = len(self._clip)
+            self.viewer.show_status(
+                _tr('Pasted {0}.').format(self._clip[0].label)
+                if several == 1
+                else _tr("Pasted {0} objects.").format(several),
+                done=True,
+            )
 
     def _delete(self, index=None):
         """Del: the selected object leaves the level - see gui/level/deletion.py."""
@@ -295,7 +312,8 @@ class AddObjectsMixin:
                 return
             if not self.viewer.edit_mode:
                 raise ValueError(_tr("Turn on Edit mode first."))
-            said = deletion.delete(self, self._instance(self.viewer.selected if index is None else index))
+            picked = self._picked(index) or [None]
+            said = deletion.delete(self, picked[0]) if len(picked) == 1 else deletion.delete_all(self, picked)
         except (ValueError, OSError) as exc:
             QMessageBox.information(self, _tr("Couldn't delete this"), str(exc))
             return

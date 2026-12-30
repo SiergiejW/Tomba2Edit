@@ -112,7 +112,7 @@ class ViewLabelsMixin:
                 distance = float(np.linalg.norm(origin - eye))
                 # The selected warp fades with distance and obstruction like the rest, but is drawn
                 # last (on top of the other warps) and a little brighter and bolder.
-                chosen = instance.index == self.selected
+                chosen = instance.index in self.chosen()
                 if used == len(widgets):
                     label = QLabel(self)
                     label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)

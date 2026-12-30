@@ -48,6 +48,7 @@ _BUILD = game_build.Addresses(
 # u, v, width, height) of what a routine draws by itself; frames: skins of what one draws sprite after sprite (`framed`)
 Look = namedtuple("Look", "models parts sprites skin raw frames", defaults=((), (), (), None, (), ()))
 _PARTS = ((PARTS, "PARTS_AT"),)
+FIRE = tuple((0x0F, 0x383F, 32 * n, 0, 32, 32) for n in range(8))  # of the mine
 LOOKS = {
     "swing": Look((0x14,)),
     "rope": Look((2, 3)),
@@ -81,7 +82,7 @@ LOOKS = {
     "fire_anemone": Look(
         parts=((19, "FIRE_PARTS_AT"), (20, "FIRE_OPEN_AT"), (21, "PARTS_AT")),
         raw=((18, "FIRE_POSES_AT"),),
-        frames=tuple((0x0F, 0x383F, 32 * n, 0, 32, 32) for n in range(8)),
+        frames=FIRE,
     ),
     "bar": Look((2, 3, 4)),
     "antler": Look((0x31,)),
@@ -96,7 +97,10 @@ LOOKS = {
     "banshee": Look(parts=(26,), raw=(27,)),
     "lava_blob": Look((0x14, 0x2D, 0x2F)),
     "koma_pig": Look(parts=(24,), raw=(25,)),
-    "toradako": Look(parts=(25,), raw=(26,)),
+    # and the oil it spits
+    "toradako": Look(
+        parts=(25,), raw=(26,), frames=tuple((0x0F, 0x3DBF, 32 * n, 0, 32, 32) for n in range(8))
+    ),
     "red_bird": Look(parts=(20, 21), raw=(22,)),
     "blue_bird": Look(parts=(20,), raw=(22,)),
     "geyser": Look(
@@ -107,8 +111,8 @@ LOOKS = {
     "hammer": Look((0x44,)),
     "ball": Look((0x0B,)),
     "koma_town": Look(parts=(22,), raw=(23,)),
-    "koma_mine": Look(parts=(27,), raw=(28,)),
-    "koma_ranch": Look(parts=(36,), raw=(37,)),
+    "koma_mine": Look(parts=(27,), raw=(28,), frames=FIRE),
+    "koma_ranch": Look((0x21,), parts=(36,), raw=(37,)),  # 0x21 is what it throws
     "bridge": Look(tuple(range(9))),
     "drum": Look((0, 1)),
     "crab": Look(parts=(23,), raw=(24,)),
@@ -217,9 +221,9 @@ def ware(look, files):
     )
 
 
-def framed(address, draw, stream, ware, first):
-    """Code that lets `draw` draw an actor's sprite and gives it the texture of its frame. stream: where the frames
-    are, 8 bytes each, that the actor points into at 0x60."""
+def framed(address, draw, stream, ware, first, each=8):
+    """Code that lets `draw` draw an actor's sprite, once or several times, and gives it the texture of its frame.
+    stream: where the frames are, `each` bytes long, that the actor points into at 0x60."""
     from game.objects.machines import _assemble, _halves
 
     (models, model), (cursor, at), (high, low), (d_high, d_low) = map(
@@ -243,18 +247,21 @@ def framed(address, draw, stream, ware, first):
             "subu s0, v0, t0",
             f"lui t1, {cursor:#x}",
             f"lw t1, {at}(t1)",
-            "sltiu t0, s0, %d" % (8 * ware.frames),
+            "sltiu t0, s0, %d" % (each * ware.frames),
             "beq t1, s1, END",
             f"lui t1, {models:#x}",
             "beq t0, zero, END",
             f"lw t1, {model}(t1)",
-            "srl s0, s0, 3",
+            f"srl s0, s0, {each.bit_length() - 1}",
             f"addiu t2, zero, {QUAD}",
             "mult s0, t2",
             f"lw t4, {4 * (first + len(ware.groups))}(t1)",
             "mflo t2",
             "addu t4, t4, t1",
             "addu t4, t4, t2",
+            f"lui t3, {cursor:#x}",
+            f"lw t3, {at}(t3)",
+            "SPRITE:",
             *(
                 line
                 for source, to, by in spots
@@ -267,9 +274,14 @@ def framed(address, draw, stream, ware, first):
             ),
             f"lhu t5, {GROUP + 0xA}(t4)",
             f"lhu t6, {GROUP + 0xE}(t4)",
+            "lhu t7, 0x16(s1)",
             "sh t5, 0xe(s1)",
-            "ori t6, t6, 0x20",
+            "andi t7, t7, 0x60",  # how it blends
+            "or t6, t6, t7",
             "sh t6, 0x16(s1)",
+            "addiu s1, s1, 40",
+            "bne s1, t3, SPRITE",
+            "nop",
             "END:",
             "lw ra, 0x10(sp)",
             "lw s0, 0x14(sp)",

@@ -338,22 +338,21 @@ class Session:
             raise NeedsRestart(_tr("The level's program has become too long."))
         padded = [v.ljust(size, b'\0') for v in versions]
         goal = desired.ljust(size, b'\0')
-        rows = []
-        if build.identity:
-            rows = list(live_actors.actors(debug))
-            spans = [span for v in padded for span in _spans(v, goal)]
-            for at in live_actors.scripts(rows):
-                if any(a <= at - build.overlay_base < b for a, b in spans):
-                    raise Busy(_tr('Finish the conversation in the game, then use Live Reload again.'))
+        rows = list(live_actors.actors(debug, build))
+        spans = [span for v in padded for span in _spans(v, goal)]
+        for at in live_actors.scripts(rows):
+            if any(a <= at - build.overlay_base < b for a, b in spans):
+                raise Busy(_tr('Finish the conversation in the game, then use Live Reload again.'))
         changes, left = live_level.delta(debug, build.overlay_base, padded, goal, strict=False)
         later = set()
         if left:
             later.add(_tr('Values the game has already changed'))
-        if build.identity:
-            main = self._file(files, MAIN)
-            for version in versions:
-                if version != desired:
-                    changes += live_actors.plan(rows, area, name, main, version, desired)
+        main, actors = self._file(files, MAIN), {}  # two versions can give the same change
+        for version in versions:
+            if version != desired:
+                for change in live_actors.plan(rows, area, name, main, version, desired, build):
+                    actors.setdefault(change[0], change)
+        changes += actors.values()
         keys = [{(r.offset, r.key()) for r in placement.records(data)} for data in (*versions, desired)]
         if any(k != keys[-1] for k in keys):
             later.add(_tr('Added and removed objects'))

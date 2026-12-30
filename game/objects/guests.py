@@ -89,7 +89,8 @@ MOST = 8
 CODE_AT = len(MAGIC) + (MOST + 1) * ENTRY.size
 GUARD = 0x40
 
-Package = namedtuple("Package", "number start end area kind tail")
+Package = namedtuple("Package", "number start end area kind tail made", defaults=(0,))
+MADE = 2  # the version of the editor's guests; machines.RENEWED: the first one each kind was complete in
 
 
 def name_of(area):
@@ -814,19 +815,23 @@ def packages(overlay):
                 n,
                 first - placement.OVERLAY_BASE,
                 last - placement.OVERLAY_BASE,
-                what & 0xFF,
+                what & 0x1F,
                 what >> 8 & 0xFF,
                 what >> 16,
+                what >> 5 & 7,
             )
         )
     return out
 
 
 def deaf(overlay, package):
-    """Whether it is one an earlier version of the editor made of what no weapon hits: none is added to that."""
+    """Whether an earlier version of the editor made it with something missing (no weapon hits it, its shots do
+    nothing): a new object does not use its code."""
     from game.objects import machines
 
     entry = ENTRY.unpack_from(overlay, find_host(overlay) + len(MAGIC) + package.number * ENTRY.size)
+    if package.made < machines.RENEWED.get(machines.ALL[package.kind].key, 0):
+        return True
     return (
         package.area == 5
         and machines.ALL[package.kind].head[1] == 4
@@ -1089,14 +1094,14 @@ def settle(
     closure = source.closure(roots, keep, cut, stay)
     base = placement.OVERLAY_BASE
     helpers = len(_helpers(base, models, dict.fromkeys(reads or {}, 0))[0])
-    size = (closure.size + 4 * len(closure.blocks) + 15 & ~15) + helpers + 15 + tail_size & ~15
+    size = (closure.size + 15 & ~15) + helpers + 15 + tail_size & ~15
     at = _spot(out, exe, area, size)
     if at is None:
         raise ValueError(_tr("This level does not have enough memory for an object from another "
                              "level."))
     if len(out) < at + size:
         out.extend(bytes(at + size - len(out)))
-    help_at, tail_at = at + (closure.size + 4 * len(closure.blocks) + 15 & ~15), at + size - tail_size
+    help_at, tail_at = at + (closure.size + 15 & ~15), at + size - tail_size
     values = {
         read: value(base + tail_at) if callable(value) else value
         for read, value in sorted((reads or {}).items())
@@ -1125,7 +1130,7 @@ def settle(
         base + at,
         base + at + size,
         *(moved(c) if c else 0 for c in calls),
-        source_area | what << 8 | tail_at - at << 16,
+        source_area | MADE << 5 | what << 8 | tail_at - at << 16,
     ]
     ENTRY.pack_into(out, host + len(MAGIC) + len(known) * ENTRY.size, *entry)
     return bytes(out), packages(out)[-1], moved

@@ -159,7 +159,9 @@ class MainWindow(
     # formats/text/translation_io.py. Here all the text files are found, and characters new to the
     # build are handled.
 
-    TEXT_FILTER = N_("JSON (*.json);;Plain text (*.txt);;All files (*)")
+    TEXT_FILTER = N_(
+        "JSON (*.json);;Table for spreadsheets (*.csv);;Poedit, Weblate (*.po);;Plain text (*.txt);;All files (*)"
+    )
 
     WORK_PREFIX = "tomba2project-"
     # Other leftovers that can be made again. Not the unpacked discs: those can hold edits of a session that crashed.
@@ -389,6 +391,9 @@ class MainWindow(
         self._work_dirs_timer.start(30 * 60 * 1000)
 
         # The names on the tree's file rows, and where they came from.
+        # Notes saved in the project file: "glossary", "review" and "about" (gui/main_window/text.py,
+        # gui/dialogs/mod_details.py).
+        self.project_info = {}
         # `labels` is whichever labels file is in force; `labels_override`
         # is set only when the user loaded one by hand, and then it stays
         # in force across opening another disc instead of being replaced
@@ -632,6 +637,9 @@ class MainWindow(
             _tr("Look for doors that lead nowhere, floors without collision, missing letters and full memory")
         )
         check_action.triggered.connect(lambda: self.show_project_check())
+        map_action = file_menu.addAction(_tr("Level Map..."))
+        map_action.setStatusTip(_tr("Which level leads to which, and the levels without a way in or out"))
+        map_action.triggered.connect(lambda: self.show_level_map())
         file_menu.addAction(merge_action)
         file_menu.addSeparator()
         export_patch_action = QAction(_tr("Export Patch..."), self)
@@ -693,6 +701,10 @@ class MainWindow(
         )
         search_action.triggered.connect(lambda: self.open_script_search())
         text_menu.addAction(search_action)
+        glossary_action = QAction(_tr("Glossary..."), self)
+        glossary_action.setToolTip(_tr("Fixed translations of names and items, to find texts that do not use them"))
+        glossary_action.triggered.connect(lambda: self.open_glossary())
+        text_menu.addAction(glossary_action)
         text_menu.addSeparator()
         export_text_menu = text_menu.addMenu(_tr("Export Text"))
         for label, tip, slot in (
@@ -757,6 +769,8 @@ class MainWindow(
         quests_action.setToolTip(
             _tr("Names, AP rewards and order of the quests, and where each one is started and completed")
         )
+        details_action = mods_menu.addAction(_tr("Mod Details..."), self.edit_mod_details)
+        details_action.setToolTip(_tr("Title, author, version and description, for the file next to an exported patch"))
         self.skip_logos_action = QAction(_tr("Boot Straight to the Title"), self, checkable=True)
         self.skip_logos_action.setToolTip(
             _tr(

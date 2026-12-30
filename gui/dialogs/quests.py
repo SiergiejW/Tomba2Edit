@@ -79,7 +79,13 @@ class QuestEditor(QDialog):
         left = QWidget()
         column = QVBoxLayout(left)
         column.setContentsMargins(0, 0, 0, 0)
-        column.addWidget(self.search)
+        top = QHBoxLayout()
+        top.addWidget(self.search, 1)
+        self.new_button = QPushButton(_tr("New Quest..."))
+        self.new_button.setAutoDefault(False)
+        self.new_button.clicked.connect(self.new_quest)
+        top.addWidget(self.new_button)
+        column.addLayout(top)
         column.addWidget(self.table, 1)
 
         self.popup_name, self.menu_name = QLineEdit(), QPlainTextEdit()
@@ -235,6 +241,12 @@ class QuestEditor(QDialog):
         self._filling = False
         self.table.selectRow(number - 1)
         self._filter(self.search.text())
+        self.new_button.setEnabled(quests.free(self.quests) is not None)
+        self.new_button.setToolTip(
+            _tr("The game has room for one new quest.")
+            if self.new_button.isEnabled()
+            else _tr("The game has room for one new quest, and this project already has it.")
+        )
         self._show_quest()
 
     def _fill_row(self, row, quest):
@@ -316,6 +328,35 @@ class QuestEditor(QDialog):
             self._filling = False
         self._fill_row(self.row, quest)
         self._changed()
+
+    def new_quest(self):
+        """Make the game's unused record a quest with a name and a place in the pause menu."""
+        number = quests.free(self.quests)
+        if number is None or self._entry(self.quests[number - 1].popup_name) is None:
+            return
+        # As long as the game's own names: a longer line runs out of its box in the pause menu.
+        fits = max(len(line) for q in self.quests for line in self.name(q, "menu_name").split("\n"))
+        dialog = QInputDialog(self)
+        dialog.setWindowTitle(_tr("New Quest"))
+        dialog.setLabelText(_tr("Name of the quest, up to {0} letters:").format(fits))
+        dialog.setTextEchoMode(QLineEdit.EchoMode.Normal)  # makes its text field
+        dialog.findChild(QLineEdit).setMaxLength(fits)
+        if not dialog.exec():
+            return
+        name = " ".join(dialog.textValue().split())
+        if not name:
+            return
+        self.quests = quests.with_new(self.quests)
+        self.names[quests.text_offset(self.exe, self.quests[number - 1].popup_name)] = name
+        self.search.clear()
+        self._fill(number)
+        self._changed()
+        self.tests.setText(
+            _tr(
+                "Quest {0} is ready. To start and complete it, add the event script commands that start and "
+                "complete a quest to a conversation, or use Use Another Quest Here on another quest."
+            ).format(number)
+        )
 
     def _move(self, right, place):
         """Put the quest in a column or at a place of it; the others in the column move by one."""

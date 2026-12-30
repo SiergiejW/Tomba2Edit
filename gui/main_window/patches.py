@@ -6,6 +6,7 @@ import shutil
 from PyQt6.QtWidgets import QFileDialog, QMessageBox
 from disc import patch_writer, source_disc, variant_import
 from formats.archive import bin_writer
+from gui.dialogs import mod_details
 from gui.dialogs.task_progress import run_task
 from gui.i18n import N_, tr as _tr
 
@@ -45,11 +46,39 @@ class PatchMixin:
     Mixed into MainWindow and uses its attributes through self.
     """
 
+    def edit_mod_details(self):
+        """Mods > Mod Details."""
+        if not getattr(self, "dat_file", None):
+            QMessageBox.information(self, _tr("No disc open"), _tr("Open a Tomba! 2 disc first."))
+            return
+        dialog = mod_details.ModDetails(self, self.project_info.get("about") or {}, self._project_version() or "Tomba! 2")
+        if dialog.exec():
+            self.project_info["about"] = dialog.about()
+            self._refresh_edit_status()
+
+    def _write_readme(self, source, path):
+        """A text file next to the patch at `path`: what it is and the disc it needs. Its name, or None."""
+        about = self.project_info.get("about")
+        if not about:
+            return None
+        target = os.path.splitext(path)[0] + ".txt"
+        if os.path.exists(target):
+            answer = QMessageBox.question(
+                self, _tr("Export patch"), _tr("{0} already exists. Replace it?").format(os.path.basename(target))
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return None
+        text = mod_details.readme(about, os.path.basename(path), self._project_version() or "Tomba! 2", mod_details.checksum(source))
+        with open(target, "w", encoding="utf-8", newline="\r\n") as f:
+            f.write(text)
+        return target
+
     def export_patch(self):
         if not getattr(self, "dat_file", None):
             QMessageBox.information(self, _tr("No disc open"), _tr("Open a Tomba! 2 disc first."))
             return
-        stem = os.path.splitext(os.path.basename(self._project_file_path or "mod"))[0]
+        stem = mod_details.file_name(self.project_info.get("about") or {})
+        stem = stem or os.path.splitext(os.path.basename(self._project_file_path or "mod"))[0]
         path, chosen = QFileDialog.getSaveFileName(self, _tr("Export patch"), stem, _tr(EXPORT_FILTER))
         if not path:
             return
@@ -59,7 +88,7 @@ class PatchMixin:
 
     def _write_patch(self, source, track, path):
         """Write the patch between two tracks and show the result."""
-        title = os.path.splitext(os.path.basename(path))[0]
+        title = (self.project_info.get("about") or {}).get("title") or os.path.splitext(os.path.basename(path))[0]
         try:
             run_task(
                 self,
@@ -67,12 +96,15 @@ class PatchMixin:
                 _tr("Comparing the discs..."),
                 lambda progress: patch_writer.write_patch(source, track, path, title, progress),
             )
+            readme = self._write_readme(source, path)
         except (OSError, ValueError, patch_writer.PatchError, bin_writer.BinWriteError) as exc:
             QMessageBox.critical(self, _tr("Export failed"), str(exc))
             return
         text = _tr("Wrote {0} ({1:,} KB).\n\nThe patch works only with this disc: {2}.").format(
             path, max(1, os.path.getsize(path) // 1024), self._wanted_disc()
         )
+        if readme:
+            text += "\n\n" + _tr("The mod's details are in {0}.").format(os.path.basename(readme))
         if path.lower().endswith(".ppf") and os.path.getsize(track) > os.path.getsize(source):
             text += _tr(
                 "\n\nThis mod makes the disc image longer. Some PPF tools cannot do that, and the patch "

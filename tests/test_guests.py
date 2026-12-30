@@ -113,6 +113,83 @@ class Guests(unittest.TestCase):
         self.assertEqual(machines.choice(changed, handler).gift, (7, 513))
         self.assertEqual(len(guests.packages(changed)), 1)
 
+    def test_what_an_enemy_shoots_can_hit(self):
+        """The bullet's kind of contact has to come along, or it flies through Tomba."""
+        for key, kinds in machines.TOUCHED.items():
+            machine = next(m for m in machines.ALL if m.key == key)
+            source = guests.program(read(machine.area), machine.area)
+            asked = lambda extra: guests.contacts(
+                source, machine.area, (machine.head[2], *extra), (machine.head[1],)
+            )[:2]
+            with self.subTest(key=key):
+                self.assertNotEqual(asked(kinds), asked(()))
+
+    def test_code_of_an_earlier_version_is_not_shared(self):
+        machine = next(m for m in machines.ALL if m.key == "toradako")
+        overlay, _exe, first = self.put(1, machine)
+        self.assertEqual([p.made for p in guests.packages(overlay)], [guests.MADE])
+        self.assertTrue(machines.there(overlay, machine))
+        host = guests.find_host(overlay) + len(guests.MAGIC)
+        old = bytearray(overlay)
+        what = host + guests.ENTRY.size - 4
+        old[what] &= 0x1F
+        package = guests.packages(bytes(old))[0]
+        self.assertEqual((package.made, package.area), (0, 5))
+        self.assertTrue(guests.deaf(bytes(old), package))
+        self.assertFalse(machines.there(bytes(old), machine))
+        self.assertIs(machines.read(bytes(old), first), machine)
+
+    def test_old_code_is_replaced_and_the_objects_stay_as_they_were(self):
+        machine = next(m for m in machines.ALL if m.key == "toradako")
+        overlay, exe, first = self.put(1, machine)
+        overlay, exe, _second = self.put(1, machine, overlay, exe, x=5000)
+        old = bytearray(overlay)
+        old[guests.find_host(old) + len(guests.MAGIC) + guests.ENTRY.size - 4] &= 0x1F
+        self.assertEqual(machines.outdated(bytes(old)), [machine])
+        looks = machines.ware(machine, None), 0
+        new, _exe = machines.renew(bytes(old), exe, lambda m: (1, read(m.area), looks))
+        self.assertEqual(machines.outdated(new), [])
+        self.assertEqual([p.made for p in guests.packages(new)], [guests.MADE])
+
+        def placed(data):
+            return [
+                (r.offset, r.position, r.angle, r.slot, machines.choice(data, r.handler))
+                for table in placement.find_tables(data)
+                for r in table
+                if machines.read(data, r.handler) is machine
+            ]
+
+        self.assertEqual(len(placed(new)), 2)
+        self.assertEqual(placed(new), placed(bytes(old)))
+
+    def test_the_last_one_deleted_frees_the_memory(self):
+        machine = next(m for m in machines.ALL if m.key == "toradako")
+        overlay, _exe, handler = self.put(1, machine)
+        out = bytearray(overlay)
+        machines.clear(out, handler)
+        self.assertEqual(guests.packages(out), [])
+        self.assertIsNone(guests.find_host(out))
+
+    def test_the_crab_does_not_hide_from_a_path_number(self):
+        """In its own level it hides while Tomba is on path 10."""
+        machine = next(m for m in machines.ALL if m.key == "crab")
+        overlay, _exe, _handler = self.put(5, machine)
+        package = guests.packages(overlay)[0]
+        near = 0
+        for at in range(package.start, package.end, 4):
+            word = int.from_bytes(overlay[at : at + 4], "little")
+            if word >> 26 == 36 and word & 0xFFFF == machines.ROOM & 0xFFFF:
+                words = [int.from_bytes(overlay[n : n + 4], "little") for n in range(at - 12, at + 16, 4)]
+                self.assertFalse([w for w in words if w & 0xFFE0FFFF == 0x2400000A])
+                near += any(w & 0xFFE0FFFF == 0x24007FFF for w in words)
+        self.assertEqual(near, 2)
+
+    def test_a_sprite_shot_waits_for_what_it_loads(self):
+        goods = guest_look.NONE._replace(frames=8, groups=(1,))
+        for each in (8, 16):
+            code = guest_look.framed(0x80120000, 0x80121000, 0x80122000, goods, 3, each)
+            self.assertEqual(load_delays(code, 0x80120000), [])
+
     def test_two_kinds_live_side_by_side(self):
         eggs = next(m for m in machines.ALL if m.key == "egg")
         snow = next(m for m in machines.ALL if m.key == "snowball")

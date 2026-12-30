@@ -2,6 +2,8 @@
 
 from pathlib import Path
 import random
+import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -35,6 +37,15 @@ class DiscPatches(unittest.TestCase):
 
     def test_xdelta(self):
         self.both_ways("mod.xdelta")
+
+    @unittest.skipUnless(shutil.which("xdelta3"), "needs the xdelta3 program")
+    def test_the_xdelta3_program_accepts_it(self):
+        with open(self.edited, "ab") as f:
+            f.write(cdsector.make(40, bytes(2048)))
+        patch, out = self.folder / "mod.xdelta", self.folder / "out.bin"
+        patch_writer.write_patch(str(self.original), str(self.edited), str(patch), "test")
+        subprocess.run(["xdelta3", "-d", "-s", self.original, patch, out], check=True)
+        self.assertEqual(out.read_bytes(), self.edited.read_bytes())
 
     def test_ppf(self):
         self.both_ways("mod.ppf")

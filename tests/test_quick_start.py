@@ -1,6 +1,8 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from PyQt6.QtCore import QSettings
 from gui.level.playtest import quick_start as q
@@ -27,6 +29,9 @@ class QuickStartTests(unittest.TestCase):
             '[GPU]\nResolutionScale=9\n[Display]\nAspectRatio=16:9\n'
             '[Cheats]\nEnable=true\n[PostProcessing/Stage1]\nShader=CRT\n'
         )
+        windows = mock.patch.object(q, 'LINUX', False)
+        windows.start()
+        self.addCleanup(windows.stop)
         self.store = QSettings(str(root / 'editor.ini'), QSettings.Format.IniFormat)
         self.folder = root / 'run'
         self.folder.mkdir()
@@ -41,6 +46,16 @@ class QuickStartTests(unittest.TestCase):
         with (self.folder / 'settings.ini').open('w') as stream:
             config.write(stream)
         self.video.save(self.folder, self.store)
+
+    def test_linux_settings_folder(self):
+        with mock.patch.object(q, 'LINUX', True):
+            with mock.patch.dict(os.environ, {'XDG_CONFIG_HOME': str(self.folder)}):
+                self.assertEqual(q._profile(self.exe), self.folder / 'duckstation')
+            with mock.patch.dict(os.environ, {'XDG_CONFIG_HOME': ''}):
+                self.assertEqual(q._profile(self.exe), Path.home() / '.local' / 'share' / 'duckstation')
+            used = q.environment(self.folder / 'Playtest.cue')
+            self.assertEqual(used['XDG_CONFIG_HOME'], str(self.folder))
+        self.assertIsNone(q.environment(self.folder / 'Playtest.cue'))
 
     def test_graphics_only(self):
         config = self.start()

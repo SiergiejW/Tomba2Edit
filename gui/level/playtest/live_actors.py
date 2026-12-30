@@ -1,18 +1,20 @@
-"""Changes for actors that already exist in a running US retail test.
+"""Changes for actors that already exist in a running test.
 
 An actor copies its position and size when it is created, so the new values in the level's program
 only reach the next one. These are written into the actors that are there now.
 """
 import struct
 
+from game.builds import game_build
 from game.characters import stats
 from game.objects import placement
 from game.playtest import gameplay_settings as gs
 from game.simulation import actor_sim as sim
 
-# f_InitializeActorPools, in the same order as actor_sim.POOL_SIZES.
+# f_InitializeActorPools, in the same order as actor_sim.POOL_SIZES. US addresses, as below.
 POOLS = ((0x800ED8D8, 0x88), (0x800EF478, 0xC4), (0x800FE198, 0xD0),
          (0x800FB858, 0x108), (0x800FB218, 0x140))
+JAPANESE = {0x140: 0x120}  # the record that is shorter there
 SCRIPT = 0x6C  # the event script command an actor is at
 
 # The per-frame callback can differ from the original placement handler.
@@ -33,8 +35,14 @@ CALLBACKS = {
 }
 
 
-def actors(debug):
-    for (base, stride), count in zip(POOLS, sim.POOL_SIZES, strict=True):
+def pools(build):
+    """[(address, stride)] in `build`, or [] if they are not known there."""
+    found = [(build.main(base), JAPANESE.get(n, n) if build.japanese else n) for base, n in POOLS]
+    return found if all(base for base, _stride in found) else []
+
+
+def actors(debug, build=None):
+    for (base, stride), count in zip(pools(build or game_build.current()), sim.POOL_SIZES):
         size = count * stride
         data = b''.join(debug.read(base+i, min(size-i, 4096)) for i in range(0, size, 4096))
         if len(data) != size:
@@ -60,7 +68,7 @@ def scripts(rows):
     return [struct.unpack_from('<I', row, SCRIPT)[0] for _base, _handler, row in rows]
 
 
-def plan(rows, area, name, main, before, after):
+def plan(rows, area, name, main, before, after, build=game_build.US):
     """[(address, bytes there, new bytes)] for the actors whose record or size differs. An actor that
     has moved or changed since it was created is left alone."""
     result = []
@@ -74,6 +82,7 @@ def plan(rows, area, name, main, before, after):
             old, new = cylinder(volume, before), cylinder(volume, after)
         except (ValueError, struct.error, IndexError):
             continue
+        callbacks = [build.overlay(game_build.area_image(area), a) for a in callbacks]
         if old != new:
             result += [
                 (base + 0x80, old, new)

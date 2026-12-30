@@ -14,7 +14,7 @@ import struct
 from types import SimpleNamespace
 
 import numpy as np
-from PyQt6.QtCore import QPoint, QSettings, QSize, Qt, QTimer
+from PyQt6.QtCore import QItemSelectionModel, QPoint, QSettings, QSize, Qt, QTimer
 from PyQt6.QtGui import QAction, QPainter
 from PyQt6.QtWidgets import (
     QAbstractItemView,
@@ -104,6 +104,8 @@ class LevelEditorPanel(
         self.overlay_for_area = lambda _chunk: None
         self.vram_for_area = lambda _chunk: None
         self._select_when_loaded = None  # (handler, slot) of an object just added
+        self._select_places = None  # game positions of objects just pasted
+        self._load_held = False  # see clipboard.put_all()
         self._shown_vram = None
         self._camera_back = None  # ((chunk, version), camera): where its first stage puts the camera
         self._come_back = (
@@ -216,7 +218,7 @@ class LevelEditorPanel(
         self.table = QTableWidget(0, len(COLUMNS), self)
         self.table.setHorizontalHeaderLabels([_tr(c) for c in COLUMNS])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().setVisible(False)
         # The name takes whatever width the numbers leave, so the list always
@@ -424,6 +426,7 @@ class LevelEditorPanel(
             (QKeySequence.StandardKey.Copy, self._copy),
             (QKeySequence.StandardKey.Paste, self._paste),
             (QKeySequence.StandardKey.Delete, self._delete),
+            ("Ctrl+D", self._duplicate),
         ):
             for widget in (self.viewer, self.table):
                 shortcut = QShortcut(QKeySequence(keys), widget)
@@ -956,20 +959,38 @@ class LevelEditorPanel(
             if row is not None:
                 self.table.selectRow(row)
                 self.table.scrollToItem(self.table.item(row, 0))
+            for other in self.viewer.also:
+                row = self._row_of(other)
+                if row is not None:
+                    self.table.selectionModel().select(
+                        self.table.model().index(row, 0),
+                        QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows,
+                    )
         finally:
             self._filling = False
 
     def _on_instance_moved(self, index):
         self._scene_memory_cache.clear()
         self._placement_dirty = True
+        self.viewer.group_end()
         instance = self._instance(index)
-        row = self._row_of(index)
-        if instance is None or row is None:
+        if instance is None:
             return
         self._filling = True
-        self._fill_row(row, instance)
+        self._fill_chosen_rows()
         self._fill_boxes(instance)
         self._filling = False
+
+    def _fill_chosen_rows(self):
+        for index in self.viewer.chosen():
+            row = self._row_of(index)
+            if row is not None:
+                self._fill_row(row, self._instance(index))
+
+    def _picked(self, index=None):
+        """The objects a command is for: all selected ones, or only `index` if it is not one of them."""
+        rows = self.viewer.chosen()
+        return [self._instance(i) for i in (rows if index is None or index in rows else [index])]
 
     # --- the selected instance ----------------------------------------
 
@@ -1360,7 +1381,20 @@ class LevelEditorPanel(
         told = {"code": _tr("found in the handler's code"), "corrected": _tr("corrected by hand")}.get(
             where
         )
-        self.details.setText(instance.describe() + (_tr('<br><i>model {0}</i>').format(told) if told else ""))
+        several = len(self.viewer.chosen())
+        self.details.setText(
+            (
+                "<b>"
+                + _tr("{0} objects selected").format(several)
+                + "</b><br>"
+                + _tr("Moving, copying, duplicating and deleting are for all of them. The rest is for this one:")
+                + "<br>"
+                if several > 1
+                else ""
+            )
+            + instance.describe()
+            + (_tr('<br><i>model {0}</i>').format(told) if told else "")
+        )
         self._filling = True
         self.model_box.clear()
         if instance.role == "room":
@@ -1577,6 +1611,7 @@ class LevelEditorPanel(
         if instance is None or not instance.movable:
             return
         self.undo.remember(("box", instance.index))
+        self.viewer.group_begin()
         try:
             if instance.pickup is not None:
                 requested = tuple(self.boxes[n].value() for n in ("X", "Y", "Z"))
@@ -1609,12 +1644,11 @@ class LevelEditorPanel(
             return
         self._placement_dirty = True
         self.viewer.refresh_instance(instance.index)
-        row = self._row_of(instance.index)
+        self.viewer.group_end()
         self._filling = True
         try:
             self._fill_boxes(instance)
-            if row is not None:
-                self._fill_row(row, instance)
+            self._fill_chosen_rows()
         finally:
             self._filling = False
 
@@ -1660,7 +1694,7 @@ class LevelEditorPanel(
         """Rebuild the scene around a change, leaving the camera, the
         selection and the hidden rows where the user had them."""
         self.scene.__dict__.pop("_built_model", None)
-        selected = self.viewer.selected
+        selected, also = self.viewer.selected, list(self.viewer.also)
         unchecked = set()
         for row in range(self.table.rowCount()):
             item = self.table.item(row, 0)
@@ -1681,7 +1715,7 @@ class LevelEditorPanel(
         self._filling = False
         self._apply_view(frame=False)
         if selected is not None:
-            self.viewer.select(selected)
+            self.viewer.select(selected, also)
 
     # --- saving -------------------------------------------------------
 

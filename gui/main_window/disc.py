@@ -5,7 +5,9 @@ a disc image, so the program stores its path and searches for it when needed.
 """
 
 import json
+import mmap
 import os
+import re
 import tempfile
 
 from PyQt6.QtCore import QTimer
@@ -509,6 +511,8 @@ class DiscMixin:
             ):
                 return
 
+            self._make_room_for_objects(replacements, source)
+
             # Replaced music only plays for its own length if MAIN.EXE's track table has that length
             # - formats/audio/music/music_edit.py.
             from formats.audio.music import music_edit
@@ -667,6 +671,29 @@ class DiscMixin:
             replacements["MAIN.EXE"] = patched
             return True
         return box.clickedButton() is skip
+
+    def _make_room_for_objects(self, replacements, source):
+        """Added objects can draw more than a frame's buffer holds, which freezes the game. An area
+        program longer than the disc's own has some: put primitive_buffer's patch into MAIN.EXE."""
+        from disc.iso9660 import ISO9660Reader
+        from game.levels import primitive_buffer
+
+        areas = {name: data for name, data in replacements.items() if re.fullmatch(r"A0\w\.BIN", name)}
+        if not areas or not primitive_buffer.supported():
+            return
+        with open(source, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as track:
+            reader = ISO9660Reader(track)
+            sizes = reader.find_files(reader.root_lba, reader.root_size, set(areas))
+        if not any(name in sizes and len(data) > sizes[name][1] for name, data in areas.items()):
+            return
+        exe = replacements.get("MAIN.EXE")
+        if exe is None:
+            with open(self.mainexe_viewer.exe_path, "rb") as f:
+                exe = f.read()
+        try:
+            replacements["MAIN.EXE"] = primitive_buffer.apply(exe)
+        except primitive_buffer.PatchError:
+            pass  # a MAIN.EXE changed by something else at the same places
 
     def _copy_audio_track(self, source, target):
         """Copy the disc's audio track and a cue sheet along; see
@@ -894,6 +921,7 @@ class DiscMixin:
         self.pending_txtd_edits.clear()
         self.pending_file_edits.clear()
         self.txtd_file_states.clear()
+        self.project_info = {}
         self.txtd_viewer.clear_cache()
         self.txt2_viewer.clear_cache()
         self.mainexe_viewer.clear_cache()
@@ -1048,6 +1076,7 @@ class DiscMixin:
         self.pending_txtd_edits.clear()
         self.pending_file_edits.clear()
         self.txtd_file_states.clear()
+        self.project_info = {}
         self.txtd_viewer.clear_cache()
         self.txt2_viewer.clear_cache()
         self.mainexe_viewer.clear_cache()
@@ -1154,6 +1183,10 @@ class DiscMixin:
         self._restore_window_state(window_state)
         self.mark_work_saved()
         self.autosave.discard()
+        if project_root:
+            from gui.level.placing import renew_guests
+
+            renew_guests.renew(self.level_panel)
 
     def export_iso(self):
         """Rebuild the currently opened disc as a new .iso with the pending TXTD edits in
@@ -1253,6 +1286,7 @@ class DiscMixin:
             img = self._edited_img()
             if img is not None:
                 replacements["TOMBA2.IMG"] = img
+            self._make_room_for_objects(replacements, self.current_iso_path)
             replacements = self._with_door_sounds(replacements, self.current_iso_path)
             build_iso(self.current_iso_path, replacements, output_path)
         except Exception as e:

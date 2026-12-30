@@ -31,6 +31,7 @@ def controls_text():
         (
             _tr("Left-click: select | click it again: the part under the cursor | F: frame the "
                 "selection"),
+            _tr("Ctrl+click: select several | Ctrl+D: duplicate"),
             *rows,
             _tr("Num 0-9: change the view") + " | " + last,
         )

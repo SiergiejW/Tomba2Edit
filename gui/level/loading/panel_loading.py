@@ -34,6 +34,8 @@ class LoadingMixin:
 
     def load_area(self, chunk, version=None, *, keep_camera=False, keep_view=None):
         """Start a cancellable background load; the GUI remains navigable."""
+        if self._load_held:  # several objects are being added: one load follows the last
+            return
         if (
             not self.idx_path
             or not os.path.exists(self.idx_path)
@@ -385,6 +387,11 @@ class LoadingMixin:
             )
             if made is not None:
                 self.viewer.select(made.index)
+            places, self._select_places = self._select_places, None
+            if places:
+                from gui.level import clipboard
+
+                clipboard.select_places(self, places)
             if self._warp_first and self._warp_first.far and self._warp_first.chunk != self.chunk:
                 self.viewer.show_status(
                     _tr("Now drop Warp pair at the position of the second post."), done=True

@@ -9,9 +9,9 @@ All text goes to one file, and every entry has an id, so entries can be missing 
 
 The address is the file's place in the DAT, so a file used by four areas appears once.
 
-There are two formats with the same content: JSON for translators, and plain text for reading and
-editing by hand. In plain text only the id line separates entries, because the text itself contains
-blank lines.
+The formats have the same content: JSON, plain text for reading and editing by hand, and CSV and PO
+(translation_tables.py). In plain text only the id line separates entries, because the text itself
+contains blank lines.
 
 Tags like {$TAG} must not be translated. They are colours, buttons, line breaks and end marks, and
 the import reports entries that lost them.
@@ -20,10 +20,12 @@ the import reports entries that lost them.
 import json
 import os
 import re
+from formats.text import translation_tables
 from gui.i18n import tr as _tr, N_
 
 FORMAT = "tomba2-text"
 VERSION = 1
+REVIEW = translation_tables.REVIEW
 
 NOTE = N_(
     'Translate the "text" field only. Do not change "id" and "source", and keep every {$TAG} '
@@ -137,15 +139,30 @@ def pool_records(kind, entries, label=""):
     return out
 
 
+def set_sources(records, originals):
+    """Give each record the line the original disc has at its id as `source`; empty where there is none."""
+    known = {record["id"]: record["text"] for record in originals}
+    for record in records:
+        record["source"] = known.get(record["id"], "")
+    return records
+
+
 # --------------------------------------------------------------------
 # Files
 # --------------------------------------------------------------------
 
 
 def dump(records, path, build="", note=NOTE):
-    """Write records to a file: plain text if the name ends in .txt, otherwise JSON."""
+    """Write records to a file in the format of its extension: .txt, .csv, .po, otherwise JSON."""
+    kind = os.path.splitext(path)[1].lower()
+    if kind == ".csv":
+        translation_tables.write_csv(records, path)
+        return len(records)
+    if kind in (".po", ".pot"):
+        translation_tables.write_po(records, path, build)
+        return len(records)
     meta = {"format": FORMAT, "version": VERSION, "build": build, "entries": len(records), "note": note}
-    if os.path.splitext(path)[1].lower() != ".txt":
+    if kind != ".txt":
         blob = dict(meta)
         blob["entries"] = records
         with open(path, "w", encoding="utf-8") as f:
@@ -161,18 +178,27 @@ def dump(records, path, build="", note=NOTE):
 
 
 def load(path):
-    """(meta, records) from either format. Raises TranslationIOError.
+    """(meta, records) from any of the formats. Raises TranslationIOError.
 
     The format is detected from the contents, because translators often return the file under
     another name.
     """
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, "r", encoding="utf-8-sig") as f:
             raw = f.read()
     except OSError as exc:
         raise TranslationIOError(str(exc)) from exc
+    except UnicodeDecodeError as exc:
+        raise TranslationIOError(
+            _tr("{0} is not saved as UTF-8. Save it again with the UTF-8 encoding.").format(os.path.basename(path))
+        ) from exc
     if raw.lstrip()[:1] == "{":
         return _load_json(raw, path)
+    if translation_tables.is_csv(raw):
+        return {"format": FORMAT}, translation_tables.read_csv(raw)
+    if not raw.startswith("#") and translation_tables.is_po(raw) or path.lower().endswith((".po", ".pot")):
+        build, records = translation_tables.read_po(raw)
+        return {"format": FORMAT, "build": build}, records
     return _load_text(raw, path)
 
 
@@ -193,9 +219,10 @@ def _load_json(raw, path):
     for item in blob["entries"]:
         if not isinstance(item, dict) or "id" not in item:
             continue
-        records.append(
-            {"id": str(item["id"]), "text": item.get("text", ""), "source": item.get("source", "")}
-        )
+        record = {"id": str(item["id"]), "text": item.get("text", ""), "source": item.get("source", "")}
+        if "status" in item:
+            record["status"] = item["status"]
+        records.append(record)
     meta = {k: v for k, v in blob.items() if k != "entries"}
     return meta, records
 

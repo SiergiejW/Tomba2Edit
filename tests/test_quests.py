@@ -80,5 +80,17 @@ class Retail(unittest.TestCase):
         self.assertTrue(any(record.handler == 0x80138FC8 for rows in found.values() for record, _tests in rows))
 
 
+class NewQuest(unittest.TestCase):
+    def test_the_unused_record_goes_last(self):
+        rows = [quest(n, n > 40, n - 41 if n > 40 else n - 1) for n in range(1, 139)]
+        self.assertIsNone(quests.free(rows))
+        rows[quests.FREE - 1] = quest(quests.FREE, True, NO_PLACE)
+        self.assertEqual(quests.free(rows), quests.FREE)
+        out = quests.with_new(rows)
+        self.assertEqual(out[quests.FREE - 1].order, 98)
+        self.assertIsNone(quests.free(out))
+        self.assertEqual([a for a, b in zip(out, rows) if a != b], [out[quests.FREE - 1]])
+
+
 if __name__ == "__main__":
     unittest.main()

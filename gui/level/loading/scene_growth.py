@@ -17,6 +17,7 @@ import numpy as np
 
 from formats.sprites import object_sprites
 from game.builds import build_layouts, game_build
+from game.characters import new_npc
 from game.levels import new_levels
 from game.objects import guests, machines, placement, props, save_points, warp_doors, warp_posts
 from game.simulation import actor_assembly, actor_sim, handler_models, scene_cache
@@ -101,6 +102,12 @@ def _same_exe(old, new):
         or a >> 26 == b >> 26 == 15
     )  # addiu, lui
     return all(moved(word(old, n), word(new, n)) for n in at)
+
+
+def _npc_lists(overlay):
+    """The scene records of NPCs that the editor keeps behind the program, which _same_program() does not see."""
+    moved = {a: new_npc.read_list(overlay, a) for a in new_npc.direct_lists(overlay) if new_npc._is_own(a)}
+    return bytes(overlay[new_npc.LIST_AT : new_npc.BLOCKS_AT]).rstrip(b"\0"), moved
 
 
 def _is(row, without=WHERE):
@@ -233,6 +240,8 @@ def grown(args, after):
         exe = f.read()
     before, area = scene.overlay_data, scene.area_index
     if handler_models.overlay_number(overlay_path) < 0 or not _same_program(before, overlay, area):
+        return None
+    if _npc_lists(before) != _npc_lists(overlay):
         return None
     if not _same_exe(zlib.decompress(scene.made["exe"]), exe):
         return None

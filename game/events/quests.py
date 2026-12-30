@@ -15,6 +15,7 @@ from game.events import event_script
 COUNT = event_script.EVENT_COUNT
 AMOUNTS = 16
 NO_PLACE = 255
+FREE = 63  # "(Open)": a record the game never uses, with no place in the menu
 _RECORD = struct.Struct("<4B2I")
 
 # US addresses
@@ -113,6 +114,19 @@ def moved(quests, number, right, place):
         for order, q in enumerate(column):
             out[q.number] = replace(q, order=order)
     return [out[q.number] for q in quests]
+
+
+def free(quests):
+    """The number of the unused record that can become a new quest, or None once it has a place."""
+    return FREE if quests[FREE - 1].order == NO_PLACE else None
+
+
+def with_new(quests):
+    """The quests with the unused one at the end of the right column, as the game's last quests are."""
+    column = [q.order for q in quests if q.right_column and q.order != NO_PLACE]
+    out = list(quests)
+    out[FREE - 1] = replace(out[FREE - 1], right_column=True, order=max(column, default=-1) + 1)
+    return out
 
 
 def _argument(words, at):

@@ -163,6 +163,20 @@ class TextMixin:
         )
         if not path:
             return
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            originals = self.original_records(_tr("export the original lines"))
+        except (OSError, ValueError) as exc:
+            QMessageBox.critical(self, _tr("Export failed"), str(exc))
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        translation_io.set_sources(records, originals or ())
+        names, review = self.speaker_names(), set(self.project_info.get("review", ()))
+        for record in records:
+            if record["id"] in names:
+                record["name"] = names[record["id"]]
+            record["status"] = translation_io.REVIEW if record["id"] in review else ""
         try:
             translation_io.dump(records, path, build=getattr(self, "build", ""))
         except (OSError, translation_io.TranslationIOError) as exc:
@@ -174,7 +188,12 @@ class TextMixin:
             _tr(
                 "{0} entr{1} written to {2}.\n\nTranslate the text only and keep every {{$TAG}} "
                 "unchanged."
-            ).format(len(records), 'y' if len(records) == 1 else 'ies', os.path.basename(path)),
+            ).format(len(records), 'y' if len(records) == 1 else 'ies', os.path.basename(path))
+            + (
+                "\n\n" + _tr("The original disc was not opened, so the original lines are left empty.")
+                if originals is None
+                else ""
+            ),
         )
 
     def _current_text_viewer(self):
@@ -251,21 +270,85 @@ class TextMixin:
             )
         return records, failed
 
+    def speaker_names(self):
+        """{record id: who says it}. A name with a question mark is a guess from the scene."""
+        from pathlib import Path
+
+        from formats.text import translation_io
+        from game.builds import game_build
+        from game.characters import dialogues
+
+        overlays = {}
+        for area in dialogues.ACTORS:
+            path = self.bin_file_path(game_build.area_image(area) + ".BIN")
+            if path and os.path.isfile(path):
+                overlays[area] = Path(path).read_bytes()
+        try:
+            exe = Path(self.level_panel.main_path).read_bytes()
+            idx = str(Path(self.dat_file).with_name("TOMBA2.IDX"))
+            pending = {k: e["data"] for k, e in self.pending_txtd_edits.items() if e["kind"] == "txtd"}
+            lines, _errors = dialogues.collect(exe, overlays, str(self.dat_file), idx, pending)
+        except (OSError, TypeError, ValueError):  # a demo, or no MAIN.EXE: only the numbers are known
+            return {}
+        names = {}
+        for line in lines:
+            if line.actor == dialogues.UNKNOWN:
+                continue
+            name = line.actor
+            if line.evidence == dialogues.SHARED:
+                name = " / ".join(dialogues.SISTERS)
+            elif line.evidence in (dialogues.ESTIMATE, dialogues.DYNAMIC):
+                name += "?"
+            names[translation_io.make_id("txtd", line.address, line.master, line.entry)] = name
+        return names
+
+    def set_review(self, ids, on):
+        """Mark texts as needing review, or not. Saved with the project."""
+        marked = set(self.project_info.get("review", ()))
+        self.project_info["review"] = sorted(marked | set(ids) if on else marked - set(ids))
+        self._refresh_edit_status()
+
+    def _import_review(self, records):
+        """Take the review marks of an imported file. Plain text has none, so it changes nothing."""
+        from formats.text import translation_io
+
+        told = [r for r in records if "status" in r]
+        self.set_review([r["id"] for r in told if r["status"] != translation_io.REVIEW], False)
+        self.set_review([r["id"] for r in told if r["status"] == translation_io.REVIEW], True)
+
+    def open_glossary(self, parent=None):
+        """Translation > Glossary."""
+        from gui.dialogs.glossary import Glossary
+
+        if not self.dat_file:
+            QMessageBox.information(self, _tr("No disc open"), _tr("Open an ISO or a CD folder first."))
+            return
+        dialog = Glossary(self, parent or self)
+        if dialog.exec():
+            self.project_info["glossary"] = dialog.terms()
+            self._refresh_edit_status()
+
     def original_texts(self):
         """Every text of the original disc as a set, or None without the disc."""
+        records = self.original_records(_tr("compare the texts with the original"))
+        return None if records is None else {record["text"] for record in records}
+
+    def original_records(self, reason):
+        """The script of the original disc as translation_io records, with the ids they have in the open
+        project; None without the disc."""
         import struct
         import tempfile
 
         from formats.audio.voices import voice
         from formats.executable.mainbin_editor import _mainbin_entries
         from formats.executable.sop_editor import sop_entries
-        from formats.text import txt2, txtd
+        from formats.text import translation_io, txt2, txtd
 
-        image = self.require_source_disc(_tr("compare the texts with the original"))
+        image = self.require_source_disc(reason)
         if not image:
             return None
         idx = voice.extract_file(image, "TOMBA2.IDX") or b""
-        texts = set()
+        records = []
         with tempfile.TemporaryDirectory(prefix="tomba2bin_") as work:
             dat = os.path.join(work, "TOMBA2.DAT")
             with open(dat, "wb") as f:
@@ -274,7 +357,7 @@ class TextMixin:
                 at = entry["chunk"] * 0x800
                 if at + 0x800 > len(idx):
                     continue
-                dat_start, _end, count = struct.unpack_from("<3I", idx, at + 8)
+                dat_start, end, count = struct.unpack_from("<3I", idx, at + 8)
                 if entry["file"] >= count:
                     continue
                 pointer = struct.unpack_from("<I", idx, at + 20 + 4 * entry["file"])[0]
@@ -282,20 +365,28 @@ class TextMixin:
                     continue
                 address = dat_start + (pointer & 0xFFFFFF)
                 if entry["kind"] == "TXTD":
-                    groups = txtd.preview(dat, address, verbose=False).get("entries", [])
-                    texts.update(e["text"] for group in groups for e in group.get("entries", []))
+                    records += translation_io.txtd_records(
+                        entry["address"], txtd.preview(dat, address, verbose=False)
+                    )
                 else:
-                    data = txt2.preview(dat, address, size=entry["size"], id_val=entry["id"])
-                    texts.update(e["text"] for e in data.get("entries", []))
-            for name, parser in (("MAIN.EXE", _mainbin_entries), ("SOP.BIN", sop_entries)):
+                    rest = [end - dat_start]
+                    rest += struct.unpack_from(f"<{count}I", idx, at + 20)
+                    size = min((p & 0xFFFFFF) - (pointer & 0xFFFFFF) for p in rest if p & 0xFFFFFF > pointer & 0xFFFFFF)
+                    records += translation_io.txt2_records(
+                        entry["address"], txt2.preview(dat, address, size=size, id_val=entry["id"])
+                    )
+            for kind, name, parser in (
+                ("mainexe", "MAIN.EXE", _mainbin_entries),
+                ("sop", "SOP.BIN", sop_entries),
+            ):
                 path = os.path.join(work, name)
                 with open(path, "wb") as f:
                     f.write(voice.extract_file(image, name) or b"")
                 try:
-                    texts.update(e["text"] for e in parser(path))
+                    records += translation_io.pool_records(kind, parser(path))
                 except ValueError:
                     pass  # a build whose layout is not known: its texts are not listed either
-        return texts
+        return records
 
     def show_text_entry(self, identifier):
         """Open the entry with a translation_io id in its own tab."""
@@ -396,6 +487,7 @@ class TextMixin:
             return
         report = self._apply_imported(grouped)
         report["bad_ids"] = bad_ids
+        self._import_review(records)
         self._report_import(os.path.basename(path), report)
 
     def export_letters(self):

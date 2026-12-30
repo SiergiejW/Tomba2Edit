@@ -5,8 +5,6 @@ its memory first. The changed sectors are written into that copy, and the game r
 it loads them. The image file stays as it was built.
 """
 
-import ctypes
-from ctypes import wintypes
 import mmap
 
 import numpy as np
@@ -14,65 +12,11 @@ import numpy as np
 from disc import cdsector
 from disc.iso9660 import ISO9660Reader
 from formats.archive.bin_writer import _records
+from gui.level.playtest import process_memory
 
 SECTOR, DATA_AT, DATA = cdsector.SECTOR, cdsector.DATA_AT, cdsector.DATA_LEN
 GAP, LARGEST = 32, 2048  # sectors
 FIRST = 16  # the volume descriptor: no other sector is the same
-
-
-class _Region(ctypes.Structure):
-    _fields_ = [
-        ('base', ctypes.c_void_p),
-        ('allocation', ctypes.c_void_p),
-        ('allocation_protect', wintypes.DWORD),
-        ('partition', wintypes.WORD),
-        ('size', ctypes.c_size_t),
-        ('state', wintypes.DWORD),
-        ('protect', wintypes.DWORD),
-        ('type', wintypes.DWORD),
-    ]
-
-
-class Memory:
-    """The memory of an emulator that this program started."""
-
-    def __init__(self, process):
-        self.kernel = kernel = ctypes.WinDLL('kernel32', use_last_error=True)
-        self.handle = wintypes.HANDLE(int(process._handle))  # Popen's own, with full access
-        copy = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t]
-        kernel.ReadProcessMemory.argtypes = copy + [ctypes.POINTER(ctypes.c_size_t)]
-        kernel.WriteProcessMemory.argtypes = copy + [ctypes.POINTER(ctypes.c_size_t)]
-        kernel.VirtualQueryEx.argtypes = [
-            wintypes.HANDLE, ctypes.c_void_p, ctypes.POINTER(_Region), ctypes.c_size_t
-        ]
-        kernel.VirtualQueryEx.restype = ctypes.c_size_t
-
-    def regions(self, least):
-        """[(address, size)] of private writable memory of at least `least` bytes."""
-        address, region, out = 0, _Region(), []
-        while self.kernel.VirtualQueryEx(self.handle, address, ctypes.byref(region), ctypes.sizeof(region)):
-            start = region.base or 0
-            committed, private, writable = 0x1000, 0x20000, 0x04
-            if (region.state, region.type, region.protect) == (committed, private, writable):
-                if region.size >= least:
-                    out.append((start, region.size))
-            address = start + region.size
-            if address >= 1 << 47:
-                break
-        return out
-
-    def read(self, address, count):
-        buffer, done = ctypes.create_string_buffer(count), ctypes.c_size_t()
-        if not self.kernel.ReadProcessMemory(self.handle, address, buffer, count, ctypes.byref(done)):
-            raise ctypes.WinError(ctypes.get_last_error())
-        return buffer.raw[: done.value]
-
-    def write(self, address, data):
-        done = ctypes.c_size_t()
-        if not self.kernel.WriteProcessMemory(self.handle, address, data, len(data), ctypes.byref(done)):
-            raise ctypes.WinError(ctypes.get_last_error())
-        if done.value != len(data):
-            raise OSError('Only a part of the sector was written.')
 
 
 def records(path):
@@ -103,7 +47,6 @@ class Disc:
         """Find the image in the emulator's memory. False if it is not there."""
         if self.address is not None:
             return True
-        memory = Memory(process)
         first = self._file(FIRST, 1).tobytes()
         checks = [
             lba + sector
@@ -112,14 +55,15 @@ class Disc:
             if size and (lba + sector + 1) * SECTOR <= len(self.image)
         ]
         # The buffer can start a little into its region.
-        for start, size in memory.regions(len(self.image)):
-            at = memory.read(start, min(size, FIRST * SECTOR + SECTOR + 0x2000)).find(first)
-            base = start + at - FIRST * SECTOR
-            if at >= 0 and all(
-                memory.read(base + lba * SECTOR, SECTOR) == self._file(lba, 1).tobytes() for lba in checks
-            ):
-                self.memory, self.address = memory, base
-                return True
+        for memory in process_memory.memories(process):
+            for start, size in memory.regions(len(self.image)):
+                at = memory.read(start, min(size, FIRST * SECTOR + SECTOR + 0x2000)).find(first)
+                base = start + at - FIRST * SECTOR
+                if at >= 0 and all(
+                    memory.read(base + lba * SECTOR, SECTOR) == self._file(lba, 1).tobytes() for lba in checks
+                ):
+                    self.memory, self.address = memory, base
+                    return True
         return False
 
     def _file(self, lba, count):

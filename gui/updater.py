@@ -7,13 +7,15 @@ version, for the start check only) and Remind Me Later.
 A release has an .exe for Windows, and archives for macOS (the .app) and Linux (the program), which
 .github/workflows/mac-linux.yml adds. Windows allows a running exe to be renamed but not deleted. So
 the installed program becomes <name>.old, the new one takes its name, and it starts when this one has
-closed. The .old is removed on the next start. When running from source, or with nothing to fetch,
+closed. The .old is removed on the next start. A download is only installed when its SHA-256 is the
+one GitHub computed for the file. When running from source, or with nothing to fetch,
 the button opens the release page.
 
 HTTPS goes through QtNetwork (schannel on Windows) because the Windows build leaves out
 libssl/libcrypto; see main.spec.
 """
 
+import hashlib
 import os
 import platform
 import re
@@ -96,6 +98,29 @@ def _asset(release):
     for asset in release.get("assets", []):
         if re.fullmatch(wanted, asset.get("name", "").lower()):
             return asset
+    return None
+
+
+def _checksum(asset):
+    """The SHA-256 GitHub gives for that file of a release, in hex, or None."""
+    kind, _, value = (asset.get("digest") or "").partition(":")
+    return value.lower() if kind == "sha256" and re.fullmatch(r"[0-9a-fA-F]{64}", value) else None
+
+
+def _problem(path, asset):
+    """What is wrong with the downloaded file, or None."""
+    expected, got = asset.get("size"), path.stat().st_size
+    if expected and got != expected:
+        return _tr("The download is incomplete ({0} of {1} bytes).").format(got, expected)
+    checksum = _checksum(asset)
+    if checksum is None:
+        return _tr("GitHub gave no checksum for this file, so it was not installed.")
+    found = hashlib.sha256()
+    with open(path, "rb") as file:
+        while block := file.read(1 << 20):
+            found.update(block)
+    if found.hexdigest() != checksum:
+        return _tr("The checksum of the downloaded file is wrong, so it was not installed.")
     return None
 
 
@@ -368,11 +393,10 @@ class UpdateDialog(QDialog):
             part.unlink(missing_ok=True)
             self._fail(reply.errorString())
             return
-        expected = self.asset.get("size")
-        got = part.stat().st_size
-        if expected and got != expected:
+        problem = _problem(part, self.asset)
+        if problem:
             part.unlink(missing_ok=True)
-            self._fail(_tr("The download is incomplete ({0} of {1} bytes).").format(got, expected))
+            self._fail(problem)
             return
         self.status.setText(_tr("Installing update..."))
         self._install(part)

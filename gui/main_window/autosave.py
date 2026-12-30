@@ -250,6 +250,7 @@ class AutosaveMixin:
             sorted(self.movie_panel.replaced.items()),
             translation.active().to_json(),
             self.labels_dirty,
+            json.dumps(self.project_info, sort_keys=True),
             self._working_files(),
             panel._placement_files,
             placing,

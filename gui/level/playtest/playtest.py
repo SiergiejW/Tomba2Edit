@@ -45,6 +45,7 @@ from game.playtest.level_run import (
     versions_for,
 )
 from gui.i18n import tr as _tr
+from gui.level.playtest import quick_start
 from gui.level.playtest import playtest_state
 
 _LAST = [test_state.State()]  # the last choice, kept for the session
@@ -276,7 +277,7 @@ def options(panel):
     location.addWidget(path)
     location.addWidget(browse)
     form.addRow('DuckStation', location)
-    if os.name == 'nt':
+    if quick_start.AVAILABLE:
         quick = QCheckBox(_tr('Quick start • accelerated disc reads'))
         quick.setChecked(settings.value('playtest/quick', True, bool))
         form.addRow(quick)
@@ -448,7 +449,7 @@ def options(panel):
             QMessageBox.information(panel, dialog.windowTitle(), _tr('Choose the DuckStation executable.'))
             continue
         settings.setValue('playtest/duckstation', str(executable.resolve()))
-        if os.name == 'nt':
+        if quick_start.AVAILABLE:
             settings.setValue('playtest/quick', quick.isChecked())
             settings.setValue('playtest/rememberVideo', remember_video.isChecked())
         if skip_boss is not None:
@@ -498,7 +499,7 @@ def _cleanup(process, work, video=None, disc=None):
         if video is not None:
             from PyQt6.QtCore import QSettings
 
-            video.save(Path(work.name) / 'DuckStation', QSettings('Tomba2Edit', 'Tomba2Edit'))
+            video.save(Path(work.name) / quick_start.FOLDER, QSettings('Tomba2Edit', 'Tomba2Edit'))
     except (OSError, configparser.Error, ValueError) as exc:
         print(f'Could not remember test graphics: {exc}')
     finally:
@@ -574,7 +575,7 @@ def launch(panel, *, repeat=False):
     window = panel.window()
     work = disc = None
     built = {}
-    quick = os.name == 'nt' and window._theme_settings.value('playtest/quick', True, bool)
+    quick = quick_start.AVAILABLE and window._theme_settings.value('playtest/quick', True, bool)
 
     def prepare_test(files, source, voice):
         built.update(files=dict(files), source=source, sectors=_sectors(voice))
@@ -618,8 +619,6 @@ def launch(panel, *, repeat=False):
         extra = []
         video = None
         port = None
-        from gui.level.playtest import quick_start
-
         if quick:
             try:
                 video = quick_start.VideoPreferences(
@@ -655,7 +654,9 @@ def launch(panel, *, repeat=False):
                 built['sectors'], dict(window.movie_panel.replaced), disc,
             )
         process = subprocess.Popen(
-            [str(executable), '-batch', '-fastboot', *extra, cue], cwd=executable.parent
+            [str(executable), '-batch', '-fastboot', *extra, cue],
+            cwd=executable.parent,
+            env=quick_start.environment(cue) if port else None,
         )
         panel._last_test_run = selection
         panel._live_session = None

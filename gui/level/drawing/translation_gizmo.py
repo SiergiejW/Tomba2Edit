@@ -494,6 +494,7 @@ class TranslationGizmo(QWidget):
             self.viewer.scene._move_pickup_contents(i)
         i.to_record()
         self.viewer.refresh_instance(i.index)
+        getattr(self.viewer, 'group_end', bool)()
         self.drag = None
         self.releaseMouse()
         self._set_hover(None)

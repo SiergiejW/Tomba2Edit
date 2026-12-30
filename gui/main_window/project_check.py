@@ -163,6 +163,32 @@ class ProjectCheckMixin:
         found.sort(key=lambda item: item[0].level != ERROR)
         return found, notes
 
+    def show_level_map(self):
+        """File > Level Map."""
+        from game.levels import level_map
+        from gui.dialogs.level_map import LevelMap
+
+        panel = self.level_panel
+        if not self.dat_file:
+            QMessageBox.information(self, _tr("No disc open"), _tr("Open an ISO or a CD folder first."))
+            return None
+        if not panel.apply_changes():
+            return None
+        try:
+            levels, _before = self._checked_levels(None, None)
+            own = {level.chunk for level in project_check.own_programs(levels)}
+            ways = run_task(
+                self, _tr("Level Map"), _tr("Reading the doors and warps of every level..."),
+                lambda progress: level_map.ways(levels, progress),
+            )
+        except (OSError, ValueError, struct.error) as error:
+            QMessageBox.warning(self, _tr("Level Map"), str(error))
+            return None
+        names = {c: panel._level_names[c].replace("\n", " ") for c in levels if c in own}
+        dialog = LevelMap(self, names, ways)
+        dialog.show()
+        return dialog
+
     def show_project_check(self):
         """File > Check Project."""
         if not self.dat_file:

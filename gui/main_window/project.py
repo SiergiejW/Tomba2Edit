@@ -86,11 +86,13 @@ class ProjectMixin:
             "main_exe": self.mainexe_viewer.project_state(),
             "sop": self.bins_viewer.sop_viewer.project_state(),
             "img_dirty": bool(self.img_dirty),
+            "info": self.project_info,
         }
 
     def _restore_translation_project_state(self, state):
         """Restore saved colors, stars and pending-work semantics."""
         state = state or {}
+        self.project_info = dict(state.get("info") or {})
         for address_text, record in state.get("text_files", {}).items():
             try:
                 address = int(address_text)

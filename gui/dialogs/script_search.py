@@ -26,17 +26,22 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
 )
 from formats.text import translation_io
+from game import glossary
 from gui.i18n import N_, tr as _tr
 
 TAG = re.compile(r"\{[^{}]*\}")
 MATCH_COLOR = "#e67e22"
 
 ALL, UNCHANGED, CHANGED, TOO_LONG = "all", "unchanged", "changed", "long"
+REVIEW, TERMS = "review", "terms"
+NEED_ORIGINALS = (UNCHANGED, CHANGED, TERMS)
 FILTERS = (
     (ALL, N_("All texts")),
     (UNCHANGED, N_("Not translated (same as on the original disc)")),
     (CHANGED, N_("Changed")),
     (TOO_LONG, N_("Lines too long for the screen")),
+    (REVIEW, N_("Needs review")),
+    (TERMS, N_("Glossary word not used")),
 )
 
 
@@ -113,7 +118,8 @@ class ScriptSearch(QDialog):
     def __init__(self, window):
         super().__init__(window)
         self.window_ = window
-        self.records, self.originals = [], None
+        self.records, self.originals = [], None  # {id: original line} once a filter needed them
+        self.original_texts = set()
         self.setWindowTitle(_tr("Find and Replace in All Texts"))
         self.resize(860, 620)
 
@@ -136,11 +142,21 @@ class ScriptSearch(QDialog):
         self.table.setColumnWidth(0, 200)
         self.preview = QPlainTextEdit()
         self.preview.setReadOnly(True)
+        self.original = QPlainTextEdit()
+        self.original.setReadOnly(True)
+        self.original.setToolTip(_tr("The original line"))
+        self.original.hide()
+        self.terms = QLabel()
+        self.terms.setWordWrap(True)
+        self.terms.hide()
         self.count = QLabel()
 
         self.replace_button = QPushButton(_tr("Replace in Selected"))
         self.replace_all_button = QPushButton(_tr("Replace All"))
         self.open_button = QPushButton(_tr("Open Entry"))
+        self.review_button = QPushButton(_tr("Needs Review"))
+        self.review_button.setCheckable(True)
+        self.review_button.setToolTip(_tr("Mark the selected texts to look at again. Saved with the project"))
         close = QPushButton(_tr("Close"))
 
         form = QGridLayout()
@@ -154,16 +170,20 @@ class ScriptSearch(QDialog):
         form.addWidget(self.filter_box, 2, 1)
         split = QSplitter(Qt.Orientation.Vertical)
         split.addWidget(self.table)
-        split.addWidget(self.preview)
+        texts = QSplitter()
+        texts.addWidget(self.original)
+        texts.addWidget(self.preview)
+        split.addWidget(texts)
         split.setSizes([420, 150])
         buttons = QHBoxLayout()
         buttons.addWidget(self.count, 1)
-        for button in (self.open_button, self.replace_button, self.replace_all_button, close):
+        for button in (self.review_button, self.open_button, self.replace_button, self.replace_all_button, close):
             button.setAutoDefault(False)
             buttons.addWidget(button)
         layout = QVBoxLayout(self)
         layout.addLayout(form)
         layout.addWidget(split, 1)
+        layout.addWidget(self.terms)
         layout.addLayout(buttons)
 
         self.find_box.textChanged.connect(self.refresh)
@@ -173,6 +193,7 @@ class ScriptSearch(QDialog):
         self.table.selectionModel().selectionChanged.connect(self._show_entry)
         self.table.doubleClicked.connect(lambda _index: self.open_entry())
         self.open_button.clicked.connect(self.open_entry)
+        self.review_button.clicked.connect(self._mark_review)
         self.replace_button.clicked.connect(lambda: self.replace(self._selected()))
         self.replace_all_button.clicked.connect(self.replace_all)
         close.clicked.connect(self.close)
@@ -211,16 +232,28 @@ class ScriptSearch(QDialog):
             from formats.text.txtd_viewer import SCREEN_CHAR_LIMIT
 
             return record["id"].startswith("txtd:") and longest_line(text) > SCREEN_CHAR_LIMIT
+        if which == REVIEW:
+            return record["id"] in self.window_.project_info.get("review", ())
+        if which == TERMS:
+            return bool(self._unused_terms(record))
         if which in (CHANGED, UNCHANGED):
             if self.originals is None:
                 return False
-            same = text in self.originals
+            same = text in self.original_texts
             return has_words(text) and same if which == UNCHANGED else not same
         return True
 
+    def _unused_terms(self, record):
+        original = (self.originals or {}).get(record["id"])
+        return glossary.missing(self.window_.project_info.get("glossary", ()), original, record["text"]) if original else []
+
+    def _mark_review(self):
+        self.window_.set_review([record["id"] for record in self._selected()], self.review_button.isChecked())
+        self.refresh()
+
     def refresh(self):
         which = self.filter_box.currentData()
-        if which in (CHANGED, UNCHANGED) and self.originals is None:
+        if which in NEED_ORIGINALS and self.originals is None:
             self._load_originals()
         expression = self._expression()
         kept = self.table.currentIndex().row()
@@ -242,7 +275,10 @@ class ScriptSearch(QDialog):
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             with contextlib.redirect_stdout(io.StringIO()):
-                self.originals = self.window_.original_texts()
+                found = self.window_.original_records(_tr("compare the texts with the original"))
+                if found is not None:
+                    self.originals = {record["id"]: record["text"] for record in found}
+                    self.original_texts = set(self.originals.values())
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, self.windowTitle(), str(exc))
         finally:
@@ -257,6 +293,17 @@ class ScriptSearch(QDialog):
         row = self.table.currentIndex().row()
         record = self.model.rows[row] if 0 <= row < len(self.model.rows) else None
         self.preview.setPlainText(record["text"] if record else "")
+        original = (self.originals or {}).get(record["id"]) if record else None
+        self.original.setPlainText(original or "")
+        self.original.setVisible(original is not None and original != record["text"])
+        review = self.window_.project_info.get("review", ())
+        self.review_button.setChecked(record is not None and record["id"] in review)
+        self.review_button.setEnabled(record is not None)
+        unused = self._unused_terms(record) if record else []
+        self.terms.setText(
+            _tr("Glossary: {0}").format(", ".join(f"{word} = {translation}" for word, translation in unused))
+        )
+        self.terms.setVisible(bool(unused))
         marks, expression = [], self._expression()
         for start, end in matches(expression, record["text"]) if record and expression else ():
             mark = QTextEdit.ExtraSelection()

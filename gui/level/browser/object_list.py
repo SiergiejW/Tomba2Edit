@@ -595,6 +595,17 @@ class ObjectListMixin:
             return
         rows = self.table.selectionModel().selectedRows()
         index = self.table.item(rows[0].row(), 0).data(ROLE) if rows else None
+        if len(rows) > 1:
+            picked = [self.table.item(row.row(), 0).data(ROLE) for row in rows]
+            picked = [i for i in picked if i is not None and i >= 0 and self._instance(i).role != "room"]
+            current = self.table.item(max(self.table.currentRow(), 0), 0).data(ROLE)
+            first = current if current in picked else next(iter(picked), None)
+            self._filling = True  # the rows are already marked
+            try:
+                self.viewer.select(first, picked)
+            finally:
+                self._filling = False
+            return
         if index is not None and index < 0:
             # A part row: its instance, then exactly that part.
             owner, part = part_of_key(index)

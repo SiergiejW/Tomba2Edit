@@ -68,7 +68,11 @@ def take(panel, instance):
         raise ValueError(reason)
     scene = panel.scene
     clip = SimpleNamespace(
-        label=instance.label, area=scene.area_index, chunk=panel.chunk, lift=lift(scene, instance)
+        label=instance.label,
+        area=scene.area_index,
+        chunk=panel.chunk,
+        lift=lift(scene, instance),
+        foot=foot(scene, instance),
     )
     if instance.pickup is not None:
         clip.kind, clip.record = 'pickup', SimpleNamespace(
@@ -111,6 +115,96 @@ def take(panel, instance):
     return clip
 
 
+def take_all(panel, instances):
+    """(clips to paste together, how many of `instances` cannot be copied). Raises ValueError if none can."""
+    clips, reasons, seen = [], [], set()
+    for instance in instances:
+        if instance is None or instance.pickup_parent is not None and len(instances) > 1:
+            continue
+        try:
+            clip = take(panel, instance)
+        except ValueError as exc:
+            reasons.append(str(exc))
+            continue
+        if (key := id(instance.placement or instance.pickup or instance)) not in seen:
+            seen.add(key)
+            clips.append(clip)
+    if not clips:
+        raise ValueError(next(iter(reasons), None) or why_not(None))
+    return clips, len(reasons)
+
+
+def put_all(panel, clips, point, level=False):
+    """Paste several clips, the first at view `point` and the others around it as they stood. One undo step;
+    an error takes back what was already pasted. With `level`, a chest keeps its height where the next floor is
+    far away: it stood on something that is not a floor."""
+    panel._select_places = None
+    for clip in clips:
+        clip.level = level
+    spots = [tuple(p + a - b for p, a, b in zip(point, clip.foot, clips[0].foot)) for clip in clips]
+    pickups = [(c, s) for c, s in zip(clips, spots) if c.kind == 'pickup']
+    others = [(c, s) for c, s in zip(clips, spots) if c.kind != 'pickup']
+    if len(clips) > 1:
+        far = next((c for c, _s in others if c.kind == 'machine' and c.chunk != panel.chunk), None)
+        if far is not None:
+            raise ValueError(_tr("Paste {0} on its own: it brings files from another level.").format(far.label))
+    if not others:
+        with panel.undo.as_one():
+            for clip, spot in pickups:
+                put(panel, clip, spot)
+        select_places(panel, [clip.placed for clip in clips])
+        return True
+    with panel.undo.files():
+        if not panel.apply_changes():
+            return False
+        if len(clips) == 1:
+            done = put(panel, clips[0], spots[0])
+        else:
+            done = _put_together(panel, pickups, others)
+    # The machine's own code already names the object to select.
+    panel._select_places = [clip.placed for clip in clips] if done else None
+    return done
+
+
+def _put_together(panel, pickups, others):
+    before = panel.working_files()
+    try:
+        for clip, spot in pickups:
+            put(panel, clip, spot)
+        if not panel.apply_changes():
+            return False
+        panel._load_held = True
+        for clip, spot in others:
+            if not put(panel, clip, spot):
+                raise ValueError(_tr("It cannot be placed there."))
+    except (ValueError, OSError):
+        panel._placement_dirty = False
+        panel.write_files(before)
+        raise
+    finally:
+        panel._load_held = False
+        panel.reload_files()
+    return True
+
+
+def select_places(panel, places):
+    """Select the objects at these game positions, the newest where several stand on one spot."""
+    rows = []
+    for place in places:
+        found = [
+            i.index
+            for i in panel.scene.instances
+            if (i.pickup or i.placement or i.native_scene_offset is not None)
+            and i.pickup_parent is None
+            and i.flip is None
+            and max(abs(a - b) for a, b in zip(i.game_position, place)) <= 2
+        ]
+        if found:
+            rows.append(found[-1])
+    if rows:
+        panel.viewer.select(rows[0], rows[1:])
+
+
 def _offset(at, lane):
     """How far (behind the path, above its floor) the game position `at` is; `lane` is scene.path_at of it."""
     (x, y, z), _plane, along = lane
@@ -132,6 +226,12 @@ def lift(scene, instance):
     return height if 0 < height < 2500 else 0
 
 
+def foot(scene, instance):
+    """The view point of the floor `instance` stands on or hangs over."""
+    x, y, z = instance.game_position
+    return view_point((x, y + lift(scene, instance), z))
+
+
 def ground(scene, point, up=0):
     """The game position `up` above the floor under view `point`."""
     x, y, z = view_point(scene.pickup_position(point, 0, snap_ground=True, view=None)[0])
@@ -147,7 +247,16 @@ def _aside(a, b):
 def table_near(panel, position):
     """Overlay offset of (a record in) the object table in force at `position`: each section of an area has its own."""
     scene = panel.scene
-    if scene.placements:
+    if panel._load_held:  # the files are ahead of the scene
+        overlay = Path(scene.overlay_path).read_bytes()
+        starts = [
+            address - placement.OVERLAY_BASE
+            for address, _sites in new_levels.object_tables(Path(panel.exe_path).read_bytes(), scene.area_index)
+        ]
+        rows = [row for start in starts for row in object_copy._rows(overlay, start)]
+        if rows:
+            return min(rows, key=lambda r: sum((a - b) ** 2 for a, b in zip(r.position, position))).offset
+    elif scene.placements:
         return min(
             scene.placements, key=lambda r: sum((a - b) ** 2 for a, b in zip(r.position, position))
         ).offset
@@ -183,13 +292,12 @@ def put(panel, clip, point):
         if chosen.gift:
             chosen = chosen._replace(gift=(chosen.gift[0], machine_editor.free_bit(panel)))
         x, y, z = scene.beside(point, clip.aside[0])
-        machine_editor.place(
-            panel, machine, tuple(round(v) for v in (x, y - clip.aside[1], z)), clip.angle, chosen
-        )
+        clip.placed = tuple(round(v) for v in (x, y - clip.aside[1], z))
+        machine_editor.place(panel, machine, clip.placed, clip.angle, chosen)
         return True
     path = scene.overlay_path
     overlay, exe = Path(path).read_bytes(), Path(panel.exe_path).read_bytes()
-    position = ground(scene, point, clip.lift)
+    position = clip.placed = ground(scene, point, clip.lift)
     if getattr(clip, 'own', False) and clip.chunk == panel.chunk:  # deleted since it was copied
         at = clip.handler - new_npc.BASE
         if not any(overlay[at : at + new_npc.BLOCK]):
@@ -255,12 +363,15 @@ def _put_pickup(panel, clip, point):
     count = len(scene.instances)
     try:
         instance = scene.add_pickup(record, point=point, view=view)
+        if clip.level and old.chest and abs(instance.y - point[1] - clip.lift) > REACH:
+            scene.move_pickup(instance, (instance.x, point[1] + clip.lift, instance.z), axis="vertical")
         panel.pickups_fit()
     except (ValueError, OSError):
         scene.pickups[:] = [r for r in scene.pickups if r is not record]
         del scene.instances[count:]
         panel.undo.forget_last()
         raise
+    clip.placed = instance.game_position
     panel._placement_dirty = True
     panel._refresh_edited_scene(instance.index)
     return True

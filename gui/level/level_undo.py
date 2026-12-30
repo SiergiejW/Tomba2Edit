@@ -92,6 +92,7 @@ class LevelUndo:
         self.rebuilt = 0  # how often the project was read anew
         self._edit = None  # [the steps so far, the files after them] while files() runs
         self.changed = None  # callable, told when the stacks change
+        self._held = False  # inside as_one()
 
     def clear(self):
         self.undo_stack.clear()
@@ -114,7 +115,7 @@ class LevelUndo:
 
     def remember(self, key=None):
         """Call before an edit. `key` merges quick repeats (one box)."""
-        if self.panel.scene is None:
+        if self.panel.scene is None or self._held:
             return
         now = time.monotonic()
         if key is not None and key == self._last[0] and now - self._last[1] < COALESCE:
@@ -130,10 +131,27 @@ class LevelUndo:
 
     def forget_last(self):
         """A drag that was cancelled changed nothing."""
+        if self._held:
+            return
         if self.undo_stack:
             self.undo_stack.pop()
         self._last = (None, 0.0)
         self._notify()
+
+    @contextmanager
+    def as_one(self):
+        """Several edits of the scene as one step. An error takes all of them back."""
+        self.remember()
+        self._held = True
+        try:
+            yield
+        except (ValueError, OSError):
+            self._held = False
+            self.restore(self.undo_stack.pop())
+            self._notify()
+            raise
+        finally:
+            self._held = False
 
     def undo(self):
         self._step(self.undo_stack, self.redo_stack)
