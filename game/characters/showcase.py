@@ -10,13 +10,93 @@ from gui.level.scene.axes import VIEW_AXES
 from gui.level.scene.shapes import drawn_model
 
 # The preview has no level. Cut off shots at the edge of its virtual arena.
-WALL = 620
+WALL = 900
 TAIL = 36
 
 
+# How the game holds Tomba and the character he grabbed together. He sits on one of these types
+# (actor +2) and moves with it. Any other is carried under him, turned the way he faces.
+SEATS = frozenset((0x00, 0x01, 0x08, 0x10, 0x13, 0x19, 0x1B, 0x33, 0x40, 0x41, 0x5F))
+SET_ANIMATION = 0x80054DAC  # f_SetTombaAnimation(tomba, animation, blend)
+TRANSFORM = 0x800518FC
+HOLDS = {0x45: 0x1C, 0x5F: 0x1C}  # {type: Tomba's animation}, else 0x1E
+BELOW = 0x50  # from Tomba to the top of what he carries
+KIND, HALF_WIDTH, REACH = 0x02, 0x62, 0x84
+FACING, PITCH = sim.TURN + 2, sim.TURN + 4
+BOSS_PITCH = 0xFF00
+# Shadows are drawn by f_UpdateEvilPigShadowActor. No enemy or animal has one. The size is 0xA0 by
+# 0xDC, or half of it for a small pig (scale +0xB8), and shrinks and fades with the height.
+SCALE, SMALL = 0xB8, 0x800
+SHADOW, SHADOW_EDGE = (0xA0, 0xDC), 37
+
+
+class Hold:
+    """Tomba holding a character, placed by the rules of f_SynchronizeTombaAndGrabTarget and
+    f_UpdateHeldGrabTargetTransform. His model and pose come from the game that is open."""
+
+    def __init__(self, stage, actor, boss=False):
+        self.world, self.at = w, at = stage.world, actor.address
+        read, build = w.mem.read, game_build.current()
+        kind = read(at + KIND, 1)
+        self.sits, self.facing = kind in SEATS and not boss, read(at + FACING, 2)
+        self.pitch = BOSS_PITCH if boss else 0
+        w.add_player()
+        for _ in range(4):
+            w._run_player()
+        w._map_cache = None
+        self.player, self.models = w.by_address[sim.PLAYER], w._maps()[0]
+        self.transform = build.main(TRANSFORM)
+        animate = build.main(SET_ANIMATION)
+        if animate:
+            w.cpu.call(animate, (sim.PLAYER, HOLDS.get(kind, 0x1E), 0), budget=200000, sp=sim.STACK)
+        pieces = w._parts(self.player, self.models)
+        self.parts = {p.address for p in pieces}
+        if pieces:
+            # The costume is no longer loaded once the scene is restored.
+            from formats.models.smst_parser import parse_smst
+
+            start, length = w.files[sim.TOMBA_SLOT]
+            stage.parsed[pieces[0].source[0]] = parse_smst(bytes(w.mem.bytes(start, length)))
+
+    def before(self):
+        """What Tomba's code writes before the character's code runs."""
+        if not self.sits:
+            self.world.mem.write(self.at + FACING, 2, self.facing)
+            self.world.mem.write(self.at + PITCH, 2, self.pitch)
+
+    def place(self, shift=0):
+        """His parts, once the character's code has run."""
+        if not self.parts or not self.transform:
+            return []
+        w, at = self.world, self.at
+        read, write = w.mem.read, w.mem.write
+        reach = sim.s16(read(at + REACH, 2))
+        facing, pitch = self.facing, self.pitch
+        away = np.array([0., -reach - BELOW, 0.])
+        if self.sits:
+            facing, lean = read(at + FACING, 2) & 4095, sim.s16(read(at + PITCH, 2))
+            reach += read(sim.PLAYER + HALF_WIDTH, 2) // 2
+            up, turn = (lean + 0x400) * np.pi / 2048, facing * np.pi / 2048
+            ahead = -np.cos(up) * reach
+            away = np.array([np.cos(turn) * ahead, -np.sin(up) * reach, -np.sin(turn) * ahead])
+            pitch = lean >> 1 & 0xFFFF
+        for n, value in enumerate(w._position(at) + away):
+            write(sim.PLAYER + sim.POSITION + 2 + 4 * n, 2, int(value) & 0xFFFF)
+        write(sim.PLAYER + FACING, 2, facing)
+        write(sim.PLAYER + PITCH, 2, pitch)
+        call = lambda routine: w.cpu.call(routine, (sim.PLAYER,), budget=300000, sp=sim.STACK)
+        call(self.transform)
+        pieces = w._parts(self.player, self.models)
+        call(sim.ADVANCE_SKELETAL)
+        return [replace(p, position=p.position + shift) for p in pieces]
+
+
 class Take:
-    def __init__(self, action):
-        self.action = action
+    def __init__(self, action, boss=False):
+        self.action, self.boss = action, boss
+        self.hold = self.turn = None
+        self.playing = None  # what Stage.playing() gives for the first animation of the action
+        self.shadows = []  # (x, y, z, half width, half depth, darkness) of each tick, or None
         self.events = []
         self.polys = {}
         self.impacts = []
@@ -25,12 +105,16 @@ class Take:
 
     def begin(self, stage, actor, models, out):
         self.world = w = stage.world
+        self.stage, self.actor = stage, actor
+        if self.action.name == sounds.GRABBED:
+            self.hold = Hold(stage, actor, self.boss)
         self.models = models
         self.banks = w._maps()[1]
         self.sprites = {}
         self.first = len(w.actors)
         self.origin = w._position(actor.address)
         yaw = w.mem.read(actor.address + sim.TURN + 2, 2) & 4095
+        self.small = 2 if w.mem.read(actor.address + SCALE, 2) == SMALL else 1
         self.turn = VIEW_AXES @ actor_assembly.rot_y(-yaw)
         self.body = w._parts(actor, models)
         self.owners = w.part_owner.copy()
@@ -44,6 +128,10 @@ class Take:
             if address:
                 self.held[address] = w.cpu.hooks.get(address)
                 w.cpu.hooks[address] = lambda cpu, only=pitched: self.sound(cpu, only)
+
+    def before(self):
+        if self.hold:
+            self.hold.before()
 
     def sound(self, cpu, pitched):
         if not self.drawing:
@@ -66,6 +154,12 @@ class Take:
         w = self.world
         self.body = out[-1]
         parts = list(self.body)
+        if not self.actor.dead:
+            if self.playing is None or self.playing[1] is None and self.tick < 8:
+                self.playing = self.stage.playing(self.actor)
+            if self.hold:
+                parts.extend(self.hold.place(shift))
+        self.shadows.append(self.shadow(shift) if self.boss and not self.actor.dead else None)
         painters, sprites = [], []
         for obj in w.actors[self.first:]:
             if obj.dead:
@@ -150,6 +244,16 @@ class Take:
             out.append(self.body)
             self.capture(shift, out)
 
+    def shadow(self, shift):
+        away = self.world._position(self.actor.address) + shift - self.origin
+        height = int(-away[1]) >> 4
+        dark, size = min(0x80 - height, 0x80), min(0x100 - height, 0x100)
+        if dark <= 0 or size <= 0:
+            return None
+        x, _, z = self.turn @ away
+        half = [(side // self.small * size >> 11) * 4 * SHADOW_EDGE / 16 for side in SHADOW]
+        return x, 0., z, *half, dark / 0x80
+
     def add_effects(self, model, hidden):
         """One static mesh per captured frame. The same hidden mask works when seeking backwards."""
         start = len(model['groups'])
@@ -174,40 +278,16 @@ class Take:
 
 
 def add_ghost(stage, actor, frames):
-    """Pose Tomba from the current disc and place his hands near the captured actor.
-    The contact and jump are staged, the geometry comes from the player's actual costume.
-    """
+    """Add Tomba to the frames of a character that is held but has no action of its own for it.
+    Returns the addresses of his parts."""
     w = stage.world
     before, owners = w.snapshot(), w.part_owner.copy()
     try:
-        w.add_player()
-        for _ in range(6):
-            w._run_player()
-        w._map_cache = None
-        player = w.by_address[sim.PLAYER]
-        pieces = w._parts(player, w._maps()[0])
-        if not pieces:
-            return set()
-        # The costume slot will no longer be loaded once we restore the scene.
-        from formats.models.smst_parser import parse_smst
-        loc, length = w.files[sim.TOMBA_SLOT]
-        stage.parsed[pieces[0].source[0]] = parse_smst(bytes(w.mem.bytes(loc, length)))
-        direction = w.mem.read(actor.address + sim.TURN + 2, 2)
-        facing = w.mem.read(sim.PLAYER + sim.TURN + 2, 2)
-        turn = actor_assembly.rot_y(direction + 2048 - facing)
-        seat = w._position(sim.PLAYER)
-        forward = actor_assembly.rot_y(direction)[:, 0]
+        hold = Hold(stage, actor)
         for tick, frame in enumerate(frames):
-            if not frame:
-                continue
-            contact = np.mean([p.position for p in frame], axis=0)
-            t = min(1., tick / 12.)
-            base = contact + forward * (145 + (1.-t) * 150)
-            base[1] -= 115 + 70 * np.sin(t * np.pi)
-            frames[tick] = frame + [replace(p, matrix=turn @ p.matrix, position=base + turn @ (p.position - seat))
-                                    for p in pieces]
-        return {p.address for p in pieces}
+            if frame:
+                frames[tick] = frame + hold.place()
+        return hold.parts
     finally:
         w.restore(before)
         w.part_owner = owners
-

@@ -71,6 +71,7 @@ def record(viewer, ticks, set_tick, *, rate=TICK_HZ, limit=MAX_FRAMES, transpare
     if running:
         timer.stop()
     frames = []
+    viewer.recording = True
     try:
         for tick in range(min(max(ticks, 1), max(limit, 1))):
             set_tick(tick)
@@ -80,6 +81,7 @@ def record(viewer, ticks, set_tick, *, rate=TICK_HZ, limit=MAX_FRAMES, transpare
             else:
                 frames.append([image, 1])
     finally:
+        viewer.recording = False
         if running:
             timer.start()
     if len(frames) > 1 and frames[0][0].tobytes() == frames[-1][0].tobytes():

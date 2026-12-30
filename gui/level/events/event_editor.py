@@ -249,6 +249,7 @@ class EventEditor(PlaybackMixin, SoundMixin, CodeMixin, PagesMixin, QDialog):
 
         self.avatar = SMSTViewer(graphic_box)
         self.avatar.spread = False
+        self.avatar.misty = False
         self.avatar.spread_action.setVisible(False)
         for extra in (self.avatar.toolbar, self.avatar.stats_label, self.avatar.controls_label):
             extra.hide()

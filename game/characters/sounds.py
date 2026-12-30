@@ -1,4 +1,4 @@
-"""What the enemies and animals do, and the sound the game plays for it, if any.
+"""What the enemies, bosses and animals do, and the sound the game plays for it, if any.
 
 Read from each character's own code and its calls of f_PlaySoundEffect. Actions marked "sure" follow
 from that code: for example, a shot plays its sound right after it creates the projectile. For the
@@ -58,7 +58,7 @@ class Start:
     ticks: int = 200  # at most
     ahead: int = 600  # where Tomba stands, in front of the character
     above: int = 0
-    raised: int = 0  # how far above its place the character starts
+    raised: int = 0  # how far above its place the character starts, or below it if negative
     set: tuple = ()  # ((offset in the actor, value), ...) of other bytes
     lands: bool = False  # ends when the character falls back to where it was
 
@@ -103,6 +103,20 @@ def _hurt(stunned=None, grabbed=None, knocked=None, stunned_name=STUNNED):
         _act(stunned_name, 2, 0, sound=stunned),
         _act(GRABBED, 2, 1, sound=grabbed, ticks=60),
         _act(KNOCKED, 2, 2, sound=knocked),
+    )
+
+
+def _boss(*attacks):
+    """What all Evil Pigs do, with the attacks each one has of its own."""
+    return (
+        _act(N_('Jumps to another place'), 1, 1, sound=0x80),
+        _act(N_('Charges'), 1, 2, sound=0x82),
+        *attacks,
+        _act(N_('Taunts'), 1, 3, sound=0x8A),
+        _act(IDLE[0], 1, 4),
+        _act(HIT, 2, 0),
+        _act(GRABBED, 2, 1, sound=0x87, ticks=60),
+        _act(N_('Thrown by Tomba'), 2, 3),
     )
 
 
@@ -189,7 +203,7 @@ ACTIONS = {
         _act(SHOOTS, 1, 6, sound=0x88, pitch=29),
         _act(N_('Slides on its belly'), 1, 7, sound=0x07, pitch=5),
         _act(DIVES, 1, 3, sound=0x88, pitch=8),
-        _act(N_('Jumps out of the water'), 1, 9, sound=0x88, pitch=8),
+        _act(N_('Jumps out of the water'), 1, 9, sound=0x88, pitch=8, raised=-160),
         _maybe(N_('Lands'), 0x0F, -5),
         *_hurt(0x84, 0x85, 0x86),
         _GONE,
@@ -286,5 +300,31 @@ ACTIONS = {
     'Flying Paon': (
         Action(N_('Cries out'), 0x83, clip=4),
         Action(N_('Walks'), 0x82, clip=1, motion=Motion(speed=0xC00, ticks=60)),
+    ),
+    'Flame Pig': _boss(
+        _act(N_('Attacks from the middle'), 1, 5, sound=0x86),
+        _act(N_('Leaping attack'), 1, 6, sound=0x30, pitch=-12),
+    ),
+    'Ice Pig': _boss(
+        _act(N_('Shoots 1'), 1, 5, sound=0x86),
+        _act(N_('Shoots 2'), 1, 6, sound=0x8C),
+    ),
+    'Ghost Pig': _boss(
+        _act(N_('Shoots 1'), 1, 5, sound=0x0A),
+        _act(N_('Shoots 2'), 1, 7, sound=0x0A),
+        _act(N_('Grasps Tomba'), 1, 6, sound=0x86),
+    ),
+    'Earth Pig': _boss(
+        _act(N_('Attacks with its loose parts'), 1, 5, sound=0x86),
+        _act(N_('Splits up'), 1, 6, sound=0x2E, pitch=18),
+        _act(N_('Recovers'), 1, 7),
+    ),
+    'Water Pig': _boss(
+        _act(N_('Shoots'), 1, 5, sound=0x86),
+        _act(N_('Spinning leap'), 1, 6, sound=0x8C),
+    ),
+    'Last Evil Pig': _boss(
+        _act(N_('Attacks with a copied weapon'), 1, 5, sound=0x86),
+        _act(N_('Charges several times'), 1, 6, sound=0x8B),
     ),
 }

@@ -632,6 +632,18 @@ class ANMPViewer(QWidget):
         self.clip_box.setCurrentIndex(0)
         self._on_clip_changed(0)
 
+    def select_clip(self, address):
+        """Show the clip with a step at this RAM address. Returns whether there is one."""
+        for first in (True, False):
+            for row in range(self.bank_box.count()):
+                bank = self.bank_box.itemData(row)
+                for n, clip in enumerate(bank.clips if bank else (), 1):
+                    if any(step.address == address for step in (clip.steps[:1] if first else clip.steps)):
+                        self.bank_box.setCurrentIndex(row)
+                        self.clip_box.setCurrentIndex(n)
+                        return True
+        return False
+
     def _on_clip_changed(self, index):
         self.play_button.setChecked(False)
         self._clip = self.clip_box.itemData(index) if index >= 0 else None

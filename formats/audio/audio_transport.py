@@ -955,14 +955,22 @@ class AudioTransport(QWidget):
             if key:
                 self.wanted.emit(key)
 
-    def play_key(self, key):
-        """Select and request a row by key, in either list."""
+    def select_key(self, key):
+        """Select a row by key, in either list. Returns the row, or -1."""
         for table in self.lists:
             self._use(table)
             row = self._row_for_key(key)
             if row >= 0:
-                self.play_row(row)
-                return
+                table.setCurrentCell(row, table.name_col)
+                table.scrollToItem(table.item(row, table.name_col))
+                return row
+        return -1
+
+    def play_key(self, key):
+        """Select and request a row by key, in either list."""
+        row = self.select_key(key)
+        if row >= 0:
+            self.play_row(row)
 
     def play_url(self, url):
         self.stop()

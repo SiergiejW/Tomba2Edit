@@ -173,7 +173,8 @@ contain the voices and the streamed music. See [disc images](docs/disc-images.md
 
 **Characters and pictures**
 * See each character, enemy, animal and boss in 3D with its animations, and click a line of dialogue to hear it
-* See what an enemy does and hear the sound the game plays for it
+* Play the actions and attacks of enemies and bosses on a timeline, with their projectiles and sounds, and go
+  from an action to its animation or its sound
 * Change how an enemy behaves, for example how far it sees, how fast it moves and how often it shoots. Which
   settings there are depends on the enemy
 * Export models with their textures and animations as glTF/GLB, or as OBJ

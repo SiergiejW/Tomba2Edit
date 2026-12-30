@@ -6,13 +6,13 @@ import struct
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QCursor
 from PyQt6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+    QAbstractItemView, QApplication, QCheckBox, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton, QSpinBox, QSplitter,
     QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from game.builds import game_build
-from game.characters import dialogues, sounds, stats
+from game.characters import dialogues, portrait, sounds, stats
 from game.playtest import gameplay_settings as gs
 from gui.i18n import tr as _tr
 from gui.main_window.character_preview import CharacterPreview, Reader
@@ -22,7 +22,9 @@ from gui.widgets.row_hover import whole_rows
 
 ROLE = Qt.ItemDataRole.UserRole
 COPIES = ROLE + 1
-FIGHTERS = 'Enemies', 'Animals'  # lists with settings and sounds in place of dialogue
+FIGHTERS = 'Enemies', 'Bosses', 'Animals'  # lists with settings and actions
+TALKERS = 'NPC', 'Bosses'  # lists with dialogue
+SIMULATED = 'Enemies', 'Bosses'  # their actions run in the preview, with the sounds in step
 SPEAK = 'characters/playOnClick'
 ERRORS = (OSError, ValueError, struct.error, IndexError, KeyError)
 
@@ -45,6 +47,7 @@ class Parameters(QWidget):
             widget.deleteLater()
         self.boxes = []
         self.paths = {}
+        self.actor = actor
         self.volume = stats.VOLUMES.get(actor)
         if not self.volume and actor != 'Tomba':
             return
@@ -146,6 +149,9 @@ class Parameters(QWidget):
             overlay = getattr(panel.scene, 'overlay_path', None)
             if self.volume and overlay and Path(overlay) == self.paths[self.volume.file]:
                 panel.scene.overlay_data = changed[self.volume.file]
+            for field, old, new in zip(self.fields, self.before, values):
+                if old != new:
+                    print(f'changed: {self.actor} | {field.name} | {old} -> {new}')
             self.before = values
             self.owner._refresh_edit_status()
             self.owner.statusBar().showMessage(_tr('Gameplay settings applied. Save the project to keep them.'), 8000)
@@ -168,7 +174,7 @@ class Roster(QWidget):
         left, right = QWidget(), QWidget()
         split.addWidget(left)
         split.addWidget(right)
-        self.preview = CharacterPreview(owner, reader, enemy=category == 'Enemies')
+        self.preview = CharacterPreview(owner, reader, enemy=category in SIMULATED)
         split.addWidget(self.preview)
         split.setSizes([240, 560, 420])
         a, b = QVBoxLayout(left), QVBoxLayout(right)
@@ -186,6 +192,7 @@ class Roster(QWidget):
         b.addWidget(self.title)
         self.parameters = Parameters(owner)
         b.addWidget(self.parameters)
+        self.voice = self.sample = None
         if category in FIGHTERS:
             note = QLabel(_tr('Linked fields share one value. '
                               'Some actions override the initial values.'))
@@ -202,29 +209,37 @@ class Roster(QWidget):
             self.actions.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             self.actions.customContextMenuRequested.connect(self.preview_sound)
             self.actions.currentCellChanged.connect(self._log_action)
+            self.actions.itemClicked.connect(self._print_action)
             b.addWidget(self.actions, 1)
             self.sound_note = QLabel()
             self.sound_note.setWordWrap(True)
             b.addWidget(self.sound_note)
-            self.voice = ActionSound(owner, self.sound_note.setText, self)
+            self.sample = ActionSound(owner, self.sound_note.setText, self)
+        if category not in TALKERS:
             return
         actions = QHBoxLayout()
+        # A list that also has actions is narrower: its filters get a row of their own.
+        filters = QHBoxLayout() if category in FIGHTERS else actions
         self.find = QLineEdit()
+        self.find.setMinimumWidth(140)
         self.find.setPlaceholderText(_tr('Search dialogue or area…'))
         self.find.setClearButtonEnabled(True)
         self.find.textChanged.connect(self.show_lines)
         actions.addWidget(self.find, 1)
         self.explicit = QCheckBox(_tr('Only gestures, animations and speaker IDs'))
         self.explicit.toggled.connect(self.show_lines)
-        actions.addWidget(self.explicit)
+        filters.addWidget(self.explicit)
         self.speak = QCheckBox(_tr('Play a line when clicked'))
         self.speak.setChecked(True)
         self.speak.toggled.connect(self._set_speak)
-        actions.addWidget(self.speak)
+        filters.addWidget(self.speak)
         self.open = QPushButton(_tr('Go to TXTD in IDX'))
         self.open.clicked.connect(self.open_line)
         actions.addWidget(self.open)
         b.addLayout(actions)
+        if filters is not actions:
+            filters.addStretch(1)
+            b.addLayout(filters)
         self.table = QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels([_tr(t) for t in ('Area', 'TXTD', 'Speaker source', 'Dialogue')])
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -238,6 +253,7 @@ class Roster(QWidget):
         self.table.itemDoubleClicked.connect(self.open_line)
         self.table.itemClicked.connect(self.say_line)
         self.table.currentCellChanged.connect(self._log_line)
+        self.table.itemClicked.connect(self._print_line)
         b.addWidget(self.table, 1)
         self.hint = QLabel()
         self.hint.setWordWrap(True)
@@ -275,7 +291,7 @@ class Roster(QWidget):
             self.list.setCurrentItem(first)
 
     def select(self, *_):
-        self.voice.stop()
+        self.hush()
         item = self.list.currentItem()
         name = item.data(ROLE) if item else ''
         if name:
@@ -285,16 +301,21 @@ class Roster(QWidget):
         self.preview.show_character(name)
         if self.category in FIGHTERS:
             self.show_actions()
-        else:
+        if self.category in TALKERS:
             self.show_lines()
 
+    def hush(self):
+        for player in (self.voice, self.sample):
+            if player:
+                player.stop()
+
     def show_actions(self):
-        self.voice.stop()
+        self.sample.stop()
         actions = sounds.ACTIONS.get(self.title.text(), ())
         self.actions.setRowCount(len(actions))
         for row, action in enumerate(actions):
             name = _tr(action.name)
-            if self.category == 'Enemies' and not action.start and action.name != sounds.GRABBED:
+            if self.silent(action):
                 name += ' · ' + _tr('Sound only')
             if not action.sure:
                 name = _tr('{0} (not certain)').format(name)
@@ -305,48 +326,85 @@ class Roster(QWidget):
                     cell.setToolTip(_tr('The code shows when this sound is played, but not clearly what the '
                                         'character does at that moment.'))
                 self.actions.setItem(row, col, cell)
-        if self.category == 'Enemies' and actions:
-            self.sound_note.setText(_tr('Sound follows the action. Right-click a row to audition the sample.'))
+        if self.category in SIMULATED and actions:
+            self.sound_note.setText(_tr('Sound follows the action. Right-click a row for more.'))
         else:
             self.sound_note.setText(_tr('Click an action to see it and hear its sound.') if actions else
                                     _tr('No actions were found in the code of this character.'))
+
+    def silent(self, action):
+        """Whether only the sound of an action is known, not how to run it."""
+        return self.category in SIMULATED and not action.start and action.name != sounds.GRABBED
+
+    def area(self):
+        return portrait.places(self.title.text())[0][0]
 
     def preview_sound(self, point):
         item = self.actions.itemAt(point)
         if not item:
             return
         action = item.data(ROLE)
-        if action.sound is None:
-            return
         menu = QMenu(self)
-        menu.addAction(_tr('Play sound'))
-        if menu.exec(self.actions.viewport().mapToGlobal(point)):
+        play = sound = animation = None
+        if action.sound is not None:
+            play = menu.addAction(_tr('Play sound'))
+            sound = menu.addAction(_tr('Go to sound in SFX'))
+        if action.start or action.clip is not None or action.name == sounds.GRABBED:
+            animation = menu.addAction(_tr('Go to animation in IDX'))
+        if menu.isEmpty():
+            return
+        chosen = menu.exec(self.actions.viewport().mapToGlobal(point))
+        if chosen is None:
+            return
+        if chosen is play:
             self.preview.play.setChecked(False)
-            self.voice.play((stats.VOLUMES[self.title.text()].area, action))
+            self.sample.play((self.area(), action))
+        elif chosen is sound:
+            self.sample.stop()
+            try:
+                self.owner.show_sound(self.area(), action.sound, action.pitch)
+            except ERRORS as error:
+                self.sound_note.setText(str(error))
+        elif chosen is animation:
+            self.preview.go_to_animation(action)
 
     def _log_action(self, row, column, previous, *_):
         item = self.actions.item(row, 0)
-        if row != previous and item and self.actions.hasFocus():
-            action = item.data(ROLE)
-            print(f'selected: {self.title.text()} | {action.name} | '
-                  f'sound {self.actions.item(row, 1).text()} | animation {action.clip} | pitch {action.pitch}')
+        if row != previous and item and self.actions.hasFocus() and not QApplication.mouseButtons():
+            self._print_action(item)
+
+    def _print_action(self, item):
+        action = item.data(ROLE)
+        facts = [self.category, self.title.text(), action.name]
+        if action.start:
+            facts.append('state ' + '.'.join(map(str, action.start.state)))
+        if action.sound is not None:
+            facts.append(f'sound 0x{action.sound:02X}' + (f' pitch {action.pitch:+d}' if action.pitch else ''))
+        if action.clip is not None:
+            facts.append(f'animation {action.clip}')
+        if not action.sure:
+            facts.append('not certain')
+        print('selected: ' + ' | '.join(facts))
 
     def _log_line(self, row, column, previous, *_):
         item = self.table.item(row, 3)
-        if row != previous and item and self.table.hasFocus():
-            print(f'selected: {self.title.text()} | ' + item.toolTip().replace('\n', ' | '))
+        if row != previous and item and self.table.hasFocus() and not QApplication.mouseButtons():
+            self._print_line(item)
+
+    def _print_line(self, item):
+        print(f'selected: {self.category} | {self.title.text()} | ' + item.toolTip().replace('\n', ' | '))
 
     def play_action(self, item):
         action = item.data(ROLE)
-        self.voice.stop()
-        if self.category == 'Enemies' and not action.start and action.name != sounds.GRABBED:
+        self.hush()
+        if self.silent(action):
             self.preview.play.setChecked(False)
             self.sound_note.setText(_tr('No recorded action. Right-click to audition the sample.'))
             return
-        if self.category == 'Enemies':
-            self.sound_note.setText(_tr('Sound follows the action. Right-click a row to audition the sample.'))
+        if self.category in SIMULATED:
+            self.sound_note.setText(_tr('Sound follows the action. Right-click a row for more.'))
         elif action.sound is not None:
-            self.voice.play((stats.VOLUMES[self.title.text()].area, action))
+            self.sample.play((self.area(), action))
         self.preview.show_action(action)
 
     def _set_speak(self, on):
@@ -356,18 +414,19 @@ class Roster(QWidget):
             self.voice_note.clear()
 
     def say_line(self, item):
+        self.hush()
         if self.speak.isChecked():
             self.voice.play(item.data(ROLE))
 
     def showEvent(self, event):
         super().showEvent(event)
-        if self.category not in FIGHTERS:
+        if self.category in TALKERS:
             # The NPC and boss lists share the setting.
             self.speak.setChecked(self.owner._theme_settings.value(SPEAK, True, bool))
 
     def hideEvent(self, event):
         super().hideEvent(event)
-        self.voice.stop()
+        self.hush()
 
     def show_lines(self):
         current = self.table.currentItem()

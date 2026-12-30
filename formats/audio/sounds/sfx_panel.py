@@ -465,6 +465,23 @@ class SfxPanel(QWidget):
 
     # --- playing ------------------------------------------------------
 
+    def ready(self):
+        """Whether a sound bank is open."""
+        return self._snd is not None
+
+    def show_sound(self, exe, overlay, area, number, pitch=0):
+        """Select the sample behind a sound number of the game. Returns its key; ValueError if it
+        has none."""
+        from game.events.event_preview import sound_definition
+
+        if not self.ready():
+            raise ValueError(_tr('TOMBA2.SND was not found; attach the source disc to preview audio.'))
+        found = sound_definition(exe, overlay, bytes(self._snd), area, number, pitch)
+        for key, (offset, _size, _held) in self._by_key.items():
+            if offset == found['sample'][0] and self.transport.select_key(key) >= 0:
+                return key
+        raise ValueError(_tr('The sound’s waveform is unresolved.'))
+
     def _heard_differently(self):
         """Render sounds anew; one that is playing starts over that way."""
         self._cache.clear()

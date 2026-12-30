@@ -4,6 +4,7 @@ from PyQt6.QtCore import QItemSelectionModel, QTimer, Qt
 from PyQt6.QtGui import QStandardItemModel
 from PyQt6.QtWidgets import QAbstractItemView, QMenu
 from formats.textures.texture_users_dialog import TextureUsersDialog
+from game.builds import game_build
 from formats.archive.idx_parser import LabelNameDelegate, row_label_data, area_index_of
 from gui.i18n import tr as _tr
 from gui.widgets import polygon_pick
@@ -197,6 +198,32 @@ class TreeMixin:
         if not self.reveal_address(address, prefer):
             return
         QTimer.singleShot(0, lambda: self.txtd_viewer.select_entry(master, entry))
+
+    def show_animation(self, area, address, step=None):
+        """Open an ANMP in the Indexed View, on the clip with the step at this RAM address."""
+        prefer = next(
+            (tuple(l) for l in self.address_locations.get(address, ()) if tuple(l)[0] == area), None
+        )
+        if not self.reveal_address(address, prefer):
+            return False
+        if step:
+            QTimer.singleShot(0, lambda: self.anmp_viewer.select_clip(step))
+        return True
+
+    def show_sound(self, area, number, pitch=0):
+        """Open the SFX tab on the sample that a sound number plays in an area."""
+        main = self.level_panel.main_path
+        overlay = self.bin_file_path(game_build.area_image(area) + '.BIN')
+        if not main or not overlay:
+            raise ValueError(_tr('Open a game or project first.'))
+        if not self.sfx_panel.ready():
+            image = self.voice_image_path()
+            if image:
+                self.sfx_panel.set_image(str(image))
+        with open(main, 'rb') as exe, open(overlay, 'rb') as code:
+            key = self.sfx_panel.show_sound(exe.read(), code.read(), area, number, pitch)
+        self.main_tabs.setCurrentWidget(self.sfx_panel)
+        return key
 
     def count_items(self, item):
         count = 0

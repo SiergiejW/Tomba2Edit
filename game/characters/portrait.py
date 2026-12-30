@@ -22,6 +22,7 @@ from gui.i18n import N_
 from gui.i18n import tr as _tr
 from gui.level.scene.axes import VIEW_AXES
 from gui.level.scene.constants import PURIFIED_CHUNKS, PURIFIED_OFFSET
+from gui.level.scene.files import area_files
 from psx.mips import Image
 
 MAX_TICKS = 240
@@ -158,6 +159,13 @@ class NoModel(ValueError):
     """The character's code did not build a model that can be shown."""
 
 
+def battle(name, area):
+    """The routine a boss fights with. A boss is set up with that of its introduction."""
+    if name not in stats.BOSSES:
+        return None
+    return game_build.current().address(places(name)[0][1], game_build.area_image(area))
+
+
 def members(name):
     """Names of the characters in a group, or []."""
     return [member[0] for member in GROUPS.get(name, ())]
@@ -182,6 +190,7 @@ class Stage:
 
     def __init__(self, exe, overlay, dat, idx, area, purified=False):
         self.area = area
+        self.idx = str(idx)
         with open(overlay, 'rb') as file:
             self.overlay = file.read()
         self.chunk = chunk = area + 4 + (PURIFIED_OFFSET if purified else 0)
@@ -333,6 +342,38 @@ class Stage:
         tables = list(dict.fromkeys(found.get('tables', ())))
         return tables[0] if len(tables) == 1 else 0
 
+    def playing(self, actor, wanted=None):
+        """(address of the ANMP in TOMBA2.DAT, clip number, address of a step in it) of the
+        animation the actor plays now, or of clip `wanted`. Each is None if it is not known."""
+        read = self.world.mem.read
+        anmp = self.dat_address(read(actor.address + actor_sim.BANK, 4))
+        step = read(actor.address + actor_sim.ANIM_STEP, 4) & 0xFFFFFF | 0x80000000
+        table = read(actor.address + 0x7C, 4)
+        if actor_sim._in_ram(table):
+            ram = bytes(self.world.mem.ram)
+            for number in range(256):
+                clip = self._clip(ram, table, number)
+                if clip is None:
+                    break
+                if number == wanted or wanted is None and any(each.address == step for each in clip.steps):
+                    return anmp, number, clip.steps[0].address
+        return anmp, None, step if actor_sim._in_ram(step) else None
+
+    def dat_address(self, address):
+        """The place in TOMBA2.DAT of a file loaded at this RAM address, or None."""
+        world = self.world
+        for slot, (start, _size) in world.files.items():
+            if start != address:
+                continue
+            if slot in world.trail_slots:
+                return world.trail[world.trail_slots[slot]]
+            for chunk in (self.chunk, 2, 1, 0):
+                base, files = area_files(self.idx, chunk)
+                for _index, file_id, offset, _size in files:
+                    if file_id == slot:
+                        return base + offset
+        return None
+
     def frames(self, actor, number=None):
         """([parts of each tick], tick the animation loops from or None). Without a number, the pose
         the actor stands in."""
@@ -362,13 +403,17 @@ class Stage:
         loop = clip.starts[clip.loop_start] if clip.loop_start is not None and clip.duration <= MAX_TICKS else None
         return out, loop
 
-    def act(self, actor, start, prepare=((), 0), recording=None):
-        """The parts at each tick of an action (`sounds.Start`), run by the character's own code."""
+    def act(self, actor, start, prepare=((), 0), recording=None, handler=None):
+        """The parts at each tick of an action (`sounds.Start`), run by the character's own code, or by
+        the routine `handler`."""
         world, at = self.world, actor.address
         read, write = world.mem.read, world.mem.write
         before = world.snapshot()
         try:
             actor = world.by_address[at]
+            if handler:
+                actor.handler = handler
+                write(at + actor_sim.CALLBACK, 4, handler)
             changes, ticks = prepare
             for offset, value in changes:
                 write(at + offset, 1, value)
@@ -388,6 +433,8 @@ class Stage:
             if recording is not None:
                 recording.begin(self, actor, models, out)
             for _tick in range(start.ticks):
+                if recording is not None:
+                    recording.before()
                 world._run_free(actor, ACT_BUDGET)
                 if actor.dead or _tick and tuple(read(at + 4 + n, 1) for n in range(2)) != tuple(start.state[:2]):
                     break

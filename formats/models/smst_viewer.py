@@ -150,6 +150,9 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         # ANMP GIF export can request an alpha clear instead of the normal
         # neutral viewer backdrop.  Geometry still uses the same renderer.
         self.transparent_background = False
+        self.misty = True
+        self.recording = False  # a GIF is being made: the mist must not move
+        self._mist = None
 
         self.vao = QOpenGLVertexArrayObject()
         self.vertex_buffer = QOpenGLBuffer()
@@ -1468,8 +1471,19 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
     def draw_backdrop(self):
         """Anything that goes behind the model, drawn after the clear
-        and before the geometry. Nothing here; the level view puts the
-        area's background picture there - see gui/level/level_viewer.py."""
+        and before the geometry: the mist here (gui/widgets/mist.py), and the
+        area's background picture in gui/level/level_viewer.py."""
+        if not self.misty or self.transparent_background:
+            return
+        if self._mist is None:
+            from gui.widgets.mist import Mist
+
+            self._mist = Mist(self)
+        self._mist.draw(still=self.recording, **self.backdrop())
+
+    def backdrop(self):
+        """More arguments of Mist.draw()."""
+        return {}
 
     def paintGL(self):
         self._sync_gl()

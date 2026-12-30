@@ -6,11 +6,12 @@ from time import monotonic
 
 from PyQt6.QtCore import QBuffer, QIODevice, QObject, QTimer, Qt, QSignalBlocker
 from PyQt6.QtMultimedia import QAudioFormat, QAudioSink
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget,
+from PyQt6.QtWidgets import (QComboBox, QMenu, QHBoxLayout, QLabel, QVBoxLayout, QWidget,
                              QSlider, QSpinBox, QToolButton)
 
 from game.builds import game_build
-from game.characters import portrait, showcase, sounds
+from formats.audio import transport_icons
+from game.characters import portrait, showcase, sounds, stats
 from gui.main_window.character_voice import sound_source, soundtrack
 from gui.i18n import tr as _tr
 from gui.level.events.decoders import VoiceDecode
@@ -41,17 +42,21 @@ class Reader:
         if number is None and clips:
             number = clips[0][0]
         motion = action and action.motion
-        take = showcase.Take(action)
+        boss = name in stats.BOSSES
+        take = showcase.Take(action, boss)
         if action and action.start:
-            frames, loop = stage.act(actor, action.start, portrait.PREPARE.get(name, ((), 0)), take), 0
+            frames, loop = stage.act(actor, action.start, portrait.PREPARE.get(name, ((), 0)), take,
+                                     portrait.battle(name, stage.area)), 0
         else:
             frames, loop = stage.frames(actor, number)
         ghost = set()
         if action and action.name == sounds.GRABBED:
-            if not action.start:
+            if action.start:
+                addresses = take.hold.parts
+            else:
                 frames = [frames[n % len(frames)] for n in range(60)]
                 loop = 0
-            addresses = showcase.add_ghost(stage, actor, frames)
+                addresses = showcase.add_ghost(stage, actor, frames)
             keys = dict.fromkeys((p.address, p.source) for parts in frames for p in parts)
             ghost = {i for i, (address, _) in enumerate(keys) if address in addresses}
         model, poses, pivots, hidden = stage.model(actor, frames)
@@ -80,6 +85,7 @@ class Reader:
         return dict(
             model=model, poses=poses, pivots=pivots, hidden=hidden, loop=loop, clips=clips,
             number=number, vram=self.vram[chunk], chunk=chunk,
+            playing=take.playing or stage.playing(actor, number), shadows=take.shadows, turn=take.turn,
             ghost=ghost, events=take.events, impacts=take.impacts, pcm=pcm, audio_error=error,
         )
 
@@ -109,6 +115,7 @@ class CharacterPreview(QWidget):
         self.setMinimumWidth(260)
         self.member_box = QComboBox()
         self.member_box.currentIndexChanged.connect(self._pick_member)
+        self.member_box.activated.connect(lambda _: self._log(self.member_box.currentText()))
         layout.addWidget(self.member_box)
         self.bar = QWidget()
         row = QHBoxLayout(self.bar)
@@ -116,16 +123,13 @@ class CharacterPreview(QWidget):
         row.addWidget(QLabel(_tr('Animation')))
         self.clip_box = QComboBox()
         self.clip_box.currentIndexChanged.connect(self._pick)
+        self.clip_box.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.clip_box.customContextMenuRequested.connect(self._clip_menu)
         row.addWidget(self.clip_box, 1)
-        self.play = QCheckBox(_tr('Play', 'animation preview'))
-        self.play.setChecked(True)
-        self.play.toggled.connect(self._sync_timer)
-        row.addWidget(self.play)
         layout.addWidget(self.bar)
-        from formats.models.smst_viewer import SMSTViewer
         from gui.main_window.arena import Arena
 
-        self.view = Arena(self) if enemy else SMSTViewer(self)
+        self.view = Arena(self)
         self.view.spread_action.setVisible(False)
         self.view.setMinimumSize(260, 260)
         layout.addWidget(self.view, 1)
@@ -138,13 +142,22 @@ class CharacterPreview(QWidget):
         self.slider.valueChanged.connect(self.seek)
         self.slider.sliderPressed.connect(lambda: self.play.setChecked(False))
         self.frame.valueChanged.connect(self.seek)
-        for sign, step in (('◀', -1), ('▶', 1)):
-            button = QToolButton()
-            button.setText(sign)
+        self.play = QToolButton()
+        self.play.setCheckable(True)
+        self.play.setChecked(True)
+        self.play.toggled.connect(self._sync_timer)
+        self.stop_button, back, ahead = QToolButton(), QToolButton(), QToolButton()
+        self.stop_button.clicked.connect(lambda: self.seek(0))
+        for button, glyph in ((self.play, 'pause'), (self.stop_button, 'stop'),
+                              (back, 'step_back'), (ahead, 'step_forward')):
+            transport_icons.set_glyph(button, glyph)
+        for button, step in ((back, -1), (ahead, 1)):
             button.setAutoRepeat(True)
             button.clicked.connect(lambda _, delta=step: self.seek(self.tick + delta))
-            controls.addWidget(button)
+        for widget in (self.play, self.stop_button, back):
+            controls.addWidget(widget)
         controls.addWidget(self.slider, 1)
+        controls.addWidget(ahead)
         controls.addWidget(self.frame)
         layout.addWidget(self.timeline)
         self.timeline.hide()
@@ -162,6 +175,7 @@ class CharacterPreview(QWidget):
         self.name = self.wanted = self.shown = None  # (name, animation number, member, action)
         self.job = self.result = None
         self.tick = 0
+        self.then = None  # called with the next result that is shown
 
     def show_character(self, name):
         if name == self.name and self.result:
@@ -180,6 +194,35 @@ class CharacterPreview(QWidget):
         self.clip_box.clear()
         self._ask(None)
 
+    def _log(self, *what):
+        print(' | '.join((f'selected: {self.name}', *what)))
+
+    def _clip_menu(self, point):
+        if not self.result or self.clip_box.currentData() is None:
+            return
+        menu = QMenu(self)
+        menu.addAction(_tr('Go to animation in IDX'))
+        if menu.exec(self.clip_box.mapToGlobal(point)):
+            self.go_to_animation()
+
+    def go_to_animation(self, action=None):
+        """Open the animation of an action, or of the clip in the list, in the Indexed View."""
+        def go(result):
+            address, _number, step = result['playing']
+            if address is None or not self.owner.show_animation(result['chunk'], address, step):
+                self.note.setText(_tr('The file of this animation is not known.'))
+
+        self.then = go
+        if action is not None and (not self.shown or self.shown[3] != action):
+            self.show_action(action)
+        elif self.result and not self.wanted and not self.reader.busy:
+            self._then()
+
+    def _then(self):
+        then, self.then = self.then, None
+        if then:
+            then(self.result)
+
     def _member(self):
         return max(0, self.member_box.currentIndex())
 
@@ -193,7 +236,7 @@ class CharacterPreview(QWidget):
         self._stop_sound()
         self.timeline.hide()
         self.retry.stop()
-        self.wanted = None
+        self.wanted = self.then = None
         self.result = self.shown = None
         self.view.model_data = None
         self.view.prepare_buffers()
@@ -213,6 +256,7 @@ class CharacterPreview(QWidget):
     def _pick(self, *_):
         number = self.clip_box.currentData()
         if number is not None and (self.name, number, self._member(), None) != self.shown:
+            self._log(f'animation {number}', self.clip_box.currentText())
             self._ask(number)
 
     def show_action(self, action):
@@ -292,6 +336,7 @@ class CharacterPreview(QWidget):
         if self.sender() is not self.job or self.wanted or (name, member) != (self.name, self._member()):
             return  # something else was selected meanwhile
         if isinstance(result, str):
+            self.then = None
             if action and self.result:
                 self.note.setText(result)
             else:
@@ -322,6 +367,7 @@ class CharacterPreview(QWidget):
         if reframe or self.enemy:
             self._frame(action and (action.start or action.motion))
         self.tick = 0
+        self._drop_shadow()
         end = len(result['poses']) - 1
         for control in (self.slider, self.frame):
             with QSignalBlocker(control):
@@ -338,7 +384,39 @@ class CharacterPreview(QWidget):
             + (' · ' + _tr('Simulation preview') if action else '')
             + (' · ' + result['audio_error'] if result['audio_error'] else '')
         )
+        self._report(name, action, area)
         self._sync_timer()
+        self._then()
+
+    def _report(self, name, action, area):
+        """What the preview shows now, for the console."""
+        result = self.result
+        address, number, step = result['playing']
+        facts = [name, action.name if action else 'preview', area]
+        if address is not None:
+            facts.append(f'ANMP 0x{address:06X}')
+        if number is not None or result['number'] is not None and not action:
+            facts.append(f"animation {result['number'] if number is None else number}")
+        if step is not None:
+            facts.append(f'step 0x{step:08X}')
+        facts.append(f"{len(result['poses'])} ticks")
+        if result['events']:
+            facts.append('sounds ' + ', '.join(f'0x{n:02X}@{t}' for t, n, *_ in result['events']))
+        print('loaded: ' + ' | '.join(facts))
+
+    def _drop_shadow(self):
+        """The shadow of this tick, on the floor of the stage."""
+        from formats.models.smst_viewer import UNIT_SCALE
+
+        shadows = self.result['shadows']
+        now = shadows[self.tick] if self.tick < len(shadows) else None
+        if now is None:
+            self.view.shadow = None
+            return
+        x, _y, z, wide, deep, dark = now
+        turn = self.result['turn'][[0, 2]][:, [0, 2]]
+        # Into the axes of the level, where the shadow does not turn with the character.
+        self.view.shadow = (*(v / UNIT_SCALE for v in (x, z, wide, deep)), dark * .62, turn.T)
 
     def _frame(self, moves):
         """Use a fixed viewing angle and fit the whole action before the first frame."""
@@ -349,6 +427,7 @@ class CharacterPreview(QWidget):
         if not self.enemy:
             if not moves:
                 view.frame_model()
+                self._stand_on(view._positions())
                 return
             points = []
             for tick in {round(n * (len(poses) - 1) / 11) for n in range(12)}:
@@ -356,6 +435,7 @@ class CharacterPreview(QWidget):
                 points.extend(view._positions())
             view.set_pose(poses[0], self.result['pivots'])
             view.camera_controls.glide_frame(*scene_of(points), heading=0., pitch=0.)
+            self._stand_on(points)
             return
 
         from formats.models.smst_viewer import UNIT_SCALE
@@ -381,9 +461,12 @@ class CharacterPreview(QWidget):
         fx = [v for v in groups[len(poses[0]):] if len(v)]
         if fx:
             particles = np.vstack(fx) / UNIT_SCALE
-            coords = np.vstack((coords, np.percentile(particles, (2, 98), axis=0)))
-        if self.result['impacts']:
-            coords = np.vstack((coords, [point / UNIT_SCALE for _, point in self.result['impacts']]))
+            far = np.percentile(particles, (2, 98), axis=0)
+            if self.result['impacts']:
+                far = np.vstack((far, [point / UNIT_SCALE for _, point in self.result['impacts']]))
+            # A shot can leave the picture: the character must not become tiny.
+            room = 1.8 * (high - low).max()
+            coords = np.vstack((coords, np.clip(far, low - room, high + room)))
         heading, pitch = 31., 10.
         rotation = rot_y(heading * 4096 / 360.)
         oriented = coords @ rotation.T
@@ -396,6 +479,15 @@ class CharacterPreview(QWidget):
         view.camera_controls.stop_glide()
         view.camera_controls.frame(centre, radius, heading, pitch, margin=2.55, lift=.065)
         view.update()
+
+    def _stand_on(self, points):
+        """Put the floor under what is shown."""
+        import numpy as np
+
+        heights = np.asarray(points, dtype=float).reshape(-1, 3)[:, 1]
+        if len(heights):
+            self.view.floor_y = heights.min() - .02
+            self.view.grid_size = max(.55, np.ptp(heights) * .31)
 
     def _stop_sound(self):
         if self.sink is not None:
@@ -423,6 +515,7 @@ class CharacterPreview(QWidget):
 
     def _sync_timer(self, *_):
         self.timer.stop()
+        transport_icons.set_glyph(self.play, 'pause' if self.play.isChecked() else 'play')
         self._stop_sound()
         if self.result and len(self.result['poses']) > 1 and self.play.isChecked() and self.isVisible():
             self._start_sound()
@@ -441,6 +534,7 @@ class CharacterPreview(QWidget):
             with QSignalBlocker(control):
                 control.setValue(tick)
         self.view.hidden_groups = set(self.result['hidden'][tick])
+        self._drop_shadow()
         self.view.set_pose(self.result['poses'][tick], self.result['pivots'])
 
     def _step(self):
@@ -450,7 +544,6 @@ class CharacterPreview(QWidget):
             self._sync_timer()
         elif tick != self.tick:
             self._display(tick)
-
 
     def showEvent(self, event):
         super().showEvent(event)
