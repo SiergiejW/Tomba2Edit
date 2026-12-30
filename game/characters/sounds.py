@@ -14,6 +14,7 @@ from gui.i18n import N_
 
 SHOOTS = N_('Shoots')
 GRABBED = N_('Grabbed by Tomba')
+SWALLOWS = N_('Swallows Tomba')
 STUNNED = N_('Stunned')
 HIT = N_('Hit by a weapon')
 KNOCKED = N_('Knocked away')
@@ -266,17 +267,17 @@ ACTIONS = {
     ),
     'Blue Sea Anemone': (
         _act(N_('Opens'), 1, 0, ahead=300),
-        _act(N_('Sprays'), 1, 1, sound=0x94, ahead=300),
-        _act(N_('Keeps spraying'), 1, 1, sound=0x95, ahead=300),
+        _act(N_('Sucks Tomba in'), 1, 1, sound=0x94, ahead=300),
+        _act(SWALLOWS, 1, 1, sound=0x08, pitch=18, ahead=300, set=((0x2B, 3),)),  # 3: Tomba is at the mouth
         _act(MOVE[0], 1, 2),
-        Action(GRABBED, 0x08, 18),
     ),
     'Pink Sea Anemone': (
         _act(N_('Opens'), 1, 0, ahead=300),
         _act(N_('Sprays'), 1, 1, sound=0x89, ahead=300),
         _act(N_('Keeps spraying'), 1, 1, sound=0x8A, ahead=300),
         _act(MOVE[0], 1, 2),
-        Action(GRABBED, 0x08, 18),
+        Action(N_('Swallows an enemy'), 0x08, 18),
+        _act(GRABBED, 2, 1, ticks=60),
         _act(KNOCKED, 2, 2),
         _GONE,
     ),
@@ -292,7 +293,7 @@ ACTIONS = {
         Action(N_('Jumps'), 0x8A, clip=3, motion=Motion(speed=0x400, jump=0x1100, rising=0x60, falling=0x180)),
         Action(N_('In the air'), 0x06, 30, clip=3),
         Action(N_('Lands'), 0x89),
-        Action(GRABBED, 0x8B),
+        _act(GRABBED, 2, 1, sound=0x8B, ticks=60),
         Action(HIT, 0x0E, clip=3, motion=Motion(jump=0x2600, rising=0x200, falling=0x200)),
         Action(N_('Being washed'), 0x93),
         _maybe(N_('Washing finished'), 0x10, 3),

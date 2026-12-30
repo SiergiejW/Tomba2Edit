@@ -1,4 +1,5 @@
 """An isolated run of one action. Times are game ticks, including the first pose at tick zero."""
+from contextlib import contextmanager
 from dataclasses import replace
 import numpy as np
 
@@ -7,10 +8,12 @@ from game.builds import game_build
 from game.characters import sounds
 from game.simulation import actor_sim as sim, actor_assembly
 from gui.level.scene.axes import VIEW_AXES
-from gui.level.scene.shapes import drawn_model
+from gui.level.scene.shapes import camera_facing_frames, drawn_model
 
-# The preview has no level. Cut off shots at the edge of its virtual arena.
+# The preview has no level. A shot that gets this far is told by the game's terrain tests that it met a wall,
+# and what happens then is its own code. One that never asks flies on and is dropped at twice the distance.
 WALL = 900
+TERRAIN = (0x800495DC, 0x80047468)  # f_ClassifyActorDirectionalTerrain: AlongFacing, Contact
 TAIL = 36
 
 
@@ -91,6 +94,30 @@ class Hold:
         return [replace(p, position=p.position + shift) for p in pieces]
 
 
+class Swallowed(Hold):
+    """Tomba in the suction of the blue sea anemone. Its code moves and shrinks him, and his own
+    code animates him."""
+
+    STATE = ((0, 6), (5, 0x18), (6, 4))  # what f_TestActorCylinderOverlap's caller sets in him
+    INSIDE = 6  # step of the anemone in which he is no longer drawn
+
+    def __init__(self, stage, actor, ahead):
+        super().__init__(stage, actor)
+        stage._put_tomba(self.at, ahead, 0)
+        for offset, value in self.STATE:
+            self.world.mem.write(sim.PLAYER + offset, 1, value)
+
+    def before(self):
+        pass
+
+    def place(self, shift=0):
+        w = self.world
+        if self.player.dead or w.mem.read(self.at + 6, 1) >= self.INSIDE:
+            return []
+        w._run_player()
+        return [replace(p, position=p.position + shift) for p in w._parts(self.player, self.models)]
+
+
 class Take:
     def __init__(self, action, boss=False):
         self.action, self.boss = action, boss
@@ -99,7 +126,8 @@ class Take:
         self.shadows = []  # (x, y, z, half width, half depth, darkness) of each tick, or None
         self.events = []
         self.polys = {}
-        self.impacts = []
+        self.centres = {}  # tick: the point each vertex of its effects turns about, nan for a solid shape
+        self.impacts = []  # (tick, where) of the shots that met the wall
         self.held = {}
         self.tick = 0
 
@@ -108,6 +136,8 @@ class Take:
         self.stage, self.actor = stage, actor
         if self.action.name == sounds.GRABBED:
             self.hold = Hold(stage, actor, self.boss)
+        elif self.action.name == sounds.SWALLOWS:
+            self.hold = Swallowed(stage, actor, self.action.start.ahead)
         self.models = models
         self.banks = w._maps()[1]
         self.sprites = {}
@@ -166,19 +196,26 @@ class Take:
                 continue
             if not obj.handler:
                 obj.handler = w.mem.read(obj.address + sim.CALLBACK, 4)
-            w._run_free(obj, 400000)
+            shot = w.mem.read(obj.address + sim.CLASS, 1) == 2
+            there = self.turn @ (w._position(obj.address) + shift - self.origin)
+            far = np.linalg.norm(there[[0, 2]]) if shot else 0
+            if far > WALL * 2:
+                obj.dead = True
+                w.pool_used[obj.pool] -= 1
+                continue
+            state, kind = (w.mem.read(obj.address + at, 1) for at in (4, sim.CLASS))
+            with self.wall(far > WALL):
+                w._run_free(obj, 400000)
+            if far > WALL and state == 1 and (obj.dead or w.mem.read(obj.address + 4, 1) != state):
+                self.impacts.append((self.tick, there))
+            if not obj.dead and kind and not w.mem.read(obj.address + sim.CLASS, 1):
+                obj.dead = True  # f_DestroyActor has cleared it
+                w.pool_used[obj.pool] -= 1
             if obj.dead:
                 continue
             obj.ran = True
             here = w._position(obj.address)
             local = self.turn @ (here + shift - self.origin)
-            kind = w.mem.read(obj.address + sim.CLASS, 1)
-            if kind == 2 and np.linalg.norm(local[[0, 2]]) > WALL:
-                if np.linalg.norm(local) < WALL * 2:
-                    self.impacts.append((self.tick, local))
-                obj.dead = True
-                w.pool_used[obj.pool] -= 1
-                continue
             pieces = w._parts(obj, self.models)
             if np.linalg.norm(local) < 2100:
                 parts.extend(replace(p, position=p.position + shift) for p in pieces)
@@ -194,24 +231,51 @@ class Take:
             w.capture_lines(painters, keep_draws=True, counter=self.tick)
             w.pool_used = pool
             self.drawing = False
-            polys = [p for child in painters for p in child.polys
-                     if all(np.linalg.norm(v + shift - self.origin) < 2000 for v in p[0])]
+            for child in painters:
+                near = [p for p in child.polys
+                        if all(np.linalg.norm(v + shift - self.origin) < 2000 for v in p[0])]
+                polys.extend(self.facing(near, w._position(child.address)))
         polys.extend(sprites)
-        for start, center in self.impacts:
-            age = self.tick - start
-            if age < 9:
-                # Short spark fan at the simulated wall, in the same space as the shot.
-                for angle in np.linspace(0, 2*np.pi, 10, endpoint=False):
-                    ray = np.array([np.sin(angle), np.cos(angle), -.55])
-                    width = np.array([ray[1], -ray[0], 0]) * (9-age)*.62
-                    base = center + ray*(5+age*7)
-                    corners = [self.turn.T @ p + self.origin - shift for p in
-                               (base+width, base-width, base+ray*(9-age)*3)]
-                    polys.append((corners, [(0, 0)]*3, [(1., .57, .34)]*3, sim.SOLID_CLUT, True, 32))
         if polys:
-            self.polys[self.tick] = drawn_model(polys, lambda v: self.turn @ (v + shift - self.origin))
+            into = lambda v: self.turn @ (v + shift - self.origin)
+            self.polys[self.tick] = drawn_model([poly for poly, _centre in polys], into)
+            self.centres[self.tick] = [
+                np.full(3, np.nan) if centre is None else into(centre)
+                for poly, centre in polys for _corner in poly[0]
+            ]
         out[-1] = parts
         self.tick += 1
+
+    @contextmanager
+    def wall(self, there):
+        """The game's terrain tests find a wall while this is open, if one is `there`."""
+        hooks, tests = self.world.cpu.hooks, [game_build.current().main(a) for a in TERRAIN]
+        held = {address: hooks.get(address) for address in tests if address and there}
+        hooks.update({address: lambda cpu: 1 for address in held})
+        try:
+            yield
+        finally:
+            for address, hook in held.items():
+                if hook is None:
+                    del hooks[address]
+                else:
+                    hooks[address] = hook
+
+    def facing(self, polys, here):
+        """[(polygon, the point it turns about to face the camera, None for a solid shape)] of an effect at `here`.
+        The capture camera looks along the level's Z, so a flat card is turned to the viewer's axes here."""
+        flat = [camera_facing_frames([[p]]) for p in polys]
+        for poly, card in zip(polys, flat):
+            if not card:
+                yield poly, None
+                continue
+            depth = poly[0][0][2]
+            centre = here
+            if abs(here[2] - depth) > 2:
+                centre = np.mean([v for p, other in zip(polys, flat) if other and abs(p[0][0][2] - depth) <= 2
+                                  for v in p[0]], axis=0)
+            corners = [centre + self.turn.T @ (np.subtract(v, centre) * (1, -1, 0)) for v in poly[0]]
+            yield (corners, *poly[1:]), centre
 
     def sprite(self, obj, here):
         """Bank-backed effect sprites use the actor's current sequence pointer, not an SMST."""
@@ -231,15 +295,14 @@ class Take:
                        for u, v in ((x, y), (right, y), (x, bottom), (right, bottom))]
             uv = [(piece.tlX, piece.tlY), (piece.trX, piece.trY),
                   (piece.blX, piece.blY), (piece.brX, piece.brY)]
-            yield corners, uv, [(1., 1., 1.)]*4, obj.sprite_clut or piece.clut, obj.sprite_semi, piece.pg
+            yield (corners, uv, [(1., 1., 1.)]*4, obj.sprite_clut or piece.clut, obj.sprite_semi, piece.pg), here
 
     def finish(self, dead, shift, out):
         if dead:
             self.body = []
         for _ in range(TAIL):
             if not any(not o.dead for o in self.world.actors[self.first:]) and not (
-                    self.events and self.events[-1][0] >= self.tick or
-                    self.impacts and self.impacts[-1][0] + 9 > self.tick):
+                    self.events and self.events[-1][0] >= self.tick):
                 break
             out.append(self.body)
             self.capture(shift, out)
@@ -255,8 +318,9 @@ class Take:
         return x, 0., z, *half, dark / 0x80
 
     def add_effects(self, model, hidden):
-        """One static mesh per captured frame. The same hidden mask works when seeking backwards."""
-        start = len(model['groups'])
+        """One static mesh per captured frame. The same hidden mask works when seeking backwards.
+        Returns {group: the points its vertices turn about}."""
+        cards = {}
         for tick, mesh in self.polys.items():
             if not mesh:
                 continue
@@ -271,23 +335,8 @@ class Take:
             model['faces'].extend([[v + group.first_vertex for v in face] for face in mesh['faces']])
             model['tri_count'] += group.tris
             model['quad_count'] += group.quads
+            cards[group.index] = np.array(self.centres[tick])
             for index, mask in enumerate(hidden):
                 if index != tick:
                     mask.add(group.index)
-        return start
-
-
-def add_ghost(stage, actor, frames):
-    """Add Tomba to the frames of a character that is held but has no action of its own for it.
-    Returns the addresses of his parts."""
-    w = stage.world
-    before, owners = w.snapshot(), w.part_owner.copy()
-    try:
-        hold = Hold(stage, actor)
-        for tick, frame in enumerate(frames):
-            if frame:
-                frames[tick] = frame + hold.place()
-        return hold.parts
-    finally:
-        w.restore(before)
-        w.part_owner = owners
+        return cards

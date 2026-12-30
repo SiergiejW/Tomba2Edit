@@ -334,7 +334,7 @@ class Roster(QWidget):
 
     def silent(self, action):
         """Whether only the sound of an action is known, not how to run it."""
-        return self.category in SIMULATED and not action.start and action.name != sounds.GRABBED
+        return self.category in SIMULATED and not action.start
 
     def area(self):
         return portrait.places(self.title.text())[0][0]
@@ -349,7 +349,7 @@ class Roster(QWidget):
         if action.sound is not None:
             play = menu.addAction(_tr('Play sound'))
             sound = menu.addAction(_tr('Go to sound in SFX'))
-        if action.start or action.clip is not None or action.name == sounds.GRABBED:
+        if action.start or action.clip is not None:
             animation = menu.addAction(_tr('Go to animation in IDX'))
         if menu.isEmpty():
             return

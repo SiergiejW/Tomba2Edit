@@ -151,6 +151,8 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         # neutral viewer backdrop.  Geometry still uses the same renderer.
         self.transparent_background = False
         self.misty = True
+        self.floor_y = None  # height of the floor grid, in GL units
+        self.grid_size = 1.0
         self.recording = False  # a GIF is being made: the mist must not move
         self._mist = None
 
@@ -1166,6 +1168,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             return
         centre, radius = scene
         self.scene_radius = radius
+        self.stand_on(self._shown_points())
         self.camera_controls.glide_frame(centre, radius, heading, pitch, lift=MODEL_LIFT)
         self.update()
 
@@ -1483,7 +1486,24 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
     def backdrop(self):
         """More arguments of Mist.draw()."""
-        return {}
+        return dict(floor=self.floor_y, size=self.grid_size)
+
+    def stand_on(self, points):
+        """Put the floor grid under these points."""
+        heights = np.asarray(points, dtype=float).reshape(-1, 3)[:, 1]
+        if len(heights):
+            self.floor_y = heights.min() - 0.02
+            self.grid_size = max(0.55, np.ptp(heights) * 0.31)
+
+    def _shown_points(self):
+        """The vertices of the parts that are not hidden, or all of them when every part is."""
+        positions = self._positions()
+        shown = [
+            positions[g.first_vertex : g.first_vertex + g.vertex_count]
+            for g in self.groups
+            if g.vertex_count and g.index not in self.hidden_groups
+        ]
+        return np.concatenate(shown) if shown else positions
 
     def paintGL(self):
         self._sync_gl()

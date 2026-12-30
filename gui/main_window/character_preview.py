@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import (QComboBox, QMenu, QHBoxLayout, QLabel, QVBoxLayout,
 
 from game.builds import game_build
 from formats.audio import transport_icons
-from game.characters import portrait, showcase, sounds, stats
+from game.characters import portrait, showcase, stats
 from gui.main_window.character_voice import sound_source, soundtrack
 from gui.i18n import tr as _tr
 from gui.level.events.decoders import VoiceDecode
@@ -50,13 +50,8 @@ class Reader:
         else:
             frames, loop = stage.frames(actor, number)
         ghost = set()
-        if action and action.name == sounds.GRABBED:
-            if action.start:
-                addresses = take.hold.parts
-            else:
-                frames = [frames[n % len(frames)] for n in range(60)]
-                loop = 0
-                addresses = showcase.add_ghost(stage, actor, frames)
+        if take.hold:
+            addresses = take.hold.parts
             keys = dict.fromkeys((p.address, p.source) for parts in frames for p in parts)
             ghost = {i for i, (address, _) in enumerate(keys) if address in addresses}
         model, poses, pivots, hidden = stage.model(actor, frames)
@@ -64,7 +59,7 @@ class Reader:
             group = model['groups'][i]
             for v in range(group.first_vertex, group.first_vertex + group.vertex_count):
                 model['vertex_colors'][v] = [1., .49, .73]
-        take.add_effects(model, hidden)
+        cards = take.add_effects(model, hidden)
         if motion:
             poses, hidden = portrait.moved(poses, hidden, loop, motion)
             loop = 0
@@ -86,7 +81,7 @@ class Reader:
             model=model, poses=poses, pivots=pivots, hidden=hidden, loop=loop, clips=clips,
             number=number, vram=self.vram[chunk], chunk=chunk,
             playing=take.playing or stage.playing(actor, number), shadows=take.shadows, turn=take.turn,
-            ghost=ghost, events=take.events, impacts=take.impacts, pcm=pcm, audio_error=error,
+            ghost=ghost, cards=cards, events=take.events, impacts=take.impacts, pcm=pcm, audio_error=error,
         )
 
 
@@ -154,11 +149,11 @@ class CharacterPreview(QWidget):
         for button, step in ((back, -1), (ahead, 1)):
             button.setAutoRepeat(True)
             button.clicked.connect(lambda _, delta=step: self.seek(self.tick + delta))
-        for widget in (self.play, self.stop_button, back):
+        for widget in (back, self.play, self.stop_button):
             controls.addWidget(widget)
         controls.addWidget(self.slider, 1)
-        controls.addWidget(ahead)
         controls.addWidget(self.frame)
+        controls.addWidget(ahead)
         layout.addWidget(self.timeline)
         self.timeline.hide()
         self.note = QLabel()
@@ -267,10 +262,6 @@ class CharacterPreview(QWidget):
                 self.member_box.setCurrentIndex(0)  # the actions are read from the first version
             self._ask(self.clip_box.currentData(), action)
             return
-        if action.clip is None and action.name == sounds.GRABBED and self.name:
-            self.play.setChecked(True)
-            self._ask(self.clip_box.currentData(), action)
-            return
         if action.clip is None or not self.name:
             return
         self.play.setChecked(True)
@@ -362,6 +353,7 @@ class CharacterPreview(QWidget):
         view.hidden_groups = set(result['hidden'][0])
         view.pose_first_group, view.pose_spares, view.pose = 0, {}, None
         view.pose_pivots = result['pivots']
+        view.cards = result['cards']
         view.prepare_buffers()
         view.set_pose(result['poses'][0], result['pivots'])
         if reframe or self.enemy:
@@ -427,7 +419,7 @@ class CharacterPreview(QWidget):
         if not self.enemy:
             if not moves:
                 view.frame_model()
-                self._stand_on(view._positions())
+                view.stand_on(view._positions())
                 return
             points = []
             for tick in {round(n * (len(poses) - 1) / 11) for n in range(12)}:
@@ -435,7 +427,7 @@ class CharacterPreview(QWidget):
                 points.extend(view._positions())
             view.set_pose(poses[0], self.result['pivots'])
             view.camera_controls.glide_frame(*scene_of(points), heading=0., pitch=0.)
-            self._stand_on(points)
+            view.stand_on(points)
             return
 
         from formats.models.smst_viewer import UNIT_SCALE
@@ -479,15 +471,6 @@ class CharacterPreview(QWidget):
         view.camera_controls.stop_glide()
         view.camera_controls.frame(centre, radius, heading, pitch, margin=2.55, lift=.065)
         view.update()
-
-    def _stand_on(self, points):
-        """Put the floor under what is shown."""
-        import numpy as np
-
-        heights = np.asarray(points, dtype=float).reshape(-1, 3)[:, 1]
-        if len(heights):
-            self.view.floor_y = heights.min() - .02
-            self.view.grid_size = max(.55, np.ptp(heights) * .31)
 
     def _stop_sound(self):
         if self.sink is not None:
