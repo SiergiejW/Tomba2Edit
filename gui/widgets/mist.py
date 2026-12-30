@@ -2,7 +2,8 @@
 
 The mist is marched along each ray of the camera, so it turns, shifts and grows with the view. It
 billows where it is and only drifts a little. It is drawn into a small picture first, because it has
-no fine detail and the march is the expensive part. The colours follow the theme.
+no fine detail and the march is the expensive part. The colours follow the background
+chosen for the 3D views, which is by default that of the theme.
 """
 
 from time import monotonic
@@ -70,29 +71,50 @@ float billow(vec3 p){
     vec3 go = vec3(.10,.17,-.08)*time;
     return .5*(layers(p+1.5*bend+go) + layers(p*1.07-1.5*bend.zxy-go+11.));
 }
-// Round puffs: high in the middle of each cell and low where the cells meet.
-float puffs(vec3 p){
+// Noise that changes where it is: every corner of the lattice rises and falls in its own time.
+float swell(vec3 at, float pace){
+    float h = hash(at);
+    return .5 + .46*sin(6.2832*h + time*pace*(.7+.6*fract(h*7.3)));
+}
+float living(vec3 p, float pace){
+    vec3 i = floor(p), f = fract(p);
+    f = f*f*(3.-2.*f);
+    vec2 o = vec2(0.,1.);
+    return mix(mix(mix(swell(i,pace),swell(i+o.yxx,pace),f.x),
+                   mix(swell(i+o.xyx,pace),swell(i+o.yyx,pace),f.x),f.y),
+               mix(mix(swell(i+o.xxy,pace),swell(i+o.yxy,pace),f.x),
+                   mix(swell(i+o.xyy,pace),swell(i+1.,pace),f.x),f.y),f.z);
+}
+// Round puffs: high in the middle of each cell and low where the cells meet. The middles circle
+// round their places, and the puffs swell and shrink.
+float puffs(vec3 p, float pace){
     vec3 i = floor(p), f = fract(p);
     float near = 1.;
     for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) for(int z=-1;z<=1;z++){
-        vec3 c = vec3(x,y,z), at = i+c;
-        vec3 d = c + .15 + .7*vec3(hash(at),hash(at+37.),hash(at+71.)) - f;
-        near = min(near, dot(d,d));
+        vec3 c = vec3(x,y,z), at = i+c, h = vec3(hash(at),hash(at+37.),hash(at+71.));
+        vec3 turn = sin(6.2832*h.yzx + time*pace*(.6+.8*h));
+        vec3 d = c + .12 + .76*h + .14*turn - f;
+        near = min(near, dot(d,d)*(1.+.22*turn.x));
     }
     return 1.-near;
 }
+const mat3 TILT = mat3(.36,.48,-.8, -.8,.6,0., .48,.64,.6);  // hides the lattice of the cells
 float cumulus(vec3 p){
-    return .47*puffs(p) + .27*puffs(p*2.3+3.) + .16*puffs(p*4.9+8.) + .10*puffs(p*10.3+1.);
+    return .47*puffs(p,.34) + .27*puffs(TILT*p*2.3+3.,.44) + .16*puffs(p.zxy*4.9+8.,.58)
+         + .10*puffs(TILT*p.yzx*10.3+1.,.72);
 }
 void clouds(vec3 ray){
-    vec3 p = ray*vec3(2.6,4.2,2.6) + vec3(.014*time,0.,.008*time);
+    vec3 p = ray*vec3(2.6,4.2,2.6);
     p += .2*(vec3(noise(p*1.7+4.), noise(p*1.7+13.), noise(p*1.7+29.)) - .5);  // no even circles
-    float where = layers(p*.62+20.);  // gathers them into banks, with open sky between
+    // Gathers them into banks, with open sky between.
+    vec3 q = p*.62+20.;
+    float where = .57*living(q,.22) + .29*living(TILT*q*2.03+4.1,.3) + .14*living(q.zxy*4.11+9.7,.4);
     float full = cumulus(p), above = cumulus(p+vec3(.05,.17,.03));
     float thick = smoothstep(.0,.34, full - .40 - .95*(.62-where));
     float light = clamp(.55 + 2.6*(full-above), 0., 1.);
-    // The layers have the soft lumps of the clouds on their edges.
-    color = vec4(thick, thick*light, .5 + .9*(where-.5) + .5*(full-.62), 1.);
+    // The edges of the layers wave on their own, with the soft lumps of the clouds on them.
+    float wave = .65*living(ray*vec3(2.1,1.3,2.1)+40.,.33) + .35*living(ray*vec3(5.3,3.1,5.3)+60.,.5);
+    color = vec4(thick, thick*light, .5 + .8*(wave-.5) + .35*(where-.5) + .4*(full-.62), 1.);
 }
 void main(){
     vec3 eye, ray;
@@ -124,6 +146,30 @@ uniform vec3 ground, glow, mist, lit, grid;
 uniform float floorY, size;
 uniform float layered;  // 1: a sky of five layers of colour with white clouds
 uniform vec3 layer0, layer1, layer2, layer3, layer4;  // from the bottom
+uniform float stars, time;
+
+float hash(vec3 p){
+    p = fract(p*vec3(.1031,.1030,.0973));
+    p += dot(p, p.yxz+33.33);
+    return fract((p.x+p.y)*p.z);
+}
+// Points of light on a sphere round the camera, each twinkling in its own time.
+vec3 starry(vec3 ray){
+    vec3 rgb = vec3(0.);
+    for(int k=0;k<2;k++){
+        float many = k==0 ? 62. : 31.;
+        vec3 cell = floor(ray*many);
+        float h = hash(cell+float(k)*17.);
+        if(h < (k==0 ? .90 : .95)) continue;
+        vec3 spread = vec3(hash(cell+3.),hash(cell+5.),hash(cell+7.));
+        vec3 there = normalize(cell + .3 + .4*spread);
+        float away = length(ray-there), size = (k==0 ? .0014 : .0023)*(.7+.6*spread.x);
+        float glow = exp(-away*away/(size*size)) + (k==0 ? 0. : .16*exp(-away/(size*2.4)));
+        float light = (.35+.65*spread.y)*(.72+.28*sin(time*(.7+1.9*spread.z)+40.*spread.x));
+        rgb += glow*light*mix(vec3(.72,.82,1.),vec3(1.,.88,.74),spread.z);
+    }
+    return rgb;
+}
 
 vec3 sky(float height){
     vec3 rgb = mix(layer0, layer1, smoothstep(.05,.30,height));
@@ -140,6 +186,7 @@ void main(){
     if(layered>0.){
         rgb = sky(.5 + .42*screen.y + .3*(ray.y+.17) + (fog.b-.5)*.5);
         shade = mix(rgb, mist, .25) * vec3(.93,.95,.98);
+        if(stars>0.) rgb += starry(ray)*smoothstep(.12,.55,.5+.42*screen.y+.3*(ray.y+.17));
     }
     rgb = mix(rgb, mix(shade,lit,clamp(fog.g/max(fog.r,.001),0.,1.)), fog.r*mix(1.,.86,layered));
     if(size>0.){
@@ -160,8 +207,13 @@ void main(){
 """
 
 
-# A sky in layers, from the bottom to the top: {theme: colours}.
-SKIES = {"modern_pink": ("#ffffff", "#dfe1e6", "#a9d2ee", "#fbeeb0", "#f3a0a4")}
+# Skies in layers, from the bottom to the top: {background: colours}.
+SKIES = {
+    "modern_pink": ("#ffffff", "#dfe1e6", "#a9d2ee", "#fbeeb0", "#f3a0a4"),
+    "modern_berry": ("#0c0a18", "#1b1c36", "#1d3c66", "#6b5233", "#5c1f3a"),
+}
+CLOUDS = {"modern_pink": ("#f6f3f8", "#ffffff"), "modern_berry": ("#1c1830", "#7a7099")}  # in shade, lit
+NIGHTS = {"modern_berry"}  # skies with stars
 
 
 def _rgb(name):
@@ -170,21 +222,24 @@ def _rgb(name):
 
 
 def colours():
-    """{uniform: (r, g, b)} for the theme in use."""
-    c = theme.colours()
+    """{uniform: (r, g, b)} for the background in use."""
+    name = theme.background()
+    c = theme.colours(name)
     first, second = _rgb(c['accent']), _rgb(c['accent2'])
     ground = np.array(theme.view_background((.03, .03, .045)))
     mix = lambda a, b, part: a + (b - a) * part
-    sky = SKIES.get(theme._current_theme)
+    sky = SKIES.get(name)
     if sky:
+        shade, lit = map(_rgb, CLOUDS[name])
+        line = np.ones(3) if name in NIGHTS else np.zeros(3)
         return dict({f'layer{n}': _rgb(colour) for n, colour in enumerate(sky)}, ground=ground, glow=ground,
-                    mist=_rgb('#f6f3f8'), lit=np.ones(3), grid=mix(first, np.zeros(3), .45))
+                    mist=shade, lit=lit, grid=mix(first, line, .45))
     if ground.mean() > .5:
         return dict(ground=mix(ground, first, .05), glow=mix(ground, np.ones(3), .6),
                     mist=mix(ground, first, .34), lit=mix(np.ones(3), second, .12),
                     grid=mix(first, np.zeros(3), .45))
     # A neutral grey ground looks brown between the blue billows of the default theme.
-    default = theme._current_theme == theme.DEFAULT_THEME
+    default = name == theme.DEFAULT_THEME
     deep = np.array([.07, .16, .42] if default else [.42, .36, .62])
     if default:
         ground = ground * .3 + deep * .12
@@ -247,17 +302,18 @@ class Mist:
         values = {name: QVector3D(*(float(v) for v in rgb)) for name, rgb in colours().items()}
         layered = 1. if 'layer0' in values else 0.
         unproject = view._model_view_projection().inverted()[0]
+        now = 20. if still else float(monotonic() - self.epoch + 20.)
         self.buffer.bind()
         GL.glViewport(0, 0, small.width(), small.height())
         self._fill(self.cloud, dict(
-            unproject=unproject, time=20. if still else float(monotonic() - self.epoch + 20.),
+            unproject=unproject, time=now,
             layered=layered, reach=float(view.camera_controls.orbit_distance),
             scale=float(view.scene_radius or 5.)))
         GL.glBindFramebuffer(GL.GL_FRAMEBUFFER, int(target))
         GL.glViewport(x, y, width, height)
         GL.glActiveTexture(GL.GL_TEXTURE0)
         GL.glBindTexture(GL.GL_TEXTURE_2D, self.buffer.texture())
-        values.update(unproject=unproject, cloud=0, size=0. if floor is None else float(size),
+        values.update(unproject=unproject, cloud=0, time=now, stars=float(theme.background() in NIGHTS), size=0. if floor is None else float(size),
                       layered=layered,
                       floorY=float(floor or 0.))
         self._fill(self.scene, values)

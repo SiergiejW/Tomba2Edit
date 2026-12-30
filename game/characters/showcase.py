@@ -32,12 +32,18 @@ BELOW = 0x50  # from Tomba to the top of what he carries
 KIND, OWNER, HALF_WIDTH, REACH = 0x02, 0x10, 0x62, 0x84
 FACING, PITCH = sim.TURN + 2, sim.TURN + 4
 BOSS_PITCH = 0xFF00
-# Shadows are drawn by f_UpdateEvilPigShadowActor. No enemy or animal has one. The size is 0xA0 by
-# 0xDC, or half of it for a small pig (scale +0xB8), and shrinks and fades with the height.
+# The shadow of a boss is an actor, f_UpdateEvilPigShadowActor. The size is 0xA0 by 0xDC, or half of it
+# for a small pig (scale +0xB8), and shrinks and fades with the height.
 SCALE, SMALL = 0xB8, 0x800
 SHADOW = (0xA0, 0xDC)
-SHADOW_STRENGTH = .3  # of the game's: the preview is darker than its levels, where a full one is black
+SHADOW_STRENGTH = .6  # of the game's: the preview is darker than its levels, where a full one is black
 SHADOW_MODEL = 0x8009FAE8  # one square of 0x24 bytes, drawn by 0x80027768: see shadow()
+# Any other shadow is drawn with its character by f_DrawClass2And9ActorRenderQueue (0x8002AE0C), while one of
+# these bits of its render kind is set: it is 0x50 wide, or as wide as the actor's radius. It stays under the
+# feet. Koma Pigs in the town and on the ranch have one, and clear the bit when they leave the ground.
+FIXED_SHADOW, OWN_SHADOW, FIXED_WIDTH = 0x40, 0x80, 0x50
+RADIUS, FEET, MIDDLE = 0x80, 0x86, 0x84
+PALER = {1: .5, 2: .5, 7: .75}  # {area: how dark its shadows are}
 
 
 class Hold:
@@ -187,7 +193,14 @@ class Take:
         self.centres = {}  # tick: the point each vertex of its effects turns about, nan for a solid shape
         self.impacts = []  # (tick, where) of the shots that met the wall
         self.held = {}
+        self.still = None  # the shadow, when it is the same at every tick
         self.tick = 0
+
+    def stands(self, stage, actor):
+        """Before anything moves it: the preview shows everything from here, as Stage.model() does."""
+        self.origin = stage.world._position(actor.address)
+        yaw = stage.world.mem.read(actor.address + FACING, 2) & 4095
+        self.turn = VIEW_AXES @ actor_assembly.rot_y(-yaw)
 
     def begin(self, stage, actor, models, out):
         self.world = w = stage.world
@@ -206,10 +219,7 @@ class Take:
         self.led = [a for a in w.actors
                     if a is not actor and not a.dead and w.mem.read(a.address + OWNER, 4) == actor.address
                     and w._parts(a, models)]
-        self.origin = w._position(actor.address)
-        yaw = w.mem.read(actor.address + sim.TURN + 2, 2) & 4095
         self.small = 2 if w.mem.read(actor.address + SCALE, 2) == SMALL else 1
-        self.turn = VIEW_AXES @ actor_assembly.rot_y(-yaw)
         self.body = w._parts(actor, models)
         if self.boss:
             # The floor is under the lowest point of the pose he stands in.
@@ -260,7 +270,8 @@ class Take:
                 self.playing = self.stage.playing(self.actor)
             if self.hold:
                 parts.extend(self.hold.place(shift))
-        self.shadows.append(self.shadow(shift) if self.boss and not self.actor.dead else None)
+        shadow = self.shadow if self.boss else self.own_shadow
+        self.shadows.append(None if self.actor.dead or not self.body else shadow(shift))
         painters, sprites = [], []
         for obj in self.led + w.actors[self.first:]:
             if obj.dead or obj.player:
@@ -389,27 +400,55 @@ class Take:
         model = game_build.current().main(SHADOW_MODEL)
         if dark <= 0 or size <= 0 or not model:
             return None
+        wide, deep = (side // self.small * size >> 11 for side in SHADOW)
+        return self.square(model, here * (1, 0, 1) + (0, floor, 0), np.eye(3), wide, deep, dark / 0x80)
+
+    def own_shadow(self, _shift=0):
+        """The shadow the game draws with the character itself, or None when it has none now."""
+        read, at = self.world.mem.read, self.actor.address
+        kind, model = read(at + sim.RENDER_KIND, 1), game_build.current().main(SHADOW_MODEL)
+        if not kind & (FIXED_SHADOW | OWN_SHADOW) or not model:
+            return None
+        side = FIXED_WIDTH if kind & FIXED_SHADOW else sim.s16(read(at + RADIUS, 2))
+        feet = sim.s16(read(at + FEET, 2)) - sim.s16(read(at + MIDDLE, 2))
+        turn = actor_assembly.rot_xyz([sim.s16(read(at + sim.TURN + 2 * n, 2)) for n in range(3)])
+        middle = self.world._position(at) + (0, feet, 0)
+        return self.square(model, middle, turn, side >> 3, side >> 3, PALER.get(self.stage.area, 1.))
+
+    def square(self, model, middle, turn, wide, deep, dark):
         data = bytes(self.world.mem.bytes(model, 0x24))
         clut, page = (struct.unpack_from('<H', data, at)[0] for at in (2, 6))
         uv = [tuple(data[at:at + 2]) for at in (0, 4, 8, 10)]
-        # The corners: x at +0x1C, +0x1D, +0x20, +0x21 and z in the last byte of each colour, 1/16 unit.
-        wide, deep = ((side // self.small * size >> 11) / 4 for side in SHADOW)
-        corners = [here * (1, 0, 1) + (x * wide, floor, z * deep) for x, z in zip(
+        # The corners: x at +0x1C, +0x1D, +0x20, +0x21 and z in the last byte of each colour, 1/4 unit.
+        corners = [middle + turn @ (x * wide / 4, 0, z * deep / 4) for x, z in zip(
             struct.unpack('4b', bytes(data[at] for at in (0x1C, 0x1D, 0x20, 0x21))),
             struct.unpack('4b', data[0x0F:0x1C:4]))]
         # Darker colours subtract less from the floor.
-        colours = [tuple(c * dark / 0x4000 * SHADOW_STRENGTH for c in data[at:at + 3]) for at in range(0x0C, 0x1C, 4)]
+        colours = [tuple(c * dark / 0x80 * SHADOW_STRENGTH for c in data[at:at + 3]) for at in range(0x0C, 0x1C, 4)]
         return corners, uv, colours, clut, True, page & 0x7F
+
+    def stand(self, stage, actor):
+        """The shadow under a character that only plays an animation."""
+        if self.boss:
+            return
+        self.world, self.stage, self.actor = stage.world, stage, actor
+        shadow = self.own_shadow()
+        if shadow:
+            self.stands(stage, actor)
+            self.still = drawn_model([shadow], lambda v: self.turn @ (v - self.origin))
 
     def add_effects(self, model, hidden):
         """One static mesh per captured frame. The same hidden mask works when seeking backwards.
         Returns {group: the points its vertices turn about}."""
         cards = {}
+        if self.still:
+            self.polys = {None: self.still}
+            self.centres = {None: np.full((len(self.still['vertices']), 3), np.nan)}
         for tick, mesh in self.polys.items():
             if not mesh:
                 continue
             group = mesh['groups'][0]
-            group.index = len(model['groups'])
+            group.index, group.centre, group.radius = len(model['groups']), (0.0, 0.0, 0.0), 0.0
             group.first_vertex = len(model['vertices'])
             group.first_face = len(model['faces'])
             model['groups'].append(group)
@@ -421,6 +460,6 @@ class Take:
             model['quad_count'] += group.quads
             cards[group.index] = np.array(self.centres[tick])
             for index, mask in enumerate(hidden):
-                if index != tick:
+                if tick is not None and index != tick:
                     mask.add(group.index)
         return cards

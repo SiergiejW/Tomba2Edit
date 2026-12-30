@@ -813,6 +813,21 @@ class MainWindow(
             theme_menu.addAction(action)
         theme.apply_theme(QApplication.instance(), current_theme)
 
+        background_menu = settings_menu.addMenu(_tr("3D view background"))
+        background_group = QActionGroup(self)
+        background = self._theme_settings.value("background", "")
+        if background not in theme.BACKGROUNDS:
+            background = ""
+        for name, label in {"": N_("Same as the theme"), **theme.BACKGROUNDS}.items():
+            action = QAction(_tr(label), self, checkable=True)
+            action.setChecked(name == background)
+            action.triggered.connect(lambda checked, b=name: self._choose_background(b))
+            background_group.addAction(action)
+            background_menu.addAction(action)
+            if not name:
+                background_menu.addSeparator()
+        theme.set_background(QApplication.instance(), background)
+
         language_menu = settings_menu.addMenu(_tr("Language"))
         language_group = QActionGroup(self)
         for code, native_name in i18n.LANGUAGES.items():
@@ -976,6 +991,10 @@ class MainWindow(
     def _apply_and_save_theme(self, theme_name):
         theme.apply_theme(QApplication.instance(), theme_name)
         self._theme_settings.setValue("theme", theme_name)
+
+    def _choose_background(self, name):
+        theme.set_background(QApplication.instance(), name)
+        self._theme_settings.setValue("background", name)
 
     def setup_widgets(self):
         self.txtd_viewer = TXTDViewer()

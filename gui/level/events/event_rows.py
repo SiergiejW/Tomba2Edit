@@ -83,7 +83,7 @@ class RowDelegate(QStyledItemDelegate):
         pal = option.palette
         r = option.rect
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        modern = not theme.is_grey() and theme.current_theme() in ('modern', 'modern_bright', 'modern_pink')
+        modern = theme.is_modern()
         if modern:
             # The modern stylesheets paint the list from the theme's own colours; the widget palette can say
             # something else entirely (the strawberry theme's is dark under a pink pane), so read the same ones.
@@ -204,7 +204,7 @@ class RowDelegate(QStyledItemDelegate):
         widget = option.widget
         style = widget.style() if widget else self.parent().style()
         style.drawControl(QStyle.ControlElement.CE_ItemViewItem, blank, painter, widget)
-        modern = not theme.is_grey() and theme.current_theme() in ('modern', 'modern_bright', 'modern_pink')
+        modern = theme.is_modern()
         plain = QColor(theme.colours()['text']) if modern else option.palette.text().color()
         painter.save()
         painter.setFont(option.font)

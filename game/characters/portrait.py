@@ -28,6 +28,7 @@ from psx.mips import Image
 MAX_TICKS = 240
 ZIPPO = 0x80071A3C
 MINER = 0x8011E0C0  # picks the miner by slot
+RANCH_KUJARA = 0x80137748  # leans on a slope
 ACT_BUDGET = 400000
 SETTLE = 12  # frames until an actor has built its model
 
@@ -105,6 +106,7 @@ GROUPS = {
         ('Pham', 21, 0x8011039C, None),
     ),
     'Kujara · Summit': (
+        (N_('In the level'), 4, RANCH_KUJARA, None),
         (N_('Unwashed'), 5, 0x80125BA4, None),
         (N_('Washed'), 5, 0x8011F7A4, None),
         (N_('Sheared'), 5, 0x8011DDC0, 4),
@@ -126,6 +128,8 @@ GROUPS = {
         ('Rioma', 5, 0x80117984, None),
     ),
 }
+# {name: number in its group of the version whose code runs its actions}, if not the first
+ACTING = {'Kujara · Summit': 1}
 # {(area, routine): routine that creates it}, for an actor that needs data from there
 SPAWNERS = {(2, 0x8011D4E8): 0x8011D788}
 # {(area, routine): ((address, value), ...)}: the state of the game the actor needs
@@ -134,7 +138,7 @@ STATE = {
     (5, 0x8011DDC0): ((actor_sim.INSIDE, 1), (0x800BF8CD, 0xFF)),  # after "Static Explosion"
 }
 VERSION_FILE, SET_PART_MODEL = 12, 0x80051B04
-TINT, TINT_MODE = 0x18, 2  # colour added to the model in this render mode
+TINT_MODE = 2  # in this render mode a colour is added to the model
 
 # {(area, routine): model file of its room}, for rooms that load it only at some point of the story.
 # It is an index into the resources at the end of the area's IDX chunk, loaded into file slot 15.
@@ -301,6 +305,9 @@ class Stage:
             # He is small until he comes out of Tomba's pocket.
             for n in range(3):
                 self.world.mem.write(actor.address + 0xB8 + 2 * n, 2, 0xC00)
+        if actor is not None and us_handler == RANCH_KUJARA:
+            for axis in (0, 2):  # stand it upright
+                self.world.mem.write(actor.address + actor_sim.TURN + 2 * axis, 2, 0)
         return actor
 
     def swap_part(self, actor, model):
@@ -428,6 +435,8 @@ class Stage:
             if handler:
                 actor.handler = handler
                 write(at + actor_sim.CALLBACK, 4, handler)
+            if recording is not None:
+                recording.stands(self, actor)
             changes, ticks = prepare
             for offset, value in changes:
                 write(at + offset, 1, value)
@@ -494,38 +503,47 @@ class Stage:
             write(event_preview.TOMBA_SCRATCH + 2 * n, 2, int(value) & 0xFFFF)
 
     def model(self, actor, frames):
-        """(model for SMSTViewer, [transforms of each frame], pivots, [parts hidden in each frame]).
-        The character stands at the origin and faces the camera."""
-        order = list(dict.fromkeys((p.address, p.source) for parts in frames for p in parts))
-        blends = {(p.address, p.source): p.blend for parts in frames for p in parts}
+        """(model for SMSTViewer, [transforms of each frame], pivots, [parts hidden in each frame],
+        [{part: its colour} of each frame]). The character stands at the origin and faces the camera.
+        A part that fades is in the model twice: solid, and see-through for the frames with a colour."""
+        solid = lambda p: (p.address, p.source, False)
+        drawn = lambda p: (p.address, p.source, p.fade is not None)
+        order = list(dict.fromkeys(solid(p) for parts in frames for p in parts))
+        order += dict.fromkeys(drawn(p) for parts in frames for p in parts if p.fade is not None)
+        blends = {drawn(p): p.blend for parts in frames for p in parts}
         groups, out = [], dict(vertices=[], vertex_colors=[], texture_coords=[], faces=[], texture_info=[],
                                face_flags=[], face_levels=[], tri_count=0, quad_count=0, groups=[])
         for key in order:
-            groups.append(self._append(out, key[1], blends[key]))
+            groups.append(self._append(out, key[1], blends.get(key)))
         self._tint(actor, out)
+        for group in groups:
+            if order[group.index][2]:
+                first = group.first_vertex
+                out['vertex_colors'][first : first + group.vertex_count] = [[1.0] * 3] * group.vertex_count
         if not out['faces']:
             raise NoModel(_tr('No model could be read for this character.'))
-        poses, hidden = [], []
+        poses, hidden, fades = [], [], []
         nothing = np.eye(3), np.zeros(3)
         origin = self.world._position(actor.address)
         yaw = self.world.mem.read(actor.address + actor_sim.TURN + 2, 2) & 4095
         turn = VIEW_AXES @ actor_assembly.rot_y(-yaw)
         for parts in frames:
-            at = {(p.address, p.source): p for p in parts}
+            at = {drawn(p): p for p in parts}
             poses.append([
                 (turn @ at[key].matrix @ VIEW_AXES, turn @ (at[key].position - origin))
                 if key in at else nothing
                 for key in order
             ])
             hidden.append({n for n, key in enumerate(order) if key not in at})
-        return out, poses, np.zeros((len(order), 3)), hidden
+            fades.append({n: at[key].fade for n, key in enumerate(order) if key[2] and key in at})
+        return out, poses, np.zeros((len(order), 3)), hidden, fades
 
     def _tint(self, actor, out):
         read, at = self.world.mem.read, actor.address
         if read(at + actor_sim.RENDER_MODE, 1) & actor_sim.RENDER_MODE_MASK != TINT_MODE:
             return
         # Under 0x81 the game darkens by the distance from 0x7F.
-        added = [read(at + TINT + n, 1) for n in range(3)]
+        added = [read(at + actor_sim.TINT + n, 1) for n in range(3)]
         added = [(value - 0x7F if value <= 0x80 else value) / 0x80 for value in added]
         out['vertex_colors'] = [
             [f'{min(2.0, max(0.0, float(c) + more)):.6f}' for c, more in zip(color, added)]

@@ -301,6 +301,7 @@ SPRITE_CLUT = 0x5C
 PARTS = 0xC0
 DESTROY_STATE = 3
 RENDER_MODE, RENDER_MODE_MASK, SEMI_SWITCH = 0x0D, 0x0B, 0x1B
+TINT = 0x18  # the colour of render modes 2 and 3
 # f_DrawPresentationActorList's own routines for a render kind of these (area, kind): the last
 # so many parts are ends to hang a strip of texture between, whatever model they name - the
 # Windmill's collapse (0x8012A43C) and a Kujara room's (0x8013DD58), both naming group 0.
@@ -509,6 +510,8 @@ class Part:
     # render_blend: False drawn opaque, True semi-transparent, None as authored.
     blend: object = None
     address: int = 0  # emulated model-part record
+    # Render mode 3 draws every corner in this colour (1 as authored) instead of its own.
+    fade: object = None
 
 
 @dataclass
@@ -3230,6 +3233,9 @@ class World:
         if read(a + CLASS, 1) == PRESENTATION_CLASS:
             count = max(0, count - STRIP_ENDS.get((self.area_number, read(a + RENDER_KIND, 1)), 0))
         blend = self.render_blend(a)
+        fade = None
+        if read(a + RENDER_MODE, 1) & RENDER_MODE_MASK == 3:
+            fade = tuple(read(a + TINT + n, 1) / 0x80 for n in range(3))
         turn = struct.unpack("<3h", mem.bytes(a + TURN, 6))
         root_m = rot_xyz(turn)
         root_t = np.array([s32(read(a + POSITION + k * 4, 4)) / 65536.0 for k in range(3)])
@@ -3263,6 +3269,7 @@ class World:
                         posed=any(raw),
                         blend=blend,
                         address=part,
+                        fade=fade,
                     )
                 )
         actor.blank = max(actor.blank, blank)

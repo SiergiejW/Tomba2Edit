@@ -54,7 +54,9 @@ class Reader:
             addresses = take.hold.parts
             keys = dict.fromkeys((p.address, p.source) for parts in frames for p in parts)
             ghost = {i for i, (address, _) in enumerate(keys) if address in addresses}
-        model, poses, pivots, hidden = stage.model(actor, frames)
+        if not motion and not (action and action.start):
+            take.stand(stage, actor)
+        model, poses, pivots, hidden, fades = stage.model(actor, frames)
         for i in ghost:
             group = model['groups'][i]
             for v in range(group.first_vertex, group.first_vertex + group.vertex_count):
@@ -62,6 +64,7 @@ class Reader:
         cards = take.add_effects(model, hidden)
         if motion:
             poses, hidden = portrait.moved(poses, hidden, loop, motion)
+            fades = [{}] * len(poses)
             loop = 0
         pcm, error = None, ''
         if take.events and source is not None:
@@ -78,7 +81,7 @@ class Reader:
             data = load_vram(str(dat), str(idx), chunk)
             self.vram = {chunk: (data, vram_index_image(data))}
         return dict(
-            model=model, poses=poses, pivots=pivots, hidden=hidden, loop=loop, clips=clips,
+            model=model, poses=poses, pivots=pivots, hidden=hidden, fades=fades, loop=loop, clips=clips,
             number=number, vram=self.vram[chunk], chunk=chunk,
             playing=take.playing or stage.playing(actor, number),
             ghost=ghost, cards=cards, floor=take.floor, events=take.events, impacts=take.impacts, pcm=pcm, audio_error=error,
@@ -262,8 +265,9 @@ class CharacterPreview(QWidget):
         """Play a `sounds.Action`, with its movement."""
         if action.start and self.name:
             self.play.setChecked(True)
-            if self._member():
-                self.member_box.setCurrentIndex(0)  # the actions are read from the first version
+            acting = portrait.ACTING.get(self.name, 0)
+            if self.member_box.count() and self._member() != acting:
+                self.member_box.setCurrentIndex(acting)
             self._ask(self.clip_box.currentData(), action)
             return
         if action.clip is None or not self.name:
@@ -355,6 +359,7 @@ class CharacterPreview(QWidget):
         view.set_vram(*result['vram'])
         view.model_data = result['model']
         view.hidden_groups = set(result['hidden'][0])
+        view.fades = result['fades'][0]
         view.pose_first_group, view.pose_spares, view.pose = 0, {}, None
         view.pose_pivots = result['pivots']
         view.cards = result['cards']
@@ -511,6 +516,7 @@ class CharacterPreview(QWidget):
             with QSignalBlocker(control):
                 control.setValue(tick)
         self.view.hidden_groups = set(self.result['hidden'][tick])
+        self.view.fades = self.result['fades'][tick]
         self.view.set_pose(self.result['poses'][tick], self.result['pivots'])
 
     def _step(self):

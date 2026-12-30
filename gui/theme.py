@@ -33,7 +33,7 @@ from PyQt6.QtGui import QColor, QFont, QImage, QPainter, QPalette, QPen
 from PyQt6.QtWidgets import QApplication, QStyleFactory
 from gui.i18n import N_
 
-THEMES = ("grey", "modern", "modern_bright", "modern_pink", "dark", "bright")
+THEMES = ("grey", "modern", "modern_bright", "modern_pink", "modern_berry", "dark", "bright")
 DEFAULT_THEME = "grey"
 LABELS = {
     "grey": N_("Grey (default)"),
@@ -42,6 +42,15 @@ LABELS = {
     "modern": N_("Modern Dark"),
     "modern_bright": N_("Modern Bright"),
     "modern_pink": N_("Strawberry Custard"),
+    "modern_berry": N_("Dark Strawberry"),
+}
+# What is behind the model in a 3D view, by the theme it belongs to. Every theme starts with its own.
+BACKGROUNDS = {
+    "grey": N_("Blue mist"),
+    "modern": N_("Dark mist"),
+    "modern_bright": N_("Bright mist"),
+    "modern_pink": N_("Colourful sky"),
+    "modern_berry": N_("Night sky"),
 }
 
 _native_palette = None
@@ -49,6 +58,7 @@ _native_style = None
 _native_font = None
 _style_in_use = None
 _current_theme = DEFAULT_THEME
+_background = ""  # one of BACKGROUNDS, or that of the theme
 
 # Object names the stylesheets below key on.
 VIEWER_TOOLBAR = "viewerToolbar"
@@ -423,6 +433,18 @@ _GREYS = {
         "dim": "#8a4a63",
         "faint": "#c986a2",
     },
+    "modern_berry": {
+        "ground": "#1d0f18",
+        "panel": "#251420",
+        "card": "#321a29",
+        "raised": "#3b2031",
+        "hover": "#4a283d",
+        "line": "#4f2c42",
+        "line_strong": "#8a4468",
+        "text": "#fbe6ee",
+        "dim": "#c491aa",
+        "faint": "#7f5a6d",
+    },
 }
 
 # Not a modern theme (it has no modern stylesheet), but colours() supports it, so that the piano
@@ -443,22 +465,23 @@ _OTHER_COLOURS = {
 }
 
 # A theme can have its own accent; the others use ACCENT above.
-_ACCENTS = {"modern_pink": "#e2447d", "grey": "#0078d7"}
+_ACCENTS = {"modern_pink": "#e2447d", "modern_berry": "#f0578f", "grey": "#0078d7"}
 # The second colour, for themes that have one - see colours()["accent2"]. Otherwise it is the
 # accent.
-_ACCENTS_2 = {"modern_pink": "#f5b31a"}
+_ACCENTS_2 = {"modern_pink": "#f5b31a", "modern_berry": "#f0b84a"}
 
 # A 3D view's ground, per theme.
 _VIEW_GROUND = {
     "modern": (0.0, 0.0, 0.0),
     "modern_bright": (0.9, 0.9, 0.92),
     "modern_pink": (0.94, 0.9, 0.92),
+    "modern_berry": (0.07, 0.05, 0.1),
     "grey": (0.3, 0.3, 0.3),
 }
 
 # The themes in colours() with dark text on a light background. Listed by name, because the list
 # also sets the shading direction of widgets that are not painted by this module.
-_BRIGHT_MODERN = {"modern": False, "modern_bright": True, "modern_pink": True, "grey": True}
+_BRIGHT_MODERN = {"modern": False, "modern_bright": True, "modern_pink": True, "modern_berry": False, "grey": True}
 
 
 def _mix(a, b, t):
@@ -1313,10 +1336,23 @@ ROOM_VIEW = (0.0, 0.0, 0.0)
 
 
 def view_background(dark=(0.1, 0.1, 0.1)):
-    """(r, g, b) to clear a 3D view to: `dark` unless the theme has another colour."""
-    if _current_theme == "bright":
+    """(r, g, b) to clear a 3D view to: `dark` unless the background has another colour."""
+    if background() == "bright":
         return BRIGHT_VIEW
-    return _VIEW_GROUND.get(_current_theme, dark)
+    return _VIEW_GROUND.get(background(), dark)
+
+
+def background():
+    """The theme whose background the 3D views have."""
+    return _background or _current_theme
+
+
+def set_background(app, name):
+    """Give the 3D views one of BACKGROUNDS under every theme, or with "" that of the theme."""
+    global _background
+    _background = name if name in BACKGROUNDS else ""
+    for widget in app.allWidgets():
+        widget.update()
 
 
 def apply_theme(app: QApplication, name: str):

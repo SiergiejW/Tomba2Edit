@@ -229,6 +229,8 @@ def camera_settings():
 
 
 class CameraControls:
+    glides = True  # frame a new subject with a transition
+
     def __init__(self, widget, scene_radius=DEFAULT_SCENE_RADIUS):
         self.widget = widget
 
@@ -419,7 +421,8 @@ class CameraControls:
         """frame() with a transition from the current position and angles. The first framing has no
         transition, because the default camera is below the level and would show it from below.
         """
-        if not getattr(self, "_framed", False):
+        if not self.glides or not getattr(self, "_framed", False):
+            self.stop_glide()
             self.frame(centre, radius, heading, pitch, margin, lift)
             return
         start = (self.camera_x, self.camera_y, self.camera_z, self.camera_angle_h, self.camera_angle_v)

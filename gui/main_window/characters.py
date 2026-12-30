@@ -177,6 +177,7 @@ class Roster(QWidget):
         split.addWidget(left)
         split.addWidget(right)
         self.preview = CharacterPreview(owner, reader, enemy=category in SIMULATED)
+        self.preview.view.camera_controls.glides = category != 'Animals'
         split.addWidget(self.preview)
         split.setSizes([240, 560, 420])
         a, b = QVBoxLayout(left), QVBoxLayout(right)
@@ -300,11 +301,24 @@ class Roster(QWidget):
             print(f'selected: Characters | {self.category} | {name}')
         self.title.setText(name)
         self.parameters.load(name)
+        fresh = name != self.preview.name
         self.preview.show_character(name)
         if self.category in FIGHTERS:
             self.show_actions()
+            if fresh:
+                self.play_first()
         if self.category in TALKERS:
             self.show_lines()
+
+    def play_first(self):
+        """Play the first action that has something to see."""
+        for row in range(self.actions.rowCount()):
+            item = self.actions.item(row, 0)
+            action = item.data(ROLE)
+            if action.start or action.clip is not None and not self.silent(action):
+                self.actions.setCurrentItem(item)
+                self.play_action(item)
+                return
 
     def hush(self):
         for player in (self.voice, self.sample):

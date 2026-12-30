@@ -8,13 +8,16 @@ import numpy as np
 from OpenGL import GL
 from PyQt6.QtCore import Qt
 
-from formats.models.smst_viewer import SMSTViewer, UNIT_SCALE
+from formats.models.smst_viewer import HALF, SMSTViewer, UNIT_SCALE, WEIGHTS
 from gui.widgets.camera_controls import view_rotation
 
 
 class Arena(SMSTViewer):
+    shared_palettes = True  # a part that fades is drawn solid and see-through with one palette
     ghost = frozenset()
     cards = {}  # {group: the point each of its vertices turns about, nan for a solid shape}
+    fades = {}  # {group: the colour the game draws it in while it appears or vanishes}
+    _fading = None  # that of the group being drawn
     _faced = None  # what the cards were last turned for
 
     def __init__(self, parent):
@@ -54,11 +57,33 @@ class Arena(SMSTViewer):
 
     def _draw_pass(self, transparent, blend=None):
         mask = self.hidden_groups
-        self.hidden_groups = mask | self.ghost
+        self.hidden_groups = mask | self.ghost | self.fades.keys()
         try:
             super()._draw_pass(transparent, blend)
+            if transparent:
+                self._draw_fading(mask, blend)
         finally:
-            self.hidden_groups = mask
+            self.hidden_groups, self._fading = mask, None
+
+    def _draw_fading(self, mask, blend):
+        colours = {colour for group, colour in self.fades.items() if group not in mask}
+        everything = {group.index for group in self.groups}
+        for colour in colours:
+            self.hidden_groups = everything - {group for group, own in self.fades.items() if own == colour} | mask
+            self._fading = colour
+            if blend is None:  # the texels that are never see-through
+                GL.glBlendColor(*colour, 1.)
+                GL.glBlendFuncSeparate(GL.GL_CONSTANT_COLOR, GL.GL_ZERO, GL.GL_ONE, GL.GL_ZERO)
+            super()._draw_pass(True, blend)
+            GL.glBlendEquation(GL.GL_FUNC_ADD)
+            GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
+
+    def _set_blend(self, mode):
+        super()._set_blend(mode)
+        if self._fading:
+            behind = GL.GL_ONE_MINUS_SRC_ALPHA if mode == HALF else GL.GL_ONE
+            GL.glBlendColor(*(c * WEIGHTS[mode] for c in self._fading), 1.)
+            GL.glBlendFuncSeparate(GL.GL_CONSTANT_COLOR, behind, GL.GL_ZERO, GL.GL_ONE)
 
     def _draw_between_passes(self):
         if not self.ghost:
