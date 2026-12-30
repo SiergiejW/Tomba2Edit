@@ -168,7 +168,7 @@ class Roster(QWidget):
         left, right = QWidget(), QWidget()
         split.addWidget(left)
         split.addWidget(right)
-        self.preview = CharacterPreview(owner, reader)
+        self.preview = CharacterPreview(owner, reader, enemy=category == 'Enemies')
         split.addWidget(self.preview)
         split.setSizes([240, 560, 420])
         a, b = QVBoxLayout(left), QVBoxLayout(right)
@@ -199,6 +199,9 @@ class Roster(QWidget):
             self.actions.verticalHeader().hide()
             self.actions.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
             self.actions.itemClicked.connect(self.play_action)
+            self.actions.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            self.actions.customContextMenuRequested.connect(self.preview_sound)
+            self.actions.currentCellChanged.connect(self._log_action)
             b.addWidget(self.actions, 1)
             self.sound_note = QLabel()
             self.sound_note.setWordWrap(True)
@@ -234,6 +237,7 @@ class Roster(QWidget):
         self.table.setColumnWidth(2, 135)
         self.table.itemDoubleClicked.connect(self.open_line)
         self.table.itemClicked.connect(self.say_line)
+        self.table.currentCellChanged.connect(self._log_line)
         b.addWidget(self.table, 1)
         self.hint = QLabel()
         self.hint.setWordWrap(True)
@@ -256,8 +260,8 @@ class Roster(QWidget):
             self.list.addItem(item)
             if name == old:
                 self.list.setCurrentItem(item)
-        self.list.blockSignals(False)
         self.filter()
+        self.list.blockSignals(False)
         self.select()
 
     def filter(self):
@@ -271,8 +275,11 @@ class Roster(QWidget):
             self.list.setCurrentItem(first)
 
     def select(self, *_):
+        self.voice.stop()
         item = self.list.currentItem()
         name = item.data(ROLE) if item else ''
+        if name:
+            print(f'selected: Characters | {self.category} | {name}')
         self.title.setText(name)
         self.parameters.load(name)
         self.preview.show_character(name)
@@ -287,6 +294,8 @@ class Roster(QWidget):
         self.actions.setRowCount(len(actions))
         for row, action in enumerate(actions):
             name = _tr(action.name)
+            if self.category == 'Enemies' and not action.start and action.name != sounds.GRABBED:
+                name += ' · ' + _tr('Sound only')
             if not action.sure:
                 name = _tr('{0} (not certain)').format(name)
             for col, text in enumerate((name, '-' if action.sound is None else f'0x{action.sound:02X}')):
@@ -296,13 +305,47 @@ class Roster(QWidget):
                     cell.setToolTip(_tr('The code shows when this sound is played, but not clearly what the '
                                         'character does at that moment.'))
                 self.actions.setItem(row, col, cell)
-        self.sound_note.setText(_tr('Click an action to see it and hear its sound.') if actions else
-                                _tr('No actions were found in the code of this character.'))
+        if self.category == 'Enemies' and actions:
+            self.sound_note.setText(_tr('Sound follows the action. Right-click a row to audition the sample.'))
+        else:
+            self.sound_note.setText(_tr('Click an action to see it and hear its sound.') if actions else
+                                    _tr('No actions were found in the code of this character.'))
+
+    def preview_sound(self, point):
+        item = self.actions.itemAt(point)
+        if not item:
+            return
+        action = item.data(ROLE)
+        if action.sound is None:
+            return
+        menu = QMenu(self)
+        menu.addAction(_tr('Play sound'))
+        if menu.exec(self.actions.viewport().mapToGlobal(point)):
+            self.preview.play.setChecked(False)
+            self.voice.play((stats.VOLUMES[self.title.text()].area, action))
+
+    def _log_action(self, row, column, previous, *_):
+        item = self.actions.item(row, 0)
+        if row != previous and item and self.actions.hasFocus():
+            action = item.data(ROLE)
+            print(f'selected: {self.title.text()} | {action.name} | '
+                  f'sound {self.actions.item(row, 1).text()} | animation {action.clip} | pitch {action.pitch}')
+
+    def _log_line(self, row, column, previous, *_):
+        item = self.table.item(row, 3)
+        if row != previous and item and self.table.hasFocus():
+            print(f'selected: {self.title.text()} | ' + item.toolTip().replace('\n', ' | '))
 
     def play_action(self, item):
         action = item.data(ROLE)
         self.voice.stop()
-        if action.sound is not None:
+        if self.category == 'Enemies' and not action.start and action.name != sounds.GRABBED:
+            self.preview.play.setChecked(False)
+            self.sound_note.setText(_tr('No recorded action. Right-click to audition the sample.'))
+            return
+        if self.category == 'Enemies':
+            self.sound_note.setText(_tr('Sound follows the action. Right-click a row to audition the sample.'))
+        elif action.sound is not None:
             self.voice.play((stats.VOLUMES[self.title.text()].area, action))
         self.preview.show_action(action)
 
@@ -352,7 +395,7 @@ class Roster(QWidget):
                 cell = QTableWidgetItem(value)
                 cell.setData(ROLE, key)
                 cell.setData(COPIES, places)
-                cell.setToolTip(f'AREA_{line.chunk:02X} · TXTD {line.address:06X}' +
+                cell.setToolTip(f'AREA_{line.chunk:02X} · TXTD 0x{line.address:06X} · {line.master}.{line.entry} · {cells[2]}' +
                                 (f' · Event Blocks 0x{line.command:08X}' if line.command else '') +
                                 '\n' + line.text +
                                 ('\n\n' + _tr('The same text is in:') + '\n' + '\n'.join(p for p, _key in places)
@@ -398,16 +441,17 @@ class Characters(QWidget):
         super().__init__()
         self.owner = owner
         layout = QVBoxLayout(self)
-        header = QHBoxLayout()
-        header.addStretch(1)
+        self.tabs = QTabWidget()
+        tools = QWidget()
+        header = QHBoxLayout(tools)
+        header.setContentsMargins(4, 0, 0, 0)
         for label, fn in [('Refresh', self.refresh), ('Live Reload', self.live)]:
             button = QPushButton(_tr(label))
             if label == 'Live Reload':
                 button.setToolTip(owner.level_panel.viewer.live_action.toolTip())
             button.clicked.connect(fn)
             header.addWidget(button)
-        layout.addLayout(header)
-        self.tabs = QTabWidget()
+        self.tabs.setCornerWidget(tools)
         layout.addWidget(self.tabs, 1)
         self.status = QLabel()
         layout.addWidget(self.status)

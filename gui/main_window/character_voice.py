@@ -10,14 +10,74 @@ from gui.i18n import tr as _tr
 from gui.level.events.decoders import VoiceDecode
 
 
+def sound_source(owner):
+    """Snapshot pending edits on the GUI thread. Unmodified banks can be read in the worker."""
+    edits = owner.snd_edits
+    if edits.loaded():
+        return edits.rebuild()
+    beside = Path(owner.dat_file).with_name('TOMBA2.SND')
+    if beside.is_file():
+        return beside
+    image = owner.voice_image_path()
+    if not image:
+        raise ValueError(_tr('TOMBA2.SND was not found; attach the source disc to preview audio.'))
+    return str(image)
+
+
+def read_snd(source):
+    if isinstance(source, Path):
+        return source.read_bytes()
+    if isinstance(source, str):
+        from formats.audio.voices.voice import extract_file
+        return extract_file(source, 'TOMBA2.SND')
+    return source
+
+
+def soundtrack(source, exe, overlay, area, events, ticks):
+    """Stereo PCM, with the game's calls mixed at exact tick boundaries, including overlaps."""
+    import numpy as np
+    from game.events.event_preview import sound_samples
+
+    snd, exe = read_snd(source), exe.read_bytes()
+    mix = np.zeros((ticks * 1470, 2), dtype=np.int32)  # 44100 / 30
+    clips = {}
+    for tick, number, pitch, volume in events:
+        key = number, pitch, volume
+        if key not in clips:
+            samples, _, _ = sound_samples(exe, overlay, snd, area, *key)
+            clips[key] = samples
+        samples = clips[key]
+        start = tick * 1470
+        if getattr(samples, 'forever', False) and len(samples):
+            samples = np.resize(samples, mix[start:].shape)
+        target = mix[start:start + len(samples)]
+        target += samples[:len(target)]
+    return np.clip(mix, -32768, 32767).astype('<i2').tobytes()
+
+
 class LineDecode(VoiceDecode):
-    def __init__(self, link, bank, line, parent):
+    def __init__(self, image, overlay, edits, dat, bank, line, parent):
         QObject.__init__(self, parent)
-        self.args, self.worker = (link, bank, line), None
+        self.args, self.worker = (image, overlay, edits, dat, bank, line), None
+        self.links = parent.links
 
     def run(self):
-        link, bank, (chunk, _address, master, entry) = self.args
+        image, overlay, edits, dat, bank, (_, address, master, entry) = self.args
         try:
+            from formats.audio.voices.voice_link import VoiceLink
+
+            key = str(image), str(overlay), Path(overlay).stat().st_mtime_ns if overlay else 0
+            link = self.links.get(key)
+            if link is None:
+                link = VoiceLink()
+                error = link.set_image(image)
+                if error:
+                    raise ValueError(error)
+                link.set_overlay(overlay)
+                self.links[key] = link
+            link.set_edit_store(edits)
+            if bank is None:
+                bank = txtd.preview(dat, address, verbose=False)
             link.set_masters(bank['entries'])
             result = link.clip_for(bank['entries'][master]['entries'][entry], master)
         except Exception as error:
@@ -35,7 +95,7 @@ class SoundDecode(VoiceDecode):
 
         (exe, overlay, snd), (area, action) = self.args
         try:
-            result = sound_samples(exe, overlay, snd, area, action.sound, action.pitch)
+            result = sound_samples(exe, overlay, read_snd(snd), area, action.sound, action.pitch)
         except Exception as error:
             result = None, 0, str(error)
         self.emit_result(result)
@@ -79,31 +139,13 @@ class LineVoice(QObject):
         self.job.start()
 
     def _decoder(self, line):
-        return LineDecode(self._link(line[0]), self._bank(line[1]), line, self)
-
-    def _bank(self, address):
-        edit = self.owner.pending_txtd_edits.get(address)
-        if edit and edit['kind'] == 'txtd':
-            return edit['data']
-        return txtd.preview(str(self.owner.dat_file), address, verbose=False)
-
-    def _link(self, chunk):
-        from formats.audio.voices.voice_link import VoiceLink
-
         image = self.owner.voice_image_path()
         if not image:
             raise ValueError(_tr('Attach the source disc to preview this voice line.'))
-        overlay = self.owner.overlay_for_area(chunk)
-        key = str(image), str(overlay), Path(overlay).stat().st_mtime_ns if overlay else 0
-        if key not in self.links:
-            link = VoiceLink()
-            link.set_edit_store(self.owner.voice_edits)
-            error = link.set_image(image)
-            if error:
-                raise ValueError(error)
-            link.set_overlay(overlay)
-            self.links[key] = link
-        return self.links[key]
+        edit = self.owner.pending_txtd_edits.get(line[1])
+        bank = edit['data'] if edit and edit['kind'] == 'txtd' else None
+        return LineDecode(image, self.owner.overlay_for_area(line[0]), self.owner.voice_edits,
+                          str(self.owner.dat_file), bank, line, self)
 
     def _ready(self, result):
         line = self.job.line
@@ -119,10 +161,13 @@ class LineVoice(QObject):
         self.show(note)
         if samples is None:
             return
+        previous = self.buffer
         self.buffer = QBuffer(self)
         self.buffer.setData(QByteArray(self._wave(samples, rate)))
         self.buffer.open(QIODevice.OpenModeFlag.ReadOnly)
         self.player.setSourceDevice(self.buffer)
+        if previous is not None:
+            previous.deleteLater()
         self.player.play()
 
     def _wave(self, samples, rate):
@@ -141,22 +186,7 @@ class ActionSound(LineVoice):
         overlay = self.owner.bin_file_path(game_build.area_image(line[0]) + '.BIN')
         if not main or not overlay:
             raise ValueError(_tr('Open a game or project first.'))
-        return SoundDecode((Path(main).read_bytes(), Path(overlay).read_bytes(), self._snd()), line, self)
-
-    def _snd(self):
-        """TOMBA2.SND with the changes made in the SFX tab, or the one of the project or disc."""
-        edits = self.owner.snd_edits
-        if edits.loaded():
-            return edits.rebuild()
-        beside = Path(self.owner.dat_file).with_name('TOMBA2.SND')
-        if beside.is_file():
-            return beside.read_bytes()
-        image = self.owner.voice_image_path()
-        if not image:
-            raise ValueError(_tr('TOMBA2.SND was not found; attach the source disc to preview audio.'))
-        from formats.audio.voices.voice import extract_file
-
-        return extract_file(image, 'TOMBA2.SND')
+        return SoundDecode((Path(main).read_bytes(), Path(overlay).read_bytes(), sound_source(self.owner)), line, self)
 
     def _wave(self, samples, rate):
         from formats.audio.xa import wav_bytes_raw

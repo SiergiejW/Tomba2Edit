@@ -2,12 +2,16 @@
 
 import os
 from pathlib import Path
+from time import monotonic
 
-from PyQt6.QtCore import QObject, QTimer
-from PyQt6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PyQt6.QtCore import QBuffer, QIODevice, QObject, QTimer, Qt, QSignalBlocker
+from PyQt6.QtMultimedia import QAudioFormat, QAudioSink
+from PyQt6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget,
+                             QSlider, QSpinBox, QToolButton)
 
 from game.builds import game_build
-from game.characters import portrait
+from game.characters import portrait, showcase, sounds
+from gui.main_window.character_voice import sound_source, soundtrack
 from gui.i18n import tr as _tr
 from gui.level.events.decoders import VoiceDecode
 
@@ -21,7 +25,7 @@ class Reader:
         self.vram = {}  # {chunk: (bytes, index image)}
         self.busy = False
 
-    def read(self, files, name, number, member=0, action=None):
+    def read(self, files, name, number, member=0, action=None, source=None):
         """`files` is {area: (MAIN.EXE, overlay, TOMBA2.DAT, TOMBA2.IDX)}."""
         stamp = {
             path: (os.stat(path).st_mtime_ns, os.stat(path).st_size)
@@ -37,16 +41,34 @@ class Reader:
         if number is None and clips:
             number = clips[0][0]
         motion = action and action.motion
+        take = showcase.Take(action)
         if action and action.start:
-            frames, loop = stage.act(actor, action.start, portrait.PREPARE.get(name, ((), 0))), 0
+            frames, loop = stage.act(actor, action.start, portrait.PREPARE.get(name, ((), 0)), take), 0
         else:
             frames, loop = stage.frames(actor, number)
+        ghost = set()
+        if action and action.name == sounds.GRABBED:
+            if not action.start:
+                frames = [frames[n % len(frames)] for n in range(60)]
+                loop = 0
+            addresses = showcase.add_ghost(stage, actor, frames)
+            keys = dict.fromkeys((p.address, p.source) for parts in frames for p in parts)
+            ghost = {i for i, (address, _) in enumerate(keys) if address in addresses}
         model, poses, pivots, hidden = stage.model(actor, frames)
-        if action and action.start:
-            poses = portrait.from_the_side(poses)
-        elif motion:
+        for i in ghost:
+            group = model['groups'][i]
+            for v in range(group.first_vertex, group.first_vertex + group.vertex_count):
+                model['vertex_colors'][v] = [1., .49, .73]
+        take.add_effects(model, hidden)
+        if motion:
             poses, hidden = portrait.moved(poses, hidden, loop, motion)
             loop = 0
+        pcm, error = None, ''
+        if take.events and source is not None:
+            try:
+                pcm = soundtrack(source, files[stage.area][0], stage.overlay, stage.area, take.events, len(poses))
+            except Exception as exc:
+                error = str(exc)
         chunk = stage.chunk
         if chunk not in self.vram:
             from gui.level.loading.load_worker import load_vram
@@ -58,13 +80,14 @@ class Reader:
         return dict(
             model=model, poses=poses, pivots=pivots, hidden=hidden, loop=loop, clips=clips,
             number=number, vram=self.vram[chunk], chunk=chunk,
+            ghost=ghost, events=take.events, impacts=take.impacts, pcm=pcm, audio_error=error,
         )
 
 
 class ReadJob(VoiceDecode):
-    def __init__(self, reader, files, name, number, member, action, parent):
+    def __init__(self, reader, files, name, number, member, action, source, parent):
         QObject.__init__(self, parent)
-        self.args, self.worker = (reader, files, name, number, member, action), None
+        self.args, self.worker = (reader, files, name, number, member, action, source), None
 
     def run(self):
         reader, *request = self.args
@@ -77,11 +100,10 @@ class ReadJob(VoiceDecode):
 
 
 class CharacterPreview(QWidget):
-    TICK_MS = 33
-
-    def __init__(self, owner, reader):
+    def __init__(self, owner, reader, enemy=False):
         super().__init__()
-        self.owner, self.reader = owner, reader
+        self.owner, self.reader, self.enemy = owner, reader, enemy
+        self.sink = self.audio_buffer = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.setMinimumWidth(260)
@@ -101,17 +123,37 @@ class CharacterPreview(QWidget):
         row.addWidget(self.play)
         layout.addWidget(self.bar)
         from formats.models.smst_viewer import SMSTViewer
+        from gui.main_window.arena import Arena
 
-        self.view = SMSTViewer(self)
+        self.view = Arena(self) if enemy else SMSTViewer(self)
         self.view.spread_action.setVisible(False)
         self.view.setMinimumSize(260, 260)
         layout.addWidget(self.view, 1)
+        self.timeline = QWidget()
+        controls = QHBoxLayout(self.timeline)
+        controls.setContentsMargins(0, 0, 0, 0)
+        self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.frame = QSpinBox()
+        self.frame.setKeyboardTracking(False)
+        self.slider.valueChanged.connect(self.seek)
+        self.slider.sliderPressed.connect(lambda: self.play.setChecked(False))
+        self.frame.valueChanged.connect(self.seek)
+        for sign, step in (('◀', -1), ('▶', 1)):
+            button = QToolButton()
+            button.setText(sign)
+            button.setAutoRepeat(True)
+            button.clicked.connect(lambda _, delta=step: self.seek(self.tick + delta))
+            controls.addWidget(button)
+        controls.addWidget(self.slider, 1)
+        controls.addWidget(self.frame)
+        layout.addWidget(self.timeline)
+        self.timeline.hide()
         self.note = QLabel()
         self.note.setWordWrap(True)
         layout.addWidget(self.note)
-        layout.addStretch()
         self.timer = QTimer(self)
-        self.timer.setInterval(self.TICK_MS)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.timer.setInterval(16)
         self.timer.timeout.connect(self._step)
         self.retry = QTimer(self)
         self.retry.setSingleShot(True)
@@ -148,6 +190,10 @@ class CharacterPreview(QWidget):
 
     def _clear(self):
         self.timer.stop()
+        self._stop_sound()
+        self.timeline.hide()
+        self.retry.stop()
+        self.wanted = None
         self.result = self.shown = None
         self.view.model_data = None
         self.view.prepare_buffers()
@@ -177,6 +223,10 @@ class CharacterPreview(QWidget):
                 self.member_box.setCurrentIndex(0)  # the actions are read from the first version
             self._ask(self.clip_box.currentData(), action)
             return
+        if action.clip is None and action.name == sounds.GRABBED and self.name:
+            self.play.setChecked(True)
+            self._ask(self.clip_box.currentData(), action)
+            return
         if action.clip is None or not self.name:
             return
         self.play.setChecked(True)
@@ -190,6 +240,8 @@ class CharacterPreview(QWidget):
     def _ask(self, number, action=None):
         if not self.name:
             return
+        self.timer.stop()
+        self._stop_sound()
         self.wanted = self.name, number, self._member(), action
         if not self.result:
             self.note.setText(_tr('Reading the model…'))
@@ -208,8 +260,14 @@ class CharacterPreview(QWidget):
         except (OSError, ValueError) as error:
             self._fail(str(error))
             return
+        source = None
+        if self.enemy and action and action.start:
+            try:
+                source = sound_source(self.owner)
+            except (OSError, ValueError) as error:
+                self.note.setText(str(error))
         self.reader.busy = True
-        self.job = ReadJob(self.reader, files, name, number, member, action, self)
+        self.job = ReadJob(self.reader, files, name, number, member, action, source, self)
         self.job.shown = name, member, action
         self.job.decoded.connect(self._ready)
         self.job.decoded.connect(self.job.deleteLater)
@@ -231,7 +289,7 @@ class CharacterPreview(QWidget):
 
     def _ready(self, result):
         name, member, action = self.sender().shown
-        if self.wanted or (name, member) != (self.name, self._member()):
+        if self.sender() is not self.job or self.wanted or (name, member) != (self.name, self._member()):
             return  # something else was selected meanwhile
         if isinstance(result, str):
             if action and self.result:
@@ -253,6 +311,7 @@ class CharacterPreview(QWidget):
             self.clip_box.blockSignals(False)
         self.clip_box.setEnabled(bool(result['clips']))
         view = self.view
+        view.ghost = result['ghost']
         view.set_vram(*result['vram'])
         view.model_data = result['model']
         view.hidden_groups = set(result['hidden'][0])
@@ -260,44 +319,138 @@ class CharacterPreview(QWidget):
         view.pose_pivots = result['pivots']
         view.prepare_buffers()
         view.set_pose(result['poses'][0], result['pivots'])
-        if reframe:
+        if reframe or self.enemy:
             self._frame(action and (action.start or action.motion))
         self.tick = 0
+        end = len(result['poses']) - 1
+        for control in (self.slider, self.frame):
+            with QSignalBlocker(control):
+                control.setRange(0, end)
+                control.setValue(0)
+        self.frame.setSuffix(f' / {end}')
+        self.timeline.setVisible(end > 0)
+        cues = [f'{t} · 0x{n:02X}' for t, n, *_ in result['events']]
+        self.slider.setToolTip('\n'.join(cues))
         area = self.owner._area_names().get(result['chunk'], f"AREA_{result['chunk']:02X}")
         self.note.setText(
             _tr('{0} · {1} parts').format(area, len(result['poses'][0]))
             + ('' if result['clips'] else ' · ' + _tr('This model has no animation table.'))
+            + (' · ' + _tr('Simulation preview') if action else '')
+            + (' · ' + result['audio_error'] if result['audio_error'] else '')
         )
         self._sync_timer()
 
     def _frame(self, moves):
-        """Point the camera at the character, or at the whole way it moves."""
+        """Use a fixed viewing angle and fit the whole action before the first frame."""
+        import numpy as np
         from gui.widgets.camera_controls import scene_of
 
         view, poses = self.view, self.result['poses']
-        view.frame_model()
-        if not moves:
+        if not self.enemy:
+            if not moves:
+                view.frame_model()
+                return
+            points = []
+            for tick in {round(n * (len(poses) - 1) / 11) for n in range(12)}:
+                view.set_pose(poses[tick], self.result['pivots'])
+                points.extend(view._positions())
+            view.set_pose(poses[0], self.result['pivots'])
+            view.camera_controls.glide_frame(*scene_of(points), heading=0., pitch=0.)
             return
+
+        from formats.models.smst_viewer import UNIT_SCALE
+        from game.simulation.actor_assembly import rot_y
+        vertices = np.asarray(view.model_data['vertices'], dtype=float)
+        groups = [vertices[g.first_vertex:g.first_vertex + g.vertex_count] for g in view.groups]
+        # Frame the meshes that really exist on each tick. Hidden replacements at the origin
+        # and particles far beyond the model must not move the camera.
         points = []
-        for tick in {round(n * (len(poses) - 1) / 11) for n in range(12)}:
-            view.set_pose(poses[tick], self.result['pivots'])
-            points.extend(view._positions())
-        view.set_pose(poses[0], self.result['pivots'])
-        view.camera_controls.glide_frame(*scene_of(points), heading=0.0, pitch=0.0)
+        for tick, pose in enumerate(poses):
+            if tick % 4 and tick != len(poses)-1:
+                continue
+            for i, (rot, offset) in enumerate(pose):
+                if i not in self.result['hidden'][tick] and len(groups[i]):
+                    parts = groups[i] @ rot.T + offset
+                    points.extend((parts.min(axis=0), parts.max(axis=0)))
+        if not points:
+            return
+        coords = np.array(points) / UNIT_SCALE
+        low, high = coords.min(axis=0), coords.max(axis=0)
+        view.floor_y = low[1] - .045
+        view.grid_size = max(.55, (high[1] - low[1]) * .31)
+        fx = [v for v in groups[len(poses[0]):] if len(v)]
+        if fx:
+            particles = np.vstack(fx) / UNIT_SCALE
+            coords = np.vstack((coords, np.percentile(particles, (2, 98), axis=0)))
+        if self.result['impacts']:
+            coords = np.vstack((coords, [point / UNIT_SCALE for _, point in self.result['impacts']]))
+        heading, pitch = 31., 10.
+        rotation = rot_y(heading * 4096 / 360.)
+        oriented = coords @ rotation.T
+        low, high = oriented.min(axis=0), oriented.max(axis=0)
+        centre = rotation.T @ ((high + low) * .5)
+        width, height, depth = high - low
+        aspect = max(.25, view.width() / max(view.height(), 1))
+        radius = max(.4, height * .58, width * .54 / aspect) + depth * .16
+        view.scene_radius = radius
+        view.camera_controls.stop_glide()
+        view.camera_controls.frame(centre, radius, heading, pitch, margin=2.55, lift=.065)
+        view.update()
+
+    def _stop_sound(self):
+        if self.sink is not None:
+            self.sink.reset()
+        if self.audio_buffer is not None:
+            self.audio_buffer.close()
+            self.audio_buffer.deleteLater()
+            self.audio_buffer = None
+
+    def _start_sound(self):
+        self._stop_sound()
+        if not self.result['pcm']:
+            return
+        if self.sink is None:
+            fmt = QAudioFormat()
+            fmt.setSampleRate(44100)
+            fmt.setChannelCount(2)
+            fmt.setSampleFormat(QAudioFormat.SampleFormat.Int16)
+            self.sink = QAudioSink(fmt, self)
+            self.sink.setBufferSize(1470 * 4)
+        self.audio_buffer = QBuffer(self)
+        self.audio_buffer.setData(self.result['pcm'][self.tick * 1470 * 4:])
+        self.audio_buffer.open(QIODevice.OpenModeFlag.ReadOnly)
+        self.sink.start(self.audio_buffer)
 
     def _sync_timer(self, *_):
+        self.timer.stop()
+        self._stop_sound()
         if self.result and len(self.result['poses']) > 1 and self.play.isChecked() and self.isVisible():
+            self._start_sound()
+            self.epoch = monotonic() - self.tick / 30
             self.timer.start()
-        else:
-            self.timer.stop()
+
+    def seek(self, frame):
+        if not self.result:
+            return
+        self.play.setChecked(False)
+        self._display(max(0, min(frame, len(self.result['poses'])-1)))
+
+    def _display(self, tick):
+        self.tick = tick
+        for control in (self.slider, self.frame):
+            with QSignalBlocker(control):
+                control.setValue(tick)
+        self.view.hidden_groups = set(self.result['hidden'][tick])
+        self.view.set_pose(self.result['poses'][tick], self.result['pivots'])
 
     def _step(self):
-        poses = self.result['poses']
-        self.tick += 1
-        if self.tick >= len(poses):
-            self.tick = self.result['loop'] or 0
-        self.view.hidden_groups = set(self.result['hidden'][self.tick])
-        self.view.set_pose(poses[self.tick], self.result['pivots'])
+        tick = int((monotonic() - self.epoch) * 30)
+        if tick >= len(self.result['poses']):
+            self._display(self.result['loop'] or 0)
+            self._sync_timer()
+        elif tick != self.tick:
+            self._display(tick)
+
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -307,4 +460,5 @@ class CharacterPreview(QWidget):
     def hideEvent(self, event):
         super().hideEvent(event)
         self.timer.stop()
+        self._stop_sound()
         self.retry.stop()

@@ -18,6 +18,7 @@ STUNNED = N_('Stunned')
 HIT = N_('Hit by a weapon')
 KNOCKED = N_('Knocked away')
 GONE = N_('Disappears')
+TRANSFORM = N_('Hit by Tomba · transformation')
 RUNS = N_('Runs')
 ATTACKS = N_('Attacks')
 SHRINKS = N_('Shrinks for "Ball to the Pigs"')
@@ -111,7 +112,8 @@ ACTIONS = {
         _act(N_('Flies down'), 1, 3),
         _act(SHOOTS, 1, 1, sound=0x8D),
         _act(MOVE[0], 1, 2),
-        Action(GONE, 0x8C),
+        _act(TRANSFORM, 2, 11),
+        _act(GONE, 2, 0, sound=0x8C),
     ),
     'Crab': (
         _act(ATTACK[0], 1, 2, sound=0x8E),

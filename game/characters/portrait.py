@@ -362,7 +362,7 @@ class Stage:
         loop = clip.starts[clip.loop_start] if clip.loop_start is not None and clip.duration <= MAX_TICKS else None
         return out, loop
 
-    def act(self, actor, start, prepare=((), 0)):
+    def act(self, actor, start, prepare=((), 0), recording=None):
         """The parts at each tick of an action (`sounds.Start`), run by the character's own code."""
         world, at = self.world, actor.address
         read, write = world.mem.read, world.mem.write
@@ -385,6 +385,8 @@ class Stage:
             first = last = world._position(at)
             shift, out = np.zeros(3), []
             self._put_tomba(at, start.ahead, start.above)
+            if recording is not None:
+                recording.begin(self, actor, models, out)
             for _tick in range(start.ticks):
                 world._run_free(actor, ACT_BUDGET)
                 if actor.dead or _tick and tuple(read(at + 4 + n, 1) for n in range(2)) != tuple(start.state[:2]):
@@ -398,7 +400,13 @@ class Stage:
                 if np.linalg.norm(here + shift - first) > FAR:
                     break
                 out.append([replace(part, position=part.position + shift) for part in world._parts(actor, models)])
+                if recording is not None:
+                    recording.capture(shift, out)
+            if recording is not None:
+                recording.finish(actor.dead, shift, out)
         finally:
+            if recording is not None:
+                recording.restore()
             world.restore(before)
         if not any(out):
             raise NoModel(_tr('This action could not be shown.'))

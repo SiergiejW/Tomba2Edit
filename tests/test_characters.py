@@ -16,6 +16,17 @@ ROOT = Path(__file__).resolve().parents[1] / 'tomba2'
 
 
 class SpeakerTests(unittest.TestCase):
+    def test_channel_zero_is_read_from_code_without_probing_the_disc(self):
+        from formats.audio.voices import voice
+
+        # A05, master 8 (Koma). The channel is cleared with addu, not addiu.
+        words = [0x3C028014, 0x244209BC, 0x00003821, 0x0804EAFB, 0x00003021]
+        anchor = voice._case_anchor(lambda at: words[at // 4], 8)
+        self.assertEqual(anchor, (0, 0x8014, 0x09BC))
+        overlay = ROOT / 'BIN' / 'A05.BIN'
+        if overlay.exists() and voice.find_overlay_base(overlay) == 0x80108F9C:
+            self.assertEqual(voice.read_dispatch(overlay)[8], (0x37A20, 0, 0))
+
     def test_animation_and_gesture(self):
         def command(number, flags, value):
             return event_script.Command(number*8, struct.pack('<HHhh', number, flags, value, 0))
