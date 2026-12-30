@@ -149,12 +149,15 @@ class PlacementUiTests(unittest.TestCase):
         z = mvp @ (0, 0, -5, 1)
         front = np.full((8, 8), (z[2] / z[3] + 1) / 2)
         overlay = TagOverlay(self.panel.viewer)
-        for at, shown in ((-4, 1.0), (-5, 1.0), (-5.26, 0.5), (-9, None)):
+        for at, shown in ((-3, 1.0), (-4, 1.0), (-5, 0.8), (-5.26, 0.4), (-7, None)):
             tags = [((0, 0, at), ("{0} 0.1", "door", True), (1, 1, 1))]
             overlay.sync(tags, 1.0, mvp, 200, 200, lambda: front, 0.2)
             self.assertEqual(
                 [round(tag[4], 1) for tag in overlay.shown], [] if shown is None else [shown], at
             )
+        for at, shown in ((-4, 1.0), (-6, 0.5), (-8, None)):  # nothing in front: only the distance counts
+            overlay.sync([((0, 0, at), "1", (1, 1, 1))], 1.0, mvp, 200, 200)
+            self.assertEqual([tag[4] for tag in overlay.shown], [] if shown is None else [shown], at)
 
     def test_palette_shares_only_viewport_column_and_has_all_presets(self):
         palette = self.panel.palette

@@ -476,8 +476,10 @@ def options(panel):
     dialog.deleteLater()
 
 
-def _cleanup(process, work, video=None):
+def _cleanup(process, work, video=None, disc=None):
     process.wait()
+    if disc is not None:
+        disc.close()  # an open view of the file would keep the folder
     try:
         if video is not None:
             from PyQt6.QtCore import QSettings
@@ -500,34 +502,71 @@ class _Folder:
 
 
 def live_reload(panel):
+    """Update the running test, or start one if there is none."""
     if not panel.scene or panel._loading:
         QMessageBox.information(panel, _tr('Live Reload'), _tr('Load a level in the Level Editor first.'))
         return
-    if panel.viewer.test_action.isEnabled():
-        launch(panel, repeat=True, reload=True)
+    if not panel.viewer.test_action.isEnabled():
+        return
+    session = getattr(panel, '_live_session', None)
+    if session and session.alive() and session.project == str(panel.window().dat_file):
+        update(panel, session)
+    else:
+        launch(panel, repeat=True)
 
 
-def launch(panel, *, repeat=False, reload=False):
-    from gui.level.playtest.live import Session, Snapshot, local_port
+def update(panel, session):
+    """Put the project's changes into the running test."""
+    from gui.level.playtest import live
 
     window = panel.window()
-    work = None
-    previous_session = getattr(panel, '_live_session', None) if reload else None
-    if previous_session and previous_session.project != str(window.dat_file):
-        previous_session = None
-    snapshot = None
-    applied = False
+    result = problem = None
+
+    def compare(files, source, voice):
+        nonlocal result, problem
+        try:
+            if os.path.normcase(source) != os.path.normcase(session.source):
+                raise live.NeedsRestart(_tr('The test was made from another disc.'))
+            result = session.update(dict(files), _sectors(voice), dict(window.movie_panel.replaced))
+        except (OSError, ValueError, struct.error) as error:
+            problem = error
+        return True
+
+    panel.viewer.test_action.setEnabled(False)
+    work = _Folder()
+    try:
+        target = str(Path(work.name) / 'Playtest.bin')
+        window.export_bin(test_run=session.selection[1], target=target, test_ready=compare)
+    finally:
+        work.cleanup()
+        panel.viewer.test_action.setEnabled(bool(panel.scene and not panel._loading))
+    if result is not None:
+        window.statusBar().showMessage(result.message(), 10000)
+        panel.viewer.show_status(result.message(), done=True)
+    elif isinstance(problem, live.Busy):
+        QMessageBox.information(panel, _tr('Live Reload'), str(problem))
+    elif problem is not None:
+        text = _tr('The running test was not changed. F5 starts a new test with all changes.')
+        QMessageBox.warning(panel, _tr('Live Reload'), f'{problem}\n\n{text}')
+
+
+def _sectors(voice):
+    return dict(voice.sectors) if voice else {}
+
+
+def launch(panel, *, repeat=False):
+    from gui.level.playtest import live, live_disc
+
+    window = panel.window()
+    work = disc = None
+    built = {}
+    quick = os.name == 'nt' and window._theme_settings.value('playtest/quick', True, bool)
 
     def prepare_test(files, source, voice):
-        nonlocal snapshot, applied
-        snapshot = Snapshot.capture(files, source, voice)
-        if previous_session:
-            try:
-                applied = previous_session.update(snapshot)
-            except (OSError, ValueError) as error:
-                # Do not silently discard a running test after a failed RAM write.
-                raise ValueError(_tr('Live Reload failed. Start a new Test run.') + ' ' + str(error)) from error
-        return applied
+        built.update(files=dict(files), source=source, sectors=_sectors(voice))
+        if quick:
+            live.prepare(files, selection[1], lambda name: live_disc.read_file(source, name))
+        return False
 
     try:
         selection = getattr(panel, '_last_test_run', None) if repeat else None
@@ -561,28 +600,20 @@ def launch(panel, *, repeat=False, reload=False):
         cue = window.export_bin(test_run=run, target=target, test_ready=prepare_test)
         if not cue:
             work.cleanup()
-            if applied:
-                message = {
-                    'movement': _tr('Movement updated in DuckStation and verified.'),
-                    'actors': _tr('Updated active actors until respawn. F5 rebuilds the test disc.'),
-                    'unchanged': _tr('No new changes. F5 starts a fresh test.'),
-                }[applied]
-                window.statusBar().showMessage(message, 10000)
-                panel.viewer.show_status(message, done=True)
             return
         extra = []
         video = None
         port = None
         from gui.level.playtest import quick_start
 
-        if os.name == 'nt' and window._theme_settings.value('playtest/quick', True, bool):
+        if quick:
             try:
                 video = quick_start.VideoPreferences(
                     executable,
                     window._theme_settings.value('playtest/rememberVideo', True, bool),
                     panel.scene.build_name,
                 )
-                port = local_port()
+                port = live.local_port()
                 executable, extra = quick_start.prepare(executable, cue, video, live_port=port)
             except (OSError, ValueError, configparser.Error) as exc:
                 port = None
@@ -603,24 +634,25 @@ def launch(panel, *, repeat=False, reload=False):
                     return
         if not extra:
             extra = quick_start.boot_program(cue, panel.scene.build_name)
+        if port:
+            disc = live_disc.Disc(Path(cue).with_suffix('.bin'))
+            session = live.Session(
+                None, port, str(window.dat_file), built['source'], selection, built['files'],
+                built['sectors'], dict(window.movie_panel.replaced), disc,
+            )
         process = subprocess.Popen(
             [str(executable), '-batch', '-fastboot', *extra, cue], cwd=executable.parent
         )
         panel._last_test_run = selection
-        panel._live_session = Session(process, port, snapshot, str(window.dat_file)) if port else None
-        threading.Thread(target=_cleanup, args=(process, work, video), daemon=True).start()
-        message = _tr('Test run started in DuckStation.')
-        if previous_session and previous_session.process.poll() is None and port:
-            # Only replace an isolated, memory-card-free test after its
-            # successor was built and launched successfully.
-            try:
-                previous_session.process.terminate()
-                message = _tr('Reloaded the test from its starting point.')
-            except OSError:
-                message = _tr('New test started. Close the previous test window manually.')
-        panel.viewer.show_status(message, done=True)
-        window.statusBar().showMessage(message, 8000)
+        panel._live_session = None
+        if port:
+            session.process = process
+            panel._live_session = session
+        threading.Thread(target=_cleanup, args=(process, work, video, disc), daemon=True).start()
+        panel.viewer.show_status(_tr('Test run started in DuckStation.'), done=True)
     except (ValueError, OSError) as exc:
+        if disc is not None:
+            disc.close()
         if work is not None:
             work.cleanup()
         QMessageBox.warning(panel, _tr('Test run'), str(exc))

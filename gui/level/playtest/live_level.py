@@ -68,7 +68,6 @@ class Archive:
 
 def _grow(archive, page, key, count):
     """Insert `count` zero bytes after one file. Everything behind it moves."""
-    chunk = archive.pages[page]
     start, at = archive.ranges(page)[key]
     kind, number = key[:2]
     for n, c in enumerate(archive.pages):
@@ -89,7 +88,6 @@ def _grow(archive, page, key, count):
             for s, e in c['trail_ranges']
         ]
     archive.dat = archive.dat[:at] + bytes(count) + archive.dat[at:]
-    assert chunk is archive.pages[page]
 
 
 def reserve(dat, idx, page, area_base):
@@ -203,8 +201,9 @@ def delta(debug, base, known, desired, *, label='', strict=True):
     if not len(rows):
         return changes, left
     for run in np.split(rows, np.flatnonzero(np.diff(rows) > 16) + 1):
-        for a in range(int(run[0]), int(run[-1]) + 1, PACKET):
-            b = min(a + PACKET, int(run[-1]) + 1)
+        first, last = int(run[0]) & ~3, min(int(run[-1]) + 4 & ~3, len(goal))  # whole words
+        for a in range(first, last, PACKET):
+            b = min(a + PACKET, last)
             now = np.frombuffer(debug.read(base + a, b - a), np.uint8)
             if (now == goal[a:b]).all():
                 continue

@@ -1,13 +1,13 @@
-"""The disc image of a running test, changed while the emulator reads it.
+"""The disc of a running test, changed while the emulator reads it.
 
-DuckStation opens the image so that no other program can open it for writing. A view of the file that
-was mapped earlier still works, so the image is mapped before the emulator starts. The game reads the
-changed sectors the next time it loads them.
+DuckStation lets no other program write to an open image, so a test makes it load the whole image into
+its memory first. The changed sectors are written into that copy, and the game reads them the next time
+it loads them. The image file stays as it was built.
 """
 
+import ctypes
+from ctypes import wintypes
 import mmap
-import os
-import threading
 
 import numpy as np
 
@@ -16,61 +16,62 @@ from disc.iso9660 import ISO9660Reader
 from formats.archive.bin_writer import _records
 
 SECTOR, DATA_AT, DATA = cdsector.SECTOR, cdsector.DATA_AT, cdsector.DATA_LEN
+FIRST = 16  # the volume descriptor: no other sector is the same
 
 
-class _WindowsView:
-    """A writable view of a file that keeps no handle open. Python's mmap keeps one."""
+class _Region(ctypes.Structure):
+    _fields_ = [
+        ('base', ctypes.c_void_p),
+        ('allocation', ctypes.c_void_p),
+        ('allocation_protect', wintypes.DWORD),
+        ('partition', wintypes.WORD),
+        ('size', ctypes.c_size_t),
+        ('state', wintypes.DWORD),
+        ('protect', wintypes.DWORD),
+        ('type', wintypes.DWORD),
+    ]
 
-    def __init__(self, path):
-        import ctypes
-        from ctypes import wintypes
 
-        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
-        kernel.CreateFileW.restype = kernel.CreateFileMappingW.restype = wintypes.HANDLE
-        kernel.CreateFileW.argtypes = [wintypes.LPCWSTR] + [wintypes.DWORD] * 2 + [ctypes.c_void_p] + [
-            wintypes.DWORD
-        ] * 2 + [wintypes.HANDLE]
-        kernel.CreateFileMappingW.argtypes = [wintypes.HANDLE, ctypes.c_void_p] + [wintypes.DWORD] * 3 + [
-            wintypes.LPCWSTR
+class Memory:
+    """The memory of an emulator that this program started."""
+
+    def __init__(self, process):
+        self.kernel = kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        self.handle = wintypes.HANDLE(int(process._handle))  # Popen's own, with full access
+        copy = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t]
+        kernel.ReadProcessMemory.argtypes = copy + [ctypes.POINTER(ctypes.c_size_t)]
+        kernel.WriteProcessMemory.argtypes = copy + [ctypes.POINTER(ctypes.c_size_t)]
+        kernel.VirtualQueryEx.argtypes = [
+            wintypes.HANDLE, ctypes.c_void_p, ctypes.POINTER(_Region), ctypes.c_size_t
         ]
-        kernel.MapViewOfFile.restype = ctypes.c_void_p
-        kernel.MapViewOfFile.argtypes = [wintypes.HANDLE] + [wintypes.DWORD] * 3 + [ctypes.c_size_t]
-        kernel.UnmapViewOfFile.argtypes = [ctypes.c_void_p]
-        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-        read_write, share, existing = 0xC0000000, 7, 3
-        file = kernel.CreateFileW(str(path), read_write, share, None, existing, 0, None)
-        if file == wintypes.HANDLE(-1).value:
+        kernel.VirtualQueryEx.restype = ctypes.c_size_t
+
+    def regions(self, least):
+        """[(address, size)] of private writable memory of at least `least` bytes."""
+        address, region, out = 0, _Region(), []
+        while self.kernel.VirtualQueryEx(self.handle, address, ctypes.byref(region), ctypes.sizeof(region)):
+            start = region.base or 0
+            committed, private, writable = 0x1000, 0x20000, 0x04
+            if (region.state, region.type, region.protect) == (committed, private, writable):
+                if region.size >= least:
+                    out.append((start, region.size))
+            address = start + region.size
+            if address >= 1 << 47:
+                break
+        return out
+
+    def read(self, address, count):
+        buffer, done = ctypes.create_string_buffer(count), ctypes.c_size_t()
+        if not self.kernel.ReadProcessMemory(self.handle, address, buffer, count, ctypes.byref(done)):
             raise ctypes.WinError(ctypes.get_last_error())
-        try:
-            size = os.path.getsize(path)
-            mapping = kernel.CreateFileMappingW(file, None, 4, 0, 0, None)  # PAGE_READWRITE
-            if not mapping:
-                raise ctypes.WinError(ctypes.get_last_error())
-            try:
-                self.address = kernel.MapViewOfFile(mapping, 2, 0, 0, 0)  # FILE_MAP_WRITE
-                if not self.address:
-                    raise ctypes.WinError(ctypes.get_last_error())
-            finally:
-                kernel.CloseHandle(mapping)
-        finally:
-            kernel.CloseHandle(file)
-        self.array = np.frombuffer((ctypes.c_ubyte * size).from_address(self.address), np.uint8)
-        self._unmap = kernel.UnmapViewOfFile
+        return buffer.raw[: done.value]
 
-    def close(self):
-        self.array = None
-        self._unmap(self.address)
-
-
-class _View:
-    def __init__(self, path):
-        with open(path, 'r+b') as f:
-            self._map = mmap.mmap(f.fileno(), 0)
-        self.array = np.frombuffer(self._map, np.uint8)
-
-    def close(self):
-        self.array = None
-        self._map.close()
+    def write(self, address, data):
+        done = ctypes.c_size_t()
+        if not self.kernel.WriteProcessMemory(self.handle, address, data, len(data), ctypes.byref(done)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        if done.value != len(data):
+            raise OSError('Only a part of the sector was written.')
 
 
 def records(path):
@@ -88,20 +89,40 @@ def read_file(path, name):
 
 class Disc:
     def __init__(self, path):
+        self.path = str(path)
         self.records = records(path)
-        self.lock = threading.Lock()
-        self.view = (_WindowsView if os.name == 'nt' else _View)(path)
+        self.image = np.memmap(self.path, np.uint8, 'r')
+        self.changed = {}  # sector -> raw bytes, where the emulator's copy differs from the file
+        self.memory = self.address = None
 
     def close(self):
-        with self.lock:
-            view, self.view = self.view, None
-            if view is not None:
-                view.close()
+        self.image = None
 
-    def _raw(self, lba, count):
-        if self.view is None:
-            raise OSError('The test disc is closed.')
-        raw = self.view.array[lba * SECTOR : (lba + count) * SECTOR]
+    def attach(self, process):
+        """Find the image in the emulator's memory. False if it is not there."""
+        if self.address is not None:
+            return True
+        memory = Memory(process)
+        first = self._file(FIRST, 1).tobytes()
+        checks = [
+            lba + sector
+            for lba, size in self.records.values()
+            for sector in (0, -(-size // DATA) - 1)
+            if size and (lba + sector + 1) * SECTOR <= len(self.image)
+        ]
+        # The buffer can start a little into its region.
+        for start, size in memory.regions(len(self.image)):
+            at = memory.read(start, min(size, FIRST * SECTOR + SECTOR + 0x2000)).find(first)
+            base = start + at - FIRST * SECTOR
+            if at >= 0 and all(
+                memory.read(base + lba * SECTOR, SECTOR) == self._file(lba, 1).tobytes() for lba in checks
+            ):
+                self.memory, self.address = memory, base
+                return True
+        return False
+
+    def _file(self, lba, count):
+        raw = self.image[lba * SECTOR : (lba + count) * SECTOR]
         if len(raw) != count * SECTOR:
             raise ValueError('Sector outside the test disc.')
         return raw.reshape(count, SECTOR)
@@ -110,33 +131,49 @@ class Disc:
         return -(-self.records[name][1] // DATA)
 
     def read(self, name):
-        with self.lock:
-            lba, size = self.records[name]
-            return self._raw(lba, self.sectors(name))[:, DATA_AT : DATA_AT + DATA].tobytes()[:size]
+        lba, size = self.records[name]
+        count = self.sectors(name)
+        data = self._file(lba, count)[:, DATA_AT : DATA_AT + DATA].copy()
+        for sector, raw in self.changed.items():
+            if lba <= sector < lba + count:
+                data[sector - lba] = np.frombuffer(raw, np.uint8)[DATA_AT : DATA_AT + DATA]
+        return data.tobytes()[:size]
 
     def changes(self, name, data):
         """[(sector, raw bytes)] that make `name` hold `data`, which fits the file's sectors."""
-        lba = self.records[name][0]
+        lba, size = self.records[name]
         count = -(-len(data) // DATA)
         if count > self.sectors(name):
             raise ValueError(f'{name} is too large.')
+        now = np.frombuffer(self.read(name).ljust(self.sectors(name) * DATA, b'\0'), np.uint8)
+        now = now.reshape(-1, DATA)[:count]
         wanted = np.frombuffer(data.ljust(count * DATA, b'\0'), np.uint8).reshape(count, DATA)
-        with self.lock:
-            raw = self._raw(lba, count)
-            rows = np.flatnonzero((raw[:, DATA_AT : DATA_AT + DATA] != wanted).any(axis=1))
-            if not len(rows):
-                return []
-            block = raw[rows].copy()
+        rows = np.flatnonzero((now != wanted).any(axis=1))
+        if not len(rows):
+            return []
+        block = self._file(lba, count)[rows].copy()
         block[:, DATA_AT : DATA_AT + DATA] = wanted[rows]
         built = cdsector.rebuild_many(block.tobytes())
         return [(lba + int(row), built[i * SECTOR : (i + 1) * SECTOR]) for i, row in enumerate(rows)]
 
     def write(self, sectors):
-        """Write [(sector, raw bytes)]. Returns the same list with the earlier bytes."""
-        old = []
-        with self.lock:
+        """Write [(sector, raw bytes)] into the emulator's copy. On an error it is as before."""
+        done = []
+        try:
             for lba, raw in sectors:
-                row = self._raw(lba, 1)[0]
-                old.append((lba, row.tobytes()))
-                row[:] = np.frombuffer(raw, np.uint8)
-        return old
+                old = self.changed.get(lba) or self._file(lba, 1).tobytes()
+                address = self.address + lba * SECTOR
+                if self.memory.read(address, SECTOR) != old:
+                    raise ValueError(f'Sector {lba} of the test disc is not where it was.')
+                self.memory.write(address, raw)
+                done.append((lba, old))
+                self.changed[lba] = raw
+        except (OSError, ValueError):
+            self.undo(done)
+            raise
+        return done
+
+    def undo(self, done):
+        for lba, old in reversed(done):
+            self.memory.write(self.address + lba * SECTOR, old)
+            self.changed[lba] = old

@@ -10,6 +10,7 @@ import numpy as np
 from game.objects import save_points
 from gui.level.drawing.map_symbols import Symbol, symbol_size
 from gui.level.drawing.view_constants import BADGE_REACH, UNIT_SCALE
+from gui.level.drawing.view_tags import FAR, distance_opacity
 
 
 class ViewLabelsMixin:
@@ -76,12 +77,6 @@ class ViewLabelsMixin:
         self._warp_depth_key, self._warp_depth_time, self._warp_depth_image = key, now, depth
         return depth
 
-    @staticmethod
-    def _warp_text_opacity(distance):
-        """Fade the destination label in between 8000 and 4000 game units."""
-        amount = min(1.0, max(0.0, (8.0 - distance) / 4.0))
-        return amount * amount * (3.0 - 2.0 * amount)
-
     def _sync_warp_labels(self):
         """Small doors, solid nearby and faded as a whole behind distant geometry."""
         widgets = getattr(self, '_warp_text_widgets', [])
@@ -146,8 +141,8 @@ class ViewLabelsMixin:
                 )
                 # The text is hidden when the whole door is covered. Checking only the centre pixel
                 # would show it around the edge of an obstacle.
-                if distance <= 8.0:
-                    text_opacity = self._warp_text_opacity(distance) * (1.0 - fraction * (1.0 - opacity))
+                if distance <= FAR:
+                    text_opacity = float(distance_opacity(distance)) * (1.0 - fraction * (1.0 - opacity))
                     # Eased toward its target, so a change in what the depth read-back sees is a fade, not a jump.
                     target = 255.0 * text_opacity
                     shown = getattr(label, 'warp_shown', None)

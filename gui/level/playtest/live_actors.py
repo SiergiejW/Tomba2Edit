@@ -69,11 +69,9 @@ def plan(rows, area, name, main, before, after):
         if volume.area != area:
             continue
         try:
-            old, new = (
-                cylinder(volume, data)
-                for data in (before, after)
-                if stats.read_volume(volume, {gs.MAIN: main, name: data})
-            )
+            for data in (before, after):
+                stats.read_volume(volume, {gs.MAIN: main, name: data})  # an error if the code differs
+            old, new = cylinder(volume, before), cylinder(volume, after)
         except (ValueError, struct.error, IndexError):
             continue
         if old != new:

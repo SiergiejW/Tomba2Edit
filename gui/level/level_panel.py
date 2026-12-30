@@ -1546,7 +1546,8 @@ class LevelEditorPanel(
     def _undo_changed(self):
         self.undo_button.setEnabled(bool(self.undo.undo_stack))
         self.redo_button.setEnabled(bool(self.undo.redo_stack))
-        if self.scene is not None and not getattr(self, "_loading", False):
+        # Reopening the files keeps the old scene on screen while no level is chosen yet.
+        if self.scene is not None and self.chunk is not None and not getattr(self, "_loading", False):
             self.show_memory()
 
     def _close_events(self):

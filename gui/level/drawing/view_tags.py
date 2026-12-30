@@ -12,7 +12,14 @@ from gui.i18n import tr as _tr
 
 CLOSE = 0.06  # a surface this near under its name does not hide it, view units
 FAINTEST = 0.08  # below this a name is left out
+NEAR, FAR = 4.0, 8.0  # a name fades out between these distances from the camera, view units
 REFRESH = 0.3  # how often a view standing still looks again at what hides them, seconds
+
+
+def distance_opacity(distance):
+    """1 up to NEAR and 0 from FAR on. The warps' names use it too."""
+    amount = np.clip((FAR - distance) / (FAR - NEAR), 0.0, 1.0)
+    return amount * amount * (3.0 - 2.0 * amount)
 
 
 def _plane_kind(kind):
@@ -88,11 +95,16 @@ class TagOverlay(QWidget):
             self.resize(self.parentWidget().size())
             self.update()
 
-    @staticmethod
-    def _opacity(mvp, x, y, w, visible, depth, reach):
+    def _opacity(self, mvp, x, y, w, visible, depth, reach):
         out = np.ones(len(w))
         length = float(mvp[3, :3] @ mvp[3, :3])
-        if depth is None or length < 1e-12 or not visible.any():
+        if length < 1e-12 or not visible.any():  # without perspective there is no distance
+            return out
+        rows = mvp[[0, 1, 3]]
+        eye = np.linalg.solve(rows[:, :3], -rows[:, 3])  # the point where x, y and w are all 0
+        out = distance_opacity(np.linalg.norm(self._points[:, :3] - eye, axis=1))
+        visible = visible & (out >= FAINTEST)
+        if depth is None or not visible.any():
             return out
         image = depth()
         rows, columns = image.shape
@@ -115,7 +127,7 @@ class TagOverlay(QWidget):
         ratio = float(mvp[2, :3] @ mvp[3, :3]) / length  # z = ratio * w + rest
         rest = float(mvp[2, 3] - ratio * mvp[3, 3])
         behind = np.maximum(w[at] - rest / np.minimum(front - ratio, -1e-9) - CLOSE, 0.0)
-        out[at] = 1 / (1 + (behind / reach) ** 2)
+        out[at] /= 1 + (behind / reach) ** 2
         return out
 
     def paintEvent(self, _event):

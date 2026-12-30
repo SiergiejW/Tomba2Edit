@@ -190,6 +190,7 @@ def prepare(executable, cue, video=None, *, live_port=None):
     config = _settings(executable, video.game_ini if video else GAME_INI)
     if live_port:
         config['Debug'] = {'EnableGDBServer': 'true', 'GDBServerPort': str(live_port)}
+        config['CDROM']['LoadImageToRAM'] = 'true'  # Live Reload changes this copy of the image
     if video is not None:
         video.restore(config, QSettings('Tomba2Edit', 'Tomba2Edit'))
     destination = Path(cue).parent / 'DuckStation'
