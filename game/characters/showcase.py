@@ -195,6 +195,7 @@ class Take:
         self.held = {}
         self.still = None  # the shadow, when it is the same at every tick
         self.tick = 0
+        self.roped = set()  # addresses of the sprites that also draw something with their draw routine
         self.draws = False  # the actor's own lines, polygons and sprites are effects too
 
     def stands(self, stage, actor):
@@ -313,6 +314,8 @@ class Take:
             if w.mem.read(obj.address + sim.BANK, 4) in self.banks:
                 w._sprite(obj, self.banks)
                 sprites.extend(self.sprite(obj, here))
+                if obj.address in self.roped:
+                    painters.append(obj)
             elif not pieces or w.mem.read(obj.address + sim.DRAW, 4):
                 painters.append(obj)
         polys = [(self.shadows[-1], None)] if self.shadows[-1] else []

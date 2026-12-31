@@ -140,4 +140,5 @@ class MoveTake(showcase.Take):
             roped = kind == 1 or kind == 0x10 and mem.read(actor.address + showcase.KIND, 1) == 1
             if actor.pool == ATTACK_POOL and roped and not actor.dead:
                 mem.write(actor.address + sim.DRAW, 4, _main(DRAW_ROPE))
+                self.roped.add(actor.address)
         super().capture(shift, out)

@@ -8,12 +8,28 @@ from functools import lru_cache
 import re
 import struct
 
+import numpy as np
+
 from game.native_code import code_index
 
 OVERLAY = 0x80108F9C
+PAIR = 16  # the most instructions between a lui and its addiu
 BLOCK = 0x800  # the longest script or table that is searched back to its start
 _WORD = re.compile(r'\b[A-Za-z_]\w*|\b0x80[0-9a-f]{6}\b')
 _PLACE = re.compile(r'_?(?:LAB|DAT|UNK|PTR(?:_\w+?)?)_(?:[A-Z0-9]+__)?(80[0-9a-f]{6})(?:_(\d))?|(0x80[0-9a-f]{6})')
+
+
+def is_referenced(data, address):
+    """Whether program `data` calls `address`, jumps to it, or contains it as a pointer or a lui/addiu pair."""
+    words = np.frombuffer(data, '<u4', len(data) // 4)
+    target = (address & 0x0FFFFFFF) >> 2
+    if np.isin(words, (address, 0x0C000000 | target, 0x08000000 | target)).any():
+        return True
+    lui = 0x3C000000 | (address + 0x8000) >> 16 & 0xFFFF
+    for at in np.nonzero((words >> 26 == 9) & (words & 0xFFFF == address & 0xFFFF))[0]:
+        if (words[max(0, at - PAIR) : at] & 0xFC00FFFF == lui).any():
+            return True
+    return False
 
 
 @lru_cache(maxsize=None)
