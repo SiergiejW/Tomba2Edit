@@ -42,7 +42,7 @@ OPENINGS = {
     21: ((12346, -4117, 8818), (12433, -2846, 10829)),
 }
 # The intro has no entrance: its camera (x, y, z, heading, pitch), as the 3D view shows it.
-INTRO_VIEW = (-18.17, -1.65, -1.66, 144.2, -5.6)
+INTRO_VIEW = (-18.01, -1.62, -1.44, 144.2, -5.6)
 INTRO_DISTANCE = 4.0  # to the point that a middle-drag circles
 
 

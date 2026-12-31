@@ -18,9 +18,12 @@ sys.path.insert(0, str(ROOT))
 from game.native_code import matching_sources  # noqa: E402
 
 IMAGES = ['MAIN', 'BOOT', 'GAME', 'DEMO', 'OPN', 'SOP', 'CRD', *('A0' + c for c in '0123456789ABCDEFGHIJKL')]
-# Names of 2Tombi2Decomp that say something else than the code does, and the right ones. All five
-# draw the four-point polygons of a model, after the routine that draws its triangles.
+# Names of 2Tombi2Decomp that say something else than the code does, and the right ones.
 CORRECTED = {
+    # the wheelbarrow and its load of sand
+    ('A02', 0x801278D8): ('f_InitializeBlastTheRockActor', 'f_InitializeWheelbarrowActor'),
+    ('A02', 0x80127EDC): ('f_UpdateBlastTheRockActor', 'f_UpdateWheelbarrowActor'),
+    # these draw the four-point polygons of a model, after the routine that draws its triangles
     ('A04', 0x8013F6E4): ('f_UpdateThirdReadyOrNotKujaraDialogue', 'f_DrawOverlayFoggedGt4Batch'),
     ('A05', 0x8013AF0C): ('f_UpdateThreeSistersCutsceneActorC', 'f_DrawOverlayFoggedGt4Batch'),
     ('A07', 0x801313A0): ('f_UpdateCircusLockerNpcActor', 'f_DrawOverlayGt4Batch'),

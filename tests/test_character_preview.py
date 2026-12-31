@@ -65,6 +65,21 @@ class ModelTests(unittest.TestCase):
                 points = np.array(model['vertices'], dtype=float)
                 self.assertLess(np.ptp(points[:, 2]), np.ptp(points[:, 1]))  # flat towards the camera
 
+    def test_line_of_a_still_character_is_heard_once(self):
+        from gui.main_window.character_preview import Reader, Speech
+
+        class Areas(dict):
+            __missing__ = lambda _, area: self.stages.files(area)
+
+        said = Speech((10, 0, 3, 0), dialogues.Acting(6), np.ones(16000, dtype=np.int16), 16000)
+        files = Areas({area: self.stages.files(area) for area in (4, 6, 7)})
+        result = Reader().read(files, dialogues.STICKER, None, 0, said)
+        self.assertEqual(result['loop'], 30)
+        self.assertGreater(len(result['poses']), 45)  # what repeats is longer than a moment
+        for part in ('poses', 'hidden', 'fades'):
+            self.assertEqual(len(result[part]), len(result['poses']))
+        self.assertFalse(result['pcm'][result['loop'] * 1470 * 4:])
+
     def test_bath_that_heals_tomba_shows_no_signpost(self):
         from game.simulation import handler_models
 

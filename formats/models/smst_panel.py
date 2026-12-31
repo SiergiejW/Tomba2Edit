@@ -1,6 +1,6 @@
 """The part list beside the SMST view."""
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QEvent, Qt
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
@@ -73,6 +73,7 @@ class SMSTPanel(QWidget):
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._part_menu)
         self.viewer.selection_changed.connect(self._on_viewer_pick)
+        self.table.installEventFilter(self)
         # Set by MainWindow to stage the rebuilt blob as a file edit. If it is None, paste shows a
         # message that nothing was saved.
         self.stage_edit = None
@@ -142,6 +143,19 @@ class SMSTPanel(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(splitter)
 
+    def eventFilter(self, target, event):
+        """F frames the part whose row was just clicked, instead of looking for a name with an F."""
+        if (
+            target is self.table
+            and event.type() == QEvent.Type.KeyPress
+            and event.key() == Qt.Key.Key_F
+            and not event.modifiers()
+        ):
+            if not event.isAutoRepeat():
+                self.viewer.frame_selection()
+            return True
+        return super().eventFilter(target, event)
+
     def populate_table(self):
         self._filling = True
         groups = self.viewer.groups
@@ -168,6 +182,9 @@ class SMSTPanel(QWidget):
             else:
                 extent = "-"
             self.table.setItem(row, 6, QTableWidgetItem(extent))
+            for column in range(2, 7):  # read from the file
+                cell = self.table.item(row, column)
+                cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
         self._filling = False
         self.table.clearSelection()
         self.viewer.set_hidden_groups(())
@@ -221,6 +238,10 @@ class SMSTPanel(QWidget):
         item = self.table.item(rows[0].row(), PART_COLUMN)
         index = item.data(Qt.ItemDataRole.UserRole)
         self.viewer.set_highlighted_group(index)
+        polygon = self.viewer.picked_polygon()
+        if polygon is not None and polygon["group"] != index:
+            self.viewer.drop_polygon()
+            self._show_polygon(None)
         if not self._filling:
             print(f"selected: {self._describe_group(index)}")
 
@@ -472,6 +493,8 @@ class SMSTPanel(QWidget):
         self._set_checks(lambda _row: True)
         self.table.clearSelection()
         self.viewer.set_highlighted_group(None)
+        self.viewer.drop_polygon()
+        self._show_polygon(None)
 
     def _isolate_selected(self):
         rows = {index.row() for index in self.table.selectionModel().selectedRows()}

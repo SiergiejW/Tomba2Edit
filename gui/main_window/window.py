@@ -1015,7 +1015,7 @@ class MainWindow(
         self.drwb_viewer = DRWBViewer()
         # An SMST has the same polygons as an MDAT but no drawmap, because it contains a model's
         # parts. It has its own 3D view with a part list.
-        self.smst_viewer = SMSTViewer()
+        self.smst_viewer = SMSTViewer(orbit=("smst_tab", False))
         self.smst_panel = SMSTPanel(self.smst_viewer)
         # TANP/BETP/ALFD/MDAP are all the same animation container, so
         # one viewer serves every name a labels file may give them.

@@ -40,10 +40,10 @@ part of what the function is for:
 
 - `f_CapperPart_80120804`: only the code of Capper uses it.
 - `f_UpdateCapperState1_7`: runs while the bytes +4 and +5 of the actor are 1 and 7.
-- `f_UpdateObject5BActor`: updates the objects of kind 5B, which nobody has identified yet.
 - `f_DrawAreaEffect03`: draws entry 3 in the effect table of the area.
 
-Only default names (`FUN_...`, `DAT_...`) are replaced. Where a name set by hand differs, it is
+Default names (`FUN_...`, `DAT_...`) are replaced, and so are partial names from an earlier import,
+such as `f_UpdateObject13Actor`. Where a name set by hand differs, it is
 kept and the difference is printed to the console.
 
 1. Open the US retail program in Ghidra (`MAIN.EXE_US_DECOMP.gzf` or a project made from it).

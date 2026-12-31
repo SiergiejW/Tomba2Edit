@@ -49,7 +49,7 @@ A01	8010e338	f_AreaTombaContactsPart_8010E338	used only by AreaTombaContacts
 A01	8010e6bc	f_AreaTombaContactsPart_8010E6BC	used only by AreaTombaContacts
 A01	8010e8d8	f_AreaTombaContactsPart_8010E8D8	used only by AreaTombaContacts
 A01	8010ed60	f_ClassifyActorCylinderOverlap	copy of f_ClassifyA00ActorCylinderOverlap
-A01	8010eea8	f_UpdateObject1AState1	state of f_UpdateObject1AActor: +4 = 1
+A01	8010eea8	f_UpdatePoolWaterStreamState1	state of f_UpdatePoolWaterStreamActor: +4 = 1
 A01	8010efbc	f_DispatchTombaObjectContacts	goes through the contact lists
 A01	8010f240	f_DispatchTombaObjectContacts_8010F240	goes through the contact lists
 A01	8010f40c	f_DispatchTombaObjectContacts_8010F40C	goes through the contact lists
@@ -200,16 +200,16 @@ A01	8012ce5c	f_OpenEvilPigDoor	copy of f_OpenEvilPigDoor
 A01	8012d0a4	f_EnterEvilPigDoor	copy of f_EnterEvilPigDoor
 A01	8012d2bc	f_DestroyEvilPigDoor	copy of f_DestroyEvilPigDoor
 A01	8012d6b0	f_UpdateEvilPigDoorAnimatedTexture	copy of f_UpdateEvilPigDoorAnimatedTexture
-A01	8012d7d0	f_UpdateObject08Actor	handler of object kind 08,65
+A01	8012d7d0	f_UpdateEvilPigDoorActor	opens, lets Tomba in or is destroyed; same routines as the Evil Pig door
 A01	8012d9e8	f_DrawOverlayGt4Batch	sends GT4 polygons
 A01	8012e014	f_UpdateAreaEffect00	effect table, update of number 0
 A01	8012e1b4	f_UpdateAreaEffect01	effect table, update of number 1,2,3
 A01	8012e370	f_UpdateAreaEffect07	effect table, update of number 7
 A01	8012e4b4	f_PipeAreaScenePropPart_8012E4B4	used only by PipeAreaSceneProp
-A01	8012e5f8	f_Object1APart_8012E5F8	used only by Object1A
+A01	8012e5f8	f_PoolWaterStreamPart_8012E5F8	used only by PoolWaterStream
 A01	8012e6a0	f_UpdateAreaEffect04	effect table, update of number 4
 A01	8012e74c	f_UpdateAreaEffect06	effect table, update of number 6
-A01	8012e974	f_Object21Part_8012E974	used only by Object21
+A01	8012e974	f_EnemySprayPart_8012E974	used only by EnemySpray
 A01	8012ea70	f_UpdateAreaEffect08	effect table, update of number 8
 A01	8012eb1c	f_UpdateAreaEffect10	effect table, update of number 10
 A01	8012ec08	f_DrawAreaEffect10	effect table, draw of number 10
@@ -231,22 +231,22 @@ A01	80132690	f_DrawOverlayGt3Batch_80132690	sends GT3 polygons
 A01	801329c4	f_DrawOverlayGt4Batch_801329C4	sends GT4 polygons
 A01	80132dc0	f_DrawModelPrimitiveStreamForA01	area of f_DrawModelPrimitiveStreamForCurrentArea
 A01	80132f5c	f_PipeAreaSceneControllerPart_80132F5C	used only by PipeAreaSceneController
-A01	80132fd0	f_UpdateObject12Actor	handler of object kind 12
-A01	80133574	f_SpawnObject12Actor	creates the actor run by f_UpdateObject12Actor
-A01	8013362c	f_UpdateObject1AActor	handler of object kind 1A
-A01	80133900	f_SpawnObject1AActor	creates the actor run by f_UpdateObject1AActor
-A01	80133958	f_UpdateObject21Actor	handler of object kind 21
-A01	80133cac	f_SpawnObject21Actor	creates the actor run by f_UpdateObject21Actor
+A01	80132fd0	f_UpdateSteamColumnActor	steam that rises from a pipe after its Capper is put out; lifts Tomba
+A01	80133574	f_SpawnSteamColumnActor	creates the actor run by f_UpdateSteamColumnActor
+A01	8013362c	f_UpdatePoolWaterStreamActor	water that pours from the pipe and fills the pool again
+A01	80133900	f_SpawnPoolWaterStreamActor	creates the actor run by f_UpdatePoolWaterStreamActor
+A01	80133958	f_UpdateEnemySprayActor	spray of the pink sea anemone (kind 1) and puff behind the Koma Pig (kind 0)
+A01	80133cac	f_SpawnEnemySprayActor	creates the actor run by f_UpdateEnemySprayActor
 A01	80133d74	f_KomaPigMinePart_80133D74	used only by KomaPigMine
 A01	801342c8	f_PlayAreaDialogueVoiceSegmentA01	area of f_PlayAreaDialogueVoiceSegment
-A02	8010a528	f_UpdateObject01Actor	handler of object kind 01
-A02	8010a6e8	f_SpawnObject01Actor	creates the actor run by f_UpdateObject01Actor
+A02	8010a528	f_UpdateMovementHintsActor	shows the movement hint for what Tomba touches
+A02	8010a6e8	f_SpawnMovementHintsActor	creates the actor run by f_UpdateMovementHintsActor
 A02	8010a8d0	f_TinyTombaVillagePlayerPart_8010A8D0	used only by TinyTombaVillagePlayer
 A02	8010acb8	f_TinyTombaVillagePlayerPart_8010ACB8	used only by TinyTombaVillagePlayer
 A02	8010aec4	f_TinyTombaVillagePlayerPart_8010AEC4	used only by TinyTombaVillagePlayer
 A02	8010b068	f_TinyTombaVillagePlayerPart_8010B068	used only by TinyTombaVillagePlayer
 A02	8010b2d0	f_TinyTombaVillagePlayerPart_8010B2D0	used only by TinyTombaVillagePlayer
-A02	8010b458	f_UpdateObject07Actor	handler of object kind 07
+A02	8010b458	f_UpdateHammerSwingActor	hammer in Tomba's hand while he pounds a stake
 A02	8010b634	f_TinyTombaVillagePlayerPart_8010B634	used only by TinyTombaVillagePlayer
 A02	8010b8b8	f_TinyTombaVillagePlayerPart_8010B8B8	used only by TinyTombaVillagePlayer
 A02	8010babc	f_TinyTombaVillagePlayerPart_8010BABC	used only by TinyTombaVillagePlayer
@@ -271,7 +271,7 @@ A02	8010f948	f_TinyTombaVillagePlayerPart_8010F948	used only by TinyTombaVillage
 A02	8010f9e4	f_TombaPlayerPart_8010F9E4	used only by TombaPlayer
 A02	8010fab0	f_AreaTombaContactsPart_8010FAB0	used only by AreaTombaContacts
 A02	8010fbfc	f_AreaTombaContactsPart_8010FBFC	used only by AreaTombaContacts
-A02	8010fd30	f_UpdateBlastTheRockState4	state of f_UpdateBlastTheRockSequence: +5 = 4
+A02	8010fd30	f_TipWheelbarrowSand	called with the sand part when a full wheelbarrow is tipped
 A02	8010fe90	f_AreaTombaContactsPart_8010FE90	used only by AreaTombaContacts
 A02	8010fff4	f_AreaTombaContactsPart_8010FFF4	used only by AreaTombaContacts
 A02	801101d4	f_AreaTombaContactsPart_801101D4	used only by AreaTombaContacts
@@ -283,7 +283,7 @@ A02	80111640	f_TestObjectCylinderContact	compares the radii and heights of two o
 A02	801117b0	f_FindConfiguredItemUseTargetInArea	area of f_FindConfiguredItemUseTarget
 A02	80111974	f_DispatchTombaObjectContacts	goes through the contact lists
 A02	80111d24	f_TestObjectCylinderContact_80111D24	compares the radii and heights of two objects
-A02	80111fb4	f_UpdateObject1FState1_1	state of f_UpdateObject1FActor: +4 = 1, +5 = 1
+A02	80111fb4	f_UpdateFallingSandState1_1	state of f_UpdateFallingSandActor: +4 = 1, +5 = 1
 A02	80112140	f_DispatchTombaObjectContacts_80112140	goes through the contact lists
 A02	801122a4	f_DispatchAreaTombaContacts	area of f_DispatchCurrentAreaTombaContacts
 A02	80112738	f_AreaTombaContactsPart_80112738	used only by AreaTombaContacts
@@ -414,7 +414,7 @@ A02	801225ec	f_MolePart_801225EC	used only by Mole
 A02	80122728	f_UpdateMoleActor	handler of Mole
 A02	801229d4	f_SpawnMoleActor	creates the actor run by f_UpdateMoleActor
 A02	80122a28	f_MoleScriptStep_80122A28	called by the event script of Mole
-A02	80122ac4	f_UpdateObject1FActor	handler of object kind 1F,55
+A02	80122ac4	f_UpdateFallingSandActor	sand from the conveyor that Tomba catches with the wheelbarrow to fill the hole to the machine room
 A02	801236c8	f_InitializePotterActor	state of f_UpdatePotterActor: +4 = 0
 A02	8012383c	f_UpdatePotterState1_0	state of f_UpdatePotterActor: +4 = 1, +5 = 0
 A02	8012396c	f_UpdatePotterState1_2	state of f_UpdatePotterActor: +4 = 1, +5 = 2
@@ -575,7 +575,7 @@ A04	80120260	f_SpawnKujarasFavoriteRewardActor	creates the actor run by f_Update
 A04	801202f8	f_UpdateShedLiftActor	crate in the Lift Shed that goes up when Tomba stands on it
 A04	80120f08	f_UpdateTrampolineActor	trampoline, its skin gives way when Tomba lands on it
 A04	801211e4	f_SpawnTrampolineActor	creates the actor run by f_UpdateTrampolineActor
-A04	8012126c	f_UpdateObject00Actor	handler of object kind 00,34
+A04	8012126c	f_UpdatePotOfLifeActor	gives a Pot of Life once
 A04	801214b4	f_UpdatePullRopeActor	handler of PullRope
 A04	80121b1c	f_UpdateKokkaBirdNestActor	nest of the Blue Kokka Bird
 A04	8012296c	f_UpdateZippoActor	handler of Zippo
@@ -586,7 +586,7 @@ A04	8012333c	f_OpenEvilPigDoor	copy of f_OpenEvilPigDoor
 A04	80123584	f_EnterEvilPigDoor	copy of f_EnterEvilPigDoor
 A04	8012379c	f_DestroyEvilPigDoor	copy of f_DestroyEvilPigDoor
 A04	80123b90	f_UpdateEvilPigDoorAnimatedTexture	copy of f_UpdateEvilPigDoorAnimatedTexture
-A04	80123cb0	f_UpdateObject65Actor	handler of object kind 65
+A04	80123cb0	f_UpdateEvilPigDoorActor	opens, lets Tomba in or is destroyed; same routines as the Evil Pig door
 A04	80123ec8	f_UpdateTinyMouseActor	handler of TinyMouse
 A04	80124148	f_TinyMouseScriptStep_80124148	called by the event script of TinyMouse
 A04	8012415c	f_InitializeKomaPigRanchActor	state of f_UpdateKomaPigRanchActor: +4 = 0
@@ -746,8 +746,8 @@ A04	8013dafc	f_DrawModelPrimitiveStreamForA04	area of f_DrawModelPrimitiveStream
 A04	8013dbc0	f_RepeatedPrimitiveActorPartsPart_8013DBC0	used only by RepeatedPrimitiveActorParts
 A04	8013dd58	f_DrawRepeatedPrimitiveActorParts	copy of f_DrawA00RepeatedPrimitiveActorParts
 A04	8013de84	f_ShedPropPart_8013DE84	used only by ShedProp
-A04	8013decc	f_UpdateObject43State1	state of f_UpdateObject43Actor: +4 = 1
-A04	8013dfe4	f_UpdateObject43Actor	handler of object kind 43
+A04	8013decc	f_UpdateIceShardState1	state of f_UpdateIceShardActor: +4 = 1
+A04	8013dfe4	f_UpdateIceShardActor	ice shard that flies and breaks on Tomba
 A04	8013e3d4	f_PlayAreaDialogueVoiceSegmentA04	area of f_PlayAreaDialogueVoiceSegment
 A04	8013edd8	f_UpdateSnowFireflyState2_3	state of f_UpdateSnowFireflyActor: +4 = 2, +5 = 3
 A04	8013ee84	f_CurrentAreaTiledBackgroundPart_8013EE84	used only by CurrentAreaTiledBackground
@@ -831,10 +831,10 @@ A05	80115740	f_RunKujaraWashingExpertCompletedDialogue_80115740	copy of f_RunKuj
 A05	80115810	f_RunKujaraWashingExpertCompletedDialogue_80115810	copy of f_RunKujaraWashingExpertCompletedDialogue
 A05	801158e0	f_RunKujaraWashingExpertCompletedDialogue_801158E0	copy of f_RunKujaraWashingExpertCompletedDialogue
 A05	801159b0	f_OilSmearedTravelerItemExchangeScriptStep_801159B0	called by the event script of OilSmearedTravelerItemExchange
-A05	801160cc	f_UpdateObject21Actor	handler of object kind 21
-A05	801164d0	f_UpdateObject21State2_0	state of f_UpdateObject21Actor: +4 = 2, +5 = 0
-A05	80116518	f_UpdateObject21State2_1	state of f_UpdateObject21Actor: +4 = 2, +5 = 1
-A05	801165bc	f_UpdateObject21State2_2	state of f_UpdateObject21Actor: +4 = 2, +5 = 2
+A05	801160cc	f_UpdateToradakoShotActor	shot fired by Toradako
+A05	801164d0	f_UpdateToradakoShotState2_0	state of f_UpdateToradakoShotActor: +4 = 2, +5 = 0
+A05	80116518	f_UpdateToradakoShotState2_1	state of f_UpdateToradakoShotActor: +4 = 2, +5 = 1
+A05	801165bc	f_UpdateToradakoShotState2_2	state of f_UpdateToradakoShotActor: +4 = 2, +5 = 2
 A05	80117984	f_UpdateThreeSistersCutsceneActorC	Rioma, name from the Ghidra project
 A05	8011a678	f_StaticExplosionMode0CinematicScriptStep_8011A678	called by the event script of StaticExplosionMode0Cinematic
 A05	8011a7b4	f_StaticExplosionMode0CinematicScriptStep_8011A7B4	called by the event script of StaticExplosionMode0Cinematic
@@ -894,7 +894,7 @@ A05	8012b824	f_UpdateStoneActor	handler of Stone
 A05	8012bbdc	f_SetMagicFlowerModelState	copy of f_SetMagicFlowerModelState
 A05	8012bce8	f_UpdateMagicFlowerWateringSequence	copy of f_UpdateMagicFlowerWateringSequence
 A05	8012bfa8	f_UpdateFlowerActor	handler of Flower
-A05	8012c1f8	f_UpdateObject38Actor	handler of object kind 38
+A05	8012c1f8	f_UpdateHotSpringSignActor	sign at the hot spring; heals Tomba after the quest Fatigue-Curing Spa
 A05	8012c44c	f_UpdateSwingState0_1	state of f_UpdateSwingActor: +4 = 0, +5 = 1
 A05	8012c628	f_UpdateSwingState1	state of f_UpdateSwingActor: +4 = 1
 A05	8012c858	f_UpdateSwingActor	its model is a swing on ropes
@@ -973,7 +973,7 @@ A05	80136f28	f_DrawTilemapLayerA05	area of f_DrawCurrentAreaTilemapLayer
 A05	8013725c	f_UpdateAreaEffect00	effect table, update of number 0
 A05	801374e0	f_UpdateAreaEffect01	effect table, update of number 1
 A05	801376f4	f_UpdateAreaEffect03	effect table, update of number 3
-A05	8013788c	f_Object21Part_8013788C	used only by Object21
+A05	8013788c	f_ToradakoShotPart_8013788C	used only by ToradakoShot
 A05	80137a50	f_UpdateAreaEffect04	effect table, update of number 4
 A05	80137bdc	f_AreaEffect08Part_80137BDC	used only by AreaEffect08
 A05	80137d6c	f_UpdateAreaEffect08	effect table, update of number 8
@@ -1093,7 +1093,7 @@ A06	801188b0	f_DonglinInteriorQuestObjectPart_801188B0	used only by DonglinInter
 A06	80119674	f_DonglinInteriorQuestObjectPart_80119674	used only by DonglinInteriorQuestObject
 A06	801196e4	f_DonglinInteriorQuestObjectPart_801196E4	used only by DonglinInteriorQuestObject
 A06	801197ec	f_SpawnDonglinInteriorQuestObjectActor	creates the actor run by f_UpdateDonglinInteriorQuestObjectActor
-A06	80119998	f_SpawnObject10Actor	creates the actor run by f_UpdateObject10Actor
+A06	80119998	f_SpawnHangingChainActor	creates the actor run by f_UpdateHangingChainActor
 A06	80119b20	f_InitializeForestGhostAndRockCrabActor	state of f_UpdateForestGhostAndRockCrabActor: +4 = 0
 A06	80119b64	f_DonglinInteriorQuestObjectPart_80119B64	used only by DonglinInteriorQuestObject
 A06	80119d94	f_UpdateDonglinInteriorQuestObjectState2	state of f_UpdateDonglinInteriorQuestObjectActor: +4 = 2
@@ -1138,8 +1138,8 @@ A06	8011e45c	f_AquaticPlantPart_8011E45C	used only by AquaticPlant
 A06	8011e4b0	f_UpdateVineActor	handler of Vine
 A06	80120954	f_UpdateAntlerActor	handler of Antler
 A06	80120b0c	f_DrawActorTexturedCard	builds one textured quad
-A06	80120e0c	f_InitializeObject10Actor	state of f_UpdateObject10Actor: +4 = 0
-A06	80120fb4	f_UpdateObject10Actor	handler of object kind 10
+A06	80120e0c	f_InitializeHangingChainActor	state of f_UpdateHangingChainActor: +4 = 0
+A06	80120fb4	f_UpdateHangingChainActor	green chain, drawn from a chain texture and not a model
 A06	801222c4	f_UpdateDonglinForestPegState2	state of f_UpdateDonglinForestPegActor: +4 = 2
 A06	80122878	f_UpdateDonglinSwitchState2	state of f_UpdateDonglinSwitchActor: +4 = 2
 A06	80122ea0	f_BaronScriptStep_80122EA0	called by the event script of Baron
@@ -1334,7 +1334,7 @@ A07	8010d49c	f_TombaActionPart_8010D49C	used only by TombaAction
 A07	8010d6a8	f_TombaActionPart_8010D6A8	used only by TombaAction
 A07	8010d84c	f_TombaActionPart_8010D84C	used only by TombaAction
 A07	8010dab4	f_TombaActionPart_8010DAB4	used only by TombaAction
-A07	8010dc3c	f_UpdateObject07Actor	handler of object kind 07
+A07	8010dc3c	f_UpdateHammerSwingActor	hammer in Tomba's hand while he pounds a stake
 A07	8010de18	f_TombaActionPart_8010DE18	used only by TombaAction
 A07	8010df90	f_TombaActionPart_8010DF90	used only by TombaAction
 A07	8010e244	f_TombaActionPart_8010E244	used only by TombaAction
@@ -1374,8 +1374,8 @@ A07	80114cf8	f_UpdateAreaEffect05	effect table, update of number 5,6
 A07	80114f9c	f_DrawAreaEffect02	effect table, draw of number 2
 A07	80115008	f_UpdateAreaEffect04	effect table, update of number 4
 A07	801150dc	f_FlyingPaonPart_801150DC	used only by FlyingPaon
-A07	80115174	f_UpdateObject01Actor	handler of object kind 01
-A07	80115334	f_SpawnObject01Actor	creates the actor run by f_UpdateObject01Actor
+A07	80115174	f_UpdateMovementHintsActor	shows the movement hint for what Tomba touches
+A07	80115334	f_SpawnMovementHintsActor	creates the actor run by f_UpdateMovementHintsActor
 A07	8011545c	f_InteriorRoomPart_8011545C	used only by InteriorRoom
 A07	80115618	f_UpdateInteriorRoomActor	its model is a whole room
 A07	80116538	f_CircusPropPart_80116538	used only by CircusProp
@@ -1397,11 +1397,11 @@ A07	801175b8	f_SpawnCircusPropActor_801175B8	creates the actor run by f_UpdateCi
 A07	801175fc	f_CircusPropPart_801175FC	used only by CircusProp
 A07	80117680	f_UpdateHayBundleActor	tied bundle of hay, carried by Tomba and brought to the Paon at the well
 A07	801178e4	f_SpawnHayBundleActor	creates the actor run by f_UpdateHayBundleActor
-A07	8011793c	f_Object0_3_18Part_8011793C	used only by Object0_3_18
-A07	80117ab8	f_Object0_3_18Part_80117AB8	used only by Object0_3_18
-A07	80117d4c	f_Object0_3_18Part_80117D4C	used only by Object0_3_18
-A07	80117fe0	f_Object0_3_18Part_80117FE0	used only by Object0_3_18
-A07	80118184	f_UpdateObject0_3_18Actor	handler of object kind 18
+A07	8011793c	f_TightropePart_8011793C	used only by Tightrope
+A07	80117ab8	f_TightropePart_80117AB8	used only by Tightrope
+A07	80117d4c	f_TightropePart_80117D4C	used only by Tightrope
+A07	80117fe0	f_TightropePart_80117FE0	used only by Tightrope
+A07	80118184	f_UpdateTightropeActor	rope that sags under the circus villager walking on it
 A07	80119070	f_CircusVillagerWomanPart_80119070	used only by CircusVillagerWoman
 A07	8011926c	f_CircusVillagerWomanPart_8011926C	used only by CircusVillagerWoman
 A07	801192f0	f_CircusVillagerWomanPart_801192F0	used only by CircusVillagerWoman
@@ -1412,11 +1412,11 @@ A07	80119f74	f_DoorPart_80119F74	used only by Door
 A07	8011a174	f_DoorPart_8011A174	used only by Door
 A07	8011a398	f_UpdateDoorActor	turns a door and lets Tomba into the room behind it
 A07	8011ab3c	f_DrawActorTexturedCard	builds one textured quad
-A07	8011ae24	f_InitializeObject17Actor	state of f_UpdateObject17Actor: +4 = 0
-A07	8011b030	f_UpdateObject17Actor	handler of object kind 17,E4
-A07	8011b10c	f_UpdateObject0_4_18State1	state of f_UpdateObject0_4_18Actor: +4 = 1
-A07	8011b3b8	f_UpdateObject0_4_18Actor	handler of object kind 18,E4
-A07	8011b480	f_UpdateObject59Actor	handler of object kind 59
+A07	8011ae24	f_InitializeHangingChainActor	state of f_UpdateHangingChainActor: +4 = 0
+A07	8011b030	f_UpdateHangingChainActor	chain, drawn from a chain texture and not a model
+A07	8011b10c	f_UpdateGhostStickerState1	state of f_UpdateGhostStickerActor: +4 = 1
+A07	8011b3b8	f_UpdateGhostStickerActor	ghost picture on the circus wall; starts the quest Ghost Sticker and takes Tomba to another area
+A07	8011b480	f_UpdateClosetKeyActor	gives the Closet Key
 A07	8011bab4	f_RunCircusClothesLockerActor	starts and updates the clothes locker
 A07	8011bb38	f_CircusClothesLockerScriptStep_8011BB38	called by the event script of CircusClothesLocker
 A07	8011bbe4	f_CircusClothesLockerScriptStep_8011BBE4	called by the event script of CircusClothesLocker
@@ -1634,7 +1634,7 @@ A08	8011b398	f_UpdateAreaEffect01	effect table, update of number 1
 A08	8011b4a8	f_DrawAreaEffect03	effect table, draw of number 3
 A08	8011b510	f_DrawAreaEffect04	effect table, draw of number 4
 A08	8011b5ec	f_DrawAreaEffect05	effect table, draw of number 5
-A08	8011b654	f_Object5BPart_8011B654	used only by Object5B
+A08	8011b654	f_EnemyShotPart_8011B654	used only by EnemyShot
 A08	8011b6c0	f_UpdateAreaEffect06	effect table, update of number 6
 A08	8011b7e4	f_DrawAreaEffect06	effect table, draw of number 6
 A08	8011b878	f_UpdateAreaEffect08	effect table, update of number 8
@@ -1736,8 +1736,8 @@ A08	8012d560	f_UpdateBirdEggState2_3	state of f_UpdateBirdEggActor: +4 = 2, +5 =
 A08	8012d8f4	f_KomaPigWaterTemplePart_8012D8F4	used only by KomaPigWaterTemple
 A08	8012da44	f_KomaPigWaterTemplePart_8012DA44	used only by KomaPigWaterTemple
 A08	8012e1a4	f_UpdateKomaPigWaterTempleState2_10	state of f_UpdateKomaPigWaterTempleActor: +4 = 2, +5 = 10
-A08	8012e274	f_UpdateObject5BActor	handler of object kind 5B
-A08	8012e61c	f_SpawnObject5BActor	creates the actor run by f_UpdateObject5BActor
+A08	8012e274	f_UpdateEnemyShotActor	shot of the Flying Spiker (kind 0) and of the Koma Pig (kinds 1 to 3)
+A08	8012e61c	f_SpawnEnemyShotActor	creates the actor run by f_UpdateEnemyShotActor
 A08	8012e6cc	f_UpdateGeyserState1	state of f_UpdateGeyserActor: +4 = 1
 A08	8012ea68	f_UpdateGeyserActor	handler of Geyser
 A08	8012f820	f_LevelWorkersPart_8012F820	used only by LevelWorkers
@@ -1947,8 +1947,8 @@ A0A	8011384c	f_DrawAreaEffect02	effect table, draw of number 2
 A0A	80113904	f_UpdateAreaEffect03	effect table, update of number 3
 A0A	80113a20	f_DrawAreaEffect07	effect table, draw of number 7
 A0A	80113ac0	f_UpdateAreaEffect07	effect table, update of number 7
-A0A	80113b78	f_Object49Part_80113B78	used only by Object49
-A0A	80113c70	f_Object4BPart_80113C70	used only by Object4B
+A0A	80113b78	f_FireTrailPart_80113B78	used only by FireTrail
+A0A	80113c70	f_VolcanoRockPart_80113C70	used only by VolcanoRock
 A0A	80113d4c	f_UpdateAreaEffect09	effect table, update of number 9
 A0A	80113ddc	f_UpdateAreaEffect10	effect table, update of number 10
 A0A	80113ea4	f_DrawAreaEffect10	effect table, draw of number 10
@@ -1958,23 +1958,23 @@ A0A	801140d0	f_CurrentAreaTiledBackgroundPart_801140D0	used only by CurrentAreaT
 A0A	801142ec	f_DrawTilemapLayerA0A	area of f_DrawCurrentAreaTilemapLayer
 A0A	80114c6c	f_UpdateChainPulleyActor	pulley hung from the ceiling, the chain runs over its wheels
 A0A	80114e64	f_DrawActorTexturedCard	builds one textured quad
-A0A	80115418	f_InitializeObject17Actor	state of f_UpdateObject17Actor: +4 = 0
-A0A	80115700	f_Object17Part_80115700	used only by Object17
-A0A	80115958	f_Object17Part_80115958	used only by Object17
-A0A	80115c24	f_Object17Part_80115C24	used only by Object17
-A0A	80115df0	f_UpdateObject17Actor	handler of object kind 17
-A0A	80115ff4	f_Object17Part_80115FF4	used only by Object17
+A0A	80115418	f_InitializeHangingChainActor	state of f_UpdateHangingChainActor: +4 = 0
+A0A	80115700	f_HangingChainPart_80115700	used only by HangingChain
+A0A	80115958	f_HangingChainPart_80115958	used only by HangingChain
+A0A	80115c24	f_HangingChainPart_80115C24	used only by HangingChain
+A0A	80115df0	f_UpdateHangingChainActor	chain, drawn from a chain texture; linked with the chains and wheels beside it
+A0A	80115ff4	f_HangingChainPart_80115FF4	used only by HangingChain
 A0A	80116194	f_UpdateLedgeActor	invisible, makes a ledge that Tomba can stand on
 A0A	80117ec8	f_RunScriptStep	its step counter is the event script one (+0x78)
 A0A	80117f58	f_RunScriptStep_80117F58	its step counter is the event script one (+0x78)
-A0A	80118038	f_InitializeObject49Actor	state of f_UpdateObject49Actor: +4 = 0
-A0A	80118158	f_UpdateObject49Actor	handler of object kind 49
-A0A	80118754	f_Object49Part_80118754	used only by Object49
-A0A	801187e8	f_Object49Part_801187E8	used only by Object49
-A0A	801188c0	f_UpdateObject4BState1_0	state of f_UpdateObject4BActor: +4 = 1, +5 = 0
-A0A	80118a5c	f_UpdateObject4BActor	handler of object kind 4B
+A0A	80118038	f_InitializeFireTrailActor	state of f_UpdateFireTrailActor: +4 = 0
+A0A	80118158	f_UpdateFireTrailActor	flames the Fire Pig sends along the ground, larger one after another
+A0A	80118754	f_FireTrailPart_80118754	used only by FireTrail
+A0A	801187e8	f_FireTrailPart_801187E8	used only by FireTrail
+A0A	801188c0	f_UpdateVolcanoRockState1_0	state of f_UpdateVolcanoRockActor: +4 = 1, +5 = 0
+A0A	80118a5c	f_UpdateVolcanoRockActor	burning rock that falls from above Tomba after the volcano erupts
 A0A	80118c8c	f_UpdateAreaEffect06State1	state of f_UpdateAreaEffect06: +4 = 1
-A0A	80118ce0	f_UpdateObject4BState1_1	state of f_UpdateObject4BActor: +4 = 1, +5 = 1
+A0A	80118ce0	f_UpdateVolcanoRockState1_1	state of f_UpdateVolcanoRockActor: +4 = 1, +5 = 1
 A0A	80118d40	f_PlayAreaDialogueVoiceSegmentA0A	area of f_PlayAreaDialogueVoiceSegment
 A0A	80118e28	f_LoadAreaAudioResourcesA0A	area of f_LoadAreaAudioResources
 A0B	801092bc	f_ResolveObjectContact	calls the contact routines: f_TestActorCylinderContactWithAngle
@@ -2305,8 +2305,8 @@ A0F	80116c2c	f_UpdateRopeRollerActor	handle under three wheels; Tomba hangs on i
 A0F	80116e5c	f_RopeRollerPart_80116E5C	used only by RopeRoller
 A0F	801175b8	f_RopeRollerPart_801175B8	used only by RopeRoller
 A0F	801175c0	f_DrawActorTexturedCard	builds one textured quad
-A0F	80117a64	f_InitializeObject00Actor	state of f_UpdateObject00Actor: +4 = 0
-A0F	80117c70	f_UpdateObject00Actor	handler of object kind 00,17
+A0F	80117a64	f_InitializeHangingChainActor	state of f_UpdateHangingChainActor: +4 = 0
+A0F	80117c70	f_UpdateHangingChainActor	chain, drawn from a chain texture and not a model
 A0F	80117fa4	f_UpdateTabbyActor	handler of Tabby
 A0F	80118250	f_TabbyScriptStep_80118250	called by the event script of Tabby
 A0F	80118264	f_TabbyScriptStep_80118264	called by the event script of Tabby
@@ -2407,8 +2407,8 @@ A0J	8010cf94	f_GoldenPowderPresentationPart_8010CF94	used only by GoldenPowderPr
 A0J	8010d094	f_GoldenPowderPresentationPart_8010D094	used only by GoldenPowderPresentation
 A0J	8010d124	f_GoldenPowderPresentationPart_8010D124	used only by GoldenPowderPresentation
 A0J	8010d1f0	f_GoldenPowderPresentationPart_8010D1F0	used only by GoldenPowderPresentation
-A0K	801095c8	f_UpdateObject01Actor	handler of object kind 01
-A0K	80109788	f_SpawnObject01Actor	creates the actor run by f_UpdateObject01Actor
+A0K	801095c8	f_UpdateMovementHintsActor	shows the movement hint for what Tomba touches
+A0K	80109788	f_SpawnMovementHintsActor	creates the actor run by f_UpdateMovementHintsActor
 A0K	801097dc	f_AreaTombaContactsPart_801097DC	used only by AreaTombaContacts
 A0K	80109c0c	f_AreaTombaContactsPart_80109C0C	used only by AreaTombaContacts
 A0K	80109dbc	f_DispatchTombaObjectContacts	goes through the contact lists
@@ -2429,6 +2429,7 @@ A0K	8010b760	f_TinyTombaVillagePlayerPart_8010B760	used only by TinyTombaVillage
 A0K	8010bd54	f_TinyTombaVillagePlayerPart_8010BD54	used only by TinyTombaVillagePlayer
 A0K	8010bef8	f_TinyTombaVillagePlayerPart_8010BEF8	used only by TinyTombaVillagePlayer
 A0K	8010c160	f_TinyTombaVillagePlayerPart_8010C160	used only by TinyTombaVillagePlayer
+A0K	8010c2e8	f_UpdateHammerSwingActor	copy of f_UpdateHammerSwingActor
 A0K	8010c4c4	f_TinyTombaVillagePlayerPart_8010C4C4	used only by TinyTombaVillagePlayer
 A0K	8010c674	f_TinyTombaVillagePlayerPart_8010C674	used only by TinyTombaVillagePlayer
 A0K	8010c7d4	f_TinyTombaVillagePlayerPart_8010C7D4	used only by TinyTombaVillagePlayer
@@ -2504,7 +2505,7 @@ A0L	8010c7f4	f_DrawAreaEffect00	effect table, draw of number 0
 A0L	8010cf6c	f_UpdateAreaEffect00	effect table, update of number 0
 A0L	8010d460	f_EndingScriptControllerScriptStep_8010D460	called by the event script of EndingScriptController
 A0L	8010d474	f_EndingScriptControllerScriptStep_8010D474	called by the event script of EndingScriptController
-A0L	8010d590	f_UpdateObject35Actor	handler of object kind 35,36,65,B5,D7,E3
+A0L	8010d590	f_UpdateSteamColumnActor	steam from the pipes in the ending, same as in the Pipe Area
 A0L	8010d8f0	f_UpdateEndingZippoActor	character shown in the ending
 A0L	8010db44	f_EndingScriptControllerScriptStep_8010DB44	called by the event script of EndingScriptController
 A0L	8010db68	f_UpdateEndingCharlesActor	character shown in the ending
@@ -3013,8 +3014,8 @@ MAIN	8006e360	f_CameraControllerPart_8006E360	used only by CameraController
 MAIN	8006e918	f_SetCameraTargetBesideTomba	read in the code
 MAIN	8006ea7c	f_CameraControllerPart_8006EA7C	used only by CameraController
 MAIN	8006ef38	f_UpdateOrbitingCamera	read in the code
-MAIN	8006f138	f_UpdateObject01State1	state of f_UpdateObject01Actor: +4 = 1
-MAIN	8006f2d0	f_UpdateObject01Actor	handler of object kind 01
+MAIN	8006f138	f_UpdatePathArrowsState1	state of f_UpdatePathArrowsActor: +4 = 1
+MAIN	8006f2d0	f_UpdatePathArrowsActor	two arrows above Tomba where he can switch to another path, with the movement hint
 MAIN	8006ffe8	f_SetScriptActorSignalBit	read in the code
 MAIN	800702c0	f_UpdateLinkedItemPickupState1_0	state of f_HandleLinkedItemPickup: +4 = 1, +5 = 0
 MAIN	80070650	f_UpdateLinkedItemPickupState1_1	state of f_HandleLinkedItemPickup: +4 = 1, +5 = 1

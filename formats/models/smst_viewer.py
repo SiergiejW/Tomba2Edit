@@ -72,6 +72,7 @@ ORDERED = "ordered"
 # polygon, a darker amber for the other polygons of its part.
 POLYGON_OUTLINE = (1.0, 1.0, 0.2)
 GROUP_OUTLINE = (0.75, 0.55, 0.1)
+POLYGON_FILL = 0.35  # how strongly the picked polygon is tinted
 
 # Placeholder for a part without geometry in the spread view. Grey, so that it is not mistaken for
 # geometry.
@@ -138,7 +139,8 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
     # list beside the view can follow a pick in it.
     selection_changed = pyqtSignal(object, object)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, orbit=("smst", True)):
+        """`orbit`: the name Orbit view is remembered under, and whether it starts on."""
         super().__init__(parent)
         # The alpha buffer is for the transparent background of an exported GIF. It is added to the
         # application's own format, because a bare QSurfaceFormat() would also reset the OpenGL
@@ -207,6 +209,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.outline_vbo = QOpenGLBuffer()
         self.outline_cbo = QOpenGLBuffer()
         self.outline_vertex_count = 0
+        self.outline_runs = ()  # (GL mode, first vertex, count, alpha), the last on top
         self._outline_arrays = None
         # The placeholders for parts with no geometry, drawn only while
         # spread out - see _empty_marker_lines.
@@ -354,7 +357,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.controls_label.raise_()
         from gui.widgets.camera_controls import install_orbit_view
 
-        install_orbit_view(self, "smst", True, lambda: self._positions() if self.model_data else None)
+        install_orbit_view(self, *orbit, lambda: self._positions() if self.model_data else None)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -947,6 +950,12 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.update()
         self.selection_changed.emit(group, polygon)
 
+    def drop_polygon(self):
+        """Forget the picked polygon and keep the highlighted part. Nothing is emitted."""
+        self.selected_polygon = None
+        self._build_outline()
+        self.update()
+
     def describe_selection(self):
         """The picked polygon as one addressable line, or None."""
         polygon = self.picked_polygon()
@@ -1043,20 +1052,31 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         super().mousePressEvent(event)
 
     def _build_outline(self):
-        """The line segments of the selection. Stored on the CPU, because there may be no GL context
-        yet, and uploaded by paintGL.
+        """The lines of the picked polygon's part, then the polygon itself, filled and outlined over
+        them. Stored on the CPU, because there may be no GL context yet, and uploaded by paintGL.
         """
-        positions, colors = [], []
+        positions, colors, self.outline_runs = [], [], ()
         polygon = self.picked_polygon()
         if polygon is not None:
             verts = self._pick_vertices if self._pick_vertices is not None else self._positions()
             group = self.model_data["groups"][polygon["group"]]
             for i in range(group.first_polygon, group.first_polygon + group.polygon_count):
-                other = self.polygons[i]
-                color = POLYGON_OUTLINE if i == self.selected_polygon else GROUP_OUTLINE
-                segments = polygon_pick.outline_segments(other, verts)
-                positions.extend(segments)
-                colors.extend(color * (len(segments) // 3))
+                if i != self.selected_polygon:
+                    positions.extend(polygon_pick.outline_segments(self.polygons[i], verts))
+            part = len(positions) // 3
+            first = polygon["first_vertex"]
+            for n in range(first + 1, first + polygon["vertex_count"] - 1):
+                for corner in (first, n, n + 1):
+                    positions.extend(verts[corner])
+            filled = len(positions) // 3 - part
+            positions.extend(polygon_pick.outline_segments(polygon, verts))
+            ring = len(positions) // 3 - part - filled
+            colors = GROUP_OUTLINE * part + POLYGON_OUTLINE * (filled + ring)
+            self.outline_runs = (
+                (GL.GL_LINES, 0, part, 1.0),
+                (GL.GL_TRIANGLES, part, filled, POLYGON_FILL),
+                (GL.GL_LINES, part + filled, ring, 1.0),
+            )
         self._outline_arrays = (np.array(positions, dtype=np.float32), np.array(colors, dtype=np.float32))
 
     def _sync_outline(self):
@@ -1085,12 +1105,19 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         if not self.outline_vertex_count:
             return
         self.shader_program.setUniformValue("useTextures", False)
-        self.shader_program.setUniformValue("alpha", 1.0)
+        culling = GL.glIsEnabled(GL.GL_CULL_FACE)
+        GL.glDisable(GL.GL_CULL_FACE)
         GL.glDisable(GL.GL_DEPTH_TEST)
         self.outline_vao.bind()
-        GL.glDrawArrays(GL.GL_LINES, 0, self.outline_vertex_count)
+        for mode, first, count, alpha in self.outline_runs:
+            if count:
+                self.shader_program.setUniformValue("alpha", alpha)
+                GL.glDrawArrays(mode, first, count)
         self.outline_vao.release()
+        self.shader_program.setUniformValue("alpha", 1.0)
         GL.glEnable(GL.GL_DEPTH_TEST)
+        if culling:
+            GL.glEnable(GL.GL_CULL_FACE)
 
     def _sync_markers(self):
         if self._marker_arrays is None:
@@ -1177,23 +1204,26 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.update()
 
     def frame_selection(self):
-        """Move the camera to the highlighted part with the same angle, or to the whole model if no
-        part is picked. Used by F in every view.
+        """Move the camera to the picked polygon with the same angle, or to the highlighted part, or to
+        everything shown. Used by F in every view.
         """
         self.camera_controls.glide_to_points(self._selection_points())
         self.update()
 
     def _picked_points(self):
-        """The highlighted part's vertices, or None when none is."""
-        if self.highlighted_group is None:
+        """The vertices of the picked polygon or the highlighted part, or None without either."""
+        if self.highlighted_group is None and self.selected_polygon is None:
             return None
         points = self._selection_points()
         return None if points is None or len(points) == len(self._positions()) else points
 
     def _selection_points(self):
-        """The highlighted part's vertices, in GL units, or every vertex
-        of the model when no part is highlighted."""
+        """The vertices, in GL units, of the picked polygon, or of the highlighted part, or of every part
+        that is shown."""
         positions = self._positions()
+        polygon = self.picked_polygon()
+        if polygon is not None:
+            return positions[polygon["first_vertex"] : polygon["first_vertex"] + polygon["vertex_count"]]
         group = next((g for g in self.groups if g.index == self.highlighted_group), None)
         if group is None and self.highlighted_group is not None:
             groups = list(self.groups)
@@ -1201,7 +1231,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 group = groups[self.highlighted_group]
         if group is not None and group.vertex_count:
             return positions[group.first_vertex : group.first_vertex + group.vertex_count]
-        return positions
+        return self._shown_points()
 
     # --- GL ----------------------------------------------------------
 

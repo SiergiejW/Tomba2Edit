@@ -20,6 +20,9 @@ from gui.i18n import tr as _tr
 from gui.level.events.decoders import VoiceDecode
 from gui.level.scene.constants import PURIFIED_CHUNKS
 
+SOUND_BUFFER = 44100 * 4 * 3 // 10  # 0.3 s: the window's thread fills it, and drawing holds that up
+REST = 30  # ticks a still character is shown after a line; only these repeat
+
 
 @dataclass(frozen=True)
 class Speech:
@@ -86,6 +89,8 @@ class Reader:
         if speech:
             frames, loop = stage.speak(actor, acting, speech.ticks())
             number = acting.clip
+            if loop is None:
+                frames, loop = [*frames, *frames[-1:] * REST], len(frames)
         elif action and action.start:
             frames, loop = stage.act(actor, action.start, portrait.PREPARE.get(name, ((), 0)), take,
                                      portrait.battle(name, stage.area)), 0
@@ -139,10 +144,11 @@ class Reader:
 
         area = portrait.STICKERS[member][1]
         model, chunk = portrait.sticker(files[area], area, member)
-        ticks = max(1, speech.ticks()) if speech else 1
+        said = speech.ticks() if speech else 0
+        ticks = said + REST if speech else 1
         return dict(
             model=model, poses=[[(np.eye(3), np.zeros(3))]] * ticks, pivots=np.zeros((1, 3)),
-            hidden=[set()] * ticks, fades=[{}] * ticks, loop=ticks - 1, clips=[], number=None,
+            hidden=[set()] * ticks, fades=[{}] * ticks, loop=said, clips=[], number=None,
             vram=self._textures(files[area], chunk), chunk=chunk, playing=(None, None, None), ghost=set(),
             cards={}, floor=None, events=(), impacts=(), pcm=speech and speech.pcm(), audio_error='',
         )
@@ -563,7 +569,7 @@ class CharacterPreview(QWidget):
             fmt.setChannelCount(2)
             fmt.setSampleFormat(QAudioFormat.SampleFormat.Int16)
             self.sink = QAudioSink(fmt, self)
-            self.sink.setBufferSize(1470 * 4)
+            self.sink.setBufferSize(SOUND_BUFFER)
         self.audio_buffer = QBuffer(self)
         self.audio_buffer.setData(pcm)
         self.audio_buffer.open(QIODevice.OpenModeFlag.ReadOnly)
