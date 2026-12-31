@@ -160,6 +160,9 @@ class SMSTPanel(QWidget):
     def populate_table(self):
         self._filling = True
         groups = self.viewer.groups
+        # A column that fits its contents measures every row again for each item that is set.
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
         self.table.setRowCount(len(groups))
         for row, group in enumerate(groups):
             part = QTableWidgetItem(f"{group.index}" + ("  (empty)" if group.empty else ""))
@@ -186,6 +189,7 @@ class SMSTPanel(QWidget):
             for column in range(2, 7):  # read from the file
                 cell = self.table.item(row, column)
                 cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self._filling = False
         self.table.clearSelection()
         self.viewer.set_hidden_groups(())

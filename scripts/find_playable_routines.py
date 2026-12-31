@@ -84,7 +84,7 @@ def main():
     parser.add_argument('--table', type=Path, default=TABLE)
     parser.add_argument('--limit', type=int, help='only this many routines of each image, spread out')
     given = parser.parse_args()
-    areas = {game_build.area_image(area): area for area in range(AREAS)} | {'MAIN': tomba_moves.AREA}
+    areas = {game_build.area_image(area): area for area in range(game_build.INTRO, AREAS)} | {'MAIN': tomba_moves.AREA}
     images = given.images or list(areas)
     jobs = []
     for image in images:

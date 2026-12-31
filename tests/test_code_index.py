@@ -20,7 +20,9 @@ class RoutineLists(unittest.TestCase):
     def test_a_named_routine_is_listed_with_its_own_image(self):
         lists = {tag: {n for n, _ in code_index.routines(tag)} for tag in ('MAIN', 'A00', 'A01', 'SOP')}
         self.assertIn('f_ReadDiscBytesFromSector', lists['MAIN'])
-        self.assertFalse(lists['MAIN'] & lists['A00'] or lists['A00'] & lists['A01'])
+        self.assertFalse(lists['MAIN'] & lists['A00'])
+        for name in lists['A00'] & lists['A01']:  # a copy in each
+            self.assertNotEqual(dict(code_index.routines('A00'))[name], dict(code_index.routines('A01'))[name], name)
 
     def test_known_addresses_are_in_order(self):
         for tag in ('MAIN', 'A01', 'A0K', 'SOP'):
@@ -57,9 +59,9 @@ class RoutineLists(unittest.TestCase):
 
     @unittest.skipUnless(GHIDRA.is_file(), 'decompiler export required')
     def test_code_from_the_second_source_links_to_main(self):
-        self.assertIn('void func_80109450(void)', code_index.text('func_80109450', 'SOP'))
-        calls = code_index.callees('func_80109450', 'SOP')
-        self.assertIn('func_8010A8D4', calls)  # its own
+        self.assertIn('void f_UpdateStoryIntro(void)', code_index.text('f_UpdateStoryIntro', 'SOP'))
+        calls = code_index.callees('f_UpdateStoryIntro', 'SOP')
+        self.assertIn('f_InitializeStoryIntroRoom', calls)  # its own
         self.assertIn('f_StopVoicePlayback', calls)  # MAIN.EXE's, by its name here
 
 

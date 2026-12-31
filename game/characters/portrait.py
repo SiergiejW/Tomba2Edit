@@ -148,6 +148,7 @@ SPAWNERS = {(2, 0x8011D4E8): 0x8011D788}
 # {(area, routine): ((address, value), ...)}: the state of the game the actor needs
 STATE = {
     (2, 0x8011D4E8): ((0x800BF9F9, 3),),  # progress of the town: enough for all three miners
+    (7, 0x80129900): ((0x800BF8D9, 0xFF), (0x800BF8DC, 0xFF)),  # after "A Pig Tribe Clown Statue"
     (5, 0x8011DDC0): ((actor_sim.INSIDE, 1), (0x800BF8CD, 0xFF)),  # after "Static Explosion"
 }
 VERSION_FILE, SET_PART_MODEL = 12, 0x80051B04
@@ -156,10 +157,13 @@ TINT_MODE = 2  # in this render mode a colour is added to the model
 # {(area, routine): model file of its room}, for rooms that load it only at some point of the story.
 # It is an index into the resources at the end of the area's IDX chunk, loaded into file slot 15.
 ROOM_FILES = {
+    (1, 0x8011A27C): 22,
     (1, 0x8011AB80): 24,
     (1, 0x80120308): 26,
+    (5, 0x80113D24): 22,
     (5, 0x80115198): 28,
     (5, 0x80115E04): 26,
+    (5, 0x8011A260): 30,
     (5, 0x801204E8): 32,
     (8, 0x8013C8A8): 28,
 }
@@ -221,7 +225,7 @@ class Stage:
             self.exe = file.read()
         self.chunk = chunk = area + 4 + (PURIFIED_OFFSET if purified else 0)
         self.world = world = actor_sim.World(
-            str(exe), str(overlay), str(dat), str(idx), chunk, area, purified=purified
+            str(exe), str(overlay), str(dat), str(idx), chunk, max(area, 0), purified=purified
         )
         world.static_edit = True
         world.start_workers()
@@ -240,6 +244,9 @@ class Stage:
         """The ways the game fills the area: its placement table and each of its scenes."""
         world = self.world
         yield self._place_all
+        if not self.records and not self.spawner:  # the intro, and the trolley race, which Tomba's own code sets up
+            controller = actor_sim.find_scene_controller(self.overlay)
+            yield world.add_player if controller is None else lambda: world.run_controller(controller)
         if self.spawner:
             world.restore(self.empty)
             for scene in [s for s in range(actor_sim.MAX_SCENES) if world._scene_listed(self.spawner, s)]:
@@ -262,6 +269,13 @@ class Stage:
         actor = actor_sim.Actor(address, handler)
         world.actors.append(actor)
         world.by_address[address] = actor
+
+    def prepared(self, handler):
+        """The actor with this routine, if it needs a model file of its room or a state of the game that is
+        listed here. None for any other."""
+        us = game_build.current().us(handler, game_build.area_image(self.area)) if handler else None
+        listed = any((self.area, us) in table for table in (ROOM_FILES, STATE, SPAWNERS))
+        return self.find(us, bare=True) if listed else None
 
     def _run(self, start):
         """Every actor `start` makes that has a model: [(routine it began with, actor)]."""

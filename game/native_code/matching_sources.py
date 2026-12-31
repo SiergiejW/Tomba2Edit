@@ -49,7 +49,7 @@ def _comments_above(source):
     """{function: the comment above it, as one paragraph}."""
     out = {}
     for m in _COMMENTED.finditer(source):
-        lines = (line.strip().lstrip('*').strip() for line in m[1].split('\n'))
+        lines = (line.strip().lstrip('*').strip() for line in m[1].replace('\\n', '\n').split('\n'))
         text = ' '.join(line for line in lines if line)
         if re.search(r'[a-z]{2,} [a-z]', text):
             out[m[2]] = text

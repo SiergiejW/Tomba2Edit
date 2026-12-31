@@ -23,8 +23,8 @@ class MatchingSourceTests(unittest.TestCase):
         self.assertIsNone(decomp_view.function_text('A0F', 0x12345678))
 
     def test_address_named_main_function_and_asm_only_function(self):
-        self.assertIn('func_8001CAC0(', matching_sources.function_text('MAIN', 0x8001CAC0))
-        self.assertIn('func_80114ADC(', matching_sources.function_text('A07', 0x80114ADC))
+        self.assertIn('f_UpdateCurrentAreaTilemapLayer(', matching_sources.function_text('MAIN', 0x8001CAC0))
+        self.assertIn('f_DrawAreaEffect04(', matching_sources.function_text('A07', 0x80114ADC))
         self.assertIsNone(matching_sources.function_text('A04', 0x8013F418))
 
     @unittest.skipUnless(GHIDRA.is_file(), 'decompiler export required')
@@ -75,13 +75,13 @@ done:
 void after(void) { return; }
 '''
         self.assertEqual([name for name, _ in matching_sources.definitions(text)], ['near', 'below', 'after'])
-        self.assertIn('func_801169D8(a)', matching_sources.function_text('A02', 0x801169D8))
+        self.assertIn('f_UpdateDoorEnterHint(actor)', matching_sources.function_text('A02', 0x801169D8))
 
     def test_handler_text_ignores_ghidra_precedence_and_finds_main(self):
         text = matching_sources.handler_text('A02', 0x80122030)
         self.assertIn('// 2Tombi2Decomp', text)
         self.assertIn('src/a02/a02.c', text)
-        self.assertIn('func_8001CAC0(', matching_sources.handler_text('A02', 0x8001CAC0))
+        self.assertIn('f_UpdateCurrentAreaTilemapLayer(', matching_sources.handler_text('A02', 0x8001CAC0))
         self.assertIsNone(matching_sources.handler_text('A04', 0x8013F418))
 
     def test_handler_text_translates_another_build(self):

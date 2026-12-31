@@ -2,7 +2,8 @@
 // Only default names (FUN_..., DAT_...) are replaced. Names that were set by hand are kept,
 // and a different name in the file is printed to the console. The last column of a line is a wrong
 // name from an earlier version of the file, which is replaced too. So are names this script gave
-// while the routine's purpose was unknown, such as f_UpdateObject13Actor.
+// while the routine's purpose was unknown, such as f_UpdateObject13Actor, and the library labels that
+// name an object file and an offset, such as INTR_OBJ_26C.
 // A function that Ghidra split in two is joined again first. NotCode_ marks data taken for a function.
 // Script arguments (optional): path of the .tsv, which is otherwise expected next to this script.
 // Sources: Tomba2Edit (SiergiejW, Tomba Club) and 2Tombi2Decomp (afsenovilla).
@@ -102,6 +103,7 @@ public class ImportTomba2Names extends GhidraScript {
             }
             else if (function.getSymbol().getSource() == SourceType.DEFAULT
                     || function.getName().startsWith("FUN_")
+                    || function.getName().matches("[A-Z0-9_]+_OBJ_[0-9A-F]+")
                     || row.length > 5 && function.getName().equals(row[5])
                     || function.getSymbol().getSource() == SourceType.IMPORTED
                             && PARTIAL.matcher(function.getName()).matches()) {

@@ -11,6 +11,8 @@ import re
 import struct
 from time import monotonic
 
+import numpy as np
+
 from game.builds import game_build
 from game.characters import portrait, showcase, sounds, tomba_moves
 from game.native_code import code_index, game_names, routine_users
@@ -25,13 +27,27 @@ AHEAD = 600, 120, 1500  # places of Tomba in front of the actor
 BUDGET = 150000
 IDLE_TICKS, SCRIPT_TICKS = 40, 200
 SHORTEST, LONGEST, AFTER = 60, 200, 30  # ticks shown: at least, at most, after the last run of the routine
+ASSET_TICKS = 100
+STANDING = 2  # the number of Tomba's animation
+TOMBA_CLIPS = 0x80017FE8  # the table of his animations
 ALL_STATES = tuple((life, action) for life in range(8) for action in range(256))
 MOVED = 40  # further than he sinks into the ground while he stands
 LEAP = 1500  # Tomba goes further than this in a tick only if the action goes wrong
 SEARCH_TIME = 5  # seconds for all the actors of a routine
 OF_TOMBA = re.compile('Tomba|Weapon|Attack|Boomerang|Grappl|Blackjack|Swing')  # in the name of a routine
 OF_ACTOR = re.compile('Actor|Effect|Controller')
-STATE_WAY, IDLE_WAY, DIRECT_WAY, MOVE_WAY = 'state', 'idle', 'direct', 'move'
+NEAR_EFFECT = 3  # routines on the way from an effect to the wanted one, at most
+NEAR = 1500  # an effect further away chooses its own place
+LINKED = 0x10  # in an actor: the one it belongs to
+EFFECTS = 64  # effects of an area, at most
+TRIED_STATES = 3  # of those from which a direct call changes the actor
+SLOTS = 20  # kinds of an actor that are tried
+CALL_WINDOW = 24  # instructions before a call that are read for its arguments
+OF_HANDLER = re.compile('^f_(Handle|Update)[A-Za-z0-9]*Actor$')  # the update routine of an actor
+STATE_WAY, IDLE_WAY, DIRECT_WAY, MOVE_WAY, ASSET_WAY = 'state', 'idle', 'direct', 'move', 'asset'
+SHOWN = {'Tomba animation', 'Animation', 'Effect', 'Model'}  # assets that can be shown without the routine
+SPAWN_EFFECT, ANIMATE = 'f_SpawnTransientEffectAtFixedPosition', 'f_SetActorAnimation'
+ONE_PART, WHOLE_MODEL = 'f_InitializeSinglePartActorModel', 'f_InitializeMultiPartActorModel'
 
 
 @dataclass(frozen=True)
@@ -44,6 +60,45 @@ class Role:
     made: object = None  # what sets it up in the stage; None for one that no scene has
     tomba: bool = False  # it is Tomba
     move: tomba_moves.Move | None = None  # what he does
+    effect: int | None = None  # it is this effect
+    needs: 'Needs | None' = None
+    asset: tuple | None = None  # (kind, number, part of a model or what its skeleton_of_model gives): this is shown instead of the routine
+
+
+TOMBA = 'Tomba'  # in Needs: his address
+PLACE = 'place'  # in Needs: the address of the actor's position in whole units
+
+
+@dataclass(frozen=True)
+class Needs:
+    """What a routine needs to change something, set for the preview."""
+
+    handler: int = 0  # the actor (US address); 0 for an empty one
+    slot: int | None = None
+    world: tuple = ()  # ((US address, size, value), ...)
+    put: tuple = ()  # ((offset in the actor, size, value), ...)
+    state: tuple | None = None
+    given: tuple | None = None  # the arguments after the actor
+    first: int | None = None  # a routine called for the actor before
+    script: str | None = None  # TOMBA if the script that runs is his
+
+
+# {(area, US address of the routine): its Needs}, for routines that wait for a moment of the story or get
+# something from their caller that is not a constant.
+NEEDS = {
+    (0, 0x80128D04): Needs(portrait.ZIPPO, state=(1, 0, 3, 0), put=((0x70, 1, 0),)),
+    (0, 0x80120C50): Needs(0x8011DBA0, world=((0x800BFA47, 1, 1),), state=(2, 9, 0, 0)),
+    (1, 0x80111C58): Needs(world=((0x80135314, 4, 0),)),
+    (5, 0x8012CA78): Needs(0x8012D340, 0, world=((0x800BF858, 4, 0x100),), state=(1, 0, 0, 1),
+                           put=((0x03, 1, 2), (0x0E, 2, 0), (0x66, 2, 4))),
+    (5, 0x8012F8E8): Needs(0x801300F4, 7, world=((0x800BF9C6, 1, 1),), state=(1, 1, 0, 0)),
+    (7, 0x8011BC1C): Needs(0x8011BAB4, 0, first=0x8011BBE4, script=TOMBA),
+    (7, 0x80129B68): Needs(0x80129900, put=((0x14, 4, TOMBA),)),
+    (8, 0x8011332C): Needs(put=((0x0E, 2, 1),), state=(1, 1, 0, 0), given=(TOMBA, 0, 0)),
+    (8, 0x8011C0C0): Needs(given=(PLACE, 0x20, 0)),
+    (8, 0x8011D3A0): Needs(0x8011D144, world=((0x800BFA46, 1, 0xF),), given=(0, 0, 0)),
+    (11, 0x80117720): Needs(0x80116F00, put=((0x5E, 1, 1),)),
+}
 
 
 @dataclass(frozen=True)
@@ -53,6 +108,7 @@ class Plan:
     call: int | None = None  # the routine to call directly
     once: bool = False  # on the first tick only
     steps: bool = False  # it is a step of a script: until it returns 1
+    given: tuple = (0, 0, 0)  # what it is called with after the actor
 
 
 def address_of(node):
@@ -99,7 +155,141 @@ def _runs_an_actor(stage, node, address):
     return bool(OF_ACTOR.search(game_names.shown(node[1], node[0])))
 
 
+def effects(stage):
+    """{address of the update or draw routine: number} of the effects of MAIN.EXE and of the area."""
+    if not hasattr(stage, 'effects'):
+        stage.effects, world, known = {}, stage.world, set()
+        for image in ('MAIN', game_build.area_image(stage.area)):
+            known |= {address_of((image, name)) for name, _at in code_index.routines(image)}
+        stage.state = ()
+        with _uncaptured(world):
+            stage._run(lambda: None)
+        before = world.snapshot()
+        for group in (stage.area + 1, 0):
+            for number in range(group << 8, (group << 8) + EFFECTS):
+                try:
+                    one = _spawn(stage, number, sim.PLAYER + sim.POSITION)
+                    update = one and one.handler
+                    if update not in known:
+                        continue
+                    stage.effects.setdefault(update, number)
+                    world._run_free(one, BUDGET)
+                    draw = world.mem.read(one.address + sim.DRAW, 4)
+                    if draw in known:
+                        stage.effects.setdefault(draw, number)
+                except EmuError:
+                    pass
+                finally:
+                    world.restore(before)
+    return stage.effects
+
+
+def _spawn(stage, number, position):
+    """The actor of an effect created at the address of a position, or None."""
+    world = stage.world
+    world.cpu.call(_main(SPAWN_EFFECT), (number, position, 0), budget=BUDGET, sp=sim.STACK)
+    actor = world.by_address.get(world.cpu.r[2])
+    if actor is not None:
+        actor.handler = world.mem.read(actor.address + sim.CALLBACK, 4)
+    return actor
+
+
+def _runners(stage, found):
+    """The roles of actors in the middle of the paths of `found`. The first actor of such a path only
+    creates the one that runs the routine."""
+    out = {}
+    for role in found:
+        for n in range(len(role.path) - 1, 0, -1):
+            where, routine = role.path[n]
+            if OF_HANDLER.search(game_names.shown(routine, where)):
+                path = role.path[n:]
+                out.setdefault(path, Role(address_of(path[0]), None, path))
+                break
+    return list(out.values())
+
+
+def _whole(image, name):
+    """The routine that `name` is the last piece of, where the decompiler has split one, or None."""
+    shown = game_names.shown(name, image)
+    if not shown.endswith('_Rest'):
+        return None
+    return next((one for one, _at in code_index.routines(image) if game_names.shown(one, image) == shown[:-5]), None)
+
+
+def given(stage, path):
+    """The arguments after the actor that the callers of a routine give it by constant: (a1, a2, a3)."""
+    base = game_build.current().overlay_base
+    programs = [(stage.overlay, base), (stage.exe[0x800:], struct.unpack_from('<I', stage.exe, 0x18)[0])]
+    target = address_of(path[-1])
+    callers = [address_of(node) for node in reversed(path[:-1])]
+    out = [0, 0, 0]
+    for _step in range(3):
+        users = []
+        for program, start in programs:
+            words = np.frombuffer(program, '<u4', len(program) // 4)
+            users += [(words, start, int(at)) for at in np.nonzero(words == (0x0C000000 | target >> 2 & 0x3FFFFFF))[0]]
+        for words, _start, at in users:
+            known = _arguments(words, at)
+            out = [have or known.get(5 + n, 0) for n, have in enumerate(out)]
+        if any(out) or not callers or not users:
+            break
+        target = callers.pop(0)  # it may pass on what it got itself
+        if target is None:
+            break
+    return tuple(out)
+
+
+def _arguments(words, at):
+    """{register: constant} for a1 to a3 at the call in word `at` of a program."""
+    known = {0: 0}
+    first = max(0, at - CALL_WINDOW)
+    for n in [*range(first, at), at + 1]:
+        if n >= len(words):
+            break
+        word = int(words[n])
+        code, rs, rt, low = word >> 26, word >> 21 & 31, word >> 16 & 31, word & 0xFFFF
+        signed = low - 0x10000 if low & 0x8000 else low
+        if code == 3 or word & 0xFC00003F == 9 or word == 0x03E00008:  # after a call only the kept ones remain
+            known = {r: v for r, v in known.items() if r == 0 or 16 <= r <= 23}
+        elif code == 0 and word & 63 in (0x21, 0x25) and rs in known and rt in known:
+            known[word >> 11 & 31] = known[rs] + known[rt] & 0xFFFFFFFF
+        elif code == 0:
+            known.pop(word >> 11 & 31, None)
+        elif code == 15:
+            known[rt] = low << 16
+        elif code == 9 and rs in known:
+            known[rt] = known[rs] + signed & 0xFFFFFFFF
+        elif code == 13 and rs in known:
+            known[rt] = known[rs] | low
+        elif 8 <= code <= 14 or 32 <= code <= 38:
+            known.pop(rt, None)
+        known[0] = 0
+    return {r: v for r, v in known.items() if 5 <= r <= 7}
+
+
 def roles(stage, image, name):
+    """The actors for a routine: an effect or another actor whose own code runs it, those of the area, then
+    ones that only events create."""
+    name = _whole(image, name) or name
+    needs = NEEDS.get((stage.area, code_index._address(name, image)))
+    if needs and address_of((image, name)):
+        handler = game_build.current().address(needs.handler, image) if needs.handler else 0
+        return [Role(handler, needs.slot, ((image, name),), needs=needs)]
+    found = _roles(stage, image, name)
+    first = _runners(stage, found)
+    if address_of((image, name)) and stage.area >= 0:
+        overlay = game_build.area_image(stage.area)
+        names = {address_of((where, one)): (where, one) for where in (overlay, 'MAIN') for one, _at in code_index.routines(where)}
+        known = {names[at]: number for at, number in effects(stage).items() if at in names}
+        program = stage.overlay if game_build.current().identity else None
+        for path in routine_users.ways(image, name, set(known), overlay, program):
+            if len(path) <= NEAR_EFFECT:
+                first.append(Role(address_of(path[0]), None, tuple(path), effect=known[path[0]]))
+    # An empty actor, for a routine that builds a model itself or creates others.
+    return first + found + [Role(0, None, ((image, name),))]
+
+
+def _roles(stage, image, name):
     """The actors for a routine: those of the area first, then ones that only events create."""
     if not address_of((image, name)):
         return []
@@ -117,8 +307,10 @@ def roles(stage, image, name):
     for path in routine_users.ways(image, name, actors, overlay, program):
         handler = address_of(path[0])
         out += [Role(handler, slot, tuple(path), start) for (h, slot), start in here.items() if h == handler]
-    if not out:
-        for path in routine_users.ways(image, name, None, overlay, program):
+    if OF_HANDLER.search(game_names.shown(name, image)) and not any(len(role.path) == 1 for role in out):
+        out.append(Role(address_of((image, name)), None, ((image, name),)))  # those above only create it
+    if not any(role.made for role in out):
+        for path in routine_users.ways(image, name, None, overlay, program) if not out else ():
             handler = address_of(path[0])
             if handler and _runs_an_actor(stage, path[0], handler):
                 out.append(Role(handler, None, tuple(path)))
@@ -222,7 +414,7 @@ def _trace(stage, exe):
         if actor is None:
             return None
         start = sounds.Start(_now(stage, actor), through=ALL_STATES)
-        with Tracer(stage) as tracer, tomba_moves.attacks(world):
+        with tomba_moves.attacks(world), Tracer(stage) as tracer:
             standing, still = tracer.run(tomba_moves.Move('', (), 60))
             found = [(move, tracer.run(move)[0]) for move in tomba_moves.on_the_level(world, BUDGET)]
             usual = set(standing).union(*(ran for _move, ran in found))
@@ -231,7 +423,7 @@ def _trace(stage, exe):
         for target in cast(stage):
             held = _holding(stage, exe, target)
             if held:
-                with Tracer(stage) as tracer, tomba_moves.attacks(world):
+                with tomba_moves.attacks(world), Tracer(stage) as tracer:
                     thrown = tracer.actions(tomba_moves.HOLDING, target, usual, still)
                 if thrown:
                     found += thrown
@@ -276,6 +468,31 @@ def set_up(stage, role):
 
 
 def _set_up(stage, role):
+    actor = _actor(stage, role)
+    if actor is None or role.needs is None:
+        return actor
+    world, at, needs = stage.world, actor.address, role.needs
+    write = world.mem.write
+    image = game_build.area_image(stage.area)
+    for address, size, value in needs.world:
+        write(game_build.current().address(address, image), size, value)
+    for offset, size, value in (*needs.put, *((STATE + n, 1, value) for n, value in enumerate(needs.state or ()))):
+        write(at + offset, size, sim.PLAYER if value == TOMBA else value)
+    write(sim.SCRIPT_ACTOR, 4, at)
+    if needs.first:
+        count, routine = len(world.actors), game_build.current().address(needs.first, image)
+        world.cpu.call(routine, (at, 0, 0), budget=BUDGET, sp=sim.STACK)
+        for one in world.actors[count:]:
+            one.handler = world.mem.read(one.address + sim.CALLBACK, 4)
+            for _tick in range(2):
+                world._run_free(one, BUDGET)
+    if needs.script == TOMBA:
+        _add_tomba(world)
+        write(sim.SCRIPT_ACTOR, 4, sim.PLAYER)
+    return actor
+
+
+def _actor(stage, role):
     """The actor of a role, ready to run, or None if its code builds no model."""
     stage.state, world = (), stage.world
     if role.move:
@@ -288,6 +505,15 @@ def _set_up(stage, role):
             world._run_player()
         world._map_cache = None
         return world.by_address[sim.PLAYER]
+    if role.effect is not None:
+        return _effect(stage, role.effect)
+    if role.handler == 0 and not role.tomba:
+        stage._run(lambda: stage._bare(0, 0))
+        if role.needs:
+            _add_tomba(world)
+            tomba, blank = world.by_address[sim.PLAYER], world.actors[0]
+            world.mem.load(blank.address + sim.POSITION, world.mem.bytes(tomba.address + sim.POSITION, 12))
+        return world.actors[0]
     if role.made is not None:
         actor = stage._made(role.made, role.handler, role.slot)
         if actor is not None:
@@ -295,13 +521,36 @@ def _set_up(stage, role):
             world.mem.write(actor.address + sim.CALLBACK, 4, role.handler)
             actor.handler = role.handler
         return actor
-    for slot in range(4):
+    actor = None if role.slot else stage.prepared(role.handler)
+    if actor is not None:
+        return actor
+    for slot in range(4) if role.slot is None else (role.slot,):
         actor = stage._made(lambda s=slot: stage._bare(role.handler, s), role.handler, None)
         if actor is not None:
             return actor
     # One that is drawn without a model, such as a flame.
-    stage._run(lambda: stage._bare(role.handler, 0))
+    stage._run(lambda: stage._bare(role.handler, role.slot or 0))
     return next((a for a in world.actors if not a.dead and world.mem.read(a.address + sim.PART_COUNT, 1) == 0), None)
+
+
+def _add_tomba(world):
+    world.add_player()
+    world._run_player()  # builds his model, and in a boss level then waits for the disc
+    world._map_cache = None
+
+
+def _effect(stage, number):
+    """An effect created where Tomba stands, and belonging to him."""
+    world = stage.world
+    stage._run(lambda: None)
+    _add_tomba(world)
+    try:
+        actor = _spawn(stage, number, sim.PLAYER + sim.POSITION)
+    except EmuError:
+        return None
+    if actor is not None:
+        world.mem.write(actor.address + LINKED, 4, sim.PLAYER)
+    return actor
 
 
 class Watch:
@@ -352,16 +601,19 @@ def _search(stage, actor, goal, states, ticks, aheads=AHEAD[:1], until=None):
     return None
 
 
-def _direct(stage, actor, target, call=True):
+def _direct(stage, actor, target, call=True, moves=True, arguments=(0, 0, 0)):
     """(a routine in free memory that calls `target` for the actor, then poses it and moves its
     animation on, where it keeps the value `target` returned)"""
     world = stage.world
-    transform = world._transform_of(actor.handler)
+    transform = world._transform_of(actor.handler) or (None if target and actor.handler else sim.TRANSFORMS[1])
     value = world._alloc(4)
     world.mem.write(value, 4, 0)
     code = [0x27BDFFD8, 0xAFBF0020, 0xAFA40018]  # keep ra and the actor
-    for routine in filter(None, (call and target, transform, transform and sim.ADVANCE_SKELETAL)):
-        code += [0x8FA40018, 0x00002821, 0x00003021, 0x0C000000 | routine >> 2 & 0x3FFFFFF, 0]
+    for routine in filter(None, (call and target, transform, transform and moves and sim.ADVANCE_SKELETAL)):
+        code.append(0x8FA40018)
+        for register, value_given in zip((5, 6, 7), arguments if routine == target else (0, 0, 0)):
+            code += [0x3C000000 | register << 16 | value_given >> 16, 0x34000000 | register * 0x210000 | value_given & 0xFFFF]
+        code += [0x0C000000 | routine >> 2 & 0x3FFFFFF, 0]
         if routine == target:
             code += [0x3C010000 | value + 0x8000 >> 16, 0xAC220000 | value & 0xFFFF]
     code += [0x8FBF0020, 0, 0x03E00008, 0x27BD0028]
@@ -370,12 +622,23 @@ def _direct(stage, actor, target, call=True):
     return at, value
 
 
-def _creates(stage, actor, target):
+def _address(stage, actor, value):
+    """A value of Needs.given as a number."""
+    world = stage.world
+    if value == PLACE:
+        at = world._alloc(8)
+        for n, whole in enumerate(world._position(actor.address)):
+            world.mem.write(at + 2 * n, 2, int(whole) & 0xFFFF)
+        return at
+    return sim.PLAYER if value == TOMBA else value
+
+
+def _creates(stage, actor, target, arguments=()):
     """Whether one call of a routine for the actor creates other actors."""
     world = stage.world
     before, count = world.snapshot(), len(world.actors)
     try:
-        world.cpu.call(target, (actor.address, 0, 0), budget=BUDGET, sp=sim.STACK)
+        world.cpu.call(target, (actor.address, *arguments), budget=BUDGET, sp=sim.STACK)
     except EmuError:
         pass
     finally:
@@ -395,6 +658,9 @@ def _now(stage, actor):
 def plan(stage, actor, role, until=None):
     """How the actor's own code gets to the last routine of its path, or None."""
     if role.tomba:
+        found = _search(stage, actor, address_of(role.path[-1]), [_now(stage, actor)], IDLE_TICKS, until=until)
+        return found and _life(*found, IDLE_WAY)
+    if not role.handler:
         return None
     goals = [address_of(node) for node in role.path]
     target, now = goals[-1], _now(stage, actor)
@@ -422,16 +688,65 @@ def plan(stage, actor, role, until=None):
     return found and _life(*found)
 
 
-def direct(stage, actor, role):
+def _seen_in(world, actor):
+    """What a call can change in the picture of an actor: its place, turn, size, animation and parts."""
+    read, at = world.mem.bytes, actor.address
+    parts = [world.mem.read(at + sim.PARTS + 4 * n, 4) for n in range(world.mem.read(at + sim.PART_COUNT, 1))]
+    return (read(at + sim.POSITION, 12), read(at + 0x54, 6), read(at + 0xB8, 6), read(at + sim.ANIM_STEP, 4),
+            [read(part, 0x44) for part in parts if sim._in_ram(part)], len(world.actors))
+
+
+def _states(stage, actor, target, arguments):
+    """The states of the actor from which one call of a routine changes what is seen, the present one first."""
+    world, at, now = stage.world, actor.address, _now(stage, actor)
+    before, still, out = world.snapshot(), _seen_in(world, actor), {}
+    states = [now, *((1, action, step, 0) for step in range(8) for action in range(12)),
+              *((1, 0, 0, part) for part in range(1, 8))]
+    for state in states:
+        for n, value in enumerate(state):
+            world.mem.write(at + STATE + n, 1, value)
+        try:
+            world.cpu.call(target, (at, *arguments), budget=BUDGET, sp=sim.STACK)
+            seen = _seen_in(world, world.by_address[at])
+            if seen != still:
+                out.setdefault(pickle.dumps(seen), state)
+        except EmuError:
+            pass
+        finally:
+            world.restore(before)
+        if len(out) == TRIED_STATES:
+            break
+    return list(out.values())
+
+
+def direct(stage, actor, role, state=None):
     """The plan that calls the routine itself."""
     target = address_of(role.path[-1])
-    start = sounds.Start(_now(stage, actor), ticks=LONGEST, ahead=AHEAD[0], through=ALL_STATES)
-    return Plan(DIRECT_WAY, start, target, _creates(stage, actor, target), role.path[-1][1].endswith('ScriptStep'))
+    start = sounds.Start(state or _now(stage, actor), ticks=LONGEST, ahead=AHEAD[0], through=ALL_STATES)
+    arguments = given(stage, role.path)
+    if role.needs and role.needs.given:
+        arguments = tuple(_address(stage, actor, value) for value in role.needs.given)
+    once = _creates(stage, actor, target, arguments)
+    return Plan(DIRECT_WAY, start, target, once, role.path[-1][1].endswith('ScriptStep'), arguments)
+
+
+def _slot(stage, role, until):
+    """The kind of an actor that no scene places from which its code runs the routine, or None."""
+    if role.made or role.tomba or not role.handler or role.effect is not None or len(role.path) < 2:
+        return None
+    target = address_of(role.path[-1])
+    for slot in range(4, SLOTS):
+        if monotonic() > until:
+            return None
+        actor = set_up(stage, replace(role, slot=slot))
+        if actor is not None and _search(stage, actor, target, [_now(stage, actor)], 4, until=until):
+            return slot
+    return None
 
 
 def choose(stage, found):
     """[(role, plan)] of the roles that can show the routine, the best first: those whose own code
-    gets to it, then those for which it is called."""
+    gets to it (with a model, then sprites), then those for which it is called."""
     until, own, called, bare = monotonic() + SEARCH_TIME, [], [], []
     for role in found:
         actor = set_up(stage, role)
@@ -443,19 +758,25 @@ def choose(stage, found):
         way = None if own and monotonic() > until else plan(stage, actor, role, until)
         if way:
             own.append((role, way))
-        else:
-            called.append(role)
-    out = own + [(role, None) for role in called]
+            continue
+        slot = None if role.needs else _slot(stage, role, until)
+        if slot is not None:
+            role = replace(role, slot=slot)
+            own.append((role, plan(stage, set_up(stage, role), role, until)))
+            continue
+        called.append(role)
+    without_model = []
     for role in bare:
         actor = set_up(stage, role)
-        out.append((role, actor and plan(stage, actor, role, until)))
-    return out
+        without_model.append((role, actor and plan(stage, actor, role, until)))
+    reached = [each for each in without_model if each[1]]
+    return own + reached + [(role, None) for role in called] + [each for each in without_model if not each[1]]
 
 
 def _shoot(stage, actor, target, way, ticks, move=None, call=True):
     """(frames, take, [ticks the routine ran at])"""
     world, start, ran = stage.world, way.start, []
-    handler, value = _direct(stage, actor, way.call, call) if way.call else (None, None)
+    handler, value = _direct(stage, actor, way.call, call, arguments=way.given) if way.call else (None, None)
     start = sounds.Start(start.state, ticks=ticks, ahead=start.ahead, through=start.through)
     action = sounds.Action('', start=start)
     take = tomba_moves.MoveTake(action, move) if move else showcase.Take(action)
@@ -482,14 +803,178 @@ def _looks(frames, take):
     return pickle.dumps((frames, take.polys, take.events))
 
 
+def assets(stage, exe, image, name):
+    """[(role, plan)] of the animations, effects and models that a routine names by a constant."""
+    out = {}
+    for kind, number, line in code_index.assets(name, image, each=True):
+        part = None
+        if kind == 'Model':
+            part = code_index.part_of_model(name, image, line)
+            if part is None:
+                part = code_index.skeleton_of_model(name, image, line)
+        if kind in SHOWN and number >= 0 and (kind != 'Model' or part is not None):
+            out[kind, number, part] = None
+    plan = Plan(ASSET_WAY, sounds.Start((0, 0, 0, 0), ticks=ASSET_TICKS, through=ALL_STATES))
+    return [(Role(0, None, ((image, name),), exe, asset=asset), plan) for asset in out]
+
+
+class AssetTake(showcase.Take):
+    """A recording of an effect on its own: creates it at the start."""
+
+    def __init__(self, effect):
+        super().__init__(sounds.Action('', start=sounds.Start((0,))))
+        self.effect = effect
+
+    def begin(self, stage, actor, models, out):
+        super().begin(stage, actor, models, out)
+        if self.effect is not None:
+            self.world.cpu.call(_main(SPAWN_EFFECT), (self.effect, actor.address + sim.POSITION, 0),
+                                budget=BUDGET, sp=sim.STACK)
+
+
+def _main(name):
+    return address_of(('MAIN', name))
+
+
+def _asset_actor(stage, role):
+    """(what shows an asset, ready to be recorded; whether it moves), or None."""
+    world, (kind, number, part) = stage.world, role.asset
+    stage.state = ()
+    call = lambda routine, *given: world.cpu.call(_main(routine), given, budget=BUDGET, sp=sim.STACK)
+    if kind == 'Animation':
+        for one in roles(stage, *role.path[0])[:6]:
+            actor = None if one.tomba else set_up(stage, one)
+            playing = actor and stage.playing(actor, number)
+            if playing and playing[1] == number:
+                world.mem.write(actor.address + 0x7C, 4, stage._table(actor))
+                call(ANIMATE, actor.address, number, 0)
+                return actor, True
+        return None
+    if kind == 'Model':
+        if number not in world.files:
+            return None
+        stage._run(lambda: stage._bare(0, 0))
+        actor = world.actors[0]
+        if isinstance(part, tuple):
+            count, table = part
+            table = game_build.current().address(table, role.path[0][0] if table >= sim.OVERLAY_BASE else 'MAIN')
+            call(WHOLE_MODEL, actor.address, count, world.files[number][0], table)
+        else:
+            call(ONE_PART, actor.address, number, part)
+        return actor, False
+    stage._run(lambda: None)
+    world.add_player()
+    world._run_player()  # builds his model, and in a boss level then waits for the disc
+    world._map_cache = None
+    player = world.by_address[sim.PLAYER]
+    # From here he is posed like any other actor: his own code would choose another animation.
+    player.dead = player.player = False
+    world.cpu.call(game_build.current().main(showcase.SET_ANIMATION),
+                   (sim.PLAYER, number if kind == 'Tomba animation' else STANDING, 0), budget=BUDGET, sp=sim.STACK)
+    return player, True
+
+
+def _at_effect(stage, actor, number):
+    """Moves Tomba to an effect that chooses its own place."""
+    world, at = stage.world, actor.address + sim.POSITION
+    before = world.snapshot()
+    try:
+        one = _spawn(stage, number, at)
+        if one is not None:
+            world._run_free(one, BUDGET)
+        there = one is not None and not one.dead and world.mem.bytes(one.address + sim.POSITION, 12)
+        far = there and np.linalg.norm(world._position(one.address) - world._position(actor.address)) > NEAR
+    except EmuError:
+        far = False
+    finally:
+        world.restore(before)
+    if far:
+        world.mem.load(at, there)
+
+
+def _beside_created(stage, actor, role):
+    """Moves an empty actor to what the routine creates, if that is far away."""
+    world, at = stage.world, actor.address
+    before, count, there = world.snapshot(), len(world.actors), None
+    try:
+        world.cpu.call(address_of(role.path[-1]), (at, *given(stage, role.path)), budget=BUDGET, sp=sim.STACK)
+        for one in world.actors[count:]:
+            one.handler = world.mem.read(one.address + sim.CALLBACK, 4)
+            world._run_free(one, BUDGET)
+            place = world._position(one.address)
+            if not one.dead and np.linalg.norm(place - world._position(at)) > NEAR:
+                there = place
+                break
+    except EmuError:
+        pass
+    finally:
+        world.restore(before)
+    if there is not None:
+        for n, whole in enumerate(there):
+            world.mem.write(at + sim.POSITION + 2 + 4 * n, 2, int(whole) & 0xFFFF)
+
+
+def _show_asset(stage, role, way):
+    try:
+        ready = _asset_actor(stage, role)
+    except EmuError as error:
+        raise portrait.NoModel(_tr('This action could not be shown.')) from error
+    if ready is None:
+        raise portrait.NoModel(_tr('This action could not be shown.'))
+    actor, moves = ready
+    if role.asset[0] == 'Effect':
+        _at_effect(stage, actor, role.asset[1])
+        actor = stage.world.by_address[actor.address]
+    before = stage.world.snapshot()
+    try:
+        kind, number, _part = role.asset
+        take = AssetTake(number if kind == 'Effect' else None)
+        start = way.start
+        if kind.endswith('nimation'):
+            table = stage._table(actor) if kind == 'Animation' else game_build.current().main(TOMBA_CLIPS)
+            clip = table and stage._clip(bytes(stage.world.mem.ram), table, number)
+            if clip:
+                start = replace(start, ticks=min(LONGEST, max(SHORTEST, clip.duration)))
+        poser, _value = _direct(stage, actor, None, False, moves)
+        frames = stage.act(actor, start, ((), 0), take, poser, still=True)
+        if kind == 'Effect':
+            alone = AssetTake(None)
+            if _looks(frames, take) == _looks(stage.act(actor, start, ((), 0), alone, poser, still=True), alone):
+                frames = []  # nothing comes of it here
+    except EmuError as error:
+        raise portrait.NoModel(_tr('This action could not be shown.')) from error
+    finally:
+        stage.world.restore(before)
+    if not any(frames):
+        raise portrait.NoModel(_tr('This action could not be shown.'))
+    return actor, frames, take, [], way
+
+
 def play(stage, role, way=None):
     """(actor, [parts of each tick], the take with the effects, [ticks at which the routine ran],
     plan). Without a plan the routine is called directly. NoModel if nothing is drawn, or if a routine
     that is called directly changes nothing."""
+    if role.asset:
+        return _show_asset(stage, role, way)
     actor = set_up(stage, role)
     if actor is None:
         raise portrait.NoModel(_tr('This action could not be shown.'))
-    way = way or direct(stage, actor, role)
+    if way is None and not role.move:
+        if not role.handler and not role.tomba:
+            _beside_created(stage, actor, role)
+        ways = [direct(stage, actor, role)]
+        ways += [direct(stage, actor, role, state)
+                 for state in _states(stage, actor, ways[0].call, ways[0].given) if state != ways[0].start.state]
+        for way in ways:
+            try:
+                return _play(stage, role, actor, way)
+            except portrait.NoModel:
+                actor = set_up(stage, role)
+        raise portrait.NoModel(_tr('This action could not be shown.'))
+    return _play(stage, role, actor, way)
+
+
+def _play(stage, role, actor, way):
     before = stage.world.snapshot()
     try:
         with tomba_moves.attacks(stage.world):

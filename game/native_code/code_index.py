@@ -17,13 +17,23 @@ import resources
 # an expression (uVar5) names no asset until the game runs.
 ASSET_CALLS = {
     'f_SetTombaAnimationIfChanged': (1, 'Tomba animation'),
+    'f_SetTombaAnimation': (1, 'Tomba animation'),
+    'f_StartTombaScriptedAnimation': (1, 'Tomba animation'),
+    'f_StartActorSkeletalAnimation': (2, 'Animation'),
+    'f_StartActorSkeletalAnimationBlend': (2, 'Animation'),
     'f_SetActorAnimation': (1, 'Animation'),
     'f_SetActorAnimationIfChanged': (1, 'Animation'),
-    'f_SetActorModelResources': (1, 'Model'),
+    'f_SetActorModelResources': (1, 'Animation file'),
     'f_SetActorPartModel': (1, 'Model'),
+    'f_InitializeSinglePartActorModel': (1, 'Model'),
     'f_PlaySoundEffect': (0, 'Sound effect'),
+    'f_PlaySoundEffectWithPitchOffset': (0, 'Sound effect'),
     'f_SpawnTransientEffect': (0, 'Effect'),
     'f_SpawnTransientEffectAtFixedPosition': (0, 'Effect'),
+    'f_SpawnFlaggedTransientEffectAtFixedPosition': (0, 'Effect'),
+    'f_SpawnTransientEffectAtShortPosition': (0, 'Effect'),
+    'f_SpawnMovingTransientEffectAtFixedPosition': (0, 'Effect'),
+    'f_InitializeMultiPartActorModel': (2, 'Model'),
     'f_LoadResourceChunkIntoGroup': (0, 'Area file'),
     'f_LoadIndexedAreaPoolResource': (0, 'Area file'),
     'f_StartIndexedAreaPoolLoad': (0, 'Area file'),
@@ -39,15 +49,15 @@ _UPSTREAM = re.compile(r'func_(80[0-9A-Fa-f]{6})')
 
 
 def _outside(tag):
-    """{name: lines} of the routines of an image the export lacks: SOP, OPN, and part of A03."""
+    """{name: lines} of the routines that only 2Tombi2Decomp has: all of SOP and OPN, some of the others."""
     key = ('outside', tag)
     if key not in _cache:
         mine = [name for image, name in dv.bodies() if image == tag]
         out = {}
-        if tag and not any(dv._ANCHOR.fullmatch(name) for name in mine):
+        if tag:
             have = {_address(name, tag) for name in mine}
             for at, (name, body) in matching_sources.functions(tag).items():
-                if at not in have:
+                if at not in have and name not in mine:
                     out[name] = body.split('\n')
         _cache[key] = out
     return _cache[key]
@@ -77,6 +87,11 @@ def _own_addresses():
                 if not row.startswith('#'):
                     image, name, address = row.split()
                     out[image, name] = int(address, 16)
+        with open(resources.bundled('data', 'labels', 'library_parts.tsv'), encoding='utf-8') as rows:
+            for row in rows:
+                if not row.startswith('#'):
+                    name, address, _owner = row.split()
+                    out['MAIN', name] = int(address, 16)
     except OSError:
         pass
     return out
@@ -189,6 +204,8 @@ def assets(name, tag=None, each=False):
             args = _split_args(line[m.end() :])
             if spec[0] < len(args):
                 value = _constant(args[spec[0]])
+                if value is None and spec[1] == 'Model':
+                    value = _file_slot(args[spec[0]])
                 if value is not None and (each or (spec[1], value) not in [(k, v) for k, v, _ in out]):
                     out.append((spec[1], value, n))
     return out
@@ -216,10 +233,32 @@ def routine_at(address, image):
     return next((name for name, at in routines(image) if at == address), None)
 
 
+FILE_TABLE = 0x800ECF58  # one pointer for each file slot of the level
+
+
+def _file_slot(text):
+    """The file slot whose pointer a call is given, such as DAT_800ecf94, or None."""
+    m = re.search(r'\bDAT_(800ec[0-9a-f]{3}|800ed0[0-4][0-9a-f])$', text.strip())
+    slot = m and (int(m[1], 16) - FILE_TABLE) // 4
+    return slot if m and 0 <= slot < 64 else None
+
+
+def skeleton_of_model(name, tag, line):
+    """(number of parts, address of the table that joins them) of the model that a call on this line of
+    the routine builds, or None."""
+    rows = _rows(name, tag) or ()
+    text = ' '.join(rows[line : line + 3])
+    m = re.search(r'\bf_InitializeMultiPartActorModel\s*\(', text)
+    args = _split_args(text[m.end():]) if m else ()
+    count = _constant(args[1]) if len(args) > 3 else None
+    table = re.search(r'_(80[0-9a-f]{6})(?:_\d)?$', args[3].strip()) if count else None
+    return (count, int(table[1], 16)) if table else None
+
+
 def part_of_model(name, tag, line):
     """The part of the model that the call on this line of the routine names, or None."""
     rows = _rows(name, tag) or ()
-    m = re.search(r'\bf_SetActorPartModel\s*\(', rows[line]) if line < len(rows) else None
+    m = re.search(r'\bf_(?:SetActorPart|InitializeSinglePartActor)Model\s*\(', rows[line]) if line < len(rows) else None
     args = _split_args(rows[line][m.end():]) if m else ()
     return _constant(args[2]) if len(args) > 2 else None
 

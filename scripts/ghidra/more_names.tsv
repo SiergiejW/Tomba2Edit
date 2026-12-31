@@ -3612,7 +3612,7 @@ MAIN	80104c14	data	g_SsSeqOpenData_80104C14	State used by SsSeqOpen, SSOPENQ_OBJ
 MAIN	80104c18	data	g_SsSeqOpenData_80104C18	State used by SsSeqOpen, SSOPENQ_OBJ_68
 MAIN	80104c1c	data	g_SsSeqOpenData_80104C1C	State used by SsSeqOpen, SSOPENQ_OBJ_68
 MAIN	80104c20	data	g_SsSeqOpenData_80104C20	State used by SsSeqOpen, SSOPENQ_OBJ_68
-MAIN	80104c24	data	g_SsInitData_80104C24	State used by _SsInit, SsSeqCalledTbyT, SsUtKeyOnV
+MAIN	80104c24	data	g_LibSnd_Busy	1 while a note is being started
 MAIN	80104c28	data	g_LibSnd_80104C28	State used by SSCLOSE_OBJ_0, _SsInit, SsSeqOpen
 MAIN	80104c2c	data	g_LibSnd_80104C2C	State used by _SsInit, _SsGetMetaEvent, _SsInitSoundSeq
 MAIN	80104c30	data	g_LibSnd_80104C30	Table used by SSCLOSE_OBJ_0, _SsSndSetDecres, SsSeqSetDecrescendo
@@ -3624,20 +3624,20 @@ MAIN	801054bc	data	g_LibSnd_801054BC	State used by _SsVmFlush, _SsVmInit, VM_INI
 MAIN	801054be	data	g_LibSnd_801054BE	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
 MAIN	801054c0	data	g_LibSnd_801054C0	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
 MAIN	801054c2	data	g_LibSnd_801054C2	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	801054c8	data	g_LibSnd_801054C8	Table used by SsUtKeyOnV, _SsVmInit, VM_INIT_OBJ_FC
+MAIN	801054c8	data	g_LibSndVoice_Sample	per voice, 0x38 bytes each: number of the sample
 MAIN	801054ca	data	g_LibSnd_801054CA	Table used by SsUtKeyOnV, _SsVmInit, VM_INIT_OBJ_FC
 MAIN	801054cc	data	g_LibSnd_801054CC	Table used by _SsVmInit, VM_INIT_OBJ_FC, vmNoiseOn
 MAIN	801054ce	data	g_LibSnd_801054CE	Table used by _SsVmDoAllocate, _SsVmFlush, _SsVmInit
-MAIN	801054d0	data	g_LibSnd_801054D0	Table used by _SsVmInit, VM_INIT_OBJ_FC, _SsVmKeyOn
-MAIN	801054d2	data	g_SsVmInitData_801054D2	Table used by _SsVmInit, VM_INIT_OBJ_FC, _SsVmKeyOn
-MAIN	801054d4	data	g_SsVmInitData_801054D4	Table used by _SsVmInit, VM_INIT_OBJ_FC, _SsVmKeyOn
-MAIN	801054d6	data	g_SsUtKeyOnVData_801054D6	Table used by SsUtKeyOnV, _SsVmKeyOn, _SsVmKeyOff
-MAIN	801054d8	data	g_LibSnd_801054D8	Table used by SsUtKeyOnV, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	801054da	data	g_LibSnd_801054DA	Table used by SsUtKeyOnV, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	801054dc	data	g_LibSnd_801054DC	Table used by SsUtKeyOnV, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	801054de	data	g_LibSnd_801054DE	Table used by SsUtKeyOnV, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	801054e0	data	g_LibSnd_801054E0	Table used by SsUtKeyOnV, _SsVmKeyOn, _SsVmKeyOff
-MAIN	801054e2	data	g_LibSnd_801054E2	Table used by _SsVmKeyOn, _SsVmAlloc, VM_ALOC1_OBJ_160
+MAIN	801054d0	data	g_LibSndVoice_SequenceVolume	per voice: volume the sequence gave
+MAIN	801054d2	data	g_LibSndVoice_Pan	per voice: pan
+MAIN	801054d4	data	g_LibSndVoice_Channel	per voice: channel of the sequence
+MAIN	801054d6	data	g_LibSndVoice_Note	per voice: note
+MAIN	801054d8	data	g_LibSndVoice_Sequence	per voice: sequence, 0x21 for a sound effect
+MAIN	801054da	data	g_LibSndVoice_ProgramIndex	per voice: place of the program in the tone table
+MAIN	801054dc	data	g_LibSndVoice_Program	per voice: program
+MAIN	801054de	data	g_LibSndVoice_Tone	per voice: tone
+MAIN	801054e0	data	g_LibSndVoice_Vab	per voice: VAB
+MAIN	801054e2	data	g_LibSndVoice_Priority	per voice: priority of the tone
 MAIN	801054e5	data	g_LibSnd_801054E5	Table used by SsUtKeyOnV, _SsVmFlush, _SsVmInit
 MAIN	801054e6	data	g_LibSnd_801054E6	Table used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
 MAIN	801054e8	data	g_SsVmInitData_801054E8	Table used by _SsVmInit, VM_INIT_OBJ_FC
@@ -3649,7 +3649,7 @@ MAIN	801054f4	data	g_SsVmInitData_801054F4	Table used by _SsVmInit, VM_INIT_OBJ_
 MAIN	801054f6	data	g_SsVmInitData_801054F6	Table used by _SsVmInit, VM_INIT_OBJ_FC
 MAIN	801054f8	data	g_SsVmInitData_801054F8	Table used by _SsVmInit, VM_INIT_OBJ_FC
 MAIN	801054fa	data	g_SsVmInitData_801054FA	Table used by _SsVmInit, VM_INIT_OBJ_FC
-MAIN	801054fe	data	g_SsUtKeyOnVData_801054FE	Table used by SsUtKeyOnV, _SsVmInit, VM_INIT_OBJ_FC
+MAIN	801054fe	data	g_LibSndVoice_Volume	per voice: volume
 MAIN	80105a08	data	g_LibSnd_80105A08	Table used by SsUtSetDetVVol, _SsVmDoAllocate, VM_ALOC2_OBJ_E8
 MAIN	80105a20	data	g_SsVmFlushData_80105A20	data used by _SsVmFlush
 MAIN	80105a28	data	g_LibSnd_80105A28	Table used by SsUtSetDetVVol, _SsVmFlush, _SsVmInit
@@ -3675,31 +3675,31 @@ MAIN	80105c90	data	g_LibSnd_80105C90	Table used by _SsVmDoAllocate, VM_ALOC2_OBJ
 MAIN	80105c98	data	g_SsVmVSetUpData_80105C98	Table used by _SsVmVSetUp, _SsVabOpenHeadWithMode, VS_VH_OBJ_158
 MAIN	80105cd8	data	g_LibSnd_80105CD8	State used by _SsVmInit, VM_INIT_OBJ_FC, vmNoiseOn
 MAIN	80105cda	data	g_LibSnd_80105CDA	State used by _SsVmInit, VM_INIT_OBJ_FC, _SsVmVSetUp
-MAIN	80105cdc	data	g_LibSnd_80105CDC	Table used by SsUtGetProgAtr, SsUtKeyOnV, _SsVmDoAllocate
-MAIN	80105ce4	data	g_LibSnd_80105CE4	Table used by _SsVmKeyOn, vmNoiseOn, _SsVmKeyOnNow
-MAIN	80105ce8	data	g_LibSnd_80105CE8	Table used by SsUtGetVagAtr, SsUtKeyOnV, SsUtSetVagAtr
-MAIN	80105cec	data	g_LibSnd_80105CEC	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
+MAIN	80105cdc	data	g_LibSnd_ProgramTable	programs of the open VAB (ProgAtr, 16 bytes each)
+MAIN	80105ce4	data	g_LibSnd_VabHeader	header of the open VAB
+MAIN	80105ce8	data	g_LibSnd_ToneTable	tones of the open VAB (VagAtr, 32 bytes each)
+MAIN	80105cec	data	g_LibSnd_VoiceCount	voices the library may use
 MAIN	80105cf0	data	g_LibSnd_80105CF0	State used by _SsVmInit, VM_INIT_OBJ_FC, _SsVabOpenHeadWithMode
-MAIN	80105cf8	data	g_SsUtKeyOnVData_80105CF8	State used by SsUtKeyOnV, _SsVmKeyOn, _SsVmSelectToneAndVag
-MAIN	80105cf9	data	g_SsVmKeyOnData	State used by _SsVmKeyOn, _SsVmVSetUp
-MAIN	80105cfa	data	g_LibSnd_80105CFA	State used by SsUtKeyOnV, _SsVmKeyOn, note2pitch
-MAIN	80105cfb	data	g_SsUtKeyOnVData_80105CFB	State used by SsUtKeyOnV, _SsVmKeyOn
-MAIN	80105cfc	data	g_SsUtKeyOnVData_80105CFC	State used by SsUtKeyOnV, _SsVmKeyOn, vmNoiseOn
-MAIN	80105cfd	data	g_LibSnd_80105CFD	State used by SsUtKeyOnV, _SsVmKeyOn, vmNoiseOn
-MAIN	80105cfe	data	g_SsVmVSetUpData_80105CFE	State used by _SsVmVSetUp
-MAIN	80105cff	data	g_LibSnd_80105CFF	State used by SsUtGetVagAtr, SsUtKeyOnV, SsUtSetVagAtr
-MAIN	80105d02	data	g_SsUtKeyOnVData_80105D02	State used by SsUtKeyOnV, _SsVmKeyOn, vmNoiseOn
-MAIN	80105d03	data	g_LibSnd_80105D03	State used by SsUtKeyOnV, _SsVmKeyOn, vmNoiseOn
-MAIN	80105d04	data	g_LibSnd_80105D04	Table used by SsUtKeyOnV, _SsVmDoAllocate, VM_ALOC2_OBJ_E8
-MAIN	80105d05	data	g_SsUtKeyOnVData_80105D05	State used by SsUtKeyOnV, _SsVmKeyOn, vmNoiseOn
-MAIN	80105d06	data	g_SsUtKeyOnVData_80105D06	State used by SsUtKeyOnV, _SsVmKeyOn, vmNoiseOn
-MAIN	80105d07	data	g_LibSnd_80105D07	State used by SsUtKeyOnV, _SsVmKeyOn, _SsVmAlloc
-MAIN	80105d08	data	g_LibSnd_80105D08	State used by SsUtKeyOnV, _SsVmKeyOn, note2pitch
-MAIN	80105d09	data	g_SsUtKeyOnVData_80105D09	State used by SsUtKeyOnV, _SsVmKeyOn, note2pitch
-MAIN	80105d0a	data	g_LibSnd_80105D0A	State used by SsUtKeyOnV, _SsVmKeyOn, vmNoiseOn
-MAIN	80105d0c	data	g_LibSnd_80105D0C	State used by SsUtKeyOnV, _SsVmKeyOn, vmNoiseOn
-MAIN	80105d0e	data	g_SsUtKeyOnVData_80105D0E	State used by SsUtKeyOnV, _SsVmDoAllocate, _SsVmKeyOn
-MAIN	80105d10	data	g_LibSnd_80105D10	State used by SsUtKeyOnV, _SsVmDoAllocate, VM_ALOC2_OBJ_E8
+MAIN	80105cf8	data	g_LibSndNow_ProgramTones	tones in the program of the note being started
+MAIN	80105cf9	data	g_LibSndNow_Vab	VAB of the note being started
+MAIN	80105cfa	data	g_LibSndNow_Note	note being started
+MAIN	80105cfb	data	g_LibSndNow_NoteFine	fine tuning of the note being started
+MAIN	80105cfc	data	g_LibSndNow_Volume	volume of the note being started
+MAIN	80105cfd	data	g_LibSndNow_Pan	pan of the note being started, 0x40 is the middle
+MAIN	80105cfe	data	g_LibSndNow_Program	program of the note being started
+MAIN	80105cff	data	g_LibSndNow_ProgramIndex	place of that program in the tone table
+MAIN	80105d02	data	g_LibSndNow_ProgramVolume	volume of the program (ProgAtr.mvol)
+MAIN	80105d03	data	g_LibSndNow_ProgramPan	pan of the program (ProgAtr.mpan)
+MAIN	80105d04	data	g_LibSndNow_Tone	tone of the note being started
+MAIN	80105d05	data	g_LibSndNow_ToneVolume	volume of the tone (VagAtr.vol)
+MAIN	80105d06	data	g_LibSndNow_TonePan	pan of the tone (VagAtr.pan)
+MAIN	80105d07	data	g_LibSndNow_TonePriority	priority of the tone (VagAtr.prior)
+MAIN	80105d08	data	g_LibSndNow_ToneCenter	note at which the sample plays at its own rate (VagAtr.center)
+MAIN	80105d09	data	g_LibSndNow_ToneShift	fine tuning of the tone (VagAtr.shift)
+MAIN	80105d0a	data	g_LibSndNow_ToneMode	mode of the tone, reverb or not (VagAtr.mode)
+MAIN	80105d0c	data	g_LibSndNow_Sequence	sequence that plays the note, 0x21 for a sound effect
+MAIN	80105d0e	data	g_LibSndNow_Sample	number of the sample (VagAtr.vag), 0xFF for noise
+MAIN	80105d10	data	g_LibSndNow_Voice	sound chip voice of the note being started
 MAIN	80105d18	data	g_LibSnd_80105D18	Table used by SsUtGetProgAtr, SsUtGetVagAtr, SsUtSetVagAtr
 MAIN	80105d28	data	g_SsVmFlushData_80105D28	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
 MAIN	80105d30	data	g_LibSnd_80105D30	Table used by _SsVabOpenHeadWithMode, VS_VH_OBJ_158, VS_VH_OBJ_16C

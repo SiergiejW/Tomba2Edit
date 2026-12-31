@@ -8,14 +8,8 @@ from game.native_code import code_index, local_names
 # can mean a sound, a model, a menu entry or just a count in the same statement.
 _IDS = {
     **code_index.ASSET_CALLS,
-    'f_SetTombaAnimation': (1, 'Tomba animation'),
     'f_SetTombaHeadAndHandModels': (1, 'Tomba animation'),
-    'f_StartActorSkeletalAnimation': (2, 'Animation'),
-    'f_StartActorSkeletalAnimationBlend': (2, 'Animation'),
     'f_SetTrolleyActorAnimation': (1, 'Animation'),
-    'f_PlaySoundEffectWithPitchOffset': (0, 'Sound effect'),
-    'f_SpawnFlaggedTransientEffectAtFixedPosition': (0, 'Effect'),
-    'f_SpawnTransientEffectAtShortPosition': (0, 'Effect'),
     'f_QueueResourceMessage': (0, 'Message'),
     **dict.fromkeys(('f_StartEvent', 'f_UpdateEvent', 'f_GetEventAPReward'), (0, 'Event')),
     **dict.fromkeys((

@@ -8,6 +8,10 @@ from PyQt6.QtGui import QCursor
 from PyQt6.QtWidgets import QAbstractItemView, QStyle, QStyledItemDelegate, QTableView
 
 
+HOVERED = QStyle.StateFlag.State_MouseOver
+NOT_HOVERED = ~HOVERED  # made once: it is slow, and a long table needs it for each cell
+
+
 class RowHoverDelegate(QStyledItemDelegate):
     """Use this as the base of a delegate for one column of such a table."""
 
@@ -17,9 +21,9 @@ class RowHoverDelegate(QStyledItemDelegate):
         if hover is None:
             return
         if index.row() == hover.row:
-            option.state |= QStyle.StateFlag.State_MouseOver
+            option.state |= HOVERED
         else:
-            option.state &= ~QStyle.StateFlag.State_MouseOver
+            option.state &= NOT_HOVERED
 
 
 class RowHover(QObject):

@@ -636,8 +636,11 @@ class Addresses:
                 }
 
 
+INTRO = -1  # the place of the story intro, before the first area
+
+
 def area_image(area):
-    return f"A0{'0123456789ABCDEFGHIJKL'[area]}"
+    return 'SOP' if area == INTRO else f"A0{'0123456789ABCDEFGHIJKL'[area]}"
 
 
 def _each(value, translate):

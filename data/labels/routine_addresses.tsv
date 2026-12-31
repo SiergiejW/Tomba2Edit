@@ -61,3 +61,7 @@ MAIN	f_SynchronizeGpuQueue	80083364
 MAIN	f_UpdateCurrentAreaVisibilityGrid	80050de4
 MAIN	mem2mem	8008da2c
 MAIN	start	800896e0
+MAIN	f_BuildDrawEnvironmentPacket	80081fb0
+MAIN	f_EncodeGpuDrawModeCommand	80082220
+MAIN	f_EncodeGpuDrawOffsetCommand	80082370
+MAIN	f_EncodeGpuTextureWindowCommand	8008238c

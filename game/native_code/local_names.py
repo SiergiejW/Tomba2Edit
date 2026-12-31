@@ -47,6 +47,8 @@ ACTOR = {
     0x54: 'rot_x', 0x56: 'yaw', 0x58: 'rot_z', 0x68: 'item_id', 0x6A: 'interior_id',
     0x6C: 'script_command', 0x70: 'script_active', 0x71: 'script_flags', 0x72: 'script_arg_1',
     0x76: 'script_arg_3', 0x78: 'script_step', 0x79: 'animation_complete', 0x7C: 'animation_table',
+    0x2A: 'zone', 0x5F: 'contact_side', 0x80: 'radius', 0x82: 'width', 0x84: 'height_offset', 0x86: 'height',
+    0xB8: 'scale_x', 0xBA: 'scale_y', 0xBC: 'scale_z',
     **{at: f'model_part_{(at - 0xC0) // 4}' for at in range(0xC0, 0x100, 4)},
 }  # fmt: skip
 # Fields the pickup layout names after pickups, although every actor uses them.
@@ -621,8 +623,8 @@ class _Namer:
                     given = _parameters(call[0], self.depth, self.tag)
                     if call[1] < len(given) and given[call[1]] in ('actor', 'controller', 'tomba', 'pickup'):
                         out.add(k)
-            # State bytes together with a position are the actor layout and no other.
-            if seen & {4, 5, 6} and seen & {0x2C, 0x2E, 0x30, 0x32, 0x34, 0x36}:
+            # State bytes or a collision size together with a position are the actor layout and no other.
+            if seen & {4, 5, 6, 0x80, 0x82, 0x84, 0x86} and seen & {0x2C, 0x2E, 0x30, 0x32, 0x34, 0x36}:
                 out.add(k)
         return out
 

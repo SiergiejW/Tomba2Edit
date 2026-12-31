@@ -19,6 +19,9 @@ TERRAIN = (0x800495DC, 0x80047468)  # f_ClassifyActorDirectionalTerrain: AlongFa
 TAIL = 36
 # Effects are drawn this far from the character. The fireballs and sparks of the Evil Pigs need up to 5700;
 # what the game has not placed yet is over 12000 away.
+TRAIL = 3, 0x801113B4, 0x80108FDC  # area, draw routine of a spark, its colours (US addresses)
+TRAIL_LENGTH = 16
+LINE_WIDTH = 6  # world units
 FAR = 6000
 
 
@@ -194,6 +197,18 @@ class Vanishing(Hold):
         return [replace(p, position=p.position + shift) for p in w._parts(self.player, self.models)]
 
 
+def _strip(line):
+    """A drawn line as a narrow polygon."""
+    a, b, first, last, blended = line
+    a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+    along = (b - a)[:2]
+    length = np.linalg.norm(along)
+    x, y = (-along[1] / length, along[0] / length) if length else (1, 0)
+    side = np.array([x, y, 0]) * LINE_WIDTH / 2
+    corners = tuple(tuple(v) for v in (a - side, a + side, b - side, b + side))
+    return corners, ((0, 0),) * 4, (first, first, last, last), sim.SOLID_CLUT, blended, 0
+
+
 class Take:
     def __init__(self, action, boss=False):
         self.action, self.boss = action, boss
@@ -210,6 +225,7 @@ class Take:
         self.held = {}
         self.still = None  # the shadow, when it is the same at every tick
         self.tick = 0
+        self.trails = {}  # {address of a spark: its last places}
         self.roped = set()  # addresses of the sprites that also draw something with their draw routine
         self.draws = False  # the actor's own lines, polygons and sprites are effects too
 
@@ -346,16 +362,20 @@ class Take:
             elif not pieces or w.mem.read(obj.address + sim.DRAW, 4):
                 painters.append(obj)
         polys = [(self.shadows[-1], None)] if self.shadows[-1] else []
+        polys.extend((strip, None) for child in painters for strip in self._trail(child))
         if painters:
             self.drawing = True
             pool = w.pool_used.copy()
-            w.capture_lines(painters, keep_draws=True, counter=self.tick)
+            w.capture_lines(painters, keep_draws=True, counter=self.tick,
+                            effects=[one for one in painters if not w._parts(one, self.models)])
             w.pool_used = pool
             self.drawing = False
             for child in painters:
                 near = [p for p in child.polys
                         if all(np.linalg.norm(v + shift - self.origin) < FAR for v in p[0])]
                 polys.extend(self.facing(near, w._position(child.address)))
+                polys.extend((strip, None) for strip in map(_strip, child.lines)
+                             if all(np.linalg.norm(v + shift - self.origin) < FAR for v in strip[0]))
         polys.extend(sprites)
         if polys:
             into = lambda v: self.turn @ (v + shift - self.origin)
@@ -366,6 +386,21 @@ class Take:
             ]
         out[-1] = parts
         self.tick += 1
+
+    def _trail(self, child):
+        """The streak behind a spark of the trolley race. The game joins the last places of the spark on the
+        screen, so they are not in what its draw routine projects."""
+        w, build = self.world, game_build.current()
+        area = w.area_number
+        if area != TRAIL[0] or w.mem.read(child.address + sim.DRAW, 4) != build.address(TRAIL[1], game_build.area_image(area)):
+            return
+        places = self.trails.setdefault(child.address, [])
+        places.append(w._position(child.address))
+        del places[:-TRAIL_LENGTH]
+        colours = build.address(TRAIL[2], game_build.area_image(area))
+        for n, (new, old) in enumerate(zip(places[::-1], places[-2::-1])):
+            first, last = (sim._rgb(w.mem.read(colours + 4 * k, 4) & 0xFFFFFF) for k in (n, n + 1))
+            yield _strip((old, new, last, first, True))
 
     @contextmanager
     def wall(self, there):

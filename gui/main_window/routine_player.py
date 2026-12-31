@@ -39,8 +39,16 @@ class RoutineReader(Reader):
             if any(role.made for role in found):
                 break
         stage, found = kept
-        choices = [(stage, *choice) for choice in routine_run.choose(stage, found)]
         exe = files[area][0].read_bytes()
+        named = [(stage, *each) for each in routine_run.assets(stage, exe, *name)]
+        chosen = routine_run.choose(stage, found)
+        if not any(role.handler for role, _way in chosen) and area + 4 + PURIFIED_OFFSET in PURIFIED_CHUNKS:
+            # Its model may be loaded only after the area is purified.
+            pure = self.stages.stage(area, True)
+            other = routine_run.choose(pure, routine_run.roles(pure, *name))
+            if any(role.handler and way for role, way in other):
+                stage, chosen = pure, other
+        choices = [(stage, *choice) for choice in chosen]
         # An actor of the level comes first, if its own code runs the routine.
         own = [c for c in choices if c[1].made and c[2]]
         for where in (tomba_moves.AREA, area) if name[0] == 'MAIN' else (area,):
@@ -51,8 +59,8 @@ class RoutineReader(Reader):
             ground = self.ground[where]
             moves = [(ground, *move) for move in routine_run.moves(ground, exe, *name)]
             if moves:
-                return own + moves + [c for c in choices if c not in own]
-        return choices
+                return own + moves + [c for c in choices if c not in own] + named
+        return choices + named
 
     def read(self, files, name, number, member=0, action=None, source=None):
         area = next(iter(files))
@@ -96,7 +104,14 @@ class RoutineReader(Reader):
         return _tr('Nothing to show: this routine changes nothing that can be seen, or no actor that can be set up here runs it.')
 
 
+def _asset_name(role):
+    kind, number, part = role.asset
+    return f'{_tr(kind)} 0x{number:X}' + (f' · {part}' if isinstance(part, int) else '')
+
+
 def _role_name(area, role):
+    if role.asset:
+        return _asset_name(role)
     if role.tomba:
         return role.move.label(_tr) if role.move else 'Tomba'
     image, routine = role.path[0]
@@ -173,15 +188,19 @@ class RoutinePreview(CharacterPreview):
             self.member_box.blockSignals(False)
         self.member_box.show()
         role, way = result['chosen'], result['way']
-        if way.way == routine_run.DIRECT_WAY:
+        if role.asset:
+            how = _tr('An asset that the routine names: {0}. The routine itself is not running.').format(_asset_name(role))
+        elif way.way == routine_run.DIRECT_WAY:
             how = _tr("The routine is called directly: the actor's own code did not get to it in the preview.")
+        elif role.move and role.move.state:
+            how = _tr("Tomba's own code runs the routine, in an action started for this preview.")
         elif role.move:
             how = _tr("Tomba's own code runs the routine, from button input in this level.")
         elif way.way == routine_run.STATE_WAY:
             how = _tr("The actor's own code runs the routine, from state {0}.").format(', '.join(map(str, way.start.state)))
         else:
             how = _tr("The actor's own code runs the routine.")
-        if role.made is None and not role.tomba:
+        if role.made is None and not role.tomba and not role.asset:
             how += ' ' + _tr('No scene of the level places this actor, so it was set up on its own.')
         if result['audio_error']:
             how += '\n' + result['audio_error']

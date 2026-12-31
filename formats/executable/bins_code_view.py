@@ -26,7 +26,7 @@ from gui.level.events import c_syntax
 
 NAME, KIND = Qt.ItemDataRole.UserRole, Qt.ItemDataRole.UserRole + 1
 LINE, ASSET = Qt.ItemDataRole.UserRole + 2, Qt.ItemDataRole.UserRole + 3
-OPENED = {'Sound effect', 'Tomba animation', 'Animation', 'Model', 'Effect', 'Pickup table'}  # kinds with a tab of their own
+OPENED = {'Sound effect', 'Tomba animation', 'Animation', 'Model', 'Animation file', 'Effect', 'Pickup table'}  # kinds with a tab of their own
 USES, PREVIEW = 2, 3  # columns
 
 
@@ -110,8 +110,9 @@ class BinsCodeView(QWidget):
         font.setStyleHint(QFont.StyleHint.Monospace)
         self.code.setFont(font)
         c_syntax.CHighlighter(self.code)
+        self.code.cursorPositionChanged.connect(self._mark_assets)
         self.links = QTreeWidget()
-        self.links.setHeaderLabels([_tr('Connected to'), _tr('Label')])
+        self.links.setHeaderLabels([_tr('Connected to'), _tr('Label'), _tr('Line')])
         self.links.itemClicked.connect(self._show_line)
         self.links.itemActivated.connect(self._follow)
         self.links.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -184,8 +185,10 @@ class BinsCodeView(QWidget):
             item.setToolTip(0, f'<p>{escape(about)}</p><p>{escape(called)}</p>' if about else called)
             self._items[name] = item
             if (tag, name) in playable:
-                item.setText(PREVIEW, '▶')
-                item.setToolTip(PREVIEW, _tr('Play Routine can show it'))
+                only_asset = playable[tag, name] == 'asset'
+                item.setText(PREVIEW, '▷' if only_asset else '▶')
+                item.setToolTip(PREVIEW, _tr('Play Routine can show an asset that it names') if only_asset
+                                else _tr('Play Routine can show it'))
                 item.setTextAlignment(PREVIEW, Qt.AlignmentFlag.AlignCenter)
             self.list.addTopLevelItem(item)
         self.list.setSortingEnabled(True)
@@ -243,11 +246,11 @@ class BinsCodeView(QWidget):
         self._mark(name)
         self.code.setPlainText(game_names.shown(body, self.tag, self.labeler))
         self.links.clear()
-        used = code_index.assets(name, self.tag)
+        used = code_index.assets(name, self.tag, each=True)
         if used:
             top = QTreeWidgetItem([_tr('Uses')])
             for kind, number, line in used:
-                row = QTreeWidgetItem([f'{_tr(kind)} 0x{number:X}', self._label(kind, number)])
+                row = QTreeWidgetItem([f'{_tr(kind)} 0x{number:X}', self._label(kind, number), str(line + 1)])
                 row.setData(0, LINE, line)
                 row.setData(0, ASSET, (kind, number))
                 if kind in OPENED:
@@ -282,6 +285,15 @@ class BinsCodeView(QWidget):
         elif item.data(0, ASSET):
             self._show_line(item)
             self._open(*item.data(0, ASSET), item.data(0, LINE))
+
+    def _mark_assets(self):
+        """Select the assets under Uses that the line with the cursor mentions."""
+        line, top = self.code.textCursor().blockNumber(), self.links.topLevelItem(0)
+        rows = [top.child(n) for n in range(top.childCount())] if top else []
+        found = [row for row in rows if row.data(0, ASSET) and row.data(0, LINE) == line]
+        if found and self.links.currentItem() not in found:
+            self.links.setCurrentItem(found[0])
+            self.links.scrollToItem(found[0])
 
     def _open(self, kind, number, line):
         """Open an asset in the tab that shows it."""

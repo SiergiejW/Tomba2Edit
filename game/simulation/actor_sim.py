@@ -239,6 +239,8 @@ PART_DRAWERS = (
     0x8003C2D4,
 )  # f_DrawActorSpritePartsWithZRotation
 SPRITE_DRAWERS = PART_DRAWERS[2:]
+SCRIPT_ACTOR = 0x1F800214  # the actor whose script runs
+DOT = 5  # world units for a pixel of a tile packet
 # Routines that project the point an effect's screen-space pieces are laid
 # round (f_ProjectEffectPointToScreenAndDepth): only such a point anchors a
 # piece no vertex projected to. The nearest of every named point, mesh
@@ -2807,7 +2809,7 @@ class World:
         return out
 
     def capture_lines(
-        self, actors=None, budget=BUDGET, keep_draws=False, counter=0, quiet_after=QUIET_CAPTURES
+        self, actors=None, budget=BUDGET, keep_draws=False, counter=0, quiet_after=QUIET_CAPTURES, effects=()
     ):
         """Collect the lines each actor draws, such as ropes. The draw routine (+0x18) runs once and
         then the update handler, because some draw from there (A06's
@@ -2815,6 +2817,7 @@ class World:
 
         RAM is left as it was. With `keep_draws`, what a draw routine wrote to its own actor stays,
         because an effect's sprite steps there (FUN_80027CB4 stores the next frame at +0x38).
+        `effects`: actors without parts, whose models and dots are read too.
         """
         mem, cpu = self.mem, self.cpu
         ram, scratch, heap, count = bytes(mem.ram), bytes(mem.scratch), self.heap, len(self.actors)
@@ -2858,6 +2861,9 @@ class World:
                             cpu.hooks.pop(address, None)
                 cpu.gte.capture = {}
                 cpu.gte.anchors = set()
+                if actor in effects:
+                    for address in set(PART_DRAWERS) - set(SPRITE_DRAWERS):
+                        cpu.hooks.pop(address, None)
                 self.running = actor.address
                 try:
                     cpu.call(routine, (actor.address, 0, 0), budget=budget, sp=STACK)
@@ -2866,7 +2872,7 @@ class World:
                 finally:
                     self.running = None
                     cpu.hooks.update({address: _draw_nothing for address in PART_DRAWERS})
-                return self._read_primitives(ot, cpu.gte.capture, cpu.gte.anchors)
+                return self._read_primitives(ot, cpu.gte.capture, cpu.gte.anchors, actor in effects)
 
             for actor in list(self.actors if actors is None else actors):
                 lines, polys, passes, painters = [], [], [], []
@@ -3109,8 +3115,8 @@ class World:
 
         return resolve
 
-    def _read_primitives(self, ot, points, anchors=()):
-        """([line], [textured polygon]) linked into the ordering table."""
+    def _read_primitives(self, ot, points, anchors=(), dots=False):
+        """([line], [textured polygon]) linked into the ordering table. `dots`: with the tile packets."""
         out, polys = [], []
         for head in struct.unpack(f"<{OT_SLOTS}I", self.mem.bytes(ot, OT_SLOTS * 4)):
             address, walked = head & 0xFFFFFF, 0
@@ -3130,6 +3136,8 @@ class World:
                 resolve = self._sprite_corner(points, anchors)
                 polys.extend(textured_primitives(words, points, resolve))
                 polys.extend(untextured_primitives(words, points, resolve, mode))
+                if dots:
+                    polys.extend(tile_primitives(words, points, mode))
                 for word in words:
                     if word >> 24 == 0xE1:
                         mode = word & 0x1FF
@@ -3914,6 +3922,31 @@ def textured_primitives(words, points, resolve=None):
             max(abs(p - q) for p, q in zip(a, b)) <= LINE_REACH for a in corners for b in corners
         ):
             out.append((tuple(corners), tuple(uvs), tuple(colours), clut, bool(code & 0x02), page))
+    return out
+
+
+def tile_primitives(words, points, mode=0):
+    """Tile packets as squares at the point their corner was projected from."""
+    out, k = [], 0
+    while k + 1 < len(words):
+        code = words[k] >> 24
+        if code == 0 or 0xE1 <= code <= 0xE6:
+            mode = words[k] & 0x1FF if code == 0xE1 else mode
+            k += 1
+            continue
+        if not 0x60 <= code <= 0x7F or code & 0x04:
+            break
+        width = height = {1: 1, 2: 8, 3: 16}.get(code >> 3 & 3, 0)
+        at, colour = points.get(_xy(words[k + 1])), _rgb(words[k] & 0xFFFFFF)
+        k += 2
+        if not width:
+            if k >= len(words):
+                break
+            width, height, k = words[k] & 0x3FF, words[k] >> 16 & 0x1FF, k + 1
+        if at is not None:
+            x, y, z = at
+            corners = tuple((x + a * width * DOT, y + b * height * DOT, z) for a, b in ((0, 0), (1, 0), (0, 1), (1, 1)))
+            out.append((corners, ((0, 0),) * 4, (colour,) * 4, SOLID_CLUT, bool(code & 0x02), mode))
     return out
 
 
