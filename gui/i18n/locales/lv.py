@@ -6255,4 +6255,8 @@ STRINGS = {
     'The statue bursts': 'Statua eksplodē',
     'The texts keep their numbers and have nothing in them, ready to be written in the IDX tab.': 'Teksti saglabā savus numurus un ir tukši, gatavi ierakstīt IDX cilnē.',
     'This master cannot hold any more entries.': 'Šis meistars nevar saturēt vairāk ierakstu.',
+    'Pick in the level': 'Izvēlēties līmenī',
+    'Click the place in the level where Tomba should start.': 'Noklikšķiniet uz vietas līmenī, kur Tombam jāsāk.',
+    'Click where Tomba should start. Esc goes back to the options.': 'Noklikšķiniet, kur Tombam jāsāk. Esc atgriežas pie opcijām.',
+    'There is no level geometry here.': 'Šeit nav līmeņa ģeometrijas.',
 }

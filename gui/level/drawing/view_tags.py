@@ -4,8 +4,7 @@ import time
 
 import numpy as np
 from PyQt6.QtCore import QRectF, Qt
-from PyQt6.QtGui import QColor, QPainter
-from PyQt6.QtWidgets import QWidget
+from PyQt6.QtGui import QColor, QFont
 
 from gui import i18n
 from gui.i18n import tr as _tr
@@ -43,12 +42,13 @@ def _text(label):
     return f"P{label}" if label.isdigit() else label
 
 
-class TagOverlay(QWidget):
-    """A click-through sheet over the view. Nearer tags win where two would overlap."""
+class TagOverlay:
+    """The names over the view, painted by it (ViewLabelsMixin.draw_labels). Nearer tags win where two
+    would overlap."""
 
     def __init__(self, view):
-        super().__init__(view)
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.view = view
+        self.visible = False
         self.shown = []  # (x, y, text, rgb, opacity)
         self._tags = self._language = None
 
@@ -63,7 +63,7 @@ class TagOverlay(QWidget):
         projection = mvp.tobytes(), width, height
         now = time.monotonic()
         if self._projection == projection and now - self._looked < REFRESH:
-            self.setVisible(bool(self.shown))
+            self.visible = bool(self.shown)
             return
         self._projection, self._looked = projection, now
         shown = []
@@ -89,11 +89,13 @@ class TagOverlay(QWidget):
                 continue
             strips[row].append((sx, sy, half))
             shown.append((sx, sy, text, rgb, round(float(opacity[n]), 2)))
-        self.setVisible(bool(shown))
-        if shown != self.shown or self.size() != self.parentWidget().size():
-            self.shown = shown
-            self.resize(self.parentWidget().size())
-            self.update()
+        self.shown, self.visible = shown, bool(shown)
+
+    def hide(self):
+        self.visible = False
+
+    def isHidden(self):
+        return not self.visible
 
     def _opacity(self, mvp, x, y, w, visible, depth, reach):
         out = np.ones(len(w))
@@ -130,9 +132,10 @@ class TagOverlay(QWidget):
         out[at] /= 1 + (behind / reach) ** 2
         return out
 
-    def paintEvent(self, _event):
-        painter = QPainter(self)
-        font = painter.font()
+    def paint(self, painter):
+        if not self.visible:
+            return
+        font = QFont(self.view.font())
         font.setPixelSize(11)
         painter.setFont(font)
         for x, y, text, rgb, opacity in self.shown:

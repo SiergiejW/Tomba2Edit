@@ -617,10 +617,6 @@ class CollisionView(Tools, Board):
         self.collision.set(lines, UNIT_SCALE)
         self._collision_lines = lines
 
-    def _sync_collider_ids(self):
-        super()._sync_collider_ids()
-        self.sheet.raise_()  # the handles stay over the names
-
     def on_screen(self, s, y, number=None):
         plane = self.doc.collision.planes[(number or self.doc.number) - 1]
         x, z = plane.at(s)

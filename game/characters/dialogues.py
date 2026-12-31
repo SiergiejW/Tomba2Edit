@@ -14,6 +14,9 @@ from gui.i18n import N_
 # The miners walking around the town all say the same lines. A02 8011D788 creates them, and the text
 # group (18-24) depends on the progress of the story.
 PASSERS_BY = 'Miner · Passers-by'
+# A picture of a ghost on a wall, which Tomba can enter while he is invisible. The voice inside is all
+# there is of its speaker.
+STICKER = 'Ghost Sticker'
 
 # Entry points from scene actors, placement handlers and their talk routines.
 # The same character often uses different handlers and models across areas.
@@ -51,7 +54,7 @@ ACTORS = {
     6: {
         'Baron': (0x80123018,), 'Charles': (0x80127C28,), 'Laughing Traveller': (0x80128A70,),
         'Mizuno the Witch': (0x8012B14C,), 'Painter': (0x80137C9C,), 'Tiny Mouse': (0x80128500,),
-        'Hidden villager': (0x80122038,), 'Forest guide': (0x801381A8,),
+        STICKER: (0x80122038,), 'Forest guide': (0x801381A8,),
         'Donglin villager · House': (0x80139088, 0x801392D8),
         'Donglin villager · Ghosts': (0x80139C84,), 'Firefly researcher': (0x8013A81C,),
     },
@@ -94,7 +97,7 @@ CONTEXT = {
     2: 'Ark|Gran|Mole|Miner · Tools|Gran|Chef|Trolley operator|Miner · Pot|Charles|Potter|Mother|Chef|Chef|Miner · Kiln|Miner · Kiln|Potter|Miner · Ring|' + '|'.join([PASSERS_BY] * 7),
     4: 'Ima|Koma|Pham|Leaf Traveller|Pham’s daughters|Zippo|Brown Dwarf|Tiny Mouse',
     5: 'Pham|Ranch hand|Charles|Kainen|Rare lifeform collector|Kujara washer|Mizuno the Witch|Pham’s daughters|Pham|Sculptor|Sculptor|Pham’s daughters|Oily Traveller|Kujara washer|Kujara washer|Kujara washer|Ranch hand',
-    6: 'Mizuno the Witch|Firefly researcher|Hidden villager|Forest guide|Forest guide|Donglin villager · House|Painter|Donglin villager · Ghosts|Mizuno the Witch|Fruit seller|Donglin villager · Laughter|Laughing Traveller|Charles|Baron|Tiny Mouse',
+    6: f'Mizuno the Witch|Firefly researcher|{STICKER}|Forest guide|Forest guide|Donglin villager · House|Painter|Donglin villager · Ghosts|Mizuno the Witch|Fruit seller|Donglin villager · Laughter|Laughing Traveller|Charles|Baron|Tiny Mouse',
     7: 'Brown Dwarf|Pig Elder|Circus villager · Bridge|Basket Woman|Clown|Circus villager · Well|Pig Elder|Fountain statue|Invisible Traveller|Mother’s son|Ice Candy seller|Ice Candy seller|Pig Suit Kid|Pig Elder|Circus villager · Training|Rare lifeform collector|Circus villager · Entrance|Ranch hand|Tiny Mouse',
     8: 'Sculptor|Mermaid · Harp|Water Temple · Spiked hair|Mermaid · Harp|Raft owner|Mermaid · Harp|Water Temple · Blue beard|Tiny Mouse|Ranch hand|Tiny Mouse|Mermaid|Starving Traveller|Traveller · Rucksack|Mermaid · Shy|Water Temple · Dark room|Pig Elder|Temple artisan|100-Year-Old Man',
     9: 'Last Evil Pig', 15: 'Pig Elder|Tabby|Last Evil Pig', 19: 'Pig Elder',

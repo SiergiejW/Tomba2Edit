@@ -81,3 +81,11 @@ python -m game.labels convert docs/reference/TOMBAMAP_us.txt data/labels/us-reta
 
 Both files here were made that way, from `docs/reference/TOMBAMAP_us.txt` and
 `docs/reference/TOMBAMAPdemo_us.txt`.
+
+## Variable names in decompiled code
+
+`local_names.tsv` is not a labels file. It has variable names for the C code in the BINs and MAIN.EXE
+tabs. `game/native_code/local_names.py` derives most names from the code; a line in this file replaces
+a derived name. The columns are the routine, Ghidra's name (shown in the comment after the declaration)
+and the new name, separated by tabs. If a variable holds unrelated values one after another, list one
+name for each, in code order: `ticks_left,frame`. The program reads the file once, so restart it after a change.

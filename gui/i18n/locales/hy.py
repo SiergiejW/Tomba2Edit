@@ -6254,4 +6254,8 @@ STRINGS = {
     'The statue bursts': 'Բրոնզե արձանը պայթում է',
     'The texts keep their numbers and have nothing in them, ready to be written in the IDX tab.': 'Տեքստերը պահպանում են իրենց համարները և դատարկ են, պատրաստ են գրել IDX ներդիրում։',
     'This master cannot hold any more entries.': 'Այս մայր գլուխը ավելի չի կարող ընդունել գրանցումներ։',
+    'Pick in the level': 'Ընտրել մակարդակում',
+    'Click the place in the level where Tomba should start.': 'Սեղմեք մակարդակի այն տեղը, որտեղից պետք է սկսի Tomba-ն։',
+    'Click where Tomba should start. Esc goes back to the options.': 'Սեղմեք այնտեղ, որտեղից պետք է սկսի Tomba-ն։ Esc-ը վերադարձնում է ընտրանքներին։',
+    'There is no level geometry here.': 'Այստեղ մակարդակի երկրաչափություն չկա։',
 }

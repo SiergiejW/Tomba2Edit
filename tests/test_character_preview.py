@@ -56,6 +56,22 @@ class ModelTests(unittest.TestCase):
         self.check('Mermaid · Shy', 11)
         self.check('Hidden villager', 15)
 
+    def test_ghost_stickers_are_pictures_of_their_levels(self):
+        for member, (_name, area, _routine, _slot) in enumerate(portrait.STICKERS):
+            with self.subTest(member=member):
+                model, chunk = portrait.sticker(self.stages.files(area), area, member)
+                self.assertEqual(chunk, area + 4)
+                self.assertIn(len(model['faces']), (2, 4))  # triangles of one or two quads
+                points = np.array(model['vertices'], dtype=float)
+                self.assertLess(np.ptp(points[:, 2]), np.ptp(points[:, 1]))  # flat towards the camera
+
+    def test_bath_that_heals_tomba_shows_no_signpost(self):
+        from game.simulation import handler_models
+
+        code = handler_models.CodeModels(str(ROOT/'MAIN.EXE'), str(ROOT/'BIN/A05.BIN'))
+        self.assertTrue(code.draws_nothing(0x8012C1F8))
+        self.assertFalse(code.draws_nothing(0x8012D67C))
+
     def test_groups(self):
         for name, group in portrait.GROUPS.items():
             for number in range(len(group)):

@@ -107,7 +107,7 @@ def scene_name(dat_path, idx_path, chunk_index, overlay_path, exe_path, progress
         exe_path or "",
         progress,
         i18n.language,
-        "run-states-v2",
+        "run-states-v3",
         os.path.join(os.path.dirname(dat_path), "tombadict.json"),
-        *(("fast-static-v5",) if fast else ()),
+        *(("fast-static-v6",) if fast else ()),
     )

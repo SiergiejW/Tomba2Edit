@@ -241,6 +241,8 @@ class CharacterTests(unittest.TestCase):
         self.assertEqual([lookup[8, 5, i].actor for i in (11, 10, 9)], list(dialogues.SISTERS))
         self.assertEqual(lookup[9, 8, 52].evidence, dialogues.SHARED)
         self.assertEqual(lookup[9, 8, 2].actor, 'Zippo')
+        self.assertEqual({lookup[10, 3, i].actor for i in (0, 1)}, {dialogues.STICKER})
+        self.assertEqual(lookup[5, 10, 0].actor, 'Hidden villager')
 
     def test_actor_checks_both_identity_and_current_values(self):
         v = stats.VOLUMES['Flying Spiker']

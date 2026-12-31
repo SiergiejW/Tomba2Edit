@@ -194,12 +194,12 @@ A01	8012c410	f_PipeAreaQuestSceneryPart_8012C410	used only by PipeAreaQuestScene
 A01	8012c4f4	f_SetMagicFlowerModelState	copy of f_SetMagicFlowerModelState
 A01	8012c600	f_UpdateMagicFlowerWateringSequence	copy of f_UpdateMagicFlowerWateringSequence
 A01	8012c8c0	f_UpdateFlowerActor	handler of Flower
-A01	8012cb28	f_InitializeEvilPigGateModel	copy of f_InitializeEvilPigGateModel
+A01	8012cb28	f_InitializeEvilPigDoorActor	copy of f_InitializeEvilPigDoorActor
 A01	8012cd00	f_ConfigureEvilPigGateForCurrentArea	copy of f_ConfigureEvilPigGateForCurrentArea
 A01	8012ce5c	f_OpenEvilPigDoor	copy of f_OpenEvilPigDoor
 A01	8012d0a4	f_EnterEvilPigDoor	copy of f_EnterEvilPigDoor
 A01	8012d2bc	f_DestroyEvilPigDoor	copy of f_DestroyEvilPigDoor
-A01	8012d6b0	f_UpdateEvilPigDoorAnimatedTexture	copy of f_UpdateEvilPigDoorAnimatedTexture
+A01	8012d6b0	f_UpdateEvilPigGateAnimatedTexture	copy of f_UpdateEvilPigGateAnimatedTexture
 A01	8012d7d0	f_UpdateObject08Actor	handler of object kind 08,65
 A01	8012d9e8	f_DrawOverlayGt4Batch	sends GT4 polygons
 A01	8012e014	f_UpdateAreaEffect00	effect table, update of number 0
@@ -506,7 +506,7 @@ A04	801133cc	f_TombaHangingInCurrentAreaPart_801133CC	used only by TombaHangingI
 A04	80115534	f_UpdateTombaOnRotatedSupport	copy of f_UpdateTombaOnA00RotatedSupport
 A04	80115eb0	f_LoadAreaExtraDataWorker_80115EB0	copy of f_LoadAreaExtraDataWorker
 A04	80115ef0	f_TombaHangingInCurrentAreaPart_80115EF0	used only by TombaHangingInCurrentArea
-A04	80115f8c	f_SpawnObject00At801196C8Actor	creates the actor run by f_UpdateObject00At801196C8Actor
+A04	80115f8c	f_SpawnFreezingTombaIceActor	creates the ice that grows on Tomba
 A04	80115fe0	f_TombaHangingInCurrentAreaPart_80115FE0	used only by TombaHangingInCurrentArea
 A04	801161ec	f_TombaLedgeHangActionPart_801161EC	used only by TombaLedgeHangAction
 A04	801162e8	f_SpawnWaterSurfaceSplash	read in the code
@@ -522,27 +522,28 @@ A04	801185f0	f_DrawEnvironmentA04	area of f_DrawCurrentAreaEnvironment
 A04	80118e50	f_KujaraQuestPickupPart_80118E50	used only by KujaraQuestPickup
 A04	80118f04	f_KujaraQuestPickupPart_80118F04	used only by KujaraQuestPickup
 A04	80119080	f_KujaraQuestPickupPart_80119080	used only by KujaraQuestPickup
-A04	801196c8	f_UpdateObject00At801196C8Actor	handler of object kind 00
-A04	80119b34	f_UpdateObject00At80119B34Actor	handler of object kind 00
-A04	80119fa8	f_UpdateObject0BState1	state of f_UpdateObject0BActor: +4 = 1
-A04	8011a164	f_UpdateObject0BActor	handler of object kind 0B,10
-A04	8011a3c0	f_Object0_3_10Part_8011A3C0	used only by Object0_3_10
-A04	8011a554	f_Object0_3_10Part_8011A554	used only by Object0_3_10
-A04	8011a6c4	f_Object0_3_10Part_8011A6C4	used only by Object0_3_10
-A04	8011a8a0	f_Object0_3_10Part_8011A8A0	used only by Object0_3_10
-A04	8011a9e4	f_UpdateObject0_3_10Actor	handler of object kind 10,2D,2E
-A04	8011afd8	f_Object0_3_10Part_8011AFD8	used only by Object0_3_10
-A04	8011b058	f_Object0_3_10Part_8011B058	used only by Object0_3_10
-A04	8011b0dc	f_Object0_3_10Part_8011B0DC	used only by Object0_3_10
-A04	8011b11c	f_Object0_3_10Part_8011B11C	used only by Object0_3_10
-A04	8011b22c	f_Object0_3_10Part_8011B22C	used only by Object0_3_10
-A04	8011b460	f_Object0_3_10Part_8011B460	used only by Object0_3_10
-A04	8011b4f0	f_SpawnObject0_3_10Actor	creates the actor run by f_UpdateObject0_3_10Actor
-A04	8011b538	f_Object0_3_10Part_8011B538	used only by Object0_3_10
-A04	8011b57c	f_Object0_3_10Part_8011B57C	used only by Object0_3_10
-A04	8011b618	f_Object0_3_10Part_8011B618	used only by Object0_3_10
-A04	8011b674	f_UpdateObject12Actor	handler of object kind 12
-A04	8011b79c	f_SpawnObject12Actor	creates the actor run by f_UpdateObject12Actor
+A04	801195ac	f_AddFreezingIcePiece	adds the next of four ice pieces
+A04	801196c8	f_UpdateFreezingTombaIceActor	ice that grows on Tomba slowly after he shivers, and shatters when he breaks out
+A04	80119b34	f_UpdateFrozenSeaAnemoneIceActor	ice that grows on the frozen sea anemone and shatters from the top
+A04	80119fa8	f_UpdateInteriorRoomState1	state of f_UpdateInteriorRoomActor: +4 = 1
+A04	8011a164	f_UpdateInteriorRoomActor	its model is a whole room, one of three by the number at +3
+A04	8011a3c0	f_ShedPropPart_8011A3C0	used only by ShedProp
+A04	8011a554	f_ShedPropPart_8011A554	used only by ShedProp
+A04	8011a6c4	f_ShedPropPart_8011A6C4	used only by ShedProp
+A04	8011a8a0	f_ShedPropPart_8011A8A0	used only by ShedProp
+A04	8011a9e4	f_UpdateShedPropActor	props of the Chimney Shed and Lift Shed by the number at +3, one is the Fire Hammer
+A04	8011afd8	f_ShedPropPart_8011AFD8	used only by ShedProp
+A04	8011b058	f_ShedPropPart_8011B058	used only by ShedProp
+A04	8011b0dc	f_ShedPropPart_8011B0DC	used only by ShedProp
+A04	8011b11c	f_ShedPropPart_8011B11C	used only by ShedProp
+A04	8011b22c	f_ShedPropPart_8011B22C	used only by ShedProp
+A04	8011b460	f_ShedPropPart_8011B460	used only by ShedProp
+A04	8011b4f0	f_SpawnShedPropActor	creates the actor run by f_UpdateShedPropActor
+A04	8011b538	f_ShedPropPart_8011B538	used only by ShedProp
+A04	8011b57c	f_ShedPropPart_8011B57C	used only by ShedProp
+A04	8011b618	f_ShedPropPart_8011B618	used only by ShedProp
+A04	8011b674	f_UpdateSantaSackActor	Santa's sack, carried by Tomba until the quest reaches step 2
+A04	8011b79c	f_SpawnSantaSackActor	creates the actor run by f_UpdateSantaSackActor
 A04	8011b958	f_SnowFireflyNestPart_8011B958	used only by SnowFireflyNest
 A04	8011bb48	f_SnowFireflyNestPart_8011BB48	used only by SnowFireflyNest
 A04	8011bdfc	f_SnowFireflyNestPart_8011BDFC	used only by SnowFireflyNest
@@ -565,26 +566,26 @@ A04	8011d568	f_UpdateAquaticPlantCollisionBounds	copy of f_UpdateAquaticPlantCol
 A04	8011d5bc	f_UpdatePlankActor	handler of Plank
 A04	8011def4	f_UpdateDoorActor	turns a door and lets Tomba into the room behind it
 A04	8011e764	f_UpdateBarActor	handler of Bar
-A04	8011ecb0	f_UpdateObject25State0_1	state of f_UpdateObject25Actor: +4 = 0, +5 = 1
-A04	8011f0cc	f_UpdateObject25State1	state of f_UpdateObject25Actor: +4 = 1
-A04	8011f3cc	f_UpdateObject25Actor	handler of object kind 25,C0
+A04	8011ecb0	f_UpdateBlueMineCartState0_1	state of f_UpdateBlueMineCartActor: +4 = 0, +5 = 1
+A04	8011f0cc	f_UpdateBlueMineCartState1	state of f_UpdateBlueMineCartActor: +4 = 1
+A04	8011f3cc	f_UpdateBlueMineCartActor	cart that brings Tomba here and takes him to Coal Mining Town
 A04	8011fa5c	f_KujaraRanchPlacementRewardPart_8011FA5C	used only by KujaraRanchPlacementReward
 A04	8011fbd4	f_KujaraRanchPlacementRewardPart_8011FBD4	used only by KujaraRanchPlacementReward
 A04	80120260	f_SpawnKujarasFavoriteRewardActor	creates the actor run by f_UpdateKujarasFavoriteRewardActor
-A04	801202f8	f_UpdateObject2BActor	handler of object kind 2B
-A04	80120f08	f_UpdateObject31Actor	handler of object kind 31
-A04	801211e4	f_SpawnObject31Actor	creates the actor run by f_UpdateObject31Actor
-A04	8012126c	f_UpdateObject1_4_00Actor	handler of object kind 00,34
+A04	801202f8	f_UpdateShedLiftActor	crate in the Lift Shed that goes up when Tomba stands on it
+A04	80120f08	f_UpdateTrampolineActor	trampoline, its skin gives way when Tomba lands on it
+A04	801211e4	f_SpawnTrampolineActor	creates the actor run by f_UpdateTrampolineActor
+A04	8012126c	f_UpdateObject00Actor	handler of object kind 00,34
 A04	801214b4	f_UpdatePullRopeActor	handler of PullRope
-A04	80121b1c	f_UpdateObject3DActor	handler of object kind 3D,4F
+A04	80121b1c	f_UpdateKokkaBirdNestActor	nest of the Blue Kokka Bird
 A04	8012296c	f_UpdateZippoActor	handler of Zippo
 A04	80122f08	f_UpdateHolyTreeInteractionState1	state of f_UpdateHolyTreeInteractionSequence: +6 = 1
-A04	80123008	f_InitializeEvilPigGateModel	copy of f_InitializeEvilPigGateModel
+A04	80123008	f_InitializeEvilPigDoorActor	copy of f_InitializeEvilPigDoorActor
 A04	801231e0	f_ConfigureEvilPigGateForCurrentArea	copy of f_ConfigureEvilPigGateForCurrentArea
 A04	8012333c	f_OpenEvilPigDoor	copy of f_OpenEvilPigDoor
 A04	80123584	f_EnterEvilPigDoor	copy of f_EnterEvilPigDoor
 A04	8012379c	f_DestroyEvilPigDoor	copy of f_DestroyEvilPigDoor
-A04	80123b90	f_UpdateEvilPigDoorAnimatedTexture	copy of f_UpdateEvilPigDoorAnimatedTexture
+A04	80123b90	f_UpdateEvilPigGateAnimatedTexture	copy of f_UpdateEvilPigGateAnimatedTexture
 A04	80123cb0	f_UpdateObject65Actor	handler of object kind 65
 A04	80123ec8	f_UpdateTinyMouseActor	handler of TinyMouse
 A04	80124148	f_TinyMouseScriptStep_80124148	called by the event script of TinyMouse
@@ -744,7 +745,7 @@ A04	8013d568	f_DrawOverlayGt4Batch_8013D568	sends GT4 polygons
 A04	8013dafc	f_DrawModelPrimitiveStreamForA04	area of f_DrawModelPrimitiveStreamForCurrentArea
 A04	8013dbc0	f_RepeatedPrimitiveActorPartsPart_8013DBC0	used only by RepeatedPrimitiveActorParts
 A04	8013dd58	f_DrawRepeatedPrimitiveActorParts	copy of f_DrawA00RepeatedPrimitiveActorParts
-A04	8013de84	f_Object0_3_10Part_8013DE84	used only by Object0_3_10
+A04	8013de84	f_ShedPropPart_8013DE84	used only by ShedProp
 A04	8013decc	f_UpdateObject43State1	state of f_UpdateObject43Actor: +4 = 1
 A04	8013dfe4	f_UpdateObject43Actor	handler of object kind 43
 A04	8013e3d4	f_PlayAreaDialogueVoiceSegmentA04	area of f_PlayAreaDialogueVoiceSegment
@@ -793,7 +794,7 @@ A05	8011099c	f_TombaActionState21InCurrentAreaPart_8011099C	used only by TombaAc
 A05	80110cb8	f_TombaActionState21InCurrentAreaPart_80110CB8	used only by TombaActionState21InCurrentArea
 A05	80110f38	f_LoadAreaExtraDataWorker	copy of f_LoadAreaExtraDataWorker
 A05	80110f78	f_TombaHangingInCurrentAreaPart_80110F78	used only by TombaHangingInCurrentArea
-A05	8011105c	f_SpawnObject00Actor	creates the actor run by f_UpdateObject00Actor
+A05	8011105c	f_SpawnFreezingTombaIceActor	creates the ice that covers Tomba
 A05	801110a4	f_EnterAreaInterior	area of f_EnterCurrentAreaInterior
 A05	801112b4	f_LeaveAreaInterior	area of f_LeaveCurrentAreaInterior
 A05	80111480	f_UpdateCameraControllerInArea	area of f_UpdateCameraController
@@ -881,9 +882,9 @@ A05	80128cf0	f_KujaraInteriorEntrancePart_80128CF0	used only by KujaraInteriorEn
 A05	80129730	f_UpdateLedgeActor	invisible, makes a ledge that Tomba can stand on
 A05	801297ec	f_RanchHandPart_801297EC	used only by RanchHand
 A05	80129924	f_InitializeRanchHandActor	state of f_UpdateRanchHandActor: +4 = 0
-A05	8012999c	f_UpdateObject2EState0_1	state of f_UpdateObject2EActor: +4 = 0, +5 = 1
-A05	80129bf8	f_UpdateObject2EState1	state of f_UpdateObject2EActor: +4 = 1
-A05	80129e68	f_UpdateObject2EActor	handler of object kind 2E,80
+A05	8012999c	f_UpdateSummitLiftState0_1	state of f_UpdateSummitLiftActor: +4 = 0, +5 = 1
+A05	80129bf8	f_UpdateSummitLiftState1	state of f_UpdateSummitLiftActor: +4 = 1
+A05	80129e68	f_UpdateSummitLiftActor	lift that takes Tomba down to the ranch, area 4 arrival 6
 A05	8012a0c8	f_InitializeIceActor	state of f_UpdateIceActor: +4 = 0
 A05	8012aa64	f_UpdateIceState2_7	state of f_UpdateIceActor: +4 = 2, +5 = 7
 A05	8012abfc	f_UpdateIceActor	handler of Ice
@@ -907,8 +908,8 @@ A05	8012df18	f_UpdateBundleState2_5	state of f_UpdateBundleActor: +4 = 2, +5 = 5
 A05	8012df8c	f_UpdateBundleState2_6	state of f_UpdateBundleActor: +4 = 2, +5 = 6
 A05	8012dfa0	f_BundlePart_8012DFA0	used only by Bundle
 A05	8012e024	f_UpdateContactBoxActor	invisible, only sets the size of a contact box
-A05	8012e340	f_InitializeObject00Actor	state of f_UpdateObject00Actor: +4 = 0
-A05	8012e454	f_UpdateObject00Actor	handler of object kind 00
+A05	8012e340	f_AddFreezingIcePiece	adds the next of four ice pieces
+A05	8012e454	f_UpdateFreezingTombaIceActor	ice that covers Tomba at once outside the hot spring, z below 6441 is safe
 A05	8012e918	f_UpdateInteriorRoomActor	its model is a whole room
 A05	8012eca0	f_KujaraSummitMechanismPart_8012ECA0	used only by KujaraSummitMechanism
 A05	8012edc8	f_KujaraSummitMechanismPart_8012EDC8	used only by KujaraSummitMechanism
@@ -946,7 +947,7 @@ A05	80132de4	f_ReturnedKujaraInteriorPart_80132DE4	used only by ReturnedKujaraIn
 A05	8013311c	f_ReturnedKujaraInteriorPart_8013311C	used only by ReturnedKujaraInterior
 A05	801332b0	f_ReturnedKujaraInteriorPart_801332B0	used only by ReturnedKujaraInterior
 A05	801335a0	f_SpawnReturnedKujaraInteriorActor	creates the actor run by f_UpdateReturnedKujaraInteriorActor
-A05	801337bc	f_UpdateObject16Actor	handler of object kind 16,A0
+A05	801337bc	f_UpdateKujaraWashingTunnelsActor	wooden tunnels of the Kujara washing minigame, between the cages and the pipes that wash them; decoration
 A05	80133878	f_BundlePart_80133878	used only by Bundle
 A05	801339a4	f_BundlePart_801339A4	used only by Bundle
 A05	80133e8c	f_IcePart_80133E8C	used only by Ice
@@ -1166,18 +1167,18 @@ A06	80124de0	f_SpikePart_80124DE0	used only by Spike
 A06	80124ed4	f_InitializeHiveActor	state of f_UpdateHiveActor: +4 = 0
 A06	80125010	f_UpdateHiveState1	state of f_UpdateHiveActor: +4 = 1
 A06	801251e8	f_UpdateHiveActor	handler of Hive
-A06	80125284	f_UpdateObject3EActor	handler of object kind 3E,DC
+A06	80125284	f_UpdateLeafActor	leaf that Tomba can stand on above the spikes
 A06	801259f8	f_ForestEntranceGhostGateCompletionScriptStep_801259F8	called by the event script of ForestEntranceGhostGateCompletion
 A06	80125fc8	f_ForestEntranceGhostGateCompletionScriptStep_80125FC8	called by the event script of ForestEntranceGhostGateCompletion
 A06	80126040	f_ForestEntranceGhostGateCompletionScriptStep_80126040	called by the event script of ForestEntranceGhostGateCompletion
 A06	80126334	f_UpdateDeepForestSeesawState1_1	state of f_UpdateDeepForestSeesawActor: +4 = 1, +5 = 1
 A06	801265e4	f_UpdateDeepForestSeesawState1_0	state of f_UpdateDeepForestSeesawActor: +4 = 1, +5 = 0
-A06	8012665c	f_InitializeEvilPigGateModel	copy of f_InitializeEvilPigGateModel
+A06	8012665c	f_InitializeEvilPigDoorActor	copy of f_InitializeEvilPigDoorActor
 A06	80126834	f_ConfigureEvilPigGateForCurrentArea	copy of f_ConfigureEvilPigGateForCurrentArea
 A06	80126990	f_OpenEvilPigDoor	copy of f_OpenEvilPigDoor
 A06	80126bd8	f_EnterEvilPigDoor	copy of f_EnterEvilPigDoor
 A06	80126df0	f_DestroyEvilPigDoor	copy of f_DestroyEvilPigDoor
-A06	801271e4	f_UpdateEvilPigDoorAnimatedTexture	copy of f_UpdateEvilPigDoorAnimatedTexture
+A06	801271e4	f_UpdateEvilPigGateAnimatedTexture	copy of f_UpdateEvilPigGateAnimatedTexture
 A06	8012779c	f_PotatoBugQuestNpcInteractionScriptStep_8012779C	called by the event script of PotatoBugQuestNpcInteraction
 A06	80127c28	f_UpdateCharlesActor	handler of Charles
 A06	80127e18	f_PotatoBugQuestNpcInteractionScriptStep_80127E18	called by the event script of PotatoBugQuestNpcInteraction
@@ -1394,8 +1395,8 @@ A07	801174a4	f_CircusPropPart_801174A4	used only by CircusProp
 A07	801174fc	f_CircusPropPart_801174FC	used only by CircusProp
 A07	801175b8	f_SpawnCircusPropActor_801175B8	creates the actor run by f_UpdateCircusPropActor
 A07	801175fc	f_CircusPropPart_801175FC	used only by CircusProp
-A07	80117680	f_UpdateObject12Actor	handler of object kind 12
-A07	801178e4	f_SpawnObject12Actor	creates the actor run by f_UpdateObject12Actor
+A07	80117680	f_UpdateHayBundleActor	tied bundle of hay, carried by Tomba and brought to the Paon at the well
+A07	801178e4	f_SpawnHayBundleActor	creates the actor run by f_UpdateHayBundleActor
 A07	8011793c	f_Object0_3_18Part_8011793C	used only by Object0_3_18
 A07	80117ab8	f_Object0_3_18Part_80117AB8	used only by Object0_3_18
 A07	80117d4c	f_Object0_3_18Part_80117D4C	used only by Object0_3_18
@@ -1425,7 +1426,7 @@ A07	8011bd6c	f_UpdateMagicFlowerWateringSequence	copy of f_UpdateMagicFlowerWate
 A07	8011c02c	f_UpdateFlowerActor	handler of Flower
 A07	8011c2d0	f_SpawnCircusPropActor_8011C2D0	creates the actor run by f_UpdateCircusPropActor
 A07	8011d410	f_UpdateContactBoxActor	invisible, only sets the size of a contact box
-A07	8011d4ac	f_UpdateObject54Actor	handler of object kind 54
+A07	8011d4ac	f_UpdateEvilEarthPigPlateActor	starts quest 0x35, The Evil Earth Pig Plate; breaks when Tomba wears the Evil Earth Pig Robe
 A07	8011d724	f_UpdateTinyMouseActor	handler of TinyMouse
 A07	8011d9a0	f_TinyMouseScriptStep_8011D9A0	called by the event script of TinyMouse
 A07	8011d9b4	f_UpdateInvisibleTravellerActor	handler of InvisibleTraveller
@@ -1654,10 +1655,10 @@ A08	8011c974	f_ReleaseAquaticPlantGrab	copy of f_ReleaseAquaticPlantGrab
 A08	8011ca98	f_UpdateAquaticPlantRotationKick	copy of f_UpdateAquaticPlantRotationKick
 A08	8011cc48	f_ClassifyAquaticPlantContact	copy of f_ClassifyAquaticPlantContact
 A08	8011ccac	f_AquaticPlantPart_8011CCAC	used only by AquaticPlant
-A08	8011cd00	f_Object09Part_8011CD00	used only by Object09
-A08	8011cea4	f_Object09Part_8011CEA4	used only by Object09
-A08	8011d144	f_UpdateObject09Actor	handler of object kind 09,C0,E7
-A08	80120068	f_SpawnObject00Actor	creates the actor run by f_UpdateObject00Actor
+A08	8011cd00	f_WaterTempleCrankPart_8011CD00	used only by WaterTempleCrank
+A08	8011cea4	f_WaterTempleCrankPart_8011CEA4	used only by WaterTempleCrank
+A08	8011d144	f_UpdateWaterTempleCrankActor	crank machine; kind 0 opens the water gate, kind 1 needs its cogs first
+A08	80120068	f_SpawnTempleTowerActor	creates the actor run by f_UpdateTempleTowerActor
 A08	8012022c	f_SetMagicFlowerModelState	copy of f_SetMagicFlowerModelState
 A08	80120338	f_UpdateMagicFlowerWateringSequence	copy of f_UpdateMagicFlowerWateringSequence
 A08	801205f8	f_HandleMagicFlowerActor	copy of f_HandleMagicFlowerActor
@@ -1669,24 +1670,24 @@ A08	80121110	f_MergeMaxDataFlags	read in the code
 A08	801211bc	f_CountMaxDataFlags	read in the code
 A08	80121208	f_UpdateObject4DState1_0	state of f_UpdateObject4DActor: +4 = 1, +5 = 0
 A08	801214fc	f_UpdateObject4DActor	handler of object kind 4D,C0
-A08	80122544	f_UpdateObject00Actor	handler of object kind 00,28,4F,80,C0
+A08	80122544	f_UpdateTempleTowerActor	temple tower with a hole for the Pig Nose Panel
 A08	80122938	f_UpdateWaterTankRoomPropState1	state of f_UpdateWaterTankRoomPropActor: +4 = 1
 A08	80122998	f_GeyserPart_80122998	used only by Geyser
 A08	80122c70	f_InitializeGeyserActor	state of f_UpdateGeyserActor: +4 = 0
 A08	8012388c	f_WaterPigBagMechanismScriptStep_8012388C	called by the event script of WaterPigBagMechanism
 A08	801238a0	f_WaterPigBagMechanismScriptStep_801238A0	called by the event script of WaterPigBagMechanism
 A08	801238d0	f_SpawnWaterTempleMechanismActor	creates the actor run by f_UpdateWaterTempleMechanismActor
-A08	80123bf0	f_InitializeObject10Actor	state of f_UpdateObject10Actor: +4 = 0
-A08	80123d10	f_Object10Part_80123D10	used only by Object10
-A08	80123e60	f_UpdateObject10State1	state of f_UpdateObject10Actor: +4 = 1
-A08	80124074	f_UpdateObject10Actor	handler of object kind 10
-A08	80124128	f_UpdateObject10State1_1	state of f_UpdateObject10State1: +4 = 1, +5 = 1
+A08	80123bf0	f_InitializeWaterPumpActor	state of f_UpdateWaterPumpActor: +4 = 0
+A08	80123d10	f_ShakeWaterPump	shakes the pump while the pedal is held and plays its sound
+A08	80123e60	f_UpdateWaterPumpState1	state of f_UpdateWaterPumpActor: +4 = 1
+A08	80124074	f_UpdateWaterPumpActor	pump with a pedal that Tomba steps on, gives water once the water gate is open
+A08	80124128	f_UpdateWaterPumpState1_1	state of f_UpdateWaterPumpState1: +4 = 1, +5 = 1
 A08	80124210	f_UpdateHammerActor	handler of Hammer
 A08	801246f0	f_FlyingSpikerPart_801246F0	used only by FlyingSpiker
 A08	801247c4	f_UpdateFlyingSpikerState2	state of f_UpdateFlyingSpikerActor: +4 = 2
 A08	8012485c	f_ClosedClamshellLinkedPart_8012485C	used only by ClosedClamshellLinked
 A08	80124a94	f_UpdateLedgeActor	invisible, makes a ledge that Tomba can stand on
-A08	80124c14	f_InitializeEvilPigGateModel	copy of f_InitializeEvilPigGateModel
+A08	80124c14	f_InitializeEvilPigDoorActor	copy of f_InitializeEvilPigDoorActor
 A08	80125d88	f_WaterTempleInteriorEnvironmentPart_80125D88	used only by WaterTempleInteriorEnvironment
 A08	80125f6c	f_WaterTempleInteriorEnvironmentPart_80125F6C	used only by WaterTempleInteriorEnvironment
 A08	80128c78	f_WaterTempleQuestPropPart_80128C78	used only by WaterTempleQuestProp
@@ -1730,8 +1731,8 @@ A08	8012d2dc	f_StarvingTravelerScriptStep_8012D2DC	called by the event script of
 A08	8012d320	f_StarvingTravelerScriptStep_8012D320	called by the event script of StarvingTraveler
 A08	8012d344	f_StarvingTravelerScriptStep_8012D344	called by the event script of StarvingTraveler
 A08	8012d398	f_StarvingTravelerPart_8012D398	used only by StarvingTraveler
-A08	8012d3d4	f_UpdateObject54Actor	handler of object kind 54
-A08	8012d560	f_UpdateObject54State2_3	state of f_UpdateObject54Actor: +4 = 2, +5 = 3
+A08	8012d3d4	f_UpdateBirdEggActor	bird egg that falls and breaks
+A08	8012d560	f_UpdateBirdEggState2_3	state of f_UpdateBirdEggActor: +4 = 2, +5 = 3
 A08	8012d8f4	f_KomaPigWaterTemplePart_8012D8F4	used only by KomaPigWaterTemple
 A08	8012da44	f_KomaPigWaterTemplePart_8012DA44	used only by KomaPigWaterTemple
 A08	8012e1a4	f_UpdateKomaPigWaterTempleState2_10	state of f_UpdateKomaPigWaterTempleActor: +4 = 2, +5 = 10
@@ -1991,7 +1992,7 @@ A0B	8010b590	f_DispatchTombaObjectContacts_8010B590	goes through the contact lis
 A0B	8010b680	f_DispatchTombaObjectContacts_8010B680	goes through the contact lists
 A0B	8010b734	f_FindTombaSupportInteractionTargetInArea	area of f_FindTombaSupportInteractionTarget
 A0B	8010bd50	f_TombaPlayerPart_8010BD50	used only by TombaPlayer
-A0B	8010be38	f_SpawnObject00Actor	creates the actor run by f_UpdateObject00Actor
+A0B	8010be38	f_SpawnFreezingTombaIceActor	creates the ice that covers Tomba
 A0B	8010be80	f_UpdateEvilPigBattleCameraTracking_8010BE80	copy of f_UpdateEvilPigBattleCameraTracking
 A0B	8010c0a4	f_UpdateCameraControllerInArea	area of f_UpdateCameraController
 A0B	8010c300	f_EnterAreaInterior	area of f_EnterCurrentAreaInterior
@@ -2027,8 +2028,8 @@ A0B	80113a28	f_CollectMeshCellsInTriangle	copy of f_CollectTrolleyMeshCellsInTri
 A0B	80113f68	f_CurrentAreaEnvironmentPart_80113F68	used only by CurrentAreaEnvironment
 A0B	80113f94	f_CurrentAreaTiledBackgroundPart_80113F94	used only by CurrentAreaTiledBackground
 A0B	801141b0	f_DrawTilemapLayerA0B	area of f_DrawCurrentAreaTilemapLayer
-A0B	801144f4	f_InitializeObject00Actor	state of f_UpdateObject00Actor: +4 = 0
-A0B	80114608	f_UpdateObject00Actor	handler of object kind 00
+A0B	801144f4	f_AddFreezingIcePiece	adds the next of four ice pieces
+A0B	80114608	f_UpdateFreezingTombaIceActor	ice that covers Tomba at once in the Ice Pig fight without the right suit
 A0B	80114aa8	f_UpdateObject08Actor	handler of object kind 08,80
 A0B	80114cec	f_UpdateLedgeActor	invisible, makes a ledge that Tomba can stand on
 A0B	80114de8	f_CopyEvilPigCaptureDeformationVertices	copy of f_CopyEvilPigCaptureDeformationVertices

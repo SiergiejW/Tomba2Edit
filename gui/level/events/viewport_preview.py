@@ -151,6 +151,71 @@ def yaw_toward(source, target):
 TOMBA_MODEL = actor_sim.TRAIL_ID + 0xFFF0
 
 
+def _register_tomba(scene):
+    """Tomba's own SMST (System chunk trail resource 0, as tomba_frames
+    poses it) under TOMBA_MODEL - not the area's trail 0, which in most
+    areas is some NPC or nothing."""
+    if scene.models.get(TOMBA_MODEL) is not None:
+        return
+    from formats.models.smst_parser import parse_smst
+
+    idx = getattr(scene, 'idx_path', str(Path(scene.dat_path).with_name('TOMBA2.IDX')))
+    trail = actor_sim.World._trail(idx, 1)
+    with open(scene.dat_path, 'rb') as source:
+        source.seek(trail[0])
+        raw = source.read(trail[1] - trail[0])
+    scene.models[TOMBA_MODEL] = parse_smst(raw, address=trail[0])
+
+
+class StandIn:
+    """The assembly of a Tomba that is only shown: whoever shows him sets pieces_now."""
+
+    blends = ()
+    riders = ()
+    owners = ()
+
+    def __init__(self, name):
+        self.name = name
+        self.note = _tr('Event editor stand-in')
+        self.pieces_now = []
+
+    def pose(self, _state):
+        return self.pieces_now
+
+
+def add_stand_in(scene, result, like, label):
+    """A Tomba in the pose of `result` (event_preview.tomba_frames), put in the scene as a copy of the
+    instance `like`. rebuild_geometry() then gives him geometry."""
+    from copy import copy
+
+    tomba = copy(like)
+    _register_tomba(scene)
+    tomba.assembly = StandIn(label)
+    tomba.sources = tuple((TOMBA_MODEL, g) for g in result['by_bone'])
+    tomba.offsets = ()
+    tomba.parts = []
+    tomba.spans = []
+    tomba.label = label
+    tomba.placement = None
+    tomba.pickup = None
+    tomba.flip = None
+    tomba.flip_frames = ()
+    tomba.follow = None
+    tomba.index = len(scene.instances)
+    scene.instances.append(tomba)
+    return tomba
+
+
+def rebuild_geometry(viewer):
+    """New geometry, same view: selection, hidden rows and camera stay."""
+    viewer.scene.__dict__.pop('_built_model', None)
+    viewer.model_data = viewer.scene.build()
+    viewer.prepare_buffers()
+    viewer.rebuild_markers()
+    viewer._build_selection()
+    viewer.update()
+
+
 class ViewportPreview(QObject):
     """Shows actions in the level viewport. It only displays: no record is written and nothing is
     marked as changed.
@@ -290,7 +355,7 @@ class ViewportPreview(QObject):
         instance.assembly = own_posed
         instance.sources = own_posed.sources
         self.scenery = saved
-        self._rebuild(viewer)
+        rebuild_geometry(viewer)
 
     def _join_scenery(self):
         s = getattr(self, 'scenery', None)
@@ -304,7 +369,7 @@ class ViewportPreview(QObject):
         if scene is not None:
             if s['instance'] in scene.instances:
                 scene.instances.remove(s['instance'])
-            self._rebuild(viewer)
+            rebuild_geometry(viewer)
 
     def _refresh(self):
         viewer = self.viewer()
@@ -384,7 +449,7 @@ class ViewportPreview(QObject):
         instance.sources = posed.sources
         self.entity.update(frames=frames, loop=loop, tick=0, posed=posed)
         if rebuild:
-            self._rebuild(viewer)
+            rebuild_geometry(viewer)
         else:
             self._refresh()
         self._anim_timer()
@@ -401,7 +466,7 @@ class ViewportPreview(QObject):
         instance.assembly, instance.sources = e['assembly'], e['sources']
         if viewer is not None:
             if rebuild:
-                self._rebuild(viewer)
+                rebuild_geometry(viewer)
             else:
                 self._refresh()
 
@@ -438,7 +503,7 @@ class ViewportPreview(QObject):
             self.zippo = z = dict(instance=zippo)
             zippo.game_position = tuple(float(v) for v in position)
             zippo.angle = yaw * 360 / 4096
-            self._rebuild(viewer)
+            rebuild_geometry(viewer)
         zippo = z['instance']
         zippo.assembly = posed
         zippo.game_position = tuple(float(v) for v in position)
@@ -457,7 +522,7 @@ class ViewportPreview(QObject):
         scene = getattr(viewer, 'scene', None)
         if scene is not None and z['instance'] in scene.instances:
             scene.instances.remove(z['instance'])
-            self._rebuild(viewer)
+            rebuild_geometry(viewer)
 
     def _anim_tick(self):
         busy = False
@@ -701,12 +766,13 @@ class ViewportPreview(QObject):
         same = self.tomba is not None and self.tomba['result'] is result
         tick = self.tomba['tick'] if same else 0
         if self.tomba is None:
-            self.tomba = dict(instance=self._add_tomba(scene, result))
-            self._rebuild(viewer)
+            label = _tr('Tomba (event simulation)')
+            self.tomba = dict(instance=add_stand_in(scene, result, self.editor.instance, label))
+            rebuild_geometry(viewer)
         elif self.tomba['result'] is not result and self.tomba['result']['by_bone'] != result['by_bone']:
             # Another head or hands: different geometry.
             self.tomba['instance'].sources = tuple((TOMBA_MODEL, g) for g in result['by_bone'])
-            self._rebuild(viewer)
+            rebuild_geometry(viewer)
         self.tomba.update(position=position, yaw=yaw, result=result, tick=tick, lift=lift)
         self._draw_tomba()
         if len(result['frames']) > 1:
@@ -714,62 +780,6 @@ class ViewportPreview(QObject):
         else:
             self.tomba_timer.stop()
         return True
-
-    def _register_tomba(self, scene):
-        """Tomba's own SMST (System chunk trail resource 0, as tomba_frames
-        poses it) under TOMBA_MODEL - not the area's trail 0, which in most
-        areas is some NPC or nothing."""
-        if scene.models.get(TOMBA_MODEL) is not None:
-            return
-        from formats.models.smst_parser import parse_smst
-
-        idx = getattr(scene, 'idx_path', str(Path(scene.dat_path).with_name('TOMBA2.IDX')))
-        trail = actor_sim.World._trail(idx, 1)
-        with open(scene.dat_path, 'rb') as source:
-            source.seek(trail[0])
-            raw = source.read(trail[1] - trail[0])
-        scene.models[TOMBA_MODEL] = parse_smst(raw, address=trail[0])
-
-    def _add_tomba(self, scene, result):
-        from copy import copy
-
-        tomba = copy(self.editor.instance)
-
-        class Assembly:
-            name = _tr('Tomba (event simulation)')
-            note = _tr('Event editor stand-in')
-            blends = ()
-            riders = ()
-            owners = ()
-            pieces_now = []
-
-            def pose(self, _state):
-                return self.pieces_now
-
-        self._register_tomba(scene)
-        tomba.assembly = Assembly()
-        tomba.sources = tuple((TOMBA_MODEL, g) for g in result['by_bone'])
-        tomba.offsets = ()
-        tomba.parts = []
-        tomba.spans = []
-        tomba.label = _tr('Tomba (event simulation)')
-        tomba.placement = None
-        tomba.pickup = None
-        tomba.flip = None
-        tomba.flip_frames = ()
-        tomba.follow = None
-        tomba.index = len(scene.instances)
-        scene.instances.append(tomba)
-        return tomba
-
-    def _rebuild(self, viewer):
-        """New geometry, same view: selection, hidden rows and camera stay."""
-        viewer.scene.__dict__.pop('_built_model', None)
-        viewer.model_data = viewer.scene.build()
-        viewer.prepare_buffers()
-        viewer.rebuild_markers()
-        viewer._build_selection()
-        viewer.update()
 
     def hide_tomba(self):
         self.tomba_timer.stop()
@@ -781,7 +791,7 @@ class ViewportPreview(QObject):
         scene = getattr(viewer, 'scene', None)
         if scene is not None and tomba in scene.instances:
             scene.instances.remove(tomba)
-            self._rebuild(viewer)
+            rebuild_geometry(viewer)
 
     def _draw_tomba(self):
         from game.events.event_preview import tomba_pieces

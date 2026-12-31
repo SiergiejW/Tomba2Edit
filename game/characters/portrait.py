@@ -12,7 +12,8 @@ from types import SimpleNamespace
 import numpy as np
 
 from formats.animation.sequences import SequenceError, read_clip
-from formats.models.smst_parser import parse_smst
+from formats.level_geometry.mdat import exportMDAT
+from formats.models.smst_parser import SMSTGroup, parse_smst
 from game.builds import game_build
 from game.characters import dialogues, new_npc, stats
 from game.events import event_preview
@@ -20,9 +21,9 @@ from game.objects import placement
 from game.simulation import actor_assembly, actor_models, actor_sim
 from gui.i18n import N_
 from gui.i18n import tr as _tr
-from gui.level.scene.axes import VIEW_AXES
+from gui.level.scene.axes import VIEW_AXES, view_position
 from gui.level.scene.constants import PURIFIED_CHUNKS, PURIFIED_OFFSET
-from gui.level.scene.files import area_files
+from gui.level.scene.files import area_files, room_entries
 from psx.mips import Image
 
 MAX_TICKS = 240
@@ -130,6 +131,16 @@ GROUPS = {
         ('Rioma', 5, 0x80117984, None),
     ),
 }
+# (name, area, US routine, slot) of the actors in front of the pictures of a ghost. They have no model:
+# the picture is a part of the level.
+STICKERS = (
+    ('Donglin Forest 1', 6, 0x80122038, 0),
+    ('Donglin Forest 2', 6, 0x80122038, 1),
+    ('Donglin Forest 3', 6, 0x80122038, 2),
+    ('Kujara Ranch', 4, 0x8011EBD8, 0),
+    ('Circus Village', 7, 0x8011B3B8, 0),
+)
+STICKER_REACH = 300  # from the actor to the middle of a face of its picture
 # {name: number in its group of the version whose code runs its actions}, if not the first
 ACTING = {'Kujara · Summit': 1}
 # {(area, routine): routine that creates it}, for an actor that needs data from there
@@ -179,11 +190,13 @@ def battle(name, area):
 
 def members(name):
     """Names of the characters in a group, or []."""
-    return [member[0] for member in GROUPS.get(name, ())]
+    return [member[0] for member in (STICKERS if name == dialogues.STICKER else GROUPS.get(name, ()))]
 
 
 def places(name, member=0):
     """[(area, US routine, slot or None)] where the character can be read."""
+    if name == dialogues.STICKER:
+        return [STICKERS[member][1:]]
     if name in GROUPS:
         return [GROUPS[name][member][1:4]]
     if name in ENEMIES:
@@ -641,6 +654,61 @@ class Stage:
         out['tri_count'] += group.tris
         out['quad_count'] += group.quads
         return group
+
+
+def sticker(files, area, member):
+    """(model, chunk) of a picture of a ghost: the faces of the level at its actor that share the texture
+    of the nearest one. It faces the camera."""
+    exe, overlay, dat, idx = map(str, files)
+    _name, _area, routine, slot = STICKERS[member]
+    handler = game_build.current().address(routine, game_build.area_image(area))
+    record = next(
+        (r for r in placement.load_placements(overlay, exe, area) if r.handler == handler and r.slot == slot), None
+    )
+    if record is None:
+        raise NoModel(_tr('No model could be read for this character.'))
+    chunk, at = area + 4, np.array(view_position(record))
+    near = []
+    for address, _size, _where in room_entries(idx, dat, chunk):
+        level = exportMDAT(address, dat)
+        vertices = np.array(level['vertices'], dtype=float).reshape(-1, 3)
+        for face in level['polygons']:
+            first = face['first_vertex']
+            corners = vertices[first : first + face['vertex_count']]
+            away = np.linalg.norm(corners.mean(axis=0) - at)
+            if away < STICKER_REACH:
+                near.append((away, face, corners, level))
+    if not near:
+        raise NoModel(_tr('No model could be read for this character.'))
+    near.sort(key=lambda row: row[0])
+    look = lambda face: (face['page'], face['clut'])
+    near = [row for row in near if look(row[1]) == look(near[0][1])]
+    points = np.concatenate([corners for _away, _face, corners, _level in near])
+    corners = near[0][2]
+    across = np.cross(corners[2] - corners[0], corners[1] - corners[0])  # out of the side that is drawn
+    heading = np.arctan2(across[0], across[2])  # turned about the upright axis, as the walls stand
+    cos, sin = np.cos(heading), np.sin(heading)
+    turn = np.array([[cos, 0, -sin], [0, 1, 0], [sin, 0, cos]])
+    middle = (points.min(axis=0) + points.max(axis=0)) / 2
+    out = dict(vertices=[], vertex_colors=[], texture_coords=[], faces=[], texture_info=[],
+               face_flags=[], face_levels=[], tri_count=0, quad_count=0, groups=[])
+    for _away, face, corners, level in near:
+        first, count = face['first_vertex'], face['vertex_count']
+        shift = len(out['vertices']) - first
+        out['vertices'].extend(((corners - middle) @ turn.T).tolist())
+        for name in ('vertex_colors', 'texture_coords'):
+            out[name].extend(level[name][first : first + count])
+        for n in range(face['first_face'], face['first_face'] + face['face_count']):
+            out['faces'].append([v + shift for v in level['faces'][n]])
+            out['texture_info'].append(level['texture_info'][n])
+            out['face_flags'].append(0)
+            out['face_levels'].append(0.0)
+        out['tri_count' if count == 3 else 'quad_count'] += 1
+    out['groups'].append(SMSTGroup(
+        0, 0, out['tri_count'], out['quad_count'], 0,
+        vertex_count=len(out['vertices']), face_count=len(out['faces']),
+    ))
+    return out, chunk
 
 
 def moved(poses, hidden, loop, motion):

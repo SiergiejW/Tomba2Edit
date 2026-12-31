@@ -6255,4 +6255,8 @@ STRINGS = {
     'The statue bursts': 'Heykel patlar',
     'The texts keep their numbers and have nothing in them, ready to be written in the IDX tab.': 'Metinler numaralarını korur ve içleri boştur, IDX sekmesinde yazılmaya hazırdır.',
     'This master cannot hold any more entries.': 'Bu ana dosya artık daha fazla giriş tutamaz.',
+    'Pick in the level': 'Bölümde seç',
+    'Click the place in the level where Tomba should start.': 'Tomba’nın başlayacağı yere bölümde tıklayın.',
+    'Click where Tomba should start. Esc goes back to the options.': 'Tomba’nın başlayacağı yere tıklayın. Esc seçeneklere döner.',
+    'There is no level geometry here.': 'Burada bölüm geometrisi yok.',
 }

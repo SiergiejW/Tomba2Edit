@@ -6243,4 +6243,8 @@ STRINGS = {
     'The statue bursts': 'مورت ٹوٹ جاتی ہے',
     'The texts keep their numbers and have nothing in them, ready to be written in the IDX tab.': 'متن اپنی تعداد رکھتے ہیں اور ان میں کچھ نہیں ہوتا، IDX ٹیب میں لکھنے کے لیے تیار رہتے ہیں۔',
     'This master cannot hold any more entries.': 'یہ مستند مزید اندراجات نہیں رکھ سکتا۔',
+    'Pick in the level': 'لیول میں منتخب کریں',
+    'Click the place in the level where Tomba should start.': 'لیول میں اس جگہ پر کلک کریں جہاں سے Tomba کو شروع کرنا ہے۔',
+    'Click where Tomba should start. Esc goes back to the options.': 'وہاں کلک کریں جہاں سے Tomba کو شروع کرنا ہے۔ Esc اختیارات پر واپس لے جاتا ہے۔',
+    'There is no level geometry here.': 'یہاں لیول کی جیومیٹری نہیں ہے۔',
 }

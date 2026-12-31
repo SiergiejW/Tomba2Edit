@@ -6257,4 +6257,8 @@ STRINGS = {
     'The statue bursts': 'Patung meledak',
     'The texts keep their numbers and have nothing in them, ready to be written in the IDX tab.': 'Teks tetap memiliki nomornya dan kosong, siap untuk ditulis di tab IDX.',
     'This master cannot hold any more entries.': 'Master ini tidak dapat menampung entri lagi.',
+    'Pick in the level': 'Pilih di level',
+    'Click the place in the level where Tomba should start.': 'Klik tempat di level tempat Tomba harus mulai.',
+    'Click where Tomba should start. Esc goes back to the options.': 'Klik tempat Tomba harus mulai. Esc kembali ke opsi.',
+    'There is no level geometry here.': 'Tidak ada geometri level di sini.',
 }

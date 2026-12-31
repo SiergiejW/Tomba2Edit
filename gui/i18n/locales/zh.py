@@ -6255,4 +6255,8 @@ STRINGS = {
     'The statue bursts': '雕像爆炸',
     'The texts keep their numbers and have nothing in them, ready to be written in the IDX tab.': '文本保持其数字且为空，准备在 IDX 标签中书写。',
     'This master cannot hold any more entries.': '这个主文件不能再包含更多条目。',
+    'Pick in the level': '在关卡中选取',
+    'Click the place in the level where Tomba should start.': '点击关卡中 Tomba 应开始的位置。',
+    'Click where Tomba should start. Esc goes back to the options.': '点击 Tomba 应开始的位置。按 Esc 返回选项。',
+    'There is no level geometry here.': '此处没有关卡几何体。',
 }

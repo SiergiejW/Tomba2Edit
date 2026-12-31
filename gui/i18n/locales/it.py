@@ -6255,4 +6255,8 @@ STRINGS = {
     'The statue bursts': 'La statua esplode',
     'The texts keep their numbers and have nothing in them, ready to be written in the IDX tab.': 'I testi mantengono i loro numeri e sono vuoti, pronti per essere scritti nella scheda IDX.',
     'This master cannot hold any more entries.': 'Questo master non può contenere altre voci.',
+    'Pick in the level': 'Scegli nel livello',
+    'Click the place in the level where Tomba should start.': 'Fai clic sul punto del livello in cui Tomba deve iniziare.',
+    'Click where Tomba should start. Esc goes back to the options.': 'Fai clic dove Tomba deve iniziare. Esc torna alle opzioni.',
+    'There is no level geometry here.': 'Qui non c’è geometria del livello.',
 }

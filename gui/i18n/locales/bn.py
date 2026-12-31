@@ -6251,4 +6251,8 @@ STRINGS = {
     'The statue bursts': 'ভাস্কর্য বিস্ফোরিত হয়',
     'The texts keep their numbers and have nothing in them, ready to be written in the IDX tab.': 'টেক্সটগুলো তাদের নম্বর ধরে রাখবে এবং সেগুলি খালি থাকবে, প্রস্তুত আইডিএক্স ট্যাবে লেখার জন্য।',
     'This master cannot hold any more entries.': 'এই মাস্টার ফাইলে আর কোনো এন্ট্রি যোগ করা যাবে না।',
+    'Pick in the level': 'লেভেলে বেছে নিন',
+    'Click the place in the level where Tomba should start.': 'লেভেলের যে জায়গা থেকে Tomba শুরু করবে সেখানে ক্লিক করুন।',
+    'Click where Tomba should start. Esc goes back to the options.': 'যেখান থেকে Tomba শুরু করবে সেখানে ক্লিক করুন। Esc বিকল্পে ফিরিয়ে নেয়।',
+    'There is no level geometry here.': 'এখানে লেভেলের জ্যামিতি নেই।',
 }

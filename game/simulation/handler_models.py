@@ -69,13 +69,14 @@ SLOT_FIELD = 3
 # first one.
 KIND_FIELD = 2
 LIFECYCLE_FIELD = 4
+DRAWN_FIELD = 8  # how many of its parts are drawn
 FIRST_STATE = 0
 
 # Offsets up to this are treated as the actor's identifying fields. A handler can change one before
 # reading it (AREA_0A's mushrooms shift their slot right by four and store it back), so these writes
 # are followed too. Stack accesses are excluded by their register.
 FIELD_SPAN = 0x10
-SP = 29
+SP, RA = 29, 31
 ZERO = 0
 R_TYPES = frozenset(("addu", "subu", "and", "or"))
 SHIFTS = frozenset(("sll", "srl", "sra"))
@@ -794,6 +795,21 @@ class CodeModels:
         none or names several."""
         found = self.models_for(handler)
         return found[0] if len(found) == 1 else None
+
+    def draws_nothing(self, handler):
+        """Whether the handler attaches a model and then sets its count of drawn parts to 0, and never to
+        anything else: the place where the Kujara bath heals Tomba names a signpost's model this way."""
+        image = self.reader.image_for(handler)
+        if image is None:
+            return False
+        code = list(image.walk(handler, 1024))
+        end = next((n for n, i in enumerate(code) if i.name == "jr" and i.rs == RA), None)
+        code = code[:end]
+        attached = [n for n, i in enumerate(code) if i.name == "jal" and i.target in self.attach]
+        counts = [
+            (n, i.rt) for n, i in enumerate(code) if i.name == "sb" and i.imm == DRAWN_FIELD and i.rs != SP
+        ]
+        return bool(attached and counts) and all(n > attached[0] and rt == ZERO for n, rt in counts)
 
     def entry(self, table, index):
         """One entry of a table, or None."""

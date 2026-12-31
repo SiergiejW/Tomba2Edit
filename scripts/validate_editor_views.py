@@ -279,6 +279,7 @@ class LevelOverlayTests(unittest.TestCase):
         tags = [((0, 10, 0), '1', colors), ((0, -10, 0), '2', colors), ((0, 200, 0), 'wall', colors)]
         matrix = np.eye(4)
         matrix[3, 1] = -0.1
+        matrix[3, 2] = -1.0  # the camera is one unit away
         overlay.sync(tags, 1000, matrix, 300, 300)
         self.assertEqual([s[2] for s in overlay.shown], ['wall', 'P1'])
         overlay.hide()

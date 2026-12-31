@@ -9,7 +9,8 @@ import tempfile
 import threading
 from pathlib import Path
 
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import QPoint, pyqtSignal
+from PyQt6.QtGui import QVector3D
 from PyQt6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -47,7 +48,12 @@ from game.playtest.level_run import (
 from gui.i18n import tr as _tr
 from gui.level.playtest import quick_start
 from gui.level.playtest import playtest_state
+from gui.level.drawing.view_constants import UNIT_SCALE
+from gui.level.scene.axes import view_point
+from gui.level.playtest.start_picker import Figure, StartPicker
 
+PICK = 2  # the window's result when it closes for a click in the level
+CLICK_REACH = 400  # how far a clicked point may be from the floor it stands for, game units
 _LAST = [test_state.State()]  # the last choice, kept for the session
 
 
@@ -203,6 +209,17 @@ def interior_start(scene, room, entries, selected=None):
     return None, flags
 
 
+def clicked_start(scene, point, room=None):
+    """Tomba's position on the floor nearest to a clicked point (game axes)."""
+    if not scene.planes and scene.area_index not in (2, 7):
+        return point[0], point[1] - 140, point[2]
+    floor = _floor(scene, (point[0], point[1] - 140, point[2]), room, CLICK_REACH)
+    if floor is None or abs(floor[0][1] - point[1]) > CLICK_REACH:
+        raise ValueError(_tr('No walkable floor near this point. Choose a point on the collision surface.'))
+    x, height, z = floor[0]
+    return x, height - 140, z
+
+
 def custom_start(scene, entries, point, room, flags=0, plane=None):
     """Resolve the same coordinates, room and collision for dialog and F5."""
     floor = _floor(scene, point, room, preferred=plane)
@@ -237,6 +254,31 @@ def object_start(scene, selected, entries):
 
 
 def options(panel):
+    """Ask how to run the level: (DuckStation, LevelRun), or None."""
+    figure = Figure(panel.viewer) if hasattr(panel.viewer, 'surface_point') else None
+    try:
+        return _options(panel, figure)
+    finally:
+        if figure is not None:
+            figure.remove()
+
+
+def _beside(dialog, viewer, position):
+    """Move the window to the side where it does not cover Tomba, if there is one."""
+    point = QVector3D(*view_point(position)) / UNIT_SCALE
+    at = viewer._model_view_projection().map(point)
+    spot = viewer.mapToGlobal(
+        QPoint(round((at.x() + 1) / 2 * viewer.width()), round((1 - at.y()) / 2 * viewer.height()))
+    )
+    frame = dialog.frameGeometry()
+    if not frame.adjusted(-60, -60, 60, 60).contains(spot):
+        return
+    screen = viewer.screen().availableGeometry()
+    left = spot.x() - screen.left() > screen.right() - spot.x()
+    dialog.move(screen.left() if left else screen.right() - frame.width(), frame.top())
+
+
+def _options(panel, figure):
     scene = panel.scene
     area = scene.area_index
     build = scene.build_name
@@ -350,6 +392,13 @@ def options(panel):
         box.setEnabled(False)
         layout.addWidget(box)
         boxes.append(box)
+    if figure is not None and entries:
+        pick = QPushButton(_tr('Pick in the level'))
+        pick.setToolTip(_tr('Click the place in the level where Tomba should start.'))
+        pick.setAutoDefault(False)  # Enter in a box is not a click on it
+        pick.clicked.connect(lambda: dialog.done(PICK))
+        layout.addWidget(pick)
+    manual = None  # the custom coordinates, kept while another start is chosen
     form.addRow(_tr('Tomba'), layout)
 
     def show_point(point):
@@ -367,10 +416,26 @@ def options(panel):
             return
         point = tuple(box.value() for box in boxes)
         try:
-            number, *_ = custom_start(scene, entries, point, room, room_flags)
+            number, point, *_ = custom_start(scene, entries, point, room, room_flags)
         except ValueError:
+            if figure is not None:
+                figure.remove()
             return
         arrival.setCurrentIndex(number)
+        if figure is not None:
+            figure.show(point, room)
+
+    def keep_manual():
+        nonlocal manual
+        if mode.currentData() == 'manual':
+            manual = tuple(box.value() for box in boxes)
+
+    def place(clicked):
+        """A click in the level: the custom coordinates become the floor there."""
+        point = clicked_start(scene, clicked, room)
+        custom_start(scene, entries, point, room, room_flags)
+        show_point(point)
+        manual_plane()
 
     def start_changed():
         kind = mode.currentData()
@@ -381,6 +446,8 @@ def options(panel):
             arrival.setItemText(i, f'#{number}  {name}{suffix}')
         for box in boxes:
             box.setEnabled(kind == 'manual')
+        if figure is not None and kind != 'manual':
+            figure.remove()
         if kind == 'object':
             number, point, _ = object_start(scene, selected, entries)
             arrival.setCurrentIndex(number)
@@ -392,9 +459,12 @@ def options(panel):
             arrival.setCurrentIndex(original)
             entry_changed(original)
         else:
+            if manual is not None:
+                show_point(manual)
             manual_plane()
 
     for box in boxes:
+        box.valueChanged.connect(keep_manual)
         box.editingFinished.connect(manual_plane)
     mode.currentIndexChanged.connect(start_changed)
     arrival.currentIndexChanged.connect(entry_changed)
@@ -443,7 +513,13 @@ def options(panel):
     outer.addWidget(buttons)
     if state_panel is not None:
         dialog.resize(940, 680)
-    while dialog.exec():
+    while code := dialog.exec():
+        if code == PICK:
+            mode.setCurrentIndex(mode.findData('manual'))
+            StartPicker(panel.viewer, place).run()
+            if manual is not None:
+                _beside(dialog, panel.viewer, manual)
+            continue
         executable = Path(path.text().strip().strip('"'))
         if not executable.is_file() or (os.name == 'nt' and executable.suffix.lower() != '.exe'):
             QMessageBox.information(panel, dialog.windowTitle(), _tr('Choose the DuckStation executable.'))

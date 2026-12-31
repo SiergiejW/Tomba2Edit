@@ -15,6 +15,7 @@ from game.builds import game_build
 from formats.audio import transport_icons
 from game.characters import dialogues, portrait, showcase, stats
 from gui.main_window.character_voice import sound_source, soundtrack
+from gui.i18n import label_compound
 from gui.i18n import tr as _tr
 from gui.level.events.decoders import VoiceDecode
 from gui.level.scene.constants import PURIFIED_CHUNKS
@@ -69,6 +70,8 @@ class Reader:
         self.stamp.update(stamp)
         self.stages.files = files.__getitem__
         speech = action if isinstance(action, Speech) else None
+        if name == dialogues.STICKER:
+            return self._sticker(files, member, speech)
         if speech:
             purified = speech.key[0] in PURIFIED_CHUNKS
             stage, actor, acting = self.stages.speaker(name, speech.acting, purified, files, member)
@@ -112,18 +115,36 @@ class Reader:
             except Exception as exc:
                 error = str(exc)
         chunk = stage.chunk
+        return dict(
+            model=model, poses=poses, pivots=pivots, hidden=hidden, fades=fades, loop=loop, clips=clips,
+            number=number, vram=self._textures(files[stage.area], chunk), chunk=chunk,
+            playing=take.playing or stage.playing(actor, number),
+            ghost=ghost, cards=cards, floor=take.floor, events=take.events, impacts=take.impacts, pcm=pcm, audio_error=error,
+        )
+
+
+    def _textures(self, files, chunk):
         if chunk not in self.vram:
             from gui.level.loading.load_worker import load_vram
             from psx.vram_viewer import vram_index_image
 
-            _exe, _overlay, dat, idx = files[stage.area]
+            _exe, _overlay, dat, idx = files
             data = load_vram(str(dat), str(idx), chunk)
             self.vram = {chunk: (data, vram_index_image(data))}
+        return self.vram[chunk]
+
+    def _sticker(self, files, member, speech):
+        """The picture of a ghost. It does not move, also while a line is said."""
+        import numpy as np
+
+        area = portrait.STICKERS[member][1]
+        model, chunk = portrait.sticker(files[area], area, member)
+        ticks = max(1, speech.ticks()) if speech else 1
         return dict(
-            model=model, poses=poses, pivots=pivots, hidden=hidden, fades=fades, loop=loop, clips=clips,
-            number=number, vram=self.vram[chunk], chunk=chunk,
-            playing=take.playing or stage.playing(actor, number),
-            ghost=ghost, cards=cards, floor=take.floor, events=take.events, impacts=take.impacts, pcm=pcm, audio_error=error,
+            model=model, poses=[[(np.eye(3), np.zeros(3))]] * ticks, pivots=np.zeros((1, 3)),
+            hidden=[set()] * ticks, fades=[{}] * ticks, loop=ticks - 1, clips=[], number=None,
+            vram=self._textures(files[area], chunk), chunk=chunk, playing=(None, None, None), ghost=set(),
+            cards={}, floor=None, events=(), impacts=(), pcm=speech and speech.pcm(), audio_error='',
         )
 
 
@@ -221,7 +242,7 @@ class CharacterPreview(QWidget):
         names = portrait.members(name) if name else []
         self.member_box.blockSignals(True)
         self.member_box.clear()
-        self.member_box.addItems([_tr(each) for each in names])
+        self.member_box.addItems([label_compound(each) if name == dialogues.STICKER else _tr(each) for each in names])
         self.member_box.blockSignals(False)
         self.member_box.setVisible(bool(names))
         self._pick_member()
@@ -433,7 +454,8 @@ class CharacterPreview(QWidget):
         area = self.owner._area_names().get(result['chunk'], f"AREA_{result['chunk']:02X}")
         self.note.setText(
             _tr('{0} · {1} parts').format(area, len(result['poses'][0]))
-            + ('' if result['clips'] else ' · ' + _tr('This model has no animation table.'))
+            + ('' if result['clips'] or name == dialogues.STICKER else
+               ' · ' + _tr('This model has no animation table.'))
             + (' · ' + _tr('Simulation preview') if action else '')
             + (' · ' + result['audio_error'] if result['audio_error'] else '')
         )

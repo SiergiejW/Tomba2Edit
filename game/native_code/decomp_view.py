@@ -8,6 +8,8 @@ Neither source is compiled or executed by this viewer."""
 import lzma
 import re
 from pathlib import Path
+
+from game.native_code import local_names
 import resources
 
 _PATH = Path(resources.bundled('decomp', 'MAIN.EXE_US_DECOMP.c'))
@@ -64,10 +66,11 @@ def function_text(tag, address, symbol_name=None):
             rows = [l for l in _lines[first : end + 1] if not l.startswith('// WARNING')]
             while rows and not rows[0].strip():  # the export's blank lines before its comment
                 rows.pop(0)
-            return _defined('\n'.join(rows))
+            return local_names.readable(_defined('\n'.join(rows)))
     from game.native_code import matching_sources
 
-    return matching_sources.function_text(tag, address)
+    text = matching_sources.function_text(tag, address)
+    return text and local_names.readable(text)
 
 
 _SIZES = {None: 'u8', '1': 'u8', '2': 'u16', '4': 'u32', '8': 'u64'}

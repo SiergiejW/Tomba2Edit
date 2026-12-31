@@ -3,14 +3,64 @@
 import time
 
 from OpenGL import GL
-from PyQt6.QtCore import QTimer, Qt
-from PyQt6.QtWidgets import QGraphicsOpacityEffect, QLabel
+from PyQt6.QtCore import QRect, QTimer, Qt
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter
+from PyQt6.QtOpenGL import QOpenGLPaintDevice
 import numpy as np
 
 from game.objects import save_points
 from gui.level.drawing.map_symbols import Symbol, symbol_size
 from gui.level.drawing.view_constants import BADGE_REACH, UNIT_SCALE
 from gui.level.drawing.view_tags import FAR, distance_opacity
+
+
+EASE = 48 / 255  # the most a warp's text fades in one frame
+_WRAPPED = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap)
+_PLAIN = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+
+
+class WarpLabel:
+    """A warp's door symbol and the text beside it."""
+
+    def __init__(self, view, instance):
+        self.view, self.instance = view, instance
+        self.symbol = Symbol(view)
+        self.opacity = None  # of the text, None while it is not shown
+        self.chosen = False
+        self.text, self.rect, self.flags = '', QRect(), _PLAIN
+        self._content = self._size = None
+
+    def _font(self):
+        font = QFont(self.view.font())
+        font.setPixelSize(12 if self.chosen else 11)
+        font.setBold(self.chosen)
+        return font
+
+    def place(self, text, chosen, x, y, gap):
+        """Beside the door at `x`: right of it, or left where the right edge would cut it. If neither side
+        fits, it is folded to the room there is."""
+        self.chosen = chosen
+        if self._content != (text, chosen):
+            self._content, self.text = (text, chosen), text
+            self._size = QFontMetrics(self._font()).size(0, text)
+        right, left = self.view.width() - (x + gap) - 2, x - gap - 2
+        width, height, self.flags = self._size.width(), self._size.height(), _PLAIN
+        on_left = width > right and left > right
+        if width > max(right, left):
+            width, self.flags = max(60, right, left), _WRAPPED
+            height = QFontMetrics(self._font()).boundingRect(QRect(0, 0, width, 10000), _WRAPPED, text).height()
+        self.rect = QRect(x - gap - width if on_left else x + gap, y - height // 2, width, height)
+
+    def contains(self, x, y):
+        return bool(self.opacity) and self.rect.contains(int(x), int(y)) or self.symbol.contains(x, y)
+
+    def paint(self, painter):
+        self.symbol.paint(painter)
+        if self.opacity:
+            painter.setOpacity(self.opacity)
+            painter.setFont(self._font())
+            painter.setPen(QColor('#ff8282' if self.chosen else '#ff4545'))
+            painter.drawText(self.rect, self.flags, self.text)
 
 
 class ViewLabelsMixin:
@@ -20,13 +70,9 @@ class ViewLabelsMixin:
         """Pick only the text/door pixels that were visible in the last frame."""
         if not self.show_markers:
             return None
-        for label in reversed(getattr(self, '_warp_text_widgets', ())):
-            if label.warp_instance in self.hidden_groups:
-                continue
-            if (
-                not label.isHidden() and label.geometry().contains(int(x), int(y))
-            ) or label.warp_symbol.contains(x, y):
-                return label.warp_instance
+        for label in reversed(getattr(self, '_warp_texts', ())):
+            if label.instance not in self.hidden_groups and label.contains(x, y):
+                return label.instance
         return None
 
     def _read_warp_depth(self):
@@ -79,8 +125,8 @@ class ViewLabelsMixin:
 
     def _sync_warp_labels(self):
         """Small doors, solid nearby and faded as a whole behind distant geometry."""
-        widgets = getattr(self, '_warp_text_widgets', [])
-        used = 0
+        pool = self.__dict__.setdefault('_warp_pool', {})
+        labels = []
         self._warp_easing = False
         if (
             self._warps
@@ -113,22 +159,10 @@ class ViewLabelsMixin:
                 # The selected warp fades with distance and obstruction like the rest, but is drawn
                 # last (on top of the other warps) and a little brighter and bolder.
                 chosen = instance.index in self.chosen()
-                if used == len(widgets):
-                    label = QLabel(self)
-                    label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-                    label.setStyleSheet('color: #ff4545; background: transparent; font-size: 11px;')
-                    # Opacity is an effect, set before the label is ever shown: a stylesheet's
-                    # alpha is applied late, which let the first frame draw at full strength.
-                    effect = QGraphicsOpacityEffect(label)
-                    effect.setOpacity(0.0)
-                    label.setGraphicsEffect(effect)
-                    label.warp_effect = effect
-                    label.warp_symbol = Symbol(self)
-                    widgets.append(label)
-                label = widgets[used]
-                label.warp_instance = instance.index
-                symbol = label.warp_symbol
-                fraction, opacity = symbol.place(
+                label = pool.get(instance.index)
+                if label is None:
+                    label = pool[instance.index] = WarpLabel(self, instance.index)
+                fraction, opacity = label.symbol.place(
                     'warp',
                     x - width // 2,
                     y - height,
@@ -142,72 +176,63 @@ class ViewLabelsMixin:
                 # The text is hidden when the whole door is covered. Checking only the centre pixel
                 # would show it around the edge of an obstacle.
                 if distance <= FAR:
-                    text_opacity = float(distance_opacity(distance)) * (1.0 - fraction * (1.0 - opacity))
                     # Eased toward its target, so a change in what the depth read-back sees is a fade, not a jump.
-                    target = 255.0 * text_opacity
-                    shown = getattr(label, 'warp_shown', None)
-                    if shown is None or getattr(label, 'warp_shown_for', None) != instance.index:
-                        shown = target
-                    elif abs(target - shown) > 1.0:
-                        shown += max(-48.0, min(48.0, target - shown))
+                    target = float(distance_opacity(distance)) * (1.0 - fraction * (1.0 - opacity))
+                    step = target - (target if label.opacity is None else label.opacity)
+                    if abs(step) > 1 / 255:
+                        label.opacity += max(-EASE, min(EASE, step))
                         self._warp_easing = True
                     else:
-                        shown = target
-                    label.warp_shown, label.warp_shown_for = shown, instance.index
-                    alpha = max(0, min(255, round(shown)))
-                    style = (
-                        'color: #ff8282; background: transparent; font-size: 12px; font-weight: bold;'
-                        if chosen
-                        else 'color: #ff4545; background: transparent; font-size: 11px;'
-                    )
-                    if label.styleSheet() != style:
-                        label.setStyleSheet(style)
-                    label.warp_effect.setOpacity(alpha / 255.0)
-                    text = '\n'.join(texts)
-                    # Text that would run off the right edge goes to the left of
-                    # the door, and if neither side fits it is folded to the room there is.
-                    room_right = self.width() - (x + width // 2 + 4) - 2
-                    room_left = x - width // 2 - 4 - 2
-                    # Measure once per text/style, not on every pixel of camera motion.
-                    if getattr(label, 'warp_content', None) != (text, chosen):
-                        label.warp_content = text, chosen
-                        label.warp_wrap = None
-                        label.setWordWrap(False)
-                        label.setMinimumSize(0, 0)
-                        label.setMaximumSize(16777215, 16777215)
-                        label.setText(text)
-                        label.adjustSize()
-                        label.warp_size = label.size()
-                    natural = label.warp_size.width()
-                    room = max(room_right, room_left)
-                    wrap = max(60, room) if natural > room else None
-                    if wrap != label.warp_wrap:
-                        label.warp_wrap = wrap
-                        label.setWordWrap(wrap is not None)
-                        if wrap is None:
-                            label.setFixedSize(label.warp_size)
-                        else:
-                            label.setFixedWidth(wrap)
-                            label.setFixedHeight(label.heightForWidth(wrap))
-                    left = x + width // 2 + 4
-                    if natural > room_right and room_left > room_right:
-                        left = x - width // 2 - 4 - label.width()
-                    label.move(left, y - height // 2 - label.height() // 2)
-                    label.setVisible(alpha > 0)
+                        label.opacity = target
+                    label.place('\n'.join(texts), chosen, x, y - height // 2, width // 2 + 4)
                 else:
-                    label.hide()
-                    label.warp_shown = None
-                if chosen:
-                    symbol.raise_()
-                    label.raise_()
-                used += 1
-        for label in widgets[used:]:
-            label.hide()
-            label.warp_shown = None
-            label.warp_symbol.hide()
-        self._warp_text_widgets = widgets
+                    label.opacity = None
+                labels.append(label)
+        shown = {label.instance for label in labels}
+        for index, label in pool.items():
+            if index not in shown:
+                label.opacity = None
+        labels.sort(key=lambda label: label.chosen)  # the selected one over the others
+        self._warp_texts = labels
         if self._warp_easing:
             QTimer.singleShot(16, self.update)
+
+    def draw_labels(self):
+        """Paint the badges, names and warps into the frame. As widgets each of them that moved made Qt
+        put the whole window together again, which took longer than drawing the level."""
+        badges = [s for s in getattr(self, '_badge_symbols', ()) if s.visible]
+        tags = self.__dict__.get('_tag_overlay')
+        tags = tags if tags is not None and tags.visible else None
+        warps = getattr(self, '_warp_texts', ())
+        if not (badges or tags or warps):
+            return
+        ratio = self.devicePixelRatioF()
+        device = QOpenGLPaintDevice(round(self.width() * ratio), round(self.height() * ratio))
+        device.setDevicePixelRatio(ratio)
+        GL.glDisable(GL.GL_CULL_FACE)  # Qt draws its shapes with either side to the front
+        unit = int(GL.glGetIntegerv(GL.GL_ACTIVE_TEXTURE))
+        GL.glActiveTexture(GL.GL_TEXTURE0)  # it takes this one to be chosen already
+        packing = int(GL.glGetIntegerv(GL.GL_UNPACK_ALIGNMENT))
+        GL.glPixelStorei(GL.GL_UNPACK_ALIGNMENT, 4)  # the rows of Qt's own pictures and letters
+        painter = QPainter(device)
+        try:
+            for symbol in badges:
+                symbol.paint(painter)
+            if tags:
+                tags.paint(painter)
+            for label in warps:
+                label.paint(painter)
+        finally:
+            painter.end()
+            # What the painter changes and the level's drawing counts on.
+            GL.glActiveTexture(unit)
+            GL.glPixelStorei(GL.GL_UNPACK_ALIGNMENT, packing)
+            GL.glEnable(GL.GL_CULL_FACE)
+            GL.glEnable(GL.GL_DEPTH_TEST)
+            GL.glDepthMask(GL.GL_TRUE)
+            GL.glDepthFunc(GL.GL_LESS)
+            GL.glEnable(GL.GL_BLEND)
+            GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
 
     def _badges(self):
         """[(instance index, its box's 8 corners as GL-unit xyzw, 'timed' | 'sign' | 'save')] for
@@ -267,14 +292,19 @@ class ViewLabelsMixin:
             eye = np.asarray(self.camera_controls._eye())
             focal = np.linalg.norm(mvp[1, :3])
             width, height = max(self.width(), 1), max(self.height(), 1)
-            for index, corners, kind in badges:
+            points = np.array([corners for _index, corners, _kind in badges])
+            if self._walkers:
+                for n, (index, corners, _kind) in enumerate(badges):
+                    points[n, :, :3] = self._walked(corners[:, :3], index)
+            clips = points @ mvp.T
+            # Those with every corner off one side of the picture, or behind the camera, are left out.
+            w = clips[:, :, 3:4]
+            outside = (clips[:, :, :3] > w).all(axis=1) | (clips[:, :, :3] < -w).all(axis=1)
+            for n in np.flatnonzero(~outside.any(axis=1)):
+                index, corners, kind = badges[n]
                 if index in self.hidden_groups:
                     continue
-                points = corners
-                if self._walkers:
-                    points = corners.copy()
-                    points[:, :3] = self._walked(corners[:, :3], index)
-                clip = points @ mvp.T
+                clip = clips[n]
                 front = clip[:, 3] > 1e-6
                 if not front.any():
                     continue

@@ -6255,4 +6255,8 @@ STRINGS = {
     'The statue bursts': 'Socha vybuchne',
     'The texts keep their numbers and have nothing in them, ready to be written in the IDX tab.': 'Texty si ponechávají svá čísla a jsou prázdné, připravené k vyplnění v záložce IDX.',
     'This master cannot hold any more entries.': 'Tento master nemůže obsahovat žádné další záznamy.',
+    'Pick in the level': 'Vybrat v úrovni',
+    'Click the place in the level where Tomba should start.': 'Klikněte na místo v úrovni, kde má Tomba začít.',
+    'Click where Tomba should start. Esc goes back to the options.': 'Klikněte, kde má Tomba začít. Esc vrátí k možnostem.',
+    'There is no level geometry here.': 'Tady není žádná geometrie úrovně.',
 }

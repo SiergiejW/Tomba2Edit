@@ -101,6 +101,48 @@ class InteriorPlaytestTests(unittest.TestCase):
             playtest.launch(panel, repeat=True)
         options.assert_called_once_with(panel)
 
+    def test_custom_point_comes_back_and_tomba_leaves_with_the_window(self):
+        from PyQt6.QtWidgets import QDialog
+
+        panel, point = self.panel(), playtest.interior_start(self.scene, 1, self.entries)[0]
+        self.addCleanup(panel.close)
+        panel.viewer.surface_point = None  # as the real view: there is a figure and a button
+        figure = MagicMock()
+
+        def accept(dialog):
+            if not figure.show.called:
+                return playtest.PICK
+            mode = dialog.findChild(playtest.Choices)
+            boxes = dialog.findChildren(playtest.QSpinBox)[:3]
+            kept = tuple(b.value() for b in boxes)
+            mode.setCurrentIndex(mode.findData('interior'))
+            figure.remove.assert_called()
+            mode.setCurrentIndex(mode.findData('manual'))
+            self.assertEqual(tuple(b.value() for b in boxes), kept)
+            return 1
+
+        class Picker:
+            def __init__(self, _viewer, place):
+                self.run = lambda: place((point[0], point[1] + 140, point[2]))
+
+        with (
+            patch.object(QDialog, 'exec', accept),
+            patch.object(playtest, 'Figure', return_value=figure),
+            patch.object(playtest, 'StartPicker', Picker),
+            patch.object(playtest, '_beside'),
+        ):
+            _, run = playtest.options(panel)
+        self.assertEqual(run.position, point)
+        self.assertEqual(run.interior, 0)
+        self.assertEqual(figure.mock_calls[-1][0], 'remove')
+
+    def test_click_far_from_any_floor_is_refused(self):
+        x, y, z = playtest.interior_start(self.scene, 1, self.entries)[0]
+        self.assertEqual(playtest.clicked_start(self.scene, (x, y + 140, z), 1), (x, y, z))
+        for far in ((x, y - 3000, z), (32000, y, 32000)):
+            with self.assertRaises(ValueError):
+                playtest.clicked_start(self.scene, far, 1)
+
 
 if __name__ == '__main__':
     unittest.main()

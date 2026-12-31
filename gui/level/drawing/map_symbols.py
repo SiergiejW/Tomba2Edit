@@ -5,9 +5,8 @@ timed / sign / save badges all go through here."""
 from math import floor
 
 import numpy as np
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QRect
 from PyQt6.QtGui import QColor, QPainter, QPixmap
-from PyQt6.QtWidgets import QLabel
 
 from gui.level.drawing import pixel_icons
 
@@ -46,21 +45,19 @@ def obstructed_opacity(distance):
 
 
 class Symbol:
-    """One symbol on `parent`: a solid label and a faded one, of which one shows
-    - classified as a whole, which avoids torn silhouettes."""
+    """One symbol over `view`, painted by it (ViewLabelsMixin.draw_labels): solid, or faded as a whole
+    where geometry covers it, which avoids torn silhouettes."""
 
-    def __init__(self, parent):
-        self.solid, self.ghost = QLabel(parent), QLabel(parent)
-        for label in (self.solid, self.ghost):
-            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-            label.setStyleSheet('background: transparent;')
-            label.hide()
-        self._look = self._faded = None
+    def __init__(self, view):
+        self.view = view
+        self.rect = QRect()
+        self.opacity = 1.0
+        self.visible = False
+        self._look = self._pixmap = None
 
     def place(self, kind, left, top, width, height, z, distance, depth, bright=False):
         """Show `kind` there, `z` being its depth-buffer value. Returns
         (fraction hidden, opacity of a hidden symbol)."""
-        parent = self.solid.parentWidget()
         if self._look != (kind, width, height, bright):
             pixmap = pixel_icons.pixmap(kind, width, height)
             if bright:
@@ -69,42 +66,25 @@ class Symbol:
                 painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceAtop)
                 painter.fillRect(pixmap.rect(), QColor(255, 255, 255, 90))
                 painter.end()
-            for label in (self.solid, self.ghost):
-                label.setFixedSize(width, height)
-            self.solid.setPixmap(pixmap)
-            self._look, self._faded = (kind, width, height, bright), None
-        fraction = obstruction_fraction(depth, left, top, width, height, z, parent.width(), parent.height())
-        opacity = round(obstructed_opacity(distance) * 255) / 255
-        hidden = fraction > 0.5
-        if hidden and self._faded != opacity:
-            faded = QPixmap(width, height)
-            faded.fill(Qt.GlobalColor.transparent)
-            painter = QPainter(faded)
-            painter.setOpacity(opacity)
-            painter.drawPixmap(0, 0, self.solid.pixmap())
-            painter.end()
-            self.ghost.setPixmap(faded)
-            self._faded = opacity
-        for label, show in ((self.solid, not hidden), (self.ghost, hidden and opacity > 0)):
-            if show:
-                label.move(left, top)
-            if show == label.isHidden():
-                label.setVisible(show)
+            self._look, self._pixmap = (kind, width, height, bright), pixmap
+        view = self.view
+        fraction = obstruction_fraction(depth, left, top, width, height, z, view.width(), view.height())
+        opacity = obstructed_opacity(distance)
+        self.rect = QRect(left, top, width, height)
+        self.opacity = opacity if fraction > 0.5 else 1.0
+        self.visible = self.opacity > 0
         return fraction, opacity
 
-    def raise_(self):
-        self.ghost.raise_()
-        self.solid.raise_()
+    def paint(self, painter):
+        if self.visible:
+            painter.setOpacity(self.opacity)
+            painter.drawPixmap(self.rect.topLeft(), self._pixmap)
 
     def hide(self):
-        self.solid.hide()
-        self.ghost.hide()
+        self.visible = False
 
     def contains(self, x, y):
-        return any(
-            not label.isHidden() and label.geometry().contains(int(x), int(y))
-            for label in (self.solid, self.ghost)
-        )
+        return self.visible and self.rect.contains(int(x), int(y))
 
 
 def symbol_size(focal, view_height, depth_w, world, largest):

@@ -6255,4 +6255,8 @@ STRINGS = {
     'The statue bursts': 'Kuju lõhustub',
     'The texts keep their numbers and have nothing in them, ready to be written in the IDX tab.': 'Tekstid säilitavad oma numbrid ja on tühjad, valmis kirjutamiseks IDX vahekaardis.',
     'This master cannot hold any more entries.': 'See peam ei mahuta enam kirjeid.',
+    'Pick in the level': 'Vali tasemel',
+    'Click the place in the level where Tomba should start.': 'Klõpsa tasemel kohta, kust Tomba peab alustama.',
+    'Click where Tomba should start. Esc goes back to the options.': 'Klõpsa, kust Tomba peab alustama. Esc viib tagasi valikute juurde.',
+    'There is no level geometry here.': 'Siin ei ole taseme geomeetriat.',
 }

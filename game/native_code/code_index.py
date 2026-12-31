@@ -8,6 +8,7 @@ is a written description. SOP and OPN are not in the export; theirs comes from
 import re
 
 from game.native_code import decomp_view as dv
+from game.native_code import local_names
 from game.native_code import matching_sources
 
 # call -> (argument position, kind). Only a constant in that position counts:
@@ -114,7 +115,7 @@ def routines(tag):
 
 def text(name, tag=None):
     rows = _rows(name, tag)
-    return None if rows is None else dv._defined('\n'.join(rows))
+    return None if rows is None else local_names.readable(dv._defined('\n'.join(rows)))
 
 
 def _resolve(name, outside):

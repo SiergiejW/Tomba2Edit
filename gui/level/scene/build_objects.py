@@ -212,6 +212,9 @@ class BuildObjectsMixin:
             kept_sprite = None
             nonvisual = (record.handler, record.slot) in actor_sim.NONVISUAL_PLACEMENTS
             hidden = actor is not None and (actor.hidden or actor.discarded or nonvisual)
+            # Its code did not get as far as its model here, but would not draw it either.
+            if actor is not None and actor.waiting and not actor.parts and self.code is not None:
+                hidden = hidden or self.code.draws_nothing(record.handler)
             # FUN_80072a78 never placed it: purified (condition 1) or time stopped (2).
             skipped = world is not None and not world.spawns(record)
             hidden = hidden or skipped

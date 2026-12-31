@@ -2187,11 +2187,22 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
         finally:
             if views.quad:
                 GL.glDisable(GL.GL_SCISSOR_TEST)
+        if not self._grabbing:
+            self.draw_labels()
         # Blending leaves holes in the alpha, which a picture of the window shows as wrong colours.
         GL.glColorMask(GL.GL_FALSE, GL.GL_FALSE, GL.GL_FALSE, GL.GL_TRUE)
         GL.glClearColor(0.0, 0.0, 0.0, 1.0)
         GL.glClear(GL.GL_COLOR_BUFFER_BIT)
         GL.glColorMask(GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE)
+
+    _grabbing = False  # a picture for export: without the labels
+
+    def grabFramebuffer(self):
+        self._grabbing = True
+        try:
+            return super().grabFramebuffer()
+        finally:
+            self._grabbing = False
 
     def _paint_views(self):
         self.views.paint()

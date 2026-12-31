@@ -6255,4 +6255,8 @@ STRINGS = {
     'The statue bursts': 'Patsas räjähtää',
     'The texts keep their numbers and have nothing in them, ready to be written in the IDX tab.': 'Tekstit säilyttävät numeronsa ja ovat tyhjiä, valmiina kirjoitettavaksi IDX-välilehdellä.',
     'This master cannot hold any more entries.': 'Tämä mestari ei voi enää pitää merkintöjä.',
+    'Pick in the level': 'Valitse kentästä',
+    'Click the place in the level where Tomba should start.': 'Napsauta kohtaa kentässä, josta Tomban pitää aloittaa.',
+    'Click where Tomba should start. Esc goes back to the options.': 'Napsauta kohtaa, josta Tomban pitää aloittaa. Esc palaa asetuksiin.',
+    'There is no level geometry here.': 'Tässä ei ole kentän geometriaa.',
 }

@@ -6255,4 +6255,8 @@ STRINGS = {
     'The statue bursts': 'Statua počne',
     'The texts keep their numbers and have nothing in them, ready to be written in the IDX tab.': 'Besedila ohranijo številke in so prazna, pripravljena za vnos v zavihek IDX.',
     'This master cannot hold any more entries.': 'Ta mojster ne more sprejeti več vnosov.',
+    'Pick in the level': 'Izberi v stopnji',
+    'Click the place in the level where Tomba should start.': 'Kliknite mesto v stopnji, kjer naj Tomba začne.',
+    'Click where Tomba should start. Esc goes back to the options.': 'Kliknite, kjer naj Tomba začne. Esc vrne na možnosti.',
+    'There is no level geometry here.': 'Tukaj ni geometrije stopnje.',
 }

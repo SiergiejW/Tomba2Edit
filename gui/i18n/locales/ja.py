@@ -6255,4 +6255,8 @@ STRINGS = {
     'The statue bursts': '像が爆発する',
     'The texts keep their numbers and have nothing in them, ready to be written in the IDX tab.': 'テキストは番号を維持し、IDXタブで書き込める状態になります。',
     'This master cannot hold any more entries.': 'このマスターはこれ以上エントリを保持できません。',
+    'Pick in the level': 'レベル内で選ぶ',
+    'Click the place in the level where Tomba should start.': 'トンバの開始地点にするレベル内の場所をクリックします。',
+    'Click where Tomba should start. Esc goes back to the options.': 'トンバの開始地点をクリックしてください。Escでオプションに戻ります。',
+    'There is no level geometry here.': 'ここにはレベルのジオメトリがありません。',
 }

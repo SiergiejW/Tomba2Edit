@@ -6255,4 +6255,8 @@ STRINGS = {
     'The statue bursts': 'Statyn exploderar',
     'The texts keep their numbers and have nothing in them, ready to be written in the IDX tab.': 'Texterna behåller sina nummer och är tomma, redo att skrivas in i IDX-fliken.',
     'This master cannot hold any more entries.': 'Denna mästare kan inte hålla några fler poster.',
+    'Pick in the level': 'Välj i nivån',
+    'Click the place in the level where Tomba should start.': 'Klicka på platsen i nivån där Tomba ska börja.',
+    'Click where Tomba should start. Esc goes back to the options.': 'Klicka där Tomba ska börja. Esc går tillbaka till alternativen.',
+    'There is no level geometry here.': 'Det finns ingen nivågeometri här.',
 }
