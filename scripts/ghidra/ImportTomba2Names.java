@@ -1,6 +1,7 @@
 // Names the functions and data of Tomba! 2 (US retail, SCUS-94454) from tomba2_names.tsv.
 // Only default names (FUN_..., DAT_...) are replaced. Names that were set by hand are kept,
-// and a different name in the file is printed to the console.
+// and a different name in the file is printed to the console. The last column of a line is a wrong
+// name from an earlier version of the file, which is replaced too.
 // Script arguments (optional): path of the .tsv, which is otherwise expected next to this script.
 // Sources: Tomba2Edit (SiergiejW, Tomba Club) and 2Tombi2Decomp (afsenovilla).
 //@category Tomba2
@@ -75,7 +76,8 @@ public class ImportTomba2Names extends GhidraScript {
                 same++;
             }
             else if (function.getSymbol().getSource() == SourceType.DEFAULT
-                    || function.getName().startsWith("FUN_")) {
+                    || function.getName().startsWith("FUN_")
+                    || row.length > 5 && function.getName().equals(row[5])) {
                 function.setName(name, SourceType.IMPORTED);
                 renamed++;
             }

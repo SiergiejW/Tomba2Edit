@@ -18,7 +18,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 # The longest ones, started first.
 SLOW = (
-    "character_swap guests minigame_areas machines slide new_levels npc_page_flow warp_sounds "
+    "character_preview character_swap guests minigame_areas machines slide new_levels npc_page_flow warp_sounds "
     "warp_destinations native_cpu"
 ).split()
 TIMEOUT = 1500

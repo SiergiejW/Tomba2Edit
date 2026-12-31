@@ -593,6 +593,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         context yet when a file is picked in the tree."""
         self.draw_ranges = []
         self._arrays = None
+        self._geometry_dirty = self._positions_dirty = False  # an earlier model may not have been drawn yet
         self._invalidate_pick_cache()
         # The spread grid is worked out in here, so the placeholders
         # standing on it are rebuilt at the same time.
