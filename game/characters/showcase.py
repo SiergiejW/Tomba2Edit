@@ -195,6 +195,7 @@ class Take:
         self.held = {}
         self.still = None  # the shadow, when it is the same at every tick
         self.tick = 0
+        self.draws = False  # the actor's own lines, polygons and sprites are effects too
 
     def stands(self, stage, actor):
         """Before anything moves it: the preview shows everything from here, as Stage.model() does."""
@@ -273,6 +274,12 @@ class Take:
         shadow = self.shadow if self.boss else self.own_shadow
         self.shadows.append(None if self.actor.dead or not self.body else shadow(shift))
         painters, sprites = [], []
+        if self.draws and not self.actor.dead:
+            if w.mem.read(self.actor.address + sim.BANK, 4) in self.banks:
+                w._sprite(self.actor, self.banks)
+                sprites.extend(self.sprite(self.actor, w._position(self.actor.address)))
+            else:
+                painters.append(self.actor)
         for obj in self.led + w.actors[self.first:]:
             if obj.dead or obj.player:
                 continue

@@ -1,11 +1,12 @@
 """The C of an overlay's routines, with what each one is connected to:
 the assets it names, the routines it calls and the ones that call it."""
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLineEdit,
+    QMenu,
     QPlainTextEdit,
     QPushButton,
     QSplitter,
@@ -24,6 +25,9 @@ LINE = Qt.ItemDataRole.UserRole + 2
 
 
 class BinsCodeView(QWidget):
+    find_actor = pyqtSignal(str, str)  # image, routine
+    play_routine = pyqtSignal(str, str)
+
     def __init__(self):
         super().__init__()
         self.tag = None
@@ -39,6 +43,8 @@ class BinsCodeView(QWidget):
         self.list.setRootIsDecorated(False)
         self.list.setUniformRowHeights(True)
         self.list.currentItemChanged.connect(lambda item, _: item and self.show_routine(item.data(0, NAME)))
+        self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.list.customContextMenuRequested.connect(lambda at: self._menu(self.list, at))
         left = QWidget()
         ll = QVBoxLayout(left)
         ll.setContentsMargins(0, 0, 0, 0)
@@ -62,6 +68,8 @@ class BinsCodeView(QWidget):
         self.links = QTreeWidget()
         self.links.setHeaderLabels([_tr('Connected to'), _tr('Label')])
         self.links.itemActivated.connect(self._follow)
+        self.links.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.links.customContextMenuRequested.connect(lambda at: self._menu(self.links, at))
         right = QWidget()
         rl = QVBoxLayout(right)
         rl.setContentsMargins(0, 0, 0, 0)
@@ -102,6 +110,17 @@ class BinsCodeView(QWidget):
         self.links.clear()
         self.title.clear()
         return bool(rows)
+
+    def _menu(self, tree, at):
+        item = tree.itemAt(at)
+        name = item and item.data(0, NAME)
+        if name:
+            menu = QMenu(self)
+            action = menu.addAction(_tr('Find Actor in Level Editor'))
+            action.triggered.connect(lambda: self.find_actor.emit(self.tag, name))
+            action = menu.addAction(_tr('Play Routine'))
+            action.triggered.connect(lambda: self.play_routine.emit(self.tag, name))
+            menu.exec(tree.viewport().mapToGlobal(at))
 
     def _filter(self, text):
         text = text.strip().lower()

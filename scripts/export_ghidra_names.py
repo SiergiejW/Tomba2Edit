@@ -5,7 +5,8 @@ Usage: python scripts/export_ghidra_names.py
 Names come from decomp/symbols_us.json, from 2Tombi2Decomp for addresses without a name there, and
 from scripts/ghidra/function_names.tsv for functions that neither names. more_names.tsv adds data,
 scratchpad variables, and functions that only Ghidra has: calls into an overlay by plain address
-(named after the overlay's function), and data that it took for code (NotCode_).
+(named after the overlay's function), and data that it took for code (NotCode_). Its rows of kind
+'area' name a scratchpad variable that the area uses for something of its own.
 """
 
 import json
@@ -56,7 +57,7 @@ def code_addresses(image):
 
 
 def names():
-    """[(image, address, 'func' or 'data', name, source, wrong name it replaces or '')], one per address."""
+    """[(image, address, 'func', 'data' or 'area', name, source, wrong name it replaces or '')], one per address."""
     own = {}
     for name, (image, address) in json.loads(
         (ROOT / 'decomp/symbols_us.json').read_text(encoding='utf-8')

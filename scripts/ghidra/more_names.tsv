@@ -72,7 +72,7 @@ A00	8014924c	data	g_KainenInteractionScript_8014924C	Script used by f_HandleKain
 A00	8014932c	data	g_KainenInteractionScript_8014932C	Script used by f_HandleKainenInteraction
 A00	8014934c	data	g_KainenNpcModelPartsTable	Table used by f_UpdateKainenNpcModelParts
 A00	80149358	data	g_FeedChicksSceneModelParts	ModelParts used by f_InitializeFeedChicksSceneActor
-A00	80149460	data	g_SharedTable	Table used by f_InitializeFeedChicksSceneActor, f_UpdateFeedChicksActorEndpointTransit, f_AdvanceFeedChicksActorSpline
+A00	80149460	data	g_FeedChicksActorDataByType	Table used by f_InitializeFeedChicksSceneActor, f_UpdateFeedChicksActorEndpointTransit, f_AdvanceFeedChicksActorSpline
 A00	80149474	data	g_StartFeedChicksActorTombaReactionTable_80149474	Table used by f_TryStartFeedChicksActorTombaReaction
 A00	8014947a	data	g_StartFeedChicksActorTombaReactionTable_8014947A	Table used by f_TryStartFeedChicksActorTombaReaction
 A00	80149480	data	g_StartFeedChicksActorTombaReactionTable_80149480	Table used by f_TryStartFeedChicksActorTombaReaction
@@ -445,6 +445,13 @@ A01	801393c0	data	g_CharlesScriptAnimations	ScriptAnimations used by f_UpdateCha
 A01	8013995c	data	g_KainenCompletionCountDialogueScriptAnimations	ScriptAnimations used by f_UpdateKainenCompletionCountDialogue, f_UpdateKainenActor, f_RunKainenConversationBefore
 A01	80139b24	data	g_KomaPigMineAnimations	Animations used by f_InitializeKomaPigMineActor, f_LevelMinePigFlight, f_UpdateKomaPigMineState2
 A01	80139fe0	data	g_AnemoneAnimations	Animations used by f_InitializeAnemoneActor
+A02	1f800240	area	g_CameraWallHitX	where the camera probe hit a wall
+A02	1f800242	area	g_CameraWallHitY	where the camera probe hit a wall
+A02	1f800244	area	g_CameraWallHitZ	where the camera probe hit a wall
+A02	1f80026c	area	g_PushableMachineStandOffsetX	where Tomba stands to use the machine
+A02	1f800270	area	g_PushableMachineStandOffsetZ	where Tomba stands to use the machine
+A02	1f800272	area	g_ShopkeeperStandOffsetX	where Tomba stands to talk to the shopkeeper
+A02	1f800276	area	g_ShopkeeperStandOffsetZ	where Tomba stands to talk to the shopkeeper
 A02	8010cf30	func	f_FinishWalkTombaToFixedSpot	the last step of f_WalkTombaToFixedSpot
 A02	801287e8	data	g_AreaTombaContactsData	data used by f_DispatchAreaTombaContacts, f_HurtTombaByMachineBoxes
 A02	80129074	data	g_CoalMiningTownAmbientAnimationData_80129074	data used by f_UpdateCoalMiningTownAmbientAnimation
@@ -620,6 +627,7 @@ A02	801390f4	data	g_ProbeSceneWallTrianglesData_801390F4	data used by f_ProbeSce
 A02	80139100	data	g_CoalMiningTownScenePropSpriteFrames	SpriteFrames used by f_UpdateCoalMiningTownScenePropActor, f_InitializeTownPropSprite16, f_InitializeTownPropSprite14
 A02	80139240	data	g_MinerPotScriptAnimations	ScriptAnimations used by f_UpdateCharlesActor, f_InitializeStarvingCharlesState, f_UpdateTabbyHouseResidentActor
 A02	80139f38	data	g_CoalMiningTownInteriorSceneryAssemblyScriptAnimations	ScriptAnimations used by f_UpdateCoalMiningTownInteriorSceneryAssemblyActor, f_InitializeMachineRoomActor, f_PutItemInMachine
+A03	1f800208	area	g_TrolleyActor	the trolley
 A03	80108fdc	data	g_TrolleyScreenTrailData	data used by f_DrawTrolleyScreenTrail
 A03	8011195c	data	g_TrolleyRaceHudTable_8011195C	Table used by f_DrawTrolleyRaceHud
 A03	8011195e	data	g_TrolleyRaceHudTable_8011195E	Table used by f_DrawTrolleyRaceHud
@@ -1165,6 +1173,9 @@ A05	80140f7c	data	g_CharlesScriptAnimations	ScriptAnimations used by f_Initializ
 A05	80141af8	data	g_KujaraHotSpringInteractionScriptAnimations	ScriptAnimations used by f_RunKujaraHotSpringInteraction, f_UpdateKujaraHotSpringActor, f_UpdateKainenConversation
 A05	80141e14	data	g_ToradakoAnimations	Animations used by f_UpdateToradakoActor, f_UpdateToradakoState1_0, f_UpdateToradakoState1_1
 A05	80142108	data	g_KujaraWashingMinigameKujaraAnimations	Animations used by f_UpdateKujaraPhamArrivalBehavior, f_UpdateInteriorKujaraIdleBehavior, f_RunKujaraDeliveryArrivalSequence
+A06	1f800240	area	g_ForestScalesType3	actor of the scales whose placement type is 3
+A06	1f800248	area	g_ForestScalesType2	actor of the scales whose placement type is 2
+A06	1f80024c	area	g_ForestScalesType0	actor of the scales whose placement type is 0
 A06	8010a1ec	data	g_ThrowPaintToPainterData	data used by f_ThrowPaintToPainterScriptStep
 A06	8010a220	data	g_PainterSpinsTombaData	data used by f_PainterSpinsTombaScriptStep
 A06	8010a3f0	data	g_AreaEffect10Data_8010A3F0	data used by f_UpdateAreaEffect10
@@ -1185,7 +1196,7 @@ A06	80142258	data	g_KomaPigForestModelParts	ModelParts used by f_InitializeKomaP
 A06	80142288	data	g_AttackObjectContactsTable	Table used by f_DispatchAttackObjectContacts, f_HandleAttackByWeaponElement
 A06	80142294	data	g_HurtTombaByForestHazardPointsData	data used by f_HurtTombaByForestHazardPoints
 A06	801422a0	data	g_ForestTerrainHazardsTable	Table used by f_HandleForestTerrainHazards
-A06	801422b0	data	g_SharedTable	Table used by f_HandleAttackOnChainPart, f_TestTombaHandReachesPart, f_DispatchTombaObjectContacts
+A06	801422b0	data	g_ChainPartIndexByType	Table used by f_HandleAttackOnChainPart, f_TestTombaHandReachesPart, f_DispatchTombaObjectContacts
 A06	801422b4	data	g_TerrainSplashTable	Table used by f_UpdateTerrainSplashWorker
 A06	801422bc	data	g_CameraControllerInAreaTable_801422BC	Table used by f_UpdateCameraControllerInArea, FUN_A06__801154dc
 A06	801422be	data	g_CameraControllerInAreaTable_801422BE	Table used by f_UpdateCameraControllerInArea, FUN_A06__801154dc
@@ -1362,6 +1373,10 @@ A06	8014da1c	data	g_KomaPigForestData	data used by f_InitializeKomaPigForestActo
 A06	8014daf8	data	g_TreasureHouseGuardIdle1Animations	Animations used by f_UpdateTreasureHouseGuardIdle1, f_RunTreasureHouseGuardGhostDamageSequence, f_UpdateTreasureHouseGuardActor
 A06	8014e0f8	data	g_BansheeData	data used by f_InitializeBansheeActor
 A06	8014e4d4	data	g_LaughingCryingDoorTriggerAnimations	Animations used by f_UpdateLaughingDoorTrigger, f_UpdateCryingDoorTrigger, f_UpdateLaughingCryingDoorTriggerState4
+A07	1f80026c	area	g_WellStandOffsetX	where Tomba stands at the well
+A07	1f800270	area	g_WellStandOffsetZ	where Tomba stands at the well
+A07	1f800272	area	g_CarriedObjectStandOffsetX	where Tomba stands at the carried object
+A07	1f800276	area	g_CarriedObjectStandOffsetZ	where Tomba stands at the carried object
 A07	801311d0	func	f_DrawOverlayGt3Batch	draws the triangles of a model
 A07	801315a0	data	g_FountainStatueModelParts	ModelParts used by f_UpdateFountainStatueActor
 A07	80131618	data	g_CircusNpcModelData_80131618	data used by f_LoadCircusNpcModel, f_UpdateCircusIceCandyAndTinyPigActor
@@ -1591,8 +1606,8 @@ A08	801098f0	data	g_GeyserColumnData_801098F0	data used by f_DrawGeyserColumn
 A08	80109910	data	g_GeyserColumnData_80109910	data used by f_DrawGeyserColumn
 A08	80109914	data	g_AreaEffect11QuadMesh_80109914	QuadMesh used by f_DrawAreaEffect11
 A08	80109980	data	g_AreaEffect11QuadMesh_80109980	QuadMesh used by f_DrawAreaEffect11
-A08	80109aa4	data	g_SharedData_80109AA4	data used by f_UpdateAreaEffect21, f_UpdateAreaEffect22, f_UpdateAreaEffect24
-A08	80109b54	data	g_SharedData_80109B54	data used by f_UpdateAreaEffect21, f_UpdateAreaEffect22, f_UpdateAreaEffect24
+A08	80109aa4	data	g_AreaEffects21To25Data_80109AA4	data used by f_UpdateAreaEffect21, f_UpdateAreaEffect22, f_UpdateAreaEffect24
+A08	80109b54	data	g_AreaEffects21To25Data_80109B54	data used by f_UpdateAreaEffect21, f_UpdateAreaEffect22, f_UpdateAreaEffect24
 A08	8010a4b4	data	g_MaxDataMenuFrameData	data used by f_DrawMaxDataMenuFrame
 A08	8010a4c4	data	g_MaxDataMessageData	data used by f_DrawMaxDataMessage
 A08	80140fbc	func	f_DrawOverlayGt3Batch	draws the triangles of a model
@@ -1830,6 +1845,12 @@ A09	8010e5c0	data	g_EvilPigDoorStreamedAudioSegmentData_8010E5C0	data used by f_
 A09	8010e5fc	data	g_EvilPigDoorAnimatedTexturesTable	Table used by f_UpdateEvilPigDoorAnimatedTextures
 A09	8010e604	data	g_EvilPigDoorAnimatedTexturesData_8010E604	data used by f_UpdateEvilPigDoorAnimatedTextures
 A09	8010e608	data	g_EvilPigGateAnimatedTextureTable	Table used by f_UpdateEvilPigGateAnimatedTexture
+A0A	1f800240	area	g_EvilPigBagX	position of the capture controller; the robe actor puts the area number here before the warp
+A0A	1f800242	area	g_EvilPigBagY	position of the capture controller
+A0A	1f800244	area	g_EvilPigBagZ	position of the capture controller
+A0A	1f800248	area	g_EvilPigCaptureController	actor that catches the pig
+A0A	1f80024c	area	g_EvilPigActor	the boss of the battle
+A0A	1f800250	area	g_EvilPigRushing	1 while the pig rushes at Tomba
 A0A	80109198	data	g_AreaEffect02Data_80109198	data used by f_UpdateAreaEffect02
 A0A	801091c8	data	g_AreaEffect02Data_801091C8	data used by f_UpdateAreaEffect02
 A0A	801091d0	data	g_AreaEffect11Data_801091D0	data used by f_DrawAreaEffect11
@@ -1933,6 +1954,13 @@ A0A	80127986	data	g_FUN_A0A__80112c58Table_80127986	Table used by FUN_A0A__80112
 A0A	80127988	data	g_FUN_A0A__80112c58Table_80127988	Table used by FUN_A0A__80112c58
 A0A	8012798a	data	g_FUN_A0A__80112c58Table_8012798A	Table used by FUN_A0A__80112c58
 A0A	80127a84	data	g_EvilPigBattleScriptAnimations	ScriptAnimations used by f_UpdateEvilPigBattleActor
+A0B	1f800240	area	g_EvilPigBagX	position of the capture controller; the robe actor puts the area number here before the warp
+A0B	1f800242	area	g_EvilPigBagY	position of the capture controller
+A0B	1f800244	area	g_EvilPigBagZ	position of the capture controller
+A0B	1f800248	area	g_EvilPigCaptureController	actor that catches the pig
+A0B	1f80024c	area	g_EvilPigActor	the boss of the battle
+A0B	1f800250	area	g_EvilPigRushing	1 while the pig rushes at Tomba
+A0B	1f800254	area	g_IntroProjectileActor	projectile of the battle's introduction
 A0B	80118274	data	g_AttackOnTiltedPlatformTable	Table used by f_HandleAttackOnTiltedPlatform
 A0B	8011827c	data	g_TombaTerrainTrailTable	Table used by f_UpdateTombaTerrainTrail
 A0B	801182bc	data	g_EvilPigBagOfferingTable_801182BC	Table used by f_UpdateEvilPigBagOfferingSequence, f_UpdateEvilPigBattleIntroduction
@@ -1992,6 +2020,14 @@ A0B	80124e22	data	g_FUN_A0B__80111c64Table_80124E22	Table used by FUN_A0B__80111
 A0B	80124e24	data	g_FUN_A0B__80111c64Table_80124E24	Table used by FUN_A0B__80111c64
 A0B	80124e26	data	g_FUN_A0B__80111c64Table_80124E26	Table used by FUN_A0B__80111c64
 A0B	80124f20	data	g_EvilPigBattleScriptAnimations	ScriptAnimations used by f_UpdateEvilPigBattleActor
+A0C	1f800240	area	g_EvilPigBagX	position of the capture controller; the robe actor puts the area number here before the warp
+A0C	1f800242	area	g_EvilPigBagY	position of the capture controller
+A0C	1f800244	area	g_EvilPigBagZ	position of the capture controller
+A0C	1f800248	area	g_EvilPigCaptureController	actor that catches the pig
+A0C	1f80024c	area	g_EvilPigActor	the boss of the battle
+A0C	1f800250	area	g_EvilPigRushing	1 while the pig rushes at Tomba
+A0C	1f80025a	area	g_GhostMinionCount	ghosts in the battle
+A0C	1f80025b	area	g_GhostGraspCount	grasping hands in the battle
 A0C	80118c38	data	g_AttackOnTiltedPlatformTable	Table used by f_HandleAttackOnTiltedPlatform
 A0C	80118c78	data	g_EvilPigBagOfferingTable_80118C78	Table used by f_UpdateEvilPigBagOfferingSequence, f_UpdateEvilPigBattleIntroduction
 A0C	8011ac28	data	g_EvilPigBagOfferingTable_8011AC28	Table used by f_UpdateEvilPigBagOfferingSequence, f_UpdateEvilPigBattleIntroduction
@@ -2053,6 +2089,15 @@ A0C	80126bdc	data	g_FUN_A0C__80112a9cTable_80126BDC	Table used by FUN_A0C__80112
 A0C	80126bde	data	g_FUN_A0C__80112a9cTable_80126BDE	Table used by FUN_A0C__80112a9c
 A0C	80126cd8	data	g_EvilPigBattleScriptAnimations	ScriptAnimations used by f_UpdateEvilPigBattleActor
 A0C	801270bc	data	g_GhostMinionAnimations	Animations used by f_UpdateGhostMinionActor, f_AimGhostMinionAtTomba
+A0D	1f800240	area	g_EvilPigBagX	position of the capture controller; the robe actor puts the area number here before the warp
+A0D	1f800242	area	g_EvilPigBagY	position of the capture controller
+A0D	1f800244	area	g_EvilPigBagZ	position of the capture controller
+A0D	1f800248	area	g_EvilPigCaptureController	actor that catches the pig
+A0D	1f80024c	area	g_EvilPigActor	the boss of the battle
+A0D	1f800250	area	g_EvilPigRushing	1 while the pig rushes at Tomba
+A0D	1f80025a	area	g_EarthSplitActorCount	split parts in the battle
+A0D	1f80025b	area	g_EarthDetachedPartsActive	1 while the detached parts exist
+A0D	1f800260	area	g_EarthSplitActor	the pig's split copy
 A0D	801091ac	data	g_AreaEffect03Data_801091AC	data used by f_DrawAreaEffect03
 A0D	801091cc	data	g_AreaEffect03Data_801091CC	data used by f_DrawAreaEffect03
 A0D	801091f0	data	g_AreaEffect04Data_801091F0	data used by f_DrawAreaEffect04
@@ -2129,6 +2174,13 @@ A0D	80125ad2	data	g_FUN_A0D__80111f5cTable_80125AD2	Table used by FUN_A0D__80111
 A0D	80125bcc	data	g_EarthEvilPigSplitScriptAnimations	ScriptAnimations used by f_UpdateEarthEvilPigSplitActor, f_UpdateEvilPigBattleActor
 A0D	80125c66	func	NotCode_80125C66	data that Ghidra took for a function
 A0D	80125d4e	func	NotCode_80125D4E	data that Ghidra took for a function
+A0E	1f800240	area	g_EvilPigBagX	position of the capture controller; the robe actor puts the area number here before the warp
+A0E	1f800242	area	g_EvilPigBagY	position of the capture controller
+A0E	1f800244	area	g_EvilPigBagZ	position of the capture controller
+A0E	1f800248	area	g_EvilPigCaptureController	actor that catches the pig
+A0E	1f80024c	area	g_EvilPigActor	the boss of the battle
+A0E	1f800250	area	g_EvilPigRushing	1 while the pig rushes at Tomba
+A0E	1f800260	area	g_ArenaWallActor	the moving wall that limits Tomba and the pig
 A0E	80118034	data	g_TombaWaterTrailTable	Table used by f_UpdateTombaWaterTrail
 A0E	801181ec	data	g_EvilPigBattleTextureAnimationData_801181EC	data used by f_UpdateEvilPigBattleTextureAnimation
 A0E	801181f6	data	g_EvilPigBattleTextureAnimationData_801181F6	data used by f_UpdateEvilPigBattleTextureAnimation
@@ -2210,6 +2262,13 @@ A0E	80126f8e	data	g_FUN_A0E__80112af4Table_80126F8E	Table used by FUN_A0E__80112
 A0E	80126f90	data	g_FUN_A0E__80112af4Table_80126F90	Table used by FUN_A0E__80112af4
 A0E	80126f92	data	g_FUN_A0E__80112af4Table_80126F92	Table used by FUN_A0E__80112af4
 A0E	8012708c	data	g_EvilPigBattleScriptAnimations	ScriptAnimations used by f_UpdateEvilPigBattleActor
+A0F	1f800240	area	g_EvilPigBagX	position of the capture controller; the robe actor puts the area number here before the warp
+A0F	1f800242	area	g_EvilPigBagY	position of the capture controller
+A0F	1f800244	area	g_EvilPigBagZ	position of the capture controller
+A0F	1f800248	area	g_EvilPigCaptureController	actor that catches the pig
+A0F	1f80024c	area	g_EvilPigActor	the boss of the battle
+A0F	1f800250	area	g_EvilPigRushing	1 while the pig rushes at Tomba
+A0F	1f800254	area	g_IntroEffectActor	effect of the battle's introduction
 A0F	8011ae60	data	g_EvilPigBattleTextureAnimationData_8011AE60	data used by f_UpdateEvilPigBattleTextureAnimation
 A0F	8011ae6a	data	g_EvilPigBattleTextureAnimationData_8011AE6A	data used by f_UpdateEvilPigBattleTextureAnimation
 A0F	8011aef0	data	g_EvilPigBagOfferingTable_8011AEF0	Table used by f_UpdateEvilPigBagOfferingSequence, f_UpdateEvilPigBattleIntroduction
@@ -2339,6 +2398,11 @@ A0J	8010d83c	data	g_GoldenTowerStreamedAudioSegmentData_8010D83C	data used by f_
 A0J	8010d854	data	g_GoldenTowerStreamedAudioSegmentData_8010D854	data used by f_PlayGoldenTowerStreamedAudioSegment
 A0J	8010d8ac	data	g_GoldenPowderPresentationSpriteFrames	SpriteFrames used by f_UpdateGoldenPowderPresentationActor, f_InitializeGoldenPowderShadow, f_InitializeGoldenPowderSprite
 A0J	8010d904	data	g_GoldenTowerPigElderScriptAnimations	ScriptAnimations used by f_UpdateGoldenTowerPigElderState1_0, f_UpdateGoldenTowerPigElderState1_2, f_UpdateGoldenTowerPigElderActor
+A0K	1f800240	area	g_VillageCameraOffsetY	moves between 0 and 800 in steps of 0x50
+A0K	1f80026c	area	g_BerryGameTombaMoveX	distance tiny Tomba moved in the frame
+A0K	1f800270	area	g_BerryGameTombaMoveZ	distance tiny Tomba moved in the frame
+A0K	1f800272	area	g_NpcStandOffsetX	read by the shared talk code, never set in this area
+A0K	1f800276	area	g_NpcStandOffsetZ	read by the shared talk code, never set in this area
 A0K	8010cf30	func	f_FinishWalkTombaToFixedSpot	the last step of f_WalkTombaToFixedSpot
 A0K	801186c0	data	g_BerryNutsFieldEntryCollisionTable	Table used by f_TestBerryNutsFieldEntryCollision
 A0K	801186c2	data	g_BerryNutsFieldEntryCollisionData	State used by f_TestBerryNutsFieldEntryCollision
@@ -2376,6 +2440,9 @@ A0K	8011fc28	data	g_ProbeSceneWallTrianglesData_8011FC28	data used by f_ProbeSce
 A0K	8011fc2c	data	g_ProbeSceneWallTrianglesData_8011FC2C	data used by f_ProbeSceneWallTriangles
 A0K	8011fc38	data	g_ActiveBerryNutsFieldEntriesSpriteFrames	SpriteFrames used by f_DrawActiveBerryNutsFieldEntries, f_UpdateTinyMouseVillageRewardActor, f_InitializeVillageRewardSprite2
 A0K	8011fc58	data	g_FUN_A0K__8010f918UiFrame_8011FC58	UiFrame used by FUN_A0K__8010f918
+A0L	1f800248	area	g_EndingTabbyCarrier	the Baron or the aircraft that Tabby is attached to
+A0L	1f80024c	area	g_EndingTabbyActor	Tabby
+A0L	1f800250	area	g_MovieFrameNumber	number of the last frame of the movie
 A0L	80112dec	func	f_DrawOverlayGt3Batch	draws the triangles of a model
 A0L	801131bc	data	g_EndingArea1CameraTable_801131BC	Table used by f_UpdateEndingArea1CameraSequence
 A0L	80113d08	data	g_EndingArea1CameraTable_80113D08	Table used by f_UpdateEndingArea1CameraSequence
@@ -2451,6 +2518,8 @@ A0L	8011ad3c	data	g_EndingCompletionBranchScriptScriptAnimations	ScriptAnimation
 A0L	8011aeac	data	g_EndingArkAnimations	Animations used by f_UpdateEndingArkActor
 A0L	8011af2c	data	g_TabbyScriptAnimations	ScriptAnimations used by f_UpdateTabbyActor, f_SetTabbyAnimationSet
 A0L	8011b154	data	g_EndingZippoScriptAnimations	ScriptAnimations used by f_UpdateEndingZippoActor
+GAME	1f800240	area	g_TransitionFromArea	area number stored by the robe actor before the warp
+GAME	1f800250	area	g_MovieFrameNumber	number of the last frame of the movie
 MAIN	1f800000	data	g_WorkMatrix	scratchpad, from its reads and writes
 MAIN	1f800004	data	g_WorkMatrix_x04	inside g_WorkMatrix
 MAIN	1f800008	data	g_WorkMatrix_x08	inside g_WorkMatrix
@@ -2594,7 +2663,7 @@ MAIN	1f8001fc	data	g_PlaneSectionAtStart	scratchpad, from its reads and writes
 MAIN	1f8001fd	data	g_PlaneSectionAtEnd	scratchpad, from its reads and writes
 MAIN	1f8001fe	data	g_LoadedPlaneIndex	scratchpad, from its reads and writes
 MAIN	1f800206	data	g_AreaRuntimeLoading	scratchpad, from its reads and writes
-MAIN	1f800208	data	g_GrappleOrTrolleyActor	scratchpad, from its reads and writes
+MAIN	1f800208	data	g_GrappleTarget	what the grapple is attached to: 0 nothing, 1 terrain, else an actor
 MAIN	1f800210	data	g_InteriorEntryYaw	scratchpad, from its reads and writes
 MAIN	1f800212	data	g_TombaLastGroundDistance	scratchpad, from its reads and writes
 MAIN	1f800218	data	g_WindmillController	scratchpad, from its reads and writes
@@ -2615,6 +2684,9 @@ MAIN	1f800247	data	g_TombaFlashTimer	scratchpad, from its reads and writes
 MAIN	1f800248	data	g_SharedActorA	scratchpad, from its reads and writes
 MAIN	1f80024c	data	g_SharedActorB	scratchpad, from its reads and writes
 MAIN	1f800250	data	g_SharedAreaFlags	scratchpad, from its reads and writes
+MAIN	1f800251	data	g_ActiveWeaponAttacks	scratchpad, from its reads and writes
+MAIN	1f800252	data	g_ThrownWeaponReturning	scratchpad, from its reads and writes
+MAIN	1f800253	data	g_TombaBlockedFlags	scratchpad, from its reads and writes
 MAIN	1f800254	data	g_BattleEffectActor	scratchpad, from its reads and writes
 MAIN	1f800258	data	g_ProbeHitWall	scratchpad, from its reads and writes
 MAIN	1f800259	data	g_EvilPigCaptureStarted	scratchpad, from its reads and writes
@@ -2730,9 +2802,9 @@ MAIN	8009ddba	data	g_LinkedActorSpriteRingEffectData_8009DDBA	data used by f_Upd
 MAIN	8009ddbc	data	g_LinkedActorSpriteRingEffectData_8009DDBC	data used by f_UpdateLinkedActorSpriteRingEffect
 MAIN	8009fae8	data	g_ActorRoundShadowQuadMesh	QuadMesh used by f_DrawActorRoundShadow, f_DrawFlyingPaonShadow
 MAIN	800a0000	data	g_AreaEffect13Data	data used by f_DrawAreaEffect13
-MAIN	800a0b38	data	g_SharedData_800A0B38	data used by f_UpdateA00WaterSplashActor, f_UpdateAreaEffect20, f_UpdateAreaEffect09
+MAIN	800a0b38	data	g_CommonEffectData_800A0B38	data used by f_UpdateA00WaterSplashActor, f_UpdateAreaEffect20, f_UpdateAreaEffect09
 MAIN	800a1ccc	data	g_ActorRoundShadowData	data used by f_DrawActorRoundShadow, f_DrawAreaEffect00, f_DrawGeyserColumn
-MAIN	800a1cd4	data	g_SharedData_800A1CD4	State used by f_DrawLinkedActorSpriteRingEffect, f_DrawAreaEffect10, f_DrawAreaEffect16
+MAIN	800a1cd4	data	g_CommonEffectData_800A1CD4	State used by f_DrawLinkedActorSpriteRingEffect, f_DrawAreaEffect10, f_DrawAreaEffect16
 MAIN	800a1cd5	data	g_LinkedActorSpriteRingEffectData_800A1CD5	State used by f_DrawLinkedActorSpriteRingEffect
 MAIN	800a1cd6	data	g_LinkedActorSpriteRingEffectData_800A1CD6	State used by f_DrawLinkedActorSpriteRingEffect
 MAIN	800a20a8	data	g_EllipseRingTable	Table used by f_DrawEllipseRing
@@ -2828,8 +2900,8 @@ MAIN	800a3ecc	data	g_GameplayOverlayAndResolveEntryTable_800A3ECC	Table used by 
 MAIN	800a3ed8	data	g_GameplayOverlayAndResolveEntryData_800A3ED8	data used by f_LoadGameplayOverlayAndResolveEntry
 MAIN	800a3f88	data	g_startData_800A3F88	data used by start
 MAIN	800a3f8c	data	g_startData_800A3F8C	data used by start
-MAIN	800a3f90	data	g_SharedData_800A3F90	State used by f_CollectVisibleA00GridCellsForCamera, FUN_A01__8012ee1c, f_CollectTownCellsInView
-MAIN	800a3f94	data	g_SharedData_800A3F94	State used by f_CollectVisibleA00GridCellsForCamera, FUN_A01__8012ee1c, f_CollectTownCellsInView
+MAIN	800a3f90	data	g_GridViewDistance	State used by f_CollectVisibleA00GridCellsForCamera, FUN_A01__8012ee1c, f_CollectTownCellsInView
+MAIN	800a3f94	data	g_GridViewHalfAngle	State used by f_CollectVisibleA00GridCellsForCamera, FUN_A01__8012ee1c, f_CollectTownCellsInView
 MAIN	800a3fa8	data	g_RebuildTombaAppearanceModelParts	ModelParts used by f_RebuildTombaAppearanceModelParts, f_InitializeTombaPlayerActor
 MAIN	800a4270	data	g_RebuildTombaAppearanceModelPartsData	data used by f_RebuildTombaAppearanceModelParts
 MAIN	800a42f8	data	g_TombaHeadAndHandModelsTable_800A42F8	Table used by f_SetTombaHeadAndHandModels
@@ -2926,13 +2998,13 @@ MAIN	800a5a9c	data	g_PutDispEnvTable_800A5A9C	Table used by PutDispEnv
 MAIN	800a5af0	data	g_rcosTable	Table used by rcos
 MAIN	800a6300	data	g_InitGeomData	State used by InitGeom
 MAIN	800a6310	data	g_SquareRoot0Table	Table used by SquareRoot0
-MAIN	800a6490	data	g_SharedTable_800A6490	Table used by RotMatrix, FGO_01_OBJ_64, FGO_01_OBJ_CC
+MAIN	800a6490	data	g_SinCosTable	Table used by RotMatrix, FGO_01_OBJ_64, FGO_01_OBJ_CC
 MAIN	800aa490	data	g_ratan2Table	Table used by ratan2, RATAN_OBJ_13C
 MAIN	800aaca8	data	g_VSyncData_800AACA8	State used by VSync, VSYNC_OBJ_A4
 MAIN	800aacac	data	g_VSyncData_800AACAC	State used by VSync, VSYNC_OBJ_A4
 MAIN	800aacb0	data	g_VSyncData_800AACB0	State used by VSync, VSYNC_OBJ_A4
 MAIN	800aacb4	data	g_VSyncData_800AACB4	State used by VSync, VSYNC_OBJ_A4
-MAIN	800aad18	data	g_SharedData_800AAD18	State used by INTR_OBJ_194, INTR_OBJ_26C, INTR_OBJ_43C
+MAIN	800aad18	data	g_LibEtc_800AAD18	State used by INTR_OBJ_194, INTR_OBJ_26C, INTR_OBJ_43C
 MAIN	800aad1a	data	g_CallbackData	State used by CheckCallback, INTR_OBJ_26C, INTR_OBJ_410
 MAIN	800aad1c	data	g_INTR_OBJ_26CData_800AAD1C	Table used by INTR_OBJ_26C, INTR_OBJ_43C
 MAIN	800aad48	data	g_INTR_OBJ_26CData_800AAD48	State used by INTR_OBJ_26C, INTR_OBJ_43C
@@ -2941,24 +3013,24 @@ MAIN	800aad4c	data	g_INTR_OBJ_584Data_800AAD4C	State used by INTR_OBJ_584, INTR_
 MAIN	800aad50	data	g_INTR_OBJ_194Data_800AAD50	data used by INTR_OBJ_194, INTR_OBJ_624
 MAIN	800aad54	data	g_INTR_OBJ_194Data_800AAD54	State used by INTR_OBJ_194
 MAIN	800abd30	data	g_INTR_OBJ_194Data_800ABD30	data used by INTR_OBJ_194
-MAIN	800abda0	data	g_SharedTable_800ABDA0	Table used by ResetCallback, InterruptCallback, DMACallback
+MAIN	800abda0	data	g_LibEtc_800ABDA0	Table used by ResetCallback, InterruptCallback, DMACallback
 MAIN	800abda4	data	g_INTR_OBJ_194Data_800ABDA4	State used by INTR_OBJ_194, INTR_OBJ_26C, INTR_OBJ_584
-MAIN	800abda8	data	g_SharedData_800ABDA8	State used by GetIntrMask, SetIntrMask, INTR_OBJ_194
+MAIN	800abda8	data	g_LibEtc_800ABDA8	State used by GetIntrMask, SetIntrMask, INTR_OBJ_194
 MAIN	800abdac	data	g_INTR_OBJ_194Data_800ABDAC	State used by INTR_OBJ_194, INTR_OBJ_584, INTR_OBJ_624
 MAIN	800abdb0	data	g_INTR_OBJ_26CData_800ABDB0	Table used by INTR_OBJ_26C
 MAIN	800abdc0	data	g_startIntrVSyncTable	Table used by startIntrVSync, INTR_VB_OBJ_58, INTR_VB_OBJ_C4
-MAIN	800abde0	data	g_SharedTable_800ABDE0	Table used by VSync, VSYNC_OBJ_A4, VSYNC_OBJ_178
+MAIN	800abde0	data	g_LibEtc_800ABDE0	Table used by VSync, VSYNC_OBJ_A4, VSYNC_OBJ_178
 MAIN	800abde4	data	g_startIntrVSyncData	State used by startIntrVSync
 MAIN	800abdf0	data	g_startIntrDMAData	State used by startIntrDMA, INTR_DMA_OBJ_4C, INTR_DMA_OBJ_1CC
 MAIN	800abdf4	data	g_startIntrDMATable	Table used by startIntrDMA, INTR_DMA_OBJ_4C, INTR_DMA_OBJ_1CC
 MAIN	800abe14	data	g_INTR_DMA_OBJ_4CData	Table used by INTR_DMA_OBJ_4C
 MAIN	800abe20	data	g_VideoModeData	State used by SetVideoMode, GetVideoMode
 MAIN	800abe38	data	g_PadTransferStepData_800ABE38	State used by f_RunPadTransferStep, PadInitDirect
-MAIN	800abe3c	data	g_SharedData_800ABE3C	State used by PadEnableCom, PadStartCom, _padRecvAtLoadInfo
+MAIN	800abe3c	data	g_LibPad_800ABE3C	State used by PadEnableCom, PadStartCom, _padRecvAtLoadInfo
 MAIN	800abe40	data	g_PadInitDirectData_800ABE40	State used by PadInitDirect
 MAIN	800abe44	data	g_PadInitDirectData_800ABE44	State used by PadInitDirect
 MAIN	800abe48	data	g_PadInitDirectData_800ABE48	State used by PadInitDirect
-MAIN	800abe4c	data	g_SharedData_800ABE4C	State used by PadGetState, PadInfoMode, PadSetActAlign
+MAIN	800abe4c	data	g_LibPad_800ABE4C	State used by PadGetState, PadInfoMode, PadSetActAlign
 MAIN	800abe50	data	g_padInitDirSeqData	State used by _padInitDirSeq
 MAIN	800abe54	data	g_padLoadActInfoData	State used by _padLoadActInfo, _padSetActAlign, _padSetMainMode
 MAIN	800abe58	data	g_padInitSioModeData_800ABE58	State used by _padInitSioMode, _padInitDirSeq
@@ -2971,8 +3043,8 @@ MAIN	800abe84	data	g_PadInitDirectData_800ABE84	State used by PadInitDirect
 MAIN	800abe88	data	g_PadEnableComData_800ABE88	State used by PadEnableCom
 MAIN	800abe8c	data	g_PadEnableComData_800ABE8C	State used by PadEnableCom
 MAIN	800abe90	data	g_padInitSioModeData_800ABE90	Table used by _padInitSioMode
-MAIN	800abe98	data	g_SharedData_800ABE98	State used by PadStartCom, _padInitSioMode, _padSioRW
-MAIN	800abe9c	data	g_SharedTable_800ABE9C	Table used by _padInitSioMode, _padSioRW, _padSioRW2
+MAIN	800abe98	data	g_LibPad_800ABE98	State used by PadStartCom, _padInitSioMode, _padSioRW
+MAIN	800abe9c	data	g_LibPad_800ABE9C	Table used by _padInitSioMode, _padSioRW, _padSioRW2
 MAIN	800abea0	data	g_padChkVsyncData	State used by _padChkVsync
 MAIN	800abec0	data	g_PadTransferStepData_800ABEC0	Table used by f_RunPadTransferStep
 MAIN	800abef0	data	g_startData_800ABEF0	State used by start, __main
@@ -2984,10 +3056,10 @@ MAIN	800ac080	data	g_ServiceCdControllerInterruptTable_800AC080	Table used by f_
 MAIN	800ac100	data	g_CD_cwData_800AC100	Table used by CD_cw
 MAIN	800ac180	data	g_ServiceCdControllerInterruptTable_800AC180	Table used by f_ServiceCdControllerInterrupt
 MAIN	800ac200	data	g_CD_cwData_800AC200	Table used by CD_cw
-MAIN	800ac280	data	g_SharedData_800AC280	State used by f_ServiceCdControllerInterrupt, CD_sync, CD_ready
+MAIN	800ac280	data	g_LibCd_800AC280	State used by f_ServiceCdControllerInterrupt, CD_sync, CD_ready
 MAIN	800ac284	data	g_ServiceCdControllerInterruptData_800AC284	State used by f_ServiceCdControllerInterrupt, CD_cw, CD_vol
-MAIN	800ac288	data	g_SharedData_800AC288	State used by f_ServiceCdControllerInterrupt, CD_cw, CD_vol
-MAIN	800ac28c	data	g_SharedData_800AC28C	State used by f_ServiceCdControllerInterrupt, CD_vol, CD_flush
+MAIN	800ac288	data	g_LibCd_800AC288	State used by f_ServiceCdControllerInterrupt, CD_cw, CD_vol
+MAIN	800ac28c	data	g_LibCd_800AC28C	State used by f_ServiceCdControllerInterrupt, CD_vol, CD_flush
 MAIN	800ac290	data	g_CD_flushData	State used by CD_flush, CD_init, CD_getsector
 MAIN	800ac294	data	g_CD_initvolData	Table used by CD_initvol
 MAIN	800ac29c	data	g_CD_initData	data used by CD_init
@@ -3001,11 +3073,11 @@ MAIN	800ac2e8	data	g_cd_read_retryData_800AC2E8	data used by cd_read_retry
 MAIN	800ac2ec	data	g_cb_readData_800AC2EC	State used by cb_read, f_HandleCdReadDmaComplete, cd_read_retry
 MAIN	800ac2f0	data	g_cd_read_retryData_800AC2F0	State used by cd_read_retry, CdRead
 MAIN	800ac2f4	data	g_cb_readData_800AC2F4	State used by cb_read, f_HandleCdReadDmaComplete, CdRead
-MAIN	800ac2f8	data	g_SharedData_800AC2F8	State used by cb_read, f_HandleCdReadDmaComplete, cd_read_retry
+MAIN	800ac2f8	data	g_LibCd_800AC2F8	State used by cb_read, f_HandleCdReadDmaComplete, cd_read_retry
 MAIN	800ac2fc	data	g_cb_readData_800AC2FC	Table used by cb_read, cd_read_retry, CdReadSync
 MAIN	800ac300	data	g_cb_readData_800AC300	Table used by cb_read, cd_read_retry, CdReadSync
 MAIN	800ac304	data	g_cb_readData_800AC304	State used by cb_read, f_HandleCdReadDmaComplete, cd_read_retry
-MAIN	800ac308	data	g_SharedData_800AC308	State used by cb_read, f_HandleCdReadDmaComplete, CdReadBreak
+MAIN	800ac308	data	g_LibCd_800AC308	State used by cb_read, f_HandleCdReadDmaComplete, CdReadBreak
 MAIN	800ac30c	data	g_CdReadBreakData	data used by CdReadBreak, CdRead
 MAIN	800ac310	data	g_cb_readData_800AC310	data used by cb_read, f_HandleCdReadDmaComplete, CdReadBreak
 MAIN	800ac314	data	g_cb_readData_800AC314	data used by cb_read, f_HandleCdReadDmaComplete, CdReadBreak
@@ -3022,9 +3094,9 @@ MAIN	800ac3c0	data	g_dma_executeTable	Table used by dma_execute
 MAIN	800ac3c4	data	g_StCdInterruptData_800AC3C4	State used by StCdInterrupt
 MAIN	800ac3d4	data	g_StCdInterruptData_800AC3D4	data used by StCdInterrupt
 MAIN	800ac3ec	data	g_StCdInterruptData_800AC3EC	State used by StCdInterrupt
-MAIN	800ac3f4	data	g_SharedData_800AC3F4	State used by _SsVmKeyOff, _SsVmAlloc, VM_ALOC1_OBJ_160
+MAIN	800ac3f4	data	g_LibSnd_800AC3F4	State used by _SsVmKeyOff, _SsVmAlloc, VM_ALOC1_OBJ_160
 MAIN	800ac400	data	g_SsInitData_800AC400	data used by _SsInit
-MAIN	800ac424	data	g_SharedData_800AC424	State used by SSSTART_OBJ_0, SSSTART_OBJ_C0, SsSetTickMode
+MAIN	800ac424	data	g_LibSnd_800AC424	State used by SSSTART_OBJ_0, SSSTART_OBJ_C0, SsSetTickMode
 MAIN	800ac428	data	g_SSSTART_OBJ_C0Data	State used by SSSTART_OBJ_C0, SsSetTickMode
 MAIN	800ac42c	data	g_SSSTART_OBJ_0Data_800AC42C	Handler used by SSSTART_OBJ_0, SSSTART_OBJ_C0, SSSTART_OBJ_170
 MAIN	800ac430	data	g_SSSTART_OBJ_0Data_800AC430	State used by SSSTART_OBJ_0, SSSTART_OBJ_C0, SSSTART_OBJ_170
@@ -3037,46 +3109,46 @@ MAIN	800ac448	data	g_RCntTable_800AC448	Table used by SetRCnt, COUNTER_OBJ_74, R
 MAIN	800ac44c	data	g_RCntTable_800AC44C	Table used by StartRCnt, StopRCnt
 MAIN	800ac464	data	g_SsPitchFromNoteData_800AC464	Table used by SsPitchFromNote
 MAIN	800ac47c	data	g_SsPitchFromNoteData_800AC47C	Table used by SsPitchFromNote
-MAIN	800ac58c	data	g_SharedData_800AC58C	State used by SpuStart, SpuClearReverbWorkArea, S_CRWA_OBJ_9C
-MAIN	800ac590	data	g_SharedData_800AC590	State used by _SpuInit, SpuSetKey, S_SK_OBJ_1AC
+MAIN	800ac58c	data	g_LibSpu_800AC58C	State used by SpuStart, SpuClearReverbWorkArea, S_CRWA_OBJ_9C
+MAIN	800ac590	data	g_LibSpu_800AC590	State used by _SpuInit, SpuSetKey, S_SK_OBJ_1AC
 MAIN	800ac594	data	g_SpuInitData_800AC594	State used by _SpuInit, SpuSetTransferMode, S_STM_OBJ_1C
 MAIN	800ac598	data	g_SpuInitData_800AC598	State used by _SpuInit, SpuSetReverb
 MAIN	800ac59c	data	g_SpuInitData_800AC59C	State used by _SpuInit, SpuMalloc, SpuSetReverb
-MAIN	800ac5a0	data	g_SharedData_800AC5A0	State used by _SpuInit, SpuSetReverb, SpuSetReverbModeParam
-MAIN	800ac5a8	data	g_SharedData_800AC5A8	State used by _SpuInit, SpuSetReverbModeParam, S_SRMP_OBJ_158
-MAIN	800ac5ac	data	g_SharedData_800AC5AC	State used by _SpuInit, SpuSetReverbModeParam, S_SRMP_OBJ_158
-MAIN	800ac5ae	data	g_SharedData_800AC5AE	State used by _SpuInit, SpuSetReverbModeParam, S_SRMP_OBJ_158
+MAIN	800ac5a0	data	g_LibSpu_800AC5A0	State used by _SpuInit, SpuSetReverb, SpuSetReverbModeParam
+MAIN	800ac5a8	data	g_LibSpu_800AC5A8	State used by _SpuInit, SpuSetReverbModeParam, S_SRMP_OBJ_158
+MAIN	800ac5ac	data	g_LibSpu_800AC5AC	State used by _SpuInit, SpuSetReverbModeParam, S_SRMP_OBJ_158
+MAIN	800ac5ae	data	g_LibSpu_800AC5AE	State used by _SpuInit, SpuSetReverbModeParam, S_SRMP_OBJ_158
 MAIN	800ac5b0	data	g_SpuInitData_800AC5B0	State used by _SpuInit, SpuSetReverbModeParam, S_SRMP_OBJ_158
-MAIN	800ac5b4	data	g_SharedData_800AC5B4	State used by _SpuInit, SpuSetReverbModeParam, S_SRMP_OBJ_158
+MAIN	800ac5b4	data	g_LibSpu_800AC5B4	State used by _SpuInit, SpuSetReverbModeParam, S_SRMP_OBJ_158
 MAIN	800ac5b8	data	g_SpuInitData_800AC5B8	State used by _SpuInit, SpuSetKey
 MAIN	800ac5bc	data	g_SpuInitData_800AC5BC	State used by _SpuInit, _SpuSetAnyVoice, SpuSetKey
 MAIN	800ac5c0	data	g_SpuSetVoiceAttrData	data used by SpuSetVoiceAttr
 MAIN	800ac5ee	data	g_SpuInitData_800AC5EE	data used by _SpuInit
 MAIN	800ac5f0	data	g_SpuInitData_800AC5F0	State used by _SpuInit, _SpuSetAnyVoice, SpuSetKey
 MAIN	800ac5f4	data	g_SpuStartData	State used by SpuStart
-MAIN	800ac604	data	g_SharedTable_800AC604	Table used by _spu_init, SPU_OBJ_D4, SPU_OBJ_280
+MAIN	800ac604	data	g_LibSpu_800AC604	Table used by _spu_init, SPU_OBJ_D4, SPU_OBJ_280
 MAIN	800ac608	data	g_spu_Fr_Data_800AC608	State used by _spu_Fr_, _spu_t, SPU_OBJ_78C
 MAIN	800ac60c	data	g_spu_Fr_Data_800AC60C	State used by _spu_Fr_, _spu_t, SPU_OBJ_78C
 MAIN	800ac610	data	g_spu_Fr_Data_800AC610	State used by _spu_Fr_, _spu_t, SPU_OBJ_78C
 MAIN	800ac614	data	g_spu_initData_800AC614	State used by _spu_init, _spu_FsetPCR
 MAIN	800ac618	data	g_SPU_OBJ_A88Data	State used by SPU_OBJ_A88, SPU_OBJ_AB0
-MAIN	800ac61c	data	g_SharedData_800AC61C	State used by _spu_init, SPU_OBJ_D4, SPU_OBJ_280
-MAIN	800ac620	data	g_SharedData_800AC620	State used by _SpuInit, _spu_init, _spu_Fw
+MAIN	800ac61c	data	g_LibSpu_800AC61C	State used by _spu_init, SPU_OBJ_D4, SPU_OBJ_280
+MAIN	800ac620	data	g_LibSpu_800AC620	State used by _SpuInit, _spu_init, _spu_Fw
 MAIN	800ac624	data	g_spu_initData_800AC624	State used by _spu_init
 MAIN	800ac628	data	g_spu_initData_800AC628	State used by _spu_init, SPU_OBJ_D4, _spu_FsetRXXa
-MAIN	800ac62c	data	g_SharedData_800AC62C	State used by _spu_init, SPU_OBJ_D4, _spu_t
+MAIN	800ac62c	data	g_LibSpu_800AC62C	State used by _spu_init, SPU_OBJ_D4, _spu_t
 MAIN	800ac630	data	g_spu_initData_800AC630	State used by _spu_init, SPU_OBJ_D4, _spu_FsetRXXa
-MAIN	800ac634	data	g_SharedData_800AC634	State used by _spu_init, SPU_OBJ_D4, _spu_FsetRXXa
-MAIN	800ac638	data	g_SharedData_800AC638	State used by _spu_init, SPU_OBJ_D4, SpuRead
-MAIN	800ac63c	data	g_SharedData_800AC63C	State used by _spu_init, SPU_OBJ_D4, _spu_FiDMA
+MAIN	800ac634	data	g_LibSpu_800AC634	State used by _spu_init, SPU_OBJ_D4, _spu_FsetRXXa
+MAIN	800ac638	data	g_LibSpu_800AC638	State used by _spu_init, SPU_OBJ_D4, SpuRead
+MAIN	800ac63c	data	g_LibSpu_800AC63C	State used by _spu_init, SPU_OBJ_D4, _spu_FiDMA
 MAIN	800ac640	data	g_spu_initData_800AC640	State used by _spu_init, SPU_OBJ_D4
 MAIN	800ac644	data	g_spu_initData_800AC644	data used by _spu_init, SPU_OBJ_D4
 MAIN	800ac654	data	g_spu_FiDMAData	State used by _spu_FiDMA, _spu_Fr_, _spu_t
 MAIN	800ac658	data	g_spu_tData_800AC658	State used by _spu_t, SPU_OBJ_78C
 MAIN	800ac65c	data	g_spu_tData_800AC65C	State used by _spu_t, SPU_OBJ_78C
-MAIN	800ac664	data	g_SharedData_800AC664	State used by _SpuInit, SpuInitMalloc, SpuMalloc
-MAIN	800ac668	data	g_SharedData_800AC668	State used by _SpuInit, SpuInitMalloc, S_M_M_OBJ_54
-MAIN	800ac66c	data	g_SharedTable_800AC66C	Table used by _SpuInit, SpuInitMalloc, SpuMalloc
+MAIN	800ac664	data	g_LibSpu_800AC664	State used by _SpuInit, SpuInitMalloc, SpuMalloc
+MAIN	800ac668	data	g_LibSpu_800AC668	State used by _SpuInit, SpuInitMalloc, S_M_M_OBJ_54
+MAIN	800ac66c	data	g_LibSpu_800AC66C	Table used by _SpuInit, SpuInitMalloc, SpuMalloc
 MAIN	800ac674	data	g_SpuClearReverbWorkAreaData	data used by SpuClearReverbWorkArea, S_CRWA_OBJ_9C, SpuWrite0
 MAIN	800aca74	data	g_spu_note2pitchData_800ACA74	Table used by _spu_note2pitch, _spu_pitch2note, S_N2P_OBJ_158
 MAIN	800aca8a	data	g_spu_pitch2noteData_800ACA8A	data used by _spu_pitch2note
@@ -3084,12 +3156,12 @@ MAIN	800aca8c	data	g_spu_note2pitchData_800ACA8C	Table used by _spu_note2pitch
 MAIN	800acb8a	data	g_spu_pitch2noteData_800ACB8A	data used by _spu_pitch2note, S_N2P_OBJ_158
 MAIN	800acb94	data	g_SpuInitData_800ACB94	Table used by _SpuInit, SpuSetReverbModeParam, SpuClearReverbWorkArea
 MAIN	800acbc4	data	g_SpuSetReverbModeParamData	Table used by SpuSetReverbModeParam, S_SRMP_OBJ_158, S_SRMP_OBJ_168
-MAIN	800ace75	data	g_SharedTable_800ACE75	Table used by atoi, tolower, todigit
+MAIN	800ace75	data	g_CharacterTypeTable	Table used by atoi, tolower, todigit
 MAIN	800acf04	data	g_putcharData	State used by _putchar, PUTCHAR_OBJ_40, putchar
-MAIN	800acf08	data	g_SharedData_800ACF08	State used by _putchar, PUTCHAR_OBJ_9C, _putchar_flash
-MAIN	800acf14	data	g_SharedData_800ACF14	data used by sprintf, SPRINTF_OBJ_90, SPRINTF_OBJ_1BC
-MAIN	800acf18	data	g_SharedData_800ACF18	data used by sprintf, SPRINTF_OBJ_90, SPRINTF_OBJ_1BC
-MAIN	800acf1c	data	g_SharedData_800ACF1C	State used by sprintf, SPRINTF_OBJ_90, SPRINTF_OBJ_1BC
+MAIN	800acf08	data	g_LibC_800ACF08	State used by _putchar, PUTCHAR_OBJ_9C, _putchar_flash
+MAIN	800acf14	data	g_LibC_800ACF14	data used by sprintf, SPRINTF_OBJ_90, SPRINTF_OBJ_1BC
+MAIN	800acf18	data	g_LibC_800ACF18	data used by sprintf, SPRINTF_OBJ_90, SPRINTF_OBJ_1BC
+MAIN	800acf1c	data	g_LibC_800ACF1C	State used by sprintf, SPRINTF_OBJ_90, SPRINTF_OBJ_1BC
 MAIN	800acf44	data	g_InitPadFlagData	data used by ReadInitPadFlag
 MAIN	800acf54	data	g_MdecData_800ACF54	data used by f_ResetMdec
 MAIN	800acfd8	data	g_MdecData_800ACFD8	data used by f_ResetMdec
@@ -3149,41 +3221,41 @@ MAIN	800bf499	data	g_MaxDataMenuState_800BF499	State used by f_InitializeMaxData
 MAIN	800bf49a	data	g_MaxDataMenuState_800BF49A	State used by f_InitializeMaxDataMenu
 MAIN	800bf49b	data	g_MaxDataMenuState_800BF49B	State used by f_InitializeMaxDataMenu, f_UpdateMaxDataMenu
 MAIN	800bf49c	data	g_WriteSaveFileState	State used by f_WriteSaveFile
-MAIN	800bf4a0	data	g_MaxDataMenuState_800BF4A0	State used by f_InitializeMaxDataMenu
-MAIN	800bf4a4	data	g_SharedState_800BF4A4	State used by f_CheckMaxDataCard, f_AskToCheckMaxData, f_DrawMaxDataMessage
-MAIN	800bf4a8	data	g_SharedState_800BF4A8	State used by f_CheckMaxDataCard, f_AskToCheckMaxData, f_ChooseMaxDataSlot
-MAIN	800bf4ac	data	g_MaxDataMenuState_800BF4AC	State used by f_InitializeMaxDataMenu
-MAIN	800bf4b0	data	g_SharedState_800BF4B0	State used by f_CheckMaxDataCard, f_AskToCheckMaxData, f_ChooseMaxDataSlot
-MAIN	800bf4b2	data	g_SharedState_800BF4B2	State used by f_CheckMaxDataCard, f_AskToCheckMaxData, f_ChooseMaxDataSlot
-MAIN	800bf4b4	data	g_SharedState_800BF4B4	State used by f_InitializeMemoryCardEvents, f_UpdateMaxDataCardConnection, f_StartMaxDataFileLoad
-MAIN	800bf4b8	data	g_SharedState_800BF4B8	State used by f_InitializeMemoryCardEvents, f_UpdateMaxDataCardConnection, f_StartMaxDataFileLoad
-MAIN	800bf4bc	data	g_SharedState_800BF4BC	State used by f_InitializeMemoryCardEvents, f_UpdateMaxDataCardConnection, f_StartMaxDataFileLoad
-MAIN	800bf4c0	data	g_SharedState_800BF4C0	State used by f_InitializeMemoryCardEvents, f_UpdateMaxDataCardConnection, f_StartMaxDataFileLoad
-MAIN	800bf4c4	data	g_SharedState_800BF4C4	State used by f_InitializeMemoryCardEvents, f_UpdateMaxDataCardConnection, f_FinishMaxDataFileLoad
-MAIN	800bf4c8	data	g_SharedState_800BF4C8	State used by f_InitializeMemoryCardEvents, f_UpdateMaxDataCardConnection, f_FinishMaxDataFileLoad
-MAIN	800bf4cc	data	g_SharedState_800BF4CC	State used by f_InitializeMemoryCardEvents, f_UpdateMaxDataCardConnection, f_FinishMaxDataFileLoad
-MAIN	800bf4d0	data	g_SharedState_800BF4D0	State used by f_InitializeMemoryCardEvents, f_UpdateMaxDataCardConnection, f_FinishMaxDataFileLoad
-MAIN	800bf4d4	data	g_MaxDataMenuState_800BF4D4	State used by f_InitializeMaxDataMenu
-MAIN	800bf4d5	data	g_MaxDataMenuState_800BF4D5	State used by f_InitializeMaxDataMenu
-MAIN	800bf4d6	data	g_MaxDataMenuState_800BF4D6	State used by f_UpdateMaxDataMenu
-MAIN	800bf4d7	data	g_MaxDataMenuState_800BF4D7	State used by f_InitializeMaxDataMenu, f_UpdateMaxDataMenu
-MAIN	800bf4d8	data	g_MaxDataMenuState_800BF4D8	State used by f_InitializeMaxDataMenu, f_UpdateMaxDataMenu
-MAIN	800bf4d9	data	g_MaxDataMenuState_800BF4D9	State used by f_InitializeMaxDataMenu, f_UpdateMaxDataMenu
-MAIN	800bf4db	data	g_SharedState_800BF4DB	State used by f_UpdateMaxDataCardConnection, f_ReadMaxDataFileList, f_CheckMaxDataCard
-MAIN	800bf4dc	data	g_MaxDataMenuState_800BF4DC	State used by f_InitializeMaxDataMenu, f_UpdateMaxDataMenu
-MAIN	800bf4dd	data	g_MaxDataMenuState_800BF4DD	State used by f_InitializeMaxDataMenu
-MAIN	800bf4de	data	g_MaxDataMenuState_800BF4DE	State used by f_InitializeMaxDataMenu, f_UpdateMaxDataMenu
-MAIN	800bf4df	data	g_MaxDataMenuTable_800BF4DF	Table used by f_InitializeMaxDataMenu, f_UpdateMaxDataMenu, f_BuildSaveFileHeader
-MAIN	800bf4e0	data	g_MaxDataMenuTable_800BF4E0	Table used by f_UpdateMaxDataMenu
-MAIN	800bf4e2	data	g_MaxDataMenuState_800BF4E2	State used by f_UpdateMaxDataMenu
-MAIN	800bf4e3	data	g_MaxDataMenuState_800BF4E3	State used by f_UpdateMaxDataMenu
-MAIN	800bf4e6	data	g_MaxDataMenuTable_800BF4E6	Table used by f_UpdateMaxDataMenu
-MAIN	800bf4e8	data	g_MaxDataMenuState_800BF4E8	State used by f_UpdateMaxDataMenu
-MAIN	800bf4e9	data	g_MaxDataMenuState_800BF4E9	State used by f_UpdateMaxDataMenu
-MAIN	800bf4ea	data	g_SaveFileListState_800BF4EA	State used by f_DrawSaveFileList, f_ScrollSaveFileList
-MAIN	800bf4eb	data	g_MaxDataMenuState_800BF4EB	State used by f_InitializeMaxDataMenu
-MAIN	800bf4ec	data	g_SaveFileListState_800BF4EC	State used by f_DrawSaveFileList, f_ScrollSaveFileList
-MAIN	800bf4ee	data	g_SaveFileListState_800BF4EE	State used by f_DrawSaveFileList, f_ScrollSaveFileList
+MAIN	800bf4a0	data	g_MemoryCardMenu_x000	byte 0x0 of the memory card screens
+MAIN	800bf4a4	data	g_MemoryCardMenu_x004	byte 0x4 of the memory card screens
+MAIN	800bf4a8	data	g_MemoryCardMenu_x008	byte 0x8 of the memory card screens
+MAIN	800bf4ac	data	g_MemoryCardMenu_x00C	byte 0xC of the memory card screens
+MAIN	800bf4b0	data	g_MemoryCardMenu_x010	byte 0x10 of the memory card screens
+MAIN	800bf4b2	data	g_MemoryCardMenu_x012	byte 0x12 of the memory card screens
+MAIN	800bf4b4	data	g_MemoryCardMenu_x014	byte 0x14 of the memory card screens
+MAIN	800bf4b8	data	g_MemoryCardMenu_x018	byte 0x18 of the memory card screens
+MAIN	800bf4bc	data	g_MemoryCardMenu_x01C	byte 0x1C of the memory card screens
+MAIN	800bf4c0	data	g_MemoryCardMenu_x020	byte 0x20 of the memory card screens
+MAIN	800bf4c4	data	g_MemoryCardMenu_x024	byte 0x24 of the memory card screens
+MAIN	800bf4c8	data	g_MemoryCardMenu_x028	byte 0x28 of the memory card screens
+MAIN	800bf4cc	data	g_MemoryCardMenu_x02C	byte 0x2C of the memory card screens
+MAIN	800bf4d0	data	g_MemoryCardMenu_x030	byte 0x30 of the memory card screens
+MAIN	800bf4d4	data	g_MemoryCardMenu_x034	byte 0x34 of the memory card screens
+MAIN	800bf4d5	data	g_MemoryCardMenu_x035	byte 0x35 of the memory card screens
+MAIN	800bf4d6	data	g_MemoryCardMenu_x036	byte 0x36 of the memory card screens
+MAIN	800bf4d7	data	g_MemoryCardMenu_x037	byte 0x37 of the memory card screens
+MAIN	800bf4d8	data	g_MemoryCardMenu_x038	byte 0x38 of the memory card screens
+MAIN	800bf4d9	data	g_MemoryCardMenu_x039	byte 0x39 of the memory card screens
+MAIN	800bf4db	data	g_MemoryCardMenu_x03B	byte 0x3B of the memory card screens
+MAIN	800bf4dc	data	g_MemoryCardMenu_x03C	byte 0x3C of the memory card screens
+MAIN	800bf4dd	data	g_MemoryCardMenu_x03D	byte 0x3D of the memory card screens
+MAIN	800bf4de	data	g_MemoryCardMenu_x03E	byte 0x3E of the memory card screens
+MAIN	800bf4df	data	g_MemoryCardMenu_x03F	byte 0x3F of the memory card screens
+MAIN	800bf4e0	data	g_MemoryCardMenu_x040	byte 0x40 of the memory card screens
+MAIN	800bf4e2	data	g_MemoryCardMenu_x042	byte 0x42 of the memory card screens
+MAIN	800bf4e3	data	g_MemoryCardMenu_x043	byte 0x43 of the memory card screens
+MAIN	800bf4e6	data	g_MemoryCardMenu_x046	byte 0x46 of the memory card screens
+MAIN	800bf4e8	data	g_MemoryCardMenu_x048	byte 0x48 of the memory card screens
+MAIN	800bf4e9	data	g_MemoryCardMenu_x049	byte 0x49 of the memory card screens
+MAIN	800bf4ea	data	g_MemoryCardMenu_x04A	byte 0x4A of the memory card screens
+MAIN	800bf4eb	data	g_MemoryCardMenu_x04B	byte 0x4B of the memory card screens
+MAIN	800bf4ec	data	g_MemoryCardMenu_x04C	byte 0x4C of the memory card screens
+MAIN	800bf4ee	data	g_MemoryCardMenu_x04E	byte 0x4E of the memory card screens
 MAIN	800bf4f0	data	g_ScrollSaveFileListState	State used by f_ScrollSaveFileList
 MAIN	800bf4f2	data	g_MaxDataMenuState_800BF4F2	State used by f_UpdateMaxDataMenu
 MAIN	800bf4f3	data	g_MaxDataMenuState_800BF4F3	State used by f_InitializeMaxDataMenu
@@ -3238,7 +3310,7 @@ MAIN	800e7cd5	data	g_MaxDataMenuState_800E7CD5	State used by f_InitializeMaxData
 MAIN	800e7d9e	data	g_MaxDataMenuState_800E7D9E	State used by f_InitializeMaxDataMenu
 MAIN	800e7e70	data	g_DoubleBufferedDisplayEnvironmentsState_800E7E70	State used by f_InitializeDoubleBufferedDisplayEnvironments, f_InitializeDisplaySystem, f_UpdateOptionsMenu
 MAIN	800e7e72	data	g_DoubleBufferedDisplayEnvironmentsState_800E7E72	State used by f_InitializeDoubleBufferedDisplayEnvironments, f_InitializeDisplaySystem, f_UpdateOptionsMenu
-MAIN	800e7e74	data	g_SharedState_800E7E74	State used by f_RebuildTombaAppearanceModelParts, f_AllocateActorModelPart, f_ReleaseActorModelParts
+MAIN	800e7e74	data	g_FreeModelPartStackTop	State used by f_RebuildTombaAppearanceModelParts, f_AllocateActorModelPart, f_ReleaseActorModelParts
 MAIN	800e7e84	data	g_Tomba_x004	byte 0x4 of the Tomba actor
 MAIN	800e7e85	data	g_Tomba_x005	byte 0x5 of the Tomba actor
 MAIN	800e7e86	data	g_Tomba_x006	byte 0x6 of the Tomba actor
@@ -3291,40 +3363,40 @@ MAIN	800e7ff6	data	g_Tomba_x176	byte 0x176 of the Tomba actor
 MAIN	800e7ff9	data	g_Tomba_x179	byte 0x179 of the Tomba actor
 MAIN	800e7ffc	data	g_Tomba_x17C	byte 0x17C of the Tomba actor
 MAIN	800e8000	data	g_TombaFrameState	State used by f_UpdateTombaFrame
-MAIN	800e8001	data	g_SharedState_800E8001	State used by f_UpdateTombaWaterWakeActor, f_ApplyWaterTempleInteriorEntryState, f_LeaveAreaInterior
-MAIN	800e8008	data	g_WaitForScriptedCameraMotionCommandHandler	Handler used by f_WaitForScriptedCameraMotionCommand, f_RunScriptedCameraTransformCommand, f_UpdateCameraFollowTomba
-MAIN	800e8009	data	g_CameraControllerState_800E8009	State used by f_UpdateCameraController
-MAIN	800e800a	data	g_CameraControllerState_800E800A	State used by f_UpdateCameraController, f_EnterAreaInterior, f_LeaveAreaInterior
-MAIN	800e800b	data	g_SharedState_800E800B	State used by f_UpdateCameraController, f_EnterAreaInterior, f_LeaveAreaInterior
-MAIN	800e800c	data	g_CameraModeState_800E800C	State used by f_SetCameraMode
-MAIN	800e800d	data	g_CameraModeState_800E800D	State used by f_SetCameraMode, f_UpdateTinyTombaVillageAvatarActor
-MAIN	800e800e	data	g_CameraModeState_800E800E	State used by f_SetCameraMode, f_InitializeA00InteriorState
-MAIN	800e8010	data	g_SharedState_800E8010	State used by f_UpdateCameraFollowTomba, f_InitializeAreaCameraState, f_ClearA00InteriorState
-MAIN	800e8014	data	g_SharedState_800E8014	State used by f_RestorePreviousCameraMode, f_UpdateCameraFollowTomba, f_UpdateCameraController
-MAIN	800e8018	data	g_SharedState_800E8018	State used by f_UpdateCameraFollowTomba, f_InitializeAreaCameraState, f_ClearA00InteriorState
-MAIN	800e801c	data	g_AreaCameraStateState_800E801C	State used by f_InitializeAreaCameraState
-MAIN	800e8020	data	g_AreaCameraStateState_800E8020	State used by f_InitializeAreaCameraState, f_LeaveAreaInterior
-MAIN	800e8028	data	g_TombaMiniatureFormState	State used by f_SetTombaMiniatureForm, f_InitializeAreaCameraState
-MAIN	800e802c	data	g_AreaCameraStateState_800E802C	State used by f_InitializeAreaCameraState, f_UpdateTombaSlideFromContact, f_WalkTombaThroughScriptedDrop
-MAIN	800e8030	data	g_AreaCameraStateState_800E8030	State used by f_InitializeAreaCameraState
-MAIN	800e8040	data	g_SharedState_800E8040	State used by f_SetScriptedCameraFocusCommand, f_FocusScriptedCameraOnTombaCommand, f_UpdateTombaDefeatReaction
-MAIN	800e8044	data	g_SharedState_800E8044	State used by f_SetScriptedCameraFocusCommand, f_FocusScriptedCameraOnTombaCommand, f_UpdateTombaDefeatReaction
-MAIN	800e8048	data	g_SharedState_800E8048	State used by f_SetScriptedCameraFocusCommand, f_FocusScriptedCameraOnTombaCommand, f_UpdateTombaDefeatReaction
-MAIN	800e805a	data	g_SharedTable_800E805A	Table used by f_FocusScriptedCameraOnTombaCommand, f_UpdateTombaCameraRelativeDirectionBindings, f_UpdateTombaEquipmentChangeAction
-MAIN	800e8060	data	g_AreaCameraStateState_800E8060	State used by f_InitializeAreaCameraState, f_EnterAreaInterior, f_LeaveAreaInterior
-MAIN	800e806c	data	g_SharedState_800E806C	State used by f_RunScriptedCameraTransformCommand, f_SetScriptedCameraFocusCommand, f_FocusScriptedCameraOnTombaCommand
-MAIN	800e806e	data	g_SharedState_800E806E	State used by f_WaitForScriptedCameraMotionCommand, f_SetScriptedCameraFocusCommand, f_SetScriptedCameraAnglesCommand
-MAIN	800e806f	data	g_CameraModeState_800E806F	State used by f_SetCameraMode, f_RestorePreviousCameraMode
-MAIN	800e8074	data	g_SharedState_800E8074	State used by f_SetScriptedCameraAnglesCommand, f_FocusScriptedCameraOnTombaCommand, f_InitializeAreaCameraState
-MAIN	800e8076	data	g_SharedState_800E8076	State used by f_SetScriptedCameraAnglesCommand, f_FocusScriptedCameraOnTombaCommand, f_InitializeAreaCameraState
-MAIN	800e8078	data	g_SharedState_800E8078	State used by f_SetScriptedCameraAnglesCommand, f_FocusScriptedCameraOnTombaCommand, f_UpdateOrbitingCamera
-MAIN	800e807e	data	g_SharedState_800E807E	State used by f_RunScriptedCameraControlFlagCommand, f_UpdateTombaIdleAnimationSequence, f_HandleHeavyWeaponTerrainImpact
-MAIN	800e8080	data	g_ScriptedCameraTransformCommandState_800E8080	State used by f_RunScriptedCameraTransformCommand, f_UpdateDeepForestSeesawState1_1
-MAIN	800e8082	data	g_ScriptedCameraTransformCommandState_800E8082	State used by f_RunScriptedCameraTransformCommand, f_UpdateDeepForestSeesawState1_1
-MAIN	800e8084	data	g_ScriptedCameraTransformCommandState_800E8084	State used by f_RunScriptedCameraTransformCommand, f_UpdateDeepForestSeesawState1_1
-MAIN	800e8086	data	g_ScriptedCameraTransformCommandState_800E8086	State used by f_RunScriptedCameraTransformCommand
-MAIN	800e8088	data	g_ScriptedCameraTransformCommandState_800E8088	State used by f_RunScriptedCameraTransformCommand
-MAIN	800e808a	data	g_ScriptedCameraTransformCommandState_800E808A	State used by f_RunScriptedCameraTransformCommand
+MAIN	800e8001	data	g_WaterEffectsDisabled	State used by f_UpdateTombaWaterWakeActor, f_ApplyWaterTempleInteriorEntryState, f_LeaveAreaInterior
+MAIN	800e8008	data	g_CameraState_x000	byte 0x0 of the camera
+MAIN	800e8009	data	g_CameraState_x001	byte 0x1 of the camera
+MAIN	800e800a	data	g_CameraState_x002	byte 0x2 of the camera
+MAIN	800e800b	data	g_CameraState_x003	byte 0x3 of the camera
+MAIN	800e800c	data	g_CameraState_x004	byte 0x4 of the camera
+MAIN	800e800d	data	g_CameraState_x005	byte 0x5 of the camera
+MAIN	800e800e	data	g_CameraState_x006	byte 0x6 of the camera
+MAIN	800e8010	data	g_CameraState_x008	byte 0x8 of the camera
+MAIN	800e8014	data	g_CameraState_x00C	byte 0xC of the camera
+MAIN	800e8018	data	g_CameraState_x010	byte 0x10 of the camera
+MAIN	800e801c	data	g_CameraState_x014	byte 0x14 of the camera
+MAIN	800e8020	data	g_CameraState_x018	byte 0x18 of the camera
+MAIN	800e8028	data	g_CameraState_x020	byte 0x20 of the camera
+MAIN	800e802c	data	g_CameraState_x024	byte 0x24 of the camera
+MAIN	800e8030	data	g_CameraState_x028	byte 0x28 of the camera
+MAIN	800e8040	data	g_CameraState_x038	byte 0x38 of the camera
+MAIN	800e8044	data	g_CameraState_x03C	byte 0x3C of the camera
+MAIN	800e8048	data	g_CameraState_x040	byte 0x40 of the camera
+MAIN	800e805a	data	g_CameraState_x052	byte 0x52 of the camera
+MAIN	800e8060	data	g_CameraState_x058	byte 0x58 of the camera
+MAIN	800e806c	data	g_CameraState_x064	byte 0x64 of the camera
+MAIN	800e806e	data	g_CameraState_x066	byte 0x66 of the camera
+MAIN	800e806f	data	g_CameraState_x067	byte 0x67 of the camera
+MAIN	800e8074	data	g_CameraState_x06C	byte 0x6C of the camera
+MAIN	800e8076	data	g_CameraState_x06E	byte 0x6E of the camera
+MAIN	800e8078	data	g_CameraState_x070	byte 0x70 of the camera
+MAIN	800e807e	data	g_CameraState_x076	byte 0x76 of the camera
+MAIN	800e8080	data	g_CameraState_x078	byte 0x78 of the camera
+MAIN	800e8082	data	g_CameraState_x07A	byte 0x7A of the camera
+MAIN	800e8084	data	g_CameraState_x07C	byte 0x7C of the camera
+MAIN	800e8086	data	g_CameraState_x07E	byte 0x7E of the camera
+MAIN	800e8088	data	g_CameraState_x080	byte 0x80 of the camera
+MAIN	800e808a	data	g_CameraState_x082	byte 0x82 of the camera
 MAIN	800e8094	data	g_TombaSlideFromContactState	State used by f_UpdateTombaSlideFromContact
 MAIN	800e809c	data	g_ResidentRuntimeStateState	State used by f_InitializeResidentRuntimeState, main, f_UpdateEndingStrMoviePlayback
 MAIN	800e80a8	data	g_mainTable	Table used by main
@@ -3395,13 +3467,13 @@ MAIN	800ed004	data	g_AreaFile43	pointer to a file of the area, by its number
 MAIN	800ed008	data	g_AreaFile44	pointer to a file of the area, by its number
 MAIN	800ed014	data	g_AreaFile47	pointer to a file of the area, by its number
 MAIN	800ed018	data	g_CurrentAreaTiledBackgroundState	data used by f_DrawCurrentAreaTiledBackground, f_DrawCurrentAreaTilemapLayer, f_ClearRuntimeBlock3C
-MAIN	800ed058	data	g_SharedState_800ED058	data used by f_UpdateGameplayHudAndEventNotifications, f_DrawGameplayHud, f_DrawPauseMenuStatusTab
+MAIN	800ed058	data	g_HudActor	data used by f_UpdateGameplayHudAndEventNotifications, f_DrawGameplayHud, f_DrawPauseMenuStatusTab
 MAIN	800ed059	data	g_GameplayHudState_800ED059	State used by f_DrawGameplayHud
 MAIN	800ed05a	data	g_GameplayHudAndEventNotificationsState_800ED05A	State used by f_UpdateGameplayHudAndEventNotifications
 MAIN	800ed060	data	g_GameplayHudAndEventNotificationsState_800ED060	State used by f_UpdateGameplayHudAndEventNotifications, f_DrawGameplayHud
 MAIN	800ed065	data	g_GameplayHudState_800ED065	State used by f_DrawGameplayHud, f_AddEvilPigRobePower
 MAIN	800ed094	data	g_GameplayHudAndEventNotificationsState_800ED094	State used by f_UpdateGameplayHudAndEventNotifications
-MAIN	800ed098	data	g_SharedState_800ED098	State used by f_UpdateEventNotificationPopupActor, f_InitializeChestModel, f_InitializeSinglePartActorModel
+MAIN	800ed098	data	g_FreeModelPartCount	State used by f_UpdateEventNotificationPopupActor, f_InitializeChestModel, f_InitializeSinglePartActorModel
 MAIN	800ed8d8	data	g_ActorPoolsState_800ED8D8	data used by f_InitializeActorPools
 MAIN	800ed8fc	data	g_ActorPoolsTable_800ED8FC	Table used by f_InitializeActorPools
 MAIN	800ef478	data	g_CurrentAreaIndexAndImagesState_800EF478	State used by f_LoadCurrentAreaIndexAndImages, f_InitializeActorPools
@@ -3411,15 +3483,15 @@ MAIN	800ef484	data	g_CurrentAreaRuntimeState_800EF484	data used by f_LoadCurrent
 MAIN	800ef488	data	g_CurrentAreaRuntimeState_800EF488	State used by f_LoadCurrentAreaRuntimeWorker
 MAIN	800ef48c	data	g_CurrentAreaRuntimeState_800EF48C	data used by f_LoadCurrentAreaRuntimeWorker
 MAIN	800ef49c	data	g_ActorPoolsTable_800EF49C	Table used by f_InitializeActorPools
-MAIN	800f0000	data	g_SharedState_800F0000	data used by f_DrawProjectedSpriteDefinitionStream, f_DrawEffectQuadList, f_BuildActorModelPartPrimitives
+MAIN	800f0000	data	g_AddressBase_800F0000	data used by f_DrawProjectedSpriteDefinitionStream, f_DrawEffectQuadList, f_BuildActorModelPartPrimitives
 MAIN	800f239c	data	g_ActorPoolsTable_800F239C	Table used by f_InitializeActorPools, f_AllocatePresentationActor, f_DestroyActor
 MAIN	800f23a0	data	g_AllocateAttackActorAtPositionTable_800F23A0	Table used by f_AllocateAttackActorAtPosition, f_InitializeTombaAndAttackPool, f_FreeAttackActor
 MAIN	800f23a8	data	g_ActorPoolsState_800F23A8	State used by f_InitializeActorPools, f_DestroyActor
-MAIN	800f2410	data	g_SharedState_800F2410	State used by f_DrawClass2And9ActorRenderQueue, f_CanTombaStartAttack, f_InitializeActorPools
+MAIN	800f2410	data	g_EnemyContactLists	State used by f_DrawClass2And9ActorRenderQueue, f_CanTombaStartAttack, f_InitializeActorPools
 MAIN	800f2418	data	g_GameplayFrameState	State used by f_DrawGameplayFrame, f_UpdateCurrentAreaVisibilityGrid, f_ClearSceneControllerSlots
-MAIN	800f2624	data	g_SharedState_800F2624	State used by f_DrawPresentationActorList, f_InitializeActorPools, f_AllocatePresentationActor
+MAIN	800f2624	data	g_PresentationActorList	State used by f_DrawPresentationActorList, f_InitializeActorPools, f_AllocatePresentationActor
 MAIN	800f26c8	data	g_Class4ActorRenderQueueState	data used by f_DrawClass4ActorRenderQueue, f_InitializeActorPools
-MAIN	800f2738	data	g_SharedTable_800F2738	Table used by f_ResolveFlag40ActorClass5Contacts, f_DrawClass5ActorRenderQueue, f_DrawActiveWorldActors
+MAIN	800f2738	data	g_PickupContactLists	Table used by f_ResolveFlag40ActorClass5Contacts, f_DrawClass5ActorRenderQueue, f_DrawActiveWorldActors
 MAIN	800f273c	data	g_AllocateAttackActorAtPositionTable_800F273C	Table used by f_AllocateAttackActorAtPosition, f_InitializeTombaAndAttackPool, f_FreeAttackActor
 MAIN	800f2740	data	g_ModelPartPoolState_800F2740	data used by f_InitializeModelPartPool, f_ResetResidentRuntimeSystems
 MAIN	800f9054	func	NotCode_800F9054	data that Ghidra took for a function
@@ -3434,7 +3506,7 @@ MAIN	800fe198	data	g_ActorPoolsState_800FE198	data used by f_InitializeActorPool
 MAIN	800fe1bc	data	g_ActorPoolsTable_800FE1BC	Table used by f_InitializeActorPools
 MAIN	80100000	func	NotCode_80100000	data that Ghidra took for a function
 MAIN	801003b8	data	g_WhosTheLiarSisterActorAData	data used by f_UpdateWhosTheLiarSisterActorA, f_DrawSaveFileEntry
-MAIN	801003f8	data	g_SharedTable_801003F8	Table used by f_UpdateEventStartedPopupAnimation, f_UpdateEventCompletedNamePopupAnimation, f_UpdateEventNotificationPopupActor
+MAIN	801003f8	data	g_ProjectionDistance	Table used by f_UpdateEventStartedPopupAnimation, f_UpdateEventCompletedNamePopupAnimation, f_UpdateEventNotificationPopupActor
 MAIN	80100400	data	g_LevelWorkersData	data used by f_UpdateLevelWorkers, f_ClearSoundSlots, f_FindFreeLevelWorker
 MAIN	80100661	data	g_PauseMenuData_80100661	State used by f_UpdatePauseMenu
 MAIN	80100664	data	g_PauseMenuData_80100664	State used by f_UpdatePauseMenu
@@ -3539,57 +3611,57 @@ MAIN	80104c18	data	g_SsSeqOpenData_80104C18	State used by SsSeqOpen, SSOPENQ_OBJ
 MAIN	80104c1c	data	g_SsSeqOpenData_80104C1C	State used by SsSeqOpen, SSOPENQ_OBJ_68
 MAIN	80104c20	data	g_SsSeqOpenData_80104C20	State used by SsSeqOpen, SSOPENQ_OBJ_68
 MAIN	80104c24	data	g_SsInitData_80104C24	State used by _SsInit, SsSeqCalledTbyT, SsUtKeyOnV
-MAIN	80104c28	data	g_SharedData_80104C28	State used by SSCLOSE_OBJ_0, _SsInit, SsSeqOpen
-MAIN	80104c2c	data	g_SharedData_80104C2C	State used by _SsInit, _SsGetMetaEvent, _SsInitSoundSeq
-MAIN	80104c30	data	g_SharedTable_80104C30	Table used by SSCLOSE_OBJ_0, _SsSndSetDecres, SsSeqSetDecrescendo
+MAIN	80104c28	data	g_LibSnd_80104C28	State used by SSCLOSE_OBJ_0, _SsInit, SsSeqOpen
+MAIN	80104c2c	data	g_LibSnd_80104C2C	State used by _SsInit, _SsGetMetaEvent, _SsInitSoundSeq
+MAIN	80104c30	data	g_LibSnd_80104C30	Table used by SSCLOSE_OBJ_0, _SsSndSetDecres, SsSeqSetDecrescendo
 MAIN	801054b0	data	g_SsSeqCalledTbyTData	State used by SsSeqCalledTbyT, SsSetTableSize
 MAIN	801054b2	data	g_SSCLOSE_OBJ_0Data	State used by SSCLOSE_OBJ_0, SsSeqCalledTbyT, SsSetTableSize
-MAIN	801054b8	data	g_SharedData_801054B8	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	801054ba	data	g_SharedData_801054BA	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	801054bc	data	g_SharedData_801054BC	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	801054be	data	g_SharedData_801054BE	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	801054c0	data	g_SharedData_801054C0	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	801054c2	data	g_SharedData_801054C2	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	801054c8	data	g_SharedTable_801054C8	Table used by SsUtKeyOnV, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	801054ca	data	g_SharedTable_801054CA	Table used by SsUtKeyOnV, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	801054cc	data	g_SharedTable_801054CC	Table used by _SsVmInit, VM_INIT_OBJ_FC, vmNoiseOn
-MAIN	801054ce	data	g_SharedTable_801054CE	Table used by _SsVmDoAllocate, _SsVmFlush, _SsVmInit
-MAIN	801054d0	data	g_SharedTable_801054D0	Table used by _SsVmInit, VM_INIT_OBJ_FC, _SsVmKeyOn
+MAIN	801054b8	data	g_LibSnd_801054B8	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
+MAIN	801054ba	data	g_LibSnd_801054BA	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
+MAIN	801054bc	data	g_LibSnd_801054BC	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
+MAIN	801054be	data	g_LibSnd_801054BE	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
+MAIN	801054c0	data	g_LibSnd_801054C0	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
+MAIN	801054c2	data	g_LibSnd_801054C2	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
+MAIN	801054c8	data	g_LibSnd_801054C8	Table used by SsUtKeyOnV, _SsVmInit, VM_INIT_OBJ_FC
+MAIN	801054ca	data	g_LibSnd_801054CA	Table used by SsUtKeyOnV, _SsVmInit, VM_INIT_OBJ_FC
+MAIN	801054cc	data	g_LibSnd_801054CC	Table used by _SsVmInit, VM_INIT_OBJ_FC, vmNoiseOn
+MAIN	801054ce	data	g_LibSnd_801054CE	Table used by _SsVmDoAllocate, _SsVmFlush, _SsVmInit
+MAIN	801054d0	data	g_LibSnd_801054D0	Table used by _SsVmInit, VM_INIT_OBJ_FC, _SsVmKeyOn
 MAIN	801054d2	data	g_SsVmInitData_801054D2	Table used by _SsVmInit, VM_INIT_OBJ_FC, _SsVmKeyOn
 MAIN	801054d4	data	g_SsVmInitData_801054D4	Table used by _SsVmInit, VM_INIT_OBJ_FC, _SsVmKeyOn
 MAIN	801054d6	data	g_SsUtKeyOnVData_801054D6	Table used by SsUtKeyOnV, _SsVmKeyOn, _SsVmKeyOff
-MAIN	801054d8	data	g_SharedTable_801054D8	Table used by SsUtKeyOnV, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	801054da	data	g_SharedTable_801054DA	Table used by SsUtKeyOnV, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	801054dc	data	g_SharedTable_801054DC	Table used by SsUtKeyOnV, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	801054de	data	g_SharedTable_801054DE	Table used by SsUtKeyOnV, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	801054e0	data	g_SharedTable_801054E0	Table used by SsUtKeyOnV, _SsVmKeyOn, _SsVmKeyOff
-MAIN	801054e2	data	g_SharedTable_801054E2	Table used by _SsVmKeyOn, _SsVmAlloc, VM_ALOC1_OBJ_160
-MAIN	801054e5	data	g_SharedTable_801054E5	Table used by SsUtKeyOnV, _SsVmFlush, _SsVmInit
-MAIN	801054e6	data	g_SharedTable_801054E6	Table used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
+MAIN	801054d8	data	g_LibSnd_801054D8	Table used by SsUtKeyOnV, _SsVmInit, VM_INIT_OBJ_FC
+MAIN	801054da	data	g_LibSnd_801054DA	Table used by SsUtKeyOnV, _SsVmInit, VM_INIT_OBJ_FC
+MAIN	801054dc	data	g_LibSnd_801054DC	Table used by SsUtKeyOnV, _SsVmInit, VM_INIT_OBJ_FC
+MAIN	801054de	data	g_LibSnd_801054DE	Table used by SsUtKeyOnV, _SsVmInit, VM_INIT_OBJ_FC
+MAIN	801054e0	data	g_LibSnd_801054E0	Table used by SsUtKeyOnV, _SsVmKeyOn, _SsVmKeyOff
+MAIN	801054e2	data	g_LibSnd_801054E2	Table used by _SsVmKeyOn, _SsVmAlloc, VM_ALOC1_OBJ_160
+MAIN	801054e5	data	g_LibSnd_801054E5	Table used by SsUtKeyOnV, _SsVmFlush, _SsVmInit
+MAIN	801054e6	data	g_LibSnd_801054E6	Table used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
 MAIN	801054e8	data	g_SsVmInitData_801054E8	Table used by _SsVmInit, VM_INIT_OBJ_FC
 MAIN	801054ea	data	g_SsVmInitData_801054EA	Table used by _SsVmInit, VM_INIT_OBJ_FC
 MAIN	801054ec	data	g_SsVmInitData_801054EC	Table used by _SsVmInit, VM_INIT_OBJ_FC
 MAIN	801054ee	data	g_SsVmInitData_801054EE	Table used by _SsVmInit, VM_INIT_OBJ_FC
-MAIN	801054f2	data	g_SharedTable_801054F2	Table used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
+MAIN	801054f2	data	g_LibSnd_801054F2	Table used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
 MAIN	801054f4	data	g_SsVmInitData_801054F4	Table used by _SsVmInit, VM_INIT_OBJ_FC
 MAIN	801054f6	data	g_SsVmInitData_801054F6	Table used by _SsVmInit, VM_INIT_OBJ_FC
 MAIN	801054f8	data	g_SsVmInitData_801054F8	Table used by _SsVmInit, VM_INIT_OBJ_FC
 MAIN	801054fa	data	g_SsVmInitData_801054FA	Table used by _SsVmInit, VM_INIT_OBJ_FC
 MAIN	801054fe	data	g_SsUtKeyOnVData_801054FE	Table used by SsUtKeyOnV, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	80105a08	data	g_SharedTable_80105A08	Table used by SsUtSetDetVVol, _SsVmDoAllocate, VM_ALOC2_OBJ_E8
+MAIN	80105a08	data	g_LibSnd_80105A08	Table used by SsUtSetDetVVol, _SsVmDoAllocate, VM_ALOC2_OBJ_E8
 MAIN	80105a20	data	g_SsVmFlushData_80105A20	data used by _SsVmFlush
-MAIN	80105a28	data	g_SharedTable_80105A28	Table used by SsUtSetDetVVol, _SsVmFlush, _SsVmInit
-MAIN	80105a2a	data	g_SharedTable_80105A2A	Table used by SsUtSetDetVVol, _SsVmFlush, vmNoiseOn
-MAIN	80105a2c	data	g_SharedTable_80105A2C	Table used by _SsVmFlush, _SsVmKeyOnNow, VM_NOWON_OBJ_1B4
+MAIN	80105a28	data	g_LibSnd_80105A28	Table used by SsUtSetDetVVol, _SsVmFlush, _SsVmInit
+MAIN	80105a2a	data	g_LibSnd_80105A2A	Table used by SsUtSetDetVVol, _SsVmFlush, vmNoiseOn
+MAIN	80105a2c	data	g_LibSnd_80105A2C	Table used by _SsVmFlush, _SsVmKeyOnNow, VM_NOWON_OBJ_1B4
 MAIN	80105a2e	data	g_SsVmDoAllocateData_80105A2E	Table used by _SsVmDoAllocate, VM_ALOC2_OBJ_E8, _SsVmFlush
 MAIN	80105a30	data	g_SsVmDoAllocateData_80105A30	Table used by _SsVmDoAllocate, VM_ALOC2_OBJ_E8, _SsVmFlush
 MAIN	80105a32	data	g_SsVmDoAllocateData_80105A32	Table used by _SsVmDoAllocate, VM_ALOC2_OBJ_E8, _SsVmFlush
 MAIN	80105ba8	data	g_SsVmFlushData_80105BA8	data used by _SsVmFlush
 MAIN	80105bac	data	g_SsVmFlushData_80105BAC	State used by _SsVmFlush
 MAIN	80105bb0	data	g_SsVmDoAllocateData_80105BB0	Table used by _SsVmDoAllocate, _SsVmFlush
-MAIN	80105bf0	data	g_SharedData_80105BF0	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	80105bf2	data	g_SharedData_80105BF2	State used by _SsVmFlush, vmNoiseOn, VM_NO1_OBJ_1C4
-MAIN	80105bf8	data	g_SharedData_80105BF8	State used by SsUtSetReverbDelay, SsUtSetReverbDepth, SsUtSetReverbType
+MAIN	80105bf0	data	g_LibSnd_80105BF0	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
+MAIN	80105bf2	data	g_LibSnd_80105BF2	State used by _SsVmFlush, vmNoiseOn, VM_NO1_OBJ_1C4
+MAIN	80105bf8	data	g_LibSnd_80105BF8	State used by SsUtSetReverbDelay, SsUtSetReverbDepth, SsUtSetReverbType
 MAIN	80105bfc	data	g_SsUtSetReverbTypeData	State used by SsUtSetReverbType, _SsVmInit, VM_INIT_OBJ_FC
 MAIN	80105c00	data	g_SsUtSetReverbDepthData_80105C00	State used by SsUtSetReverbDepth, _SsVmInit, VM_INIT_OBJ_FC
 MAIN	80105c02	data	g_SsUtSetReverbDepthData_80105C02	State used by SsUtSetReverbDepth, _SsVmInit, VM_INIT_OBJ_FC
@@ -3597,48 +3669,48 @@ MAIN	80105c04	data	g_SsUtSetReverbDelayData	State used by SsUtSetReverbDelay
 MAIN	80105c08	data	g_SsUtSetReverbFeedbackData	State used by SsUtSetReverbFeedback
 MAIN	80105c10	data	g_SsVmVSetUpData_80105C10	Table used by _SsVmVSetUp, _SsVabOpenHeadWithMode, VS_VH_OBJ_158
 MAIN	80105c50	data	g_SsVmVSetUpData_80105C50	Table used by _SsVmVSetUp, _SsVabOpenHeadWithMode, VS_VH_OBJ_158
-MAIN	80105c90	data	g_SharedTable_80105C90	Table used by _SsVmDoAllocate, VM_ALOC2_OBJ_E8, _SsVmDamperOff
+MAIN	80105c90	data	g_LibSnd_80105C90	Table used by _SsVmDoAllocate, VM_ALOC2_OBJ_E8, _SsVmDamperOff
 MAIN	80105c98	data	g_SsVmVSetUpData_80105C98	Table used by _SsVmVSetUp, _SsVabOpenHeadWithMode, VS_VH_OBJ_158
-MAIN	80105cd8	data	g_SharedData_80105CD8	State used by _SsVmInit, VM_INIT_OBJ_FC, vmNoiseOn
-MAIN	80105cda	data	g_SharedData_80105CDA	State used by _SsVmInit, VM_INIT_OBJ_FC, _SsVmVSetUp
-MAIN	80105cdc	data	g_SharedTable_80105CDC	Table used by SsUtGetProgAtr, SsUtKeyOnV, _SsVmDoAllocate
-MAIN	80105ce4	data	g_SharedTable_80105CE4	Table used by _SsVmKeyOn, vmNoiseOn, _SsVmKeyOnNow
-MAIN	80105ce8	data	g_SharedTable_80105CE8	Table used by SsUtGetVagAtr, SsUtKeyOnV, SsUtSetVagAtr
-MAIN	80105cec	data	g_SharedData_80105CEC	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	80105cf0	data	g_SharedData_80105CF0	State used by _SsVmInit, VM_INIT_OBJ_FC, _SsVabOpenHeadWithMode
+MAIN	80105cd8	data	g_LibSnd_80105CD8	State used by _SsVmInit, VM_INIT_OBJ_FC, vmNoiseOn
+MAIN	80105cda	data	g_LibSnd_80105CDA	State used by _SsVmInit, VM_INIT_OBJ_FC, _SsVmVSetUp
+MAIN	80105cdc	data	g_LibSnd_80105CDC	Table used by SsUtGetProgAtr, SsUtKeyOnV, _SsVmDoAllocate
+MAIN	80105ce4	data	g_LibSnd_80105CE4	Table used by _SsVmKeyOn, vmNoiseOn, _SsVmKeyOnNow
+MAIN	80105ce8	data	g_LibSnd_80105CE8	Table used by SsUtGetVagAtr, SsUtKeyOnV, SsUtSetVagAtr
+MAIN	80105cec	data	g_LibSnd_80105CEC	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
+MAIN	80105cf0	data	g_LibSnd_80105CF0	State used by _SsVmInit, VM_INIT_OBJ_FC, _SsVabOpenHeadWithMode
 MAIN	80105cf8	data	g_SsUtKeyOnVData_80105CF8	State used by SsUtKeyOnV, _SsVmKeyOn, _SsVmSelectToneAndVag
 MAIN	80105cf9	data	g_SsVmKeyOnData	State used by _SsVmKeyOn, _SsVmVSetUp
-MAIN	80105cfa	data	g_SharedData_80105CFA	State used by SsUtKeyOnV, _SsVmKeyOn, note2pitch
+MAIN	80105cfa	data	g_LibSnd_80105CFA	State used by SsUtKeyOnV, _SsVmKeyOn, note2pitch
 MAIN	80105cfb	data	g_SsUtKeyOnVData_80105CFB	State used by SsUtKeyOnV, _SsVmKeyOn
 MAIN	80105cfc	data	g_SsUtKeyOnVData_80105CFC	State used by SsUtKeyOnV, _SsVmKeyOn, vmNoiseOn
-MAIN	80105cfd	data	g_SharedData_80105CFD	State used by SsUtKeyOnV, _SsVmKeyOn, vmNoiseOn
+MAIN	80105cfd	data	g_LibSnd_80105CFD	State used by SsUtKeyOnV, _SsVmKeyOn, vmNoiseOn
 MAIN	80105cfe	data	g_SsVmVSetUpData_80105CFE	State used by _SsVmVSetUp
-MAIN	80105cff	data	g_SharedData_80105CFF	State used by SsUtGetVagAtr, SsUtKeyOnV, SsUtSetVagAtr
+MAIN	80105cff	data	g_LibSnd_80105CFF	State used by SsUtGetVagAtr, SsUtKeyOnV, SsUtSetVagAtr
 MAIN	80105d02	data	g_SsUtKeyOnVData_80105D02	State used by SsUtKeyOnV, _SsVmKeyOn, vmNoiseOn
-MAIN	80105d03	data	g_SharedData_80105D03	State used by SsUtKeyOnV, _SsVmKeyOn, vmNoiseOn
-MAIN	80105d04	data	g_SharedTable_80105D04	Table used by SsUtKeyOnV, _SsVmDoAllocate, VM_ALOC2_OBJ_E8
+MAIN	80105d03	data	g_LibSnd_80105D03	State used by SsUtKeyOnV, _SsVmKeyOn, vmNoiseOn
+MAIN	80105d04	data	g_LibSnd_80105D04	Table used by SsUtKeyOnV, _SsVmDoAllocate, VM_ALOC2_OBJ_E8
 MAIN	80105d05	data	g_SsUtKeyOnVData_80105D05	State used by SsUtKeyOnV, _SsVmKeyOn, vmNoiseOn
 MAIN	80105d06	data	g_SsUtKeyOnVData_80105D06	State used by SsUtKeyOnV, _SsVmKeyOn, vmNoiseOn
-MAIN	80105d07	data	g_SharedData_80105D07	State used by SsUtKeyOnV, _SsVmKeyOn, _SsVmAlloc
-MAIN	80105d08	data	g_SharedData_80105D08	State used by SsUtKeyOnV, _SsVmKeyOn, note2pitch
+MAIN	80105d07	data	g_LibSnd_80105D07	State used by SsUtKeyOnV, _SsVmKeyOn, _SsVmAlloc
+MAIN	80105d08	data	g_LibSnd_80105D08	State used by SsUtKeyOnV, _SsVmKeyOn, note2pitch
 MAIN	80105d09	data	g_SsUtKeyOnVData_80105D09	State used by SsUtKeyOnV, _SsVmKeyOn, note2pitch
-MAIN	80105d0a	data	g_SharedData_80105D0A	State used by SsUtKeyOnV, _SsVmKeyOn, vmNoiseOn
-MAIN	80105d0c	data	g_SharedData_80105D0C	State used by SsUtKeyOnV, _SsVmKeyOn, vmNoiseOn
+MAIN	80105d0a	data	g_LibSnd_80105D0A	State used by SsUtKeyOnV, _SsVmKeyOn, vmNoiseOn
+MAIN	80105d0c	data	g_LibSnd_80105D0C	State used by SsUtKeyOnV, _SsVmKeyOn, vmNoiseOn
 MAIN	80105d0e	data	g_SsUtKeyOnVData_80105D0E	State used by SsUtKeyOnV, _SsVmDoAllocate, _SsVmKeyOn
-MAIN	80105d10	data	g_SharedData_80105D10	State used by SsUtKeyOnV, _SsVmDoAllocate, VM_ALOC2_OBJ_E8
-MAIN	80105d18	data	g_SharedTable_80105D18	Table used by SsUtGetProgAtr, SsUtGetVagAtr, SsUtSetVagAtr
+MAIN	80105d10	data	g_LibSnd_80105D10	State used by SsUtKeyOnV, _SsVmDoAllocate, VM_ALOC2_OBJ_E8
+MAIN	80105d18	data	g_LibSnd_80105D18	Table used by SsUtGetProgAtr, SsUtGetVagAtr, SsUtSetVagAtr
 MAIN	80105d28	data	g_SsVmFlushData_80105D28	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
-MAIN	80105d30	data	g_SharedTable_80105D30	Table used by _SsVabOpenHeadWithMode, VS_VH_OBJ_158, VS_VH_OBJ_16C
+MAIN	80105d30	data	g_LibSnd_80105D30	Table used by _SsVabOpenHeadWithMode, VS_VH_OBJ_158, VS_VH_OBJ_16C
 MAIN	80105d40	data	g_SpuSetAnyVoiceData	Table used by _SpuSetAnyVoice
-MAIN	80105d70	data	g_SharedData_80105D70	State used by _SsVmInit, SsVabClose, VS_VH2_OBJ_34
-MAIN	80105d78	data	g_SharedTable_80105D78	Table used by SsVabClose, _SsVabOpenHeadWithMode, VS_VH_OBJ_158
+MAIN	80105d70	data	g_LibSnd_80105D70	State used by _SsVmInit, SsVabClose, VS_VH2_OBJ_34
+MAIN	80105d78	data	g_LibSnd_80105D78	Table used by SsVabClose, _SsVabOpenHeadWithMode, VS_VH_OBJ_158
 MAIN	80105dc0	data	g_SsVmInitData_80105DC0	data used by _SsVmInit
 MAIN	80105ec8	data	g_spu_initData_80105EC8	State used by _spu_init, SPU_OBJ_D4, SpuSetKey
 MAIN	80105eca	data	g_SpuSetKeyData_80105ECA	State used by SpuSetKey
 MAIN	80105ecc	data	g_SpuSetKeyData_80105ECC	State used by SpuSetKey
 MAIN	80105ece	data	g_SpuSetKeyData_80105ECE	State used by SpuSetKey
 MAIN	80105ee8	data	g_randData	State used by rand, srand
-MAIN	80105ef8	data	g_SharedTable_80105EF8	Table used by _putchar, PUTCHAR_OBJ_9C, _putchar_flash
+MAIN	80105ef8	data	g_LibC_80105EF8	Table used by _putchar, PUTCHAR_OBJ_9C, _putchar_flash
 MAIN	80105f18	data	g_InstallPadInterruptHandlerData_80105F18	State used by f_InstallPadInterruptHandler, f_RemovePadInterruptHandler
 MAIN	80105f1c	data	g_InstallPadInterruptHandlerData_80105F1C	State used by f_InstallPadInterruptHandler
 MAIN	80105f20	data	g_InstallPadInterruptHandlerData_80105F20	State used by f_InstallPadInterruptHandler
@@ -4048,5 +4120,5 @@ MAIN	801fe070	data	g_DiscBytesCooperativelyData	State used by f_ReadDiscBytesCoo
 MAIN	801fe0dc	data	g_CooperativeDiscReadData	State used by f_StartCooperativeDiscRead
 MAIN	801fe0dd	data	g_CooperativeData_801FE0DD	State used by f_StartCooperativeWorker
 MAIN	801fe0de	data	g_CooperativeData_801FE0DE	State used by f_StartCooperativeWorker
-MAIN	801fe0e0	data	g_SharedData_801FE0E0	State used by f_LoadCurrentAreaRuntimeWorker, f_UpdateTombaEquipmentChangeAction, f_UpdateTombaClothesTransformationAction
+MAIN	801fe0e0	data	g_LoadTaskState	State used by f_LoadCurrentAreaRuntimeWorker, f_UpdateTombaEquipmentChangeAction, f_UpdateTombaClothesTransformationAction
 MAIN	801fea00	data	g_CooperativeWorkerSchedulerData	data used by f_InitializeCooperativeWorkerScheduler

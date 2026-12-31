@@ -43,11 +43,16 @@ public class ImportTomba2Names extends GhidraScript {
         int joined = joinSplitFunctions();
         List<String> lines = Files.readAllLines(file.toPath(), StandardCharsets.UTF_8);
         int labels = 0, renamed = 0, created = 0, same = 0, different = 0, missing = 0;
+        TreeMap<Long, List<String>> areaNames = new TreeMap<>();
         TreeMap<String, Integer> skipped = new TreeMap<>();
         for (String line : lines) {
             monitor.checkCancelled();
             String[] row = line.split("\t");
             if (row.length < 4) {
+                continue;
+            }
+            if (row[2].equals("area")) {
+                areaNames.computeIfAbsent(Long.parseLong(row[1], 16), k -> new ArrayList<>()).add(row[0] + " " + row[3]);
                 continue;
             }
             Address at = address(row[0], Long.parseLong(row[1], 16));
@@ -106,6 +111,14 @@ public class ImportTomba2Names extends GhidraScript {
             else {
                 different++;
                 println("Kept " + function.getName() + " at " + at + ", file: " + name);
+            }
+        }
+        // An address has one label, so what each area uses the variable for goes into a comment.
+        for (var entry : areaNames.entrySet()) {
+            Address at = address("MAIN", entry.getKey());
+            String comment = at == null ? null : getEOLComment(at);
+            if (at != null && (comment == null || comment.startsWith("By area: "))) {
+                setEOLComment(at, "By area: " + String.join(", ", entry.getValue()));
             }
         }
         println("Renamed " + renamed + ", labels added " + labels + ", already named " + same + ", kept " + different

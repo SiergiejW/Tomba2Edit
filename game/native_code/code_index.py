@@ -5,11 +5,13 @@ Everything is read out of the export (decomp_view) by pattern - nothing here
 is a written description. SOP and OPN are not in the export; theirs comes from
 2Tombi2Decomp. US retail only, like both."""
 
+from functools import lru_cache
 import re
 
 from game.native_code import decomp_view as dv
 from game.native_code import local_names
 from game.native_code import matching_sources
+import resources
 
 # call -> (argument position, kind). Only a constant in that position counts:
 # an expression (uVar5) names no asset until the game runs.
@@ -65,7 +67,24 @@ def _rows(name, tag=None):
     return [l for l in dv._lines[start : end + 1] if not l.startswith('// WARNING')]
 
 
+@lru_cache(maxsize=1)
+def _own_addresses():
+    """{(image, routine): address} where the C has a name at another address than the symbol lists."""
+    out = {}
+    try:
+        with open(resources.bundled('data', 'labels', 'routine_addresses.tsv'), encoding='utf-8') as rows:
+            for row in rows:
+                if not row.startswith('#'):
+                    image, name, address = row.split()
+                    out[image, name] = int(address, 16)
+    except OSError:
+        pass
+    return out
+
+
 def _address(name, tag):
+    if (tag, name) in _own_addresses():
+        return _own_addresses()[tag, name]
     m = re.fullmatch(r'FUN_(?:\w+?__)?([0-9a-fA-F]{8})', name)
     if m:
         return int(m[1], 16)

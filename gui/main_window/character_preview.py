@@ -61,17 +61,23 @@ class Reader:
         self.vram = {}  # {chunk: (bytes, index image)}
         self.busy = False
 
-    def read(self, files, name, number, member=0, action=None, source=None):
-        """`files` is {area: (MAIN.EXE, overlay, TOMBA2.DAT, TOMBA2.IDX)}."""
+    def _changed(self, files):
+        """Whether a file is not the one read before. What was read from the old one is dropped."""
         stamp = {
             path: (os.stat(path).st_mtime_ns, os.stat(path).st_size)
             for paths in files.values()
             for path in (*paths, paths[2].with_name('TOMBA2.IMG'))
         }
-        if self.stamp is None or any(self.stamp.get(p, s) != s for p, s in stamp.items()):
+        changed = self.stamp is None or any(self.stamp.get(p, s) != s for p, s in stamp.items())
+        if changed:
             self.stages, self.vram, self.stamp = portrait.Stages(None), {}, {}
         self.stamp.update(stamp)
         self.stages.files = files.__getitem__
+        return changed
+
+    def read(self, files, name, number, member=0, action=None, source=None):
+        """`files` is {area: (MAIN.EXE, overlay, TOMBA2.DAT, TOMBA2.IDX)}."""
+        self._changed(files)
         speech = action if isinstance(action, Speech) else None
         if name == dialogues.STICKER:
             return self._sticker(files, member, speech)
@@ -96,14 +102,19 @@ class Reader:
                                      portrait.battle(name, stage.area)), 0
         else:
             frames, loop = stage.frames(actor, number)
+        if not motion and not (action and action.start):
+            take.stand(stage, actor)
+        return self._packed(files, stage, actor, take, frames, loop, clips, number, source, motion, speech)
+
+    def _packed(self, files, stage, actor, take, frames, loop, clips=(), number=None, source=None, motion=None,
+                speech=None):
+        """What CharacterPreview shows, from the parts of each tick and the effects of a Take."""
         ghost = set()
         if take.hold:
             addresses = take.hold.parts
             keys = dict.fromkeys((p.address, p.source) for parts in frames for p in parts)
             ghost = {i for i, (address, _) in enumerate(keys) if address in addresses}
-        if not motion and not (action and action.start):
-            take.stand(stage, actor)
-        model, poses, pivots, hidden, fades = stage.model(actor, frames)
+        model, poses, pivots, hidden, fades = stage.model(actor, frames, empty=take.draws)
         for i in ghost:
             group = model['groups'][i]
             for v in range(group.first_vertex, group.first_vertex + group.vertex_count):

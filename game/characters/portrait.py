@@ -503,9 +503,9 @@ class Stage:
         finally:
             world.restore(world_before)
 
-    def act(self, actor, start, prepare=((), 0), recording=None, handler=None):
+    def act(self, actor, start, prepare=((), 0), recording=None, handler=None, still=False):
         """The parts at each tick of an action (`sounds.Start`), run by the character's own code, or by
-        the routine `handler`."""
+        the routine `handler`. `still` allows an actor without parts."""
         world, at = self.world, actor.address
         read, write = world.mem.read, world.mem.write
         before = world.snapshot()
@@ -564,12 +564,14 @@ class Stage:
             if recording is not None:
                 recording.restore()
             world.restore(before)
-        if not any(out):
+        if not any(out) and not still:
             raise NoModel(_tr('This action could not be shown.'))
         return out
 
     def _put_tomba(self, at, ahead, above):
         """Tomba in front of the actor and in the same part of the level."""
+        if at == actor_sim.PLAYER:
+            return
         read, write = self.world.mem.read, self.world.mem.write
         yaw = (read(at + actor_sim.TURN + 2, 2) & 4095) * np.pi / 2048
         spot = self.world._position(at) + (np.cos(yaw) * ahead, 0, -np.sin(yaw) * ahead)
@@ -581,10 +583,11 @@ class Stage:
             write(actor_sim.PLAYER + 0x2E + 4 * n, 2, int(value) & 0xFFFF)
             write(event_preview.TOMBA_SCRATCH + 2 * n, 2, int(value) & 0xFFFF)
 
-    def model(self, actor, frames):
+    def model(self, actor, frames, empty=False):
         """(model for SMSTViewer, [transforms of each frame], pivots, [parts hidden in each frame],
         [{part: its colour} of each frame]). The character stands at the origin and faces the camera.
-        A part that fades is in the model twice: solid, and see-through for the frames with a colour."""
+        A part that fades is in the model twice: solid, and see-through for the frames with a colour. `empty` allows
+        an actor without parts, which is drawn by its effects alone."""
         solid = lambda p: (p.address, p.source, False)
         drawn = lambda p: (p.address, p.source, p.fade is not None)
         order = list(dict.fromkeys(solid(p) for parts in frames for p in parts))
@@ -599,7 +602,7 @@ class Stage:
             if order[group.index][2]:
                 first = group.first_vertex
                 out['vertex_colors'][first : first + group.vertex_count] = [[1.0] * 3] * group.vertex_count
-        if not out['faces']:
+        if not out['faces'] and not empty:
             raise NoModel(_tr('No model could be read for this character.'))
         poses, hidden, fades = [], [], []
         nothing = np.eye(3), np.zeros(3)

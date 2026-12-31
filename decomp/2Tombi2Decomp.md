@@ -46,7 +46,8 @@ part of what the function is for:
 - `g_StuckFishhookQuestNpcScript_80149564`: data, named by the routine that uses it and by how it is used.
 - `g_Tomba_x0DC`, `g_Save_x048`: the byte at that offset in Tomba's actor or in the saved game.
 - `g_AreaFile20`: pointer to file 20 of the area.
-- `g_SharedActorB`: a variable that each area uses for something else.
+- `g_SharedActorB`: a variable that each area uses for something else. The names per area, such as
+  `g_EvilPigActor` in the boss areas, are in the rows of kind `area`. Ghidra shows them in a comment.
 - `f_InitializeMineTomba_A01`: a call into an overlay by plain address.
 - `NotCode_8014DCAA`: data that Ghidra took for a function.
 

@@ -74,6 +74,7 @@ from icons.icons import (
 )
 from main import version
 from psx.vram_viewer import VRAMViewer
+from gui.main_window.find_actor import FindActorMixin
 from gui.main_window.common import _panel_player
 from gui.main_window.tree import TreeMixin
 from gui.main_window.viewers import ViewerDispatchMixin
@@ -101,6 +102,7 @@ from gui.i18n import tr as _tr, N_
 
 class MainWindow(
     TreeMixin,
+    FindActorMixin,
     ViewerDispatchMixin,
     LabelsMixin,
     ModelsMixin,
@@ -244,6 +246,9 @@ class MainWindow(
         # MAIN.EXE's texts, which stay empty if there is no MAIN.EXE.
         self.mainexe_viewer = MainExeViewer()
         self.bins_viewer = BinsViewer()
+        for viewer in (self.mainexe_viewer, self.bins_viewer):
+            viewer.code_view.find_actor.connect(self.find_actor)
+            viewer.code_view.play_routine.connect(self.play_routine)
         self.main_tabs = QTabWidget()
         self.level_panel = LevelEditorPanel()
         self.main_tabs.addTab(self.level_panel, _tr("Level Editor"))
@@ -638,6 +643,9 @@ class MainWindow(
         map_action = file_menu.addAction(_tr("Level Map..."))
         map_action.setStatusTip(_tr("Which level leads to which, and the levels without a way in or out"))
         map_action.triggered.connect(lambda: self.show_level_map())
+        moves_action = file_menu.addAction(_tr("Tomba's Moves..."))
+        moves_action.setStatusTip(_tr("Watch Tomba jump, run and attack with each weapon, with the code that runs"))
+        moves_action.triggered.connect(lambda: self.show_tomba_moves())
         file_menu.addAction(merge_action)
         file_menu.addSeparator()
         export_patch_action = QAction(_tr("Export Patch..."), self)

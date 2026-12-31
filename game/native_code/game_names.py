@@ -15,7 +15,7 @@ import resources
 _PATH = Path(resources.bundled('scripts', 'ghidra', 'tomba2_names.tsv'))
 # FUN_A0E__80114720, LAB_A0C__80124548, DAT_1f80024c, func_80109450. LAB_A0E__80125062_2 is 2 bytes further.
 _ADDRESS = re.compile(
-    r'\b(_?)(?:FUN|LAB|DAT|UNK|SUB|func|D|PTR(?:_\w+?)?)_(?:([A-Z0-9]+)__)?([0-9a-fA-F]{8})(?:_(\d))?\b'
+    r'\b(_?)(?:FUN|LAB|DAT|UNK|SUB|func|D|PTR(?:_\w+?)?)_(?:([A-Z0-9]+)__)?([0-9a-fA-F]{8})(?:_(\d))?\b(?:\._([123])_1_)?'
 )
 
 
@@ -81,10 +81,15 @@ def shown(text, tag=None):
 
     def name(m):
         address = int(m[3], 16) + int(m[4] or 0)
+        if m[5]:  # one byte of the variable, which can have a name of its own
+            byte = name_at(address + int(m[5]), m[2] or tag)
+            if byte:
+                return byte
         found = name_at(address, m[2] or tag)
         if not found and m[0].startswith('FUN_'):
             found = _split_from(address, m[2] or 'MAIN')
-        return m[1] + found if found else m[0]
+        rest = f'._{m[5]}_1_' if m[5] else ''
+        return m[1] + found + rest if found else m[0]
 
     text = _ADDRESS.sub(name, text)
     wrong = _corrected(tag)
@@ -98,6 +103,8 @@ def data_names(text, tag=None):
     out = {}
     for m in _ADDRESS.finditer(text or ''):
         address = int(m[3], 16) + int(m[4] or 0)
+        if m[5] and name_at(address + int(m[5]), m[2] or tag):
+            address += int(m[5])
         name = name_at(address, m[2] or tag)
         if name and not name.startswith(('f_', 'NotCode_')):
             out.setdefault(name, address)
