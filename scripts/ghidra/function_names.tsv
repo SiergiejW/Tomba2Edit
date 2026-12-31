@@ -199,7 +199,7 @@ A01	8012cd00	f_ConfigureEvilPigGateForCurrentArea	copy of f_ConfigureEvilPigGate
 A01	8012ce5c	f_OpenEvilPigDoor	copy of f_OpenEvilPigDoor
 A01	8012d0a4	f_EnterEvilPigDoor	copy of f_EnterEvilPigDoor
 A01	8012d2bc	f_DestroyEvilPigDoor	copy of f_DestroyEvilPigDoor
-A01	8012d6b0	f_UpdateEvilPigGateAnimatedTexture	copy of f_UpdateEvilPigGateAnimatedTexture
+A01	8012d6b0	f_UpdateEvilPigDoorAnimatedTexture	copy of f_UpdateEvilPigDoorAnimatedTexture
 A01	8012d7d0	f_UpdateObject08Actor	handler of object kind 08,65
 A01	8012d9e8	f_DrawOverlayGt4Batch	sends GT4 polygons
 A01	8012e014	f_UpdateAreaEffect00	effect table, update of number 0
@@ -585,7 +585,7 @@ A04	801231e0	f_ConfigureEvilPigGateForCurrentArea	copy of f_ConfigureEvilPigGate
 A04	8012333c	f_OpenEvilPigDoor	copy of f_OpenEvilPigDoor
 A04	80123584	f_EnterEvilPigDoor	copy of f_EnterEvilPigDoor
 A04	8012379c	f_DestroyEvilPigDoor	copy of f_DestroyEvilPigDoor
-A04	80123b90	f_UpdateEvilPigGateAnimatedTexture	copy of f_UpdateEvilPigGateAnimatedTexture
+A04	80123b90	f_UpdateEvilPigDoorAnimatedTexture	copy of f_UpdateEvilPigDoorAnimatedTexture
 A04	80123cb0	f_UpdateObject65Actor	handler of object kind 65
 A04	80123ec8	f_UpdateTinyMouseActor	handler of TinyMouse
 A04	80124148	f_TinyMouseScriptStep_80124148	called by the event script of TinyMouse
@@ -1178,7 +1178,7 @@ A06	80126834	f_ConfigureEvilPigGateForCurrentArea	copy of f_ConfigureEvilPigGate
 A06	80126990	f_OpenEvilPigDoor	copy of f_OpenEvilPigDoor
 A06	80126bd8	f_EnterEvilPigDoor	copy of f_EnterEvilPigDoor
 A06	80126df0	f_DestroyEvilPigDoor	copy of f_DestroyEvilPigDoor
-A06	801271e4	f_UpdateEvilPigGateAnimatedTexture	copy of f_UpdateEvilPigGateAnimatedTexture
+A06	801271e4	f_UpdateEvilPigDoorAnimatedTexture	copy of f_UpdateEvilPigDoorAnimatedTexture
 A06	8012779c	f_PotatoBugQuestNpcInteractionScriptStep_8012779C	called by the event script of PotatoBugQuestNpcInteraction
 A06	80127c28	f_UpdateCharlesActor	handler of Charles
 A06	80127e18	f_PotatoBugQuestNpcInteractionScriptStep_80127E18	called by the event script of PotatoBugQuestNpcInteraction
@@ -1668,8 +1668,8 @@ A08	80120bc8	f_UpdateTinyMouseActor	handler of TinyMouse
 A08	80121040	f_RunMaxDataMenuWorker	read in the code
 A08	80121110	f_MergeMaxDataFlags	read in the code
 A08	801211bc	f_CountMaxDataFlags	read in the code
-A08	80121208	f_UpdateObject4DState1_0	state of f_UpdateObject4DActor: +4 = 1, +5 = 0
-A08	801214fc	f_UpdateObject4DActor	handler of object kind 4D,C0
+A08	80121208	f_UpdateMinittaTunnelState1_0	state of f_UpdateMinittaTunnelActor: +4 = 1, +5 = 0
+A08	801214fc	f_UpdateMinittaTunnelActor	Minitta tunnel, rises out of the floor; Tomba gets tiny or normal again as he walks through it
 A08	80122544	f_UpdateTempleTowerActor	temple tower with a hole for the Pig Nose Panel
 A08	80122938	f_UpdateWaterTankRoomPropState1	state of f_UpdateWaterTankRoomPropActor: +4 = 1
 A08	80122998	f_GeyserPart_80122998	used only by Geyser
@@ -2030,7 +2030,7 @@ A0B	80113f94	f_CurrentAreaTiledBackgroundPart_80113F94	used only by CurrentAreaT
 A0B	801141b0	f_DrawTilemapLayerA0B	area of f_DrawCurrentAreaTilemapLayer
 A0B	801144f4	f_AddFreezingIcePiece	adds the next of four ice pieces
 A0B	80114608	f_UpdateFreezingTombaIceActor	ice that covers Tomba at once in the Ice Pig fight without the right suit
-A0B	80114aa8	f_UpdateObject08Actor	handler of object kind 08,80
+A0B	80114aa8	f_UpdateTiltingBarrelPlatformActor	platform with a barrel at each end, tilts to the side Tomba stands on
 A0B	80114cec	f_UpdateLedgeActor	invisible, makes a ledge that Tomba can stand on
 A0B	80114de8	f_CopyEvilPigCaptureDeformationVertices	copy of f_CopyEvilPigCaptureDeformationVertices
 A0B	80114ecc	f_UpdateEvilPigCaptureDeformation	copy of f_UpdateEvilPigCaptureDeformation
@@ -2100,10 +2100,10 @@ A0C	80114158	f_DrawOverlayGt4Batch_80114158	sends GT4 polygons
 A0C	801144d4	f_CurrentAreaEnvironmentPart_801144D4	used only by CurrentAreaEnvironment
 A0C	8011478c	f_CollectMeshCellsInTriangle	copy of f_CollectTrolleyMeshCellsInTriangle
 A0C	80114ccc	f_CurrentAreaEnvironmentPart_80114CCC	used only by CurrentAreaEnvironment
-A0C	80114cf8	f_UpdateObject01Actor	handler of object kind 01
-A0C	80114e00	f_UpdateObject08Actor	handler of object kind 08,36
-A0C	80115048	f_UpdateObject11Actor	handler of object kind 11,80
-A0C	80115228	f_UpdateObject00Actor	handler of object kind 00,47
+A0C	80114cf8	f_UpdateLampPostActor	glowing post under the lamp, Tomba can climb it
+A0C	80114e00	f_UpdateTiltingPlatformActor	wooden platform that tilts to the side Tomba stands on
+A0C	80115048	f_UpdateSwingSwordActor	sword stuck in the wall that bends when Tomba hangs on its handle
+A0C	80115228	f_UpdateLampActor	lamp on top of the lamp post
 A0C	80116fac	f_RunScriptStep	its step counter is the event script one (+0x78)
 A0C	8011703c	f_RunScriptStep_8011703C	its step counter is the event script one (+0x78)
 A0C	80117194	f_PlayAreaDialogueVoiceSegmentA0C	area of f_PlayAreaDialogueVoiceSegment
@@ -2170,7 +2170,7 @@ A0D	801139ec	f_DrawOverlayGt4Batch_801139EC	sends GT4 polygons
 A0D	80113d68	f_CurrentAreaEnvironmentPart_80113D68	used only by CurrentAreaEnvironment
 A0D	80114020	f_CollectMeshCellsInTriangle	copy of f_CollectTrolleyMeshCellsInTriangle
 A0D	80114560	f_CurrentAreaEnvironmentPart_80114560	used only by CurrentAreaEnvironment
-A0D	8011458c	f_UpdateObject11Actor	handler of object kind 11,E2
+A0D	8011458c	f_UpdateSwingPoleActor	pole sticking out of the wall that bends when Tomba hangs on it
 A0D	80114760	f_UpdateBridgeState1	state of f_UpdateBridgeActor: +4 = 1
 A0D	801149f0	f_UpdateBridgeActor	handler of Bridge
 A0D	80116810	f_RunScriptStep	its step counter is the event script one (+0x78)
@@ -2179,7 +2179,7 @@ A0D	80116980	f_CurrentAreaTiledBackgroundPart_80116980	used only by CurrentAreaT
 A0D	80116b9c	f_DrawTilemapLayerA0D	area of f_DrawCurrentAreaTilemapLayer
 A0D	80116ee0	f_PlayAreaDialogueVoiceSegmentA0D	area of f_PlayAreaDialogueVoiceSegment
 A0D	80116fc8	f_LoadAreaAudioResourcesA0D	area of f_LoadAreaAudioResources
-A0D	80116ffc	f_UpdateObject51Actor	handler of object kind 51
+A0D	80116ffc	f_UpdateFallingStalactiteActor	falls from above Tomba's place and shatters on the ground or on him
 A0D	80117378	f_UpdateEarthEvilPigDetachedPartsState1_2	state of f_UpdateEarthEvilPigDetachedPartsActor: +4 = 1, +5 = 2
 A0D	801173cc	f_UpdateLedgeActor	invisible, makes a ledge that Tomba can stand on
 A0E	80109308	f_ResolveObjectContact	calls the contact routines: f_TestActorCylinderContactWithAngle
@@ -2300,13 +2300,13 @@ A0F	80115ff4	f_CollectMeshCellsInTriangle	copy of f_CollectTrolleyMeshCellsInTri
 A0F	80116534	f_CurrentAreaEnvironmentPart_80116534	used only by CurrentAreaEnvironment
 A0F	80116560	f_CurrentAreaTiledBackgroundPart_80116560	used only by CurrentAreaTiledBackground
 A0F	80116778	f_DrawTilemapLayerA0F	area of f_DrawCurrentAreaTilemapLayer
-A0F	80116abc	f_Object2_4_00Part_80116ABC	used only by Object2_4_00
-A0F	80116c2c	f_UpdateObject2_4_00Actor	handler of object kind 00,07
-A0F	80116e5c	f_Object2_4_00Part_80116E5C	used only by Object2_4_00
-A0F	801175b8	f_Object2_4_00Part_801175B8	used only by Object2_4_00
+A0F	80116abc	f_DrawRopeRollerRope	draws the rope from both ends to the roller
+A0F	80116c2c	f_UpdateRopeRollerActor	handle under three wheels; Tomba hangs on it and spins to roll along the rope
+A0F	80116e5c	f_RopeRollerPart_80116E5C	used only by RopeRoller
+A0F	801175b8	f_RopeRollerPart_801175B8	used only by RopeRoller
 A0F	801175c0	f_DrawActorTexturedCard	builds one textured quad
-A0F	80117a64	f_InitializeObject2_4_00Actor	state of f_UpdateObject2_4_00Actor: +4 = 0
-A0F	80117c70	f_UpdateObject2_4_00Actor_80117C70	handler of object kind 00,17
+A0F	80117a64	f_InitializeObject00Actor	state of f_UpdateObject00Actor: +4 = 0
+A0F	80117c70	f_UpdateObject00Actor	handler of object kind 00,17
 A0F	80117fa4	f_UpdateTabbyActor	handler of Tabby
 A0F	80118250	f_TabbyScriptStep_80118250	called by the event script of Tabby
 A0F	80118264	f_TabbyScriptStep_80118264	called by the event script of Tabby
@@ -2521,7 +2521,7 @@ A0L	8010ec30	f_WinScriptStep_8010EC30	called by the event script of Win
 A0L	8010ef28	f_WinScriptStep_8010EF28	called by the event script of Win
 A0L	8010f250	f_WinPart_8010F250	used only by Win
 A0L	8010f34c	f_UpdateWinActor	handler of Win
-A0L	8010f56c	f_UpdateObject2FActor	handler of object kind 2F,4D,6B
+A0L	8010f56c	f_UpdateEndingBaronActor	Baron in the ending; its model file is Baron Model
 A0L	8010fa48	f_UpdateEndingGranActor	character shown in the ending
 A0L	8010fc58	f_UpdateEndingArkActor	character shown in the ending
 A0L	8010fdb4	f_UpdateEndingMinerActor	character shown in the ending

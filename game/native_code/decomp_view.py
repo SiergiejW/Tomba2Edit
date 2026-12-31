@@ -13,8 +13,10 @@ from game.native_code import local_names
 import resources
 
 _PATH = Path(resources.bundled('decomp', 'MAIN.EXE_US_DECOMP.c'))
-_index = None
+_index = None  # {name: line of its first body}
 _lines = None
+_defs = []  # (name, line) of every body, in file order
+_bodies = None
 _DEF = re.compile(r'^[A-Za-z_][^;=]*?\b([A-Za-z_]\w*)\s*\(')
 
 
@@ -38,7 +40,58 @@ def _load():
             continue
         m = _DEF.match(line)
         if m and any(_lines[k].strip() == '{' for k in range(n + 1, min(n + 4, len(_lines)))):
+            _defs.append((m.group(1), n))
             _index.setdefault(m.group(1), n)
+
+
+# The images in the order the export has them.
+_ORDER = ['MAIN', *('A0' + c for c in '0123456789ABCDEFGHIJKL'), 'CRD', 'DEMO', 'GAME']
+_ANCHOR = re.compile(r'FUN_(?:([A-Z0-9]+)__)?[0-9a-f]{8}')
+
+
+def bodies():
+    """{(image, name): line}. Overlays have routines with the same name, each with its own body.
+    The export lists one image after another, so a name of no known image is in the one around it."""
+    global _bodies
+    _load()
+    if _bodies is None:
+        from game.native_code import matching_sources
+
+        out, here = {}, 'MAIN'
+        at = [
+            (n, m[1] or 'MAIN')
+            for n, m in ((n, _ANCHOR.fullmatch(name)) for n, (name, _line) in enumerate(_defs))
+            if m
+        ]
+        for (n, tag), (stop, following) in zip([(0, 'MAIN')] + at, at + [(len(_defs), None)]):
+            here = tag
+            # A03 has no numbered routine of its own, so it can also be inside a border.
+            ahead = _ORDER[_ORDER.index(tag) + 1 : _ORDER.index(following) + 1] if following else []
+            for name, line in _defs[n:stop]:
+                if not _ANCHOR.fullmatch(name):
+                    for image in ahead:
+                        if any(
+                            name in known(image) and name not in known(here)
+                            for known in (_overlay_names, matching_sources.symbols)
+                        ):
+                            here = image  # past the border already
+                            ahead = ahead[ahead.index(image) + 1 :]
+                            break
+                key, again = (here, name), 2
+                while key in out:  # a few library names occur twice in MAIN.EXE
+                    key, again = (here, f'{name} ({again})'), again + 1
+                out[key] = line
+        _bodies = out
+    return _bodies
+
+
+def body_line(name, tag=None):
+    """The line of routine `name` as image `tag` has it, else MAIN.EXE's, else the first, else None."""
+    found = bodies()
+    for image in (tag, 'MAIN'):
+        if (image, name) in found:
+            return found[image, name]
+    return _index.get(name)
 
 
 def function_text(tag, address, symbol_name=None):
@@ -51,8 +104,8 @@ def function_text(tag, address, symbol_name=None):
     named = symbol_name if address == 0 or own.get(symbol_name) == address else None
     mapped = next((name for name, at in own.items() if at == address), None)
     for name in (named, mapped, f'FUN_{tag}__{address:08x}', f'FUN_{address:08x}'):
-        if name and name in _index:
-            start = _index[name]
+        start = body_line(name, tag) if name else None
+        if start is not None:
             end = start
             while end < len(_lines) and _lines[end] != '}':
                 end += 1
@@ -66,11 +119,16 @@ def function_text(tag, address, symbol_name=None):
             rows = [l for l in _lines[first : end + 1] if not l.startswith('// WARNING')]
             while rows and not rows[0].strip():  # the export's blank lines before its comment
                 rows.pop(0)
-            return local_names.readable(_defined('\n'.join(rows)))
+            return local_names.readable(_defined('\n'.join(rows)), tag)
     from game.native_code import matching_sources
 
     text = matching_sources.function_text(tag, address)
-    return text and local_names.readable(text)
+    if text is None:
+        name = next((n for n, at in matching_sources.symbols(tag).items() if at == address), None)
+        start = bodies().get((tag, name))
+        if start is not None:
+            text = _defined('\n'.join(_lines[start : _lines.index('}', start) + 1]))
+    return text and local_names.readable(text, tag)
 
 
 _SIZES = {None: 'u8', '1': 'u8', '2': 'u16', '4': 'u32', '8': 'u64'}

@@ -173,9 +173,9 @@ class ViewLayout:
 
     @property
     def weather(self):
-        """Where rain, snow and blowing clouds show: the clean view, or a textured
-        quad's perspective pane. None in every view meant for working in."""
-        return self.rect(5) if self.looks.get(5, self.mode) in (0, 4, 6) else None
+        """Where rain, snow and blowing clouds show: the textured perspective, alone or in a quad. None in
+        a wireframe view or one of the vertex colours."""
+        return self.rect(5) if self.looks.get(5, self.mode) in (0, 4, 5, 6) else None
 
     def draw_pane(self, key, draw):
         """Run `draw` with the camera and the GL viewport of one pane."""

@@ -2209,6 +2209,9 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
         clouds = getattr(self, 'native_clouds', None)
         if clouds is not None and self.views.weather is not None:
             self.views.draw_pane(5, clouds.draw_gl)
+        falling = getattr(self, 'native_snow', None)
+        if falling is not None and self.views.weather is not None and not self._grabbing:
+            self.views.draw_pane(5, falling.draw_gl)
         # Share one depth read, and only request it once a symbol is on screen.
         self._symbol_depth = None
         self._sync_badges()

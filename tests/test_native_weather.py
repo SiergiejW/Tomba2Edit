@@ -147,5 +147,28 @@ class NativeWeatherTests(unittest.TestCase):
         self.assertIsNone(depth_cue.profile(scene))
 
 
+class WeatherViewTests(unittest.TestCase):
+    def test_textured_perspective_views_show_the_weather(self):
+        from types import SimpleNamespace
+        from gui.level.view_layout import ViewLayout
+
+        for mode in range(10):
+            layout = SimpleNamespace(looks={}, mode=mode, rect=lambda key: key)
+            self.assertEqual(ViewLayout.weather.fget(layout) is not None, mode in (0, 4, 5, 6), mode)
+        layout = SimpleNamespace(looks={5: 2}, mode=5, rect=lambda key: key)
+        self.assertIsNone(ViewLayout.weather.fget(layout))
+
+    def test_shapes_of_flakes_and_drops(self):
+        import numpy as np
+        from gui.level.drawing.native_snow import drop_shapes, flake_shapes
+
+        corners, _ = flake_shapes(np.array([(10.0, 20.0)]), np.array([2.0]))
+        self.assertEqual(corners[0].tolist(), [[10, 20], [12, 20], [10, 22], [12, 22]])
+        corners, colours = drop_shapes(np.array([(5.0, 0.0)]), np.array([(5.0, 8.0)]), 2)
+        self.assertEqual(np.ptp(corners[0], axis=0).tolist(), [2, 8])
+        self.assertGreater(colours[0, 0, 0], colours[0, 3, 0])
+        self.assertTrue(np.isfinite(drop_shapes(np.zeros((1, 2)), np.zeros((1, 2)), 1)[0]).all())
+
+
 if __name__ == '__main__':
     unittest.main()

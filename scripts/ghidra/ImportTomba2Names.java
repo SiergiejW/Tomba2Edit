@@ -1,7 +1,8 @@
 // Names the functions and data of Tomba! 2 (US retail, SCUS-94454) from tomba2_names.tsv.
 // Only default names (FUN_..., DAT_...) are replaced. Names that were set by hand are kept,
 // and a different name in the file is printed to the console. The last column of a line is a wrong
-// name from an earlier version of the file, which is replaced too.
+// name from an earlier version of the file, which is replaced too. So are names this script gave
+// while the routine's purpose was unknown, such as f_UpdateObject13Actor.
 // Script arguments (optional): path of the .tsv, which is otherwise expected next to this script.
 // Sources: Tomba2Edit (SiergiejW, Tomba Club) and 2Tombi2Decomp (afsenovilla).
 //@category Tomba2
@@ -10,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.address.Address;
@@ -19,6 +21,9 @@ import ghidra.program.model.symbol.SourceType;
 import ghidra.program.model.symbol.Symbol;
 
 public class ImportTomba2Names extends GhidraScript {
+
+    private static final Pattern PARTIAL =
+            Pattern.compile("f_.*(Object[0-9]|State[0-9]|(Part|Step|Actor)_80[0-9A-F]{6}$).*");
 
     @Override
     public void run() throws Exception {
@@ -77,7 +82,9 @@ public class ImportTomba2Names extends GhidraScript {
             }
             else if (function.getSymbol().getSource() == SourceType.DEFAULT
                     || function.getName().startsWith("FUN_")
-                    || row.length > 5 && function.getName().equals(row[5])) {
+                    || row.length > 5 && function.getName().equals(row[5])
+                    || function.getSymbol().getSource() == SourceType.IMPORTED
+                            && PARTIAL.matcher(function.getName()).matches()) {
                 function.setName(name, SourceType.IMPORTED);
                 renamed++;
             }

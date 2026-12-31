@@ -1,9 +1,9 @@
-# Names for decompiled variables, chosen by hand: routine, Ghidra's name, new name (tab separated).
+# Names for decompiled variables, chosen by hand: BIN (or MAIN), routine, Ghidra's name, new name (tab separated).
 # A variable that holds unrelated values one after another takes one name for each, in code order: ticks,frame
-f_UpdateEvilPigBattleTextureAnimation	bVar1	ticks_left,frame
-f_UpdateEvilPigBattleTextureAnimation	puVar2	timer_to_clear
-f_UpdateEvilPigBattleTextureAnimation	pcVar3	script_pos
-f_UpdateEvilPigBattleTextureAnimation	iVar4	clut_data
-f_UpdateEvilPigBattleTextureAnimation	pbVar5	timer
-f_UpdateEvilPigBattleTextureAnimation	ppuVar6	anim_script
-f_UpdateEvilPigBattleTextureAnimation	psVar8	anim_pos
+A0A	f_UpdateEvilPigBattleTextureAnimation	bVar1	ticks_left,frame
+A0A	f_UpdateEvilPigBattleTextureAnimation	puVar2	timer_to_clear
+A0A	f_UpdateEvilPigBattleTextureAnimation	pcVar3	script_pos
+A0A	f_UpdateEvilPigBattleTextureAnimation	iVar4	clut_data
+A0A	f_UpdateEvilPigBattleTextureAnimation	pbVar5	timer
+A0A	f_UpdateEvilPigBattleTextureAnimation	ppuVar6	anim_script
+A0A	f_UpdateEvilPigBattleTextureAnimation	psVar8	anim_pos

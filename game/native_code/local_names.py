@@ -128,29 +128,28 @@ def _from_routine(name):
 
 @lru_cache(maxsize=1)
 def _chosen():
-    """{(routine, original): [name of each group, in code order]} of the names chosen by hand."""
+    """{(image, routine, original): [name of each group, in code order]} of the names chosen by hand."""
     out = {}
     try:
         with open(resources.bundled('data', 'labels', 'local_names.tsv'), encoding='utf-8') as rows:
             for row in rows:
                 cells = row.rstrip('\n').split('\t')
-                if len(cells) >= 3 and not row.startswith('#'):
-                    out[cells[0], cells[1]] = cells[2].split(',')
+                if len(cells) >= 4 and not row.startswith('#'):
+                    out[tuple(cells[:3])] = cells[3].split(',')
     except OSError:
         pass
     return out
 
 
 @lru_cache(maxsize=None)
-def _parameters(routine, depth=2):
+def _parameters(routine, depth=2, tag=None):
     """The names of the routine's parameters. A numbered one is named by what the routine does with
     it, following `depth` levels of calls, else None."""
     if routine in _ARGUMENTS:
         return _ARGUMENTS[routine]
     from game.native_code import decomp_view as dv
 
-    dv._load()
-    at = dv._index.get(routine)
+    at = dv.body_line(routine, tag)
     if at is None:
         return ()
     head = ''
@@ -167,7 +166,7 @@ def _parameters(routine, depth=2):
         rows = [line for line in dv._lines[at : end + 1] if not line.startswith('//')]
         try:
             r = _Routine(dv._defined('\n'.join(rows)))
-            namer = _Namer(r, r.groups(), depth - 1)
+            namer = _Namer(r, r.groups(), depth - 1, tag)
             names = namer.run()
             for k in reversed(range(len(namer.groups))):
                 if namer.groups[k][0] in r.params:
@@ -527,9 +526,10 @@ class _Routine:
 
 
 class _Namer:
-    def __init__(self, routine, groups, depth=2):
+    def __init__(self, routine, groups, depth=2, tag=None):
         self.r = routine
         self.depth = depth
+        self.tag = tag
         self.T = routine.tokens
         self.match = routine.match
         self.groups = [(v, g) for v, gs in groups.items() for g in gs]
@@ -611,7 +611,7 @@ class _Namer:
                     seen.add(int(self.T[n + 2]))
                 call = self._call_argument(n)
                 if call:
-                    given = _parameters(call[0], self.depth)
+                    given = _parameters(call[0], self.depth, self.tag)
                     if call[1] < len(given) and given[call[1]] in ('actor', 'controller', 'tomba', 'pickup'):
                         out.add(k)
             # State bytes together with a position are the actor layout and no other.
@@ -915,7 +915,7 @@ class _Namer:
         for n in self.groups[k][1]:
             call = self._call_argument(n)
             if call:
-                given = _parameters(call[0], self.depth)
+                given = _parameters(call[0], self.depth, self.tag)
                 if call[1] < len(given) and given[call[1]]:
                     votes[given[call[1]]] += 2
             left = n - 1
@@ -1060,7 +1060,7 @@ class _Namer:
         self._stack_neighbours(final)
         places = Counter()
         for k, (v, _g) in enumerate(self.groups):  # names chosen by hand
-            chosen = _chosen().get((self.r.name, v))
+            chosen = _chosen().get((self.tag, self.r.name, v))
             if chosen:
                 final[k] = chosen[min(places[v], len(chosen) - 1)]
             places[v] += 1
@@ -1130,13 +1130,14 @@ def _rewrite(r, namer, names):
 
 
 @lru_cache(maxsize=512)
-def readable(text):
-    """The C of one routine with its numbered variables named. Unchanged when it cannot be read."""
+def readable(text, tag=None):
+    """The C of one routine with its numbered variables named. `tag`: the
+    image it is in. Unchanged when it cannot be read."""
     try:
         r = _Routine(text)
         if not r.types:
             return text
-        namer = _Namer(r, r.groups())
+        namer = _Namer(r, r.groups(), tag=tag)
         return _rewrite(r, namer, namer.run())
     except (_Unreadable, IndexError, KeyError, RecursionError):
         return text

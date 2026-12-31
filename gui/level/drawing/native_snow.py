@@ -18,6 +18,7 @@ Area effect 0x500 (spawned by the ranch's scene controller 0x801169E8) has two r
 The editor's Animate switch runs it.
 """
 
+import ctypes
 import random
 
 import numpy as np
@@ -157,9 +158,11 @@ class IcePigSnow:
         return ((self.points + delta) & CUBE) + origin
 
 
-from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer
-from PyQt6.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPen
-from PyQt6.QtWidgets import QWidget
+from OpenGL import GL
+from PyQt6.QtCore import QObject, QTimer
+from PyQt6.QtOpenGL import QOpenGLBuffer, QOpenGLShader, QOpenGLVertexArrayObject
+
+from gui import gl_draw
 
 # By chunk: the cursed areas only.
 EFFECTS = {8: KujaraSnow, 12: TempleRain, 15: IcePigSnow, 30: KujaraSnow}
@@ -172,9 +175,46 @@ class CloneSnow(KujaraSnow):
         )
 
 
-class WeatherOverlay(QWidget):
-    """Paints the area's weather over a LevelViewer, projected with its own camera, ticking at 30
-    Hz. `view` is the choice in the Rooms box: a room's scene number, "all", or something
+_VERTEX = """
+#version 330 core
+layout(location = 0) in vec2 at;
+layout(location = 1) in vec4 color;
+out vec4 shade;
+void main() { gl_Position = vec4(at, 0.0, 1.0); shade = color; }
+"""
+_FRAGMENT = """
+#version 330 core
+in vec4 shade;
+out vec4 outColor;
+void main() { outColor = shade; }
+"""
+# The two triangles of a four-cornered shape.
+_CORNERS = np.array([0, 1, 2, 2, 1, 3])
+
+
+def flake_shapes(at, sizes):
+    """(corners, colours) of squares, `at` being their top left: (n, 4, 2) pixels and (n, 4, 4) RGBA."""
+    steps = np.array([(0, 0), (1, 0), (0, 1), (1, 1)], dtype=np.float64)
+    corners = at[:, None] + steps[None] * sizes[:, None, None]
+    return corners, np.ones((len(at), 4, 4))
+
+
+def drop_shapes(heads, tails, width):
+    """The same for lines `width` pixels thick: white at the head, grey at the tail, half see-through."""
+    along = tails - heads
+    length = np.maximum(np.hypot(along[:, 0], along[:, 1]), 1e-6)
+    side = np.stack([-along[:, 1], along[:, 0]], axis=1) / length[:, None] * width / 2
+    corners = np.stack([heads - side, heads + side, tails - side, tails + side], axis=1)
+    colours = np.ones((len(heads), 4, 4))
+    colours[:, 2:, :3] = 128 / 255
+    colours[:, :, 3] = 128 / 255
+    return corners, colours
+
+
+class WeatherOverlay(QObject):
+    """Draws the area's weather over a LevelViewer, projected with its own camera, ticking at 30
+    Hz. The view calls draw_gl() in its frame: a widget on top makes Qt put the whole window together
+    again each time. `view` is the choice in the Rooms box: a room's scene number, "all", or something
     outdoors.
     """
 
@@ -184,11 +224,10 @@ class WeatherOverlay(QWidget):
         self.view = view
         self.effect = None
         self._rooms = None
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.snow_enabled = True
+        self.program = self.vao = self.buffer = None
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
-        self.hide()
 
     def run(self, chunk, on, clone_weather=0, native=None):
         kind = EFFECTS.get(chunk)
@@ -219,13 +258,10 @@ class WeatherOverlay(QWidget):
         self.snow_enabled = True if native is None else native['snow']
         self._rooms = None
         if on:
-            self._fit()
-            self.show()
-            self.raise_()
             self.timer.start(33)
         else:
             self.timer.stop()
-            self.hide()
+        self.viewer.update()
 
     def _tick(self):
         if self.viewer.animate_action.isChecked():
@@ -233,13 +269,8 @@ class WeatherOverlay(QWidget):
             clouds = getattr(self.viewer, 'native_clouds', None)
             if clouds is not None:
                 clouds.advance()
-        self._fit()
-        self.update()
-
-    def _fit(self):
-        pane = self.viewer.views.weather
-        if pane is not None:
-            self.setGeometry(pane)
+            if self.viewer.views.weather is not None:
+                self.viewer.update()
 
     def _room_boxes(self):
         """[(low, high)] in GL units of every room, to keep the weather out of them."""
@@ -254,15 +285,14 @@ class WeatherOverlay(QWidget):
             self._rooms = scene, [(v.min(axis=0), v.max(axis=0)) for v in map(np.concatenate, rooms.values())]
         return self._rooms[1]
 
-    def paintEvent(self, _event):
+    def _shapes(self):
+        """(corners, colours) of what falls in front of the camera, as flake_shapes() gives them but in
+        clip space, or None."""
         from gui.level.level_viewer import UNIT_SCALE
 
         view = self.view()
         if self.effect is None or self.viewer.scene is None or isinstance(view, int) or not self.snow_enabled:
-            return  # one room: indoors
-        views = self.viewer.views
-        if views.weather is None:
-            return
+            return None  # one room: indoors
         cam = self.viewer.camera_controls
         e, f = cam._eye(), cam._forward()
         camera = (e[2] * UNIT_SCALE, -e[1] * UNIT_SCALE, e[0] * UNIT_SCALE)  # GL -> game axes
@@ -274,46 +304,77 @@ class WeatherOverlay(QWidget):
             else [(p,) for p in self.effect.flakes(camera, forward)]
         )
         if not len(shapes):
-            return
-        world = np.array([[(p[2], -p[1], p[0]) for p in s] for s in shapes], dtype=np.float64) / UNIT_SCALE
+            return None
+        world = np.array(shapes, dtype=np.float64)[:, :, [2, 1, 0]] * (1, -1, 1) / UNIT_SCALE
         if view == "all":
             for low, high in self._room_boxes():
                 world = world[~((world[:, 0] >= low) & (world[:, 0] <= high)).all(axis=1)]
-        before, views.drawing = views.drawing, 5  # the perspective pane's own camera, whichever is active
-        try:
-            mvp = np.array(self.viewer._model_view_projection().data(), dtype=np.float64).reshape(4, 4).T
-        finally:
-            views.drawing = before
+        mvp = np.array(self.viewer._model_view_projection().data(), dtype=np.float64).reshape(4, 4).T
         clip = np.concatenate([world, np.ones(world.shape[:2] + (1,))], axis=2) @ mvp.T
-        w, h = self.width(), self.height()
-        scale = max(1, round(w / 320))  # the game's pixels on a 320-wide screen
-        eye = np.array(e)
-        with QPainter(self) as painter:
-            self._draw_particles(painter, rain, clip, world, eye, f, w, h, scale)
+        seen = (clip[:, :, 3] > 1e-6).all(axis=1)
+        clip, world = clip[seen], world[seen]
+        pane = self.viewer.views.weather
+        size = np.array((pane.width(), pane.height()), dtype=np.float64)
+        at = (clip[:, :, :2] / clip[:, :, 3:] * (1, -1) + 1) * 0.5 * size
+        seen = ((at[:, 0] >= 0) & (at[:, 0] < size)).all(axis=1)
+        at, world = at[seen], world[seen]
+        if not len(at):
+            return None
+        # The game's pixels on a 320-wide screen.
+        scale = max(1, round(pane.width() / 320)) * self.viewer.particle_scale
+        if rain:
+            tails = at[:, 0] + (at[:, 1] - at[:, 0]) * self.viewer.particle_scale
+            corners, colours = drop_shapes(at[:, 0], tails, scale)
+        else:
+            near = (world[:, 0] - np.array(e)) @ np.asarray(f) * UNIT_SCALE < 0x600
+            corners, colours = flake_shapes(at[:, 0], np.where(near, 2, 1) * scale)
+        return (corners / size * 2 - 1) * (1, -1), colours
 
-    def _draw_particles(self, painter, rain, clip, world, eye, f, w, h, scale):
-        from gui.level.level_viewer import UNIT_SCALE
+    def draw_gl(self):
+        """Over the whole picture, in the viewport of the perspective pane (ViewLayout.draw_pane)."""
+        shapes = self._shapes() if self.timer.isActive() else None
+        if shapes is None or not self._prepare():
+            return
+        corners, colours = shapes
+        colours[:, :, 3] *= self.viewer.weather_opacity
+        data = np.concatenate([corners, colours], axis=2)[:, _CORNERS].reshape(-1, 6).astype(np.float32)
+        cull, depth = GL.glIsEnabled(GL.GL_CULL_FACE), GL.glIsEnabled(GL.GL_DEPTH_TEST)
+        GL.glDisable(GL.GL_CULL_FACE)
+        GL.glDisable(GL.GL_DEPTH_TEST)
+        GL.glEnable(GL.GL_BLEND)
+        GL.glBlendEquation(GL.GL_FUNC_ADD)
+        GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
+        self.program.bind()
+        self.vao.bind()
+        self.buffer.bind()
+        self.buffer.allocate(data.tobytes(), data.nbytes)
+        gl_draw.draw_arrays(GL.GL_TRIANGLES, 0, len(data))
+        self.buffer.release()
+        self.vao.release()
+        self.program.release()
+        if cull:
+            GL.glEnable(GL.GL_CULL_FACE)
+        if depth:
+            GL.glEnable(GL.GL_DEPTH_TEST)
 
-        painter.setOpacity(self.viewer.weather_opacity)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        scale *= self.viewer.particle_scale
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(255, 255, 255))
-        for ends, point in zip(clip, world[:, 0] if len(world) else ()):
-            if (ends[:, 3] <= 1e-6).any():
-                continue
-            on_screen = [QPointF((x / cw + 1) * 0.5 * w, (1 - y / cw) * 0.5 * h) for x, y, _z, cw in ends]
-            head = on_screen[0]
-            if not (0 <= head.x() < w and 0 <= head.y() < h):
-                continue
-            if rain:
-                tail = head + (on_screen[1] - head) * self.viewer.particle_scale
-                shade = QLinearGradient(head, tail)
-                shade.setColorAt(0, QColor(255, 255, 255, 128))
-                shade.setColorAt(1, QColor(128, 128, 128, 128))
-                painter.setPen(QPen(QBrush(shade), scale))
-                painter.drawLine(head, tail)
-            else:
-                near = np.dot(point - eye, np.asarray(f)) * UNIT_SCALE < 0x600
-                size = (2 if near else 1) * scale
-                painter.drawRect(QRectF(head.x(), head.y(), size, size))
+    def _prepare(self):
+        """Make the shader and the buffer with the first frame. False if the shader does not build."""
+        if self.program is None:
+            self.program = gl_draw.ShaderProgram()
+            self.program.addShaderFromSourceCode(QOpenGLShader.ShaderTypeBit.Vertex, _VERTEX)
+            self.program.addShaderFromSourceCode(QOpenGLShader.ShaderTypeBit.Fragment, _FRAGMENT)
+            if not self.program.link():
+                print("Weather shader failed:", self.program.log())
+                return False
+            self.vao = QOpenGLVertexArrayObject()
+            self.vao.create()
+            self.buffer = QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer)
+            self.buffer.create()
+            self.vao.bind()
+            self.buffer.bind()
+            for slot, count, start in ((0, 2, 0), (1, 4, 8)):
+                GL.glEnableVertexAttribArray(slot)
+                GL.glVertexAttribPointer(slot, count, GL.GL_FLOAT, False, 24, ctypes.c_void_p(start))
+            self.vao.release()
+            self.buffer.release()
+        return self.program.isLinked()
