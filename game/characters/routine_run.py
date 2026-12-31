@@ -94,6 +94,8 @@ def _runs_an_actor(stage, node, address):
 
 def roles(stage, image, name):
     """The actors for a routine: those of the area first, then ones that only events create."""
+    if not address_of((image, name)):
+        return []
     overlay = game_build.area_image(stage.area)
     program = stage.overlay if game_build.current().identity else None
     here = cast(stage)

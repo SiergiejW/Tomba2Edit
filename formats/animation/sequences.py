@@ -147,6 +147,23 @@ def read_clip(data, file_base, address, poses, clip_id=0, max_steps=4096):
     return Clip(clip_id, steps, seen[address])
 
 
+# Verified US player clips only. Other actors have unrelated tables at the same IDs.
+TOMBA_CLIP_NAMES = {
+    0x40: N_("Climb idle"),
+    0x41: N_("Climb up"),
+    0x43: N_("Climb down"),
+    0x6E: N_("Skid on direction change"),
+    0xC6: N_("Push against obstacle"),
+    0xC7: N_("Start NPC conversation"),
+    0xDF: N_("Cry in place"),
+    0xE0: N_("Cry while moving"),
+    0xE1: N_("Laugh"),
+    0xE5: N_("Pig Suit bounce descent"),
+    0xE6: N_("Pig Suit rebound"),
+    0xE9: N_("Grapple release flip"),
+}
+
+
 def tomba_bank(sources, anmp, resource_id=None):
     """Tomba's own table of a build with an address map; unknown builds/banks
     stay in raw mode.
@@ -196,6 +213,8 @@ def tomba_bank(sources, anmp, resource_id=None):
             clips[i].name = _tr("Ground movement")
         clips[0xCA].name = _tr("Airborne / fall")
         clips[0xCB].name = _tr("Airborne / fall variant")
+        for clip_id, name in TOMBA_CLIP_NAMES.items():
+            clips[clip_id].name = _tr(name)
         return Bank(_tr("Tomba - 239 animations"), table, clips, True)
     return None
 

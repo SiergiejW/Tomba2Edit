@@ -3312,9 +3312,9 @@ MAIN	800e7e70	data	g_DoubleBufferedDisplayEnvironmentsState_800E7E70	State used 
 MAIN	800e7e72	data	g_DoubleBufferedDisplayEnvironmentsState_800E7E72	State used by f_InitializeDoubleBufferedDisplayEnvironments, f_InitializeDisplaySystem, f_UpdateOptionsMenu
 MAIN	800e7e74	data	g_FreeModelPartStackTop	State used by f_RebuildTombaAppearanceModelParts, f_AllocateActorModelPart, f_ReleaseActorModelParts
 MAIN	800e7e84	data	g_Tomba_x004	byte 0x4 of the Tomba actor
-MAIN	800e7e85	data	g_Tomba_x005	byte 0x5 of the Tomba actor
-MAIN	800e7e86	data	g_Tomba_x006	byte 0x6 of the Tomba actor
-MAIN	800e7e87	data	g_Tomba_x007	byte 0x7 of the Tomba actor
+MAIN	800e7e85	data	g_TombaActionState	Tomba2PlayerActor action_state
+MAIN	800e7e86	data	g_TombaActionPhase	Tomba2PlayerActor action_phase
+MAIN	800e7e87	data	g_TombaActionSubphase	Tomba2PlayerActor action_subphase
 MAIN	800e7e88	data	g_Tomba_x008	byte 0x8 of the Tomba actor
 MAIN	800e7e89	data	g_Tomba_x009	byte 0x9 of the Tomba actor
 MAIN	800e7e8d	data	g_Tomba_x00D	byte 0xD of the Tomba actor
@@ -3332,7 +3332,8 @@ MAIN	800e7ece	data	g_Tomba_x04E	byte 0x4E of the Tomba actor
 MAIN	800e7ed0	data	g_Tomba_x050	byte 0x50 of the Tomba actor
 MAIN	800e7ed2	data	g_Tomba_x052	byte 0x52 of the Tomba actor
 MAIN	800e7ed4	data	g_Tomba_x054	byte 0x54 of the Tomba actor
-MAIN	800e7edf	data	g_Tomba_x05F	byte 0x5F of the Tomba actor
+MAIN	800e7edf	data	g_TombaSideContactFlags	Low bit records the side of the obstacle
+MAIN	800e7ee0	data	g_TombaPushAnimationEnabled	Enables animation 0xC6 while facing an obstacle
 MAIN	800e7ee1	data	g_Tomba_x061	byte 0x61 of the Tomba actor
 MAIN	800e7eea	data	g_Tomba_x06A	byte 0x6A of the Tomba actor
 MAIN	800e7ef4	data	g_Tomba_x074	byte 0x74 of the Tomba actor
@@ -3343,6 +3344,7 @@ MAIN	800e7f00	data	g_Tomba_x080	byte 0x80 of the Tomba actor
 MAIN	800e7f02	data	g_Tomba_x082	byte 0x82 of the Tomba actor
 MAIN	800e7f04	data	g_Tomba_x084	byte 0x84 of the Tomba actor
 MAIN	800e7f06	data	g_Tomba_x086	byte 0x86 of the Tomba actor
+MAIN	800e7f16	data	g_TombaSkidBlendTicks	Animation 0x6E blend duration calculated from horizontal speed
 MAIN	800e7f18	data	g_Tomba_x098	byte 0x98 of the Tomba actor
 MAIN	800e7f1e	data	g_Tomba_x09E	byte 0x9E of the Tomba actor
 MAIN	800e7f24	data	g_Tomba_x0A4	byte 0xA4 of the Tomba actor
@@ -3353,9 +3355,9 @@ MAIN	800e7f44	data	g_Tomba_x0C4	byte 0xC4 of the Tomba actor
 MAIN	800e7f50	data	g_Tomba_x0D0	byte 0xD0 of the Tomba actor
 MAIN	800e7f5c	data	g_Tomba_x0DC	byte 0xDC of the Tomba actor
 MAIN	800e7fc4	data	g_Tomba_x144	byte 0x144 of the Tomba actor
-MAIN	800e7fc5	data	g_Tomba_x145	byte 0x145 of the Tomba actor
-MAIN	800e7fc6	data	g_Tomba_x146	byte 0x146 of the Tomba actor
-MAIN	800e7fc9	data	g_Tomba_x149	byte 0x149 of the Tomba actor
+MAIN	800e7fc5	data	g_TombaAirbornePhase	Cleared on landing, set during jump or fall
+MAIN	800e7fc6	data	g_TombaWeaponAttackState	Weapon action phases including 4 for a latched Grapple
+MAIN	800e7fc9	data	g_TombaMovementDirectionFlags	Direction and movement flags, mask 0x04 set on reversal at speed
 MAIN	800e7fd2	data	g_Tomba_x152	byte 0x152 of the Tomba actor
 MAIN	800e7fd6	data	g_Tomba_x156	byte 0x156 of the Tomba actor
 MAIN	800e7fd8	data	g_Tomba_x158	byte 0x158 of the Tomba actor

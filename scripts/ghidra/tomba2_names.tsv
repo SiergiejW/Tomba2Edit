@@ -9050,11 +9050,11 @@ MAIN	8006032c	func	f_UpdateTombaSupportOrbitSpeed	2Tombi2Decomp
 MAIN	8006042c	func	f_ClassifyTombaSupportOrbitDirection	2Tombi2Decomp
 MAIN	80060544	func	f_UpdateTombaSupportOrbitMotion	Tomba2Edit
 MAIN	80060a80	func	f_PositionTombaAroundSupportAnchor	2Tombi2Decomp
-MAIN	80060c60	func	f_UpdateTombaSupportAttachmentAction	Tomba2Edit
+MAIN	80060c60	func	f_UpdateTombaGrappleAction	Tomba2Edit	f_UpdateTombaSupportAttachmentAction
 MAIN	80061a7c	func	f_UpdateTombaEvilPigRobePower	Tomba2Edit
-MAIN	80061c64	func	f_UpdateTombaAirborneRebound	Tomba2Edit
-MAIN	800620d0	func	f_UpdateTombaTimedGroundReaction	Tomba2Edit
-MAIN	8006228c	func	f_UpdateTombaMovingReaction	Tomba2Edit
+MAIN	80061c64	func	f_UpdateTombaPigSuitBounce	Tomba2Edit
+MAIN	800620d0	func	f_UpdateTombaLaughingState	Tomba2Edit
+MAIN	8006228c	func	f_UpdateTombaCryingState	Tomba2Edit
 MAIN	800624b4	func	f_UpdateTombaClothesTransformationAction	Tomba2Edit
 MAIN	8006271c	func	f_UpdateTombaVerticalClimbTraversal	Tomba2Edit
 MAIN	80062a30	func	f_UpdateTombaClingVerticalMotion	Tomba2Edit
@@ -9076,7 +9076,7 @@ MAIN	80064ba0	func	f_UpdateTombaLedgeHangAction	Tomba2Edit
 MAIN	80064e48	func	f_UpdateTombaSwingAction	Tomba2Edit
 MAIN	8006506c	func	f_UpdateTombaClimbingAction	Tomba2Edit
 MAIN	80065374	func	f_UpdateTombaAreaClimb	Tomba2Edit
-MAIN	800653f4	func	f_UpdateTombaRotatingSupportClimb	Tomba2Edit
+MAIN	800653f4	func	f_UpdateTombaSwingingPlatformClimb	Tomba2Edit
 MAIN	80065478	func	f_UpdateTombaTransitionTerrainContact	Tomba2Edit
 MAIN	800654d4	func	f_TurnTombaToScriptedYaw	Tomba2Edit
 MAIN	800655a0	func	f_UpdateTombaLifecycleState4_35	Tomba2Edit
@@ -9086,7 +9086,7 @@ MAIN	8006585c	func	f_UpdateTombaLifecycleState4_33	Tomba2Edit
 MAIN	800658e4	func	f_UpdateTombaLifecycleState4_34	Tomba2Edit
 MAIN	80065990	func	f_UpdateTombaLifecycleState4_38	Tomba2Edit
 MAIN	80065a54	func	f_UpdateTombaSceneTransitionAction	Tomba2Edit
-MAIN	800660ac	func	f_UpdateTombaTransitionFollowUp	Tomba2Edit
+MAIN	800660ac	func	f_UpdateTombaNpcConversationStart	Tomba2Edit
 MAIN	800661e0	func	f_UpdateTombaLifecycleState4_40	Tomba2Edit
 MAIN	8006625c	func	f_ApplyTombaHazardDamageAndResetStatus	2Tombi2Decomp
 MAIN	800662d8	func	f_SelectTombaRecoverySection	2Tombi2Decomp
@@ -10844,9 +10844,9 @@ MAIN	800e7e80	data	src_InventoryEquippedWeapon	2Tombi2Decomp
 MAIN	800e7e81	data	src_RenderTomba	2Tombi2Decomp
 MAIN	800e7e82	data	src_TombaRotationWhenUsingItem	2Tombi2Decomp
 MAIN	800e7e84	data	g_Tomba_x004	Tomba2Edit
-MAIN	800e7e85	data	g_Tomba_x005	Tomba2Edit
-MAIN	800e7e86	data	g_Tomba_x006	Tomba2Edit
-MAIN	800e7e87	data	g_Tomba_x007	Tomba2Edit
+MAIN	800e7e85	data	g_TombaActionState	Tomba2Edit
+MAIN	800e7e86	data	g_TombaActionPhase	Tomba2Edit
+MAIN	800e7e87	data	g_TombaActionSubphase	Tomba2Edit
 MAIN	800e7e88	data	g_Tomba_x008	Tomba2Edit
 MAIN	800e7e89	data	g_Tomba_x009	Tomba2Edit
 MAIN	800e7e8d	data	g_Tomba_x00D	Tomba2Edit
@@ -10868,7 +10868,8 @@ MAIN	800e7ed0	data	g_Tomba_x050	Tomba2Edit
 MAIN	800e7ed2	data	g_Tomba_x052	Tomba2Edit
 MAIN	800e7ed4	data	g_Tomba_x054	Tomba2Edit
 MAIN	800e7ed6	data	src_TombaRotX	2Tombi2Decomp
-MAIN	800e7edf	data	g_Tomba_x05F	Tomba2Edit
+MAIN	800e7edf	data	g_TombaSideContactFlags	Tomba2Edit
+MAIN	800e7ee0	data	g_TombaPushAnimationEnabled	Tomba2Edit
 MAIN	800e7ee1	data	g_Tomba_x061	Tomba2Edit
 MAIN	800e7ee2	data	src_TombaElevation	2Tombi2Decomp
 MAIN	800e7eea	data	g_Tomba_x06A	Tomba2Edit
@@ -10884,6 +10885,7 @@ MAIN	800e7f00	data	g_Tomba_x080	Tomba2Edit
 MAIN	800e7f02	data	g_Tomba_x082	Tomba2Edit
 MAIN	800e7f04	data	g_Tomba_x084	Tomba2Edit
 MAIN	800e7f06	data	g_Tomba_x086	Tomba2Edit
+MAIN	800e7f16	data	g_TombaSkidBlendTicks	Tomba2Edit
 MAIN	800e7f18	data	g_Tomba_x098	Tomba2Edit
 MAIN	800e7f1e	data	g_Tomba_x09E	Tomba2Edit
 MAIN	800e7f24	data	g_Tomba_x0A4	Tomba2Edit
@@ -10895,10 +10897,10 @@ MAIN	800e7f50	data	g_Tomba_x0D0	Tomba2Edit
 MAIN	800e7f5c	data	g_Tomba_x0DC	Tomba2Edit
 MAIN	800e7fc0	data	src_CameraRotX	2Tombi2Decomp
 MAIN	800e7fc4	data	g_Tomba_x144	Tomba2Edit
-MAIN	800e7fc5	data	g_Tomba_x145	Tomba2Edit
-MAIN	800e7fc6	data	g_Tomba_x146	Tomba2Edit
+MAIN	800e7fc5	data	g_TombaAirbornePhase	Tomba2Edit
+MAIN	800e7fc6	data	g_TombaWeaponAttackState	Tomba2Edit
 MAIN	800e7fc7	data	src_FacingDirection	2Tombi2Decomp
-MAIN	800e7fc9	data	g_Tomba_x149	Tomba2Edit
+MAIN	800e7fc9	data	g_TombaMovementDirectionFlags	Tomba2Edit
 MAIN	800e7fd2	data	g_Tomba_x152	Tomba2Edit
 MAIN	800e7fd6	data	g_Tomba_x156	Tomba2Edit
 MAIN	800e7fd8	data	g_Tomba_x158	Tomba2Edit

@@ -9,6 +9,7 @@ from game.native_code import code_index, local_names
 _IDS = {
     **code_index.ASSET_CALLS,
     'f_SetTombaAnimation': (1, 'Tomba animation'),
+    'f_SetTombaHeadAndHandModels': (1, 'Tomba animation'),
     'f_StartActorSkeletalAnimation': (2, 'Animation'),
     'f_StartActorSkeletalAnimationBlend': (2, 'Animation'),
     'f_SetTrolleyActorAnimation': (1, 'Animation'),
@@ -26,6 +27,14 @@ _IDS = {
 }
 _PREFIX = {'Sound effect': 'SFX', 'Animation': 'ANIM', 'Tomba animation': 'TOMBA_ANIM'}
 _FIELD = re.compile(r'field\d*_0x([0-9a-f]+)$')
+_PLAYER = {
+    0x5F: 'side_contact_flags',
+    0x60: 'push_animation_enabled',
+    0x96: 'skid_blend_ticks',
+    0x145: 'airborne_phase',
+    0x146: 'weapon_attack_state',
+    0x149: 'movement_direction_flags',
+}
 _STORAGE = re.compile(r'(stack0x|register0x|sRam)([0-9a-f]{8})$')
 _SLICE = re.compile(r'_(\d+)_(\d+)_$')
 _ACTOR = {
@@ -40,11 +49,12 @@ _ACTIONS = {
     '06': 'AIR_ATTACK', '07': 'LEDGE_HANG', '08': 'SWING', '09': 'HANG_ATTACK',
     '0C': 'UPWARD_PLANE', '0D': 'DOWNWARD_PLANE', '0E': 'COMPOUND_CONTACT_JUMP',
     '0F': 'DIRECTED_CONTACT', '13': 'DAMAGE_KNOCKBACK', '14': 'CLIMB',
-    '15': 'AREA_CLIMB', '16': 'ROTATING_SUPPORT_CLIMB', '1C': 'AIRBORNE_REBOUND',
-    '25': 'TRANSITION_FOLLOW_UP', '38': 'TIMED_GROUND_REACTION', '39': 'MOVING_REACTION',
+    '15': 'AREA_CLIMB', '16': 'SWINGING_PLATFORM_CLIMB', '1C': 'PIG_SUIT_BOUNCE',
+    '25': 'START_NPC_CONVERSATION', '38': 'LAUGHING', '39': 'CRYING',
 }
 _ENUM = {
     **{f'STATE_{key}_UNRESOLVED': name for key, name in _ACTIONS.items()},
+    'SUPPORT_ATTACHMENT_19': 'GRAPPLE',
     'STATE_32_SHARED_WITH_05': 'ALTERNATE_GROUND_ATTACK',
     'AREA_SPECIFIC_18': 'SHED_OR_WATER_ACTION', 'AREA_SPECIFIC_1A': 'FROZEN_STRUGGLE',
     'AREA_SPECIFIC_1D': 'AREA_SWIMMING', 'OVERLAY_ACTION_29': 'SCRIPTED_DROP',
@@ -99,6 +109,10 @@ def _literal(token):
 
 def _constant(kind, value, labeler):
     title = labeler(kind, value) if labeler else None
+    if not title and kind == 'Tomba animation':
+        from formats.animation.sequences import TOMBA_CLIP_NAMES
+
+        title = TOMBA_CLIP_NAMES.get(value)
     if not labeler and kind in ('Event', 'Item'):
         from game.events import event_script
 
@@ -148,19 +162,20 @@ def _routine(tokens, start, end, edits, labeler):
     byte_pointers = {tokens[i+2] for i in range(start, end)
                      if tokens[i] in ('u8', 's8', 'byte', 'char', 'uchar') and tokens[i+1] == '*'}
     byte_actors = set()
-    actors, labels, seen = set(), {}, set()
+    actors, players, labels, seen = set(), set(), {}, set()
     for i in range(start, end):
         t = tokens[i]
         if t in ('f_SetActorAnimation', 'f_RunActorScriptInterpreter', 'f_InitializeActorScript',
                  'f_AdvanceActorAnimationAndStoreCompletion', 'f_DestroyActor') and tokens[i+1] == '(':
             if tokens[i+3] in (',', ')') and tokens[i+2] in byte_pointers:
                 byte_actors.add(tokens[i+2])
-        if t == 'Tomba2PickupObject' and tokens[i+1] == '*':
-            actors.add(tokens[i+2])
+        if t in ('Tomba2PickupObject', 'Tomba2PlayerActor') and tokens[i+1] == '*' and tokens[i+2].isidentifier():
+            owners = players if t == 'Tomba2PlayerActor' else actors
+            owners.add(tokens[i+2])
             # A split local may be declared as *actor, *other_actor.
             j = i + 3
             while tokens[j:j+2] == [',', '*']:
-                actors.add(tokens[j+2])
+                owners.add(tokens[j+2])
                 j += 3
         if t.startswith(('LAB_', 'code_r0x', 'joined_r0x', 'switchD_')) and tokens[i+1] == ':':
             base = _target(tokens, i + 2)
@@ -188,6 +203,21 @@ def _routine(tokens, start, end, edits, labeler):
             edits[i] = _INLINE[t]
         elif t in _ENUM:
             edits[i] = 'TOMBA_' + _ENUM[t]
+        elif t == 'g_TombaActionState' and tokens[i+1] in ('=', '==', '!=') and tokens[i+3] in (';', ')', '&&', '||'):
+            value = _literal(tokens[i+2])
+            if value is not None:
+                action = 'GRAPPLE' if value == 0x19 else _ACTIONS.get(f'{value:02X}')
+                if action:
+                    edits[i+2] = f'TOMBA_{action} /* {tokens[i+2]} */'
+            continue
+        elif t == 'appearance_and_physics' and tokens[i+1] == '&' and _literal(tokens[i+2]) == 0x180 and tokens[i+3] == ')':
+            edits[i+2] = f'TOMBA_PIG_SUIT_MASK /* {tokens[i+2]} */'
+            continue
+        elif (t == 'contact_animation_base' and tokens[i-2] in players and tokens[i-1] == '->'
+              and tokens[i+1] in ('=', '==', '!=') and tokens[i+2] == "'n'" and tokens[i+3] in (';', ')')):
+            # Ghidra prints byte-sized animation ID 0x6E as the character 'n'.
+            edits[i+2] = _constant('Tomba animation', 0x6E, labeler) + " /* 'n' */"
+            continue
         elif interpreter and t == 'command_result' and tokens[i+1] in ('==', '!=', '<', '>') and tokens[i+3] == ')':
             value = _literal(tokens[i+2])
             if value is not None and value < len(_COMMAND_RESULTS):
@@ -201,6 +231,9 @@ def _routine(tokens, start, end, edits, labeler):
         elif t in _IDS and tokens[i+1] == '(':
             position, kind = _IDS[t]
             for index, (a, b) in enumerate(_arguments(tokens, i+1)):
+                if (index == 1 and t in ('f_StartActorSkeletalAnimation', 'f_StartActorSkeletalAnimationBlend')
+                        and tokens[a:b] == ['&', 'g_ActorModelResourcesAnimations']):
+                    kind = 'Tomba animation'
                 if index != position:
                     continue
                 if b-a == 4 and tokens[a] == '(' and tokens[a+2] == ')' and local_names._TYPE_WORD.match(tokens[a+1]):
@@ -214,6 +247,10 @@ def _routine(tokens, start, end, edits, labeler):
             owner = tokens[i-2]
             actor = owner in actors or owner == 'linked_object'
             name = _ACTOR.get(offset) if actor else None
+            if owner in players:
+                name = _PLAYER.get(offset)
+                if offset == 0x149 and tokens[i+1] == '&' and _literal(tokens[i+2]) == 4 and tokens[i+3] == ')':
+                    edits[i+2] = f'TOMBA_SKID_FLAG /* {tokens[i+2]} */'
             if not name:
                 name = ('actor_work_' if actor else 'member_') + f'{offset:02x}'
             edits[i] = name

@@ -23,6 +23,8 @@ from game.native_code import matching_sources  # noqa: E402
 IMAGES = ['MAIN', 'BOOT', 'GAME', 'DEMO', 'OPN', 'SOP', 'CRD', *('A0' + c for c in '0123456789ABCDEFGHIJKL')]
 # Names that say something else than the code does, and the right ones.
 CORRECTED = {
+    # The latched Grapple weapon (0x8006a080) enters state 0x19 and supplies the anchor.
+    ('MAIN', 0x80060C60): ('f_UpdateTombaSupportAttachmentAction', 'f_UpdateTombaGrappleAction'),
     ('A00', 0x801401B8): ('f_DrawTownCreatureModelPrimitives', 'f_DrawEnvironmentA00'),
     ('A00', 0x801464C0): ('f_ApplyOverlayModelFrameRange', 'f_PlayAreaDialogueVoiceSegmentA00'),
     # the two tables are the other way round: the code takes the second when no pig was caught yet

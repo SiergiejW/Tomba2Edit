@@ -3676,9 +3676,9 @@ MAIN	80059ed8	f_UpdateTombaShadowActor	read in the code
 MAIN	8005c8a0	f_UpdateTombaGroundAttackAction	read in the code
 MAIN	8005cdf8	f_UpdateTombaHangingAttackAction	read in the code
 MAIN	8005d16c	f_UpdateTombaAirAttackAction	read in the code
-MAIN	80061c64	f_UpdateTombaAirborneRebound	Applies airborne motion and sets vertical velocity to -0x1C00 on ground contact
-MAIN	800620d0	f_UpdateTombaTimedGroundReaction	Plays animation 225 and maintains ground contact for 30 ticks
-MAIN	8006228c	f_UpdateTombaMovingReaction	Plays animation 224, advances along movement vector and triggers footsteps
+MAIN	80061c64	f_UpdateTombaPigSuitBounce	Pig Suit or Water Pig Suit (mask 0x180), sets vertical velocity to -0x1C00 on ground contact
+MAIN	800620d0	f_UpdateTombaLaughingState	Status message 0x45, animation 0xE1, sound 0x39
+MAIN	8006228c	f_UpdateTombaCryingState	Status message 0x47, animations 0xDF and 0xE0, sound 0x3A
 MAIN	80062d8c	f_MoveTombaAlongClimbSurface	read in the code
 MAIN	800633b0	f_UpdateTombaHangingInCurrentArea	read in the code
 MAIN	800634a8	f_UpdateTombaTerrainSwing	read in the code
@@ -3693,7 +3693,7 @@ MAIN	80064ba0	f_UpdateTombaLedgeHangAction	read in the code
 MAIN	80064e48	f_UpdateTombaSwingAction	read in the code
 MAIN	8006506c	f_UpdateTombaClimbingAction	read in the code
 MAIN	80065374	f_UpdateTombaAreaClimb	Dispatches to vertical, support and vine climbing by area
-MAIN	800653f4	f_UpdateTombaRotatingSupportClimb	Starts animation 64 and updates climbing on a rotating support
+MAIN	800653f4	f_UpdateTombaSwingingPlatformClimb	A00 support kind 8 (placement 36), oriented contact 6, climbs with animations 0x40/0x41/0x43
 MAIN	800654d4	f_TurnTombaToScriptedYaw	read in the code
 MAIN	800655a0	f_UpdateTombaLifecycleState4_35	state of f_UpdateTombaLifecycleState4: +4 = 4, +5 = 35
 MAIN	800655dc	f_UpdateTombaLifecycleState4_31	state of f_UpdateTombaLifecycleState4: +4 = 4, +5 = 31
@@ -3701,7 +3701,7 @@ MAIN	800656fc	f_UpdateTombaLifecycleState4_32	state of f_UpdateTombaLifecycleSta
 MAIN	8006585c	f_UpdateTombaLifecycleState4_33	state of f_UpdateTombaLifecycleState4: +4 = 4, +5 = 33
 MAIN	800658e4	f_UpdateTombaLifecycleState4_34	state of f_UpdateTombaLifecycleState4: +4 = 4, +5 = 34
 MAIN	80065990	f_UpdateTombaLifecycleState4_38	state of f_UpdateTombaLifecycleState4: +4 = 4, +5 = 38
-MAIN	800660ac	f_UpdateTombaTransitionFollowUp	Plays animation 199 then 2, updates transition terrain contact
+MAIN	800660ac	f_UpdateTombaNpcConversationStart	Directional interaction, raises hand (0xC7) before returning to idle
 MAIN	800661e0	f_UpdateTombaLifecycleState4_40	state of f_UpdateTombaLifecycleState4: +4 = 4, +5 = 40
 MAIN	80068214	f_SpawnTombaEntryEffect	read in the code
 MAIN	800682c4	f_LoadTombaEquipmentFromSave	read in the code
