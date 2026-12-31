@@ -194,12 +194,12 @@ A01	8012c410	f_PipeAreaQuestSceneryPart_8012C410	used only by PipeAreaQuestScene
 A01	8012c4f4	f_SetMagicFlowerModelState	copy of f_SetMagicFlowerModelState
 A01	8012c600	f_UpdateMagicFlowerWateringSequence	copy of f_UpdateMagicFlowerWateringSequence
 A01	8012c8c0	f_UpdateFlowerActor	handler of Flower
-A01	8012cb28	f_InitializeEvilPigDoorActor	copy of f_InitializeEvilPigDoorActor
+A01	8012cb28	f_InitializeEvilPigGateModel	copy of f_InitializeEvilPigGateModel
 A01	8012cd00	f_ConfigureEvilPigGateForCurrentArea	copy of f_ConfigureEvilPigGateForCurrentArea
 A01	8012ce5c	f_OpenEvilPigDoor	copy of f_OpenEvilPigDoor
 A01	8012d0a4	f_EnterEvilPigDoor	copy of f_EnterEvilPigDoor
 A01	8012d2bc	f_DestroyEvilPigDoor	copy of f_DestroyEvilPigDoor
-A01	8012d6b0	f_UpdateEvilPigGateAnimatedTexture	copy of f_UpdateEvilPigGateAnimatedTexture
+A01	8012d6b0	f_UpdateEvilPigDoorAnimatedTexture	copy of f_UpdateEvilPigDoorAnimatedTexture
 A01	8012d7d0	f_UpdateObject08Actor	handler of object kind 08,65
 A01	8012d9e8	f_DrawOverlayGt4Batch	sends GT4 polygons
 A01	8012e014	f_UpdateAreaEffect00	effect table, update of number 0
@@ -337,14 +337,17 @@ A02	8011903c	f_CookingMachineTakeItem	waits for the floor button and an item
 A02	801191b0	f_CookingMachineCook	runs the machine and gives the item back
 A02	80119390	f_AlloyMachineTakeItem	takes items 0x83 and 0x84
 A02	80119510	f_AlloyMachineMix	gives item 0x48, Light Alloy
+A02	80119694	f_MoveItemOnMachineBelt	moves the item in the machine to the given x and z
 A02	80119880	f_UpdateMachineRoomActor	the main machine and the three machines it powers, by the kind at +3
 A02	80119990	f_UpdateMainMachine	kind 0, the main machine, starts when D_800BF8BE is 0xFF
 A02	801199ec	f_UpdateMainMachineEffects	kind 1, creates effects while the main machine runs
 A02	80119adc	f_UpdateWashingMachine	kind 2, washes a Mudball, Mudball Surprise or Small Mud Clump
 A02	80119bac	f_UpdateCookingMachine	kind 3, cooks meat and bananas and purifies Lightomite and Hardonium
 A02	80119c7c	f_UpdateAlloyMachine	kind 4, makes Light Alloy from Hi-Purity Lightomite and Hardonium
-A02	80119d58	f_MachineTakeItemPart_80119D58	used only by MachineTakeItem
-A02	80119dec	f_MachineTakeItemPart_80119DEC	used only by MachineTakeItem
+A02	80119d58	f_TurnMachineCover	turns the second part of the machine open or shut
+A02	80119dec	f_PutItemInMachine	takes the chosen item and shows the message
+A02	80119e68	f_CreateMachineResult	creates the item that comes out
+A02	80119f78	f_WaitForMachineMessage	shows the machine's message and waits until it is closed
 A02	8011a10c	f_WashingMachineTakeItem	takes items 0x7F, 0x80 and 0x92
 A02	8011a1f0	f_UpdateCookingMachineState2	state of f_UpdateCookingMachine: +5 = 2
 A02	8011a280	f_ChooseCookedItem	what each item turns into in the cooking machine
@@ -576,12 +579,12 @@ A04	801214b4	f_UpdatePullRopeActor	handler of PullRope
 A04	80121b1c	f_UpdateObject3DActor	handler of object kind 3D,4F
 A04	8012296c	f_UpdateZippoActor	handler of Zippo
 A04	80122f08	f_UpdateHolyTreeInteractionState1	state of f_UpdateHolyTreeInteractionSequence: +6 = 1
-A04	80123008	f_InitializeEvilPigDoorActor	copy of f_InitializeEvilPigDoorActor
+A04	80123008	f_InitializeEvilPigGateModel	copy of f_InitializeEvilPigGateModel
 A04	801231e0	f_ConfigureEvilPigGateForCurrentArea	copy of f_ConfigureEvilPigGateForCurrentArea
 A04	8012333c	f_OpenEvilPigDoor	copy of f_OpenEvilPigDoor
 A04	80123584	f_EnterEvilPigDoor	copy of f_EnterEvilPigDoor
 A04	8012379c	f_DestroyEvilPigDoor	copy of f_DestroyEvilPigDoor
-A04	80123b90	f_UpdateEvilPigGateAnimatedTexture	copy of f_UpdateEvilPigGateAnimatedTexture
+A04	80123b90	f_UpdateEvilPigDoorAnimatedTexture	copy of f_UpdateEvilPigDoorAnimatedTexture
 A04	80123cb0	f_UpdateObject65Actor	handler of object kind 65
 A04	80123ec8	f_UpdateTinyMouseActor	handler of TinyMouse
 A04	80124148	f_TinyMouseScriptStep_80124148	called by the event script of TinyMouse
@@ -1169,12 +1172,12 @@ A06	80125fc8	f_ForestEntranceGhostGateCompletionScriptStep_80125FC8	called by th
 A06	80126040	f_ForestEntranceGhostGateCompletionScriptStep_80126040	called by the event script of ForestEntranceGhostGateCompletion
 A06	80126334	f_UpdateDeepForestSeesawState1_1	state of f_UpdateDeepForestSeesawActor: +4 = 1, +5 = 1
 A06	801265e4	f_UpdateDeepForestSeesawState1_0	state of f_UpdateDeepForestSeesawActor: +4 = 1, +5 = 0
-A06	8012665c	f_InitializeEvilPigDoorActor	copy of f_InitializeEvilPigDoorActor
+A06	8012665c	f_InitializeEvilPigGateModel	copy of f_InitializeEvilPigGateModel
 A06	80126834	f_ConfigureEvilPigGateForCurrentArea	copy of f_ConfigureEvilPigGateForCurrentArea
 A06	80126990	f_OpenEvilPigDoor	copy of f_OpenEvilPigDoor
 A06	80126bd8	f_EnterEvilPigDoor	copy of f_EnterEvilPigDoor
 A06	80126df0	f_DestroyEvilPigDoor	copy of f_DestroyEvilPigDoor
-A06	801271e4	f_UpdateEvilPigGateAnimatedTexture	copy of f_UpdateEvilPigGateAnimatedTexture
+A06	801271e4	f_UpdateEvilPigDoorAnimatedTexture	copy of f_UpdateEvilPigDoorAnimatedTexture
 A06	8012779c	f_PotatoBugQuestNpcInteractionScriptStep_8012779C	called by the event script of PotatoBugQuestNpcInteraction
 A06	80127c28	f_UpdateCharlesActor	handler of Charles
 A06	80127e18	f_PotatoBugQuestNpcInteractionScriptStep_80127E18	called by the event script of PotatoBugQuestNpcInteraction
@@ -1683,7 +1686,7 @@ A08	801246f0	f_FlyingSpikerPart_801246F0	used only by FlyingSpiker
 A08	801247c4	f_UpdateFlyingSpikerState2	state of f_UpdateFlyingSpikerActor: +4 = 2
 A08	8012485c	f_ClosedClamshellLinkedPart_8012485C	used only by ClosedClamshellLinked
 A08	80124a94	f_UpdateLedgeActor	invisible, makes a ledge that Tomba can stand on
-A08	80124c14	f_InitializeEvilPigDoorActor	copy of f_InitializeEvilPigDoorActor
+A08	80124c14	f_InitializeEvilPigGateModel	copy of f_InitializeEvilPigGateModel
 A08	80125d88	f_WaterTempleInteriorEnvironmentPart_80125D88	used only by WaterTempleInteriorEnvironment
 A08	80125f6c	f_WaterTempleInteriorEnvironmentPart_80125F6C	used only by WaterTempleInteriorEnvironment
 A08	80128c78	f_WaterTempleQuestPropPart_80128C78	used only by WaterTempleQuestProp
