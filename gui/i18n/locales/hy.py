@@ -6309,4 +6309,6 @@ STRINGS = {
     "Tomba's own code runs the routine, in an action started for this preview.": 'Ռուտինը կատարում է Տոմբայի սեփական կոդը՝ այս նախադիտման համար սկսված գործողության մեջ։',
     'An asset that the routine names: {0}. The routine itself is not running.': 'Ռեսուրս, որը նշում է ռուտինը՝ {0}։ Ինքը՝ ռուտինը, չի կատարվում։',
     'Play Routine can show an asset that it names': 'Կարելի է ցույց տալ ռուտինի նշած ռեսուրսը',
+    'No actor leads to this routine, so it is called directly for {0}, whose code is next to it.': 'Ոչ մի օբյեկտ չի տանում դեպի այս ռուտինը, ուստի այն ուղղակի կանչվում է {0}-ի համար, որի կոդը կողքին է։',
+    'Find other actors…': 'Գտնել այլ օբյեկտներ…',
 }

@@ -44,7 +44,8 @@ def status(protocol, text):
     print("status " + " ".join(text.split()), file=protocol, flush=True)
 
 
-def load_vram(dat, idx, chunk):
+def load_vram(dat, idx, chunk, resident=(1,)):
+    """The textures of an area with those of the chunks that always stay. Chunk 0 has the font and the menus."""
     from formats.textures.img_viewer import chunk_bounds
     from psx.vram_viewer import decode_vram_bytes
 
@@ -59,16 +60,17 @@ def load_vram(dat, idx, chunk):
         except OSError:
             return None
 
-    own, common = read(chunk), read(1)
-    if own is None:
-        return common
-    if common is None:
-        return own
-    a = np.frombuffer(bytes(own), np.uint8).copy()
-    b = np.frombuffer(bytes(common), np.uint8)
-    count = min(len(a), len(b))
-    a[:count] = np.where(a[:count] == 0, b[:count], a[:count])
-    return a.tobytes()
+    own = read(chunk)
+    for common in filter(None, map(read, resident)):
+        if own is None:
+            own = common
+            continue
+        a = np.frombuffer(bytes(own), np.uint8).copy()
+        b = np.frombuffer(bytes(common), np.uint8)
+        count = min(len(a), len(b))
+        a[:count] = np.where(a[:count] == 0, b[:count], a[:count])
+        own = a.tobytes()
+    return own
 
 
 def buffers(scene, vram):

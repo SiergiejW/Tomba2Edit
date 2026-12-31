@@ -328,6 +328,39 @@ class GTE:
         d[24] = (s16(c[27]) * q + s32(c[28])) & MASK
 
 
+class Hooks(dict):
+    """{address: function called there}, which keeps the addresses that changed, for the C core."""
+
+    def __init__(self):
+        super().__init__()
+        self.changed = set()
+
+    def __setitem__(self, address, hook):
+        self.changed.add(address)
+        super().__setitem__(address, hook)
+
+    def __delitem__(self, address):
+        self.changed.add(address)
+        super().__delitem__(address)
+
+    def pop(self, address, *default):
+        self.changed.add(address)
+        return super().pop(address, *default)
+
+    def update(self, *more, **_):
+        more = dict(*more)
+        self.changed.update(more)
+        super().update(more)
+
+    def setdefault(self, address, hook=None):
+        self.changed.add(address)
+        return super().setdefault(address, hook)
+
+    def clear(self):
+        self.changed.update(self)
+        super().clear()
+
+
 class CPU:
     def __init__(self, memory=None):
         self.mem = memory or Memory()
@@ -335,11 +368,10 @@ class CPU:
         self.r = [0] * 32
         self.hi = self.lo = 0
         self.cop0 = [0] * 32
-        self.hooks = {}
+        self.hooks = Hooks()
         self._cache = {}
         self.steps = 0
-        self._hooked = set()  # the addresses marked in _marks
-        self._marks = None
+        self._marks = None  # a byte per word of RAM: 1 where a hook is
 
     def call(self, address, args=(), budget=2_000_000, sp=None):
         """Run the routine at `address` with a0.. = args; returns v0."""
@@ -382,12 +414,9 @@ class CPU:
             s.c[:] = gte.c
             s.capture = gte.capture is not None
             s.watch, s.watch_hit = mem.watch, 0
-            if hooks.keys() != self._hooked:
-                for address in self._hooked - hooks.keys():
-                    self._marks[(address & (RAM_SIZE - 1)) >> 2] = 0
-                self._hooked = set(hooks)
-                for address in self._hooked:
-                    self._marks[(address & (RAM_SIZE - 1)) >> 2] = 1
+            while hooks.changed:
+                address = hooks.changed.pop()
+                self._marks[(address & (RAM_SIZE - 1)) >> 2] = address in hooks
 
         def leave():
             r[:] = s.r

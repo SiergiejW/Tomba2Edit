@@ -6310,4 +6310,6 @@ STRINGS = {
     "Tomba's own code runs the routine, in an action started for this preview.": 'تشغّل شيفرة تومبا نفسها الروتين، في إجراء بدأ لهذه المعاينة.',
     'An asset that the routine names: {0}. The routine itself is not running.': 'أصل يذكره الروتين: {0}. الروتين نفسه لا يعمل هنا.',
     'Play Routine can show an asset that it names': 'يمكن عرض أصل يذكره هذا الروتين',
+    'No actor leads to this routine, so it is called directly for {0}, whose code is next to it.': 'لا يؤدي أي كائن إلى هذا الروتين، لذا يُستدعى مباشرة لأجل {0} الذي يقع كوده بجانبه.',
+    'Find other actors…': 'البحث عن كائنات أخرى…',
 }

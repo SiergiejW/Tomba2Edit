@@ -6298,4 +6298,6 @@ STRINGS = {
     "Tomba's own code runs the routine, in an action started for this preview.": 'ٹومبا کا اپنا کوڈ یہ روٹین چلاتا ہے، اس پیش نظارہ کے لیے شروع کیے گئے عمل میں۔',
     'An asset that the routine names: {0}. The routine itself is not running.': 'روٹین میں نامزد اثاثہ: {0}۔ روٹین خود نہیں چل رہی۔',
     'Play Routine can show an asset that it names': 'روٹین میں نامزد اثاثہ دکھایا جا سکتا ہے',
+    'No actor leads to this routine, so it is called directly for {0}, whose code is next to it.': 'کوئی آبجیکٹ اس روٹین تک نہیں پہنچتا، اس لیے اسے براہ راست {0} کے لیے بلایا جاتا ہے، جس کا کوڈ اس کے ساتھ ہے۔',
+    'Find other actors…': 'دوسرے آبجیکٹ تلاش کریں…',
 }

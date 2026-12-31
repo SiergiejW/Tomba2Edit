@@ -6310,4 +6310,6 @@ STRINGS = {
     "Tomba's own code runs the routine, in an action started for this preview.": 'Rutīnu izpilda paša Tombas kods darbībā, kas sākta šim priekšskatījumam.',
     'An asset that the routine names: {0}. The routine itself is not running.': 'Resurss, ko rutīna nosauc: {0}. Pati rutīna netiek izpildīta.',
     'Play Routine can show an asset that it names': 'Var parādīt resursu, ko rutīna nosauc',
+    'No actor leads to this routine, so it is called directly for {0}, whose code is next to it.': 'Neviens objekts neved uz šo rutīnu, tāpēc tā tiek izsaukta tieši objektam {0}, kura kods ir tai blakus.',
+    'Find other actors…': 'Meklēt citus objektus…',
 }

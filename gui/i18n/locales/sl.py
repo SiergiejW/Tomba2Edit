@@ -6310,4 +6310,6 @@ STRINGS = {
     "Tomba's own code runs the routine, in an action started for this preview.": 'Rutino izvaja Tombova lastna koda, v dejanju, začetem za ta predogled.',
     'An asset that the routine names: {0}. The routine itself is not running.': 'Vir, ki ga rutina navaja: {0}. Rutina sama se ne izvaja.',
     'Play Routine can show an asset that it names': 'Prikazati je mogoče vir, ki ga rutina navaja',
+    'No actor leads to this routine, so it is called directly for {0}, whose code is next to it.': 'Do te rutine ne vodi noben predmet, zato je poklicana neposredno za {0}, katerega koda je poleg nje.',
+    'Find other actors…': 'Poišči druge predmete…',
 }

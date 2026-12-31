@@ -6310,4 +6310,6 @@ STRINGS = {
     "Tomba's own code runs the routine, in an action started for this preview.": '托姆巴自己的代码在为此预览启动的动作中运行该例程。',
     'An asset that the routine names: {0}. The routine itself is not running.': '例程引用的资源：{0}。例程本身没有运行。',
     'Play Routine can show an asset that it names': '可以显示例程引用的资源',
+    'No actor leads to this routine, so it is called directly for {0}, whose code is next to it.': '没有对象会执行到此例程，因此直接对 {0} 调用它，其代码就在旁边。',
+    'Find other actors…': '查找其他对象…',
 }

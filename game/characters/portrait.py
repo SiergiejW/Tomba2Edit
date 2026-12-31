@@ -217,7 +217,7 @@ class Stage:
     """One area in which characters are set up. Keep it for the next character of the same area."""
 
     def __init__(self, exe, overlay, dat, idx, area, purified=False):
-        self.area = area
+        self.area, self.purified = area, purified
         self.idx = str(idx)
         with open(overlay, 'rb') as file:
             self.overlay = file.read()

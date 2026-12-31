@@ -6327,4 +6327,6 @@ STRINGS = {
     "Tomba's own code runs the routine, in an action started for this preview.": 'Tombas eigener Code führt die Routine aus, in einer für diese Vorschau gestarteten Aktion.',
     'An asset that the routine names: {0}. The routine itself is not running.': 'Ein Element, das die Routine nennt: {0}. Die Routine selbst läuft nicht.',
     'Play Routine can show an asset that it names': 'Ein Element, das die Routine nennt, kann gezeigt werden',
+    'No actor leads to this routine, so it is called directly for {0}, whose code is next to it.': 'Kein Objekt führt zu dieser Routine, daher wird sie direkt für {0} aufgerufen, dessen Code daneben liegt.',
+    'Find other actors…': 'Weitere Objekte suchen…',
 }

@@ -1,14 +1,20 @@
-"""Tries Play Routine on every routine of the levels and MAIN.EXE, and writes the ones that show
-something to data/labels/playable_routines.tsv, for the Preview column of the code list.
+"""Finds what Play Routine can show, and writes it to data/labels/playable_routines.tsv, for the Preview
+column of the code list and for the actor that a preview starts with.
 
-    python scripts/find_playable_routines.py DISC_FOLDER [IMAGE ...] [--jobs 6]
+    python scripts/find_playable_routines.py DISC_FOLDER [IMAGE ...] [--jobs 6] [--all]
 
-DISC_FOLDER holds the files of the US disc. All the images take about an hour, and each is saved when
-it is done; with IMAGE (A04, MAIN) only those are tried."""
+DISC_FOLDER holds the files of the US disc. Every actor of a level runs from many states, and the routines
+that run are noted. A routine is shown with the first actor that looks or sounds different without it. One
+that no actor needs is then tried as in the program, which also calls it directly. Routines that already
+have an actor in the table are skipped, except with --all. The menus, the messages and the level itself, which
+the game draws without an actor, are tried in between.
+
+What is left has nothing to show. --report FILE writes a list of those, with the reason."""
 
 import argparse
 from collections import Counter
 import ctypes
+from dataclasses import replace
 from multiprocessing import Pool
 import os
 from pathlib import Path
@@ -19,14 +25,18 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from game.builds import game_build
-from game.characters import portrait, routine_run, tomba_moves
-from game.native_code import code_index
+from game.characters import portrait, routine_census, routine_run, screens, tomba_moves
+from game.native_code import code_index, game_names, routine_users
+from gui.level.scene.constants import PURIFIED_CHUNKS, PURIFIED_OFFSET
 from gui.main_window.routine_player import RoutineReader
+from psx.cpu import EmuError
 
 TABLE = ROOT / 'data' / 'labels' / 'playable_routines.tsv'
 AREAS = 22
-PART = 40  # routines in one job
-TRIED = 6  # actors tried for one routine
+PART = 24  # routines in one job
+STEPS = ACTORS, SCREENS, DIRECT = 'actors', 'screens', 'direct'
+OWN_CODE = (routine_run.IDLE_WAY, routine_run.STATE_WAY, routine_run.MOVE_WAY)
+NOTHING, UNUSED, UNSEEN = 'nothing', 'unused', 'unseen'
 
 
 def files_of(disc, area):
@@ -35,28 +45,101 @@ def files_of(disc, area):
     return exe, disc / 'BIN' / f'{game_build.area_image(area)}.BIN', dat, dat.with_name('TOMBA2.IDX')
 
 
-def work(job):
-    """[(image, routine, way or '')] and how long it took."""
-    disc, area, image, names = job
-    began, out = monotonic(), []
-    files = {area: files_of(disc, area)}
-    game_build.use(str(files[area][0]))
+def stage_of(disc, area, purified):
+    game_build.use(str(files_of(disc, area)[0]))
     routine_run.monotonic = process_time  # so that other programs do not shorten the search
-    reader = RoutineReader()
-    reader._changed(files)
-    for name in names:
-        way = ''
-        try:
-            for stage, role, plan in reader._roles(files, (image, name), area)[:TRIED]:
-                try:
-                    way = routine_run.play(stage, role, plan)[4].way
+    return portrait.Stage(*files_of(disc, area), area, purified)
+
+
+def look(job):
+    """The actors that run each of the routines `names` in one level: {(image, routine): [Found]}."""
+    disc, area, purified, names = job
+    stage, began = stage_of(disc, area, purified), monotonic()
+    ran = routine_census.census(stage)
+    # What sets an actor up is a function, which another process cannot get.
+    bare = lambda one: replace(one, role=replace(one.role, made=None))
+    out = {node: [bare(one) for one in ran[routine_run.address_of(node)][: routine_census.KEPT]]
+           for node in names if routine_run.address_of(node) in ran}
+    return area, purified, out, monotonic() - began
+
+
+def check(job):
+    """[(image, routine, way, actor, seconds)] of routines with the actors that `look` found."""
+    disc, area, purified, wanted = job
+    stage, out = stage_of(disc, area, purified), []
+    for node, found in wanted:
+        began, result = monotonic(), ('', '')
+        for one in found:
+            role = one.role
+            if role.effect is None:
+                one = replace(one, role=replace(role, made=routine_run.cast(stage).get((role.handler, role.slot))))
+            role, plan = routine_census.with_target(one, node)
+            try:
+                if routine_run.changes(stage, role, plan):
+                    result = plan.way, routine_run.written(stage, role, plan)
                     break
-                except portrait.NoModel:
-                    pass
+            except (EmuError, portrait.NoModel):
+                pass
+        out.append((*node, *result, monotonic() - began))
+    return out
+
+
+def look_at_screens(job):
+    """[(area, key of a screen, the routines of `names` that run in it, how many run)]."""
+    disc, area, keys, names = job
+    stage, out = stage_of(disc, area, False), []
+    wanted = {routine_run.address_of(node): node for node in names}
+    for key in keys:
+        screen = screens.BY_KEY[key]
+        try:
+            screens.set_up(stage, screen)
+            with routine_run.Tracer(stage) as tracer:
+                stage.world.cpu.hooks.update(tracer.watches)
+                screens.record(stage, screen)
+        except EmuError as error:
+            print(f'{game_build.area_image(area)} {key}: {error}', flush=True)
+        out.append((area, key, [wanted[at] for at in tracer.ran if at in wanted], len(tracer.ran)))
+    return out
+
+
+def check_screens(job):
+    """[(image, routine, way, screen, seconds)] of routines without which the screen changes."""
+    disc, area, key, names = job
+    stage, out = stage_of(disc, area, False), []
+    for node in names:
+        began = monotonic()
+        role, plan = routine_run.on_screen(node, screens.BY_KEY[key])
+        try:
+            shown = routine_run.changes(stage, role, plan)
+        except (EmuError, portrait.NoModel):
+            shown = False
+        out.append((*node, *((plan.way, routine_run.written(stage, role, plan)) if shown else ('', '')), monotonic() - began))
+    return out
+
+
+def ask(job):
+    """[(image, routine, way or why there is nothing, actor, seconds)], tried as the program does."""
+    disc, area, _purified, names = job
+    files, out = {area: files_of(disc, area)}, []
+    game_build.use(str(files[area][0]))
+    routine_run.monotonic = process_time
+    exe, overlay = (path.read_bytes() for path in files[area][:2])
+    reader = RoutineReader()
+    for node in names:
+        began, actor = monotonic(), ''
+        try:
+            result = reader.read(files, node, None, -1)
+            way = result['way'].way
+            actor = routine_run.written(reader.shown, result['chosen'], result['way'])
+        except ValueError:
+            address = routine_run.address_of(node)
+            unused = node[0] != 'MAIN' and address and routine_users.is_unused((exe, overlay), overlay, address)
+            way = UNUSED if unused else NOTHING
         except Exception as error:
-            print(f'{image} {name}: {type(error).__name__}: {error}', flush=True)
-        out.append((name, way))
-    return image, out, monotonic() - began
+            print(f'{node}: {type(error).__name__}: {error}', flush=True)
+            way = NOTHING
+        out.append((*node, way, actor, monotonic() - began))
+    return out
 
 
 def low_priority():
@@ -64,16 +147,46 @@ def low_priority():
         ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x4000)
 
 
-def save(table, image, found):
-    """Replace the rows of one image."""
-    rows = {}
-    if table.exists():
-        lines = (line.split('\t') for line in table.read_text(encoding='utf-8').splitlines() if line[:1] != '#')
-        rows = {(one, name): way for one, name, way in lines if one != image}
-    rows |= {key: way for key, way in found.items() if key[0] == image}
-    lines = ['# image, routine, how Play Routine runs it (scripts/find_playable_routines.py)']
-    lines += ['\t'.join((*key, way)) for key, way in sorted(rows.items())]
+def read(table):
+    """{(image, routine): (way, actor)}"""
+    lines = (line.split('\t') for line in table.read_text(encoding='utf-8').splitlines() if line[:1] != '#') if table.exists() else ()
+    return {(image, name): (way, *actor, '')[:2] for image, name, way, *actor in lines}
+
+
+def save(table, rows):
+    lines = ['# image, routine, how Play Routine runs it, the actor (scripts/find_playable_routines.py)']
+    lines += ['\t'.join((*key, *filter(None, row))) for key, row in sorted(rows.items())]
     table.write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
+
+
+def of_library(node):
+    """Whether it is one of Sony's: the names of the game's own routines start with f_."""
+    return node[0] == 'MAIN' and not game_names.shown(node[1], 'MAIN').startswith('f_')
+
+
+def find_screens(given, areas, pool, names, rows, tell):
+    """The screens for the routines that no actor shows. Each is shown on the one that runs the fewest others."""
+    looks = []
+    for image, area in areas.items():
+        keys = [key for key, screen in screens.BY_KEY.items() if screen.fits(area)]
+        nodes = [node for node in names if node[0] in ('MAIN', image)]
+        looks += [(given.disc, area, keys[n : n + 6], nodes) for n in range(0, len(keys), 6)]
+    places = {}
+    for out in pool.imap_unordered(look_at_screens, looks):
+        for area, key, ran, count in out:
+            for node in ran:
+                places.setdefault(node, []).append((count, area, key))
+    tell(f'screens: {len(places)} of {len(names)} routines run')
+    for turn in range(4):
+        groups = {}
+        for node, where in places.items():
+            if node not in rows and turn < len(where):
+                groups.setdefault(sorted(where)[turn][1:], []).append(node)
+        jobs = [(given.disc, *place, nodes[n : n + PART]) for place, nodes in groups.items() for n in range(0, len(nodes), PART)]
+        for out in pool.imap_unordered(check_screens, jobs):
+            rows.update({(image, name): (way, screen) for image, name, way, screen, _took in out if way})
+        save(given.table, rows)
+        tell(f'screens, turn {turn + 1}: {sum(node in rows for node in places)} of {len(places)} change something')
 
 
 def main():
@@ -82,26 +195,72 @@ def main():
     parser.add_argument('images', nargs='*')
     parser.add_argument('--jobs', type=int, default=6)
     parser.add_argument('--table', type=Path, default=TABLE)
-    parser.add_argument('--limit', type=int, help='only this many routines of each image, spread out')
+    parser.add_argument('--all', action='store_true', help='also those that already have an actor')
+    parser.add_argument('--steps', nargs='+', default=STEPS, choices=STEPS, help='only these steps')
+    parser.add_argument('--report', type=Path)
     given = parser.parse_args()
-    areas = {game_build.area_image(area): area for area in range(game_build.INTRO, AREAS)} | {'MAIN': tomba_moves.AREA}
-    images = given.images or list(areas)
-    jobs = []
-    for image in images:
-        names = [name for name, at in code_index.routines(image) if at]
-        if given.limit:
-            names = names[:: max(1, len(names) // given.limit)]
-        jobs += [(given.disc, areas[image], image, names[n : n + PART]) for n in range(0, len(names), PART)]
-    found, left = {}, Counter(job[2] for job in jobs)
-    with Pool(given.jobs, low_priority, maxtasksperchild=4) as pool:
-        for done, (image, rows, took) in enumerate(pool.imap_unordered(work, jobs), 1):
-            for name, way in rows:
-                if way:
-                    found[image, name] = way
-            print(f'{done}/{len(jobs)} {image} {len(rows)} routines, {took:.0f} s, {len(found)} play', flush=True)
-            left[image] -= 1
-            if not left[image] and not given.limit:
-                save(given.table, image, found)
+    areas = {game_build.area_image(area): area for area in range(game_build.INTRO, AREAS)}
+    images = given.images or [*areas, 'MAIN']
+    rows = read(given.table)
+    wanted = {(image, name) for image in images for name, at in code_index.routines(image) if at}
+    if not given.all:
+        done = lambda way='', actor='': way == routine_run.MOVE_WAY or way in (*OWN_CODE, routine_run.SCREEN_WAY) and actor
+        wanted = {node for node in wanted if not done(*rows.get(node, ()))}
+    # MAIN.EXE runs in every level.
+    levels = list(areas.values()) if 'MAIN' in images else [areas[image] for image in images]
+    looks = [] if ACTORS not in given.steps else [(given.disc, area, purified, [n for n in wanted if n[0] in ('MAIN', game_build.area_image(area))])
+             for area in levels for purified in (False, True)
+             if not purified or area + 4 + PURIFIED_OFFSET in PURIFIED_CHUNKS]
+    began, seen, reached = monotonic(), {}, set()
+
+    def tell(text):
+        print(f'{monotonic() - began:.0f} s: {text}', flush=True)
+
+    with Pool(given.jobs, low_priority, maxtasksperchild=1) as pool:
+        for area, purified, found, took in pool.imap_unordered(look, looks):
+            for node, actors in found.items():
+                seen.setdefault(node, []).append(((area, purified), actors))
+            tell(f"looked at {game_build.area_image(area)}{' purified' if purified else ''} in {took:.0f} s, {len(seen)} routines run")
+    # The level where the routine has the best actor, then the others.
+    rank = lambda place: (place[1][0].way != routine_run.IDLE_WAY, place[1][0].others, place[0])
+    places = {node: sorted(where, key=rank)[:3] for node, where in seen.items()}
+    with Pool(given.jobs, low_priority, maxtasksperchild=6) as pool:
+        for turn in range(3):
+            groups = {}
+            for node, where in sorted(places.items()):
+                if node not in reached and turn < len(where):
+                    groups.setdefault(where[turn][0], []).append((node, where[turn][1]))
+            jobs = [(given.disc, *place, nodes[n : n + PART]) for place, nodes in groups.items() for n in range(0, len(nodes), PART)]
+            for done, out in enumerate(pool.imap_unordered(check, jobs), 1):
+                for image, name, way, actor, _took in out:
+                    if way:
+                        rows[image, name] = way, actor
+                        reached.add((image, name))
+                save(given.table, rows)
+                tell(f'turn {turn + 1}, {done}/{len(jobs)}: {len(reached)} of {len(places)} change something')
+        missing = lambda: sorted(node for node in wanted if not any(rows.get(node, ())))
+        if SCREENS in given.steps:
+            find_screens(given, areas, pool, missing(), rows, tell)
+        left = [node for node in missing() if not of_library(node)]
+        reasons = {node: UNSEEN for node in left if node in places}  # it runs, and nothing depends on it
+        if DIRECT in given.steps:
+            byimage = {image: [node for node in left if node[0] == image] for image in images}
+            jobs = [(given.disc, areas.get(image, tomba_moves.AREA), False, nodes[n : n + PART])
+                    for image, nodes in byimage.items() for n in range(0, len(nodes), PART)]
+            for done, out in enumerate(pool.imap_unordered(ask, jobs), 1):
+                for image, name, way, actor, _took in out:
+                    if way in (NOTHING, UNUSED):
+                        rows.pop((image, name), None)
+                        reasons.setdefault((image, name), way)
+                    else:
+                        rows[image, name] = way, actor
+                        reasons.pop((image, name), None)
+                save(given.table, rows)
+                tell(f'called directly, {done}/{len(jobs)}')
+    if given.report:
+        lines = [f'{image}\t{name}\t{game_names.shown(name, image)}\t{why}' for (image, name), why in sorted(reasons.items())]
+        given.report.write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
+    tell(f'{len(rows)} routines in the table; {dict(Counter(reasons.values()))}')
 
 
 if __name__ == '__main__':

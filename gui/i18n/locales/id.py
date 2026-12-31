@@ -6312,4 +6312,6 @@ STRINGS = {
     "Tomba's own code runs the routine, in an action started for this preview.": 'Kode Tomba sendiri menjalankan rutin ini, dalam aksi yang dimulai untuk pratinjau ini.',
     'An asset that the routine names: {0}. The routine itself is not running.': 'Aset yang disebut rutin ini: {0}. Rutinnya sendiri tidak berjalan.',
     'Play Routine can show an asset that it names': 'Aset yang disebut rutin ini dapat ditampilkan',
+    'No actor leads to this routine, so it is called directly for {0}, whose code is next to it.': 'Tidak ada objek yang menuju rutin ini, jadi rutin dipanggil langsung untuk {0}, yang kodenya ada di sebelahnya.',
+    'Find other actors…': 'Cari objek lain…',
 }

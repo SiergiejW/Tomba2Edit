@@ -7,6 +7,7 @@ import ctypes
 import numpy as np
 from OpenGL import GL
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QMatrix4x4
 
 from formats.models.smst_viewer import HALF, SMSTViewer, UNIT_SCALE, WEIGHTS
 from gui.widgets.camera_controls import view_rotation
@@ -17,6 +18,7 @@ class Arena(SMSTViewer):
     ghost = frozenset()
     cards = {}  # {group: the point each of its vertices turns about, nan for a solid shape}
     fades = {}  # {group: the colour the game draws it in while it appears or vanishes}
+    flat = False  # a picture of the screen is shown: no perspective and no floor
     _fading = None  # that of the group being drawn
     _faced = None  # what the cards were last turned for
 
@@ -26,6 +28,23 @@ class Arena(SMSTViewer):
         self.stats_label.hide()
         self.controls_label.hide()
         self.setToolTip(self.controls_label.text())
+
+    def _model_view_projection(self):
+        if not self.flat:
+            return super()._model_view_projection()
+        camera, aspect = self.camera_controls, self.width() / max(self.height(), 1)
+        away = np.linalg.norm((camera.camera_x, camera.camera_y, camera.camera_z))
+        high = away * np.tan(np.radians(22.5))  # as large as with the perspective
+        matrix = QMatrix4x4()
+        matrix.ortho(-high * aspect, high * aspect, -high, high, .01, away * 2 + 1)
+        matrix.rotate(camera.camera_angle_v, 1., 0., 0.)
+        matrix.rotate(camera.camera_angle_h, 0., 1., 0.)
+        matrix.translate(camera.camera_x, camera.camera_y, camera.camera_z)
+        return matrix
+
+    def draw_backdrop(self):
+        if not self.flat:
+            super().draw_backdrop()
 
     def _positions(self):
         self._faced = None

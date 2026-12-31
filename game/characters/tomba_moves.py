@@ -116,13 +116,17 @@ def press(world, move, tick):
 def stand(stage, exe, made=None):
     """Tomba on the ground at the first entrance of the stage's area, or None. `made`: sets up what he
     holds, which is then the only other actor."""
-    rows = warps.spawns(exe, stage.area)
-    world = stage.world
     stage.state = ()
     if made is None:
         stage._run(lambda: None)
     elif made() is None:
         return None
+    return land(stage, exe)
+
+
+def land(stage, exe):
+    """Tomba on the ground at the first entrance, or None. The other actors wait."""
+    rows, world = warps.spawns(exe, stage.area), stage.world
     world.add_player()
     if not rows:
         return None

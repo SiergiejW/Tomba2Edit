@@ -6310,4 +6310,6 @@ STRINGS = {
     "Tomba's own code runs the routine, in an action started for this preview.": "Il codice di Tomba esegue la routine, in un'azione avviata per questa anteprima.",
     'An asset that the routine names: {0}. The routine itself is not running.': 'Una risorsa nominata dalla routine: {0}. La routine stessa non è in esecuzione.',
     'Play Routine can show an asset that it names': 'È possibile mostrare una risorsa nominata dalla routine',
+    'No actor leads to this routine, so it is called directly for {0}, whose code is next to it.': 'Nessun oggetto porta a questa routine, quindi viene chiamata direttamente per {0}, il cui codice è accanto.',
+    'Find other actors…': 'Cerca altri oggetti…',
 }

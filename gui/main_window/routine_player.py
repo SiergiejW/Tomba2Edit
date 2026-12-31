@@ -15,6 +15,7 @@ from gui.main_window.character_preview import CharacterPreview, Reader
 
 # Actors that start these characters' lines and are something else: the Holy Tree and a save stone.
 NOT_THE_SPEAKER = {(4, 'Zippo'), (8, 'Tiny Mouse')}
+TRIED = 6  # actors that are tried for one routine
 START = sounds.Start((1,))  # only marks the action as one that runs code: routine_run finds the real one
 
 
@@ -25,8 +26,29 @@ class RoutineReader(Reader):
         super().__init__()
         self.found = {}  # {name: [(stage, role, plan)]}, for the last routine
         self.ground = {}  # {area: the stage for Tomba's moves}
+        self.more = False  # only the actor from the table was read
+        self.shown = None  # the stage of the last result
 
     def _roles(self, files, name, area):
+        """The actor that scripts/find_playable_routines.py found, or all of them if it found none."""
+        text = routine_users.shown_with(*name)
+        if text and routine_run.written_area(text)[0] in files:
+            stage = self.stages.stage(*routine_run.written_area(text))
+            found = routine_run.read_written(stage, text, routine_users.playable()[name])
+            if found:
+                self.more = True
+                return [(stage, *found)]
+        self.more = False
+        return self._search(files, name, area)
+
+    def _find_others(self, files, name, area):
+        """Add the other actors for a routine that so far has only the one from the table."""
+        key = lambda role: (role.handler, role.slot, role.effect, role.tomba, role.move, role.asset)
+        known = {key(role) for _stage, role, _way in self.found[name]}
+        self.found[name] += [one for one in self._search(files, name, area) if key(one[1]) not in known]
+        self.more = False
+
+    def _search(self, files, name, area):
         """The actors in the cursed level. The purified one is used if only it creates them."""
         kept = None
         for purified in (False, True):
@@ -60,7 +82,10 @@ class RoutineReader(Reader):
             moves = [(ground, *move) for move in routine_run.moves(ground, exe, *name)]
             if moves:
                 return own + moves + [c for c in choices if c not in own] + named
-        return choices + named
+        shown = {tomba_moves.AREA, area} if name[0] == 'MAIN' else {area}
+        others = [(ground, *move) for where, ground in self.ground.items() if where in shown
+                  for move in routine_run.moves(ground, exe, *name, others=True)]
+        return choices + others + named
 
     def read(self, files, name, number, member=0, action=None, source=None):
         area = next(iter(files))
@@ -68,7 +93,13 @@ class RoutineReader(Reader):
             self.ground, self.found = {}, {}
         if name not in self.found:
             self.found = {name: self._roles(files, name, area)}
+        if self.more and member >= len(self.found[name]):
+            self._find_others(files, name, area)
+            member = min(member, len(self.found[name]) - 1)
         found = self._first(name, member)
+        if found is None and self.more:
+            self._find_others(files, name, area)
+            found = self._first(name, -1)
         if found is None and member < 0 and name[0] == 'MAIN' and area != tomba_moves.AREA:
             area = tomba_moves.AREA
             self.found = {name: self._roles({area: files[area]}, name, area)}
@@ -77,14 +108,16 @@ class RoutineReader(Reader):
             raise ValueError(self._why_nothing(files[area], name))
         stage, index, role, (actor, frames, take, ran, way) = found
         result = self._packed({stage.area: files[stage.area]}, stage, actor, take, frames, 0, source=source)
-        names = [_role_name(area, role) for _stage, role, _way in self.found[name]]
-        result.update(roles=names, role=index, chosen=role, ran=ran, way=way)
+        names = [_role_name(where.area, role) for where, role, _way in self.found[name]]
+        self.shown = stage
+        result.update(roles=names, more=self.more, role=index, chosen=role, ran=ran, way=way)
         return result
 
     def _first(self, name, member):
         """(stage, index, role, what routine_run.play gives) of the first actor that shows something."""
         choices = self.found[name]
-        for index in range(len(choices)) if member < 0 else [member]:
+        last = [n for n, choice in enumerate(choices) if choice[1].asset or choice[1].check]
+        for index in [n for n in range(len(choices)) if n not in last][:TRIED] + last if member < 0 else [member]:
             stage, role, way = choices[index]
             try:
                 return stage, index, role, routine_run.play(stage, role, way)
@@ -112,6 +145,8 @@ def _asset_name(role):
 def _role_name(area, role):
     if role.asset:
         return _asset_name(role)
+    if role.screen:
+        return role.screen.label(_tr)
     if role.tomba:
         return role.move.label(_tr) if role.move else 'Tomba'
     image, routine = role.path[0]
@@ -170,7 +205,11 @@ class RoutinePreview(CharacterPreview):
             raise ValueError(_tr('Open a game or project first.'))
         game_build.use(str(panel.main_path))
         dat, files = Path(window.dat_file), {}
-        for area in (self.area, tomba_moves.AREA) if self.name[0] == 'MAIN' else (self.area,):
+        areas = [self.area]
+        if self.name[0] == 'MAIN':
+            text = routine_users.shown_with(*self.name)
+            areas += [tomba_moves.AREA, *([routine_run.written_area(text)[0]] if text else [])]
+        for area in dict.fromkeys(areas):
             overlay = window.bin_file_path(game_build.area_image(area) + '.BIN')
             if not overlay or not Path(overlay).is_file():
                 raise ValueError(_tr('No level uses this file.'))
@@ -181,15 +220,22 @@ class RoutinePreview(CharacterPreview):
         super()._ready(result)
         if self.result is not result or isinstance(result, str):
             return
-        if not self.member_box.count():
+        names = result['roles'] + ([_tr('Find other actors…')] if result['more'] else [])
+        if self.member_box.count() != len(names):
             self.member_box.blockSignals(True)
-            self.member_box.addItems(result['roles'])
+            self.member_box.clear()
+            self.member_box.addItems(names)
             self.member_box.setCurrentIndex(result['role'])
             self.member_box.blockSignals(False)
         self.member_box.show()
         role, way = result['chosen'], result['way']
-        if role.asset:
+        if role.screen:
+            how = _tr('The game draws this on the screen, and the routine runs while it does.')
+        elif role.asset:
             how = _tr('An asset that the routine names: {0}. The routine itself is not running.').format(_asset_name(role))
+        elif role.near and way.way == routine_run.DIRECT_WAY:
+            how = _tr('No actor leads to this routine, so it is called directly for {0}, whose code is next to it.').format(
+                game_names.shown(role.path[0][1], role.path[0][0]))
         elif way.way == routine_run.DIRECT_WAY:
             how = _tr("The routine is called directly: the actor's own code did not get to it in the preview.")
         elif role.move and role.move.state:
@@ -200,7 +246,7 @@ class RoutinePreview(CharacterPreview):
             how = _tr("The actor's own code runs the routine, from state {0}.").format(', '.join(map(str, way.start.state)))
         else:
             how = _tr("The actor's own code runs the routine.")
-        if role.made is None and not role.tomba and not role.asset:
+        if role.made is None and not role.tomba and not role.asset and not role.screen:
             how += ' ' + _tr('No scene of the level places this actor, so it was set up on its own.')
         if result['audio_error']:
             how += '\n' + result['audio_error']

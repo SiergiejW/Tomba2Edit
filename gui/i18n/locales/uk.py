@@ -6310,4 +6310,6 @@ STRINGS = {
     "Tomba's own code runs the routine, in an action started for this preview.": 'Процедуру виконує власний код Томби, у дії, запущеній для цього перегляду.',
     'An asset that the routine names: {0}. The routine itself is not running.': 'Ресурс, який називає процедура: {0}. Сама процедура не виконується.',
     'Play Routine can show an asset that it names': 'Можна показати ресурс, який називає процедура',
+    'No actor leads to this routine, so it is called directly for {0}, whose code is next to it.': "Жоден об'єкт не веде до цієї функції, тому вона викликається напряму для {0}, код якого поруч.",
+    'Find other actors…': "Знайти інші об'єкти…",
 }

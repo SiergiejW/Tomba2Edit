@@ -6310,4 +6310,6 @@ STRINGS = {
     "Tomba's own code runs the routine, in an action started for this preview.": "Tomba's eigen code voert de routine uit, in een actie die voor dit voorbeeld is gestart.",
     'An asset that the routine names: {0}. The routine itself is not running.': 'Een onderdeel dat de routine noemt: {0}. De routine zelf wordt niet uitgevoerd.',
     'Play Routine can show an asset that it names': 'Een onderdeel dat de routine noemt kan worden getoond',
+    'No actor leads to this routine, so it is called directly for {0}, whose code is next to it.': 'Geen enkel object leidt naar deze routine, dus wordt ze direct aangeroepen voor {0}, waarvan de code ernaast staat.',
+    'Find other actors…': 'Andere objecten zoeken…',
 }

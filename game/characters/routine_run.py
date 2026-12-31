@@ -14,7 +14,7 @@ from time import monotonic
 import numpy as np
 
 from game.builds import game_build
-from game.characters import portrait, showcase, sounds, tomba_moves
+from game.characters import portrait, screens, showcase, sounds, tomba_moves
 from game.native_code import code_index, game_names, routine_users
 from game.simulation import actor_sim as sim
 from gui.i18n import tr as _tr
@@ -41,10 +41,14 @@ NEAR = 1500  # an effect further away chooses its own place
 LINKED = 0x10  # in an actor: the one it belongs to
 EFFECTS = 64  # effects of an area, at most
 TRIED_STATES = 3  # of those from which a direct call changes the actor
+NEXT_TO = 0x1800  # bytes between a routine and that of an actor it may belong to
+TESTED = 60  # ticks, to see what a routine changes
+MOVES_CHECKED = 3  # moves of Tomba that are tried for a routine not named after him
+ENOUGH = 8  # actors that are looked at after SEARCH_TIME
 SLOTS = 20  # kinds of an actor that are tried
 CALL_WINDOW = 24  # instructions before a call that are read for its arguments
 OF_HANDLER = re.compile('^f_(Handle|Update)[A-Za-z0-9]*Actor$')  # the update routine of an actor
-STATE_WAY, IDLE_WAY, DIRECT_WAY, MOVE_WAY, ASSET_WAY = 'state', 'idle', 'direct', 'move', 'asset'
+STATE_WAY, IDLE_WAY, DIRECT_WAY, MOVE_WAY, ASSET_WAY, SCREEN_WAY = 'state', 'idle', 'direct', 'move', 'asset', 'screen'
 SHOWN = {'Tomba animation', 'Animation', 'Effect', 'Model'}  # assets that can be shown without the routine
 SPAWN_EFFECT, ANIMATE = 'f_SpawnTransientEffectAtFixedPosition', 'f_SetActorAnimation'
 ONE_PART, WHOLE_MODEL = 'f_InitializeSinglePartActorModel', 'f_InitializeMultiPartActorModel'
@@ -61,7 +65,10 @@ class Role:
     tomba: bool = False  # it is Tomba
     move: tomba_moves.Move | None = None  # what he does
     effect: int | None = None  # it is this effect
+    near: bool = False  # nothing leads from it to the routine; its code is only next to it
+    check: bool = False  # it only shows the routine if something changes without it
     needs: 'Needs | None' = None
+    screen: screens.Screen | None = None  # this is run, not an actor
     asset: tuple | None = None  # (kind, number, part of a model or what its skeleton_of_model gives): this is shown instead of the routine
 
 
@@ -80,12 +87,18 @@ class Needs:
     state: tuple | None = None
     given: tuple | None = None  # the arguments after the actor
     first: int | None = None  # a routine called for the actor before
+    effect: int | None = None  # it is this effect
+    left: tuple = ()  # ((offset, size, value), ...) that an earlier actor left in the records of new ones
     script: str | None = None  # TOMBA if the script that runs is his
 
 
 # {(area, US address of the routine): its Needs}, for routines that wait for a moment of the story or get
 # something from their caller that is not a constant.
 NEEDS = {
+    # Its splashes get no settings, so they have those of the last splash of the temple's pig (0x8011C0C0).
+    (8, 0x8011BF0C): Needs(effect=0x913, left=(
+        (0x50, 2, 2), (0x54, 2, 0x7FF), (0x56, 2, 3), (0x58, 2, 6), (0x5A, 2, 0x20), (0x5C, 2, 0x3F),
+        (0x5E, 1, 0x1F), (0x60, 2, 0x3F), (0x62, 2, 0x100))),
     (0, 0x80128D04): Needs(portrait.ZIPPO, state=(1, 0, 3, 0), put=((0x70, 1, 0),)),
     (0, 0x80120C50): Needs(0x8011DBA0, world=((0x800BFA47, 1, 1),), state=(2, 9, 0, 0)),
     (1, 0x80111C58): Needs(world=((0x80135314, 4, 0),)),
@@ -94,9 +107,9 @@ NEEDS = {
     (5, 0x8012F8E8): Needs(0x801300F4, 7, world=((0x800BF9C6, 1, 1),), state=(1, 1, 0, 0)),
     (7, 0x8011BC1C): Needs(0x8011BAB4, 0, first=0x8011BBE4, script=TOMBA),
     (7, 0x80129B68): Needs(0x80129900, put=((0x14, 4, TOMBA),)),
-    (8, 0x8011332C): Needs(put=((0x0E, 2, 1),), state=(1, 1, 0, 0), given=(TOMBA, 0, 0)),
+    (8, 0x8011332C): Needs(world=((sim.PLAYER + 0x181, 1, 1),), state=(1, 5, 0, 0), given=(TOMBA, 0, 0)),
     (8, 0x8011C0C0): Needs(given=(PLACE, 0x20, 0)),
-    (8, 0x8011D3A0): Needs(0x8011D144, world=((0x800BFA46, 1, 0xF),), given=(0, 0, 0)),
+    (8, 0x8011D3A0): Needs(0x8011D144, 1, world=((0x800BFA46, 1, 0xF),), given=(0, 0, 0)),
     (11, 0x80117720): Needs(0x80116F00, put=((0x5E, 1, 1),)),
 }
 
@@ -194,6 +207,52 @@ def _spawn(stage, number, position):
     return actor
 
 
+def written(stage, role, way):
+    """An actor and its plan as text, for data/labels/playable_routines.tsv: the area (with p if it is
+    purified), the routines from the actor's own to the shown one, the effect, the kind, the state, and how
+    far Tomba is. '' for Tomba, an asset, and what NEEDS has."""
+    if role.screen:
+        return f"{stage.area}{'p' if stage.purified else ''} {':'.join(role.path[-1])} screen {role.screen.key}"
+    if role.move or role.tomba or role.asset or role.needs:
+        return ''
+    path = '>'.join(':'.join(node) for node in role.path if node[1])
+    slot, effect = ('-' if value is None else value for value in (role.slot, role.effect))
+    state = '.'.join(map(str, way.start.state))
+    lead = 'empty' if not role.handler and role.effect is None else 'near' if role.near else 'runs'
+    return f"{stage.area}{'p' if stage.purified else ''} {path} {lead} {effect} {slot} {state} {way.start.ahead}"
+
+
+def written_area(text):
+    """(area, whether it is purified) of what `written` gives."""
+    area = text.split(' ')[0]
+    return int(area.rstrip('p')), area.endswith('p')
+
+
+def read_written(stage, text, way):
+    """(role, plan) of what `written` gives; None if the actor cannot be set up in this build."""
+    _area, path, lead, *rest = text.split(' ')
+    path = tuple(tuple(node.split(':')) for node in path.split('>'))
+    if lead == 'screen':
+        screen = screens.BY_KEY.get(rest[0])
+        return on_screen(path[-1], screen) if screen and address_of(path[-1]) else None
+    effect, slot, state, ahead = rest
+    slot, effect = (None if value == '-' else int(value) for value in (slot, effect))
+    handler = 0 if lead == 'empty' or effect is not None else address_of(path[0])
+    if handler is None or not address_of(path[-1]):
+        return None
+    role = Role(handler, slot, path, cast(stage).get((handler, slot)), effect=effect, near=lead == 'near')
+    state = tuple(map(int, state.split('.')))
+    if way != DIRECT_WAY:
+        return role, _life(state, int(ahead), way)
+    actor = set_up(stage, role)
+    return actor and (role, direct(stage, actor, role, state))
+
+
+def on_screen(node, screen):
+    """(role, plan) of a routine that a screen runs."""
+    return Role(0, None, (node,), screen=screen), Plan(SCREEN_WAY, sounds.Start((0, 0, 0, 0), ticks=screen.ticks))
+
+
 def _runners(stage, found):
     """The roles of actors in the middle of the paths of `found`. The first actor of such a path only
     creates the one that runs the routine."""
@@ -271,13 +330,15 @@ def roles(stage, image, name):
     """The actors for a routine: an effect or another actor whose own code runs it, those of the area, then
     ones that only events create."""
     name = _whole(image, name) or name
+    if not address_of((image, name)):
+        return []
     needs = NEEDS.get((stage.area, code_index._address(name, image)))
-    if needs and address_of((image, name)):
+    if needs:
         handler = game_build.current().address(needs.handler, image) if needs.handler else 0
-        return [Role(handler, needs.slot, ((image, name),), needs=needs)]
+        return [Role(handler, needs.slot, ((image, name),), effect=needs.effect, needs=needs)]
     found = _roles(stage, image, name)
     first = _runners(stage, found)
-    if address_of((image, name)) and stage.area >= 0:
+    if stage.area >= 0:
         overlay = game_build.area_image(stage.area)
         names = {address_of((where, one)): (where, one) for where in (overlay, 'MAIN') for one, _at in code_index.routines(where)}
         known = {names[at]: number for at, number in effects(stage).items() if at in names}
@@ -285,14 +346,25 @@ def roles(stage, image, name):
         for path in routine_users.ways(image, name, set(known), overlay, program):
             if len(path) <= NEAR_EFFECT:
                 first.append(Role(address_of(path[0]), None, tuple(path), effect=known[path[0]]))
+    near = _neighbours(stage, image, name) if not first and not found else []
     # An empty actor, for a routine that builds a model itself or creates others.
-    return first + found + [Role(0, None, ((image, name),))]
+    return first + found + near + [Role(0, None, ((image, name),))]
+
+
+def _neighbours(stage, image, name):
+    """The actors whose routines are next to one that no actor leads to: the code of an actor is in one place."""
+    target, ways = address_of((image, name)), {}
+    if image == 'MAIN':
+        return []
+    known = {address_of((image, one)): one for one, _at in code_index.routines(image)}
+    for (handler, slot), start in cast(stage).items():
+        if handler in known and abs(handler - target) < NEXT_TO:
+            ways.setdefault(handler, Role(handler, slot, ((image, known[handler]), (image, name)), start, near=True))
+    return sorted(ways.values(), key=lambda role: abs(role.handler - target))[:2]
 
 
 def _roles(stage, image, name):
     """The actors for a routine: those of the area first, then ones that only events create."""
-    if not address_of((image, name)):
-        return []
     overlay = game_build.area_image(stage.area)
     program = stage.overlay if game_build.current().identity else None
     here = cast(stage)
@@ -442,12 +514,14 @@ def _holding(stage, exe, target):
     return tomba_moves.stand(stage, exe, lambda: stage._made(start, *target))
 
 
-def moves(stage, exe, image, name):
+def moves(stage, exe, image, name, others=False):
     """[(role, plan)] of Tomba's moves that show a routine of his or of his weapons. One that also runs
-    while he stands belongs to no move, except his main routine, which has them all."""
+    while he stands belongs to no move, except his main routine, which has them all. With `others`, the
+    moves that run a routine that is not named after him."""
     target, trace = address_of((image, name)), _trace(stage, exe)
     whole = target == game_build.current().main(tomba_moves.FRAME)
-    if not trace or not target or not whole and not OF_TOMBA.search(game_names.shown(name, image)):
+    his = whole or OF_TOMBA.search(game_names.shown(name, image))
+    if not trace or not target or bool(his) == others:
         return []
     start, standing, ran_in = trace
     if target in standing and not whole:
@@ -455,8 +529,10 @@ def moves(stage, exe, image, name):
     found = [move for move, ran in ran_in if target in ran]
     if not whole:  # what buttons can do comes before the actions the game starts
         found = [move for move in found if not move.state] or found
+    if others:
+        found = found[:MOVES_CHECKED]
     return [
-        (Role(0, None, ((image, name),), exe, True, move),
+        (Role(0, None, ((image, name),), exe, True, move, check=others),
          Plan(MOVE_WAY, replace(start, ticks=move.ticks, state=(*move.state, 0, 0) if move.state else start.state)))
         for move in found
     ]
@@ -468,7 +544,10 @@ def set_up(stage, role):
 
 
 def _set_up(stage, role):
+    stage.world.left_in_records = ()
     actor = _actor(stage, role)
+    if role.needs:
+        stage.world.left_in_records = role.needs.left
     if actor is None or role.needs is None:
         return actor
     world, at, needs = stage.world, actor.address, role.needs
@@ -749,6 +828,8 @@ def choose(stage, found):
     gets to it (with a model, then sprites), then those for which it is called."""
     until, own, called, bare = monotonic() + SEARCH_TIME, [], [], []
     for role in found:
+        if monotonic() > until and (own or len(called) + len(bare) >= ENOUGH) and role.handler:
+            continue  # a routine like rcos, that hundreds of actors run
         actor = set_up(stage, role)
         if actor is None:
             continue
@@ -773,8 +854,8 @@ def choose(stage, found):
     return own + reached + [(role, None) for role in called] + [each for each in without_model if not each[1]]
 
 
-def _shoot(stage, actor, target, way, ticks, move=None, call=True):
-    """(frames, take, [ticks the routine ran at])"""
+def _shoot(stage, actor, target, way, ticks, move=None, call=True, skip=False):
+    """(frames, take, [ticks the routine ran at]). With `skip`, the routine returns at once."""
     world, start, ran = stage.world, way.start, []
     handler, value = _direct(stage, actor, way.call, call, arguments=way.given) if way.call else (None, None)
     start = sounds.Start(start.state, ticks=ticks, ahead=start.ahead, through=start.through)
@@ -790,10 +871,10 @@ def _shoot(stage, actor, target, way, ticks, move=None, call=True):
         if way.call and done:
             return 0
         ran.append(take.tick)
-        return PASS
+        return 0 if skip else PASS
 
     with Watch(world, target) as watch:
-        world.cpu.hooks[target] = lambda cpu: run(cpu) if watch.before is None else watch.before(cpu)
+        world.cpu.hooks[target] = lambda cpu: run(cpu) if watch.before is None or skip else run(cpu) and watch.before(cpu)
         frames = stage.act(actor, start, ((), 0), take, handler, still=take.draws)
     return frames, take, ran
 
@@ -950,18 +1031,59 @@ def _show_asset(stage, role, way):
     return actor, frames, take, [], way
 
 
+def _show_screen(stage, role, way):
+    try:
+        screens.set_up(stage, role.screen)
+        frames, events, ran = screens.record(stage, role.screen, address_of(role.path[-1]))
+    except EmuError as error:
+        raise portrait.NoModel(_tr('This action could not be shown.')) from error
+    if not any(frames):
+        raise portrait.NoModel(_tr('This action could not be shown.'))
+    return stage.world.by_address[sim.PLAYER], [[] for _tick in frames], screens.ScreenTake(frames, events), ran, way
+
+
+def changes(stage, role, way):
+    """Whether something looks or sounds different when the routine does nothing. NoModel if the actor
+    cannot be shown."""
+    target = address_of(role.path[-1])
+    if role.screen:
+        return screens.changes(stage, role.screen, target)
+    looks = []
+    for skip in (False, True):
+        actor = set_up(stage, role)
+        if actor is None:
+            raise portrait.NoModel(_tr('This action could not be shown.'))
+        before = stage.world.snapshot()
+        try:
+            shot = _shoot(stage, actor, target, way, TESTED, role.move, skip=skip)
+            looks.append(_looks(*shot[:2]))
+            if not skip and (not shot[2] or not any(shot[0]) and not any(shot[1].polys.values())):
+                return False
+        except (EmuError, portrait.NoModel):
+            if not skip:
+                raise
+            return True  # the actor does not work without it
+        finally:
+            stage.world.restore(before)
+    return looks[0] != looks[1]
+
+
 def play(stage, role, way=None):
     """(actor, [parts of each tick], the take with the effects, [ticks at which the routine ran],
     plan). Without a plan the routine is called directly. NoModel if nothing is drawn, or if a routine
     that is called directly changes nothing."""
     if role.asset:
         return _show_asset(stage, role, way)
+    if role.screen:
+        return _show_screen(stage, role, way)
+    if role.check and not changes(stage, role, way):
+        raise portrait.NoModel(_tr('This action could not be shown.'))
     actor = set_up(stage, role)
     if actor is None:
         raise portrait.NoModel(_tr('This action could not be shown.'))
+    if not role.handler and not role.tomba and role.effect is None and (way is None or way.way == DIRECT_WAY):
+        _beside_created(stage, actor, role)
     if way is None and not role.move:
-        if not role.handler and not role.tomba:
-            _beside_created(stage, actor, role)
         ways = [direct(stage, actor, role)]
         ways += [direct(stage, actor, role, state)
                  for state in _states(stage, actor, ways[0].call, ways[0].given) if state != ways[0].start.state]

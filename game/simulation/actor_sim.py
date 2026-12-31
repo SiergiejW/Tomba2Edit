@@ -693,6 +693,9 @@ class World:
         self.actors = []
         self.by_address = {}
         self.running = None
+        # ((offset, size, value), ...) that new records hold. The game does not clear a record it uses again,
+        # and some effects rely on that.
+        self.left_in_records = ()
         self.running_worker = None
         self.running_scene = None
         self.worker_errors = []
@@ -802,6 +805,8 @@ class World:
         pool = cpu.r[4] & 0xFF
         self.pool_used[pool] += 1
         address = self._alloc(ACTOR_SIZE + MAX_PARTS * 4)
+        for offset, size, value in self.left_in_records:
+            self.mem.write(address + offset, size, value)
         self.mem.write(address + 0x0A, 1, cpu.r[6])
         self.mem.write(address + 0x0C, 1, cpu.r[5])
         parent = self.by_address.get(self.running)

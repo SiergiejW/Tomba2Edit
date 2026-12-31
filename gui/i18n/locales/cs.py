@@ -6310,4 +6310,6 @@ STRINGS = {
     "Tomba's own code runs the routine, in an action started for this preview.": 'Rutinu spouští vlastní kód Tomby v akci zahájené pro tento náhled.',
     'An asset that the routine names: {0}. The routine itself is not running.': 'Prvek, který rutina uvádí: {0}. Samotná rutina neběží.',
     'Play Routine can show an asset that it names': 'Lze zobrazit prvek, který rutina uvádí',
+    'No actor leads to this routine, so it is called directly for {0}, whose code is next to it.': 'K této rutině nevede žádný objekt, proto je volána přímo pro {0}, jehož kód je vedle ní.',
+    'Find other actors…': 'Najít další objekty…',
 }

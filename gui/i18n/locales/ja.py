@@ -6310,4 +6310,6 @@ STRINGS = {
     "Tomba's own code runs the routine, in an action started for this preview.": 'このプレビュー用に開始したアクションの中で、トンバ自身のコードがルーチンを実行します。',
     'An asset that the routine names: {0}. The routine itself is not running.': 'ルーチンが指定するアセット: {0}。ルーチン自体は実行されていません。',
     'Play Routine can show an asset that it names': 'ルーチンが指定するアセットを表示できます',
+    'No actor leads to this routine, so it is called directly for {0}, whose code is next to it.': 'このルーチンに至るオブジェクトがないため、隣にコードがある {0} に対して直接呼び出しています。',
+    'Find other actors…': '他のオブジェクトを探す…',
 }

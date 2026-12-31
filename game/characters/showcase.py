@@ -210,6 +210,8 @@ def _strip(line):
 
 
 class Take:
+    flat = False  # it is a picture of the screen, not a scene
+
     def __init__(self, action, boss=False):
         self.action, self.boss = action, boss
         self.hold = self.turn = None
@@ -251,7 +253,7 @@ class Take:
         # What it made before the action and still leads, such as the hands of the Donglin pig.
         self.led = [a for a in w.actors
                     if a is not actor and not a.dead and w.mem.read(a.address + OWNER, 4) == actor.address
-                    and w._parts(a, models)]
+                    and (w._parts(a, models) or w.mem.read(a.address + sim.BANK, 4) in self.banks)]
         self.small = 2 if w.mem.read(actor.address + SCALE, 2) == SMALL else 1
         self.body = w._parts(actor, models)
         if self.boss:

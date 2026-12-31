@@ -6310,4 +6310,6 @@ STRINGS = {
     "Tomba's own code runs the routine, in an action started for this preview.": 'Tomban oma koodi suorittaa rutiinin tätä esikatselua varten aloitetussa toiminnossa.',
     'An asset that the routine names: {0}. The routine itself is not running.': 'Resurssi, jonka rutiini nimeää: {0}. Itse rutiini ei ole käynnissä.',
     'Play Routine can show an asset that it names': 'Rutiinin nimeämä resurssi voidaan näyttää',
+    'No actor leads to this routine, so it is called directly for {0}, whose code is next to it.': 'Mikään objekti ei johda tähän rutiiniin, joten sitä kutsutaan suoraan objektille {0}, jonka koodi on sen vieressä.',
+    'Find other actors…': 'Etsi muita objekteja…',
 }

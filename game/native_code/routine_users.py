@@ -25,11 +25,22 @@ _PLACE = re.compile(r'_?(?:LAB|DAT|UNK|PTR(?:_\w+?)?)_(?:[A-Z0-9]+__)?(80[0-9a-f
 @lru_cache(maxsize=None)
 def playable():
     """{(image, routine): how Play Routine runs it} of the routines that show something."""
+    return {key: way for key, (way, _actor) in _playable_rows().items()}
+
+
+def shown_with(image, name):
+    """The actor for a routine as routine_run.written gives it, or '' if any search finds one."""
+    return _playable_rows().get((image, name), ('', ''))[1]
+
+
+@lru_cache(maxsize=None)
+def _playable_rows():
+    """{(image, routine): (way, actor)}"""
     path = Path(resources.bundled('data', 'labels', 'playable_routines.tsv'))
     if not path.is_file():
         return {}
     rows = (line.split('\t') for line in path.read_text(encoding='utf-8').splitlines() if line and line[0] != '#')
-    return {(image, name): way for image, name, way in rows}
+    return {(image, name): (way, *actor, '')[:2] for image, name, way, *actor in rows}
 
 
 def is_unused(programs, own, address):

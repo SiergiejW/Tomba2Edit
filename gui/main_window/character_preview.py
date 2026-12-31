@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import (QComboBox, QMenu, QHBoxLayout, QLabel, QVBoxLayout,
 
 from game.builds import game_build
 from formats.audio import transport_icons
-from game.characters import dialogues, portrait, showcase, stats
+from game.characters import dialogues, portrait, screens, showcase, stats
 from gui.main_window.character_voice import sound_source, soundtrack
 from gui.i18n import label_compound
 from gui.i18n import tr as _tr
@@ -58,7 +58,7 @@ class Reader:
     def __init__(self):
         self.stamp = None
         self.stages = None
-        self.vram = {}  # {chunk: (bytes, index image)}
+        self.vram = {}  # {(chunk, whether the font and menus are in it): (bytes, index image)}
         self.busy = False
 
     def _changed(self, files):
@@ -133,21 +133,21 @@ class Reader:
         chunk = stage.chunk
         return dict(
             model=model, poses=poses, pivots=pivots, hidden=hidden, fades=fades, loop=loop, clips=clips,
-            number=number, vram=self._textures(files[stage.area], chunk), chunk=chunk,
+            number=number, vram=self._textures(files[stage.area], chunk, take.flat), chunk=chunk, flat=take.flat,
             playing=take.playing or stage.playing(actor, number), animations=take.animations,
             ghost=ghost, cards=cards, floor=take.floor, events=take.events, impacts=take.impacts, pcm=pcm, audio_error=error,
         )
 
 
-    def _textures(self, files, chunk):
-        if chunk not in self.vram:
+    def _textures(self, files, chunk, menus=False):
+        if (chunk, menus) not in self.vram:
             from gui.level.loading.load_worker import load_vram
             from psx.vram_viewer import vram_index_image
 
             _exe, _overlay, dat, idx = files
-            data = load_vram(str(dat), str(idx), chunk)
-            self.vram = {chunk: (data, vram_index_image(data))}
-        return self.vram[chunk]
+            data = load_vram(str(dat), str(idx), chunk, (1, 0) if menus else (1,))
+            self.vram = {(chunk, menus): (data, vram_index_image(data))}
+        return self.vram[chunk, menus]
 
     def _sticker(self, files, member, speech):
         """The picture of a ghost. It does not move, also while a line is said."""
@@ -453,6 +453,7 @@ class CharacterPreview(QWidget):
         self.clip_box.setEnabled(bool(result['clips']))
         view = self.view
         view.ghost = result['ghost']
+        view.flat = result.get('flat', False)
         view.set_vram(*result['vram'])
         view.model_data = result['model']
         view.hidden_groups = set(result['hidden'][0])
@@ -509,9 +510,17 @@ class CharacterPreview(QWidget):
     def _frame(self, moves):
         """Use a fixed viewing angle and fit the whole action before the first frame."""
         import numpy as np
+        from formats.models.smst_viewer import UNIT_SCALE
         from gui.widgets.camera_controls import scene_of
 
         view, poses = self.view, self.result['poses']
+        if view.flat:
+            view.camera_controls.stop_glide()
+            shape = screens.WIDTH / screens.HEIGHT / max(view.width() / max(view.height(), 1), .1)
+            radius = screens.HEIGHT / 2 * screens.UNIT / UNIT_SCALE * max(1, shape)
+            view.camera_controls.frame((0, 0, 0), radius, 0., 0., margin=2.1)
+            view.update()
+            return
         if not self.enemy:
             if not moves:
                 view.frame_model()
@@ -526,7 +535,6 @@ class CharacterPreview(QWidget):
             view.stand_on(points)
             return
 
-        from formats.models.smst_viewer import UNIT_SCALE
         from game.simulation.actor_assembly import rot_y
         vertices = np.asarray(view.model_data['vertices'], dtype=float)
         groups = [vertices[g.first_vertex:g.first_vertex + g.vertex_count] for g in view.groups]

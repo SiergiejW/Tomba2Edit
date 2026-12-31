@@ -6306,4 +6306,6 @@ STRINGS = {
     "Tomba's own code runs the routine, in an action started for this preview.": 'টোম্বার নিজের কোড রুটিনটি চালায়, এই প্রিভিউয়ের জন্য শুরু করা একটি ক্রিয়ায়।',
     'An asset that the routine names: {0}. The routine itself is not running.': 'রুটিনে উল্লেখিত একটি অ্যাসেট: {0}। রুটিনটি নিজে চলছে না।',
     'Play Routine can show an asset that it names': 'রুটিনে উল্লেখিত একটি অ্যাসেট দেখানো যায়',
+    'No actor leads to this routine, so it is called directly for {0}, whose code is next to it.': 'কোনো অবজেক্ট এই রুটিনে পৌঁছায় না, তাই এটি সরাসরি {0}-এর জন্য ডাকা হয়, যার কোড এর পাশে আছে।',
+    'Find other actors…': 'অন্য অবজেক্ট খুঁজুন…',
 }
