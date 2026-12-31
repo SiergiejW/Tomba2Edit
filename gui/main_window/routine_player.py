@@ -11,6 +11,7 @@ from game.characters import dialogues, portrait, routine_run, sounds, tomba_move
 from game.native_code import game_names, routine_users
 from gui.i18n import tr as _tr
 from gui.level.scene.constants import PURIFIED_CHUNKS, PURIFIED_OFFSET
+from gui.main_window.load_sign import LoadSign
 from gui.main_window.character_preview import CharacterPreview, Reader
 
 # Actors that start these characters' lines and are something else: the Holy Tree and a save stone.
@@ -110,7 +111,11 @@ class RoutineReader(Reader):
         result = self._packed({stage.area: files[stage.area]}, stage, actor, take, frames, 0, source=source)
         names = [_role_name(where.area, role) for where, role, _way in self.found[name]]
         self.shown = stage
-        result.update(roles=names, more=self.more, role=index, chosen=role, ran=ran, way=way)
+        still = routine_run.still(frames, take)
+        if still:
+            for key in ('poses', 'hidden', 'fades'):
+                result[key] = result[key][-1:]
+        result.update(still=still, roles=names, more=self.more, role=index, chosen=role, ran=ran, way=way)
         return result
 
     def _first(self, name, member):
@@ -164,8 +169,8 @@ def _role_name(area, role):
 
 
 class RoutinePreview(CharacterPreview):
-    def __init__(self, owner):
-        super().__init__(owner, RoutineReader(), enemy=True)
+    def __init__(self, owner, sign=None):
+        super().__init__(owner, RoutineReader(), enemy=True, sign=sign)
         self.area = None
         self.member_box.hide()
         self.bar.hide()
@@ -248,6 +253,8 @@ class RoutinePreview(CharacterPreview):
             how = _tr("The actor's own code runs the routine.")
         if role.made is None and not role.tomba and not role.asset and not role.screen:
             how += ' ' + _tr('No scene of the level places this actor, so it was set up on its own.')
+        if result['still'] and not role.screen and not role.asset:
+            how += ' ' + _tr('Nothing moves: the routine waits for something that does not happen in the preview.')
         if result['audio_error']:
             how += '\n' + result['audio_error']
         area = self.owner._area_names().get(result['chunk'], f"AREA_{result['chunk']:02X}")
@@ -280,6 +287,8 @@ class RoutinePlayer(QWidget):
         bar = QHBoxLayout()
         bar.addWidget(self.button)
         bar.addWidget(self.auto)
+        self.sign = LoadSign()
+        bar.addWidget(self.sign)
         bar.addStretch(1)
         self.space = QWidget()
         layout = QVBoxLayout(self)
@@ -309,7 +318,9 @@ class RoutinePlayer(QWidget):
         """A routine of MAIN.EXE is run in the open level."""
         self.wait.stop()
         if self.preview is None:
-            self.preview = RoutinePreview(self.window_)
+            self.sign.show_state(LoadSign.READING)
+            self.sign.repaint()  # the first 3D view takes a while
+            self.preview = RoutinePreview(self.window_, self.sign)
             self.layout().replaceWidget(self.space, self.preview)
             self.space.deleteLater()
             self.layout().setStretchFactor(self.preview, 1)

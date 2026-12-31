@@ -1,7 +1,8 @@
 """The C of an overlay's routines, with what each one is connected to:
 the assets it names, the routines it calls and the ones that call it."""
 
-from html import escape
+from html import escape, unescape
+import re
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QFont
@@ -40,16 +41,58 @@ class RoutineItem(QTreeWidgetItem):
         return mine < others
 
 
+def _number_in_code(number):
+    """A pattern for all the ways in which decompiled code writes a number."""
+    size, sign = abs(number), '-' if number < 0 else ''
+    return (rf"\b[A-Za-z]\w* /\* {sign}0x0*{size:x} \*/|(?<![\w-]){sign}(?:0x0*{size:x}|{size})\b|'\\x0*{number & 255:x}'|'\\{number & 255:o}'"
+            rf"|\bg_AreaFile0*{size}\b")
+
+
 class CodeText(QPlainTextEdit):
-    followed = pyqtSignal(str, int)  # the word and the line that was clicked with Ctrl held
+    """Code in which the parts that open something are bold."""
+
+    followed = pyqtSignal(object)  # the target of the link that was clicked
+
+    def __init__(self):
+        super().__init__()
+        self.highlighter = c_syntax.CHighlighter(self)
+        self._pressed = None
+        self.viewport().setMouseTracking(True)
+
+    def show_code(self, text, links):
+        """`links`: {line: [(start, end, target)]}."""
+        self.highlighter.links = links
+        self.setPlainText(text)
+
+    def link_at(self, point):
+        """(line, start, end, target) of the link under a point, or None."""
+        cursor = self.cursorForPosition(point)
+        block, line = cursor.block(), cursor.blockNumber()
+        for start, end, target in self.highlighter.links.get(line, ()):
+            cursor.setPosition(block.position() + start)
+            left = self.cursorRect(cursor)
+            cursor.setPosition(block.position() + end)
+            right = self.cursorRect(cursor)
+            if left.left() <= point.x() <= right.left() and left.top() <= point.y() <= left.bottom():
+                return line, start, end, target
+        return None
+
+    def mousePressEvent(self, event):
+        super().mousePressEvent(event)
+        left = event.button() == Qt.MouseButton.LeftButton
+        self._pressed = self.link_at(event.position().toPoint()) if left else None
+
+    def mouseMoveEvent(self, event):
+        super().mouseMoveEvent(event)
+        shape = Qt.CursorShape.PointingHandCursor if self.link_at(event.position().toPoint()) else Qt.CursorShape.IBeamCursor
+        self.viewport().setCursor(shape)
 
     def mouseReleaseEvent(self, event):
         super().mouseReleaseEvent(event)
-        if event.button() == Qt.MouseButton.LeftButton and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            cursor = self.cursorForPosition(event.position().toPoint())
-            line = cursor.blockNumber()
-            cursor.select(cursor.SelectionType.WordUnderCursor)
-            self.followed.emit(cursor.selectedText(), line)
+        pressed, self._pressed = self._pressed, None
+        # Text that was selected by dragging is not a click.
+        if pressed and not self.textCursor().hasSelection() and pressed == self.link_at(event.position().toPoint()):
+            self.followed.emit(pressed[-1])
 
 
 class BinsCodeView(QWidget):
@@ -99,17 +142,17 @@ class BinsCodeView(QWidget):
         bar.addWidget(self.title, 1)
         self.about = QLabel()
         self.about.setWordWrap(True)
+        self.about.setTextFormat(Qt.TextFormat.PlainText)
         self.about.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.about.hide()
         self.code = CodeText()
-        self.code.followed.connect(self._follow_word)
-        self.code.setToolTip(_tr('Ctrl+click a routine, sound, animation or model to open it'))
+        self.code.followed.connect(self._follow_link)
+        self.code.setToolTip(_tr('Click a part in bold to open it'))
         self.code.setReadOnly(True)
         self.code.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         font = QFont('Consolas')
         font.setStyleHint(QFont.StyleHint.Monospace)
         self.code.setFont(font)
-        c_syntax.CHighlighter(self.code)
         self.code.cursorPositionChanged.connect(self._mark_assets)
         self.links = QTreeWidget()
         self.links.setHeaderLabels([_tr('Connected to'), _tr('Label'), _tr('Line')])
@@ -241,10 +284,11 @@ class BinsCodeView(QWidget):
         self.back.setEnabled(bool(self._history))
         self.title.setText(game_names.shown(name, self.tag))
         about = descriptions.describe(name, self.image_of(name))
-        self.about.setText(escape(about or ''))
+        self.about.setText(unescape(about or ''))
         self.about.setVisible(bool(about))
         self._mark(name)
-        self.code.setPlainText(game_names.shown(body, self.tag, self.labeler))
+        text = game_names.shown(body, self.tag, self.labeler)
+        self.code.show_code(text, self._links_in(text, name))
         self.links.clear()
         used = code_index.assets(name, self.tag, each=True)
         if used:
@@ -302,17 +346,27 @@ class BinsCodeView(QWidget):
             part = code_index.part_of_model(name, self.tag, line) if kind == 'Model' else None
             self.open_asset.emit(self.image_of(name), name, kind, number, -1 if part is None else part)
 
-    def _follow_word(self, word, line):
-        """Ctrl+click in the code: open the routine with this name, or the asset named on this line."""
-        near = code_index.callees(self._current, self.tag) if self._current else ()
-        for name in near:
-            if game_names.shown(name, self.tag) == word:
-                self.show_routine(name)
-                return
-        for kind, number, at in code_index.assets(self._current, self.tag, each=True) if self._current else ():
-            if at == line:
-                self._open(kind, number, line)
-                return
+    def _links_in(self, text, name):
+        """{line: [(start, end, target)]} of the called routines and the assets with a tab of their own. A
+        target is the name of a routine, or (kind, number, line)."""
+        out, called = {}, {game_names.shown(other, self.tag): other for other in code_index.callees(name, self.tag)}
+        lines = text.split('\n')
+        for n, line in enumerate(lines):
+            for word in re.finditer(r'\b[A-Za-z_]\w*', line):
+                if word.group() in called and n:
+                    out.setdefault(n, []).append((*word.span(), called[word.group()]))
+        for kind, number, n in code_index.assets(name, self.tag, each=True):
+            if kind in OPENED and n < len(lines):
+                for found in re.finditer(_number_in_code(number), lines[n], re.IGNORECASE):
+                    if not any(start < found.end() and found.start() < end for start, end, _to in out.get(n, ())):
+                        out.setdefault(n, []).append((*found.span(), (kind, number, n)))
+        return out
+
+    def _follow_link(self, target):
+        if isinstance(target, str):
+            self.show_routine(target)
+        else:
+            self._open(*target)
 
     def _show_line(self, item, _column=0):
         line = item.data(0, LINE)

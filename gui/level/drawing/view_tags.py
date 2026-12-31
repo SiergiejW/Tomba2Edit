@@ -13,6 +13,7 @@ CLOSE = 0.06  # a surface this near under its name does not hide it, view units
 FAINTEST = 0.08  # below this a name is left out
 NEAR, FAR = 4.0, 8.0  # a name fades out between these distances from the camera, view units
 REFRESH = 0.3  # how often a view standing still looks again at what hides them, seconds
+_NEIGHBOURS = np.array([-1, 0, 1])
 
 
 def distance_opacity(distance):
@@ -94,6 +95,9 @@ class TagOverlay:
     def hide(self):
         self.visible = False
 
+    def invalidate(self):
+        self._projection = None
+
     def isHidden(self):
         return not self.visible
 
@@ -114,18 +118,9 @@ class TagOverlay:
         column = ((x[at] / w[at] + 1) * 0.5 * columns).astype(int)
         row = ((y[at] / w[at] + 1) * 0.5 * rows).astype(int)
         # The image is coarse: the furthest of the pixels round it counts.
-        front = (
-            np.max(
-                [
-                    image[np.clip(row + r, 0, rows - 1), np.clip(column + c, 0, columns - 1)]
-                    for r in (-1, 0, 1)
-                    for c in (-1, 0, 1)
-                ],
-                axis=0,
-            ).astype(float)
-            * 2
-            - 1
-        )
+        rr = (row[:, None] + _NEIGHBOURS).clip(0, rows - 1)
+        cc = (column[:, None] + _NEIGHBOURS).clip(0, columns - 1)
+        front = image[rr[:, :, None], cc[:, None, :]].max(axis=(1, 2)).astype(float) * 2 - 1
         ratio = float(mvp[2, :3] @ mvp[3, :3]) / length  # z = ratio * w + rest
         rest = float(mvp[2, 3] - ratio * mvp[3, 3])
         behind = np.maximum(w[at] - rest / np.minimum(front - ratio, -1e-9) - CLOSE, 0.0)

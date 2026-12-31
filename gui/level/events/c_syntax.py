@@ -3,7 +3,7 @@
 import re
 
 from PyQt6.QtCore import QRectF, Qt
-from PyQt6.QtGui import QColor, QPalette, QSyntaxHighlighter, QTextCharFormat
+from PyQt6.QtGui import QColor, QFont, QPalette, QSyntaxHighlighter, QTextCharFormat
 
 DARK = {
     'comment': '#6fae55',
@@ -69,6 +69,7 @@ class CHighlighter(QSyntaxHighlighter):
     def __init__(self, box):
         super().__init__(box.document())
         self.box = box
+        self.links = {}  # {line: [(start, end, ...)]} of the parts in bold
         box.c_highlighter = self  # needed, because Python would delete it and the text would have no colours
 
     def highlightBlock(self, text):
@@ -81,6 +82,10 @@ class CHighlighter(QSyntaxHighlighter):
         for start, end, kind in found:
             style = QTextCharFormat()
             style.setForeground(QColor(colours[kind]))
+            self.setFormat(start, end - start, style)
+        for start, end, *_target in self.links.get(self.currentBlock().blockNumber(), ()):
+            style = QTextCharFormat(self.format(start))
+            style.setFontWeight(QFont.Weight.Bold)
             self.setFormat(start, end - start, style)
 
 

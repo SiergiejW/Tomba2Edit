@@ -835,7 +835,7 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
             return
         if overlay is None:
             overlay = self._tag_overlay = TagOverlay(self)
-        mvp = np.array(self._model_view_projection().data(), dtype=np.float64).reshape(4, 4).T
+        mvp = self._label_matrix()
         overlay.sync(
             lines.labels,
             UNIT_SCALE,
@@ -1571,6 +1571,7 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
 
     def initializeGL(self):
         super().initializeGL()
+        self._overlay_gl = gl_draw.overlay_functions()
         self.marker_vao.create()
         self.marker_vbo = QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer)
         self.marker_cbo = QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer)
@@ -2176,6 +2177,7 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
             self.views.draw_pane(5, falling.draw_gl)
         # Share one depth read, and only request it once a symbol is on screen.
         self._symbol_depth = None
+        self._label_mvp = None
         self._sync_badges()
         self._sync_collider_ids()
         self._sync_warp_labels()
@@ -2262,7 +2264,7 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
         self.shader_program.setUniformValue('hazeMode', 0)
         self.shader_program.setUniformValue("alpha", 1.0)
         if collision:
-            self.collision.draw(self.shader_program, mvp=mvp)
+            self.collision.draw(self.shader_program, mvp=mvp, gl=self._overlay_gl)
         if lines:
             gl_profile.set_line_width(MARKER_WIDTH)
             if self.code_line_count:

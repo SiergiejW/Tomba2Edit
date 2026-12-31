@@ -4,6 +4,7 @@ import ctypes
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 from OpenGL import GL
@@ -134,6 +135,57 @@ class DepthCueGLTests(unittest.TestCase):
         program.release()
         self.assertEqual(GL.glGetError(), GL.GL_NO_ERROR)
         return pixel[:3].astype(int)
+
+    def test_overlay_depth_never_waits_for_a_moving_camera(self):
+        v = self.viewer
+        self.fbo.bind()
+        GL.glDepthMask(GL.GL_TRUE)
+        original = v._overlay_gl
+        self.addCleanup(setattr, v, '_overlay_gl', original)
+        self.addCleanup(v.resize, 64, 64)
+        self.addCleanup(GL.glClearDepth, 1.0)
+
+        def sample(value, x, size=64):
+            v.resize(size, size)
+            GL.glViewport(0, 0, size, size)
+            GL.glClearDepth(value)
+            GL.glClear(GL.GL_DEPTH_BUFFER_BIT)
+            v._label_mvp = np.eye(4)
+            v._label_mvp[0, 3] = x
+            image = v._read_warp_depth()
+            self.assertEqual(image.shape, (size, size))
+            self.assertEqual(GL.glGetIntegerv(GL.GL_PIXEL_PACK_BUFFER_BINDING), 0)
+            self.assertEqual(GL.glGetIntegerv(GL.GL_DRAW_FRAMEBUFFER_BINDING), self.fbo.handle())
+            self.assertEqual(GL.glGetIntegerv(GL.GL_READ_FRAMEBUFFER_BINDING), self.fbo.handle())
+            return image
+
+        for gl in (original, GL):
+            v._overlay_gl = gl
+            v._warp_depth_key = None
+            np.testing.assert_allclose(sample(.25, 0), .25, atol=1e-6)
+            with patch('gui.level.drawing.view_labels.DEPTH_INTERVAL', 60):
+                np.testing.assert_allclose(sample(.4, .5), .25, atol=1e-6)
+                self.assertIsNone(v._depth_fence)
+                self.assertTrue(v._depth_timer.isActive())
+            v._warp_depth_time = 0
+            np.testing.assert_allclose(sample(.5, 1), .25, atol=1e-6)
+            with patch.object(GL, 'glClientWaitSync', return_value=GL.GL_TIMEOUT_EXPIRED) as poll:
+                np.testing.assert_allclose(sample(.75, 2), .25, atol=1e-6)
+                self.assertEqual(poll.call_args.args[-1], 0)
+            GL.glFinish()
+            v._warp_depth_time = 0
+            np.testing.assert_allclose(sample(.75, 2), .5, atol=1e-6)
+            GL.glFinish()
+            np.testing.assert_allclose(sample(.75, 2), .75, atol=1e-6)
+            self.assertIsNone(v._depth_fence)
+            self.assertFalse(v._depth_timer.isActive())
+            v._warp_depth_time = 0
+            sample(.5, 3)
+            np.testing.assert_allclose(sample(.3, 4, 32), .3, atol=1e-6)
+            v._warp_depth_time = 0
+            sample(.6, 5, 32)
+            v._warp_depth_key = None  # scene change with a transfer in flight
+            np.testing.assert_allclose(sample(.8, 6, 32), .8, atol=1e-6)
 
     def test_texture_haze_with_constant_neutral_vertex_colour(self):
         def sample(depth, area=4, alpha=255, flags=depth_cue.PALETTE, on=True):

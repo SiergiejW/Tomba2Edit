@@ -24,6 +24,7 @@ from gui.i18n import tr as _tr
 from gui.level.scene.axes import VIEW_AXES, view_position
 from gui.level.scene.constants import PURIFIED_CHUNKS, PURIFIED_OFFSET
 from gui.level.scene.files import area_files, room_entries
+from psx.cpu import PASS
 from psx.mips import Image
 
 MAX_TICKS = 240
@@ -34,6 +35,8 @@ MINER = 0x8011E0C0  # picks the miner by slot
 RANCH_KUJARA = 0x80137748  # leans on a slope
 CAMERA_MODE, CAMERA_STEP = 0x800E806C, 0x800E806E
 CAMERA_ARRIVED, CAMERA_TICKS = 3, 20
+TOMBA_TURN, TOMBA_READY, TURNING, TURN_TICKS = 0x800E7E85, 0x800BF80E, 0x1E, 16  # his state, and that he has turned
+CONVERSE, CONVERSED, TALK_TICKS = 0x80070724, 0x800BF843, 40  # f_ConfigureScriptActorConversation; 1: it is over
 ACT_BUDGET = 400000
 SETTLE = 12  # frames until an actor has built its model
 
@@ -213,6 +216,66 @@ def places(name, member=0):
         for handler in actors.get(name, ())
     ]
     return list(OTHERS.get(name, ())) + found
+
+
+class Waits:
+    """Ends what the code of an actor waits for, and what a preview does not run: the camera on its way to a
+    place, a conversation, and Tomba turning to somebody."""
+
+    def __init__(self, world, shown):
+        """`shown`: the address of the actor that runs. Tomba turns by himself."""
+        self.world, self.hooks, self.shown = world, world.cpu.hooks, shown
+        self.reset()
+        self.converse, self.open = game_build.current().main(CONVERSE), False
+
+    def reset(self):
+        self.sent = self.talked = self.turned = 0  # ticks since each began, 0: it is not on
+
+    def begin(self):
+        self.held, self.open = self.hooks.get(self.converse), True
+        self.hooks[self.converse] = self._talk
+        return self
+
+    __enter__ = begin
+
+    def _talk(self, cpu):
+        self.talked = 1
+        return self.held(cpu) if self.held else PASS
+
+    def step(self):
+        memory, main = self.world.mem, game_build.current().main
+        if not memory.read(main(CAMERA_MODE), 1) & 0x3F:
+            self.sent = 0
+        elif self.sent == CAMERA_TICKS:
+            memory.write(main(CAMERA_STEP), 1, CAMERA_ARRIVED)
+        else:
+            self.sent += 1
+        if self.talked > TALK_TICKS:
+            memory.write(main(CONVERSED), 1, 1)
+            self.talked = 0
+        elif self.talked:
+            self.talked += 1
+        state, ready = main(TOMBA_TURN), main(TOMBA_READY)
+        if memory.read(state, 1) != TURNING or self.shown == actor_sim.PLAYER:
+            return
+        if not memory.read(state + 1, 1):  # sent now
+            memory.write(state + 1, 1, 1)
+            memory.write(ready, 1, 0)
+            self.turned = 0
+        self.turned += 1
+        if self.turned == TURN_TICKS:
+            memory.write(ready, 1, 1)
+
+    def end(self, *_):
+        if not self.open:
+            return
+        self.open = False
+        if self.held:
+            self.hooks[self.converse] = self.held
+        else:
+            del self.hooks[self.converse]
+
+    __exit__ = end
 
 
 class Stage:
@@ -526,7 +589,7 @@ class Stage:
         the routine `handler`. `still` allows an actor without parts."""
         world, at = self.world, actor.address
         read, write = world.mem.read, world.mem.write
-        before = world.snapshot()
+        before, waits = world.snapshot(), Waits(world, at)
         try:
             actor = world.by_address[at]
             if handler:
@@ -555,11 +618,11 @@ class Stage:
             self._put_tomba(at, start.ahead, start.above)
             if recording is not None:
                 recording.begin(self, actor, models, out)
-            sent = 0
+            waits.begin()
             for _tick in range(start.ticks):
                 if recording is not None:
                     recording.before()
-                sent = self._send_camera(sent)
+                waits.step()
                 world._run_free(actor, ACT_BUDGET)
                 state = tuple(read(at + 4 + n, 1) for n in range(2))
                 gone = actor.dead or state in start.unseen
@@ -583,20 +646,11 @@ class Stage:
         finally:
             if recording is not None:
                 recording.restore()
+            waits.end()
             world.restore(before)
         if not any(out) and not still:
             raise NoModel(_tr('This action could not be shown.'))
         return out
-
-    def _send_camera(self, sent):
-        """The camera does not run here. Code that sends it somewhere waits until it arrives, so that is
-        reported after a moment. `sent`: for how many ticks it has been on its way."""
-        mode, step = map(game_build.current().main, (CAMERA_MODE, CAMERA_STEP))
-        if not self.world.mem.read(mode, 1) & 0x3F:
-            return 0
-        if sent == CAMERA_TICKS:
-            self.world.mem.write(step, 1, CAMERA_ARRIVED)
-        return min(sent + 1, CAMERA_TICKS)
 
     def _put_tomba(self, at, ahead, above):
         """Tomba in front of the actor and in the same part of the level."""

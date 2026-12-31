@@ -10,6 +10,23 @@ from OpenGL import GL, error, platform
 from PyQt6.QtOpenGL import QOpenGLShaderProgram
 
 
+def overlay_functions():
+    """Use Qt's typed calls with one error check per overlay pass where available.
+
+    PyQt exposes 4.1 core but no 3.3 table. Keep PyOpenGL on older contexts.
+    """
+    from PyQt6.QtGui import QOpenGLContext, QSurfaceFormat
+    from PyQt6.QtOpenGL import QOpenGLVersionFunctionsFactory, QOpenGLVersionProfile
+
+    context = QOpenGLContext.currentContext()
+    if context is None or context.format().version() < (4, 1):
+        return GL
+    profile = QOpenGLVersionProfile()
+    profile.setVersion(4, 1)
+    profile.setProfile(QSurfaceFormat.OpenGLContextProfile.CoreProfile)
+    return QOpenGLVersionFunctionsFactory.get(profile, context) or GL
+
+
 class ShaderProgram(QOpenGLShaderProgram):
     """Resolve each uniform name once per link, using Qt's fast integer overload."""
 

@@ -22,6 +22,7 @@ from gui.level.events.decoders import VoiceDecode
 from gui.level.scene.constants import PURIFIED_CHUNKS
 
 SOUND_BUFFER = 44100 * 4 * 3 // 10  # 0.3 s: the window's thread fills it, and drawing holds that up
+PATIENCE = 25  # looks, 60 ms apart, for the sign to be painted
 REST = 30  # ticks a still character is shown after a line; only these repeat
 
 
@@ -182,7 +183,8 @@ class ReadJob(VoiceDecode):
 
 
 class CharacterPreview(QWidget):
-    def __init__(self, owner, reader, enemy=False):
+    def __init__(self, owner, reader, enemy=False, sign=None):
+        """`sign`: the LoadSign of the window around it, instead of its own."""
         super().__init__()
         self.owner, self.reader, self.enemy = owner, reader, enemy
         self.sink = self.audio_buffer = None
@@ -238,9 +240,10 @@ class CharacterPreview(QWidget):
         self.timeline.hide()
         self.note = QLabel()
         self.note.setWordWrap(True)
-        self.sign = LoadSign()
+        self.sign = sign or LoadSign()
         text = QHBoxLayout()
-        text.addWidget(self.sign, 0, Qt.AlignmentFlag.AlignTop)
+        if sign is None:
+            text.addWidget(self.sign, 0, Qt.AlignmentFlag.AlignTop)
         text.addWidget(self.note, 1)
         layout.addLayout(text)
         self.timer = QTimer(self)
@@ -253,6 +256,7 @@ class CharacterPreview(QWidget):
         self.retry.timeout.connect(self._start)
         self.name = self.wanted = self.shown = None  # (name, animation number, member, action)
         self.job = self.result = None
+        self.patience = 0
         self.tick = 0
         self.then = None  # called with the next result that is shown
         self.heard = {}  # {(character, action): [(sound, pitch)] in the order they were played}
@@ -388,13 +392,16 @@ class CharacterPreview(QWidget):
         self.wanted = self.name, number, self._member(), action
         self.note.setText(_tr('Reading the model…'))
         self.sign.show_state(LoadSign.READING)
+        self.patience = PATIENCE
         self._start()
 
     def _start(self):
         """Start on the newest request. Only one runs at a time, and only for a visible preview."""
         if self.wanted is None or not self.isVisible():
             return
-        if self.reader.busy:
+        self.patience -= 1
+        # The sign is painted first: the reader leaves the window little time.
+        if self.reader.busy or not self.sign.painted and self.patience > 0:
             self.retry.start()
             return
         (name, number, member, action), self.wanted = self.wanted, None
@@ -564,6 +571,7 @@ class CharacterPreview(QWidget):
         # Just under the shadow, which is a part of the scene.
         view.floor_y = low[1] - .045 if floor is None else -floor / UNIT_SCALE - .01
         view.grid_size = max(.55, (high[1] - low[1]) * .31)
+        view.stand_middle = tuple((low[::2] + high[::2]) / 2)
         fx = [v for v in groups[len(poses[0]):] if len(v)]
         if fx:
             particles = np.vstack(fx) / UNIT_SCALE

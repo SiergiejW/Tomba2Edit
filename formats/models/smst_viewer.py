@@ -153,6 +153,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         # neutral viewer backdrop.  Geometry still uses the same renderer.
         self.transparent_background = False
         self.misty = True
+        self.stand_middle = 0.0, 0.0  # x and z of what stands on the floor
         self.floor_y = None  # height of the floor grid, in GL units
         self.grid_size = 1.0
         self.recording = False  # a GIF is being made: the mist must not move
@@ -1565,12 +1566,14 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
     def backdrop(self):
         """More arguments of Mist.draw()."""
-        return dict(floor=self.floor_y, size=self.grid_size)
+        return dict(floor=self.floor_y, size=self.grid_size, middle=self.stand_middle)
 
     def stand_on(self, points):
         """Put the floor grid under these points."""
-        heights = np.asarray(points, dtype=float).reshape(-1, 3)[:, 1]
+        points = np.asarray(points, dtype=float).reshape(-1, 3)
+        heights = points[:, 1]
         if len(heights):
+            self.stand_middle = tuple((points[:, ::2].min(axis=0) + points[:, ::2].max(axis=0)) / 2)
             self.floor_y = heights.min() - 0.02
             self.grid_size = max(0.55, np.ptp(heights) * 0.31)
 

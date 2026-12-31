@@ -3,18 +3,21 @@
 import time
 
 from OpenGL import GL
+from OpenGL.raw.GL.VERSION.GL_1_1 import glReadPixels as read_pixels_to_buffer
 from PyQt6.QtCore import QRect, QTimer, Qt
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter
-from PyQt6.QtOpenGL import QOpenGLPaintDevice
+from PyQt6.QtOpenGL import QOpenGLBuffer, QOpenGLPaintDevice
 import numpy as np
 
 from game.objects import save_points
+from gui import gl_draw
 from gui.level.drawing.map_symbols import Symbol, symbol_size
 from gui.level.drawing.view_constants import BADGE_REACH, UNIT_SCALE
 from gui.level.drawing.view_tags import FAR, distance_opacity
 
 
 EASE = 48 / 255  # the most a warp's text fades in one frame
+DEPTH_INTERVAL = 1 / 30  # only occlusion, never the positions of the labels
 _WRAPPED = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap)
 _PLAIN = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
 
@@ -66,6 +69,8 @@ class WarpLabel:
 class ViewLabelsMixin:
     """The warp labels and badges of the LevelViewer."""
 
+    _depth_fence = _label_mvp = _warp_depth_key = None
+
     def _pick_warp_label(self, x, y):
         """Pick only the text/door pixels that were visible in the last frame."""
         if not self.show_markers:
@@ -75,53 +80,124 @@ class ViewLabelsMixin:
                 return label.instance
         return None
 
+    def _finish_depth(self):
+        # A drag can end with no more paints. Let tags look again even if
+        # their projected positions have not changed since the last frame.
+        if hasattr(self, '_tag_overlay'):
+            self._tag_overlay.invalidate()
+        self.update()
+
+    def _poll_depth(self):
+        """Return False if the GPU is busy. Drop obsolete reads on view/scene changes."""
+        if self._warp_depth_key is not None:
+            status = GL.glClientWaitSync(self._depth_fence, GL.GL_SYNC_FLUSH_COMMANDS_BIT, 0)
+            if status == GL.GL_TIMEOUT_EXPIRED:
+                self._depth_timer.start(20)
+                return False
+            packed = self._packed_depth
+            self._warp_depth_key = None
+            if status != GL.GL_WAIT_FAILED and self._depth_pack.bind():
+                try:
+                    if self._depth_pack.read(0, packed.ctypes.data, packed.nbytes):
+                        # The top 24 bits are depth, the bottom eight stencil.
+                        np.right_shift(packed, 8, out=packed)
+                        np.divide(packed, 0xFFFFFF, out=self._warp_depth_image)
+                        self._warp_depth_key = self._pending_depth_key
+                        if hasattr(self, '_tag_overlay'):
+                            self._tag_overlay.invalidate()
+                finally:
+                    self._depth_pack.release()
+        GL.glDeleteSync(self._depth_fence)
+        self._depth_fence = None
+        self._depth_timer.stop()
+        return True
+
     def _read_warp_depth(self):
-        """GPU-downsample depth before readback; refresh stationary views at 10 Hz."""
-        key = (tuple(self._model_view_projection().data()), self.width(), self.height())
-        now = time.monotonic()
-        if key == getattr(self, '_warp_depth_key', None) and now - getattr(self, '_warp_depth_time', 0) < 0.1:
-            return self._warp_depth_image
-        viewport = GL.glGetIntegerv(GL.GL_VIEWPORT)
+        """Only opacity may use the last completed frame. Positions and picking stay live."""
+        key = (self._label_matrix().tobytes(), self.width(), self.height())
+        if self._warp_depth_key is not None and self._warp_depth_key[1:] != key[1:]:
+            self._warp_depth_key = None
+        if self._depth_fence is not None:
+            if not self._poll_depth() or key == self._warp_depth_key:
+                return self._warp_depth_image
+        if self._warp_depth_key is not None:
+            age = time.monotonic() - self._warp_depth_time
+            if key == self._warp_depth_key and age < 0.1:
+                return self._warp_depth_image
+            if age < DEPTH_INTERVAL:
+                # Coalesce small camera steps. Ensure even a single short
+                # mouse movement gets its final depth sample after stopping.
+                if not self._depth_timer.isActive():
+                    self._depth_timer.start(round(1000 * DEPTH_INTERVAL) + 1)
+                return self._warp_depth_image
+        gl = self._overlay_gl
+        viewport = gl.glGetIntegerv(GL.GL_VIEWPORT)
         width, height = int(viewport[2]), int(viewport[3])
         small_width = min(320, width)
         small_height = max(1, round(height * small_width / max(width, 1)))
-        read_fbo = int(GL.glGetIntegerv(GL.GL_READ_FRAMEBUFFER_BINDING))
-        draw_fbo = int(GL.glGetIntegerv(GL.GL_DRAW_FRAMEBUFFER_BINDING))
+        read_fbo = int(gl.glGetIntegerv(GL.GL_READ_FRAMEBUFFER_BINDING))
+        draw_fbo = int(gl.glGetIntegerv(GL.GL_DRAW_FRAMEBUFFER_BINDING))
         if not hasattr(self, '_warp_depth_fbo'):
-            self._warp_depth_fbo = GL.glGenFramebuffers(1)
-            self._warp_depth_buffer = GL.glGenRenderbuffers(1)
+            self._warp_depth_fbo = int(GL.glGenFramebuffers(1))
+            self._warp_depth_buffer = int(GL.glGenRenderbuffers(1))
             self._warp_depth_size = None
+            self._depth_pack = QOpenGLBuffer(QOpenGLBuffer.Type.PixelPackBuffer)
+            self._depth_pack.setUsagePattern(QOpenGLBuffer.UsagePattern.StreamRead)
+            self._depth_pack.create()
+            self._depth_timer = QTimer(self)
+            self._depth_timer.setSingleShot(True)
+            self._depth_timer.timeout.connect(self._finish_depth)
         try:
-            GL.glBindFramebuffer(GL.GL_DRAW_FRAMEBUFFER, self._warp_depth_fbo)
+            gl.glBindFramebuffer(GL.GL_DRAW_FRAMEBUFFER, self._warp_depth_fbo)
             if self._warp_depth_size != (small_width, small_height):
-                GL.glBindRenderbuffer(GL.GL_RENDERBUFFER, self._warp_depth_buffer)
-                GL.glRenderbufferStorage(
+                gl.glBindRenderbuffer(GL.GL_RENDERBUFFER, self._warp_depth_buffer)
+                gl.glRenderbufferStorage(
                     GL.GL_RENDERBUFFER, GL.GL_DEPTH24_STENCIL8, small_width, small_height
                 )
-                GL.glFramebufferRenderbuffer(
+                gl.glFramebufferRenderbuffer(
                     GL.GL_DRAW_FRAMEBUFFER,
                     GL.GL_DEPTH_STENCIL_ATTACHMENT,
                     GL.GL_RENDERBUFFER,
                     self._warp_depth_buffer,
                 )
-                GL.glDrawBuffer(GL.GL_NONE)
+                gl.glDrawBuffer(GL.GL_NONE)
                 self._warp_depth_size = small_width, small_height
-            GL.glBlitFramebuffer(
+                self._warp_depth_key = None
+                self._warp_depth_image = np.empty((small_height, small_width), np.float32)
+                self._packed_depth = np.empty((small_height, small_width), np.uint32)
+                if self._depth_pack.bind():
+                    self._depth_pack.allocate(self._packed_depth.nbytes)
+                    self._depth_pack.release()
+            gl.glBlitFramebuffer(
                 0, 0, width, height, 0, 0, small_width, small_height, GL.GL_DEPTH_BUFFER_BIT, GL.GL_NEAREST
             )
-            GL.glBindFramebuffer(GL.GL_READ_FRAMEBUFFER, self._warp_depth_fbo)
-            GL.glReadBuffer(GL.GL_NONE)
-            raw = GL.glReadPixels(0, 0, small_width, small_height, GL.GL_DEPTH_COMPONENT, GL.GL_FLOAT)
-            depth = (
-                np.frombuffer(raw, np.float32).reshape(small_height, small_width)
-                if isinstance(raw, bytes)
-                else np.asarray(raw).reshape(small_height, small_width)
-            )
+            gl.glBindFramebuffer(GL.GL_READ_FRAMEBUFFER, self._warp_depth_fbo)
+            gl.glReadBuffer(GL.GL_NONE)
+            rect = 0, 0, small_width, small_height
+            if self._warp_depth_key is None or not self._depth_pack.bind():
+                # A new scene, view or size has no usable previous sample.
+                GL.glReadPixels(*rect, GL.GL_DEPTH_COMPONENT, GL.GL_FLOAT, self._warp_depth_image)
+                self._warp_depth_key = key
+            else:
+                try:
+                    # Match the renderbuffer format so the driver can copy directly,
+                    # without a synchronous float conversion. None is byte offset 0.
+                    read_pixels_to_buffer(*rect, GL.GL_DEPTH_STENCIL, GL.GL_UNSIGNED_INT_24_8, None)
+                    self._depth_fence = GL.glFenceSync(GL.GL_SYNC_GPU_COMMANDS_COMPLETE, 0)
+                    self._pending_depth_key = key
+                    self._depth_timer.start(20)
+                finally:
+                    self._depth_pack.release()
         finally:
-            GL.glBindFramebuffer(GL.GL_READ_FRAMEBUFFER, read_fbo)
-            GL.glBindFramebuffer(GL.GL_DRAW_FRAMEBUFFER, draw_fbo)
-        self._warp_depth_key, self._warp_depth_time, self._warp_depth_image = key, now, depth
-        return depth
+            gl.glBindFramebuffer(GL.GL_READ_FRAMEBUFFER, read_fbo)
+            gl.glBindFramebuffer(GL.GL_DRAW_FRAMEBUFFER, draw_fbo)
+        self._warp_depth_time = time.monotonic()
+        return self._warp_depth_image
+
+    def _label_matrix(self):
+        if self._label_mvp is None:
+            self._label_mvp = np.array(self._model_view_projection().data(), dtype=np.float64).reshape(4, 4).T
+        return self._label_mvp
 
     def _sync_warp_labels(self):
         """Small doors, solid nearby and faded as a whole behind distant geometry."""
@@ -135,7 +211,7 @@ class ViewLabelsMixin:
             and not self.views.quad
             and self.views.mode != 6
         ):
-            mvp = np.array(self._model_view_projection().data(), dtype=np.float64).reshape(4, 4).T
+            mvp = self._label_matrix()
             eye = np.asarray(self.camera_controls._eye())
             focal = np.linalg.norm(mvp[1, :3])
             clip = self._warp_points @ mvp.T
@@ -209,11 +285,12 @@ class ViewLabelsMixin:
         ratio = self.devicePixelRatioF()
         device = QOpenGLPaintDevice(round(self.width() * ratio), round(self.height() * ratio))
         device.setDevicePixelRatio(ratio)
-        GL.glDisable(GL.GL_CULL_FACE)  # Qt draws its shapes with either side to the front
-        unit = int(GL.glGetIntegerv(GL.GL_ACTIVE_TEXTURE))
-        GL.glActiveTexture(GL.GL_TEXTURE0)  # it takes this one to be chosen already
-        packing = int(GL.glGetIntegerv(GL.GL_UNPACK_ALIGNMENT))
-        GL.glPixelStorei(GL.GL_UNPACK_ALIGNMENT, 4)  # the rows of Qt's own pictures and letters
+        gl = self._overlay_gl
+        gl.glDisable(GL.GL_CULL_FACE)  # Qt draws its shapes with either side to the front
+        unit = int(gl.glGetIntegerv(GL.GL_ACTIVE_TEXTURE))
+        gl.glActiveTexture(GL.GL_TEXTURE0)  # it takes this one to be chosen already
+        packing = int(gl.glGetIntegerv(GL.GL_UNPACK_ALIGNMENT))
+        gl.glPixelStorei(GL.GL_UNPACK_ALIGNMENT, 4)  # the rows of Qt's own pictures and letters
         painter = QPainter(device)
         try:
             for symbol in badges:
@@ -225,14 +302,16 @@ class ViewLabelsMixin:
         finally:
             painter.end()
             # What the painter changes and the level's drawing counts on.
-            GL.glActiveTexture(unit)
-            GL.glPixelStorei(GL.GL_UNPACK_ALIGNMENT, packing)
-            GL.glEnable(GL.GL_CULL_FACE)
-            GL.glEnable(GL.GL_DEPTH_TEST)
-            GL.glDepthMask(GL.GL_TRUE)
-            GL.glDepthFunc(GL.GL_LESS)
-            GL.glEnable(GL.GL_BLEND)
-            GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
+            gl.glActiveTexture(unit)
+            gl.glPixelStorei(GL.GL_UNPACK_ALIGNMENT, packing)
+            gl.glEnable(GL.GL_CULL_FACE)
+            gl.glEnable(GL.GL_DEPTH_TEST)
+            gl.glDepthMask(GL.GL_TRUE)
+            gl.glDepthFunc(GL.GL_LESS)
+            gl.glEnable(GL.GL_BLEND)
+            gl.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
+            if gl is not GL:
+                gl_draw.check_errors()
 
     def _badges(self):
         """[(instance index, its box's 8 corners as GL-unit xyzw, 'timed' | 'sign' | 'save')] for
@@ -288,7 +367,7 @@ class ViewLabelsMixin:
             else ()
         )
         if badges:
-            mvp = np.array(self._model_view_projection().data(), dtype=np.float64).reshape(4, 4).T
+            mvp = self._label_matrix()
             eye = np.asarray(self.camera_controls._eye())
             focal = np.linalg.norm(mvp[1, :3])
             width, height = max(self.width(), 1), max(self.height(), 1)

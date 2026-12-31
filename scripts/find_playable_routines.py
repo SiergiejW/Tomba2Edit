@@ -20,6 +20,7 @@ import os
 from pathlib import Path
 import sys
 from time import monotonic, process_time
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -35,6 +36,7 @@ TABLE = ROOT / 'data' / 'labels' / 'playable_routines.tsv'
 AREAS = 22
 PART = 24  # routines in one job
 STEPS = ACTORS, SCREENS, DIRECT = 'actors', 'screens', 'direct'
+TURNS = 5  # screens tried for a routine
 OWN_CODE = (routine_run.IDLE_WAY, routine_run.STATE_WAY, routine_run.MOVE_WAY)
 NOTHING, UNUSED, UNSEEN = 'nothing', 'unused', 'unseen'
 
@@ -84,13 +86,35 @@ def check(job):
     return out
 
 
+def places_in(job):
+    """(area, the places in its level where Tomba can start)."""
+    disc, area = job
+    stage = stage_of(disc, area, False)
+    screens.set_up(stage, screens.BY_KEY['near'])
+    return area, screens.places(stage)
+
+
+def stand_still(job):
+    """The routines of `written`, [(node, way, actor)], in whose previews nothing moves."""
+    disc, area, purified, written = job
+    stage, out = stage_of(disc, area, purified), []
+    for node, way, actor in written:
+        try:
+            _actor, frames, take, _ran, _way = routine_run.play(stage, *routine_run.read_written(stage, actor, way))
+            if routine_run.still(frames, take):
+                out.append(node)
+        except (EmuError, portrait.NoModel, TypeError):
+            pass
+    return out
+
+
 def look_at_screens(job):
     """[(area, key of a screen, the routines of `names` that run in it, how many run)]."""
     disc, area, keys, names = job
     stage, out = stage_of(disc, area, False), []
     wanted = {routine_run.address_of(node): node for node in names}
     for key in keys:
-        screen = screens.BY_KEY[key]
+        screen, tracer = screens.find(key), SimpleNamespace(ran=())
         try:
             screens.set_up(stage, screen)
             with routine_run.Tracer(stage) as tracer:
@@ -108,7 +132,7 @@ def check_screens(job):
     stage, out = stage_of(disc, area, False), []
     for node in names:
         began = monotonic()
-        role, plan = routine_run.on_screen(node, screens.BY_KEY[key])
+        role, plan = routine_run.on_screen(node, screens.find(key))
         try:
             shown = routine_run.changes(stage, role, plan)
         except (EmuError, portrait.NoModel):
@@ -166,9 +190,11 @@ def of_library(node):
 
 def find_screens(given, areas, pool, names, rows, tell):
     """The screens for the routines that no actor shows. Each is shown on the one that runs the fewest others."""
-    looks = []
+    looks, done = [], set()
+    levels = dict(pool.imap_unordered(places_in, [(given.disc, area) for area in areas.values() if area >= 0]))
     for image, area in areas.items():
         keys = [key for key, screen in screens.BY_KEY.items() if screen.fits(area)]
+        keys += [f'near@{place}' for place in levels.get(area, ())]
         nodes = [node for node in names if node[0] in ('MAIN', image)]
         looks += [(given.disc, area, keys[n : n + 6], nodes) for n in range(0, len(keys), 6)]
     places = {}
@@ -177,16 +203,18 @@ def find_screens(given, areas, pool, names, rows, tell):
             for node in ran:
                 places.setdefault(node, []).append((count, area, key))
     tell(f'screens: {len(places)} of {len(names)} routines run')
-    for turn in range(4):
+    for turn in range(TURNS):
         groups = {}
         for node, where in places.items():
-            if node not in rows and turn < len(where):
+            if node not in done and turn < len(where):
                 groups.setdefault(sorted(where)[turn][1:], []).append(node)
         jobs = [(given.disc, *place, nodes[n : n + PART]) for place, nodes in groups.items() for n in range(0, len(nodes), PART)]
         for out in pool.imap_unordered(check_screens, jobs):
-            rows.update({(image, name): (way, screen) for image, name, way, screen, _took in out if way})
+            shown = {(image, name): (way, screen) for image, name, way, screen, _took in out if way}
+            rows.update(shown)
+            done.update(shown)
         save(given.table, rows)
-        tell(f'screens, turn {turn + 1}: {sum(node in rows for node in places)} of {len(places)} change something')
+        tell(f'screens, turn {turn + 1}: {len(done)} of {len(places)} change something')
 
 
 def main():
@@ -240,7 +268,14 @@ def main():
                 tell(f'turn {turn + 1}, {done}/{len(jobs)}: {len(reached)} of {len(places)} change something')
         missing = lambda: sorted(node for node in wanted if not any(rows.get(node, ())))
         if SCREENS in given.steps:
-            find_screens(given, areas, pool, missing(), rows, tell)
+            groups = {}
+            for node, (way, actor) in rows.items():
+                if actor and way in OWN_CODE and node[0] in images:
+                    groups.setdefault(routine_run.written_area(actor), []).append((node, way, actor))
+            jobs = [(given.disc, *place, some[n : n + PART]) for place, some in groups.items() for n in range(0, len(some), PART)]
+            still = sorted(node for out in pool.imap_unordered(stand_still, jobs) for node in out)
+            tell(f'nothing moves in the previews of {len(still)} routines')
+            find_screens(given, areas, pool, sorted({*missing(), *still}), rows, tell)
         left = [node for node in missing() if not of_library(node)]
         reasons = {node: UNSEEN for node in left if node in places}  # it runs, and nothing depends on it
         if DIRECT in given.steps:

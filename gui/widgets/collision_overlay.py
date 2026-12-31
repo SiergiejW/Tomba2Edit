@@ -27,7 +27,7 @@ from OpenGL import GL
 from PyQt6.QtGui import QVector2D
 from PyQt6.QtOpenGL import QOpenGLBuffer, QOpenGLVertexArrayObject
 
-from gui import gl_profile
+from gui import gl_draw, gl_profile
 from formats.level_collision import scld_render, surfaces
 from formats.level_collision.scld_geometry import describe_kind, geometry, view as game_to_view
 from gui.i18n import N_, tr as _tr
@@ -737,7 +737,7 @@ class Overlay:
         program.setUniformValue("depthTerms", QVector2D(ratio, float(rows[2, 3] - ratio * rows[3, 3])))
         return True
 
-    def draw(self, program, surface=True, vertical=True, mvp=None):
+    def draw(self, program, surface=True, vertical=True, mvp=None, gl=GL):
         """Draw with `program` bound, untextured, taking colour per vertex
         and opacity from its `alpha` uniform."""
         self.sync()
@@ -749,15 +749,15 @@ class Overlay:
         )
         if not any(layer[3] and on for layer, _a, on, _m in wanted) and not (surface and self._layers[3][3]):
             return
-        GL.glDepthMask(GL.GL_FALSE)
+        gl.glDepthMask(GL.GL_FALSE)
         gl_profile.set_line_width(LINE_WIDTH)
-        blend, cull = GL.glIsEnabled(GL.GL_BLEND), GL.glIsEnabled(GL.GL_CULL_FACE)
-        GL.glEnable(GL.GL_BLEND)
-        GL.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
-        GL.glDisable(GL.GL_CULL_FACE)
+        blend, cull = gl.glIsEnabled(GL.GL_BLEND), gl.glIsEnabled(GL.GL_CULL_FACE)
+        gl.glEnable(GL.GL_BLEND)
+        gl.glBlendFunc(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
+        gl.glDisable(GL.GL_CULL_FACE)
         buried = self._buried if self._buried and mvp is not None and self._scene_depth(program, mvp) else 0.0
         for func, scale in ((GL.GL_LESS, 1.0), (GL.GL_GREATER, HIDDEN)):
-            GL.glDepthFunc(func)
+            gl.glDepthFunc(func)
             program.setUniformValue("buriedRange", buried if func == GL.GL_GREATER else 0.0)
             program.setUniformValue("hiddenFadeRange", 12.0 if func == GL.GL_GREATER else 0.0)
             for (vao, _vbo, _cbo, count), alpha, on, mode in wanted:
@@ -765,7 +765,7 @@ class Overlay:
                     continue
                 program.setUniformValue("alpha", alpha * scale)
                 vao.bind()
-                GL.glDrawArrays(mode, 0, count)
+                gl.glDrawArrays(mode, 0, count)
                 vao.release()
         program.setUniformValue("buriedRange", 0.0)
         if surface and self._layers[3][3] and self._arrows_visible(mvp):
@@ -775,13 +775,15 @@ class Overlay:
                 self._model_pass = NativeModelPass()
             self._model_pass.draw(program, self._layers[3][0], self._layers[3][3])
         program.setUniformValue("hiddenFadeRange", 0.0)
-        GL.glDepthFunc(GL.GL_LESS)
+        gl.glDepthFunc(GL.GL_LESS)
         if not blend:
-            GL.glDisable(GL.GL_BLEND)
+            gl.glDisable(GL.GL_BLEND)
         if cull:
-            GL.glEnable(GL.GL_CULL_FACE)
-        GL.glDepthMask(GL.GL_TRUE)
+            gl.glEnable(GL.GL_CULL_FACE)
+        gl.glDepthMask(GL.GL_TRUE)
         program.setUniformValue("alpha", 1.0)
+        if gl is not GL:
+            gl_draw.check_errors()
 
     def draw_surface(self, first, count, layer=0):
         """Part of the surface (layer 0) or vertical (1) layer drawn again, for a highlight."""

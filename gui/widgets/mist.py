@@ -48,9 +48,10 @@ void look(out vec3 eye, out vec3 ray){
 """
 
 # r: how much mist is on the ray, g: how much light it catches, b: how far the layers of a sky are
-# pushed up or down there.
+# pushed up or down there, a: how much light falls there in shafts.
 CLOUD = RAY + """
-uniform float time, reach, scale, layered;
+uniform float time, reach, scale, layered, sunny;
+uniform vec3 foot;  // the ground under the model
 
 float hash(vec3 p){
     p = fract(p*.3183099+.1);
@@ -121,11 +122,33 @@ void clouds(vec3 ray){
     float wave = .65*living(ray*vec3(2.1,1.3,2.1)+40.,.33) + .35*living(ray*vec3(5.3,3.1,5.3)+60.,.5);
     color = vec4(thick, thick*light, .5 + .8*(wave-.5) + .35*(where-.5) + .4*(full-.62), 1.);
 }
+// Shafts of light that spread from a point high above the model. They stand in its space, in units
+// of its size, and only those behind the model count, because the model is drawn over them.
+float shafts(vec3 eye, vec3 ray){
+    const float HIGH = 6.5;
+    vec3 from = (eye-foot)/scale - vec3(0.,HIGH,0.);
+    float a = dot(ray, from), clear = 1.;
+    for(int i=0;i<18;i++){
+        float n = float(i), h = hash(vec3(n,3.,7.)), k = hash(vec3(5.,n,2.));
+        float way = 2.39996*n + .05*sin(.13*time+6.3*h), out_ = .07 + .40*sqrt((n+.5)/18.);
+        vec3 down = normalize(vec3(out_*cos(way), -1., out_*sin(way)));
+        // Where the ray of the camera and the middle of the shaft pass closest to each other.
+        float b = dot(ray, down), c = dot(down, from), rest = max(1.-b*b, .02);
+        float t = (b*c-a)/rest, s = (c-a*b)/rest;
+        if(s<=0.) continue;
+        float gap = length(from + ray*t - down*s) / (s*mix(.016,.050,k*k));
+        float beam = exp(-gap*gap) * (.65+.35*sin(time*(.20+.25*k)+40.*h));
+        beam *= smoothstep(.8,3.,s) * (1.-smoothstep(HIGH*.8,HIGH*1.35,s));
+        clear *= 1. - .62*mix(1.,.55,k)*beam*smoothstep(-.2,.9,t-reach/scale);
+    }
+    return 1.-clear;
+}
 void main(){
     vec3 eye, ray;
     look(eye, ray);
     if(layered>0.){
         clouds(ray);
+        if(sunny>0.) color.a = shafts(eye, ray);
         return;
     }
     const int STEPS = 14;
@@ -202,20 +225,6 @@ vec3 shooting(vec3 rgb, vec3 ray, float much){
     float light = exp(-3.2*since) * smoothstep(0., .02, since);
     return mix(rgb, mix(vec3(.62,.78,1.), vec3(.95,.98,1.), exp(-5.*since)), line*light*much);
 }
-// How much light falls here in shafts that spread from a point above the view, behind the model.
-float shafts(){
-    float aspect = fwidth(screen.y)/fwidth(screen.x);
-    vec2 d = vec2((screen.x-.12)*aspect, 1.9-screen.y);
-    float a = atan(d.x, d.y);
-    vec4 near = unproject*vec4(0.,0.,-1.,1.), far = unproject*vec4(0.,0.,1.,1.);
-    vec3 ahead = far.xyz/far.w - near.xyz/near.w;
-    float turn = atan(ahead.x, ahead.z+.00001);  // the shafts shift as the camera goes round
-    float broad = .5+.5*sin(a*13.+2.*turn+.11*time+.8*sin(a*5.-.07*time));
-    float fine = .5+.5*sin(a*27.-3.*turn-.16*time+1.3*sin(a*11.+.09*time));
-    float beam = smoothstep(.1,1.,broad)*(.65+.35*fine) + .28*fine*fine;
-    return beam * (1.-smoothstep(.2,.95,abs(a))) * (1.-smoothstep(1.2,3.5,length(d)));
-}
-
 vec3 sky(float height){
     vec3 rgb = mix(layer0, layer1, smoothstep(.05,.30,height));
     rgb = mix(rgb, layer2, smoothstep(.20,.50,height));
@@ -236,7 +245,7 @@ void main(){
         if(shotAge>=0.) rgb = shooting(rgb, ray, high);
     }
     rgb = mix(rgb, mix(shade,lit,clamp(fog.g/max(fog.r,.001),0.,1.)), fog.r*mix(1.,.86,layered));
-    if(sunny>0.) rgb = mix(rgb, vec3(1.,.985,.93), .40*shafts());
+    if(sunny>0.) rgb = mix(rgb, vec3(1.,.985,.93), .62*texture(cloud, screen*.5+.5).a);
     if(size>0.){
         float t = (floorY-eye.y)/min(-.0001,ray.y);
         vec2 at = (eye+t*ray).xz, pos = at/size;
@@ -351,8 +360,8 @@ class Mist:
         start, first, last = self.shot
         return dict(shotAge=float(now - start), shotFlight=SHOOTING_FLIGHT, shotFrom=first, shotTo=last)
 
-    def draw(self, still=False, floor=None, size=0.):
-        """`floor` and `size` place the grid. A `still` picture is the same each time, for a
+    def draw(self, still=False, floor=None, size=0., middle=(0., 0.)):
+        """`floor` and `size` place the grid, and `middle` is the x and z of the model. A `still` picture is the same each time, for a
         recording."""
         if self.failed:
             return
@@ -372,13 +381,16 @@ class Mist:
                 GL.glTexParameteri(GL.GL_TEXTURE_2D, side, GL.GL_CLAMP_TO_EDGE)
         values = {name: QVector3D(*(float(v) for v in rgb)) for name, rgb in colours().items()}
         layered = 1. if 'layer0' in values else 0.
+        sunny = float(theme.background() in SUNNY)
         unproject = view._model_view_projection().inverted()[0]
         now = 20. if still else float(monotonic() - self.epoch + 20.)
         self.buffer.bind()
         GL.glViewport(0, 0, small.width(), small.height())
         self._fill(self.cloud, dict(
             unproject=unproject, time=now,
-            layered=layered, reach=float(view.camera_controls.orbit_distance),
+            layered=layered, sunny=sunny,
+            foot=QVector3D(float(middle[0]), float(floor or 0.), float(middle[1])),
+            reach=float(view.camera_controls.orbit_distance),
             scale=float(view.scene_radius or 5.)))
         GL.glBindFramebuffer(GL.GL_FRAMEBUFFER, int(target))
         GL.glViewport(x, y, width, height)
@@ -387,7 +399,7 @@ class Mist:
         night = theme.background() in NIGHTS
         values.update(self._shooting(now, unproject) if night and not still else dict(shotAge=-1.))
         values.update(unproject=unproject, cloud=0, time=now, stars=float(night),
-                      sunny=float(theme.background() in SUNNY),
+                      sunny=sunny,
                       size=0. if floor is None else float(size),
                       layered=layered,
                       floorY=float(floor or 0.))
