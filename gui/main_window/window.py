@@ -75,6 +75,7 @@ from icons.icons import (
 )
 from main import version
 from psx.vram_viewer import VRAMViewer
+from gui.main_window.asset_links import AssetLinksMixin
 from gui.main_window.find_actor import FindActorMixin
 from gui.main_window.common import _panel_player
 from gui.main_window.routine_player import RoutinePlayer
@@ -105,6 +106,7 @@ from gui.i18n import tr as _tr, N_
 class MainWindow(
     TreeMixin,
     FindActorMixin,
+    AssetLinksMixin,
     ViewerDispatchMixin,
     LabelsMixin,
     ModelsMixin,
@@ -251,6 +253,7 @@ class MainWindow(
         for viewer in (self.mainexe_viewer, self.bins_viewer):
             viewer.code_view.find_actor.connect(self.find_actor)
             viewer.code_view.play_routine.connect(self.play_routine)
+            viewer.code_view.open_asset.connect(self.open_asset)
             player = viewer.code_view.player = RoutinePlayer(self)
             viewer.code_view.set_player(player)
             viewer.code_view.routine_shown.connect(player.select)

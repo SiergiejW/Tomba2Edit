@@ -14,7 +14,7 @@ class MatchingSourceTests(unittest.TestCase):
         self.assertIn('void f_UpdateEvilPigBattleActor(u8 *a)', text)
         self.assertIn('switch (a[4])', text)
         self.assertIn('src/a0f/a0f.c', text)
-        self.assertIn('135b5310ac707a9c78e690b2bbf872f4a94fd0b9', text)
+        self.assertIn('2876f6f08c386446a775b12dfe465f9e48dce558', text)
         self.assertTrue(text.endswith('}'))
         self.assertEqual(decomp_view.function_name('A0F', 0x801123F0), 'f_UpdateEvilPigBattleActor')
 

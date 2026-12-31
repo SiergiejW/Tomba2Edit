@@ -3,7 +3,7 @@ A00	8010c780	f_UpdateTombaClimbOnRotatingSupport	copy left behind by the compile
 A00	8010da70	f_LoadAreaExtraDataTask_8010DA70	read in the code
 A00	8010dbe4	f_SetTownCameraHeightOffset	read in the code
 A00	8010dc74	f_StepCameraValueToward	read in the code
-A00	8010dfd8	f_ClassifyActorCylinderContact	name from the Ghidra project
+A00	8010dfd8	f_ClassifyRotatedActorCylinderContact	corrected by 2Tombi2Decomp, checked against its C
 A00	801140d0	f_StartTombaHazardReaction	copy left behind by the compiler, also inside HandleFishermensTownTombaHazardsAndBounds
 A00	80114c5c	f_SelectTownSection	read in the code
 A00	80114cd0	f_ExitTownRoom2WhenTombaPassesEdge	read in the code
@@ -364,17 +364,17 @@ A02	8010b634	f_DropTinyTombaToGround	read in the code
 A02	8010b8b8	f_UpdateTinyTombaStunned	read in the code
 A02	8010babc	f_UpdateTinyTombaPanicRun	read in the code
 A02	8010bd80	f_UpdateTinyTombaVillagePlayerState4_30	state of f_UpdateTinyTombaVillagePlayerState4: +4 = 4, +5 = 30
-A02	8010bebc	f_UpdateTinyTombaTalkToNpc	read in the code
+A02	8010bebc	f_UpdateTinyTombaWalkToInteraction	corrected by 2Tombi2Decomp, checked against its C
 A02	8010c510	f_UpdateTinyTombaVillagePlayerState4_36	state of f_UpdateTinyTombaVillagePlayerState4: +4 = 4, +5 = 36
 A02	8010c6e4	f_UpdateTinyTombaVillagePlayerState4_37	state of f_UpdateTinyTombaVillagePlayerState4: +4 = 4, +5 = 37
-A02	8010c8e4	f_WalkTombaToFixedSpot	read in the code
+A02	8010c8e4	f_UpdateTombaCureScene	corrected by 2Tombi2Decomp, checked against its C
 A02	8010cfac	f_UpdateTinyTombaShadowActor	read in the code
 A02	8010d288	f_UpdateTinyTombaStandAndWalk	read in the code
 A02	8010d6b4	f_UpdateTinyTombaWalk	read in the code
 A02	8010da78	f_UpdateTinyTombaHammerSwing	read in the code
 A02	8010dbe4	f_UpdateTinyTombaPushObject	read in the code
 A02	8010e1f4	f_UpdateTinyTombaJumpAcross	read in the code
-A02	8010e3d8	f_UpdateTinyTombaClimbPath	read in the code
+A02	8010e3d8	f_UpdateTinyTombaHatchLadder	corrected by 2Tombi2Decomp, checked against its C
 A02	8010ea30	f_UpdateTinyTombaKnockback	read in the code
 A02	8010eba8	f_UpdateTinyTombaItemUse	read in the code
 A02	8010ed88	f_UpdateTinyTombaVillagePlayerState1	state of f_UpdateTinyTombaVillagePlayer: +4 = 1
@@ -464,8 +464,8 @@ A02	80117a80	f_UpdateDoorAfterQuest_80117A80	read in the code
 A02	80117aec	f_UpdateDoorAfterQuest_80117AEC	read in the code
 A02	80117b58	f_UpdateDoorAfterQuest_80117B58	read in the code
 A02	80117bc4	f_DoNothing_80117BC4	read in the code
-A02	80117bcc	f_QueueRenderOnly	read in the code
-A02	80117bec	f_QueueRenderOnly_80117BEC	read in the code
+A02	80117bcc	f_UpdateDoorOpeningWrapper_80117BCC	corrected by 2Tombi2Decomp, checked against its C
+A02	80117bec	f_UpdateDoorOpeningWrapper_80117BEC	corrected by 2Tombi2Decomp, checked against its C
 A02	80117c0c	f_UpdateDoorHintInState0	read in the code
 A02	80117c3c	f_UpdateOreRockActor	rock with ore veins, only decoration that blocks the way
 A02	80117d64	f_UpdateHammerStakeActor	stake in the ground; kind 1 (green and red) is pounded flat with the hammer, kind 0 (grey) never moves
@@ -687,12 +687,12 @@ A04	801129c0	f_UpdateTombaShiverHeadTurn	read in the code
 A04	80112b50	f_UpdateTombaColdIdle	read in the code
 A04	801131e0	f_HandleTombaClingDirectionInput	read in the code
 A04	801133cc	f_UpdateTombaClingToPole	read in the code
-A04	801139f4	f_UpdateTombaShedPropSequence	read in the code
+A04	801139f4	f_UpdateTombaRanchSceneSteps	corrected by 2Tombi2Decomp, checked against its C
 A04	80113fa4	f_TurnTombaOffSupport	read in the code
 A04	8011411c	f_UpdateTombaSlideFromContact	read in the code
 A04	801144fc	f_UpdateTombaIceSlide	read in the code
-A04	801149b8	f_UpdateTombaIceSlideJump	read in the code
-A04	801150c4	f_UpdateTombaIceSlideSteered	read in the code
+A04	801149b8	f_UpdateTombaIceSlideSteep	corrected by 2Tombi2Decomp, checked against its C
+A04	801150c4	f_UpdateTombaIceSlideOnBelly	corrected by 2Tombi2Decomp, checked against its C
 A04	80115534	f_UpdateTombaOnRotatedSupport	copy of f_UpdateTombaOnA00RotatedSupport
 A04	80115708	f_SpawnTombaSnowFootstep	read in the code
 A04	80115978	f_SpawnTombaSlideSnow	read in the code
@@ -798,8 +798,8 @@ A04	801217f8	f_UpdateSummitIceRevealSequence	read in the code
 A04	80121a58	f_UpdateSummitIceRevealActor	read in the code
 A04	80121b1c	f_UpdateKokkaBirdNestActor	nest of the Blue Kokka Bird
 A04	80121c70	f_QueueRenderUnlessNearSummit	read in the code
-A04	80121fb8	f_UpdateRollingStoneActor	read in the code
-A04	8012296c	f_UpdateZippoActor	handler of Zippo
+A04	80121fb8	f_UpdatePushedOffBlockActor	corrected by 2Tombi2Decomp, checked against its C
+A04	8012296c	f_UpdateHolyTreeActor	corrected by 2Tombi2Decomp, checked against its C
 A04	80122f08	f_UpdateHolyTreeInteractionState1	state of f_UpdateHolyTreeInteractionSequence: +6 = 1
 A04	80123008	f_InitializeEvilPigDoorActor	copy of f_InitializeEvilPigDoorActor
 A04	801231e0	f_ConfigureEvilPigGateForCurrentArea	copy of f_ConfigureEvilPigGateForCurrentArea
@@ -824,7 +824,7 @@ A04	80125ecc	f_UpdateRanchPigWalk	read in the code
 A04	801262f4	f_UpdateRanchPigTaunt	read in the code
 A04	801264fc	f_UpdateRanchPigTurnAround	read in the code
 A04	80126718	f_WaitRanchPigUntilTombaNear	read in the code
-A04	80126a20	f_UpdateRanchPigRunAndTurn	read in the code
+A04	80126a20	f_UpdateRanchPigJumpAttack	corrected by 2Tombi2Decomp, checked against its C
 A04	801270ec	f_UpdateRanchPigJump	read in the code
 A04	801272d8	f_UpdateRanchPigIceThrow	read in the code
 A04	80127478	f_UpdateRanchPigIceBreath	read in the code
@@ -985,6 +985,7 @@ A04	8013e3d4	f_PlayAreaDialogueVoiceSegmentA04	area of f_PlayAreaDialogueVoiceSe
 A04	8013edd8	f_UpdateSnowFireflyState2_3	state of f_UpdateSnowFireflyActor: +4 = 2, +5 = 3
 A04	8013ee84	f_UpdateRanchTiledBackground	read in the code
 A04	8013f0dc	f_DrawTilemapLayerA04	area of f_DrawCurrentAreaTilemapLayer
+A04	8013f418	f_DrawOverlayFoggedGt3Batch	name kept from the earlier 2Tombi2Decomp snapshot
 A05	8010a32c	f_UpdateKujaraWashingPauseMenu	read in the code
 A05	8010a704	f_RunKujaraWashingPauseMenu	read in the code
 A05	8010a854	f_HandleSummitFloorAndEdges	read in the code
@@ -1033,7 +1034,7 @@ A05	8010ef30	f_RemoveObjectTouchedByTomba	read in the code
 A05	8010efa0	f_AttachTombaToSupportTop	read in the code
 A05	8010f034	f_FindSlopedSupportForTomba	read in the code
 A05	8010f0f8	f_InitializeSummitTomba	read in the code
-A05	8010f304	f_WalkTombaThroughScriptedDrop	read in the code
+A05	8010f304	f_UpdateTombaRestUntilHealed	corrected by 2Tombi2Decomp, checked against its C
 A05	8010f948	f_UpdateTombaIceSlide	read in the code
 A05	8010ff20	f_HandleTombaClingDirectionInput	read in the code
 A05	80110074	f_UpdateTombaClingToHangingObject	read in the code
@@ -1170,7 +1171,7 @@ A05	80126844	f_SetWashingKujaraForwardSpeed	read in the code
 A05	80126880	f_SetWashingKujaraDashSpeed	read in the code
 A05	80126924	f_UpdateWashingKujaraAnimation9	read in the code
 A05	801269b8	f_UpdateWashingKujaraWait	copy left behind by the compiler, also inside UpdateKujaraWashingMinigameKujaraActor
-A05	80126ab4	f_EmptyFunction	read in the code
+A05	80126ab4	f_DoNothing	corrected by 2Tombi2Decomp, checked against its C
 A05	80126abc	f_FocusCameraOnLaunchedKujara	copy left behind by the compiler, also inside UpdateKujaraWashingLaunchMotion
 A05	80126b34	f_UpdateRareSquidOnGear	read in the code
 A05	801271cc	f_UpdateRareSquidStates	copy left behind by the compiler, also inside UpdateKujaraSummitRareShrimpActor
@@ -1181,7 +1182,7 @@ A05	801284f0	f_UpdateDropInEntranceSequence	read in the code
 A05	80128904	f_UpdateWashingShedEntranceDoor	read in the code
 A05	80128cf0	f_UpdateLockedSummitEntranceDoor	read in the code
 A05	801294dc	f_UpdateDoorTransitionWithMarker5C	read in the code
-A05	8012950c	f_QueueRenderOnly	read in the code
+A05	8012950c	f_UpdateDropInEntranceSequenceWrapper	corrected by 2Tombi2Decomp, checked against its C
 A05	8012952c	f_UpdateMovedDoorTransition	copy left behind by the compiler, also inside UpdateKujaraInteriorEntranceActor
 A05	801295c4	f_UpdateDropInEntranceWithMarker	read in the code
 A05	801295f4	f_UpdateDoorTransitionWithMarker6E	read in the code
@@ -1189,7 +1190,7 @@ A05	80129624	f_UpdateKujaraEntrancePropActor	read in the code
 A05	80129730	f_UpdateLedgeActor	invisible, makes a ledge that Tomba can stand on
 A05	801297ec	f_UpdateRanchHandHeldPropActor	read in the code
 A05	801298e0	f_PlaceRanchHandZone	copy left behind by the compiler, also inside RanchHandPart_801297EC
-A05	80129924	f_InitializeRanchHandActor	state of f_UpdateRanchHandActor: +4 = 0
+A05	80129924	f_SpawnRanchHandHeldPropActor	corrected by 2Tombi2Decomp, checked against its C
 A05	8012999c	f_UpdateSummitLiftState0_1	state of f_UpdateSummitLiftActor: +4 = 0, +5 = 1
 A05	80129bf8	f_UpdateSummitLiftState1	state of f_UpdateSummitLiftActor: +4 = 1
 A05	80129e68	f_UpdateSummitLiftActor	lift that takes Tomba down to the ranch, area 4 arrival 6
@@ -1343,6 +1344,7 @@ A05	8013a7b8	f_UpdateAreaEffect22	effect table, update of number 22
 A05	8013a88c	f_UpdateScriptedCameraMove	read in the code
 A05	8013aa50	f_PlayAreaDialogueVoiceSegmentA05	area of f_PlayAreaDialogueVoiceSegment
 A05	8013ac40	f_LoadAreaAudioResourcesA05	area of f_LoadAreaAudioResources
+A05	8013ac90	f_DrawOverlayFoggedGt3Batch_8013AC90	name kept from the earlier 2Tombi2Decomp snapshot
 A06	8010a518	f_ResolveTombaType65ActorContact	copy of f_ResolveTombaType65ActorContact
 A06	8010a66c	f_ResolveActiveColliderType65Contact	copy of f_ResolveActiveColliderType65Contact
 A06	8010a838	f_TestObjectCylinderContact	compares the radii and heights of two objects
@@ -1385,7 +1387,7 @@ A06	801109f8	f_DispatchAreaTombaContacts	area of f_DispatchCurrentAreaTombaConta
 A06	80110b7c	f_FindTombaSupportInteractionTargetInArea	area of f_FindTombaSupportInteractionTarget
 A06	80110dd0	f_StartTombaHazardReaction	copy left behind by the compiler, also inside AreaTombaContactsPart_8010B334
 A06	80110e60	f_AttachTombaToMultiPartSupport	read in the code
-A06	80110f28	f_SetForestQuestStepByPosition	read in the code
+A06	80110f28	f_SetAreaSectionByPosition	corrected by 2Tombi2Decomp, checked against its C
 A06	80110fe0	f_ClampTombaInInterior	read in the code
 A06	80111084	f_PushActorOutsideAllParts	read in the code
 A06	80111108	f_PushActorOutsideAllParts_80111108	read in the code
@@ -1429,7 +1431,7 @@ A06	80113e3c	f_UpdateTombaClimbVine	read in the code
 A06	8011403c	f_SpawnTerrainSplash	read in the code
 A06	80114294	f_UpdateTerrainSplashWorker	read in the code
 A06	801144f4	f_UpdateTombaWaterHazard	read in the code
-A06	801145ec	f_QueueRenderOnly	read in the code
+A06	801145ec	f_UpdateDonglinTombaSwimmingWrapper	corrected by 2Tombi2Decomp, checked against its C
 A06	8011460c	f_MoveTombaOnWater	read in the code
 A06	80114654	f_SwingTombaAroundVineStart	read in the code
 A06	80114730	f_UpdateTombaHangingOnVine	read in the code
@@ -1471,12 +1473,12 @@ A06	801188b0	f_UpdateFlightPathCutscene	read in the code
 A06	80119674	f_InitializeForestPropSprite5	read in the code
 A06	801196e4	f_PulsePropScale	read in the code
 A06	80119764	f_InitializeQuestObjectSprite	copy left behind by the compiler, also inside DonglinInteriorQuestObjectPart_80119674
-A06	801197c0	f_ShowUnscaledModel	read in the code
+A06	801197c0	f_ShowTimedFrameSprite	corrected by 2Tombi2Decomp, checked against its C
 A06	801197ec	f_SpawnDonglinInteriorQuestObjectActor	creates the actor run by f_UpdateDonglinInteriorQuestObjectActor
 A06	8011983c	f_RenderBlinkingQuestObject	read in the code
 A06	80119874	f_UpdateScriptedQuestObject	copy left behind by the compiler, also inside UpdateDonglinInteriorQuestObjectActor
 A06	80119938	f_InitializeQuestObjectModel26	read in the code
-A06	80119974	f_ShowTimedFrameSprite	read in the code
+A06	80119974	f_ShowUnscaledModel_80119974	corrected by 2Tombi2Decomp, checked against its C
 A06	80119998	f_SpawnHangingChainActor	creates the actor run by f_UpdateHangingChainActor
 A06	80119a50	f_UpdateQuestObjectRise	copy left behind by the compiler, also inside UpdateDonglinInteriorQuestObjectActor
 A06	80119b20	f_InitializeForestGhostAndRockCrabActor	state of f_UpdateForestGhostAndRockCrabActor: +4 = 0
@@ -1533,12 +1535,12 @@ A06	8011e248	f_UpdateAquaticPlantRotationKick	copy of f_UpdateAquaticPlantRotati
 A06	8011e3f8	f_ClassifyAquaticPlantContact	copy of f_ClassifyAquaticPlantContact
 A06	8011e45c	f_SetPlantContactSizeFromScale	read in the code
 A06	8011e4b0	f_UpdateVineActor	handler of Vine
-A06	801205e8	f_QueueRenderOnly_801205E8	read in the code
+A06	801205e8	f_RunCryingDoorMode0Or12EntranceSequenceWrapper	corrected by 2Tombi2Decomp, checked against its C
 A06	80120608	f_UpdateForestDoorTransitionWithMarker	copy left behind by the compiler, also inside UpdateDonglinInteriorEntranceActor
-A06	8012070c	f_QueueRenderOnly_8012070C	read in the code
-A06	8012072c	f_QueueRenderOnly_8012072C	read in the code
-A06	8012074c	f_QueueRenderOnly_8012074C	read in the code
-A06	8012076c	f_QueueRenderOnly_8012076C	read in the code
+A06	8012070c	f_RunLaughingDoorEntranceTransitionWrapper	corrected by 2Tombi2Decomp, checked against its C
+A06	8012072c	f_RunCryingDoorEntranceTransitionWrapper	corrected by 2Tombi2Decomp, checked against its C
+A06	8012074c	f_UpdateInteriorEntranceDoorTransitionWrapper_8012074C	corrected by 2Tombi2Decomp, checked against its C
+A06	8012076c	f_UpdateInteriorEntranceDoorTransitionWrapper_8012076C	corrected by 2Tombi2Decomp, checked against its C
 A06	8012078c	f_UpdateLaughingDoorWithMarker	read in the code
 A06	801207bc	f_UpdateLockedDoorTransition	copy left behind by the compiler, also inside UpdateDonglinInteriorEntranceActor
 A06	80120954	f_UpdateAntlerActor	handler of Antler
@@ -1551,7 +1553,7 @@ A06	801222c4	f_UpdateDonglinForestPegState2	state of f_UpdateDonglinForestPegAct
 A06	80122878	f_UpdateDonglinSwitchState2	state of f_UpdateDonglinSwitchActor: +4 = 2
 A06	80122cac	f_UpdateInteractionZoneActor	read in the code
 A06	80122d64	f_InitializeSwitchModel2B	copy left behind by the compiler, also inside UpdateDonglinSwitchActor
-A06	80122e00	f_UpdateDoorHintInState0	read in the code
+A06	80122e00	f_RunSwitchActivationCutsceneInState0	corrected by 2Tombi2Decomp, checked against its C
 A06	80122e30	f_InitializeSwitchModel46	read in the code
 A06	80122ea0	f_BaronFliesIntoTombaScriptStep	read in the code
 A06	80123018	f_UpdateBaronActor	handler of Baron
@@ -1677,7 +1679,7 @@ A06	80135e7c	f_UpdateKomaPigForestHandsState1_2	state of f_UpdateKomaPigForestHa
 A06	801363e8	f_UpdateKomaPigForestHandsState1_3	state of f_UpdateKomaPigForestHandsActor: +4 = 1, +5 = 3
 A06	80136600	f_UpdateKomaPigForestHandsState1_4	state of f_UpdateKomaPigForestHandsActor: +4 = 1, +5 = 4
 A06	80136848	f_UpdateKomaPigForestHandsActor	its model is a pair of hands, created by the forest Koma Pig
-A06	80136c10	f_UpdateKomaPigForestState0_1	state of f_InitializeKomaPigForestActor: +4 = 0, +5 = 1
+A06	80136c10	f_SpawnKomaPigForestHandsActor	corrected by 2Tombi2Decomp, checked against its C
 A06	80136c6c	f_SpreadForestPigHands	copy left behind by the compiler, also inside UpdateKomaPigForestHandsActor
 A06	80136d84	f_ThrowPaintToPainterScriptStep	read in the code
 A06	80137148	f_GivePaintToPainterScriptStep	read in the code
@@ -1779,17 +1781,17 @@ A07	8010df90	f_DropTinyTombaToGround	read in the code
 A07	8010e244	f_UpdateTinyTombaStunned	read in the code
 A07	8010e448	f_UpdateTinyTombaPanicRun	read in the code
 A07	8010e728	f_UpdateCircusTombaActionState30	state of f_UpdateCircusTombaActionState: +5 = 30
-A07	8010e864	f_UpdateTinyTombaTalkToNpc	read in the code
+A07	8010e864	f_UpdateTinyTombaWalkToInteraction	corrected by 2Tombi2Decomp, checked against its C
 A07	8010eeb8	f_UpdateCircusTombaActionState36	state of f_UpdateCircusTombaActionState: +5 = 36
 A07	8010f08c	f_UpdateCircusTombaActionState37	state of f_UpdateCircusTombaActionState: +5 = 37
-A07	8010f28c	f_WalkTombaToFixedSpot	copy of f_WalkTombaToFixedSpot
+A07	8010f28c	f_UpdateTombaCureScene	corrected by 2Tombi2Decomp, checked against its C
 A07	8010f954	f_UpdateTinyTombaShadowActor	read in the code
 A07	8010fc30	f_UpdateTinyTombaStandAndWalk	read in the code
 A07	8010ff78	f_UpdateTinyTombaWalk	read in the code
 A07	80110258	f_UpdateTinyTombaHammerSwing	read in the code
 A07	801103d8	f_UpdateTinyTombaPushObject	read in the code
 A07	80110850	f_UpdateTinyTombaItemUse	read in the code
-A07	80110a30	f_UpdateTinyTombaClimbDownObject	read in the code
+A07	80110a30	f_UpdateTinyTombaClimbLadder	corrected by 2Tombi2Decomp, checked against its C
 A07	801110f8	f_UpdateTinyTombaJumpIntoWell	read in the code
 A07	80112220	f_UpdateTinyTombaVillagePlayer	copy of f_UpdateTinyTombaVillagePlayer
 A07	8011237c	f_UpdateTombaWaitForPause	copy left behind by the compiler, also inside UpdateCircusRestrictedTombaActionState
@@ -1857,23 +1859,23 @@ A07	80119070	f_UpdateWomanHeldItemActor	read in the code
 A07	8011926c	f_BlinkWomanHeldItem	read in the code
 A07	801192f0	f_PlaceItemInWomansHands	read in the code
 A07	801193dc	f_SpawnWomanItemBase	read in the code
-A07	80119418	f_UpdateCircusVillagerWomanState1_2_7	state of f_UpdateCircusVillagerWomanState1_2: +4 = 1, +5 = 2, +6 = 7
+A07	80119418	f_SpawnWomanHeldItemActor	corrected by 2Tombi2Decomp, checked against its C
 A07	80119454	f_UpdateWomanItemBaseActor	read in the code
 A07	80119c84	f_UpdateDoorEnterHint	copy left behind by the compiler, also inside DoorPart_8011A174
 A07	80119da0	f_UpdateDoorEnterAndLeave	read in the code
 A07	80119f74	f_UpdateTinyDoorTooBigForTomba	read in the code
 A07	8011a174	f_UpdateTinyDoorEntry	read in the code
 A07	8011a398	f_UpdateDoorActor	turns a door and lets Tomba into the room behind it
-A07	8011a83c	f_QueueRenderOnly_8011A83C	read in the code
-A07	8011a85c	f_QueueRenderOnly_8011A85C	read in the code
-A07	8011a87c	f_QueueRenderOnly_8011A87C	read in the code
+A07	8011a83c	f_UpdateCircusInteriorEntranceTransitionWrapper_8011A83C	corrected by 2Tombi2Decomp, checked against its C
+A07	8011a85c	f_UpdateCircusInteriorEntranceTransitionWrapper_8011A85C	corrected by 2Tombi2Decomp, checked against its C
+A07	8011a87c	f_UpdateCircusInteriorEntranceTransitionWrapper_8011A87C	corrected by 2Tombi2Decomp, checked against its C
 A07	8011a89c	f_UpdateLockedDoorMessage	copy left behind by the compiler, also inside UpdateDoorActor
-A07	8011a980	f_QueueRenderOnly_8011A980	read in the code
+A07	8011a980	f_UpdateCircusInteriorEntranceTransitionWrapper_8011A980	corrected by 2Tombi2Decomp, checked against its C
 A07	8011a9a0	f_UpdateDoorAfterQuest	copy left behind by the compiler, also inside UpdateDoorActor
-A07	8011a9ec	f_QueueRenderOnly_8011A9EC	read in the code
+A07	8011a9ec	f_UpdateCircusInteriorEntranceTransitionWrapper_8011A9EC	corrected by 2Tombi2Decomp, checked against its C
 A07	8011aa0c	f_UpdateDoorBySwitchFlag	copy left behind by the compiler, also inside UpdateDoorActor
-A07	8011aafc	f_QueueRenderOnly_8011AAFC	read in the code
-A07	8011ab1c	f_QueueRenderOnly_8011AB1C	read in the code
+A07	8011aafc	f_UpdateCircusInteriorEntranceTransitionWrapper_8011AAFC	corrected by 2Tombi2Decomp, checked against its C
+A07	8011ab1c	f_UpdateCircusInteriorEntranceTransitionWrapper_8011AB1C	corrected by 2Tombi2Decomp, checked against its C
 A07	8011ab3c	f_DrawActorTexturedCard	builds one textured quad
 A07	8011ad44	f_DrawHangingChain	copy left behind by the compiler, also inside PipeAreaScenePropPart_80114E50
 A07	8011ae24	f_InitializeHangingChainActor	state of f_UpdateHangingChainActor: +4 = 0
@@ -1998,7 +2000,7 @@ A07	80129ee8	f_MakeYanItemTransparentScriptStep	read in the code
 A07	80129f1c	f_AdvanceScriptStageScriptStep_80129F1C	read in the code
 A07	80129f34	f_YanFallsToFloorScriptStep	read in the code
 A07	8012a90c	f_TakePigBallFlagScriptStep	read in the code
-A07	8012a9dc	f_TakeSixteenPigBallsScriptStep	read in the code
+A07	8012a9dc	f_TakeTenPigBallsScriptStep	corrected by 2Tombi2Decomp, checked against its C
 A07	8012ab2c	f_AdvanceScriptStageScriptStep_8012AB2C	read in the code
 A07	8012ab44	f_IsPigBallStateScriptStep	read in the code
 A07	8012ab88	f_UpdateTossedPickupLanding	read in the code
@@ -2009,7 +2011,7 @@ A07	8012c16c	f_UpdateClownBallOnGround	read in the code
 A07	8012c340	f_UpdateClownBallThrown	read in the code
 A07	8012c60c	f_UpdateClownBallActor	read in the code
 A07	8012c770	f_SpawnClownBall	read in the code
-A07	8012c7e0	f_DrawOverlayGt3Batch	sends GT3 polygons
+A07	8012c7e0	f_DrawOverlayGt3Batch_8012C7E0	corrected by 2Tombi2Decomp, checked against its C
 A07	8012caa8	f_DrawOverlayGt4Batch_8012CAA8	sends GT4 polygons
 A07	8012cdf4	f_DrawOverlayFoggedGt3Batch	sends GT3 polygons
 A07	8012d2b4	f_DrawOverlayFoggedGt4Batch	sends GT4 polygons
@@ -2035,6 +2037,7 @@ A07	80130730	f_UpdateTinyMouseVillageEntranceActor	copy of f_UpdateTinyMouseVill
 A07	801309e0	f_UpdateScriptedCameraMove	read in the code
 A07	80130c20	f_ApplyActorInteriorTransitionRequest	copy of f_ApplyActorInteriorTransitionRequest
 A07	80130fb8	f_PlayAreaDialogueVoiceSegmentA07	area of f_PlayAreaDialogueVoiceSegment
+A07	801311d0	f_DrawOverlayGt3Batch_801311D0	name kept from the earlier 2Tombi2Decomp snapshot
 A08	8010a51c	f_ResolveTombaType65ActorContact	copy of f_ResolveTombaType65ActorContact
 A08	8010a670	f_ResolveActiveColliderType65Contact	copy of f_ResolveActiveColliderType65Contact
 A08	8010a9a8	f_HandleTombaPushableContactUnlessHurt	read in the code
@@ -2072,7 +2075,7 @@ A08	8010f214	f_LandTombaOnInteriorFloor	copy left behind by the compiler, also i
 A08	8010f288	f_HandleTempleFloorAndExits	read in the code
 A08	8010f35c	f_HandleTombaContactAndDefeatObject	read in the code
 A08	8010f3d8	f_TestModelPartContact	read in the code
-A08	8010f47c	f_QueueRenderOnly	read in the code
+A08	8010f47c	f_LandTombaOnObjectAnyHeightWrapper	corrected by 2Tombi2Decomp, checked against its C
 A08	8010f49c	f_HandleAttackOnTwoPartTarget	copy left behind by the compiler, also inside DispatchAttackObjectContacts
 A08	8010f590	f_HandleAttackPushingObject	read in the code
 A08	8010f614	f_HurtTombaByShotAndRemoveIt	read in the code
@@ -2082,7 +2085,7 @@ A08	8010f7c0	f_HandleAttackOnKinds1To5	read in the code
 A08	8010f7fc	f_LandActorsOnObjectTops	read in the code
 A08	8010f8d4	f_FindTombaSupportInteractionTargetInArea	area of f_FindTombaSupportInteractionTarget
 A08	80112970	f_SpawnThrownActorFromHeldObject	read in the code
-A08	80112bcc	f_UpdateTombaWaterHazard	read in the code
+A08	80112bcc	f_UpdateTombaTempleCaught	corrected by 2Tombi2Decomp, checked against its C
 A08	80112f84	f_UpdateTombaPulledSupportHang	read in the code
 A08	80113628	f_StartTombaSwimAndThrowHeldObject	read in the code
 A08	801136c4	f_UpdateTombaPullChainHang	read in the code
@@ -2179,9 +2182,9 @@ A08	801201c4	f_UpdateRaftEntrance	copy left behind by the compiler, also inside 
 A08	8012022c	f_SetMagicFlowerModelState	copy of f_SetMagicFlowerModelState
 A08	80120338	f_UpdateMagicFlowerWateringSequence	copy of f_UpdateMagicFlowerWateringSequence
 A08	801205f8	f_HandleMagicFlowerActor	copy of f_HandleMagicFlowerActor
-A08	80120848	f_UpdateTinyMouseState1_2	state of f_UpdateTinyMouseActor: +4 = 1, +5 = 2
-A08	80120998	f_UpdateTinyMouseState1_3	state of f_UpdateTinyMouseActor: +4 = 1, +5 = 3
-A08	80120bc8	f_UpdateTinyMouseActor	handler of TinyMouse
+A08	80120848	f_UpdateFirstGameSaveStoneState1_2	corrected by 2Tombi2Decomp, checked against its C
+A08	80120998	f_UpdateFirstGameSaveStoneState1_3	corrected by 2Tombi2Decomp, checked against its C
+A08	80120bc8	f_UpdateFirstGameSaveStoneActor	corrected by 2Tombi2Decomp, checked against its C
 A08	80121040	f_RunMaxDataMenuWorker	read in the code
 A08	80121110	f_MergeMaxDataFlags	read in the code
 A08	801211bc	f_CountMaxDataFlags	read in the code
@@ -2190,7 +2193,7 @@ A08	801214fc	f_UpdateMinittaTunnelActor	Minitta tunnel, rises out of the floor; 
 A08	80122544	f_UpdateTempleTowerActor	temple tower with a hole for the Pig Nose Panel
 A08	80122938	f_UpdateWaterTankRoomPropState1	state of f_UpdateWaterTankRoomPropActor: +4 = 1
 A08	80122998	f_UpdateGeyserTopPlatform	read in the code
-A08	80122c70	f_InitializeGeyserActor	state of f_UpdateGeyserActor: +4 = 0
+A08	80122c70	f_SpawnGeyserTopPlatform	corrected by 2Tombi2Decomp, checked against its C
 A08	801237a0	f_UpdateCogRotationByStep	read in the code
 A08	8012388c	f_RestoreNpcFieldScriptStep	read in the code
 A08	801238a0	f_DeflatePigBagScriptStep	read in the code
@@ -2207,7 +2210,7 @@ A08	80124210	f_UpdateHammerActor	handler of Hammer
 A08	80124600	f_InitializeHammer	copy left behind by the compiler, also inside UpdateHammerActor
 A08	80124698	f_GetHammerDistanceToTomba	copy left behind by the compiler, also inside UpdateHammerActor
 A08	801246f0	f_UpdateFlyingSpikerSpikeActor	read in the code
-A08	801247c4	f_UpdateFlyingSpikerState2	state of f_UpdateFlyingSpikerActor: +4 = 2
+A08	801247c4	f_SpawnFlyingSpikerSpikeActor	corrected by 2Tombi2Decomp, checked against its C
 A08	8012485c	f_UpdateClamshellLidActor	read in the code
 A08	80124a94	f_UpdateLedgeActor	invisible, makes a ledge that Tomba can stand on
 A08	80124c14	f_InitializeEvilPigDoorActor	copy of f_InitializeEvilPigDoorActor
@@ -2246,7 +2249,7 @@ A08	801295c4	f_InitializeTemplePropModel6B	read in the code
 A08	801296a0	f_InitializeQuestPropModel6E	read in the code
 A08	801296e0	f_ShowQuestPropUntilStep11	copy left behind by the compiler, also inside WaterTempleQuestPropPart_80128F08
 A08	80129720	f_InitializeQuestPropModel6D	read in the code
-A08	80129760	f_ShowTimedFrameSprite	read in the code
+A08	80129760	f_ShowUnscaledModel	corrected by 2Tombi2Decomp, checked against its C
 A08	80129784	f_SpawnGiantFishProp	read in the code
 A08	801297e8	f_InitializeTemplePropSprite5	read in the code
 A08	8012983c	f_PositionQuestPropInHands	copy left behind by the compiler, also inside UpdateWaterTempleQuestPropActor
@@ -2268,7 +2271,7 @@ A08	8012b3e8	f_SelectAreaEnvironmentMesh	read in the code
 A08	8012bc44	f_UpdateTempleTinyMouse	read in the code
 A08	8012bf5c	f_UpdateTinyMouseLeaving	copy left behind by the compiler, also inside UpdateTinyMouseActor_8012BC44
 A08	8012c018	f_UpdateTinyMouseTalk	copy left behind by the compiler, also inside UpdateTinyMouseActor_8012BC44
-A08	8012c8ac	f_ResetCameraScriptStep	read in the code
+A08	8012c8ac	f_SpawnTempleQuestPropType5ScriptStep	corrected by 2Tombi2Decomp, checked against its C
 A08	8012c8cc	f_SelectNishikiDialogueScriptStep	read in the code
 A08	8012c904	f_StartNestCameraShakeScriptStep	read in the code
 A08	8012c918	f_StopNestCameraShakeScriptStep	read in the code
@@ -2377,14 +2380,14 @@ A08	80137a90	f_UpdateCrabState1_1_2	state of f_UpdateCrabState1_1: +4 = 1, +5 = 
 A08	80137b18	f_SpawnCrabEffects	read in the code
 A08	80137c5c	f_UpdateCrabSpikeActor	read in the code
 A08	8013829c	f_FollowLinkedCrab	copy left behind by the compiler, also inside CrabPart_80137C5C
-A08	80138398	f_InitializeCrabActor	state of f_UpdateCrabActor: +4 = 0
+A08	80138398	f_SpawnCrabSpikeActor	corrected by 2Tombi2Decomp, checked against its C
 A08	801383f0	f_UpdateFlyingSpikerActor	handler of FlyingSpiker
 A08	80138784	f_UpdateFlyingSpikerFlies	state of f_UpdateFlyingSpikerActor: +4 = 1, +5 = 0
 A08	80138b08	f_UpdateFlyingSpikerShoots	state of f_UpdateFlyingSpikerActor: +4 = 1, +5 = 1
 A08	80138cfc	f_UpdateFlyingSpikerFliesDown	state of f_UpdateFlyingSpikerActor: +4 = 1, +5 = 3
 A08	80138e10	f_TurnSpikerAround	read in the code
 A08	80138f00	f_UpdateFlyingSpikerMovement1	state of f_UpdateFlyingSpikerActor: +4 = 1, +5 = 2
-A08	8013900c	f_QueueTemplePigWhenVisible_8013900C	read in the code
+A08	8013900c	f_QueueSpikerWhenVisible	corrected by 2Tombi2Decomp, checked against its C
 A08	80139040	f_UpdateFlyingSpikerState1_0_4	state of f_UpdateFlyingSpikerFlies: +4 = 1, +5 = 0, +6 = 4
 A08	8013910c	f_IsSpikerSectionVisible	read in the code
 A08	801391c4	f_IsFacingAwayFromTomba_801391C4	copy of f_IsFacingAwayFromTomba
@@ -2443,6 +2446,7 @@ A08	80140834	f_InitializeMaxDataMenu	read in the code
 A08	8014095c	f_UpdateMaxDataMenu	read in the code
 A08	80140c00	f_ReturnMaxDataMenuToStart	read in the code
 A08	80140c4c	f_UpdateScriptedCameraMove	read in the code
+A08	80140fbc	f_DrawOverlayGt3Batch	name kept from the earlier 2Tombi2Decomp snapshot
 A09	80109078	f_ResolveTombaType65ActorContact	copy of f_ResolveTombaType65ActorContact
 A09	801091cc	f_ResolveActiveColliderType65Contact	copy of f_ResolveActiveColliderType65Contact
 A09	80109398	f_DispatchTombaObjectContacts	goes through the contact lists
@@ -2556,7 +2560,7 @@ A0A	80118754	f_ProbeFireTrailGround	read in the code
 A0A	801187e8	f_TestFireTrailWall	read in the code
 A0A	801188c0	f_UpdateVolcanoRockState1_0	state of f_UpdateVolcanoRockActor: +4 = 1, +5 = 0
 A0A	80118a5c	f_UpdateVolcanoRockActor	burning rock that falls from above Tomba after the volcano erupts
-A0A	80118c8c	f_UpdateAreaEffect06State1	state of f_UpdateAreaEffect06: +4 = 1
+A0A	80118c8c	f_SpawnVolcanoRockActor	corrected by 2Tombi2Decomp, checked against its C
 A0A	80118ce0	f_UpdateVolcanoRockState1_1	state of f_UpdateVolcanoRockActor: +4 = 1, +5 = 1
 A0A	80118d40	f_PlayAreaDialogueVoiceSegmentA0A	area of f_PlayAreaDialogueVoiceSegment
 A0A	80118e28	f_LoadAreaAudioResourcesA0A	area of f_LoadAreaAudioResources
@@ -2799,7 +2803,7 @@ A0D	80116b9c	f_DrawTilemapLayerA0D	area of f_DrawCurrentAreaTilemapLayer
 A0D	80116ee0	f_PlayAreaDialogueVoiceSegmentA0D	area of f_PlayAreaDialogueVoiceSegment
 A0D	80116fc8	f_LoadAreaAudioResourcesA0D	area of f_LoadAreaAudioResources
 A0D	80116ffc	f_UpdateFallingStalactiteActor	falls from above Tomba's place and shatters on the ground or on him
-A0D	80117378	f_UpdateEarthEvilPigDetachedPartsState1_2	state of f_UpdateEarthEvilPigDetachedPartsActor: +4 = 1, +5 = 2
+A0D	80117378	f_SpawnFallingStalactiteActor	corrected by 2Tombi2Decomp, checked against its C
 A0D	801173cc	f_UpdateLedgeActor	invisible, makes a ledge that Tomba can stand on
 A0E	80109308	f_ResolveObjectContact	calls the contact routines: f_TestActorCylinderContactWithAngle
 A0E	80109440	f_HandleTombaEvilPigContact	copy of f_HandleTombaEvilPigContact
@@ -2823,7 +2827,7 @@ A0E	8010ab24	f_UpdateTombaSwimming	copy of f_UpdateA00TombaSwimming
 A0E	8010af4c	f_UpdateTombaLeapFromWater	read in the code
 A0E	8010b09c	f_SpawnTombaWaterFootstep	read in the code
 A0E	8010b238	f_UpdateTombaWaterTrail	read in the code
-A0E	8010b3e8	f_QueueRenderOnly	read in the code
+A0E	8010b3e8	f_UpdateTombaSwimmingWrapper	corrected by 2Tombi2Decomp, checked against its C
 A0E	8010b408	f_MoveTombaOnWater	read in the code
 A0E	8010b450	f_InitializeBattleTomba	read in the code
 A0E	8010b4f4	f_SpawnWaterSurfaceSplash	read in the code
@@ -2957,7 +2961,7 @@ A0F	80116778	f_DrawTilemapLayerA0F	area of f_DrawCurrentAreaTilemapLayer
 A0F	80116abc	f_DrawRopeRollerRope	draws the rope from both ends to the roller
 A0F	80116c2c	f_UpdateRopeRollerActor	handle under three wheels; Tomba hangs on it and spins to roll along the rope
 A0F	80116e5c	f_UpdateRopeRollerMotion	read in the code
-A0F	801175b8	f_EmptyFunction	read in the code
+A0F	801175b8	f_DoNothing	corrected by 2Tombi2Decomp, checked against its C
 A0F	801175c0	f_DrawActorTexturedCard	builds one textured quad
 A0F	80117984	f_DrawHangingChain	copy left behind by the compiler, also inside PipeAreaScenePropPart_80114E50
 A0F	80117a64	f_InitializeHangingChainActor	state of f_UpdateHangingChainActor: +4 = 0
@@ -3124,10 +3128,10 @@ A0K	8010c674	f_MoveTinyTombaForward	read in the code
 A0K	8010c7d4	f_UpdateTinyTombaStunned	read in the code
 A0K	8010c9d8	f_UpdateTinyTombaPanicRun	read in the code
 A0K	8010cc34	f_UpdateTinyTombaVillagePlayerState4_30	state of f_UpdateTinyTombaVillagePlayerState4: +4 = 4, +5 = 30
-A0K	8010cd70	f_UpdateTinyTombaTalkToNpc	read in the code
+A0K	8010cd70	f_UpdateTinyTombaWalkToInteraction	corrected by 2Tombi2Decomp, checked against its C
 A0K	8010d3c4	f_UpdateTinyTombaVillagePlayerState4_36	state of f_UpdateTinyTombaVillagePlayerState4: +4 = 4, +5 = 36
 A0K	8010d550	f_UpdateTinyTombaVillagePlayerState4_37	state of f_UpdateTinyTombaVillagePlayerState4: +4 = 4, +5 = 37
-A0K	8010d750	f_WalkTombaToFixedSpot	read in the code
+A0K	8010d750	f_UpdateTombaCureScene	corrected by 2Tombi2Decomp, checked against its C
 A0K	8010de18	f_UpdateTinyTombaShadowActor	read in the code
 A0K	8010e0f4	f_UpdateTinyTombaStandAndWalk	read in the code
 A0K	8010e3b8	f_UpdateTinyTombaWalk	read in the code
@@ -3139,7 +3143,7 @@ A0K	8010ef80	f_UpdateTinyTombaVillagePlayerState4	state of f_UpdateTinyTombaVill
 A0K	8010f7b0	f_ClampPointToBerryNutsField	read in the code
 A0K	8010f830	f_UpdateTombaWaitForPause	copy left behind by the compiler, also inside UpdateTinyTombaVillagePlayerState1
 A0K	801100b4	f_IsBerryNutsFieldFlagClear	read in the code
-A0K	8011014c	f_UpdateApLockedBlockActor	read in the code
+A0K	8011014c	f_UpdateAdventurersChestActor	corrected by 2Tombi2Decomp, checked against its C
 A0K	80110938	f_RunBerryNutsPauseMenu	read in the code
 A0K	80111074	f_UpdateVillageEntranceDoorActor	read in the code
 A0K	80111e70	f_ShowRewardHint32	read in the code
@@ -3190,7 +3194,7 @@ A0L	8010a680	f_UpdateCameraControllerInArea	area of f_UpdateCameraController
 A0L	8010a768	f_InitializeEndingCamera	copy left behind by the compiler, also inside UpdateCameraControllerInArea
 A0L	8010a7d0	f_EnterAreaInterior	area of f_EnterCurrentAreaInterior
 A0L	8010a7d8	f_LeaveAreaInterior	area of f_LeaveCurrentAreaInterior
-A0L	8010aa4c	f_DrawOverlayGt3Batch	sends GT3 polygons
+A0L	8010aa4c	f_DrawOverlayGt3Batch_8010AA4C	corrected by 2Tombi2Decomp, checked against its C
 A0L	8010ad40	f_DrawOverlayGt4Batch_8010AD40	sends GT4 polygons
 A0L	8010b0b8	f_DrawEnvironmentA0L	area of f_DrawCurrentAreaEnvironment
 A0L	8010b1b8	f_DrawModelPrimitiveStreamForA0L	area of f_DrawModelPrimitiveStreamForCurrentArea
@@ -3266,6 +3270,7 @@ A0L	801122b4	f_RunScriptStep	its step counter is the event script one (+0x78)
 A0L	80112660	f_PlayEndingMovie	read in the code
 A0L	80112cdc	f_WaitForNextStrFrame	read in the code
 A0L	80112d98	f_StartStrDiscRead	read in the code
+A0L	80112dec	f_DrawOverlayGt3Batch_80112DEC	name kept from the earlier 2Tombi2Decomp snapshot
 BOOT	80010d54	f_ShowBootLogo	read in the code
 BOOT	800111b4	f_BootMain	read in the code
 BOOT	8001138c	f_PlayBootMovie	read in the code
@@ -3772,7 +3777,7 @@ MAIN	800737f8	f_DrawWarpSectionName	read in the code
 MAIN	800738b0	f_DrawSavePointPrompt	read in the code
 MAIN	800739ac	f_UpdateSavePointActor	read in the code
 MAIN	80073cd8	f_UpdateSignpostActor	read in the code
-MAIN	8007413c	f_UpdateAdventurersChestState1_3	state of f_HandleAdventurersChestActor: +4 = 1, +5 = 3
+MAIN	8007413c	f_SpawnAdventurersChestItemActor	corrected by 2Tombi2Decomp, checked against its C
 MAIN	8007483c	f_PlaySoundEffectByLowByte	read in the code
 MAIN	8007486c	f_PlaySoundEffectOnVoice20	read in the code
 MAIN	80075f0c	f_AdvanceActorAnimationBlend	read in the code
@@ -3797,7 +3802,7 @@ MAIN	8007ab20	f_AllocateAttackActor	read in the code
 MAIN	8007ab44	f_FreeAttackActor	read in the code
 MAIN	8007ac14	f_ClearCameraState	read in the code
 MAIN	8007ac40	f_ClearSceneControllerSlots	read in the code
-MAIN	8007ac6c	f_ClearRuntimeBlock80100660	read in the code
+MAIN	8007ac6c	f_ClearPauseMenuState	corrected by 2Tombi2Decomp, checked against its C
 MAIN	8007ac98	f_ClearRuntimeBlock3C	read in the code
 MAIN	8007acc4	f_ClearSoundSlots	read in the code
 MAIN	8007ad14	f_ClearRuntimeBlock40	read in the code

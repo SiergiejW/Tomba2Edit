@@ -163,8 +163,8 @@ class FindActorMixin:
         name = next(name for name, at in code_index.routines('MAIN') if at == tomba_moves.FRAME)
         self.play_routine('MAIN', name)
 
-    def play_routine(self, image, name):
-        """Show a routine in the MAIN.EXE or BINs tab and run it in the player there."""
+    def show_code(self, image, name):
+        """Show a routine in the MAIN.EXE or BINs tab. Returns the code view."""
         viewer = self.mainexe_viewer if image == 'MAIN' else self.bins_viewer
         view = viewer.code_view
         if image != 'MAIN':
@@ -173,4 +173,8 @@ class FindActorMixin:
         viewer.tabs.setCurrentWidget(view)
         if view.tag == image:
             view.select(name)
-        view.player.play(image, name)
+        return view
+
+    def play_routine(self, image, name):
+        """Show a routine and run it in the player there."""
+        self.show_code(image, name).player.play(image, name)

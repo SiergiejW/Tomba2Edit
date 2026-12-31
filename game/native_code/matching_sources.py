@@ -37,13 +37,33 @@ def definitions(text):
             yield match[1], text[match.start() : end].strip()
 
 
+# A comment and the function right below it. Declarations of the function's own data can stand between them.
+_COMMENTED = re.compile(
+    r'/\*((?:(?!\*/).)*)\*/\s*\n(?:extern[^;{}]*;\s*)*[A-Za-z_][^;:{}=/]*?\b([A-Za-z_]\w*)\s*\([^;{}]*\)\s*'
+    r'(?:[A-Za-z_][^;{}()=/]*;\s*)*\{',
+    re.S,
+)
+
+
+def _comments_above(source):
+    """{function: the comment above it, as one paragraph}."""
+    out = {}
+    for m in _COMMENTED.finditer(source):
+        lines = (line.strip().lstrip('*').strip() for line in m[1].split('\n'))
+        text = ' '.join(line for line in lines if line)
+        if re.search(r'[a-z]{2,} [a-z]', text):
+            out[m[2]] = text
+    return out
+
+
 @lru_cache(maxsize=None)
 def _image(tag):
+    """({address: (name, C)}, {name: address}, {address: comment}) of an image."""
     tag = tag.upper()
     if not re.fullmatch(r'A0[0-9A-L]|MAIN|BOOT|GAME|DEMO|OPN|SOP|CRD', tag):
-        return {}, {}
+        return {}, {}, {}
     program = tag.lower()
-    functions, symbols = {}, {}
+    functions, symbols, comments = {}, {}, {}
     try:
         with zipfile.ZipFile(_PATH) as archive:
             provenance = json.loads(archive.read('provenance.json'))
@@ -54,7 +74,9 @@ def _image(tag):
             for path in sorted(archive.namelist()):
                 if not path.startswith(f'src/{program}/') or not path.endswith('.c'):
                     continue
-                for name, body in definitions(archive.read(path).decode('utf-8')):
+                source = archive.read(path).decode('utf-8')
+                above = _comments_above(source)
+                for name, body in definitions(source):
                     address = symbols.get(name)
                     if address is None:
                         match = _ADDRESS_NAME.fullmatch(name)
@@ -65,9 +87,11 @@ def _image(tag):
                     symbols[name] = address
                     header = f'// 2Tombi2Decomp (US retail), {path}\n' f'// Commit: {provenance["commit"]}\n'
                     functions.setdefault(address, (name, header + body))
+                    if name in above:
+                        comments.setdefault(address, above[name])
     except (OSError, zipfile.BadZipFile, KeyError, ValueError):
-        return {}, {}
-    return functions, symbols
+        return {}, {}, {}
+    return functions, symbols, comments
 
 
 def function_text(tag, address):
@@ -93,6 +117,28 @@ def function_name(tag, address):
 def functions(tag):
     """{address: (name, C)} of the routines the snapshot has the C of."""
     return _image(tag.upper())[0]
+
+
+def comment(tag, address):
+    """What 2Tombi2Decomp writes above the function, or None."""
+    return _image(tag.upper())[2].get(address)
+
+
+@lru_cache(maxsize=1)
+def libraries():
+    """{function of Sony's library: the part of the library it is in, such as libgte}."""
+    out = {}
+    try:
+        with zipfile.ZipFile(_PATH) as archive:
+            for path in archive.namelist():
+                m = re.fullmatch(r'src/main/psyq/(\w+)/(\w+)\.c', path)
+                if m:
+                    source = archive.read(path).decode('utf-8')
+                    names = [m[2], *re.findall(r'INCLUDE_ASM\([^,]*,\s*(\w+)\)', source)]
+                    out.update(dict.fromkeys([*names, *(name for name, _ in definitions(source))], m[1]))
+    except (OSError, zipfile.BadZipFile):
+        pass
+    return out
 
 
 def symbols(tag):

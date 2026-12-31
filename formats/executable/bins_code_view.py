@@ -1,10 +1,14 @@
 """The C of an overlay's routines, with what each one is connected to:
 the assets it names, the routines it calls and the ones that call it."""
 
+from html import escape
+
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import (
     QHBoxLayout,
+    QHeaderView,
+    QLabel,
     QLineEdit,
     QMenu,
     QPlainTextEdit,
@@ -16,12 +20,13 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from game.native_code import code_index, game_names, routine_users
+from game.native_code import code_index, descriptions, game_names, routine_users
 from gui.i18n import tr as _tr
 from gui.level.events import c_syntax
 
 NAME, KIND = Qt.ItemDataRole.UserRole, Qt.ItemDataRole.UserRole + 1
-LINE = Qt.ItemDataRole.UserRole + 2
+LINE, ASSET = Qt.ItemDataRole.UserRole + 2, Qt.ItemDataRole.UserRole + 3
+OPENED = {'Sound effect', 'Tomba animation', 'Animation', 'Model', 'Effect', 'Pickup table'}  # kinds with a tab of their own
 USES, PREVIEW = 2, 3  # columns
 
 
@@ -35,9 +40,22 @@ class RoutineItem(QTreeWidgetItem):
         return mine < others
 
 
+class CodeText(QPlainTextEdit):
+    followed = pyqtSignal(str, int)  # the word and the line that was clicked with Ctrl held
+
+    def mouseReleaseEvent(self, event):
+        super().mouseReleaseEvent(event)
+        if event.button() == Qt.MouseButton.LeftButton and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            cursor = self.cursorForPosition(event.position().toPoint())
+            line = cursor.blockNumber()
+            cursor.select(cursor.SelectionType.WordUnderCursor)
+            self.followed.emit(cursor.selectedText(), line)
+
+
 class BinsCodeView(QWidget):
     find_actor = pyqtSignal(str, str)  # image, routine
     play_routine = pyqtSignal(str, str)
+    open_asset = pyqtSignal(str, str, str, int, int)  # image, routine, kind, number, part of a model or -1
     routine_shown = pyqtSignal(str, str)  # the routine is '' when none is selected
 
     def __init__(self):
@@ -46,12 +64,19 @@ class BinsCodeView(QWidget):
         self.labeler = None  # (kind, number) -> a name, or None
         self._history = []
         self._current = None
+        self._items = {}  # {routine: its row}
 
         self.filter = QLineEdit()
         self.filter.setPlaceholderText(_tr('Filter routines'))
         self.filter.textChanged.connect(self._filter)
         self.list = QTreeWidget()
-        self.list.setHeaderLabels([_tr('Routine'), _tr('Address'), _tr('Uses'), _tr('Preview')])
+        self.list.setHeaderLabels([_tr('Routine'), _tr('Address'), _tr('Uses'), '▶'])
+        self.list.headerItem().setToolTip(PREVIEW, _tr('Preview'))
+        self.list.headerItem().setTextAlignment(PREVIEW, Qt.AlignmentFlag.AlignCenter)
+        header = self.list.header()
+        header.setStretchLastSection(False)
+        header.setMinimumSectionSize(24)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.list.setRootIsDecorated(False)
         self.list.setUniformRowHeights(True)
         self.list.setSortingEnabled(True)
@@ -72,7 +97,13 @@ class BinsCodeView(QWidget):
         bar = QHBoxLayout()
         bar.addWidget(self.back)
         bar.addWidget(self.title, 1)
-        self.code = QPlainTextEdit()
+        self.about = QLabel()
+        self.about.setWordWrap(True)
+        self.about.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.about.hide()
+        self.code = CodeText()
+        self.code.followed.connect(self._follow_word)
+        self.code.setToolTip(_tr('Ctrl+click a routine, sound, animation or model to open it'))
         self.code.setReadOnly(True)
         self.code.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         font = QFont('Consolas')
@@ -81,6 +112,7 @@ class BinsCodeView(QWidget):
         c_syntax.CHighlighter(self.code)
         self.links = QTreeWidget()
         self.links.setHeaderLabels([_tr('Connected to'), _tr('Label')])
+        self.links.itemClicked.connect(self._show_line)
         self.links.itemActivated.connect(self._follow)
         self.links.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.links.customContextMenuRequested.connect(lambda at: self._menu(self.links, at))
@@ -88,6 +120,7 @@ class BinsCodeView(QWidget):
         rl = QVBoxLayout(right)
         rl.setContentsMargins(0, 0, 0, 0)
         rl.addLayout(bar)
+        rl.addWidget(self.about)
         inner = QSplitter(Qt.Orientation.Vertical)
         inner.addWidget(self.code)
         self.bottom = QSplitter(Qt.Orientation.Horizontal)
@@ -111,18 +144,30 @@ class BinsCodeView(QWidget):
 
     def select(self, name):
         """Show a routine and mark it in the list."""
-        for row in range(self.list.topLevelItemCount()):
-            item = self.list.topLevelItem(row)
-            if item.data(0, NAME) == name:
-                item.setHidden(False)
-                self.list.setCurrentItem(item)
-                self.list.scrollToItem(item)
         self.show_routine(name)
+
+    def _mark(self, name):
+        """Mark a routine in the list. One of MAIN.EXE is not in the list of an overlay."""
+        item = self._items.get(name)
+        if item is self.list.currentItem():
+            return
+        self.list.blockSignals(True)
+        if item:
+            item.setHidden(False)
+        self.list.setCurrentItem(item)
+        self.list.blockSignals(False)
+        if item:
+            self.list.scrollToItem(item)
+
+    def image_of(self, name):
+        """The program a routine is in: the one of the list, or MAIN.EXE for the others."""
+        return self.tag if name in self._items else 'MAIN'
 
     def load(self, tag):
         """Fill the list with the routines of image `tag` ('A02', 'MAIN'); False when there are none."""
         self.tag = tag
         self.list.clear()
+        self._items = {}
         self._history.clear()
         self._current = None
         self.back.setEnabled(False)
@@ -134,7 +179,10 @@ class BinsCodeView(QWidget):
             used = len(code_index.assets(name, tag))
             item = RoutineItem([game_names.shown(name, tag), f'{address:08X}' if address else '', str(used) if used else ''])
             item.setData(0, NAME, name)
-            item.setToolTip(0, _tr('Called by {0}').format(len(callers.get(name, ()))))
+            about = descriptions.describe(name, tag)
+            called = _tr('Called by {0}').format(len(callers.get(name, ())))
+            item.setToolTip(0, f'<p>{escape(about)}</p><p>{escape(called)}</p>' if about else called)
+            self._items[name] = item
             if (tag, name) in playable:
                 item.setText(PREVIEW, '▶')
                 item.setToolTip(PREVIEW, _tr('Play Routine can show it'))
@@ -143,23 +191,29 @@ class BinsCodeView(QWidget):
         self.list.setSortingEnabled(True)
         for column in (1, 2, PREVIEW):
             self.list.resizeColumnToContents(column)
-        self.list.setColumnWidth(0, 230)
         self.list.setColumnWidth(1, self.list.columnWidth(1) + 24)  # the sort arrow
         self.code.clear()
         self.links.clear()
         self.title.clear()
+        self.about.hide()
         self.routine_shown.emit(tag, '')
         return bool(rows)
 
     def _menu(self, tree, at):
         item = tree.itemAt(at)
         name = item and item.data(0, NAME)
-        if name:
+        asset = item and item.data(0, ASSET)
+        if asset and asset[0] in OPENED:
+            menu = QMenu(self)
+            menu.addAction(_tr('Open')).triggered.connect(lambda: self._open(*asset, item.data(0, LINE)))
+            menu.addAction(_tr('Show in the code')).triggered.connect(lambda: self._show_line(item))
+            menu.exec(tree.viewport().mapToGlobal(at))
+        elif name:
             menu = QMenu(self)
             action = menu.addAction(_tr('Find Actor in Level Editor'))
-            action.triggered.connect(lambda: self.find_actor.emit(self.tag, name))
+            action.triggered.connect(lambda: self.find_actor.emit(self.image_of(name), name))
             action = menu.addAction(_tr('Play Routine'))
-            action.triggered.connect(lambda: self.play_routine.emit(self.tag, name))
+            action.triggered.connect(lambda: self.play_routine.emit(self.image_of(name), name))
             menu.exec(tree.viewport().mapToGlobal(at))
 
     def _filter(self, text):
@@ -183,6 +237,10 @@ class BinsCodeView(QWidget):
         self._current = name
         self.back.setEnabled(bool(self._history))
         self.title.setText(game_names.shown(name, self.tag))
+        about = descriptions.describe(name, self.image_of(name))
+        self.about.setText(escape(about or ''))
+        self.about.setVisible(bool(about))
+        self._mark(name)
         self.code.setPlainText(game_names.shown(body, self.tag, self.labeler))
         self.links.clear()
         used = code_index.assets(name, self.tag)
@@ -191,6 +249,9 @@ class BinsCodeView(QWidget):
             for kind, number, line in used:
                 row = QTreeWidgetItem([f'{_tr(kind)} 0x{number:X}', self._label(kind, number)])
                 row.setData(0, LINE, line)
+                row.setData(0, ASSET, (kind, number))
+                if kind in OPENED:
+                    row.setToolTip(0, _tr('Double-click to open it'))
                 top.addChild(row)
             self.links.addTopLevelItem(top)
         for title, names in (
@@ -212,13 +273,36 @@ class BinsCodeView(QWidget):
             self.links.addTopLevelItem(top)
         self.links.expandAll()
         self.links.resizeColumnToContents(0)
-        self.routine_shown.emit(self.tag, name)
+        self.routine_shown.emit(self.image_of(name), name)
 
     def _follow(self, item, _column=0):
         name = item.data(0, NAME)
         if name:
             self.show_routine(name)
-            return
+        elif item.data(0, ASSET):
+            self._show_line(item)
+            self._open(*item.data(0, ASSET), item.data(0, LINE))
+
+    def _open(self, kind, number, line):
+        """Open an asset in the tab that shows it."""
+        if kind in OPENED:
+            name = self._current
+            part = code_index.part_of_model(name, self.tag, line) if kind == 'Model' else None
+            self.open_asset.emit(self.image_of(name), name, kind, number, -1 if part is None else part)
+
+    def _follow_word(self, word, line):
+        """Ctrl+click in the code: open the routine with this name, or the asset named on this line."""
+        near = code_index.callees(self._current, self.tag) if self._current else ()
+        for name in near:
+            if game_names.shown(name, self.tag) == word:
+                self.show_routine(name)
+                return
+        for kind, number, at in code_index.assets(self._current, self.tag, each=True) if self._current else ():
+            if at == line:
+                self._open(kind, number, line)
+                return
+
+    def _show_line(self, item, _column=0):
         line = item.data(0, LINE)
         if line is not None:
             cursor = self.code.textCursor()

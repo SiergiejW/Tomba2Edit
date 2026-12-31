@@ -13,6 +13,8 @@ from gui.i18n import tr as _tr
 from gui.level.scene.constants import PURIFIED_CHUNKS, PURIFIED_OFFSET
 from gui.main_window.character_preview import CharacterPreview, Reader
 
+# Actors that start these characters' lines and are something else: the Holy Tree and a save stone.
+NOT_THE_SPEAKER = {(4, 'Zippo'), (8, 'Tiny Mouse')}
 START = sounds.Start((1,))  # only marks the action as one that runs code: routine_run finds the real one
 
 
@@ -22,7 +24,7 @@ class RoutineReader(Reader):
     def __init__(self):
         super().__init__()
         self.found = {}  # {name: [(stage, role, plan)]}, for the last routine
-        self.ground = None  # the stage for Tomba's moves
+        self.ground = {}  # {area: the stage for Tomba's moves}
 
     def _roles(self, files, name, area):
         """The actors in the cursed level. The purified one is used if only it creates them."""
@@ -39,20 +41,23 @@ class RoutineReader(Reader):
         stage, found = kept
         choices = [(stage, *choice) for choice in routine_run.choose(stage, found)]
         exe = files[area][0].read_bytes()
-        where = tomba_moves.AREA if name[0] == 'MAIN' else area
-        if where in files:
-            if self.ground is None or self.ground.area != where:
-                self.ground = portrait.Stage(*files[where], where)
-            moves = [(self.ground, *move) for move in routine_run.moves(self.ground, exe, *name)]
-            # An actor of the level comes first, if its own code runs the routine.
-            own = [c for c in choices if c[1].made and c[2]]
-            choices = own + moves + [c for c in choices if c not in own]
+        # An actor of the level comes first, if its own code runs the routine.
+        own = [c for c in choices if c[1].made and c[2]]
+        for where in (tomba_moves.AREA, area) if name[0] == 'MAIN' else (area,):
+            if where not in files:
+                continue
+            if where not in self.ground:
+                self.ground = {**dict(list(self.ground.items())[-1:]), where: portrait.Stage(*files[where], where)}
+            ground = self.ground[where]
+            moves = [(ground, *move) for move in routine_run.moves(ground, exe, *name)]
+            if moves:
+                return own + moves + [c for c in choices if c not in own]
         return choices
 
     def read(self, files, name, number, member=0, action=None, source=None):
         area = next(iter(files))
         if self._changed(files):
-            self.ground, self.found = None, {}
+            self.ground, self.found = {}, {}
         if name not in self.found:
             self.found = {name: self._roles(files, name, area)}
         found = self._first(name, member)
@@ -100,7 +105,8 @@ def _role_name(area, role):
     people = [
         name
         for name, handlers in dialogues.ACTORS.get(area, {}).items()
-        if role.handler in (build.address(handler, tag) for handler in handlers)
+        if (area, name) not in NOT_THE_SPEAKER
+        and role.handler in (build.address(handler, tag) for handler in handlers)
     ]
     if len(people) == 1:
         text = f'{_tr(people[0])} - {text}'
@@ -204,6 +210,7 @@ class RoutinePlayer(QWidget):
         self.button.clicked.connect(lambda: self.play(*self.selected))
         self.auto = QCheckBox(_tr('Autoplay'))
         self.auto.setToolTip(_tr('Play each routine when it is selected in the list'))
+        self.auto.setChecked(True)
         self.auto.toggled.connect(self._later)
         bar = QHBoxLayout()
         bar.addWidget(self.button)

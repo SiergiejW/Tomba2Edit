@@ -177,8 +177,9 @@ def _constant(arg):
     return None
 
 
-def assets(name, tag=None):
-    """[(kind, number, line within the routine)] named by constant, in code order."""
+def assets(name, tag=None, each=False):
+    """[(kind, number, line within the routine)] named by constant, in code order. Each asset is listed
+    once, or with `each` at every place."""
     out = []
     for n, line in enumerate(_rows(name, tag) or ()):
         for m in _CALL.finditer(line):
@@ -188,9 +189,39 @@ def assets(name, tag=None):
             args = _split_args(line[m.end() :])
             if spec[0] < len(args):
                 value = _constant(args[spec[0]])
-                if value is not None and (spec[1], value) not in [(k, v) for k, v, _ in out]:
+                if value is not None and (each or (spec[1], value) not in [(k, v) for k, v, _ in out]):
                     out.append((spec[1], value, n))
     return out
+
+
+# How many tables of effects there are, by the high byte of an effect number: table 0 is in MAIN.EXE,
+# the others are in the overlays. An entry has 12 bytes and begins with the address of a routine.
+EFFECT_TABLES = (
+    0x800A20B4, 0x8014BD54, 0x8013882C, 0x801389E4, 0x8011BC4C, 0x80143C1C, 0x8014034C, 0x8014C868,
+    0x80132DE0, 0x80145138, 0x8010E578, 0x8011EB94, 0x8011C09C, 0x8011DCB8, 0x8011CBD8, 0x8011CF0C,
+    0x801208D4, 0x8010D5D8, 0x8010C65C, 0x8010CACC, 0x8010D8AC, 0x8011FC0C, 0x801158A0,
+)
+
+
+def effect_entry(number):
+    """(image or None, address) of the table entry of an effect. None: the overlay of the open level."""
+    table = number >> 8
+    if not 0 <= table < len(EFFECT_TABLES):
+        return None
+    return (None if table else 'MAIN'), EFFECT_TABLES[table] + (number & 0xFF) * 12
+
+
+def routine_at(address, image):
+    """The routine of an image at an address of the US release, or None."""
+    return next((name for name, at in routines(image) if at == address), None)
+
+
+def part_of_model(name, tag, line):
+    """The part of the model that the call on this line of the routine names, or None."""
+    rows = _rows(name, tag) or ()
+    m = re.search(r'\bf_SetActorPartModel\s*\(', rows[line]) if line < len(rows) else None
+    args = _split_args(rows[line][m.end():]) if m else ()
+    return _constant(args[2]) if len(args) > 2 else None
 
 
 _SET_TOMBA = re.compile(r'\bf_SetTombaAnimation(?:IfChanged)?\s*\([^,]+,\s*(0x[0-9a-fA-F]+|\d+)\s*[,)]')

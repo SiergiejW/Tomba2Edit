@@ -466,6 +466,14 @@ class SMSTPanel(QWidget):
                 break
         self._filling = False
 
+    def select_part(self, index):
+        """Mark one part in the list and the view."""
+        for row in range(self.table.rowCount()):
+            if self.table.item(row, PART_COLUMN).data(Qt.ItemDataRole.UserRole) == index:
+                self.table.selectRow(row)
+                self.table.scrollToItem(self.table.item(row, PART_COLUMN))
+                return
+
     def _show_polygon(self, index):
         """Spell out what a picked polygon is, and show its texture."""
         polygons = self.viewer.polygons

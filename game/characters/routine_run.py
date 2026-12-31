@@ -3,6 +3,7 @@
 The actor's own code runs. Its state bytes are tried one after another until the code gets to the
 routine; if it never does, the routine is called directly for the actor on every tick."""
 
+from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 import pickle
@@ -17,6 +18,7 @@ from game.simulation import actor_sim as sim
 from gui.i18n import tr as _tr
 from psx.cpu import PASS, EmuError
 
+ANIMATION = 0x46  # in an actor: the number of its animation
 STATE = 4  # in an actor: lifecycle, action, step, part of the step
 ACTIONS, STEPS = 40, 12
 AHEAD = 600, 120, 1500  # places of Tomba in front of the actor
@@ -24,6 +26,8 @@ BUDGET = 150000
 IDLE_TICKS, SCRIPT_TICKS = 40, 200
 SHORTEST, LONGEST, AFTER = 60, 200, 30  # ticks shown: at least, at most, after the last run of the routine
 ALL_STATES = tuple((life, action) for life in range(8) for action in range(256))
+MOVED = 40  # further than he sinks into the ground while he stands
+LEAP = 1500  # Tomba goes further than this in a tick only if the action goes wrong
 SEARCH_TIME = 5  # seconds for all the actors of a routine
 OF_TOMBA = re.compile('Tomba|Weapon|Attack|Boomerang|Grappl|Blackjack|Swing')  # in the name of a routine
 OF_ACTOR = re.compile('Actor|Effect|Controller')
@@ -63,6 +67,9 @@ def address_of(node):
 @contextmanager
 def _uncaptured(world):
     """Sets actors up without reading what they draw, which takes most of the time."""
+    if 'settle_captures' in vars(world):  # already off
+        yield
+        return
     world.settle_captures = lambda: world.owed.clear()
     try:
         yield
@@ -121,6 +128,90 @@ def roles(stage, image, name):
     return out
 
 
+def animation(stage, image, name, number):
+    """What Stage.playing gives for animation `number` of an actor that runs the routine, or None."""
+    for role in roles(stage, image, name)[:6]:
+        actor = None if role.tomba else set_up(stage, role)
+        found = actor and stage.playing(actor, number)
+        if found and found[0] and found[1] == number:
+            return found
+    return None
+
+
+class Tracer:
+    """Runs moves of Tomba and notes which routines run in each."""
+
+    def __init__(self, stage):
+        self.stage, self.world, self.ran, self.watches = stage, stage.world, {}, {}
+        self.names = {}  # {address: name shown}
+        for image in ('MAIN', game_build.area_image(stage.area)):
+            for name, _at in code_index.routines(image):
+                self.names.setdefault(address_of((image, name)), game_names.shown(name, image))
+        self.names.pop(None, None)
+
+    def __enter__(self):
+        hooks = self.world.cpu.hooks
+        self.before, self.held = self.world.snapshot(), {at: hooks.get(at) for at in self.names}
+        self.watches = {at: self._watch(at, first) for at, first in self.held.items()}
+        return self
+
+    def __exit__(self, *_):
+        hooks = self.world.cpu.hooks
+        for at, first in self.held.items():
+            if first is None:
+                hooks.pop(at, None)
+            else:
+                hooks[at] = first
+        self.world.restore(self.before)
+
+    def _watch(self, at, first):
+        def run(cpu):
+            self.ran.setdefault(at)  # in the order they first run
+            if first is None:
+                cpu.hooks.pop(at, None)  # once is enough, and each call of a hook takes time
+                return PASS
+            return first(cpu)
+
+        return run
+
+    def run(self, move):
+        """({address: None} of the routines that run, {(animation, yaw, has he moved)})."""
+        world, read, looks = self.world, self.world.mem.read, set()
+        world.restore(self.before)
+        self.ran.clear()
+        world.cpu.hooks.update(self.watches)
+        first = last = world._position(sim.PLAYER)
+        tomba_moves.begin(world, move)
+        for _tick in tomba_moves.run(world, move, BUDGET):
+            here = world._position(sim.PLAYER)
+            if world.by_address[sim.PLAYER].dead or abs(here - last).max() > LEAP:
+                return dict(self.ran), set()  # this action needs something that is not there
+            last = here
+            looks.add((read(sim.PLAYER + ANIMATION, 1), read(sim.PLAYER + sim.TURN + 2, 2),
+                       abs(here - first).max() > MOVED))
+        return dict(self.ran), looks
+
+    def actions(self, states, target, usual, standing):
+        """[(move, what runs in it)] of the actions that have a routine of their own and can be seen.
+        `usual`: what also runs in other moves. `standing`: how he looks when he does nothing."""
+        out = []
+        for state in states:
+            keys = ((20, 60, tomba_moves.RIGHT),) if state in tomba_moves.SWIMS else ()
+            if target:
+                keys = ((40, 44, tomba_moves.JUMP),)
+            move = tomba_moves.Move(tomba_moves.ACTION, keys, 100, state=state, target=target)
+            ran, looks = self.run(move)
+            own = [at for at in ran if at not in usual and OF_TOMBA.search(self.names[at])]
+            if own and looks - standing:
+                out.append((move, ran, own))
+        shared = Counter(at for _move, _ran, own in out for at in own)
+        for n, (move, ran, own) in enumerate(out):
+            runs = lambda at: self.names[at].startswith(('f_Update', 'f_Handle'))  # more telling than a helper
+            routine = min(own, key=lambda at: (shared[at] > 4, not runs(at)))
+            out[n] = replace(move, routine=self.names[routine]), ran
+        return out
+
+
 def _trace(stage, exe):
     """(start, what runs while Tomba stands, [(move, what runs in it)]) with addresses of routines."""
     if hasattr(stage, 'trace'):
@@ -128,46 +219,35 @@ def _trace(stage, exe):
     world, stage.trace = stage.world, None
     with _uncaptured(world):
         actor = tomba_moves.stand(stage, exe)
-    if actor is None:
-        return None
-    start, ran, watches = sounds.Start(_now(stage, actor), through=ALL_STATES), set(), {}
-    places = {address_of((image, name)) for image in ('MAIN', game_build.area_image(stage.area))
-              for name, _at in code_index.routines(image)} - {None}
-
-    def watch(at, first):
-        def run(cpu):
-            ran.add(at)
-            if first is None:
-                hooks.pop(at, None)  # once is enough, and each call of a hook takes time
-                return PASS
-            return first(cpu)
-
-        return run
-
-    def ran_in(move):
-        world.restore(before)
-        ran.clear()
-        hooks.update(watches)
-        for _tick in tomba_moves.run(world, move, BUDGET):
-            pass
-        return set(ran)
-
-    before, hooks = world.snapshot(), world.cpu.hooks
-    try:
-        with tomba_moves.attacks(world):
-            possible = tomba_moves.on_the_level(world, BUDGET)
-            held = {at: hooks.get(at) for at in places}
-            watches.update({at: watch(at, first) for at, first in held.items()})
-            standing = ran_in(tomba_moves.Move('', (), 60))
-            stage.trace = start, standing, [(move, ran_in(move)) for move in possible]
-            for at, first in held.items():
-                if first is None:
-                    hooks.pop(at, None)
-                else:
-                    hooks[at] = first
-    finally:
-        world.restore(before)
+        if actor is None:
+            return None
+        start = sounds.Start(_now(stage, actor), through=ALL_STATES)
+        with Tracer(stage) as tracer, tomba_moves.attacks(world):
+            standing, still = tracer.run(tomba_moves.Move('', (), 60))
+            found = [(move, tracer.run(move)[0]) for move in tomba_moves.on_the_level(world, BUDGET)]
+            usual = set(standing).union(*(ran for _move, ran in found))
+            alone = [state for state in tomba_moves.STATES if state not in tomba_moves.HOLDING]
+            found += tracer.actions(alone, None, usual, still)
+        for target in cast(stage):
+            held = _holding(stage, exe, target)
+            if held:
+                with Tracer(stage) as tracer, tomba_moves.attacks(world):
+                    thrown = tracer.actions(tomba_moves.HOLDING, target, usual, still)
+                if thrown:
+                    found += thrown
+                    break
+    stage.trace = start, standing, found
     return stage.trace
+
+
+def _holding(stage, exe, target):
+    """Tomba on the ground, with an actor of the level that he can lift, or None."""
+    stage.state, start = (), cast(stage)[target]
+    actor = stage._made(start, *target)
+    kind = actor and stage.world.mem.read(actor.address + showcase.KIND, 1)
+    if actor is None or kind not in tomba_moves.LIGHT or not stage.world._parts(actor, stage.world._maps()[0]):
+        return None
+    return tomba_moves.stand(stage, exe, lambda: stage._made(start, *target))
 
 
 def moves(stage, exe, image, name):
@@ -180,10 +260,13 @@ def moves(stage, exe, image, name):
     start, standing, ran_in = trace
     if target in standing and not whole:
         return []
+    found = [move for move, ran in ran_in if target in ran]
+    if not whole:  # what buttons can do comes before the actions the game starts
+        found = [move for move in found if not move.state] or found
     return [
-        (Role(0, None, ((image, name),), exe, True, move), Plan(MOVE_WAY, replace(start, ticks=move.ticks)))
-        for move, ran in ran_in
-        if target in ran
+        (Role(0, None, ((image, name),), exe, True, move),
+         Plan(MOVE_WAY, replace(start, ticks=move.ticks, state=(*move.state, 0, 0) if move.state else start.state)))
+        for move in found
     ]
 
 
@@ -196,7 +279,8 @@ def _set_up(stage, role):
     """The actor of a role, ready to run, or None if its code builds no model."""
     stage.state, world = (), stage.world
     if role.move:
-        return tomba_moves.stand(stage, role.made)
+        target = role.move.target
+        return _holding(stage, role.made, target) if target else tomba_moves.stand(stage, role.made)
     if role.tomba:
         stage._run(lambda: None)
         world.add_player()

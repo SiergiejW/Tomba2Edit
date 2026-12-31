@@ -1,0 +1,245 @@
+# What functions of Sony's Psy-Q library do: name, description (tab separated).
+firstfile	Finds the first file on a device that matches a pattern.
+nextfile	Finds the next file that matches the pattern given to firstfile.
+f_FindDeviceFirstFile	Finds a device by name and calls its own search for the first file.
+SetDefDrawEnv	Fills a drawing environment with default settings for a rectangle of video memory.
+SetDefDispEnv	Fills a display environment with default settings for a rectangle of video memory.
+SetTexWindow	Builds a primitive that sets the texture window: the part of a page that repeats.
+SetDrawStp	Builds a primitive that turns the mask bit of drawn pixels on or off.
+SetDrawMode	Builds a primitive that sets the texture page, dithering and texture window.
+SetDrawArea	Builds a primitive that sets the rectangle drawing is limited to.
+SetDrawOffset	Builds a primitive that sets the position that drawing coordinates start from.
+SetDrawMove	Builds a primitive that copies a rectangle inside video memory.
+AddPrim	Puts a primitive into the drawing order list.
+SetSemiTrans	Turns blending of a primitive on or off.
+SetPolyFT4	Marks a packet as a textured quad with one colour.
+SetSprt	Marks a packet as a sprite of any size.
+ResetGraph	Resets the graphics chip and its queue.
+DrawSync	Waits until drawing has finished, or tells how much is left.
+ClearImage	Fills a rectangle of video memory with a colour.
+LoadImage	Copies pixels from main memory to a rectangle of video memory.
+StoreImage	Copies a rectangle of video memory to main memory.
+MoveImage	Copies a rectangle inside video memory.
+ClearOTagR	Empties a drawing order list that is drawn from its last entry.
+DrawOTag	Starts drawing everything in a drawing order list.
+PutDrawEnv	Makes a drawing environment the current one.
+PutDispEnv	Makes a display environment the current one.
+SetDispMask	Turns the picture on the screen on or off.
+rsin	Sine of an angle, where 4096 is a full turn.
+sin_1	The table lookup of rsin.
+rcos	Cosine of an angle, where 4096 is a full turn.
+ratan2	The angle of the direction (x, y), where 4096 is a full turn.
+SquareRoot0	Square root of a whole number.
+InitGeom	Prepares the geometry chip (GTE).
+MulMatrix0	Multiplies two rotation matrices into a third one.
+MulMatrix	Multiplies two rotation matrices, the result replaces the first.
+MulMatrix2	Multiplies two rotation matrices, the result replaces the second.
+ApplyMatrix	Multiplies a vector by a matrix.
+ApplyMatrixSV	Multiplies a vector by a matrix, with 16-bit results.
+ApplyRotMatrix	Multiplies a vector by the current rotation matrix.
+ScaleMatrix	Scales a matrix.
+TransposeMatrix	Swaps the rows and columns of a matrix.
+SetRotMatrix	Sets the current rotation matrix.
+SetTransMatrix	Sets the current translation.
+SetGeomOffset	Sets the position on the screen that points are projected around.
+SetGeomScreen	Sets the distance from the eye to the screen.
+RotTransPers	Rotates, moves and projects one point to the screen.
+RotTransPers4	Rotates, moves and projects four points to the screen.
+RotMatrix	Builds a rotation matrix from three angles, in the order X, Y, Z.
+RotMatrix_gte	Builds a rotation matrix from three angles with the geometry chip.
+RotMatrixZYX	Builds a rotation matrix from three angles, in the order Z, Y, X.
+RotMatrixZXY	Builds a rotation matrix from three angles, in the order Z, X, Y.
+RotMatrixX	Turns a matrix around the X axis.
+RotMatrixY	Turns a matrix around the Y axis.
+RotMatrixZ	Turns a matrix around the Z axis.
+_patch_gte	Changes the BIOS interrupt handler so that it does not disturb the geometry chip.
+VSync	Waits for the next frame of the screen, or returns the number of frames so far.
+f_WaitForVSyncCount	Waits until a given number of screen frames has passed. Prints an error if that takes too long.
+f_StartInterrupts	Installs the library's interrupt handler and turns interrupts on.
+f_HandleInterrupt	Calls the function set for each interrupt that has arrived.
+f_SetInterruptHandler	Sets the function called for one interrupt.
+f_StopInterrupts	Turns interrupts off and gives control back to the BIOS handler.
+f_RestartInterrupts	Turns interrupts on again after f_StopInterrupts.
+f_ClearInterruptWords	Fills a block of memory with zeros.
+f_HandleVSyncInterrupt	Counts a screen frame and calls the functions set to run on each one.
+f_SetVSyncCallbackSlot	Sets one of the eight functions called on each screen frame.
+f_ClearVSyncCallbacks	Fills a block of memory with zeros.
+f_HandleDmaInterrupt	Calls the function set for each memory transfer (DMA) that has finished.
+f_SetDmaCallback	Sets the function called when a memory transfer (DMA) channel finishes.
+f_ClearDmaCallbacks	Fills a block of memory with zeros.
+VSyncCallback	Sets the function called on each screen frame.
+DMACallback	Sets the function called when a memory transfer (DMA) channel finishes.
+SsSeqOpen	Registers a SEQ song and returns its number.
+SsSeqPlay	Starts a SEQ song.
+SsSeqStop	Stops a SEQ song.
+SsSeqClose	Releases a SEQ song.
+SsSeqSetVol	Sets the volume of a SEQ song.
+SsSetMVol	Sets the main volume.
+SsSetTableSize	Gives the sequencer the memory for its songs.
+SsSetTickMode	Sets how many times a second the sequencer runs.
+SsInit	Prepares the music library.
+SsStart	Starts calling the sequencer regularly.
+SsUtKeyOnV	Plays a note on a chosen voice.
+SsUtSetReverbType	Chooses the kind of reverb.
+SsUtReverbOn	Turns reverb on.
+SsUtReverbOff	Turns reverb off.
+SsUtSetDetVVol	Sets the exact volume of a voice.
+SsSetAutoKeyOffMode	Sets whether voices are released automatically when their sound has ended.
+SsSetMono	Switches to mono sound.
+SsSetStereo	Switches to stereo sound.
+f_ResetSequence	Stops the notes of a song and sets all of its values back to their defaults.
+f_StartSequencerTick	Sets a timer or the screen interrupt to call the sequencer at the chosen speed.
+f_CallSequencerTickWithHook	Calls the function that ran before the sequencer was installed, then the sequencer.
+f_CallSequencerTickEverySecondTime	Calls the sequencer on every second interrupt.
+_SsContDataEntry	MIDI controller 6: sets the instrument value that was chosen before it.
+_SsContDamper	MIDI controller 64: the sustain pedal.
+_SsContNrpn2	MIDI controller 98: loop marks, or the choice of an instrument value.
+_SsSetNrpnVabAttr1	Sets one value of an instrument from a song.
+_SsSetNrpnVabAttr12	Sets one value of an instrument from a song.
+_SsSetControlChange	Reads a MIDI controller event and calls the function for it.
+_SsGetMetaEvent	Reads a tempo change of a song.
+_SsNoteOn	Reads a MIDI note event and starts or stops the note.
+_SsInitSoundSeq	Reads the header of a SEQ song and sets its first values.
+Snd_SetPlayMode	Marks a song as playing and sets how many times it plays.
+SetRCnt	Sets up one of the timers.
+GetRCnt	Returns the current count of a timer.
+ResetRCnt	Sets a timer back to zero.
+_SsSndCrescendo	Makes the volume of a song change step by step.
+_SsSndTempo	Makes the tempo of a song change step by step.
+_SsSeqPlay	Moves a song on by one tick and reads the events that are due.
+_SsSeqGetEof	Handles the end of a song: starts it again or stops it.
+_SsGetSeqData	Reads the next event of a song.
+SsUtGetProgAtr	Copies the values of an instrument.
+SsUtGetVagAtr	Copies the values of one tone of an instrument.
+SsUtSetVagAtr	Changes the values of one tone of an instrument.
+_SsVmDoAllocate	Prepares the chosen voice for a new note.
+_SsVmInit	Sets all voices to silence.
+_SsVmAlloc	Chooses the voice for a new note: a free one, or the least important one.
+_SsVmFlush	Sends the changed values of all voices to the sound chip.
+_SsVmDamperOn	Holds the notes of a channel.
+_SsVmDamperOff	Releases the held notes of a channel.
+_SsVmKeyOn	Starts a note of a song.
+_SsVmKeyOff	Ends a note of a song.
+_SsVmSeqKeyOff	Ends all notes of a song.
+_SsVmSetSeqVol	Sets the volume of a song.
+_SsVmGetSeqVol	Returns the volume of a song.
+SsPitchFromNote	Turns a note into a playback speed.
+note2pitch	Turns a note into a playback speed.
+note2pitch2	Turns a note into a playback speed.
+vmNoiseOn	Starts a noise note.
+vmNoiseOff	Ends a noise note.
+_SsVmKeyOffNow	Ends the note of the current voice.
+_SsVmKeyOnNow	Starts the note of the current voice with its volume and playback speed.
+_SsVmPBVoice	Applies the pitch wheel to one voice.
+_SsVmSetVol	Changes the volume and balance of the notes of an instrument.
+_SsVmVSetUp	Selects a sound bank and an instrument of it.
+SsSetReservedVoice	Sets how many voices the music may use.
+_SsVabOpenHeadWithMode	Reads the header of a VAB sound bank and reserves sound memory for its samples.
+SsVabTransBody	Copies the samples of a VAB sound bank to the sound chip.
+SsVabTransCompleted	Tells whether the samples have been copied.
+SsVabClose	Releases a VAB sound bank.
+f_AllocateVabSpuMemory	Reserves sound memory for a VAB sound bank. Frees the bank if there is not enough.
+f_ReturnRequestedSpuAddress	Returns the sound memory address the caller chose.
+f_InitializeSpu	Prepares the sound chip.
+_spu_init	Resets the sound chip and silences all voices.
+f_WriteSpuMemoryByCpu	Copies data to the sound chip without a DMA transfer.
+_spu_FiDMA	Runs when a transfer to or from the sound chip has finished.
+_spu_t	Prepares and starts a transfer to or from the sound chip.
+_spu_Fw	Writes data to the sound chip, with or without DMA.
+_spu_Fr	Reads data from the sound chip.
+_spu_FsetRXX	Writes a register of the sound chip.
+_spu_FsetRXXa	Writes an address register of the sound chip.
+_spu_FgetRXXa	Reads an address register of the sound chip.
+_spu_FsetPCR	Sets the DMA priority of the sound chip.
+f_SetSpuBusDelayForWrite	Sets the bus timing for writing to the sound chip.
+f_SetSpuBusDelayForRead	Sets the bus timing for reading from the sound chip.
+_spu_Fw1ts	Waits a short fixed time.
+_spu_setInTransfer	Notes whether a transfer is running.
+_spu_getInTransfer	Tells whether a transfer is running.
+_SpuDataCallback	Sets the function called when a transfer to the sound chip finishes.
+SpuInitMalloc	Gives the library a table for reserving sound memory.
+SpuMalloc	Reserves a block of sound memory.
+_spu_gcSPU	Joins the free blocks in the sound memory table.
+SpuFree	Releases a block of sound memory.
+_SpuSetAnyVoice	Turns an effect such as noise or reverb on or off for chosen voices.
+SpuSetNoiseVoice	Turns noise on or off for chosen voices.
+SpuSetNoiseClock	Sets the pitch of the noise.
+SpuSetReverb	Turns reverb on or off.
+SpuSetReverbVoice	Turns reverb on or off for chosen voices.
+_SpuIsInAllocateArea	Tells whether a sound memory address is reserved.
+_SpuIsInAllocateArea_	Tells whether a sound memory address, in units of the chip, is reserved.
+SpuSetReverbModeParam	Sets the kind, depth, delay and feedback of the reverb.
+SpuReserveReverbWorkArea	Reserves or releases the sound memory that reverb needs.
+SpuClearReverbWorkArea	Fills the memory of the reverb with silence.
+SpuSetKey	Starts or stops chosen voices.
+SpuWrite0	Fills sound memory with zeros.
+SpuRead	Copies sound memory to main memory.
+SpuSetTransferStartAddr	Sets the sound memory address of the next transfer.
+SpuSetTransferMode	Chooses whether transfers use DMA.
+SpuIsTransferCompleted	Tells whether a transfer has finished, or waits for it.
+SpuSetCommonAttr	Sets the main volume and the volume and reverb of the CD.
+SpuRGetAllKeysStatus	Reads the state of a range of voices.
+SpuGetAllKeysStatus	Reads the state of all voices.
+SpuSetVoiceAttr	Sets the values of chosen voices: volume, playback speed, sample and envelope.
+_spu_note2pitch	Turns a note into a playback speed.
+_spu_pitch2note	Turns a playback speed into a note.
+SpuGetVoiceVolume	Reads the volume of a voice.
+CdInit	Prepares the CD drive.
+CdControl	Sends a command to the CD drive.
+CdControlB	Sends a command to the CD drive and waits for the result.
+CdControlF	Sends a command to the CD drive without waiting for an answer.
+CdRead	Starts reading sectors from the CD.
+CdReadSync	Waits until reading has finished, or tells how much is left.
+CdSearchFile	Finds a file on the CD by its name.
+CdMix	Sets the volume of CD sound for left and right.
+CdIntToPos	Turns a sector number into minutes, seconds and sectors.
+CdPosToInt	Turns minutes, seconds and sectors into a sector number.
+CD_newmedia	Reads the directory table of the CD.
+CD_searchdir	Finds a directory in the directory table.
+CD_cachefile	Reads the list of files in a directory.
+_cmp	Compares two file names.
+cd_read	Starts reading sectors.
+cb_read	Runs for each sector that arrives.
+cd_read_retry	Starts reading again after an error.
+mem2mem	Copies words inside main memory.
+dma_execute	Starts a DMA transfer.
+StGetNext	Returns the next frame of a movie that has been read.
+DecDCTReset	Resets the video decoder.
+DecDCTin	Sends compressed data to the video decoder.
+DecDCTout	Receives decoded pixels from the video decoder.
+DecDCTinSync	Waits until the video decoder has taken the data.
+DecDCToutCallback	Sets the function called when decoded pixels have arrived.
+DecDCTvlc	Unpacks the compressed data of a movie frame for the video decoder.
+f_ResetMdec	Resets the video decoder.
+f_StartMdecInputDma	Starts the transfer to the video decoder.
+f_StartMdecOutputDma	Starts the transfer from the video decoder.
+f_WaitForMdecInput	Waits until the transfer to the video decoder has finished.
+f_WaitForMdecOutput	Waits until the transfer from the video decoder has finished.
+f_ReadMdecStatus	Reads the state of the video decoder.
+f_ReportMdecTimeout	Prints that the video decoder did not answer in time.
+_card_format	Formats a memory card.
+_card_write	Writes a block of a memory card.
+_card_read	Reads a block of a memory card.
+bzero	Fills memory with zeros.
+memset	Fills memory with a value.
+memcpy	Copies memory.
+memmove	Copies memory, also when the two blocks overlap.
+memchr	Finds a byte in memory.
+strcat	Appends one text to another.
+strcmp	Compares two texts.
+strncmp	Compares the first characters of two texts.
+strcpy	Copies a text.
+strlen	Returns the length of a text.
+tolower	Turns a capital letter into a small one.
+atoi	Turns a text into a number.
+todigit	Turns a character into the value of a digit.
+rand	Returns a random number.
+srand	Sets the start of the random numbers.
+printf	Prints formatted text.
+prnt	Builds the formatted text of printf.
+sprintf	Writes formatted text into memory.
+_putchar	Collects a character for printing.
+putchar	Prints a character.
+puts	Prints a text.
+start	The first code of the program: clears its memory and calls main.
+__main	Runs before main. It does nothing here.

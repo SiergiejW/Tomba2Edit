@@ -17031,6 +17031,10 @@
 "MAIN",
 2147696628
 ],
+"f_DrawPauseMenuEquipmentChoices": [
+"MAIN",
+2147711852
+],
 "f_DrawPauseMenuEquipmentGroups": [
 "MAIN",
 2147711260
@@ -17190,6 +17194,10 @@
 "f_GetEventAPReward": [
 "MAIN",
 2147748440
+],
+"f_GetPauseMenuEquipmentGroupRange": [
+"MAIN",
+2147706208
 ],
 "f_GetPauseMenuItemAtCell": [
 "MAIN",
@@ -17531,9 +17539,17 @@
 "MAIN",
 2147755816
 ],
+"f_IsJumpButtonHeld": [
+"MAIN",
+2147833892
+],
 "f_IsJumpButtonPressed": [
 "MAIN",
 2147833924
+],
+"f_IsPauseMenuEquipmentChoiceBlocked": [
+"MAIN",
+2147708356
 ],
 "f_IsPauseMenuEquipmentGroupBlocked": [
 "MAIN",
@@ -19223,10 +19239,6 @@
 "A04",
 2148743132
 ],
-"f_UpdateWheelbarrowState1": [
-"A02",
-2148694560
-],
 "f_UpdateBlueBucketPendulumMotion": [
 "A00",
 2148697580
@@ -20443,6 +20455,10 @@
 "A08",
 2148696272
 ],
+"f_UpdateWheelbarrowState1": [
+"A02",
+2148694560
+],
 "f_UpdateWhosTheLiarSisterActorA": [
 "A05",
 2148631924
@@ -20566,5 +20582,465 @@
 "vmNoiseOn": [
 "MAIN",
 2148091296
+],
+"src_PtrAreaData": [
+"MAIN",
+2148150116
+],
+"src_PtrSectionData": [
+"MAIN",
+2148150148
+],
+"src_PtrItemDataType": [
+"MAIN",
+2148150248
+],
+"src_ScriptCommandCallbacks": [
+"MAIN",
+2148154232
+],
+"src_StartingBeachWarpCoordinates": [
+"MAIN",
+2148159456
+],
+"src_PipeAreaWarpCoordinates": [
+"MAIN",
+2148159552
+],
+"src_CoalMiningTownWarpCoordinates": [
+"MAIN",
+2148159816
+],
+"src_TrolleyWarpCoordinates": [
+"MAIN",
+2148159888
+],
+"src_KujaraRanchWarpCoordinates": [
+"MAIN",
+2148159896
+],
+"src_KujaraSummitWarpCoordinates": [
+"MAIN",
+2148159968
+],
+"src_DonglinForestWarpCoordinates": [
+"MAIN",
+2148160040
+],
+"src_CircusVillageCoordinates": [
+"MAIN",
+2148160208
+],
+"src_WaterTempleWarpCoordinates": [
+"MAIN",
+2148160240
+],
+"src_FlamePigWarpCoordinates": [
+"MAIN",
+2148160448
+],
+"src_IcePigWarpCoordinates": [
+"MAIN",
+2148160464
+],
+"src_GhostPigWarpCoordinates": [
+"MAIN",
+2148160480
+],
+"src_EarthPigWarpCoordinates": [
+"MAIN",
+2148160496
+],
+"src_WaterPigWarpCoordinates": [
+"MAIN",
+2148160512
+],
+"src_LastPigWarpCoordinates": [
+"MAIN",
+2148160536
+],
+"src_TowerOfCourageWarpCoordinates": [
+"MAIN",
+2148160552
+],
+"src_TowerOfStrengthWarpCoordinates": [
+"MAIN",
+2148160560
+],
+"src_TowerOfWisdomWarpCoordinates": [
+"MAIN",
+2148160568
+],
+"src_GoldenTowerWarpCoordinates": [
+"MAIN",
+2148160576
+],
+"src_MouseVillageWarpCoordinates": [
+"MAIN",
+2148160584
+],
+"src_EndingWarpCoordinates": [
+"MAIN",
+2148160632
+],
+"src_PtrWarpSpawnCoordinates": [
+"MAIN",
+2148160680
+],
+"src_AudioSetting1": [
+"MAIN",
+2148265340
+],
+"src_StartMenuIndex": [
+"MAIN",
+2148268040
+],
+"src_UsingItem": [
+"MAIN",
+2148268041
+],
+"src_UsingItem2": [
+"MAIN",
+2148268042
+],
+"src_LastUsedItem": [
+"MAIN",
+2148268043
+],
+"src_InsideWeaponlessInterior": [
+"MAIN",
+2148268054
+],
+"src_InteriorTransition": [
+"MAIN",
+2148268056
+],
+"src_EquippingWeapon": [
+"MAIN",
+2148268058
+],
+"src_EquippingPants": [
+"MAIN",
+2148268059
+],
+"src_EquippingBack": [
+"MAIN",
+2148268060
+],
+"src_EquippingClothes": [
+"MAIN",
+2148268061
+],
+"src_TransitionDirection": [
+"MAIN",
+2148268063
+],
+"src_IncreaseMagicGauge": [
+"MAIN",
+2148268064
+],
+"src_CameraUp": [
+"MAIN",
+2148268065
+],
+"src_Warping": [
+"MAIN",
+2148268089
+],
+"src_WarpDestination": [
+"MAIN",
+2148268090
+],
+"src_ConversationProgress": [
+"MAIN",
+2148268099
+],
+"src_CurrentArea": [
+"MAIN",
+2148268144
+],
+"src_CurrentSection": [
+"MAIN",
+2148268145
+],
+"src_TimeStopped": [
+"MAIN",
+2148268147
+],
+"src_TotalAP": [
+"MAIN",
+2148268148
+],
+"src_MaxHp": [
+"MAIN",
+2148268157
+],
+"src_MagicGauge": [
+"MAIN",
+2148268158
+],
+"src_MagicGaugeMax": [
+"MAIN",
+2148268159
+],
+"src_Travelling": [
+"MAIN",
+2148268160
+],
+"src_StoredStatus": [
+"MAIN",
+2148268161
+],
+"src_PigBagsStatusAmount": [
+"MAIN",
+2148268163
+],
+"src_StoredEquippedWeapon": [
+"MAIN",
+2148268172
+],
+"src_StoredEquippedPants": [
+"MAIN",
+2148268173
+],
+"src_StoredEquippedBack": [
+"MAIN",
+2148268174
+],
+"src_StoredEquippedClothes": [
+"MAIN",
+2148268175
+],
+"src_IntroCutscene": [
+"MAIN",
+2148268188
+],
+"src_StoredAppearanceAndPhysics": [
+"MAIN",
+2148268190
+],
+"src_TextSpeedMenuOption": [
+"MAIN",
+2148268195
+],
+"src_EventSaveTheCrab": [
+"MAIN",
+2148268216
+],
+"src_EventAdventurersChest": [
+"MAIN",
+2148268269
+],
+"src_EventImThirsty": [
+"MAIN",
+2148268304
+],
+"src_EventWormyCharles": [
+"MAIN",
+2148268318
+],
+"src_KujaraSummitProgress": [
+"MAIN",
+2148268468
+],
+"src_BadgeOfLiarsUseable": [
+"MAIN",
+2148268477
+],
+"src_MinigameMenu": [
+"MAIN",
+2148268483
+],
+"src_KujaraWashingLevel": [
+"MAIN",
+2148268490
+],
+"src_PantsFound": [
+"MAIN",
+2148268495
+],
+"src_PigBallMinifiedPig": [
+"MAIN",
+2148268500
+],
+"src_KujaraAreaProgress": [
+"MAIN",
+2148268551
+],
+"src_DeliveredAnemones": [
+"MAIN",
+2148268575
+],
+"src_DeliveredFireflies": [
+"MAIN",
+2148268577
+],
+"src_BerryNutsTopScore": [
+"MAIN",
+2148268580
+],
+"src_BerryNutsRecentScore": [
+"MAIN",
+2148268582
+],
+"src_IceCandyDelivered": [
+"MAIN",
+2148268586
+],
+"src_NishikiWingCutscene": [
+"MAIN",
+2148268615
+],
+"src_HealthTimer": [
+"MAIN",
+2148268636
+],
+"src_RedKeyItem": [
+"MAIN",
+2148268753
+],
+"src_MermaidScaleItem": [
+"MAIN",
+2148268759
+],
+"src_HalfSpellOfCourageItem": [
+"MAIN",
+2148268836
+],
+"src_HalfSpellOfStrengthItem": [
+"MAIN",
+2148268838
+],
+"src_HalfSpellOfWisdomItem": [
+"MAIN",
+2148268840
+],
+"src_UnlockedHints": [
+"MAIN",
+2148269620
+],
+"src_MovementHints": [
+"MAIN",
+2148269640
+],
+"src_ControlsLayoutMenuOption": [
+"MAIN",
+2148269644
+],
+"src_VoicesDisabledMenuOption": [
+"MAIN",
+2148269646
+],
+"src_UnlockedWarpDestinations": [
+"MAIN",
+2148269648
+],
+"src_GoldenPowder": [
+"MAIN",
+2148269653
+],
+"src_PurifiedAreas": [
+"MAIN",
+2148269654
+],
+"src_WaterTempleLoadedSection": [
+"MAIN",
+2148269664
+],
+"src_InventoryEquippedWeapon": [
+"MAIN",
+2148433536
+],
+"src_RenderTomba": [
+"MAIN",
+2148433537
+],
+"src_TombaRotationWhenUsingItem": [
+"MAIN",
+2148433538
+],
+"src_TombaApproxLocation": [
+"MAIN",
+2148433578
+],
+"src_TombaPosX": [
+"MAIN",
+2148433580
+],
+"src_TombaPosZ": [
+"MAIN",
+2148433584
+],
+"src_TombaRotX": [
+"MAIN",
+2148433622
+],
+"src_TombaElevation": [
+"MAIN",
+2148433634
+],
+"src_EquippedWeapon": [
+"MAIN",
+2148433644
+],
+"src_EquippedBack": [
+"MAIN",
+2148433646
+],
+"src_EquippedClothes": [
+"MAIN",
+2148433647
+],
+"src_WeaponCooldown": [
+"MAIN",
+2148433657
+],
+"src_CameraRotX": [
+"MAIN",
+2148433856
+],
+"src_FacingDirection": [
+"MAIN",
+2148433863
+],
+"src_SeesawMovementAxis": [
+"MAIN",
+2148433899
+],
+"src_CurrentHp": [
+"MAIN",
+2148433902
+],
+"src_Status": [
+"MAIN",
+2148433908
+],
+"src_ClothesEffect": [
+"MAIN",
+2148433918
+],
+"src_ShowHealth": [
+"MAIN",
+2148454497
+],
+"src_SettingsPointer": [
+"MAIN",
+2148512096
+],
+"src_VoicesDisabled": [
+"MAIN",
+2148512098
+],
+"src_MusicVolume": [
+"MAIN",
+2148512100
+],
+"src_SoundEffectsVolume": [
+"MAIN",
+2148512101
+],
+"src_ControlsLayout": [
+"MAIN",
+2148512102
 ]
 }

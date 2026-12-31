@@ -46,6 +46,19 @@ RADIUS, FEET, MIDDLE = 0x80, 0x86, 0x84
 PALER = {1: .5, 2: .5, 7: .75}  # {area: how dark its shadows are}
 
 
+def inner_texels(uv, width, height):
+    """The corners of a sprite, moved to just inside its own pixels. Its far corner names the pixel after
+    the last one, and atlas_uv adds half a pixel to each: without this a line of the neighbour shows."""
+    axes = []
+    for values in zip(*uv):
+        low, high = min(values), max(values)
+        if high - low not in (width, height) and low + 256 - high in (width, height):
+            values = [v + 256 if v == low else v for v in values]  # it ends at the edge of the page
+            low, high = high, low + 256
+        axes.append([v - .48 if v == low else v - .52 for v in values])
+    return list(zip(*axes))
+
+
 class Hold:
     """Tomba holding a character, placed by the rules of f_SynchronizeTombaAndGrabTarget and
     f_UpdateHeldGrabTargetTransform. His model and pose come from the game that is open."""
@@ -403,6 +416,7 @@ class Take:
                        for u, v in ((x, y), (right, y), (x, bottom), (right, bottom))]
             uv = [(piece.tlX, piece.tlY), (piece.trX, piece.trY),
                   (piece.blX, piece.blY), (piece.brX, piece.brY)]
+            uv = inner_texels(uv, right - x, bottom - y)
             yield (corners, uv, [(1., 1., 1.)]*4, obj.sprite_clut or piece.clut, obj.sprite_semi, piece.pg), here
 
     def finish(self, dead, shift, out):

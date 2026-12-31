@@ -452,7 +452,7 @@ A02	1f80026c	area	g_PushableMachineStandOffsetX	where Tomba stands to use the ma
 A02	1f800270	area	g_PushableMachineStandOffsetZ	where Tomba stands to use the machine
 A02	1f800272	area	g_ShopkeeperStandOffsetX	where Tomba stands to talk to the shopkeeper
 A02	1f800276	area	g_ShopkeeperStandOffsetZ	where Tomba stands to talk to the shopkeeper
-A02	8010cf30	func	f_FinishWalkTombaToFixedSpot	the last step of f_WalkTombaToFixedSpot
+A02	8010cf30	func	f_IsTombaCarryingOrStunned	the same code as in A07; name from 2Tombi2Decomp
 A02	801287e8	data	g_AreaTombaContactsData	data used by f_DispatchAreaTombaContacts, f_HurtTombaByMachineBoxes
 A02	80129074	data	g_CoalMiningTownAmbientAnimationData_80129074	data used by f_UpdateCoalMiningTownAmbientAnimation
 A02	8012907e	data	g_CoalMiningTownAmbientAnimationData_8012907E	data used by f_UpdateCoalMiningTownAmbientAnimation
@@ -742,7 +742,7 @@ A04	8014141c	data	g_SpawnKujaraChestRewardFromTable_8014141C	Table used by f_Try
 A04	80141428	data	g_KujaraLiftData	data used by f_UpdateKujaraLiftActor
 A04	8014143c	data	g_LetsTakeTheLiftActivationData	data used by f_UpdateLetsTakeTheLiftActivationSequence
 A04	80141448	data	g_PotOfLifeData	data used by f_UpdatePotOfLifeActor
-A04	80141454	data	g_ZippoData	data used by f_UpdateZippoActor
+A04	80141454	data	g_HolyTreeData	data used by f_UpdateHolyTreeActor
 A04	80141464	data	g_HolyTreeInteractionScript	Script used by f_UpdateHolyTreeInteractionSequence, f_UpdateHolyTreeInteractionState1
 A04	80141584	data	g_EvilPigDoorAnimatedTextureData_80141584	data used by f_UpdateEvilPigDoorAnimatedTexture
 A04	8014158e	data	g_EvilPigDoorAnimatedTextureData_8014158E	data used by f_UpdateEvilPigDoorAnimatedTexture
@@ -1393,9 +1393,9 @@ A07	80131ac8	data	g_PigElderModelParts	ModelParts used by f_UpdatePigElderActor,
 A07	80131b48	data	g_YanModelParts	ModelParts used by f_UpdateYanActor
 A07	80131bc0	data	g_FlyingPaonModelParts	ModelParts used by f_UpdateFlyingPaonActor
 A07	80131c10	data	g_CircusSeesawLaunchedModelParts	ModelParts used by f_UpdateCircusSeesawLaunchedActor
-A07	80131c58	data	g_TinyTombaClimbDownObjectData_80131C58	data used by f_UpdateTinyTombaClimbDownObject
+A07	80131c58	data	g_TinyTombaClimbLadderData_80131C58	data used by f_UpdateTinyTombaClimbLadder
 A07	80131c5c	data	g_DropTinyTombaToGroundTable_80131C5C	Table used by f_DropTinyTombaToGround
-A07	80131c70	data	g_TinyTombaClimbDownObjectData_80131C70	data used by f_UpdateTinyTombaClimbDownObject
+A07	80131c70	data	g_TinyTombaClimbLadderData_80131C70	data used by f_UpdateTinyTombaClimbLadder
 A07	80131c74	data	g_DropTinyTombaToGroundTable_80131C74	Table used by f_DropTinyTombaToGround
 A07	80131c88	data	g_TombaAtWellRimData_80131C88	data used by f_IsTombaAtWellRim
 A07	80131c90	data	g_TombaAtWellRimData_80131C90	data used by f_IsTombaAtWellRim
@@ -1679,10 +1679,10 @@ A08	80145352	data	g_WaterTempleEntranceAndDoorTable_80145352	Table used by f_Upd
 A08	801453f8	data	g_WaterTempleEntranceAndDoorData	data used by f_UpdateWaterTempleEntranceAndDoorActor, FUN_A08__801200b4
 A08	80145400	data	g_MagicFlowerModelStateModelParts	ModelParts used by f_SetMagicFlowerModelState, f_HandleMagicFlowerActor
 A08	80145418	data	g_MagicFlowerModelStateData	data used by f_SetMagicFlowerModelState
-A08	80145430	data	g_TinyMouseScript_80145430	Script used by f_UpdateTinyMouseState1_3
-A08	80145448	data	g_TinyMouseScript_80145448	Script used by f_UpdateTinyMouseState1_3
-A08	80145460	data	g_TinyMouseScript_80145460	Script used by f_UpdateTinyMouseState1_3
-A08	80145478	data	g_TinyMouseScript_80145478	Script used by f_UpdateTinyMouseState1_3
+A08	80145430	data	g_FirstGameSaveStoneScript_80145430	Script used by f_UpdateFirstGameSaveStoneState1_3
+A08	80145448	data	g_FirstGameSaveStoneScript_80145448	Script used by f_UpdateFirstGameSaveStoneState1_3
+A08	80145460	data	g_FirstGameSaveStoneScript_80145460	Script used by f_UpdateFirstGameSaveStoneState1_3
+A08	80145478	data	g_FirstGameSaveStoneScript_80145478	Script used by f_UpdateFirstGameSaveStoneState1_3
 A08	801455c0	data	g_WaterPigBagMechanismScript	Script used by f_RunWaterPigBagMechanismSequence
 A08	80145658	data	g_WaterPumpData_80145658	data used by f_InitializeWaterPumpActor
 A08	80145660	data	g_WaterPumpData_80145660	data used by f_InitializeWaterPumpActor
@@ -2403,7 +2403,7 @@ A0K	1f80026c	area	g_BerryGameTombaMoveX	distance tiny Tomba moved in the frame
 A0K	1f800270	area	g_BerryGameTombaMoveZ	distance tiny Tomba moved in the frame
 A0K	1f800272	area	g_NpcStandOffsetX	read by the shared talk code, never set in this area
 A0K	1f800276	area	g_NpcStandOffsetZ	read by the shared talk code, never set in this area
-A0K	8010cf30	func	f_FinishWalkTombaToFixedSpot	the last step of f_WalkTombaToFixedSpot
+A0K	8010cf30	func	f_IsTombaCarryingOrStunned	the same code as in A07; name from 2Tombi2Decomp
 A0K	801186c0	data	g_BerryNutsFieldEntryCollisionTable	Table used by f_TestBerryNutsFieldEntryCollision
 A0K	801186c2	data	g_BerryNutsFieldEntryCollisionData	State used by f_TestBerryNutsFieldEntryCollision
 A0K	801186c8	data	g_BerryGameSpeedAndTurnData_801186C8	data used by f_UpdateBerryGameSpeedAndTurn
@@ -2412,8 +2412,8 @@ A0K	801186d8	data	g_BerryGameSpeedAndTurnData_801186D8	data used by f_UpdateBerr
 A0K	801187b0	data	g_FUN_A0K__8010f918Data	data used by FUN_A0K__8010f918
 A0K	801187c0	data	g_FUN_A0K__8010f918UiFrame_801187C0	UiFrame used by FUN_A0K__8010f918
 A0K	801187cc	data	g_BerryNutsFieldTable	Table used by f_UpdateBerryNutsFieldActor
-A0K	8011c758	data	g_ApLockedBlockTable_8011C758	Table used by f_UpdateApLockedBlockActor
-A0K	8011c770	data	g_ApLockedBlockTable_8011C770	Table used by f_UpdateApLockedBlockActor
+A0K	8011c758	data	g_AdventurersChestTable_8011C758	Table used by f_UpdateAdventurersChestActor
+A0K	8011c770	data	g_AdventurersChestTable_8011C770	Table used by f_UpdateAdventurersChestActor
 A0K	8011ca2c	data	g_TinyMouseVillageEntranceTable_8011CA2C	Table used by f_UpdateTinyMouseVillageEntranceActor
 A0K	8011ca30	data	g_TinyMouseVillageEntranceTable_8011CA30	Table used by f_UpdateTinyMouseVillageEntranceActor
 A0K	8011cb1c	data	g_TinyMouseRewardMultipartTable_8011CB1C	Table used by f_InitializeTinyMouseRewardMultipartActor
@@ -2754,7 +2754,7 @@ MAIN	80017b1c	data	g_PauseMenuScrollDownArrowUiFrame	UiFrame used by f_DrawPause
 MAIN	80017b28	data	g_PauseMenuTabLineUiFrame	UiFrame used by f_DrawPauseMenuTabLine
 MAIN	80017b2c	data	g_PauseMenuEventsTabUiFrame	UiFrame used by f_DrawPauseMenuEventsTab
 MAIN	80017b30	data	g_PauseMenuEquippedMarkerUiFrame	UiFrame used by f_DrawPauseMenuEquippedMarker
-MAIN	80017b34	data	g_PauseMenuEquipmentGroupsUiFrame	UiFrame used by f_DrawPauseMenuEquipmentGroups, f_DrawPauseMenuEquipmentChoices, f_DrawPauseMenuItemsTab
+MAIN	80017b34	data	g_TravelRegionsUiFrame	UiFrame used by f_DrawTravelRegions, f_DrawTravelPlaces, f_DrawPauseMenuItemsTab
 MAIN	80017b40	data	g_HealthPopupUiFrame	UiFrame used by f_UpdateHealthPopup
 MAIN	80017b6c	data	g_HealthPopupData	data used by f_UpdateHealthPopup
 MAIN	80017ce0	data	g_PauseMenuStatusTabUiFrame_80017CE0	UiFrame used by f_DrawPauseMenuStatusTab
@@ -2836,19 +2836,19 @@ MAIN	800a2468	data	g_ConfiguredItemUseTargetTable_800A2468	Table used by f_FindC
 MAIN	800a2469	data	g_ConfiguredItemUseTargetTable_800A2469	Table used by f_FindConfiguredItemUseTarget
 MAIN	800a246a	data	g_ConfiguredItemUseTargetTable_800A246A	Table used by f_FindConfiguredItemUseTarget
 MAIN	800a246b	data	g_ConfiguredItemUseTargetTable_800A246B	Table used by f_FindConfiguredItemUseTarget
-MAIN	800a24e4	data	g_PauseMenuEquipmentChoiceBlockedTable	Table used by f_IsPauseMenuEquipmentChoiceBlocked
+MAIN	800a24e4	data	g_TravelPlaceAllowedWhenTimeStopped	Table used by f_IsTravelPlaceBlocked
 MAIN	800a24f4	data	g_PauseMenuItemsTabTable_800A24F4	Table used by f_DrawPauseMenuItemsTab, f_DrawPauseMenuStatusTab
 MAIN	800a2644	data	g_PauseMenuItemsTabData_800A2644	data used by f_DrawPauseMenuItemsTab
 MAIN	800a2658	data	g_PauseMenuItemsTabData_800A2658	data used by f_DrawPauseMenuItemsTab
-MAIN	800a2698	data	g_PauseMenuEquipmentGroupsData	data used by f_DrawPauseMenuEquipmentGroups, f_DrawPauseMenuEquipmentChoices
+MAIN	800a2698	data	g_TravelListFrameData	data used by f_DrawTravelRegions, f_DrawTravelPlaces
 MAIN	800a2704	data	g_PauseMenuEventsTabData_800A2704	data used by f_DrawPauseMenuEventsTab
 MAIN	800a2718	data	g_PauseMenuEventsTabData_800A2718	data used by f_DrawPauseMenuEventsTab
 MAIN	800a27ac	data	g_PauseMenuPigBagStatusTable	Table used by f_DrawPauseMenuPigBagStatus
 MAIN	800a27c4	data	g_PauseMenuStatusTabData_800A27C4	data used by f_DrawPauseMenuStatusTab
 MAIN	800a280c	data	g_PauseMenuHelpTabData_800A280C	data used by f_DrawPauseMenuHelpTab
 MAIN	800a281c	data	g_PauseMenuHelpTabData_800A281C	data used by f_DrawPauseMenuHelpTab
-MAIN	800a2864	data	g_SavePointPromptData_800A2864	data used by f_DrawSavePointPrompt, f_DrawSaveConfirmationMenu, f_UpdateTinyMouseState1_2
-MAIN	800a2868	data	g_SavePointPromptData_800A2868	data used by f_DrawSavePointPrompt, f_DrawSaveConfirmationMenu, f_UpdateTinyMouseState1_2
+MAIN	800a2864	data	g_SavePointPromptData_800A2864	data used by f_DrawSavePointPrompt, f_DrawSaveConfirmationMenu, f_UpdateFirstGameSaveStoneState1_2
+MAIN	800a2868	data	g_SavePointPromptData_800A2868	data used by f_DrawSavePointPrompt, f_DrawSaveConfirmationMenu, f_UpdateFirstGameSaveStoneState1_2
 MAIN	800a287c	data	g_QuitConfirmationMenuData_800A287C	data used by f_DrawQuitConfirmationMenu
 MAIN	800a2880	data	g_QuitConfirmationMenuData_800A2880	data used by f_DrawQuitConfirmationMenu
 MAIN	800a289c	data	g_MessageOptionsMenuData_800A289C	data used by f_DrawMessageOptionsMenu
@@ -3006,24 +3006,24 @@ MAIN	800aacb0	data	g_VSyncData_800AACB0	State used by VSync, VSYNC_OBJ_A4
 MAIN	800aacb4	data	g_VSyncData_800AACB4	State used by VSync, VSYNC_OBJ_A4
 MAIN	800aad18	data	g_LibEtc_800AAD18	State used by INTR_OBJ_194, INTR_OBJ_26C, INTR_OBJ_43C
 MAIN	800aad1a	data	g_CallbackData	State used by CheckCallback, INTR_OBJ_26C, INTR_OBJ_410
-MAIN	800aad1c	data	g_INTR_OBJ_26CData_800AAD1C	Table used by INTR_OBJ_26C, INTR_OBJ_43C
-MAIN	800aad48	data	g_INTR_OBJ_26CData_800AAD48	State used by INTR_OBJ_26C, INTR_OBJ_43C
-MAIN	800aad4a	data	g_INTR_OBJ_584Data_800AAD4A	State used by INTR_OBJ_584, INTR_OBJ_624
-MAIN	800aad4c	data	g_INTR_OBJ_584Data_800AAD4C	State used by INTR_OBJ_584, INTR_OBJ_624
-MAIN	800aad50	data	g_INTR_OBJ_194Data_800AAD50	data used by INTR_OBJ_194, INTR_OBJ_624
-MAIN	800aad54	data	g_INTR_OBJ_194Data_800AAD54	State used by INTR_OBJ_194
-MAIN	800abd30	data	g_INTR_OBJ_194Data_800ABD30	data used by INTR_OBJ_194
+MAIN	800aad1c	data	g_LibEtc_800AAD1C	Table used by INTR_OBJ_26C, INTR_OBJ_43C
+MAIN	800aad48	data	g_LibEtc_800AAD48	State used by INTR_OBJ_26C, INTR_OBJ_43C
+MAIN	800aad4a	data	g_LibEtc_800AAD4A	State used by INTR_OBJ_584, INTR_OBJ_624
+MAIN	800aad4c	data	g_LibEtc_800AAD4C	State used by INTR_OBJ_584, INTR_OBJ_624
+MAIN	800aad50	data	g_LibEtc_800AAD50	data used by INTR_OBJ_194, INTR_OBJ_624
+MAIN	800aad54	data	g_LibEtc_800AAD54	State used by INTR_OBJ_194
+MAIN	800abd30	data	g_LibEtc_800ABD30	data used by INTR_OBJ_194
 MAIN	800abda0	data	g_LibEtc_800ABDA0	Table used by ResetCallback, InterruptCallback, DMACallback
-MAIN	800abda4	data	g_INTR_OBJ_194Data_800ABDA4	State used by INTR_OBJ_194, INTR_OBJ_26C, INTR_OBJ_584
+MAIN	800abda4	data	g_LibEtc_800ABDA4	State used by INTR_OBJ_194, INTR_OBJ_26C, INTR_OBJ_584
 MAIN	800abda8	data	g_LibEtc_800ABDA8	State used by GetIntrMask, SetIntrMask, INTR_OBJ_194
-MAIN	800abdac	data	g_INTR_OBJ_194Data_800ABDAC	State used by INTR_OBJ_194, INTR_OBJ_584, INTR_OBJ_624
-MAIN	800abdb0	data	g_INTR_OBJ_26CData_800ABDB0	Table used by INTR_OBJ_26C
+MAIN	800abdac	data	g_LibEtc_800ABDAC	State used by INTR_OBJ_194, INTR_OBJ_584, INTR_OBJ_624
+MAIN	800abdb0	data	g_LibEtc_800ABDB0	Table used by INTR_OBJ_26C
 MAIN	800abdc0	data	g_startIntrVSyncTable	Table used by startIntrVSync, INTR_VB_OBJ_58, INTR_VB_OBJ_C4
 MAIN	800abde0	data	g_LibEtc_800ABDE0	Table used by VSync, VSYNC_OBJ_A4, VSYNC_OBJ_178
 MAIN	800abde4	data	g_startIntrVSyncData	State used by startIntrVSync
 MAIN	800abdf0	data	g_startIntrDMAData	State used by startIntrDMA, INTR_DMA_OBJ_4C, INTR_DMA_OBJ_1CC
 MAIN	800abdf4	data	g_startIntrDMATable	Table used by startIntrDMA, INTR_DMA_OBJ_4C, INTR_DMA_OBJ_1CC
-MAIN	800abe14	data	g_INTR_DMA_OBJ_4CData	Table used by INTR_DMA_OBJ_4C
+MAIN	800abe14	data	g_DmaRegisters_LibEtc	Table used by INTR_DMA_OBJ_4C
 MAIN	800abe20	data	g_VideoModeData	State used by SetVideoMode, GetVideoMode
 MAIN	800abe38	data	g_PadTransferStepData_800ABE38	State used by f_RunPadTransferStep, PadInitDirect
 MAIN	800abe3c	data	g_LibPad_800ABE3C	State used by PadEnableCom, PadStartCom, _padRecvAtLoadInfo
@@ -3097,13 +3097,13 @@ MAIN	800ac3ec	data	g_StCdInterruptData_800AC3EC	State used by StCdInterrupt
 MAIN	800ac3f4	data	g_LibSnd_800AC3F4	State used by _SsVmKeyOff, _SsVmAlloc, VM_ALOC1_OBJ_160
 MAIN	800ac400	data	g_SsInitData_800AC400	data used by _SsInit
 MAIN	800ac424	data	g_LibSnd_800AC424	State used by SSSTART_OBJ_0, SSSTART_OBJ_C0, SsSetTickMode
-MAIN	800ac428	data	g_SSSTART_OBJ_C0Data	State used by SSSTART_OBJ_C0, SsSetTickMode
-MAIN	800ac42c	data	g_SSSTART_OBJ_0Data_800AC42C	Handler used by SSSTART_OBJ_0, SSSTART_OBJ_C0, SSSTART_OBJ_170
-MAIN	800ac430	data	g_SSSTART_OBJ_0Data_800AC430	State used by SSSTART_OBJ_0, SSSTART_OBJ_C0, SSSTART_OBJ_170
-MAIN	800ac434	data	g_SSSTART_OBJ_0Data_800AC434	State used by SSSTART_OBJ_0, SSSTART_OBJ_C0, SSSTART_OBJ_170
-MAIN	800ac435	data	g_SSSTART_OBJ_0Data_800AC435	State used by SSSTART_OBJ_0, SSSTART_OBJ_C0, SSSTART_OBJ_170
-MAIN	800ac436	data	g_SSSTART_OBJ_0Data_800AC436	State used by SSSTART_OBJ_0, SSSTART_OBJ_C0, SSSTART_OBJ_170
-MAIN	800ac438	data	g_SSSTART_OBJ_2BCData	State used by SSSTART_OBJ_2BC
+MAIN	800ac428	data	g_LibSndVSyncCallback	State used by SSSTART_OBJ_C0, SsSetTickMode
+MAIN	800ac42c	data	g_LibSndTick_800AC42C	Handler used by SSSTART_OBJ_0, SSSTART_OBJ_C0, SSSTART_OBJ_170
+MAIN	800ac430	data	g_LibSndTick_800AC430	State used by SSSTART_OBJ_0, SSSTART_OBJ_C0, SSSTART_OBJ_170
+MAIN	800ac434	data	g_LibSndTick_800AC434	State used by SSSTART_OBJ_0, SSSTART_OBJ_C0, SSSTART_OBJ_170
+MAIN	800ac435	data	g_LibSndTick_800AC435	State used by SSSTART_OBJ_0, SSSTART_OBJ_C0, SSSTART_OBJ_170
+MAIN	800ac436	data	g_LibSndTick_800AC436	State used by SSSTART_OBJ_0, SSSTART_OBJ_C0, SSSTART_OBJ_170
+MAIN	800ac438	data	g_LibSndTickSkipped	State used by SSSTART_OBJ_2BC
 MAIN	800ac444	data	g_RCntTable_800AC444	Table used by StartRCnt, StopRCnt
 MAIN	800ac448	data	g_RCntTable_800AC448	Table used by SetRCnt, COUNTER_OBJ_74, ResetRCnt
 MAIN	800ac44c	data	g_RCntTable_800AC44C	Table used by StartRCnt, StopRCnt
@@ -3131,7 +3131,7 @@ MAIN	800ac608	data	g_spu_Fr_Data_800AC608	State used by _spu_Fr_, _spu_t, SPU_OB
 MAIN	800ac60c	data	g_spu_Fr_Data_800AC60C	State used by _spu_Fr_, _spu_t, SPU_OBJ_78C
 MAIN	800ac610	data	g_spu_Fr_Data_800AC610	State used by _spu_Fr_, _spu_t, SPU_OBJ_78C
 MAIN	800ac614	data	g_spu_initData_800AC614	State used by _spu_init, _spu_FsetPCR
-MAIN	800ac618	data	g_SPU_OBJ_A88Data	State used by SPU_OBJ_A88, SPU_OBJ_AB0
+MAIN	800ac618	data	g_SpuBusDelayRegister	State used by SPU_OBJ_A88, SPU_OBJ_AB0
 MAIN	800ac61c	data	g_LibSpu_800AC61C	State used by _spu_init, SPU_OBJ_D4, SPU_OBJ_280
 MAIN	800ac620	data	g_LibSpu_800AC620	State used by _SpuInit, _spu_init, _spu_Fw
 MAIN	800ac624	data	g_spu_initData_800AC624	State used by _spu_init
@@ -3300,10 +3300,10 @@ MAIN	800bfffc	func	NotCode_800BFFFC	data that Ghidra took for a function
 MAIN	800c0000	data	g_A00GouraudRibbonSegmentState	data used by f_DrawA00GouraudRibbonSegment, f_DrawLightBeamSegment, f_DrawGouraudRibbonSegment
 MAIN	800c000c	func	NotCode_800C000C	data that Ghidra took for a function
 MAIN	800c2028	func	NotCode_800C2028	data that Ghidra took for a function
-MAIN	800d1e68	data	g_PauseMenuItemListsState	State used by f_BuildPauseMenuItemLists, f_UpdatePauseMenuItemsTab, f_DrawPauseMenuEquipmentGroups
-MAIN	800d1e6a	data	g_PauseMenuItemsTabTable_800D1E6A	Table used by f_UpdatePauseMenuItemsTab, f_DrawPauseMenuEquipmentChoices
-MAIN	800d1e6c	data	g_PauseMenuItemsTabTable_800D1E6C	Table used by f_UpdatePauseMenuItemsTab, f_DrawPauseMenuEquipmentChoices
-MAIN	800d1e6e	data	g_PauseMenuItemListsTable	Table used by f_BuildPauseMenuItemLists, f_UpdatePauseMenuItemsTab, f_DrawPauseMenuEquipmentChoices
+MAIN	800d1e68	data	g_PauseMenuItemListsState	State used by f_BuildPauseMenuItemLists, f_UpdatePauseMenuItemsTab, f_DrawTravelRegions
+MAIN	800d1e6a	data	g_PauseMenuItemsTabTable_800D1E6A	Table used by f_UpdatePauseMenuItemsTab, f_DrawTravelPlaces
+MAIN	800d1e6c	data	g_PauseMenuItemsTabTable_800D1E6C	Table used by f_UpdatePauseMenuItemsTab, f_DrawTravelPlaces
+MAIN	800d1e6e	data	g_PauseMenuItemListsTable	Table used by f_BuildPauseMenuItemLists, f_UpdatePauseMenuItemsTab, f_DrawTravelPlaces
 MAIN	800d3267	data	g_MaxDataMenuState_800D3267	data used by f_InitializeMaxDataMenu
 MAIN	800e494c	func	NotCode_800E494C	data that Ghidra took for a function
 MAIN	800e7cd5	data	g_MaxDataMenuState_800E7CD5	State used by f_InitializeMaxDataMenu
@@ -3617,7 +3617,7 @@ MAIN	80104c28	data	g_LibSnd_80104C28	State used by SSCLOSE_OBJ_0, _SsInit, SsSeq
 MAIN	80104c2c	data	g_LibSnd_80104C2C	State used by _SsInit, _SsGetMetaEvent, _SsInitSoundSeq
 MAIN	80104c30	data	g_LibSnd_80104C30	Table used by SSCLOSE_OBJ_0, _SsSndSetDecres, SsSeqSetDecrescendo
 MAIN	801054b0	data	g_SsSeqCalledTbyTData	State used by SsSeqCalledTbyT, SsSetTableSize
-MAIN	801054b2	data	g_SSCLOSE_OBJ_0Data	State used by SSCLOSE_OBJ_0, SsSeqCalledTbyT, SsSetTableSize
+MAIN	801054b2	data	g_LibSndOpenSequences	State used by SSCLOSE_OBJ_0, SsSeqCalledTbyT, SsSetTableSize
 MAIN	801054b8	data	g_LibSnd_801054B8	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
 MAIN	801054ba	data	g_LibSnd_801054BA	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
 MAIN	801054bc	data	g_LibSnd_801054BC	State used by _SsVmFlush, _SsVmInit, VM_INIT_OBJ_FC
@@ -3773,7 +3773,7 @@ MAIN	8010b2f0	func	f_UpdateVillageOverviewCamera_A0K	the function of A0K at this
 MAIN	8010b328	func	f_DrawTrolleyRaceOverlayFrame_A03	the function of A03 at this address
 MAIN	8010b37c	data	g_TombaAreaEntryStateHandler	Handler used by f_InitializeTombaAreaEntryState
 MAIN	8010b3dc	func	f_UpdateTombaHangingOnChain_A0A	the function of A0A at this address
-MAIN	8010b3e8	func	f_QueueRenderOnly_A0E	the function of A0E at this address
+MAIN	8010b3e8	func	f_UpdateTombaSwimmingWrapper_A0E	the function of A0E at this address
 MAIN	8010b408	func	f_MoveTombaOnWater_A0E	the function of A0E at this address
 MAIN	8010b4f4	func	f_SpawnWaterSurfaceSplash_A0E	the function of A0E at this address
 MAIN	8010b5bc	func	f_DrawEnvironmentA0H	the function of A0H at this address
@@ -3815,7 +3815,7 @@ MAIN	8010e578	data	g_TransientEffectData_8010E578	data used by f_InitializeTrans
 MAIN	8010e964	func	f_BuildVisibleTrolleyMeshCellList_A03	the function of A03 at this address
 MAIN	8010f110	func	f_DropTombaFromCeiling_A08	the function of A08 at this address
 MAIN	8010f174	func	f_SelectAreaEnvironmentMesh_A03	the function of A03 at this address
-MAIN	8010f304	func	f_WalkTombaThroughScriptedDrop_A05	the function of A05 at this address
+MAIN	8010f304	func	f_UpdateTombaRestUntilHealed_A05	the function of A05 at this address
 MAIN	8010f63c	func	f_UpdateTinyTombaVillagePlayer_A02	the function of A02 at this address
 MAIN	8010f654	func	f_UpdateTinyTombaVillagePlayer_A0K	the function of A0K at this address
 MAIN	8010f8cc	func	f_DrawBerryNutsTimerAndScoreHud_A0K	the function of A0K at this address
@@ -3831,7 +3831,7 @@ MAIN	80110a14	func	f_CollectArenaCellsInView_A0A	the function of A0A at this add
 MAIN	80110cb8	func	f_UpdateTombaClimbSupport_A05	the function of A05 at this address
 MAIN	80110dd0	func	f_StartTombaHazardReaction_A06	the function of A06 at this address
 MAIN	80110e60	func	f_AttachTombaToMultiPartSupport_A06	the function of A06 at this address
-MAIN	80110f28	func	f_SetForestQuestStepByPosition_A06	the function of A06 at this address
+MAIN	80110f28	func	f_SetAreaSectionByPosition_A06	the function of A06 at this address
 MAIN	80110f78	func	f_UpdateTombaHangingOnObject_A05	the function of A05 at this address
 MAIN	80111238	func	f_SelectAreaEnvironmentMesh_A0A	the function of A0A at this address
 MAIN	8011185c	func	f_RunTrolleyFinishMenuWorker_A03	the function of A03 at this address
@@ -3849,7 +3849,7 @@ MAIN	80112784	func	f_CanPlaceItemUnderHotWaterFaucet_A01	the function of A01 at 
 MAIN	80112808	func	f_PlaceItemUnderHotWaterFaucet_A01	the function of A01 at this address
 MAIN	801128bc	func	f_PlaceTombaAtInteriorExit_A07	the function of A07 at this address
 MAIN	80112b50	func	f_UpdateTombaColdIdle_A04	the function of A04 at this address
-MAIN	80112bcc	func	f_UpdateTombaWaterHazard_A08	the function of A08 at this address
+MAIN	80112bcc	func	f_UpdateTombaTempleCaught_A08	the function of A08 at this address
 MAIN	80112dec	func	f_UpdateCameraControllerInArea_A07	the function of A07 at this address
 MAIN	80112e24	func	f_UpdateTombaSlideJump_A06	the function of A06 at this address
 MAIN	80112f88	func	f_UpdatePickupTossedFromOwner_A05	the function of A05 at this address
@@ -3866,7 +3866,7 @@ MAIN	80113628	func	f_DrawTombaMarkerOnMap_A02_or_StartTombaSwimAndThrowHeldObjec
 MAIN	80113660	func	f_UpdateCircusOverviewCamera_A07	the function of A07 at this address
 MAIN	8011370c	func	f_SpawnWaterTempleWaterEntryEffectsAtActor_A08	the function of A08 at this address
 MAIN	80113770	func	f_CollectArenaCellsInView_A0B	the function of A0B at this address
-MAIN	801139f4	func	f_UpdateTombaShedPropSequence_A04	the function of A04 at this address
+MAIN	801139f4	func	f_UpdateTombaRanchSceneSteps_A04	the function of A04 at this address
 MAIN	80113acc	func	f_UpdateDonglinTombaAttachedActorTransform_A06	the function of A06 at this address
 MAIN	80113d68	func	f_CollectArenaCellsInView_A0D	the function of A0D at this address
 MAIN	80113db4	func	f_DrawEnvironmentA0C	the function of A0C at this address
@@ -3885,14 +3885,14 @@ MAIN	801144d4	func	f_CollectArenaCellsInView_A0C	the function of A0C at this add
 MAIN	801144f4	func	f_UpdateTombaWaterHazard_A06	the function of A06 at this address
 MAIN	801144fc	func	f_UpdateTombaIceSlide_A04	the function of A04 at this address
 MAIN	80114560	func	f_SelectAreaEnvironmentMesh_A0D	the function of A0D at this address
-MAIN	801145ec	func	f_QueueRenderOnly_A06	the function of A06 at this address
+MAIN	801145ec	func	f_UpdateDonglinTombaSwimmingWrapper_A06	the function of A06 at this address
 MAIN	8011460c	func	f_MoveTombaOnWater_A06	the function of A06 at this address
 MAIN	801146e8	func	f_UpdateFallingPropPhysics_A05	the function of A05 at this address
 MAIN	80114730	func	f_UpdateTombaHangingOnVine_A06	the function of A06 at this address
 MAIN	801147cc	func	f_SpawnWaterSurfaceSplash_A06	the function of A06 at this address
 MAIN	801148d8	func	f_ResolveTombaMultipartSupportContact_A00	the function of A00 at this address
 MAIN	80114934	func	f_BreakObjectInsideBlock_A05	the function of A05 at this address
-MAIN	801149b8	func	f_UpdateTombaIceSlideJump_A04	the function of A04 at this address
+MAIN	801149b8	func	f_UpdateTombaIceSlideSteep_A04	the function of A04 at this address
 MAIN	80114a78	func	f_CollectArenaCellsInView_A0E	the function of A0E at this address
 MAIN	80114b90	func	f_LoadTempleSectionData_A08	the function of A08 at this address
 MAIN	80114c5c	func	f_SelectTownSection_A00	the function of A00 at this address
@@ -3901,7 +3901,7 @@ MAIN	80114e74	func	f_StartActorContactReactionAgainstTomba_A00	the function of A
 MAIN	80114f24	func	f_SpawnTownPropKind3AndStartAudio_A02	the function of A02 at this address
 MAIN	80115004	data	g_CurrentAreaObjectsData_80115004	data used by f_SpawnCurrentAreaObjects
 MAIN	80115018	data	g_CurrentAreaObjectsData_80115018	data used by f_SpawnCurrentAreaObjects
-MAIN	801150c4	func	f_UpdateTombaIceSlideSteered_A04	the function of A04 at this address
+MAIN	801150c4	func	f_UpdateTombaIceSlideOnBelly_A04	the function of A04 at this address
 MAIN	801150f4	data	g_CurrentAreaObjectsData_801150F4	data used by f_SpawnCurrentAreaObjects
 MAIN	80115180	data	g_CurrentAreaObjectsData_80115180	data used by f_SpawnCurrentAreaObjects
 MAIN	801151f8	data	g_CurrentAreaObjectsData_801151F8	data used by f_SpawnCurrentAreaObjects

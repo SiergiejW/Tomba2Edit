@@ -2,7 +2,7 @@
 
 `2Tombi2Decomp.zip` is an offline source snapshot from
 [afsenovilla/2Tombi2Decomp](https://github.com/afsenovilla/2Tombi2Decomp),
-commit `135b5310ac707a9c78e690b2bbf872f4a94fd0b9` (2026-12-31, 100 % of the code bytes matched according to its README;
+commit `2876f6f08c386446a775b12dfe465f9e48dce558` (2026-12-31, 100 % of the code bytes matched according to its README;
 routines written by hand in assembly have no C).
 
 It contains C sources, headers, US symbol maps, the upstream README and
@@ -33,8 +33,8 @@ the ZIP so source viewing also works offline in packaged builds.
 ## Names for Ghidra
 
 `../scripts/ghidra/ImportTomba2Names.java` names the functions and data of a Ghidra project from
-`../scripts/ghidra/tomba2_names.tsv`. That list combines `symbols_us.json`, the names from this snapshot
-and `../scripts/ghidra/function_names.tsv`, which names functions that the other two leave unnamed.
+`../scripts/ghidra/tomba2_names.tsv`. That list combines `symbols_us.json`, `../scripts/ghidra/function_names.tsv`
+and, for functions that neither names, the names from this snapshot.
 The last column of `function_names.tsv` gives the reason for each name. Some of these names only say
 part of what the function is for:
 

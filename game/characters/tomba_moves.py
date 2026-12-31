@@ -1,4 +1,5 @@
-"""Tomba's moves, made by his own code from button input on the ground of a level."""
+"""Tomba's moves, made by his own code: from button input on the ground of a level, or from the number of
+one of his actions, which the game sets when he is hurt, swims, changes clothes and so on."""
 
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
@@ -29,9 +30,16 @@ class Move:
     keys: tuple  # ((first tick, last tick, buttons), ...)
     ticks: int
     weapon: int | None = None  # index in sounds.WEAPONS
+    state: tuple | None = None  # (lifecycle, action) he starts in
+    routine: str = ''  # the name of the routine that runs this action
+    target: tuple | None = None  # (handler, slot) of what he holds
 
     def label(self, tr):
         text = 'Tomba · ' + tr(self.name)
+        if self.state:
+            life, action = self.state
+            number = f'0x{action:02X}' if life == 1 else f'{life}:0x{action:02X}'
+            return f'Tomba · {tr(self.name).format(number)} · {self.routine}'
         return text if self.weapon is None else f'{text} · {sounds.WEAPONS[self.weapon]}'
 
     def held(self, tick):
@@ -52,6 +60,18 @@ MOVES = (
     *(Move(N_('Jump attack'), (LEAP, (15, 18, ATTACK)), 85, weapon) for weapon in range(len(sounds.WEAPONS))),
     *(Move(N_('Hold the attack button'), ((5, 60, ATTACK),), 100, weapon) for weapon in range(len(sounds.WEAPONS))),
 )
+
+ACTION = N_('Action {0}')
+SWIMS = {(1, 0x1D), (1, 0x2B), (1, 0x2C)}
+STATES = (
+    *((1, action) for action in range(0x34) if action != 0x19),  # the grapple needs something to hang on
+    *((4, action) for action in range(0x1E, 0x40)),
+    *((life, action) for life in (2, 3, 5, 6, 7, 8) for action in range(8)),
+)
+HOLDING = ((1, 0x03), (1, 0x10))  # the two actions that need something in his hands
+LIGHT = {0x00, 0x10, 0x19, 0x1B, 0x5F}  # kinds of actors that f_ClassifyTombaGrabTarget lets him lift
+TARGET = 0x10  # in Tomba: what he holds
+HELD_STATE = 1, 2, 1, 0  # of an actor, from its first byte on and from its lifecycle on
 
 
 def _main(address):
@@ -93,12 +113,16 @@ def press(world, move, tick):
         write(sim.PLAYER + WEAPON, 1, move.weapon)
 
 
-def stand(stage, exe):
-    """Tomba on the ground at the first entrance of the stage's area, or None."""
+def stand(stage, exe, made=None):
+    """Tomba on the ground at the first entrance of the stage's area, or None. `made`: sets up what he
+    holds, which is then the only other actor."""
     rows = warps.spawns(exe, stage.area)
     world = stage.world
     stage.state = ()
-    stage._run(lambda: None)
+    if made is None:
+        stage._run(lambda: None)
+    elif made() is None:
+        return None
     world.add_player()
     if not rows:
         return None
@@ -139,13 +163,39 @@ def on_the_level(world, budget):
 def run(world, move, budget):
     """Yields after each tick of a move, for Tomba and the actors he creates."""
     first = len(world.actors)
+    held = hold(world, move)
     for tick in range(move.ticks):
         press(world, move, tick)
         world._run_player()
-        for actor in world.actors[first:]:
+        for actor in held + world.actors[first:]:
             if not actor.dead:
                 world._run_free(actor, budget)
         yield tick
+
+
+def begin(world, move):
+    """Put Tomba in the action a move starts with."""
+    for n, value in enumerate((*move.state, 0, 0) if move.state else ()):
+        world.mem.write(sim.PLAYER + 4 + n, 1, value)
+
+
+def hold(world, move):
+    """Put the target of a move in his hands. Returns [the target], or [] if the move has none."""
+    if not move.target:
+        return []
+    read, write = world.mem.read, world.mem.write
+    held = next(actor for actor in world.actors if not actor.player)
+    for n in range(3):
+        write(held.address + sim.POSITION + 2 + 4 * n, 2, read(sim.PLAYER + sim.POSITION + 2 + 4 * n, 2))
+    write(held.address, 1, HELD_STATE[0])
+    for n, value in enumerate(HELD_STATE[1:]):
+        write(held.address + 4 + n, 1, value)
+    write(sim.PLAYER + TARGET, 4, held.address)
+    animate = _main(showcase.SET_ANIMATION)
+    if animate:
+        animation = showcase.HOLDS.get(read(held.address + showcase.KIND, 1), 0x1E)
+        world.cpu.call(animate, (sim.PLAYER, animation, 0), budget=200000, sp=sim.STACK)
+    return [held]
 
 
 class MoveTake(showcase.Take):
@@ -154,6 +204,10 @@ class MoveTake(showcase.Take):
     def __init__(self, action, move):
         super().__init__(action)
         self.move = move
+
+    def begin(self, stage, actor, models, out):
+        super().begin(stage, actor, models, out)
+        self.led += hold(self.world, self.move)
 
     def before(self):
         press(self.world, self.move, self.tick)

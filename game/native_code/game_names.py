@@ -10,6 +10,8 @@ import json
 from pathlib import Path
 import re
 
+from game.native_code import code_index, matching_sources
+from game.native_code import decomp_view as dv
 import resources
 
 _PATH = Path(resources.bundled('scripts', 'ghidra', 'tomba2_names.tsv'))
@@ -38,6 +40,7 @@ _CD_BRANCHES = {
     0x8008DA1C: 'f_FinishStreamCdInterrupt', 0x8008D4BC: 'f_ResumeStreamCdEmulation',
 }
 
+_WORD = re.compile(r'\b[A-Za-z_]\w*\b')
 _WRONG_DATA = {}  # {image: {a wrong name of data: the right one}}, filled by _lists()
 
 
@@ -59,15 +62,61 @@ def _lists():
 def _corrected(tag):
     """{name in the code: the name in the list}, where the two differ."""
     listed = _lists().get(tag, {})
+    # An overlay also calls the routines of MAIN.EXE. A name it has itself comes first.
+    main = {n: v for n, v in _corrected('MAIN').items() if (tag, n) not in dv.bodies()} if _is_overlay(tag) else {}
+    upstream = {n: v for n, v in _upstream(tag).items() if n in code_index._outside(tag)}
     try:
         own = json.loads(Path(resources.bundled('decomp', 'symbols_us.json')).read_text(encoding='utf-8'))
     except (OSError, ValueError):
         own = {}
-    return _WRONG_DATA.get(tag, {}) | {
+    return main | upstream | library_parts(tag) | _WRONG_DATA.get(tag, {}) | {
         name: listed[at]
         for name, (image, at) in ((n, v) for n, v in own.items() if isinstance(v, list) and len(v) == 2)
         if image == tag and name.startswith('f_') and listed.get(at, name) != name
     }
+
+
+def _is_overlay(tag):
+    return bool(tag) and tag not in ('MAIN', 'BOOT')
+
+
+@lru_cache(maxsize=None)
+def _upstream(tag):
+    """{name in 2Tombi2Decomp: the name in the list}, where the two differ."""
+    out = {}
+    for image in ('MAIN', tag) if _is_overlay(tag) else (tag,):
+        listed = _lists().get(image, {})
+        for name, at in matching_sources.symbols(image or '').items():
+            out.pop(name, None)
+            if listed.get(at, name) != name and not name.startswith('func_'):
+                out[name] = listed[at]
+    return out
+
+
+@lru_cache(maxsize=None)
+def library_owners():
+    """{piece of a library function: (address, name of that function)}."""
+    out = {}
+    try:
+        with open(resources.bundled('data', 'labels', 'library_parts.tsv'), encoding='utf-8') as rows:
+            for row in rows:
+                if not row.startswith('#'):
+                    piece, address, owner = row.split()
+                    out[piece] = int(address, 16), name_at(int(owner[5:], 16), 'MAIN') if owner.startswith('func_') else owner
+    except OSError:
+        pass
+    return out
+
+
+@lru_cache(maxsize=None)
+def library_parts(tag):
+    """{piece: the name it is shown with}. A piece at the start of a function has the function's name."""
+    out, count = {}, {}
+    for piece, (address, owner) in library_owners().items() if tag == 'MAIN' else ():
+        whole = name_at(address, tag)
+        count[owner] = count.get(owner, 1) + (not whole)
+        out[piece] = whole or f'{owner}_Part{count[owner]}'
+    return out
 
 
 def name_at(address, tag=None):
@@ -130,15 +179,14 @@ def shown(text, tag=None, labeler=None):
         rest = f'._{m[6]}_1_' if m[6] else ''
         return m[1] + found + rest if found else m[0]
 
-    wrong = _corrected(tag)
+    wrong = _upstream(tag) if text.startswith('// 2Tombi2Decomp') else _corrected(tag)
 
     def symbols(code):
         if 'caseD_' in code:
             code = _CASE.sub(lambda m: _CASES.get(m[0], _CASE_NAMES.get(m[0], m[0])), code)
-        code = _ADDRESS.sub(name, code)
         if wrong:
-            code = re.sub(r'\b(?:%s)\b' % '|'.join(wrong), lambda m: wrong[m[0]], code)
-        return code
+            code = _WORD.sub(lambda m: wrong.get(m[0], m[0]), code)
+        return _ADDRESS.sub(name, code)
 
     if any(mark in text for mark in ('//', '/*', '"', "'")):
         from game.native_code.matching_sources import _NON_CODE
@@ -155,6 +203,13 @@ def shown(text, tag=None, labeler=None):
 
         return annotate(text, labeler)
     return text
+
+
+def from_upstream(text, tag):
+    """A comment of 2Tombi2Decomp with the names this program uses."""
+    names = _upstream(tag)
+    text = _WORD.sub(lambda m: names.get(m[0], m[0]), text)
+    return _ADDRESS.sub(lambda m: name_at(int(m[3], 16), m[2] or tag) or m[0], text)
 
 
 def data_names(text, tag=None):

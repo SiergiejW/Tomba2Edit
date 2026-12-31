@@ -2,8 +2,8 @@
 
 Usage: python scripts/export_ghidra_names.py
 
-Names come from decomp/symbols_us.json, from 2Tombi2Decomp for addresses without a name there, and
-from scripts/ghidra/function_names.tsv for functions that neither names. more_names.tsv adds data,
+Names come from decomp/symbols_us.json, from scripts/ghidra/function_names.tsv, and from 2Tombi2Decomp
+for addresses that neither names. more_names.tsv adds data,
 scratchpad variables, and functions that only Ghidra has: calls into an overlay by plain address
 (named after the overlay's function), and data that it took for code (NotCode_). Its rows of kind
 'area' name a scratchpad variable that the area uses for something of its own.
@@ -37,6 +37,17 @@ CORRECTED = {
     ('A0K', 0x80118410): ('f_UpdateTinyMouseVillageEntranceActor', 'f_WalkTinyTombaAroundNpcScriptStep'),
     ('A02', 0x8012816C): ('f_UpdateTabbyHouseResidentActor', 'f_PlayAreaDialogueVoiceSegmentA02'),
     ('A06', 0x80141A94): ('f_UpdatePotatoBugQuestNpcActor', 'f_DrawTilemapLayerA06'),
+    # the first tests g_ButtonsPressedThisFrame, the second g_ButtonsHeld
+    ('MAIN', 0x80055824): ('f_IsJumpButtonHeld', 'f_IsJumpButtonPressed'),
+    ('MAIN', 0x80055844): ('f_IsJumpButtonPressed', 'f_IsJumpButtonHeld'),
+    # the list of places for the travel items (0x5F, 0x60), not equipment
+    ('MAIN', 0x800364AC): ('f_ResolvePauseMenuEquipmentIcon', 'f_ResolveTravelDestination'),
+    ('MAIN', 0x80036560): ('f_GetPauseMenuEquipmentGroupRange', 'f_GetTravelRegionPlaces'),
+    ('MAIN', 0x80036D90): ('f_IsPauseMenuEquipmentGroupBlocked', 'f_IsTravelRegionBlocked'),
+    ('MAIN', 0x80036DC4): ('f_IsPauseMenuEquipmentChoiceBlocked', 'f_IsTravelPlaceBlocked'),
+    ('MAIN', 0x8003791C): ('f_DrawPauseMenuEquipmentGroups', 'f_DrawTravelRegions'),
+    ('MAIN', 0x80037B6C): ('f_DrawPauseMenuEquipmentChoices', 'f_DrawTravelPlaces'),
+    ('MAIN', 0x80090750): ('SSSTART_OBJ_0', 'f_StartSequencerTick'),
     # the wheelbarrow and its load of sand
     ('A02', 0x801278D8): ('f_InitializeBlastTheRockActor', 'f_InitializeWheelbarrowActor'),
     ('A02', 0x80127EDC): ('f_UpdateBlastTheRockActor', 'f_UpdateWheelbarrowActor'),
@@ -66,6 +77,11 @@ def names():
     ).items():
         if not GENERIC.match(name):
             own.setdefault(image, {}).setdefault(address, name)
+    added = {}
+    for line in (ROOT / 'scripts/ghidra/function_names.tsv').read_text(encoding='utf-8').splitlines():
+        image, at, name, _reason = line.split('\t')
+        added.setdefault(image, {})[int(at, 16)] = name
+    fixed = lambda image: {at for where, at in CORRECTED if where == image}
     rows = []
     for image in IMAGES:
         mine = own.get(image, {})
@@ -76,20 +92,17 @@ def names():
                 wrong, right = '', name
             kind = 'func' if at in code or name.startswith('f_') else 'data'
             rows.append((image, at, kind, right, 'Tomba2Edit', wrong))
+        for at, name in added.get(image, {}).items():
+            if at not in mine and at not in fixed(image) and name not in mine.values():
+                mine[at] = name
+                rows.append((image, at, 'func', name, 'Tomba2Edit', ''))
         used = set(mine.values())
         for name, at in matching_sources.symbols(image).items():
             if at in mine or name in used or GENERIC.match(name) or re.match(r'jtbl_|D_', name):
                 continue
             wrong, right = CORRECTED.get((image, at), ('', name))
-            source = 'Tomba2Edit' if name == wrong else '2Tombi2Decomp'
-            if name != wrong:
-                wrong, right = '', name
+            source = 'Tomba2Edit' if wrong else '2Tombi2Decomp'
             rows.append((image, at, 'func' if at in code else 'data', right, source, wrong))
-    named, used = {row[:2] for row in rows}, {(row[0], row[3]) for row in rows}
-    for line in (ROOT / 'scripts/ghidra/function_names.tsv').read_text(encoding='utf-8').splitlines():
-        image, at, name, _reason = line.split('\t')
-        if (image, int(at, 16)) not in named and (image, name) not in used:
-            rows.append((image, int(at, 16), 'func', name, 'Tomba2Edit', ''))
     named, used = {row[:2] for row in rows}, {(row[0], row[3]) for row in rows}
     for line in (ROOT / 'scripts/ghidra/more_names.tsv').read_text(encoding='utf-8').splitlines():
         image, at, kind, name, _reason = line.split('\t')
