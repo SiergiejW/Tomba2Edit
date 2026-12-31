@@ -89,3 +89,16 @@ tabs. `game/native_code/local_names.py` derives most names from the code; a line
 a derived name. The columns are the BIN (`A0A`, or `MAIN`), the routine, Ghidra's name (shown in the comment after the declaration)
 and the new name, separated by tabs. If a variable holds unrelated values one after another, list one
 name for each, in code order: `ticks_left,frame`. The program reads the file once, so restart it after a change.
+
+The code tabs and the event editor apply these names when displaying C. They keep the raw routine
+keys for searching, following calls and playing routines. When a role cannot be inferred, a name
+such as `byte_buffer` or `saved_s3` describes the type or storage. The original identifier appears
+in a comment. A name such as `actor_work_84` identifies an offset in an actor record whose purpose
+can vary by routine.
+
+Function and global names come from `scripts/ghidra/tomba2_names.tsv`. Regenerate that file with
+`python scripts/export_ghidra_names.py` after editing the source lists in the same folder.
+`game/native_code/preview_names.py` adds local jump targets, fields and symbolic constants to the
+display. For example, `SFX_129 /* 0x81 */` names a sound ID in a call and preserves its spelling.
+An arithmetic expression in the same argument stays an expression. The C export, matching source
+archive, Ghidra project and game binaries are unchanged.

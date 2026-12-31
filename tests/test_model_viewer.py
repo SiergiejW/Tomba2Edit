@@ -3,10 +3,12 @@
 from pathlib import Path
 import unittest
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QEvent, Qt
+from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtWidgets import QApplication
 
 from formats.models.smst_viewer import SMSTViewer
+from gui.widgets.model_looks import LOOKS
 
 ROOT = Path(__file__).resolve().parents[1] / 'tomba2'
 
@@ -79,6 +81,24 @@ class PartListTests(unittest.TestCase):
         self.assertTrue(panel.isolate.isEnabled())
         viewer.set_group_hidden(1, True)
         self.assertIsNone(viewer.outlined_part())
+
+class LooksTests(unittest.TestCase):
+    def press(self, viewer, number, modifier=Qt.KeyboardModifier.KeypadModifier):
+        event = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_0 + number, modifier)
+        viewer.keyPressEvent(event)
+
+    def test_num_keys_choose_what_is_drawn(self):
+        viewer = SMSTViewer()
+        ticks = lambda: tuple(a.isChecked() for a in (viewer.texture_mode_action, viewer.colours_action, viewer.wireframe_action))
+        for number, look in LOOKS.items():
+            self.press(viewer, number)
+            self.assertEqual(ticks(), look, number)
+            self.assertEqual(viewer.looks.texts.isChecked(), number != 6)
+        self.press(viewer, 3, Qt.KeyboardModifier.NoModifier)
+        self.press(viewer, 4)
+        self.assertEqual(ticks(), LOOKS[6])
+        self.press(viewer, 3)
+        self.assertTrue(viewer.looks.lines_only)
 
 
 if __name__ == '__main__':

@@ -148,7 +148,7 @@ def ctext(v, glob):
             inner = f'((Tomba2PickupObject *){inner})'
         return f'{inner}->{_ident(v[2])}'
     if k == 'ret':
-        return f'r{v[3]}' if len(v) > 3 else f'{v[1]}()'
+        return _result_name(v[1], v[3]) if len(v) > 3 else f'{v[1]}()'
     if k == 'cmp':
         if v[1] == '<' and v[3] == ('c', 1):
             x = v[2]
@@ -534,6 +534,12 @@ def _call(i, st, plain_call, symbol, glob):
     st.regs[31] = ('unk',)
 
 
+def _result_name(name, number):
+    from game.native_code.local_names import _from_routine
+
+    return f'{_from_routine(name) or "call_result"}_{number}'
+
+
 def _call_c(i, st, target, name, args, symbol, glob):
     """A call as a C statement; an overlay routine run on this actor is decoded once, into ctx's `shown`."""
     from game.events import event_script
@@ -542,11 +548,13 @@ def _call_c(i, st, target, name, args, symbol, glob):
     shown_args = ', '.join(
         text(a, glob) if a[0] != 'unk' else '0 /* ? */' for a in args[: (known[-1] + 1 if known else 0)]
     )
-    call = f'{name}({shown_args})' if target is not None else f'(*fn)({shown_args})'
+    if target is not None and name.startswith('0x'):
+        name = f'handler_{target:08X}'
+    call = f'{name}({shown_args})' if target is not None else f'(*callback)({shown_args})'
     keeps = any(w in name for w in ('Spawn', 'Allocate', 'Create'))
     st.regs['rn'] = st.regs.get('rn', 0) + 1
     rn = st.regs['rn']
-    _emit(st, f'r{rn} = {call};' if keeps else f'{call};')
+    _emit(st, f'{_result_name(name, rn)} /* r{rn} */ = {call};' if keeps else f'{call};')
     if st.ctx and target is not None and args[0] == ('arg',):
         exe, overlay, depth, shown = st.ctx
         if (

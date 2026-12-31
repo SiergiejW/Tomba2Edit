@@ -387,16 +387,20 @@ class Roster(QWidget):
 
     def action_menu(self, action, place):
         menu = QMenu(self)
-        animation = None
+        animations = {}
         for number, pitch in self.sounds_of(action):
             menu.addAction(self._sound_row(menu, replace(action, sound=number, pitch=pitch)))
         if action.start or action.clip is not None:
-            animation = menu.addAction(_tr('Go to animation in IDX'))
+            go = _tr('Go to animation in IDX')
+            for number in self.preview.animations_of(action):
+                animations[menu.addAction(f"{_tr('Animation')} {number} · {go}")] = number
+            if not animations:
+                animations[menu.addAction(go)] = None
         if menu.isEmpty():
             return
         chosen = menu.exec(place)
-        if chosen is not None and chosen is animation:
-            self.preview.go_to_animation(action)
+        if chosen in animations:
+            self.preview.go_to_animation(action, animations[chosen])
 
     def _sound_row(self, menu, action):
         """One sound in the menu: a button that plays it and leaves the menu open, and the way to it."""

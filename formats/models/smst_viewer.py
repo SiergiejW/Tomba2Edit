@@ -40,6 +40,7 @@ from game import labels
 from game.objects import placement
 from formats.models.smst_parser import parse_smst, read_smst_bytes
 from gui.i18n import tr as _tr
+from gui.widgets.model_looks import ModelLooks
 from gui.widgets.halo import Halo
 
 # World units per GL unit. A level is thousands of units across and uses 1000
@@ -134,6 +135,8 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
     # (group index, polygon index), either of which may be None, so a
     # list beside the view can follow a pick in it.
     selection_changed = pyqtSignal(object, object)
+    HAS_LOOKS = True  # the level view has Num keys and a menu of its own
+    looks = None
 
     def __init__(self, parent=None, orbit=("smst", True)):
         """`orbit`: the name Orbit view is remembered under, and whether it starts on."""
@@ -265,6 +268,8 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.texture_mode_action.setChecked(True)
         self.texture_mode_action.toggled.connect(self.toggle_texture_mode)
         self.toolbar.addAction(self.texture_mode_action)
+        self.colours_action = QAction(_tr("Vertex Colors"), self, checkable=True, checked=True)
+        self.wireframe_action = QAction(_tr("Wireframe"), self, checkable=True)
 
         self.culling_action = QAction(
             self.style().standardIcon(QStyle.StandardPixmap.SP_BrowserReload), _tr("Backface Culling"), self
@@ -354,6 +359,10 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         from gui.widgets.camera_controls import install_orbit_view
 
         install_orbit_view(self, *orbit, lambda: self._positions() if self.model_data else None)
+
+        if self.HAS_LOOKS:
+            self.looks = ModelLooks(self)
+            self.toolbar.insertWidget(self.culling_action, self.looks.button)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -1033,6 +1042,8 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         if event.key() == Qt.Key.Key_F and not event.isAutoRepeat():
             self.frame_selection()
             return
+        if self.looks and self.looks.key(event):
+            return
         super().keyPressEvent(event)
 
     def mousePressEvent(self, event):
@@ -1270,6 +1281,8 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
     def _set_depth_cue(self, program):
         """LevelViewer supplies area haze; standalone model views leave it off."""
         program.setUniformValue('hazeMode', 0)
+        if program is self.shader_program:
+            program.setUniformValue('plainTextures', not self.colours_action.isChecked())
 
     def initializeGL(self):
         GL.glClearColor(0.1, 0.1, 0.1, 1.0)
@@ -1622,6 +1635,35 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         self.vao.bind()
         self.shader_program.setUniformValue("texelClass", 0)
         self.shader_program.setUniformValue("blendWeight", 1.0)
+        if self.looks and self.looks.lines_only:
+            self.looks.draw_lines()
+        else:
+            self._draw_faces()
+            if self.looks and self.wireframe_action.isChecked():
+                self.looks.draw_lines()
+                self.shader_program.setUniformValue("useTextures", textured)
+        self.vao.release()
+        self._draw_empty_markers()
+        # A saved GIF shows the model without the selection.
+        if not (self.transparent_background or getattr(self, "recording", False)):
+            self._draw_silhouette(textured)
+            self._draw_outline()
+        if self.show_origin:
+            # Drawn without a texture and at full alpha, because the marker is not part of the
+            # model.
+            self.shader_program.setUniformValue("useTextures", False)
+            self.shader_program.setUniformValue("alpha", 1.0)
+            self.origin_axes.draw(radius)
+        self.shader_program.release()
+        if not self.transparent_background:
+            # Blending leaves holes in the alpha, which show as wrong colours.
+            GL.glColorMask(GL.GL_FALSE, GL.GL_FALSE, GL.GL_FALSE, GL.GL_TRUE)
+            GL.glClearColor(0.0, 0.0, 0.0, 1.0)
+            GL.glClear(GL.GL_COLOR_BUFFER_BIT)
+            GL.glColorMask(GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE)
+
+    def _draw_faces(self):
+        """The model in the order of the game: solid faces, then those that blend."""
         self._draw_pass(transparent=False)
 
         # A semi-transparent face still has mostly solid texels, because the palette decides per
@@ -1648,25 +1690,6 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             GL.glDepthMask(GL.GL_TRUE)
             self.shader_program.setUniformValue("texelClass", 0)
             self.shader_program.setUniformValue("blendWeight", 1.0)
-        self.vao.release()
-        self._draw_empty_markers()
-        # A saved GIF shows the model without the selection.
-        if not (self.transparent_background or getattr(self, "recording", False)):
-            self._draw_silhouette(textured)
-            self._draw_outline()
-        if self.show_origin:
-            # Drawn without a texture and at full alpha, because the marker is not part of the
-            # model.
-            self.shader_program.setUniformValue("useTextures", False)
-            self.shader_program.setUniformValue("alpha", 1.0)
-            self.origin_axes.draw(radius)
-        self.shader_program.release()
-        if not self.transparent_background:
-            # Blending leaves holes in the alpha, which show as wrong colours.
-            GL.glColorMask(GL.GL_FALSE, GL.GL_FALSE, GL.GL_FALSE, GL.GL_TRUE)
-            GL.glClearColor(0.0, 0.0, 0.0, 1.0)
-            GL.glClear(GL.GL_COLOR_BUFFER_BIT)
-            GL.glColorMask(GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE)
 
     def _draw_between_passes(self):
         """Hook for a view that draws its own objects between the solid and the blended faces. It

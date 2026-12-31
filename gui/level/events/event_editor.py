@@ -1030,6 +1030,7 @@ class EventEditor(PlaybackMixin, SoundMixin, CodeMixin, PagesMixin, QDialog):
                 self, _tr('Handler code'), _tr('No native handler is associated with this entity.')
             )
             return
+        from game.builds import game_build
         from game.native_code import decomp_view, matching_sources
         from game.events.event_preview import native_code_at
 
@@ -1046,12 +1047,15 @@ class EventEditor(PlaybackMixin, SoundMixin, CodeMixin, PagesMixin, QDialog):
         except (OSError, ValueError):
             name = None
         c = decomp_view.function_text(tag, handler, name)
-        from game.native_code import fun_names, game_names
+        from game.native_code import fun_names, game_names, local_names
 
         name = game_names.shown(name or decomp_view.function_name(tag, handler), tag)
         c = game_names.shown(c, tag)
         c = fun_names.rename(c, self.exe, self.overlay) if c else c
         matching = matching_sources.handler_text(tag, handler)
+        if matching:
+            image = 'MAIN' if handler < game_build.current().overlay_base else tag.upper()
+            matching = game_names.shown(local_names.readable(matching, image), image)
         try:
             asm = native_code_at(self.exe, self.overlay, handler, 400, with_c=False)
         except ValueError as exc:

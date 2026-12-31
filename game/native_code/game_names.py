@@ -15,9 +15,28 @@ import resources
 _PATH = Path(resources.bundled('scripts', 'ghidra', 'tomba2_names.tsv'))
 # FUN_A0E__80114720, LAB_A0C__80124548, DAT_1f80024c, func_80109450. LAB_A0E__80125062_2 is 2 bytes further.
 _ADDRESS = re.compile(
-    r'\b(_?)(?:FUN|LAB|DAT|UNK|SUB|func|D|PTR(?:_\w+?)?)_(?:([A-Z0-9]+)__)?([0-9a-fA-F]{8})(?:_(\d))?\b(?:\._([123])_1_)?'
+    r'\b(_?)(?:FUN|LAB|DAT|UNK|SUB|func|handler|inl(?:_list\w*?)?|D|PTR(?:_[\w<>]+?)?)_(?:([A-Z0-9]+)__)?'
+    r'(?:0x)?([0-9a-fA-F]{8})(?:_(\d)|(?:_[a-f0-9]{4}){1,2}|_([a-z]\w*))?\b(?:\._([123])_1_)?'
 )
 
+# Ghidra gives each detached switch arm a namespace in C but only its
+# unqualified name in the index. The second caseD_0 belongs to another switch.
+_CASES = {
+    'switchD_8001caf8::caseD_0': 'f_UpdateArea0TiledBackgroundCase',
+    'switchD_8001caf8::caseD_1': 'f_FinishTiledBackgroundSwitch',
+    'switchD_8001dd00::caseD_0': 'f_HandleActorImpactCase',
+    'switchD_8003d5c4::caseD_20': 'f_AdvancePrimitiveColorStream',
+}
+_CASE_NAMES = dict(zip(('caseD_0', 'caseD_1', 'caseD_0 (2)', 'caseD_20'), _CASES.values()))
+_CASE = re.compile(r'\b(?:switchD_\w+::)?caseD_\w+\b')
+# f_UpdateTombaLedgeHangAction selects an overlay using src_CurrentArea.
+_LEDGE = {0x8010AC3C: 'A01', 0x801161EC: 'A04', 0x80114784: 'A06',
+          0x801136C4: 'A08', 0x8010B42C: 'A0A', 0x8010CDA4: 'A0C'}
+_CD_BRANCHES = {
+    0x8008BB94: 'f_ReportCdDirectoryNotFound', 0x8008C0E0: 'f_ContinueCdDirectoryCache',
+    0x8008CA44: 'f_ContinueCdReadOtherMode', 0x8008CA50: 'f_ContinueCdRead',
+    0x8008DA1C: 'f_FinishStreamCdInterrupt', 0x8008D4BC: 'f_ResumeStreamCdEmulation',
+}
 
 _WRONG_DATA = {}  # {image: {a wrong name of data: the right one}}, filled by _lists()
 
@@ -54,7 +73,7 @@ def _corrected(tag):
 def name_at(address, tag=None):
     """The name of `address` as image `tag` ('A0E', 'MAIN') has it, else MAIN.EXE's, else None."""
     lists = _lists()
-    for image in (tag, 'MAIN'):
+    for image in ((tag,) if tag == 'BOOT' else (tag, 'MAIN')):
         name = lists.get(image, {}).get(address)
         if name:
             return name
@@ -73,39 +92,85 @@ def _split_from(address, image):
     return _lists()[image][starts[n]] + '_Rest' if n >= 0 else None
 
 
-def shown(text, tag=None):
+def shown(text, tag=None, labeler=None):
     """`text` with each address that has a name replaced by it. `tag`: the image the code is in."""
     if not text:
         return text
     tag = tag and tag.upper()
+    if text in _CASE_NAMES:
+        return _CASE_NAMES[text]
+    labels = set(re.findall(r'^\s*(LAB_\w+):', text, re.M)) if 'LAB_' in text else set()
 
     def name(m):
+        if m[0] in labels:
+            return m[0]
         address = int(m[3], 16) + int(m[4] or 0)
-        if m[5]:  # one byte of the variable, which can have a name of its own
-            byte = name_at(address + int(m[5]), m[2] or tag)
+        if m[0].startswith('func_'):
+            if address in _CD_BRANCHES and tag != 'BOOT':
+                return _CD_BRANCHES[address]
+            if tag == 'MAIN' and address in _LEDGE:
+                image = _LEDGE[address]
+                found = name_at(address, image)
+                if found:
+                    return f'{found}_{image}'
+        if m[6]:  # one byte of the variable, which can have a name of its own
+            byte = name_at(address + int(m[6]), m[2] or tag)
             if byte:
                 return byte
         found = name_at(address, m[2] or tag)
+        if not found and m[0].startswith('D_') and tag:
+            bank = 'Scratchpad' if address >> 16 == 0x1F80 else 'Memory'
+            found = f'g_{bank}_{address:08X}'
+        if not found and m[0].startswith(('inl_', 'func_', 'handler_')) and tag:
+            found = f'f_{tag}Routine_{address:08X}'
         if not found and m[0].startswith('FUN_'):
             found = _split_from(address, m[2] or 'MAIN')
-        rest = f'._{m[5]}_1_' if m[5] else ''
+        if found and m[5] and m[5] != 'inl':
+            found += '_' + m[5]
+        rest = f'._{m[6]}_1_' if m[6] else ''
         return m[1] + found + rest if found else m[0]
 
-    text = _ADDRESS.sub(name, text)
     wrong = _corrected(tag)
-    if wrong:
-        text = re.sub(r'\b(?:%s)\b' % '|'.join(wrong), lambda m: wrong[m[0]], text)
+
+    def symbols(code):
+        if 'caseD_' in code:
+            code = _CASE.sub(lambda m: _CASES.get(m[0], _CASE_NAMES.get(m[0], m[0])), code)
+        code = _ADDRESS.sub(name, code)
+        if wrong:
+            code = re.sub(r'\b(?:%s)\b' % '|'.join(wrong), lambda m: wrong[m[0]], code)
+        return code
+
+    if any(mark in text for mark in ('//', '/*', '"', "'")):
+        from game.native_code.matching_sources import _NON_CODE
+
+        parts, last = [], 0
+        for m in _NON_CODE.finditer(text):
+            parts.extend((symbols(text[last:m.start()]), m[0]))
+            last = m.end()
+        text = ''.join(parts) + symbols(text[last:])
+    else:
+        text = symbols(text)
+    if '{' in text or '(' in text or 'field_0x' in text:
+        from game.native_code.preview_names import annotate
+
+        return annotate(text, labeler)
     return text
 
 
 def data_names(text, tag=None):
     """[(name, address)] of the named data that `text` uses, in order: what shown() hides the address of."""
     out = {}
-    for m in _ADDRESS.finditer(text or ''):
+    from game.native_code.matching_sources import _NON_CODE
+
+    code = _NON_CODE.sub(' ', text or '')
+    labels = set(re.findall(r'^\s*(LAB_\w+):', code, re.M))
+    for m in _ADDRESS.finditer(code):
+        if m[0] in labels:
+            continue
         address = int(m[3], 16) + int(m[4] or 0)
-        if m[5] and name_at(address + int(m[5]), m[2] or tag):
-            address += int(m[5])
-        name = name_at(address, m[2] or tag)
+        if m[6] and name_at(address + int(m[6]), m[2] or tag):
+            address += int(m[6])
+        name = shown(m[0], tag).lstrip('_').split('.')[0] if m[0].startswith('D_') else name_at(address, m[2] or tag)
         if name and not name.startswith(('f_', 'NotCode_')):
             out.setdefault(name, address)
     return list(out.items())

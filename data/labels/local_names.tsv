@@ -1,5 +1,22 @@
 # Names for decompiled variables, chosen by hand: BIN (or MAIN), routine, Ghidra's name, new name (tab separated).
 # A variable that holds unrelated values one after another takes one name for each, in code order: ticks,frame
+MAIN	f_RunActorScriptInterpreter	iVar1	command_result
+MAIN	FUN_80064ba0	local_18	hang_input
+MAIN	caseD_20	param_1	color_adjustment
+MAIN	caseD_20	param_2	stream_position
+MAIN	caseD_20	param_3	stream_end
+MAIN	caseD_20	param_4	primitive
+A00	f_UpdateA00TombaWaterSurfaceMotion	uVar1	next_step
+A00	f_UpdateA00TombaWaterSurfaceMotion	sVar2	surface_offset,launch_speed,current_speed
+A00	f_UpdateA00TombaWaterSurfaceMotion	sVar3	next_speed,previous_speed
+A00	f_UpdateA00TombaWaterSurfaceMotion	sVar4	accelerated_speed
+A00	f_UpdateA00TombaWaterSurfaceMotion	iVar5	speed_excess
+A00	f_UpdateA00TombaWaterSurfaceMotion	iVar6	speed_delta,scaled_delta,cosine,sine,scaled_height
+A00	f_UpdateA00TombaWaterSurfaceMotion	uVar7	reduced_speed,splash_frame_mask
+A00	f_UpdateA00TombaWaterSurfaceMotion	auStack_20	splash_position
+A00	f_UpdateA00TombaWaterSurfaceMotion	local_1e	splash_x
+A00	f_UpdateA00TombaWaterSurfaceMotion	local_1a	splash_y
+A00	f_UpdateA00TombaWaterSurfaceMotion	local_16	splash_z
 A0A	f_UpdateEvilPigBattleTextureAnimation	bVar1	ticks_left,frame
 A0A	f_UpdateEvilPigBattleTextureAnimation	puVar2	timer_to_clear
 A0A	f_UpdateEvilPigBattleTextureAnimation	pcVar3	script_pos

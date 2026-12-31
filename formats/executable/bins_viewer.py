@@ -137,6 +137,14 @@ class BinsViewer(QWidget):
             item.setForeground(QBrush(QColor("gray")))
         return item
 
+    def open_image(self, tag):
+        """Select the overlay `tag` ('A02') in the list, which shows its code."""
+        root = self.tree_model.invisibleRootItem()
+        for row in range(root.rowCount()):
+            item = root.child(row)
+            if item.data(BIN_LOCATION_ROLE).upper() == tag + '.BIN':
+                self.tree.setCurrentIndex(item.index())
+
     def _on_tree_selection_changed(self):
         selected = self.tree.selectionModel().selectedIndexes()
         if not selected:

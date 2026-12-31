@@ -134,7 +134,7 @@ class Reader:
         return dict(
             model=model, poses=poses, pivots=pivots, hidden=hidden, fades=fades, loop=loop, clips=clips,
             number=number, vram=self._textures(files[stage.area], chunk), chunk=chunk,
-            playing=take.playing or stage.playing(actor, number),
+            playing=take.playing or stage.playing(actor, number), animations=take.animations,
             ghost=ghost, cards=cards, floor=take.floor, events=take.events, impacts=take.impacts, pcm=pcm, audio_error=error,
         )
 
@@ -251,6 +251,7 @@ class CharacterPreview(QWidget):
         self.tick = 0
         self.then = None  # called with the next result that is shown
         self.heard = {}  # {(character, action): [(sound, pitch)] in the order they were played}
+        self.danced = {}  # {(character, action): [what Stage.playing() gives] in the order they were played}
 
     def show_character(self, name):
         if name == self.name and self.result:
@@ -278,16 +279,22 @@ class CharacterPreview(QWidget):
         menu = QMenu(self)
         menu.addAction(_tr('Go to animation in IDX'))
         if menu.exec(self.clip_box.mapToGlobal(point)):
-            self.go_to_animation()
+            self.go_to_animation(wanted=self.clip_box.currentData())
 
     def sounds_of(self, action):
         """[(sound, pitch)] an action has played here, or None before it was shown."""
         return self.heard.get((self.name, action))
 
-    def go_to_animation(self, action=None):
-        """Open the animation of an action, or of the clip in the list, in the Indexed View."""
+    def animations_of(self, action):
+        """The numbers of the animations an action has played here, or [] before it was shown."""
+        return [number for _address, number, _step in self.danced.get((self.name, action), ())]
+
+    def go_to_animation(self, action=None, wanted=None):
+        """Open the animation of an action, or of the clip in the list, in the Indexed View. An action can
+        play more than one: `wanted` is the number of one of them."""
         def go(result):
-            address, _number, step = result['playing']
+            entries = [result['playing'], *(playing for _tick, playing in result['animations'])]
+            address, _number, step = next((entry for entry in entries if entry[1] == wanted), entries[0])
             if address is None or not self.owner.show_animation(result['chunk'], address, step):
                 self.note.setText(_tr('The file of this animation is not known.'))
 
@@ -308,7 +315,8 @@ class CharacterPreview(QWidget):
     def refresh(self):
         """Read the character again, after its files changed."""
         if self.name:
-            self._ask(self.clip_box.currentData())
+            action = (self.wanted or self.shown or (None,) * 4)[3]
+            self._ask(self.clip_box.currentData(), None if isinstance(action, Speech) else action)
 
     def _clear(self):
         self.timer.stop()
@@ -464,8 +472,10 @@ class CharacterPreview(QWidget):
                 control.setValue(0)
         self.frame.setSuffix(f' / {end}')
         self.timeline.setVisible(end > 0)
+        self._follow(0)
         if action and not speech:
             self.heard[self.name, action] = [(n, pitch) for _tick, n, pitch, _volume in result['events']]
+            self.danced[self.name, action] = list(dict.fromkeys(playing for _tick, playing in result['animations']))
         cues = [f'{t} · 0x{n:02X}' for t, n, *_ in result['events']]
         self.slider.setToolTip('\n'.join(cues))
         area = self.owner._area_names().get(result['chunk'], f"AREA_{result['chunk']:02X}")
@@ -609,6 +619,15 @@ class CharacterPreview(QWidget):
         self.view.hidden_groups = set(self.result['hidden'][tick])
         self.view.fades = self.result['fades'][tick]
         self.view.set_pose(self.result['poses'][tick], self.result['pivots'])
+        self._follow(tick)
+
+    def _follow(self, tick):
+        """The list shows the animation an action plays at this tick."""
+        number = next((p[1] for first, p in reversed(self.result['animations']) if first <= tick), None)
+        at = -1 if number is None else self.clip_box.findData(number)
+        if at >= 0 and not self.clip_box.view().isVisible():
+            with QSignalBlocker(self.clip_box):
+                self.clip_box.setCurrentIndex(at)
 
     def _step(self):
         tick = int((monotonic() - self.epoch) * 30)

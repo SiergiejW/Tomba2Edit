@@ -99,6 +99,7 @@ def clamped_background_pitch(camera_pitch, vertical_span, field_of_view=FIELD_OF
 class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
     """One area on screen, and what is picked out of it."""
 
+    HAS_LOOKS = False
     shared_palettes = True
     IDS_BY_VIEW = True  # whether the Num views turn the collider IDs on and off
 
@@ -275,8 +276,6 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
         )
         self.drawmap_action.toggled.connect(self._configure_drawmap)
         self.toolbar.insertAction(self.background_action, self.drawmap_action)
-        self.colours_action = QAction(_tr("Vertex Colors"), self, checkable=True, checked=True)
-        self.wireframe_action = QAction(_tr("Wireframe"), self, checkable=True)
         for action in (self.texture_mode_action, self.colours_action, self.wireframe_action):
             action.toggled.connect(lambda _on: self.views.follow_ticks())
         self._drawmap = None

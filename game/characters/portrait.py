@@ -217,6 +217,8 @@ class Stage:
         self.idx = str(idx)
         with open(overlay, 'rb') as file:
             self.overlay = file.read()
+        with open(exe, 'rb') as file:
+            self.exe = file.read()
         self.chunk = chunk = area + 4 + (PURIFIED_OFFSET if purified else 0)
         self.world = world = actor_sim.World(
             str(exe), str(overlay), str(dat), str(idx), chunk, area, purified=purified

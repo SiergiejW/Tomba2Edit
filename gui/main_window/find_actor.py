@@ -17,12 +17,9 @@ from PyQt6.QtWidgets import (
 
 from game.builds import game_build
 from game.events import event_script
+from game.characters import tomba_moves
 from game.native_code import code_index, game_names, routine_users
 from gui.i18n import tr as _tr
-from gui.main_window.routine_player import RoutinePlayer
-
-
-TOMBA_FRAME = 0x80059D28  # f_UpdateTombaFrame
 
 
 def actors_of(scene, image, name):
@@ -163,15 +160,17 @@ class FindActorMixin:
         if not self.dat_file:
             QMessageBox.information(self, _tr('No disc open'), _tr('Open an ISO or a CD folder first.'))
             return
-        name = next(name for name, at in code_index.routines('MAIN') if at == TOMBA_FRAME)
+        name = next(name for name, at in code_index.routines('MAIN') if at == tomba_moves.FRAME)
         self.play_routine('MAIN', name)
 
     def play_routine(self, image, name):
-        """Open the window that runs a routine with its actor, or show the routine in it."""
-        player = getattr(self, '_routine_player', None)
-        if player is None:
-            player = self._routine_player = RoutinePlayer(self)
-        player.show_routine(image, name)
-        player.show()
-        player.raise_()
-        player.activateWindow()
+        """Show a routine in the MAIN.EXE or BINs tab and run it in the player there."""
+        viewer = self.mainexe_viewer if image == 'MAIN' else self.bins_viewer
+        view = viewer.code_view
+        if image != 'MAIN':
+            viewer.open_image(image)
+        self.main_tabs.setCurrentWidget(viewer)
+        viewer.tabs.setCurrentWidget(view)
+        if view.tag == image:
+            view.select(name)
+        view.player.play(image, name)

@@ -1,7 +1,7 @@
 """Tomba's moves, made by his own code from button input on the ground of a level."""
 
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from game.builds import game_build
 from game.characters import showcase, sounds
@@ -10,9 +10,11 @@ from game.simulation import actor_sim as sim
 from gui.i18n import N_
 
 AREA = 0  # where he is shown for a routine of MAIN.EXE; in the towns he can neither jump nor attack
-RIGHT, JUMP, DASH, ATTACK = 0x20, 0x4000, 0x2000, 0x8000  # bits of the pad
+RIGHT, LEFT, JUMP, DASH, ATTACK = 0x20, 0x80, 0x4000, 0x2000, 0x8000  # bits of the pad
+EDGE = 60  # a drop of the floor larger than this is a ledge
 BINDINGS = {0x1F800170: DASH, 0x1F800172: JUMP, 0x1F800174: ATTACK}
 PRESSED, HELD = 0x800E7E68, 0x800ECF54
+FRAME = 0x80059D28  # f_UpdateTombaFrame
 ALLOCATE_ATTACK = 0x8007A464  # f_AllocateAttackActorAtPosition
 FREE_ATTACKS = 0x800F2410  # how many attack actors are left
 ATTACK_POOL = 1
@@ -109,6 +111,29 @@ def stand(stage, exe):
     world._map_cache = None
     actor = world.by_address[sim.PLAYER]
     return None if actor.dead or not world.mem.read(sim.PLAYER + GROUND_CONTACT, 1) else actor
+
+
+def _drop(world, move, budget):
+    """How far he ends below the place where he starts."""
+    before = world.snapshot()
+    try:
+        first = world._position(sim.PLAYER)[1]
+        for _tick in run(world, move, budget):
+            pass
+        return world._position(sim.PLAYER)[1] - first
+    finally:
+        world.restore(before)
+
+
+def on_the_level(world, budget):
+    """The moves, to the left if there is a ledge on the right of the entrance."""
+    turned = [
+        replace(move, keys=tuple((a, b, keys & ~RIGHT | LEFT if keys & RIGHT else keys) for a, b, keys in move.keys))
+        for move in MOVES
+    ]
+    ahead = [n for n, move in enumerate(MOVES) if turned[n] != move]
+    left = any(_drop(world, MOVES[n], budget) > EDGE for n in ahead)
+    return [move for n, move in enumerate(turned if left else MOVES) if n not in ahead or _drop(world, move, budget) <= EDGE]
 
 
 def run(world, move, budget):

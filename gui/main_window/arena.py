@@ -72,6 +72,8 @@ class Arena(SMSTViewer):
             self.hidden_groups = everything - {group for group, own in self.fades.items() if own == colour} | mask
             self._fading = colour
             if blend is None:  # the texels that are never see-through
+                if not self.texture_mode_enabled:
+                    continue  # without a texture they are all see-through
                 GL.glBlendColor(*colour, 1.)
                 GL.glBlendFuncSeparate(GL.GL_CONSTANT_COLOR, GL.GL_ZERO, GL.GL_ONE, GL.GL_ZERO)
             super()._draw_pass(True, blend)

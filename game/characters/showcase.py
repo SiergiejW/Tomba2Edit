@@ -186,6 +186,8 @@ class Take:
         self.action, self.boss = action, boss
         self.hold = self.turn = None
         self.playing = None  # what Stage.playing() gives for the first animation of the action
+        self.animations = []  # (tick, that) for each animation the action changes to
+        self._step = None
         self.floor = None  # of a boss: how far it is under the place where the action starts
         self.shadows = []  # the polygon of the shadow at each tick, or None
         self.events = []
@@ -263,6 +265,17 @@ class Take:
                 self.world.cpu.hooks[address] = previous
         self.world.part_owner = self.owners
 
+    def _note_animation(self, tick):
+        """Adds the animation the actor plays now, if it is another one than before."""
+        read, at = self.world.mem.read, self.actor.address
+        step = read(at + sim.BANK, 4), read(at + sim.ANIM_STEP, 4)
+        if step == self._step:
+            return
+        self._step = step
+        playing = self.stage.playing(self.actor)
+        if playing[1] is not None and (not self.animations or self.animations[-1][1] != playing):
+            self.animations.append((tick, playing))
+
     def capture(self, shift, out):
         w = self.world
         self.body = out[-1]
@@ -270,6 +283,7 @@ class Take:
         if not self.actor.dead:
             if self.playing is None or self.playing[1] is None and self.tick < 8:
                 self.playing = self.stage.playing(self.actor)
+            self._note_animation(len(out) - 1)
             if self.hold:
                 parts.extend(self.hold.place(shift))
         shadow = self.shadow if self.boss else self.own_shadow

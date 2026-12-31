@@ -16,17 +16,29 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from game.native_code import code_index, game_names
+from game.native_code import code_index, game_names, routine_users
 from gui.i18n import tr as _tr
 from gui.level.events import c_syntax
 
 NAME, KIND = Qt.ItemDataRole.UserRole, Qt.ItemDataRole.UserRole + 1
 LINE = Qt.ItemDataRole.UserRole + 2
+USES, PREVIEW = 2, 3  # columns
+
+
+class RoutineItem(QTreeWidgetItem):
+    def __lt__(self, other):
+        """Uses is sorted as a number."""
+        column = self.treeWidget().sortColumn()
+        mine, others = self.text(column), other.text(column)
+        if column == USES:
+            return int(mine or 0) < int(others or 0)
+        return mine < others
 
 
 class BinsCodeView(QWidget):
     find_actor = pyqtSignal(str, str)  # image, routine
     play_routine = pyqtSignal(str, str)
+    routine_shown = pyqtSignal(str, str)  # the routine is '' when none is selected
 
     def __init__(self):
         super().__init__()
@@ -39,9 +51,11 @@ class BinsCodeView(QWidget):
         self.filter.setPlaceholderText(_tr('Filter routines'))
         self.filter.textChanged.connect(self._filter)
         self.list = QTreeWidget()
-        self.list.setHeaderLabels([_tr('Routine'), _tr('Address'), _tr('Uses')])
+        self.list.setHeaderLabels([_tr('Routine'), _tr('Address'), _tr('Uses'), _tr('Preview')])
         self.list.setRootIsDecorated(False)
         self.list.setUniformRowHeights(True)
+        self.list.setSortingEnabled(True)
+        self.list.sortByColumn(1, Qt.SortOrder.AscendingOrder)
         self.list.currentItemChanged.connect(lambda item, _: item and self.show_routine(item.data(0, NAME)))
         self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.list.customContextMenuRequested.connect(lambda at: self._menu(self.list, at))
@@ -76,17 +90,34 @@ class BinsCodeView(QWidget):
         rl.addLayout(bar)
         inner = QSplitter(Qt.Orientation.Vertical)
         inner.addWidget(self.code)
-        inner.addWidget(self.links)
-        inner.setSizes([500, 220])
+        self.bottom = QSplitter(Qt.Orientation.Horizontal)
+        self.bottom.addWidget(self.links)
+        inner.addWidget(self.bottom)
+        inner.setSizes([440, 360])
         rl.addWidget(inner, 1)
 
         split = QSplitter(Qt.Orientation.Horizontal)
         split.addWidget(left)
         split.addWidget(right)
-        split.setSizes([380, 700])
+        split.setSizes([450, 700])
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(split)
+
+    def set_player(self, widget):
+        """Put the player of the routines to the right of the connections."""
+        self.bottom.addWidget(widget)
+        self.bottom.setSizes([300, 400])
+
+    def select(self, name):
+        """Show a routine and mark it in the list."""
+        for row in range(self.list.topLevelItemCount()):
+            item = self.list.topLevelItem(row)
+            if item.data(0, NAME) == name:
+                item.setHidden(False)
+                self.list.setCurrentItem(item)
+                self.list.scrollToItem(item)
+        self.show_routine(name)
 
     def load(self, tag):
         """Fill the list with the routines of image `tag` ('A02', 'MAIN'); False when there are none."""
@@ -97,18 +128,27 @@ class BinsCodeView(QWidget):
         self.back.setEnabled(False)
         rows = code_index.routines(tag)
         callers = code_index.callers(tag) if rows else {}
+        playable = routine_users.playable()
+        self.list.setSortingEnabled(False)
         for name, address in rows:
             used = len(code_index.assets(name, tag))
-            item = QTreeWidgetItem([game_names.shown(name, tag), f'{address:08X}' if address else '', str(used) if used else ''])
+            item = RoutineItem([game_names.shown(name, tag), f'{address:08X}' if address else '', str(used) if used else ''])
             item.setData(0, NAME, name)
             item.setToolTip(0, _tr('Called by {0}').format(len(callers.get(name, ()))))
+            if (tag, name) in playable:
+                item.setText(PREVIEW, '▶')
+                item.setToolTip(PREVIEW, _tr('Play Routine can show it'))
+                item.setTextAlignment(PREVIEW, Qt.AlignmentFlag.AlignCenter)
             self.list.addTopLevelItem(item)
-        for column in (1, 2):
+        self.list.setSortingEnabled(True)
+        for column in (1, 2, PREVIEW):
             self.list.resizeColumnToContents(column)
         self.list.setColumnWidth(0, 230)
+        self.list.setColumnWidth(1, self.list.columnWidth(1) + 24)  # the sort arrow
         self.code.clear()
         self.links.clear()
         self.title.clear()
+        self.routine_shown.emit(tag, '')
         return bool(rows)
 
     def _menu(self, tree, at):
@@ -143,7 +183,7 @@ class BinsCodeView(QWidget):
         self._current = name
         self.back.setEnabled(bool(self._history))
         self.title.setText(game_names.shown(name, self.tag))
-        self.code.setPlainText(game_names.shown(body, self.tag))
+        self.code.setPlainText(game_names.shown(body, self.tag, self.labeler))
         self.links.clear()
         used = code_index.assets(name, self.tag)
         if used:
@@ -172,6 +212,7 @@ class BinsCodeView(QWidget):
             self.links.addTopLevelItem(top)
         self.links.expandAll()
         self.links.resizeColumnToContents(0)
+        self.routine_shown.emit(self.tag, name)
 
     def _follow(self, item, _column=0):
         name = item.data(0, NAME)

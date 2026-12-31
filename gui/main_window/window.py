@@ -7,6 +7,7 @@ mixins next to this file, listed in the bases below.
 import os
 import re
 import shutil
+import struct
 
 from PyQt6.QtCore import QSettings, Qt, QTimer
 from PyQt6.QtGui import QAction, QActionGroup, QIcon
@@ -76,6 +77,7 @@ from main import version
 from psx.vram_viewer import VRAMViewer
 from gui.main_window.find_actor import FindActorMixin
 from gui.main_window.common import _panel_player
+from gui.main_window.routine_player import RoutinePlayer
 from gui.main_window.tree import TreeMixin
 from gui.main_window.viewers import ViewerDispatchMixin
 from gui.main_window import edit_menu, recent
@@ -249,6 +251,9 @@ class MainWindow(
         for viewer in (self.mainexe_viewer, self.bins_viewer):
             viewer.code_view.find_actor.connect(self.find_actor)
             viewer.code_view.play_routine.connect(self.play_routine)
+            player = viewer.code_view.player = RoutinePlayer(self)
+            viewer.code_view.set_player(player)
+            viewer.code_view.routine_shown.connect(player.select)
         self.main_tabs = QTabWidget()
         self.level_panel = LevelEditorPanel()
         self.main_tabs.addTab(self.level_panel, _tr("Level Editor"))
@@ -886,6 +891,8 @@ class MainWindow(
         """
         # The Level Editor needs it too: its code decides which model an object has.
         self.mainexe_path = exe_path
+        self._code_titles = None
+        self._tomba_clips = None
         # The build decides where every routine and variable is.
         build = game_build.use(exe_path)
         print(f"Code build: {build.label}")
@@ -919,6 +926,20 @@ class MainWindow(
 
     def _code_asset_label(self, kind, number):
         """A name for an asset a routine of an overlay uses, when one is known."""
+        if kind in ("Item", "Event") and self.mainexe_path:
+            if self._code_titles is None:
+                from pathlib import Path
+                from formats.sprites.pickup_art import item_names
+                from game.events.event_script import event_titles
+
+                try:
+                    self._code_titles = {
+                        "Item": item_names(self.mainexe_path),
+                        "Event": event_titles(Path(self.mainexe_path).read_bytes()),
+                    }
+                except (OSError, ValueError, struct.error):
+                    self._code_titles = {"Item": {}, "Event": {}}
+            return self._code_titles[kind].get(number)
         if kind != "Tomba animation":
             return None
         try:

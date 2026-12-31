@@ -3,8 +3,8 @@
 The compiler kept no names, so these are derived from what the code does with a variable: the field
 it is read from, the routine whose result it holds, the parameter it is passed as, how it counts.
 Ghidra also reuses one variable for unrelated values. Those are separated first: an assignment and
-the uses it can reach form one group, and each group gets its own name. A variable with no evidence
-keeps Ghidra's name. The declaration shows the original name in a comment.
+the uses it can reach form one group, and each group gets its own name. In the previews, storage
+and type provide a last resort. The declaration shows the original name in a comment.
 
 data/labels/local_names.tsv has names chosen by hand, which take precedence.
 """
@@ -13,10 +13,12 @@ from collections import Counter
 from functools import lru_cache
 import re
 
+from game.native_code import game_names
 import resources
 
 GENERATED = re.compile(
-    r'(?:[a-z]+Var\d+|[a-z]*TVar\d+|param_\d+|local_[0-9a-f]+|a[a-zA-Z]*Stack_[0-9a-f]+'
+    r'(?:[a-zA-Z]+Var\d+|param_\d+|local_(?:res)?[0-9a-f]+|[a-zA-Z]+StackX?_?[0-9a-f]+'
+    r'|unaff_(?:s\d|retaddr)|extraout_var(?:_\d+)?|in_(?:(?:stack|register)_[0-9a-f]+|[avtk]\d|hi|lo|at|zero)'
     r'|(?:a|r0|r1|v0)(?:_\d\d)?|arg\d+|(?:temp|var)_[a-z]\w*)$'
 )
 _TOKEN = re.compile(
@@ -39,9 +41,13 @@ ACTOR = {
     0x02: 'kind', 0x03: 'variant', 0x04: 'state', 0x05: 'phase', 0x06: 'subphase', 0x07: 'step',
     0x10: 'linked_actor', 0x1C: 'callback', 0x28: 'object_flags',
     0x2C: 'pos_x', 0x2E: 'pos_x', 0x30: 'pos_y', 0x32: 'pos_y', 0x34: 'pos_z', 0x36: 'pos_z',
-    0x40: 'timer', 0x44: 'speed', 0x48: 'velocity_x', 0x4A: 'velocity_y', 0x4C: 'velocity_z',
+    0x29: 'ground_contact', 0x2B: 'item_contact', 0x38: 'animation_controller', 0x3C: 'model_resource',
+    0x40: 'timer', 0x42: 'action_timer', 0x44: 'speed', 0x46: 'animation_id',
+    0x48: 'velocity_x', 0x4A: 'velocity_y', 0x4C: 'velocity_z',
     0x54: 'rot_x', 0x56: 'yaw', 0x58: 'rot_z', 0x68: 'item_id', 0x6A: 'interior_id',
-    **dict.fromkeys(range(0xC0, 0x100, 4), 'part'),
+    0x6C: 'script_command', 0x70: 'script_active', 0x71: 'script_flags', 0x72: 'script_arg_1',
+    0x76: 'script_arg_3', 0x78: 'script_step', 0x79: 'animation_complete', 0x7C: 'animation_table',
+    **{at: f'model_part_{(at - 0xC0) // 4}' for at in range(0xC0, 0x100, 4)},
 }  # fmt: skip
 # Fields the pickup layout names after pickups, although every actor uses them.
 _FIELDS = {
@@ -72,10 +78,11 @@ _ARGUMENTS = {
     'gte_ldv0': ('vertex',), 'gte_ldv3': ('vertex_a', 'vertex_b', 'vertex_c'),
     'gte_stsxy3_gt3': ('packet',), 'gte_stsxy3_gt4': ('packet',), 'gte_stopz': ('gte_result',), 'gte_stflg': ('gte_result',),
     'gte_stotz': ('depth',), 'gte_stFLAG': ('gte_flags',), 'AddPrim': ('ot', 'packet'), 'addPrim': ('ot', 'packet'),
-    'f_PlaySoundEffect': ('sound_id', 'volume', 'pitch'), 'f_SetActorAnimation': ('actor', 'animation_id', 'blend_frames'),
+    'f_PlaySoundEffect': ('sound_id', 'pitch_offset', 'volume_offset'), 'f_SetActorAnimation': ('actor', 'animation_id', 'blend_frames'),
     'f_SetActorAnimationIfChanged': ('actor', 'animation_id', 'blend_frames'),
     'f_SpawnTransientEffect': ('effect_id',), 'f_SpawnTransientEffectAtFixedPosition': ('effect_id', 'position'),
     'f_SpawnTransientEffectAtShortPosition': ('effect_id', 'position'),
+    'f_SpawnFlaggedTransientEffectAtFixedPosition': ('effect_id', 'position', 'draw_depth'),
     'f_SetCameraFocusPosition': ('position',), 'f_StartEvent': ('event_id',),
 }  # fmt: skip
 _BY_TYPE = {
@@ -721,7 +728,7 @@ class _Namer:
         if re.match(r'[A-Za-z_]', T[a]) and T[a + 1] == '(' and self.match[a + 1] == b - 1:
             if re.match(r'(CONCAT|SUB|ZEXT|SEXT)\d', T[a]):
                 return None
-            return _from_routine(T[a])
+            return _from_routine(game_names.shown(T[a], self.tag) if T[a].startswith(('FUN_', 'func_')) else T[a])
         return self._access(a, b)
 
     def _scaled(self, left, right):
@@ -780,6 +787,8 @@ class _Namer:
         return 'condition'
 
     def _global(self, name):
+        if name.startswith(('DAT_', 'PTR_', 'LAB_', 'D_', 'UNK_')):
+            name = game_names.shown(name, self.tag)
         m = re.match(r'(?:src|g)_(?:sp_)?(\w+)$', name)
         if not m or re.match(r'(DAT|PTR|UNK|LAB)_', m[1]):
             return None
@@ -1066,6 +1075,53 @@ class _Namer:
             places[v] += 1
         return self._unique(final)
 
+    def _role(self, k):
+        """Only use these weaker hints after propagating the more specific names between groups."""
+        v, uses = self.groups[k]
+        T, kind = self.T, self._type(k)
+        if v.startswith(('in_', 'unaff_', 'extraout_')):
+            return _storage(v, kind)
+        if not uses:
+            return 'unused_input' if v in self.r.params else 'unused_local'
+        if self._returned(k):
+            return 'result'
+        for n in uses:
+            if T[n - 1] == '[' and T[n + 1] == ']':
+                return 'index'
+            if T[n - 2:n] == ['switch', '(']:
+                return 'selector'
+            if T[n - 1] in ('<<', '>>'):
+                return 'shift_count'
+            if T[n - 1] == '&' and T[n - 2] not in ('(', ',', '=', ';'):
+                return 'mask'
+        if '*' in kind:
+            return _storage(v, kind)
+        for n in uses:
+            span = self._assigned(n)
+            if not span:
+                continue
+            a, b = self._strip(*span)
+            if T[a:a+2] == ['(', '*'] and T[self.match[a]+1] == '(' and T[b-1] == ')':
+                return 'callback_result'
+            for ops, roles in (
+                ({'&', '|', '^'}, {'&': 'masked_bits', '|': 'combined_bits', '^': 'toggled_bits'}),
+                ({'<<', '>>'}, {'<<': 'shifted_left', '>>': 'shifted_right'}),
+                ({'+', '-'}, {'+': 'sum', '-': 'difference'}),
+                ({'*', '/', '%'}, {'*': 'product', '/': 'quotient', '%': 'remainder'}),
+            ):
+                found = self._split(a, b, ops)
+                if found:
+                    return roles[T[found[-1]]]
+            if T[a] == '*':
+                return 'loaded_value'
+            if T[a] == '&':
+                return 'address'
+            if T[a + 1] == '(' and T[b - 1] == ')':
+                return 'call_result'
+        if any(T[n + 1] in ('&', '|', '^') for n in uses):
+            return 'bits'
+        return _storage(v, kind)
+
     def _unique(self, final):
         """One name per variable: groups of one variable may share a name, two variables may not."""
         T = self.T
@@ -1074,12 +1130,13 @@ class _Namer:
         }
         owner, out = {}, {}
         for k, (v, _g) in enumerate(self.groups):
-            name = final.get(k)
-            if not name:
-                continue
-            name = _snake(name)
-            if not name or not re.match(r'[a-z]', name) or len(name) > 32:
-                continue
+            name = _snake(final.get(k) or '')
+            if not re.match(r'[a-z]', name) or len(name) > 32 or GENERATED.fullmatch(name):
+                if not self.tag:
+                    continue
+                name = self._role(k)
+            elif name.startswith('field_'):
+                name = 'member_' + name[6:]
             if name == 'actor' and (name in taken or owner.get(name, v) != v):
                 name = 'other_actor'
             pick, n = name, 2
@@ -1092,6 +1149,28 @@ class _Namer:
             owner[pick] = v
             out[k] = pick
         return out
+
+
+def _storage(v, kind=''):
+    if v.startswith('unaff_'):
+        return 'saved_' + v[6:]
+    if v.startswith('in_stack_'):
+        return 'stack_input_' + format(int(v[9:], 16), 'x')
+    if v.startswith('in_'):
+        return 'incoming_' + v[3:]
+    if v.startswith('extraout_'):
+        return 'return_high_bits'
+    base = kind.split()[0] if kind else ''
+    word = {'u8': 'byte', 'byte': 'byte', 'uchar': 'byte', 'char': 'char', 'u16': 'word', 'ushort': 'word',
+            'u32': 'dword', 'uint': 'unsigned', 'int': 'int', 'short': 'short', 'bool': 'flag',
+            'code': 'callback'}.get(base, _BY_TYPE.get(base, 'data'))
+    if v.startswith('a') and 'Stack' in v:
+        return word + '_buffer'
+    if '*' in kind:
+        return word + ('_ptr_ptr' if kind.count('*') > 1 else '_ptr')
+    if v.startswith(('param_', 'arg')):
+        return word + '_input'
+    return word + '_value'
 
 
 def _rewrite(r, namer, names):
@@ -1110,18 +1189,21 @@ def _rewrite(r, namer, names):
             stars += 1
         text = (', ' + '*' * stars).join(all_names)
         edits.append((r.at[at], r.at[at] + len(v), text))
-        end = r.text.index('\n', r.at[at]) if '\n' in r.text[r.at[at] :] else len(r.text)
-        edits.append((end, end, f'  // {v}'))
+        end = r.text.find('\n', r.at[at])
+        if end != -1 and re.fullmatch(r'[^;]*;\s*', r.text[r.at[at]:end]):
+            edits.append((end, end, f'  // {v}'))
+        else:
+            edits.append((r.at[at] + len(v), r.at[at] + len(v), f' /* {v} */'))
     for n in range(r.body):
         t = r.tokens[n]
         if t in r.params and shown.get(t, [t])[0] != t:
-            edits.append((r.at[n], r.at[n] + len(t), shown[t][0]))
+            edits.append((r.at[n], r.at[n] + len(t), f'{shown[t][0]} /* {t} */'))
     # A parameter reused for other values: C has no second declaration for it, so say it.
     for v in r.params:
         extra = list(dict.fromkeys(shown.get(v, [])))[1:]
         if extra and r.tokens[r.body - 1] == ')':
             at = r.at[r.body] + 1
-            edits.append((at, at, f'  // {shown[v][0]} is reused as {", ".join(extra)}'))
+            edits.append((at, at, f'  /* {shown[v][0]} is reused as {", ".join(extra)} */'))
     text, last, out = r.text, 0, []
     for a, b, new in sorted(edits, key=lambda e: (e[0], e[1])):
         out += [text[last:a], new]
@@ -1135,10 +1217,13 @@ def readable(text, tag=None):
     image it is in. Unchanged when it cannot be read."""
     try:
         r = _Routine(text)
-        if not r.types:
-            return text
-        namer = _Namer(r, r.groups(), tag=tag)
-        text = _rewrite(r, namer, namer.run())
+        if r.types:
+            groups = r.groups()
+            if tag:
+                for v in r.types:
+                    groups.setdefault(v, [[]])
+            namer = _Namer(r, groups, tag=tag)
+            text = _rewrite(r, namer, namer.run())
         for (image, routine, name), chosen in _chosen().items():
             if (image, routine) == (tag, r.name) and not GENERATED.match(name):  # one that Ghidra did not number
                 text = re.sub(rf'\b{name}\b', chosen[0], text)

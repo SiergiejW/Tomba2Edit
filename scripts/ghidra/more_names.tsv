@@ -4122,3 +4122,153 @@ MAIN	801fe0dd	data	g_CooperativeData_801FE0DD	State used by f_StartCooperativeWo
 MAIN	801fe0de	data	g_CooperativeData_801FE0DE	State used by f_StartCooperativeWorker
 MAIN	801fe0e0	data	g_LoadTaskState	State used by f_LoadCurrentAreaRuntimeWorker, f_UpdateTombaEquipmentChangeAction, f_UpdateTombaClothesTransformationAction
 MAIN	801fea00	data	g_CooperativeWorkerSchedulerData	data used by f_InitializeCooperativeWorkerScheduler
+CRD	8018a024	data	g_SaveSlotDigit8	Copied into the save header by f_BuildSaveFileHeader
+CRD	8018a02c	data	g_SaveSlotDigitStrings	Copied into the save header by f_BuildSaveFileHeader
+CRD	8018a04c	data	g_SaveSlotDigitsTail	Copied into the save header by f_BuildSaveFileHeader
+CRD	8018a054	data	g_SaveTitleTemplate	Copied into the save header by f_BuildSaveFileHeader
+CRD	8018a084	data	g_SaveTitleTemplateTail	Copied into the save header by f_BuildSaveFileHeader
+CRD	8018a114	data	g_MemoryCardMessageFrame	f_DrawMemoryCardMessage argument to f_DrawWindowFrame
+CRD	8018fee4	data	g_SaveIconBlock0	Copied into the save header by f_BuildSaveFileHeader
+CRD	8018ff64	data	g_SaveIconBlock1	Copied into the save header by f_BuildSaveFileHeader
+CRD	8018ffe4	data	g_SaveIconBlock2	Copied into the save header by f_BuildSaveFileHeader
+CRD	80190064	data	g_SaveIconBlock3	Copied into the save header by f_BuildSaveFileHeader
+CRD	801900e4	data	g_SaveIconBlock4	Copied into the save header by f_BuildSaveFileHeader
+CRD	80190164	data	g_SaveIconBlock5	Copied into the save header by f_BuildSaveFileHeader
+DEMO	80107704	data	g_TitleChoiceCursorX	Title menu cursor, recorded demo selection and movie lookup by index
+DEMO	8010770c	data	g_RecordedDemoEntries	Title menu cursor, recorded demo selection and movie lookup by index
+DEMO	80107720	data	g_TitleMovieRecords	Title menu cursor, recorded demo selection and movie lookup by index
+GAME	80108f60	data	g_AreaModeByArea	Area mode lookup and camera transforms in f_SetUpAreaLoadingScene
+GAME	80108f78	data	g_LoadingCameraTransform	Area mode lookup and camera transforms in f_SetUpAreaLoadingScene
+GAME	80108f84	data	g_LoadingCameraTransformB	Area mode lookup and camera transforms in f_SetUpAreaLoadingScene
+GAME	80108f90	data	g_LoadingCameraTransformC	Area mode lookup and camera transforms in f_SetUpAreaLoadingScene
+MAIN	000000a0	func	f_BiosDispatchA0	Call through the BIOS vector in the library wrappers
+MAIN	000000b0	func	f_BiosDispatchB0	Call through the BIOS vector in the library wrappers
+MAIN	000000c0	func	f_BiosDispatchC0	Call through the BIOS vector in the library wrappers
+MAIN	0000df80	data	g_MemoryCardPatchCode	Target of _copy_memcard_patch and _patch_card
+MAIN	0000dffc	data	g_MemoryCardPatchWord	Target of _copy_memcard_patch and _patch_card
+MAIN	80008000	data	g_SaveHeaderValue7C	Value stored at +0x7C by f_BuildSaveFileHeader
+MAIN	800a2854	data	g_MenuTextOptions	Menu string pointer PTR_s_Options
+MAIN	800a2858	data	g_MenuTextLoadData	Menu string pointer PTR_s_Load_data
+MAIN	800a285c	data	g_MenuTextQuitGame	Menu string pointer PTR_s_Quit_game
+MAIN	800a2860	data	g_MenuTextSave	Menu string pointer PTR_s_Save_
+MAIN	800a286c	data	g_MenuTextContinue	Menu string pointer PTR_s_Continue
+MAIN	800a2870	data	g_MenuTextLoadData2	Menu string pointer PTR_s_Load_data
+MAIN	800a2874	data	g_MenuTextQuitGame2	Menu string pointer PTR_s_Quit_game
+MAIN	800a2878	data	g_MenuTextOkToQuitGame	Menu string pointer PTR_s_OK_to_quit_game_
+MAIN	800a2884	data	g_MenuTextSelectOptions	Menu string pointer PTR_s_Select_Options
+MAIN	800a2888	data	g_MenuTextMessages	Menu string pointer PTR_s_Messages
+MAIN	800a288c	data	g_MenuTextSound	Menu string pointer PTR_s_Sound
+MAIN	800a2890	data	g_MenuTextScreenAdjust	Menu string pointer PTR_s_Screen_adjust
+MAIN	800a2894	data	g_MenuTextControls	Menu string pointer PTR_s_Controls
+MAIN	800a2898	data	g_MenuTextSpeed	Menu string pointer PTR_s_Speed
+MAIN	800a28a4	data	g_MenuTextVoices	Menu string pointer PTR_s_Voices
+MAIN	800a28b0	data	g_MenuTextSpeakers	Menu string pointer PTR_s_Speakers
+MAIN	800a28b4	data	g_MenuTextStereo	Menu string pointer PTR_s_Stereo
+MAIN	800a28b8	data	g_MenuTextMonaural	Menu string pointer PTR_s_Monaural
+MAIN	800a28cc	data	g_MenuTextVertical	Menu string pointer PTR_s_Vertical
+MAIN	800a28d0	data	g_MenuTextHorizontal	Menu string pointer PTR_s_Horizontal
+MAIN	800a28d4	data	g_MenuTextVibration	Menu string pointer PTR_s_Vibration
+MAIN	800a28e0	data	g_MenuTextConfiguration	Menu string pointer PTR_s_Configuration
+MAIN	800a28e8	data	g_MenuTextAttack	Menu string pointer PTR_s_Attack
+MAIN	800a28f0	data	g_MenuTextSpecial	Menu string pointer PTR_s_Special
+MAIN	800a28f4	data	g_MenuTextSelect	Menu string pointer PTR_s__Select
+MAIN	800a28f8	data	g_MenuTextReturn	Menu string pointer PTR_s__Return
+MAIN	800a2900	data	g_MenuTextExit	Menu string pointer PTR_s__Exit
+MAIN	800a2914	data	g_MenuTextCheckingMemoryCard	Menu string pointer PTR_s_Checking_MEMORY_CARD___
+MAIN	800a2918	data	g_MenuTextMemoryCardNotFound	Menu string pointer PTR_s_MEMORY_CARD_not_found
+MAIN	800a291c	data	g_MenuTextMemoryCardNotFormatted	Menu string pointer PTR_s_MEMORY_CARD_not_formatted
+MAIN	800a2920	data	g_MenuTextOkToFormat	Menu string pointer PTR_s_OK_to_format_
+MAIN	800a2924	data	g_MenuTextFormatCompleted	Menu string pointer PTR_s_Format_completed
+MAIN	800a2928	data	g_MenuTextFileCorrupted	Menu string pointer PTR_s_File_Corrupted__Use_another_MEMO
+MAIN	800a292c	data	g_MenuTextSelectSlot	Menu string pointer PTR_s_Select_slot
+MAIN	800a2930	data	g_MenuTextNotEnoughSpace	Menu string pointer PTR_s_Not_enough_space
+MAIN	800a2934	data	g_MenuTextSelectFileToSave	Menu string pointer PTR_s_Select_file_to_save
+MAIN	800a2938	data	g_MenuTextOkToSave	Menu string pointer PTR_s_OK_to_save_
+MAIN	800a293c	data	g_MenuTextOverwriteFile	Menu string pointer PTR_s_Overwrite_file_
+MAIN	800a2940	data	g_MenuTextSavingGame	Menu string pointer PTR_s_Saving_game___
+MAIN	800a2944	data	g_MenuTextSaveError	Menu string pointer PTR_s_Save_Error_
+MAIN	800a2948	data	g_MenuTextSaveOk	Menu string pointer PTR_s_Save_OK
+MAIN	800a294c	data	g_MenuTextNoDataForTomba2	Menu string pointer PTR_s_No_data_for_Tomba_2
+MAIN	800a2950	data	g_MenuTextSelectFileToBeLoaded	Menu string pointer PTR_s_Select_file_to_be_loaded
+MAIN	800a2954	data	g_MenuTextOkToLoadThisFile	Menu string pointer PTR_s_OK_to_load_this_file_
+MAIN	800a2958	data	g_MenuTextTryAgain	Menu string pointer PTR_s_Try_again_
+MAIN	800a2964	data	g_MenuTextContinue2	Menu string pointer PTR_s_Continue
+MAIN	800a2968	data	g_MenuTextRestart	Menu string pointer PTR_s_Restart
+MAIN	800a296c	data	g_MenuTextQuitTrolley	Menu string pointer PTR_s_Quit_trolley
+MAIN	800a2970	data	g_MenuTextLoadingGame	Menu string pointer PTR_s_Loading_game___
+MAIN	800a2974	data	g_MenuTextLoadError	Menu string pointer PTR_s_Load_Error_
+MAIN	800a2978	data	g_MenuTextLoadCompleted	Menu string pointer PTR_s_Load_Completed
+MAIN	800a297c	data	g_MenuTextFormattingMemoryCard	Menu string pointer PTR_s_Formatting_MEMORY_CARD
+MAIN	800a2980	data	g_MenuTextMemoryCardFormatFailed	Menu string pointer PTR_s_MEMORY_CARD_format_failed
+MAIN	800a2988	data	g_MenuTextContinue3	Menu string pointer PTR_s_Continue
+MAIN	800a298c	data	g_MenuTextRestart2	Menu string pointer PTR_s_Restart
+MAIN	800a2990	data	g_MenuTextQuitKujara	Menu string pointer PTR_s_Quit_Kujara
+MAIN	800a2998	data	g_MenuTextNoSavedData	Menu string pointer PTR_s_No_saved_data
+MAIN	800a299c	data	g_MenuTextOkToCheckMaxData	Menu string pointer PTR_s_OK_to_check_max_data_
+MAIN	800a29a0	data	g_MenuTextCheckingData	Menu string pointer PTR_s_Checking_data
+MAIN	800a29a4	data	g_MenuTextErrorCheck	Menu string pointer PTR_s_Error_check
+MAIN	800a29a8	data	g_MenuTextCheckCompleted	Menu string pointer PTR_s_Check_completed
+MAIN	800a29b4	data	g_MenuTextTombaMemoryCardNowLoading	Menu string pointer PTR_s_Tomba_MEMORY_CARD_now_loading_
+MAIN	800a29b8	data	g_MenuTextCheckingTombaSaveData	Menu string pointer PTR_s_Checking_Tomba_save_data_Continu
+MAIN	800a29bc	data	g_MenuTextContinue4	Menu string pointer PTR_s_Continue
+MAIN	800a29c0	data	g_MenuTextRestart3	Menu string pointer PTR_s_Restart
+MAIN	800a3a50	data	g_MenuTextEquip	Menu string pointer PTR_s__Equip
+MAIN	800a3a58	data	g_MenuTextNote	Menu string pointer PTR_s__Note
+MAIN	800a3a5c	data	g_MenuTextMenu	Menu string pointer PTR_s__Menu
+MAIN	800a3a60	data	g_MenuTextClose	Menu string pointer PTR_s__Close
+MAIN	800a3a64	data	g_MenuTextSeparator	Menu string pointer PTR_s____
+MAIN	800a3a68	data	g_MenuTextAutomaticItemHelp	Menu string pointer PTR_s_Pink_items_are_used_automaticall
+MAIN	800a3a74	data	g_MenuTextAutomaticItemHelp2	Menu string pointer PTR_s_Pink_items_are_used_automaticall
+MAIN	800a3a7c	data	g_MenuTextEventListHelp	Menu string pointer PTR_s_List_of_events_that_have_occurre
+MAIN	800a3a80	data	g_MenuTextClearedEventHelp	Menu string pointer PTR_s_Gray_events_have_been_cleared__P
+MAIN	800a3a84	data	g_MenuTextEvent	Menu string pointer PTR_s_Event
+MAIN	800a3a88	data	g_MenuTextOccur	Menu string pointer PTR_s_Occur
+MAIN	800a3a8c	data	g_MenuTextClear	Menu string pointer PTR_s_Clear
+MAIN	800a3a94	data	g_MenuTextSection	Menu string pointer PTR_s_Section
+MAIN	800a3a9c	data	g_MenuTextPigBag	Menu string pointer PTR_s_Pig_bag
+MAIN	800a3aa0	data	g_MenuTextStatus	Menu string pointer PTR_s_Status
+MAIN	800a3aa4	data	g_MenuTextNormal	Menu string pointer PTR_s_Normal
+MAIN	800a3abc	data	g_MenuTextUsingThe	Menu string pointer PTR_s_Using_the_
+MAIN	800a3ac0	data	g_MenuTextCurrentStatus	Menu string pointer PTR_s_Current_status
+MAIN	800a3ac4	data	g_MenuTextSelectOperationHelp	Menu string pointer PTR_s_Select_the_operation_you_want_to
+MAIN	800a3ac8	data	g_MenuTextBackArrowHelp	Menu string pointer PTR_s_When_the_arrow_points_to_the_bac
+MAIN	800bf80e	data	g_TombaCutsceneControl	Shared cutscene control in the opening and story intro
+MAIN	800bf80f	data	g_CutsceneActorSync	Shared cutscene control in the opening and story intro
+OPN	1f800160	data	g_OpeningFocusX	Opening camera path and focus coordinates
+OPN	1f800162	data	g_OpeningFocusY	Opening camera path and focus coordinates
+OPN	1f800164	data	g_OpeningFocusZ	Opening camera path and focus coordinates
+OPN	1f80017c	data	g_OpeningSoundTick	Opening scene handover, animation and script arguments
+OPN	800bf9ed	data	g_OpeningSceneProgress	Opening scene handover, animation and script arguments
+OPN	8012da04	func	f_OpeningChildCallback	Opening scene handover, animation and script arguments
+OPN	801314b4	func	f_OpeningHingeExitStep1	f_UpdateOpeningModelPartHinge sound handle and calls before resetting phases, final part transform
+OPN	8013892c	func	f_OpeningHingeExitStep2	f_UpdateOpeningModelPartHinge sound handle and calls before resetting phases, final part transform
+OPN	80149e50	data	g_OpeningTurnScripts	Opening scene handover, animation and script arguments
+OPN	8014a270	data	g_HingeSoundHandle	f_UpdateOpeningModelPartHinge sound handle and calls before resetting phases, final part transform
+OPN	8014c808	data	g_OpeningHandoverFrames	Opening scene handover, animation and script arguments
+OPN	8014e4ec	data	g_OpeningCharacterAnimations	Opening scene handover, animation and script arguments
+OPN	8018d378	data	g_OpeningCharacterScript	Opening scene handover, animation and script arguments
+OPN	8018d390	data	g_OpeningCameraPath	Opening camera path and focus coordinates
+OPN	8018d470	data	g_OpeningFinalPartTransform	f_UpdateOpeningModelPartHinge sound handle and calls before resetting phases, final part transform
+SOP	1f800137	data	g_StoryIntroStartFlag	f_UpdateStoryIntro and f_LoadStoryIntroData
+SOP	1f800138	data	g_StoryIntroWorker	f_UpdateStoryIntro and f_LoadStoryIntroData
+SOP	800be0f0	data	g_StoryIntroBaseSector	f_UpdateStoryIntro and f_LoadStoryIntroData
+SOP	80108ff0	data	g_IntroSpinQuadBytes	Intro effect, background, palettes and scrolling credits draw routines
+SOP	8010c95c	data	g_StoryIntroCameraStart	Camera transforms, spawns and scripts referenced by the story intro actors
+SOP	8010c968	data	g_StoryIntroCameraStep2	Camera transforms, spawns and scripts referenced by the story intro actors
+SOP	8010c974	data	g_StoryIntroCameraStep5	Camera transforms, spawns and scripts referenced by the story intro actors
+SOP	8010c98c	data	g_StoryIntroActorDescriptors	Camera transforms, spawns and scripts referenced by the story intro actors
+SOP	8010c9b0	data	g_StoryIntroThirdModelParts	Camera transforms, spawns and scripts referenced by the story intro actors
+SOP	8010ca28	data	g_StoryIntroTombaScript	Camera transforms, spawns and scripts referenced by the story intro actors
+SOP	8010cab8	data	g_StoryIntroFloatingScript	Camera transforms, spawns and scripts referenced by the story intro actors
+SOP	8010cb08	data	g_StoryIntroSecondModelParts	Camera transforms, spawns and scripts referenced by the story intro actors
+SOP	8010cb80	data	g_StoryIntroSecondScript	Camera transforms, spawns and scripts referenced by the story intro actors
+SOP	8010cbd0	data	g_StoryIntroSecondFollowUpScript	Camera transforms, spawns and scripts referenced by the story intro actors
+SOP	8010cc08	data	g_IntroSpinQuadStream	Intro effect, background, palettes and scrolling credits draw routines
+SOP	8010d2fc	data	g_IntroPaletteAnimation	Intro effect, background, palettes and scrolling credits draw routines
+SOP	8010d320	data	g_IntroCreditLines	Intro effect, background, palettes and scrolling credits draw routines
+SOP	8010d390	data	g_IntroBackgroundCounters	Intro effect, background, palettes and scrolling credits draw routines
+SOP	8010d394	data	g_IntroCreditsY	Intro effect, background, palettes and scrolling credits draw routines
+SOP	8010d398	data	g_IntroFirstCredit	Intro effect, background, palettes and scrolling credits draw routines
+SOP	8010d39c	data	g_StoryIntroSecondAnimations	Camera transforms, spawns and scripts referenced by the story intro actors
+SOP	8010d490	data	g_StoryIntroHandItemFrames	Camera transforms, spawns and scripts referenced by the story intro actors
+MAIN	800a3a78	data	g_MenuTextSort	Menu string pointer for the Sort option

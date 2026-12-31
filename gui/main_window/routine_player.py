@@ -1,13 +1,14 @@
-"""The Play Routine window: a routine of the BINs or MAIN.EXE tab, run in a loop with an actor that uses
-it, and with the effects and other actors it creates."""
+"""Play Routine, a part of the code view: a routine of the BINs or MAIN.EXE tab, run in a loop with an
+actor that uses it, and with the effects and other actors it creates."""
 
 from pathlib import Path
 
-from PyQt6.QtWidgets import QDialog, QVBoxLayout
+from PyQt6.QtCore import QTimer
+from PyQt6.QtWidgets import QCheckBox, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from game.builds import game_build
 from game.characters import dialogues, portrait, routine_run, sounds, tomba_moves
-from game.native_code import game_names
+from game.native_code import game_names, routine_users
 from gui.i18n import tr as _tr
 from gui.level.scene.constants import PURIFIED_CHUNKS, PURIFIED_OFFSET
 from gui.main_window.character_preview import CharacterPreview, Reader
@@ -54,24 +55,40 @@ class RoutineReader(Reader):
             self.ground, self.found = None, {}
         if name not in self.found:
             self.found = {name: self._roles(files, name, area)}
+        found = self._first(name, member)
+        if found is None and member < 0 and name[0] == 'MAIN' and area != tomba_moves.AREA:
+            area = tomba_moves.AREA
+            self.found = {name: self._roles({area: files[area]}, name, area)}
+            found = self._first(name, member)
+        if found is None:
+            raise ValueError(self._why_nothing(files[area], name))
+        stage, index, role, (actor, frames, take, ran, way) = found
+        result = self._packed({stage.area: files[stage.area]}, stage, actor, take, frames, 0, source=source)
+        names = [_role_name(area, role) for _stage, role, _way in self.found[name]]
+        result.update(roles=names, role=index, chosen=role, ran=ran, way=way)
+        return result
+
+    def _first(self, name, member):
+        """(stage, index, role, what routine_run.play gives) of the first actor that shows something."""
         choices = self.found[name]
-        nothing = _tr('Nothing to show: this routine draws nothing, or no actor that can be set up here runs it.')
-        shown = None
         for index in range(len(choices)) if member < 0 else [member]:
+            stage, role, way = choices[index]
             try:
-                stage, *choice = choices[index]
-                shown = routine_run.play(stage, *choice)
-                break
+                return stage, index, role, routine_run.play(stage, role, way)
             except portrait.NoModel:
                 pass
-        if shown is None:
-            raise ValueError(nothing)
-        actor, frames, take, ran, way = shown
-        result = self._packed({stage.area: files[stage.area]}, stage, actor, take, frames, 0, source=source)
-        result.update(
-            roles=[_role_name(area, role) for _stage, role, _way in choices], role=index, chosen=choice[0], ran=ran, way=way
-        )
-        return result
+        return None
+
+    @staticmethod
+    def _why_nothing(paths, name):
+        address = routine_run.address_of(name)
+        if name[0] != 'MAIN' and address:
+            exe, overlay = (path.read_bytes() for path in paths[:2])
+            if routine_users.is_unused((exe, overlay), overlay, address):
+                return _tr(
+                    'Nothing to show: the game never uses this routine. Nothing in this level or in MAIN.EXE calls it.'
+                )
+        return _tr('Nothing to show: this routine changes nothing that can be seen, or no actor that can be set up here runs it.')
 
 
 def _role_name(area, role):
@@ -95,6 +112,8 @@ class RoutinePreview(CharacterPreview):
         super().__init__(owner, RoutineReader(), enemy=True)
         self.area = None
         self.member_box.hide()
+        self.bar.hide()
+        self.view.setMinimumSize(200, 120)
 
     def show_routine(self, image, name, area):
         self.area = area
@@ -104,6 +123,12 @@ class RoutinePreview(CharacterPreview):
         self.member_box.blockSignals(False)
         self.member_box.hide()
         self._pick_member()
+
+    def stop(self):
+        """Empty the preview."""
+        self.name = None
+        self._clear()
+        self.member_box.hide()
 
     def _pick_member(self, *_):
         if self.name:
@@ -165,19 +190,57 @@ class RoutinePreview(CharacterPreview):
         )
 
 
-class RoutinePlayer(QDialog):
-    def __init__(self, window):
-        super().__init__(window)
-        self.window_ = window
-        self.resize(760, 620)
-        self.preview = RoutinePreview(window)
-        layout = QVBoxLayout(self)
-        layout.addWidget(self.preview)
+class RoutinePlayer(QWidget):
+    """The player at the bottom right of a code view. It plays the selected routine when asked to, or at
+    once with Autoplay."""
 
-    def show_routine(self, image, name):
+    def __init__(self, window):
+        super().__init__()
+        self.window_ = window
+        self.preview = None  # made when it is first used
+        self.selected = self.played = None  # (image, routine)
+        self.button = QPushButton(_tr('Play Routine'))
+        self.button.setEnabled(False)
+        self.button.clicked.connect(lambda: self.play(*self.selected))
+        self.auto = QCheckBox(_tr('Autoplay'))
+        self.auto.setToolTip(_tr('Play each routine when it is selected in the list'))
+        self.auto.toggled.connect(self._later)
+        bar = QHBoxLayout()
+        bar.addWidget(self.button)
+        bar.addWidget(self.auto)
+        bar.addStretch(1)
+        self.space = QWidget()
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addLayout(bar)
+        layout.addWidget(self.space, 1)
+        self.wait = QTimer(self)  # so that going through the list does not start each one
+        self.wait.setSingleShot(True)
+        self.wait.setInterval(350)
+        self.wait.timeout.connect(lambda: self.play(*self.selected))
+
+    def select(self, image, name):
+        """The code view shows another routine."""
+        self.wait.stop()
+        self.selected = (image, name) if name else None
+        self.button.setEnabled(bool(name))
+        if self.preview and self.played != self.selected:
+            self.played = None
+            self.preview.stop()
+        self._later()
+
+    def _later(self):
+        if self.auto.isChecked() and self.selected and self.selected != self.played:
+            self.wait.start()
+
+    def play(self, image, name):
         """A routine of MAIN.EXE is run in the open level."""
-        self.setWindowTitle(_tr('Play Routine') + ' - ' + game_names.shown(name, image))
+        self.wait.stop()
+        if self.preview is None:
+            self.preview = RoutinePreview(self.window_)
+            self.layout().replaceWidget(self.space, self.preview)
+            self.space.deleteLater()
+            self.layout().setStretchFactor(self.preview, 1)
+        self.selected = self.played = image, name
         chunk = self.window_._chunk_of_image(image)
-        panel = self.window_.level_panel
-        area = 0 if chunk is None else panel._area_of(chunk)
-        self.preview.show_routine(image, name, area)
+        self.preview.show_routine(image, name, 0 if chunk is None else self.window_.level_panel._area_of(chunk))

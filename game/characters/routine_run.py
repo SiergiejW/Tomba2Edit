@@ -5,6 +5,8 @@ routine; if it never does, the routine is called directly for the actor on every
 
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
+import pickle
+import re
 import struct
 from time import monotonic
 
@@ -23,6 +25,8 @@ IDLE_TICKS, SCRIPT_TICKS = 40, 200
 SHORTEST, LONGEST, AFTER = 60, 200, 30  # ticks shown: at least, at most, after the last run of the routine
 ALL_STATES = tuple((life, action) for life in range(8) for action in range(256))
 SEARCH_TIME = 5  # seconds for all the actors of a routine
+OF_TOMBA = re.compile('Tomba|Weapon|Attack|Boomerang|Grappl|Blackjack|Swing')  # in the name of a routine
+OF_ACTOR = re.compile('Actor|Effect|Controller')
 STATE_WAY, IDLE_WAY, DIRECT_WAY, MOVE_WAY = 'state', 'idle', 'direct', 'move'
 
 
@@ -80,6 +84,14 @@ def cast(stage):
     return stage.cast
 
 
+def _runs_an_actor(stage, node, address):
+    """Whether a routine that no other one calls can be the update routine of an actor: the program has a
+    pointer to it, or its name says so (the game does not use all of them)."""
+    if any(routine_users.is_pointed_to(program, address) for program in (stage.overlay, stage.exe)):
+        return True
+    return bool(OF_ACTOR.search(game_names.shown(node[1], node[0])))
+
+
 def roles(stage, image, name):
     """The actors for a routine: those of the area first, then ones that only events create."""
     overlay = game_build.area_image(stage.area)
@@ -99,7 +111,7 @@ def roles(stage, image, name):
     if not out:
         for path in routine_users.ways(image, name, None, overlay, program):
             handler = address_of(path[0])
-            if handler:
+            if handler and _runs_an_actor(stage, path[0], handler):
                 out.append(Role(handler, None, tuple(path)))
         names = [(image, name), *(node for role in out for node in role.path)]
         if any('Tomba' in game_names.shown(routine, where) for where, routine in names):
@@ -107,27 +119,70 @@ def roles(stage, image, name):
     return out
 
 
-def moves(stage, exe, image, name):
-    """[(role, plan)] of Tomba's moves in which his code, or that of his weapon, runs a routine."""
-    world, target, out = stage.world, address_of((image, name)), []
+def _trace(stage, exe):
+    """(start, what runs while Tomba stands, [(move, what runs in it)]) with addresses of routines."""
+    if hasattr(stage, 'trace'):
+        return stage.trace
+    world, stage.trace = stage.world, None
     with _uncaptured(world):
         actor = tomba_moves.stand(stage, exe)
-    if actor is None or not target:
-        return []
-    start = sounds.Start(_now(stage, actor), through=ALL_STATES)
-    before = world.snapshot()
+    if actor is None:
+        return None
+    start, ran, watches = sounds.Start(_now(stage, actor), through=ALL_STATES), set(), {}
+    places = {address_of((image, name)) for image in ('MAIN', game_build.area_image(stage.area))
+              for name, _at in code_index.routines(image)} - {None}
+
+    def watch(at, first):
+        def run(cpu):
+            ran.add(at)
+            if first is None:
+                hooks.pop(at, None)  # once is enough, and each call of a hook takes time
+                return PASS
+            return first(cpu)
+
+        return run
+
+    def ran_in(move):
+        world.restore(before)
+        ran.clear()
+        hooks.update(watches)
+        for _tick in tomba_moves.run(world, move, BUDGET):
+            pass
+        return set(ran)
+
+    before, hooks = world.snapshot(), world.cpu.hooks
     try:
-        with tomba_moves.attacks(world), Watch(world, target) as watch:
-            # What runs while he only stands is shown in every move.
-            for move in tomba_moves.MOVES:
-                world.restore(before)
-                watch.runs = 0
-                if any(watch.runs for _tick in tomba_moves.run(world, move, BUDGET)):
-                    role = Role(0, None, ((image, name),), exe, True, move)
-                    out.append((role, Plan(MOVE_WAY, replace(start, ticks=move.ticks))))
+        with tomba_moves.attacks(world):
+            possible = tomba_moves.on_the_level(world, BUDGET)
+            held = {at: hooks.get(at) for at in places}
+            watches.update({at: watch(at, first) for at, first in held.items()})
+            standing = ran_in(tomba_moves.Move('', (), 60))
+            stage.trace = start, standing, [(move, ran_in(move)) for move in possible]
+            for at, first in held.items():
+                if first is None:
+                    hooks.pop(at, None)
+                else:
+                    hooks[at] = first
     finally:
         world.restore(before)
-    return out
+    return stage.trace
+
+
+def moves(stage, exe, image, name):
+    """[(role, plan)] of Tomba's moves that show a routine of his or of his weapons. One that also runs
+    while he stands belongs to no move, except his main routine, which has them all."""
+    target, trace = address_of((image, name)), _trace(stage, exe)
+    whole = target == game_build.current().main(tomba_moves.FRAME)
+    if not trace or not target or not whole and not OF_TOMBA.search(game_names.shown(name, image)):
+        return []
+    start, standing, ran_in = trace
+    if target in standing and not whole:
+        return []
+    return [
+        (Role(0, None, ((image, name),), exe, True, move), Plan(MOVE_WAY, replace(start, ticks=move.ticks)))
+        for move, ran in ran_in
+        if target in ran
+    ]
 
 
 def set_up(stage, role):
@@ -211,7 +266,7 @@ def _search(stage, actor, goal, states, ticks, aheads=AHEAD[:1], until=None):
     return None
 
 
-def _direct(stage, actor, target):
+def _direct(stage, actor, target, call=True):
     """(a routine in free memory that calls `target` for the actor, then poses it and moves its
     animation on, where it keeps the value `target` returned)"""
     world = stage.world
@@ -219,7 +274,7 @@ def _direct(stage, actor, target):
     value = world._alloc(4)
     world.mem.write(value, 4, 0)
     code = [0x27BDFFD8, 0xAFBF0020, 0xAFA40018]  # keep ra and the actor
-    for routine in filter(None, (target, transform, transform and sim.ADVANCE_SKELETAL)):
+    for routine in filter(None, (call and target, transform, transform and sim.ADVANCE_SKELETAL)):
         code += [0x8FA40018, 0x00002821, 0x00003021, 0x0C000000 | routine >> 2 & 0x3FFFFFF, 0]
         if routine == target:
             code += [0x3C010000 | value + 0x8000 >> 16, 0xAC220000 | value & 0xFFFF]
@@ -311,10 +366,10 @@ def choose(stage, found):
     return out
 
 
-def _shoot(stage, actor, target, way, ticks, move=None):
+def _shoot(stage, actor, target, way, ticks, move=None, call=True):
     """(frames, take, [ticks the routine ran at])"""
     world, start, ran = stage.world, way.start, []
-    handler, value = _direct(stage, actor, way.call) if way.call else (None, None)
+    handler, value = _direct(stage, actor, way.call, call) if way.call else (None, None)
     start = sounds.Start(start.state, ticks=ticks, ahead=start.ahead, through=start.through)
     action = sounds.Action('', start=start)
     take = tomba_moves.MoveTake(action, move) if move else showcase.Take(action)
@@ -336,9 +391,15 @@ def _shoot(stage, actor, target, way, ticks, move=None):
     return frames, take, ran
 
 
+def _looks(frames, take):
+    """All that is seen and heard, to compare two recordings."""
+    return pickle.dumps((frames, take.polys, take.events))
+
+
 def play(stage, role, way=None):
     """(actor, [parts of each tick], the take with the effects, [ticks at which the routine ran],
-    plan). Without a plan the routine is called directly. NoModel if nothing is drawn."""
+    plan). Without a plan the routine is called directly. NoModel if nothing is drawn, or if a routine
+    that is called directly changes nothing."""
     actor = set_up(stage, role)
     if actor is None:
         raise portrait.NoModel(_tr('This action could not be shown.'))
@@ -346,7 +407,13 @@ def play(stage, role, way=None):
     before = stage.world.snapshot()
     try:
         with tomba_moves.attacks(stage.world):
-            frames, take, ran = _shoot(stage, actor, address_of(role.path[-1]), way, way.start.ticks, role.move)
+            shoot = lambda call: _shoot(stage, actor, address_of(role.path[-1]), way, way.start.ticks, role.move, call)
+            frames, take, ran = shoot(True)
+            if way.call:
+                stage.world.restore(before)
+                still, without, _ran = shoot(False)
+                if _looks(frames, take) == _looks(still, without):
+                    raise portrait.NoModel(_tr('This action could not be shown.'))
     finally:
         stage.world.restore(before)
     ticks = way.start.ticks if role.move else max(SHORTEST, max(ran, default=0) + AFTER)

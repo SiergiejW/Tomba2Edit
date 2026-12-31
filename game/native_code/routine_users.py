@@ -5,25 +5,53 @@ routine in the level editor. The addresses are those of US retail, like the code
 from bisect import bisect_right
 from collections import deque
 from functools import lru_cache
+from pathlib import Path
 import re
 import struct
 
 import numpy as np
 
 from game.native_code import code_index
+import resources
 
 OVERLAY = 0x80108F9C
-PAIR = 16  # the most instructions between a lui and its addiu
+PAIR = 200  # the most instructions between a lui and its addiu
+JR_RA = (0x03E00008).to_bytes(4, 'little')
 BLOCK = 0x800  # the longest script or table that is searched back to its start
 _WORD = re.compile(r'\b[A-Za-z_]\w*|\b0x80[0-9a-f]{6}\b')
 _PLACE = re.compile(r'_?(?:LAB|DAT|UNK|PTR(?:_\w+?)?)_(?:[A-Z0-9]+__)?(80[0-9a-f]{6})(?:_(\d))?|(0x80[0-9a-f]{6})')
 
 
+@lru_cache(maxsize=None)
+def playable():
+    """{(image, routine): how Play Routine runs it} of the routines that show something."""
+    path = Path(resources.bundled('data', 'labels', 'playable_routines.tsv'))
+    if not path.is_file():
+        return {}
+    rows = (line.split('\t') for line in path.read_text(encoding='utf-8').splitlines() if line and line[0] != '#')
+    return {(image, name): way for image, name, way in rows}
+
+
+def is_unused(programs, own, address):
+    """Whether a routine of program `own`, loaded at OVERLAY, starts after the end of another one and no
+    program refers to it."""
+    at = address - OVERLAY
+    after_return = at >= 8 and own[at - 8 : at - 4] == JR_RA
+    return after_return and not any(is_referenced(data, address) for data in programs)
+
+
 def is_referenced(data, address):
-    """Whether program `data` calls `address`, jumps to it, or contains it as a pointer or a lui/addiu pair."""
-    words = np.frombuffer(data, '<u4', len(data) // 4)
+    """Whether program `data` calls `address`, jumps to it, or points to it."""
     target = (address & 0x0FFFFFFF) >> 2
-    if np.isin(words, (address, 0x0C000000 | target, 0x08000000 | target)).any():
+    words = np.frombuffer(data, '<u4', len(data) // 4)
+    return bool(np.isin(words, (0x0C000000 | target, 0x08000000 | target)).any()) or is_pointed_to(data, address)
+
+
+def is_pointed_to(data, address):
+    """Whether program `data` contains `address` as a pointer or a lui/addiu pair, as it does for the
+    routine of an actor."""
+    words = np.frombuffer(data, '<u4', len(data) // 4)
+    if (words == address).any():
         return True
     lui = 0x3C000000 | (address + 0x8000) >> 16 & 0xFFFF
     for at in np.nonzero((words >> 26 == 9) & (words & 0xFFFF == address & 0xFFFF))[0]:
