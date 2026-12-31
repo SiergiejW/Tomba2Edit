@@ -5343,6 +5343,7 @@ STRINGS = {
     'Called by {0}': 'Викликано {0}',
     'Calls': 'Викликає',
     'Connected to': 'Підключено до',
+    'Data': 'Дані',
     'Filter routines': 'Фільтри рутин',
     'Label': 'Мітка',
     'Listen to this track': 'Прослухати цей трек',

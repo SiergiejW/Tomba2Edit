@@ -1138,6 +1138,10 @@ def readable(text, tag=None):
         if not r.types:
             return text
         namer = _Namer(r, r.groups(), tag=tag)
-        return _rewrite(r, namer, namer.run())
+        text = _rewrite(r, namer, namer.run())
+        for (image, routine, name), chosen in _chosen().items():
+            if (image, routine) == (tag, r.name) and not GENERATED.match(name):  # one that Ghidra did not number
+                text = re.sub(rf'\b{name}\b', chosen[0], text)
+        return text
     except (_Unreadable, IndexError, KeyError, RecursionError):
         return text

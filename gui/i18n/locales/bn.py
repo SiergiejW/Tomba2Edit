@@ -5361,6 +5361,7 @@ STRINGS = {
     'Called by {0}': 'ডাকছে {0}',
     'Calls': 'ডায়াল করে',
     'Connected to': 'সংযুক্ত',
+    'Data': 'ডেটা',
     'Filter routines': 'ফিল্টার রুটিন',
     'Label': 'লেবেল',
     'Listen to this track': 'এই ট্র্যাকটি শুনুন',

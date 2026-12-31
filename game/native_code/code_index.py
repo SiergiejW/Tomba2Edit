@@ -69,7 +69,12 @@ def _address(name, tag):
     m = re.fullmatch(r'FUN_(?:\w+?__)?([0-9a-fA-F]{8})', name)
     if m:
         return int(m[1], 16)
-    return dv._overlay_names(tag).get(name) or matching_sources.symbols(tag).get(name)
+    own = dv._overlay_names(tag).get(name)
+    if own:
+        return own
+    at = matching_sources.symbols(tag).get(name)
+    # 2Tombi2Decomp has some names at the address of another routine
+    return None if at and (tag, f'FUN_{tag}__{at:08x}') in dv.bodies() else at
 
 
 def routines(tag):

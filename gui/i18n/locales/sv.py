@@ -5368,6 +5368,7 @@ STRINGS = {
     'Called by {0}': 'Anropad av {0}',
     'Calls': 'Anropar',
     'Connected to': 'Ansluten till',
+    'Data': 'Data',
     'Filter routines': 'Filtreringsrutiner',
     'Label': 'Etikett',
     'Listen to this track': 'Lyssna på det här spåret',

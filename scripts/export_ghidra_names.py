@@ -3,7 +3,9 @@
 Usage: python scripts/export_ghidra_names.py
 
 Names come from decomp/symbols_us.json, from 2Tombi2Decomp for addresses without a name there, and
-from scripts/ghidra/function_names.tsv for functions that neither names.
+from scripts/ghidra/function_names.tsv for functions that neither names. more_names.tsv adds data,
+scratchpad variables, and functions that only Ghidra has: calls into an overlay by plain address
+(named after the overlay's function), and data that it took for code (NotCode_).
 """
 
 import json
@@ -18,8 +20,20 @@ sys.path.insert(0, str(ROOT))
 from game.native_code import matching_sources  # noqa: E402
 
 IMAGES = ['MAIN', 'BOOT', 'GAME', 'DEMO', 'OPN', 'SOP', 'CRD', *('A0' + c for c in '0123456789ABCDEFGHIJKL')]
-# Names of 2Tombi2Decomp that say something else than the code does, and the right ones.
+# Names that say something else than the code does, and the right ones.
 CORRECTED = {
+    ('A00', 0x801401B8): ('f_DrawTownCreatureModelPrimitives', 'f_DrawEnvironmentA00'),
+    ('A00', 0x801464C0): ('f_ApplyOverlayModelFrameRange', 'f_PlayAreaDialogueVoiceSegmentA00'),
+    # the two tables are the other way round: the code takes the second when no pig was caught yet
+    ('A0A', 0x80126F84): ('g_FirstEvilPigCaptureScriptsByArea', 'g_RepeatEvilPigCaptureScriptsByArea'),
+    ('A0A', 0x80126F98): ('g_RepeatEvilPigCaptureScriptsByArea', 'g_FirstEvilPigCaptureScriptsByArea'),
+    ('A0B', 0x80124420): ('g_FirstEvilPigCaptureScriptsByArea', 'g_RepeatEvilPigCaptureScriptsByArea'),
+    ('A0B', 0x80124434): ('g_RepeatEvilPigCaptureScriptsByArea', 'g_FirstEvilPigCaptureScriptsByArea'),
+    # steps of scripts, called from a script table
+    ('A01', 0x80134454): ('f_UpdatePipeAreaTrolleyNpcDialogue', 'f_RunTombaAlongPathScriptStep'),
+    ('A0K', 0x80118410): ('f_UpdateTinyMouseVillageEntranceActor', 'f_WalkTinyTombaAroundNpcScriptStep'),
+    ('A02', 0x8012816C): ('f_UpdateTabbyHouseResidentActor', 'f_PlayAreaDialogueVoiceSegmentA02'),
+    ('A06', 0x80141A94): ('f_UpdatePotatoBugQuestNpcActor', 'f_DrawTilemapLayerA06'),
     # the wheelbarrow and its load of sand
     ('A02', 0x801278D8): ('f_InitializeBlastTheRockActor', 'f_InitializeWheelbarrowActor'),
     ('A02', 0x80127EDC): ('f_UpdateBlastTheRockActor', 'f_UpdateWheelbarrowActor'),
@@ -53,10 +67,12 @@ def names():
     for image in IMAGES:
         mine = own.get(image, {})
         code = code_addresses(image)
-        rows += [
-            (image, at, 'func' if at in code or name.startswith('f_') else 'data', name, 'Tomba2Edit', '')
-            for at, name in mine.items()
-        ]
+        for at, name in mine.items():
+            wrong, right = CORRECTED.get((image, at), ('', name))
+            if name != wrong:
+                wrong, right = '', name
+            kind = 'func' if at in code or name.startswith('f_') else 'data'
+            rows.append((image, at, kind, right, 'Tomba2Edit', wrong))
         used = set(mine.values())
         for name, at in matching_sources.symbols(image).items():
             if at in mine or name in used or GENERIC.match(name) or re.match(r'jtbl_|D_', name):
@@ -71,6 +87,13 @@ def names():
         image, at, name, _reason = line.split('\t')
         if (image, int(at, 16)) not in named and (image, name) not in used:
             rows.append((image, int(at, 16), 'func', name, 'Tomba2Edit', ''))
+    named, used = {row[:2] for row in rows}, {(row[0], row[3]) for row in rows}
+    for line in (ROOT / 'scripts/ghidra/more_names.tsv').read_text(encoding='utf-8').splitlines():
+        image, at, kind, name, _reason = line.split('\t')
+        if (image, int(at, 16)) not in named:
+            if (image, name) in used:
+                name += f'_{at.upper()}'
+            rows.append((image, int(at, 16), kind, name, 'Tomba2Edit', ''))
     return sorted(rows)
 
 

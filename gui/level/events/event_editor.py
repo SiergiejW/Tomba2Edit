@@ -1046,9 +1046,10 @@ class EventEditor(PlaybackMixin, SoundMixin, CodeMixin, PagesMixin, QDialog):
         except (OSError, ValueError):
             name = None
         c = decomp_view.function_text(tag, handler, name)
-        name = name or decomp_view.function_name(tag, handler)
-        from game.native_code import fun_names
+        from game.native_code import fun_names, game_names
 
+        name = game_names.shown(name or decomp_view.function_name(tag, handler), tag)
+        c = game_names.shown(c, tag)
         c = fun_names.rename(c, self.exe, self.overlay) if c else c
         matching = matching_sources.handler_text(tag, handler)
         try:

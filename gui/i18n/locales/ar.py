@@ -5363,6 +5363,7 @@ STRINGS = {
     'Called by {0}': 'تم استدعاؤه بواسطة {0}',
     'Calls': 'يستدعي',
     'Connected to': 'متصل بـ',
+    'Data': 'البيانات',
     'Filter routines': 'مرشحات',
     'Label': 'تسمية',
     'Listen to this track': 'استمع إلى هذا المسار',

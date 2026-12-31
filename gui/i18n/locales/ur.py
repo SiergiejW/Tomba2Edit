@@ -2959,6 +2959,7 @@ STRINGS = {
     'Conditional actions control the flow of the script and cannot be removed.': 'شرطی کارروائیاں فیصلہ کرتی ہیں کہ اسکرپٹ کہاں جائے گی۔ انہیں ہٹایا نہیں جا سکتا۔',
     "Connect Coal Mining Town's walking exit to a copy of:": 'کویل کان کنی شہر کے واکنگ نک آپ کو کسی نقل کی طرف جوڑیں:',
     'Connected to': 'سے منسلک',
+    'Data': 'ڈیٹا',
     'Conversation handler (0x8000 = do not wait)': 'گفتگو ہینڈلر (0x8000 = انتظار نہ کریں)',
     'Conversation music cue is now {0} for {1}.': 'گفتگو موسیقی کی نشاندہی اب {0} کے لیے {1} ہے۔',
     'Conversation music cue is now {0}.': 'گفتگو موسیقی کی نشاندہی اب {0} ہے۔',

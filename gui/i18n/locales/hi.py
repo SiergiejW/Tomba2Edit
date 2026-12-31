@@ -5367,6 +5367,7 @@ STRINGS = {
     'Called by {0}': 'द्वारा बुलाया गया {0}',
     'Calls': 'बुलाता है',
     'Connected to': 'से जुड़ा हुआ',
+    'Data': 'डेटा',
     'Filter routines': 'फ़िल्टर रूटीन',
     "Frame buffer: fits. The largest of {0:,} recorded frames needs {1:,} of the game's {2:,} bytes (the original level: {3:,}).": 'फ्रेम बफर: फिट बैठता है। रिकॉर्ड किए गए सबसे भारी {0:,} फ्रेम को गेम के {2:,} बाइट्स की आवश्यकता होती है ({3:,} स्टॉक स्तर पर) {1:,}।',
     'Label': 'लेबल',

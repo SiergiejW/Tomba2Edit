@@ -5368,6 +5368,7 @@ STRINGS = {
     'Called by {0}': 'Вызвано {0}',
     'Calls': 'Вызывает',
     'Connected to': 'Подключено к',
+    'Data': 'Данные',
     'Filter routines': 'Фильтры',
     'Label': 'Метка',
     'Listen to this track': 'Прослушать этот трек',

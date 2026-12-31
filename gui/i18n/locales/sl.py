@@ -5368,6 +5368,7 @@ STRINGS = {
     'Called by {0}': 'Poklicano s {0}',
     'Calls': 'Klic',
     'Connected to': 'Povezano z',
+    'Data': 'Podatki',
     'Filter routines': 'Filtri rutin',
     'Label': 'Označba',
     'Listen to this track': 'Poslušajte to skladbo',

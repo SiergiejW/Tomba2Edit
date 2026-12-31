@@ -106,22 +106,23 @@ class PagesMixin:
 
     def _handler_text(self):
         """The handler's address, with its name from the decomp where it has one."""
-        from game.native_code import decomp_view
+        from game.native_code import decomp_view, game_names
 
         text = f'0x{self.native_handler:08X}'
         try:
-            name = decomp_view.function_name(self._overlay_tag(), self.native_handler)
+            tag = self._overlay_tag()
+            name = game_names.shown(decomp_view.function_name(tag, self.native_handler), tag)
         except (OSError, ValueError):
             name = None
         return f'{text}  {name}' if name else text
 
     def _handler_c(self):
         """The handler's decompiled C (the project's Ghidra export), headed, or '' when it has no entry."""
-        from game.native_code import decomp_view
+        from game.native_code import decomp_view, game_names
 
         try:
             tag = Path(self.panel.scene.overlay_path).stem
-            c = decomp_view.function_text(tag, self.native_handler, None)
+            c = game_names.shown(decomp_view.function_text(tag, self.native_handler, None), tag)
         except (OSError, AttributeError):
             c = None
         return (
@@ -310,15 +311,16 @@ class PagesMixin:
                     if self.native_handler
                     else None
                 ) or (native_c(self.exe, self.overlay, self.native_handler) if self.native_handler else '')
-                from game.native_code import fun_names
+                from game.native_code import fun_names, game_names
 
+                text = game_names.shown(text, tag)
                 body = fun_names.rename(text, self.exe, self.overlay).split(chr(10)) if text else []
             except Exception:
                 body = []
             if not body and not self.native_handler and getattr(self.instance, 'pickup', None) is not None:
                 # A crystal or apple has no code of its own. The resident placement manager spawns
                 # and runs all of them from their records.
-                from game.native_code import decomp_view
+                from game.native_code import decomp_view, game_names
 
                 parts = [
                     decomp_view.function_text('MAIN', 0, n)
@@ -327,7 +329,7 @@ class PagesMixin:
                         'f_SpawnPersistentPickupPlacementTable',
                     )
                 ]
-                body = chr(10).join(t for t in parts if t).split(chr(10)) if any(parts) else []
+                body = game_names.shown(chr(10).join(t for t in parts if t), 'MAIN').split(chr(10)) if any(parts) else []
             if body:
                 lines += body
             else:

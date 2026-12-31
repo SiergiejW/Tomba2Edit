@@ -38,9 +38,19 @@ and `../scripts/ghidra/function_names.tsv`, which names functions that the other
 The last column of `function_names.tsv` gives the reason for each name. Some of these names only say
 part of what the function is for:
 
-- `f_CapperPart_80120804`: only the code of Capper uses it.
 - `f_UpdateCapperState1_7`: runs while the bytes +4 and +5 of the actor are 1 and 7.
 - `f_DrawAreaEffect03`: draws entry 3 in the effect table of the area.
+
+`more_names.tsv` names data, scratchpad variables, and functions that only Ghidra has:
+
+- `g_StuckFishhookQuestNpcScript_80149564`: data, named by the routine that uses it and by how it is used.
+- `g_Tomba_x0DC`, `g_Save_x048`: the byte at that offset in Tomba's actor or in the saved game.
+- `g_AreaFile20`: pointer to file 20 of the area.
+- `g_SharedActorB`: a variable that each area uses for something else.
+- `f_InitializeMineTomba_A01`: a call into an overlay by plain address.
+- `NotCode_8014DCAA`: data that Ghidra took for a function.
+
+The BINs and MAIN.EXE tabs of Tomba2Edit show the same names (`game/native_code/game_names.py`).
 
 Default names (`FUN_...`, `DAT_...`) are replaced, and so are partial names from an earlier import,
 such as `f_UpdateObject13Actor`. Where a name set by hand differs, it is

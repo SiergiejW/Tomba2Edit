@@ -5344,6 +5344,7 @@ STRINGS = {
     'Called by {0}': '被 {0} 调用',
     'Calls': '调用',
     'Connected to': '连接到',
+    'Data': '数据',
     'Filter routines': '过滤例程',
     'Invalid weather controls.': '无效的天气控制。',
     'Label': '标签',

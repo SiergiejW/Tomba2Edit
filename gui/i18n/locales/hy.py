@@ -5158,6 +5158,7 @@ STRINGS = {
     'Choose an arrival in the same section as your starting position.': 'Ընտրեք վայր, որը գտնվում է ձեր մեկնարկային դիրքի նույն հատվածում։',
     'Choose the DuckStation executable.': 'Ընտրեք DuckStation գործարկվող ծրագիրը։',
     'Connected to': 'Միակցված է',
+    'Data': 'Տվյալներ',
     "Copy 32 bytes into AREA_{0:02X}'s chunk at <b>0x{1:X}</b> (halfword {2}, {3}) - a spot {4}.<br><br>The piece will be pointed there. A savestate is not loaded, so anything the game uploads at runtime is not accounted for.": 'Պատճենեք 32 բայթ AREA_{0:02X} հատվածի բլոկի մեջ՝ <b>0x{1:X}</b> (կիսաբառ {2}, {3}) - մի վայր {4}։<br><br>Այնտեղ կուղենաքցվի մասը։ Պահպանվող վիճակը չի լցվում, ուստի այն ամենը, ինչը խաղը բեռնում է գործարկման ժամանակ, չի հաշվարկվում։',
     'Copy these sixteen colours to a free slot and use the copy for this piece, so that editing them does not change the other pieces with the same palette.': 'Պատճենեք այս վեց գույները ազատ վայրում և ուղենաքցեք այս մասը պատճենի վրա, որպեսզի խմբագրումը դադնի ազդելու այն մասերի վրա, որոնք կիսում են բնօրինակը։',
     'Exported {0}. Blender: import Wavefront, Forward -Z, Up Y. Edit, then export GLB (keeps the pictures) and use Import from Blender. Keep the part_NN object names, because they assign each part to its bone.': 'Экспортирано {0}. Blender: импортиране на Wavefront, Forward -Z, Up Y. Редактирайте, след това експортирайте GLB (запазва изображенията) и използвайте Импортиране от Blender. Запазването на имената на обекти part_NN закрепва всяка част към нейната кост.',

@@ -5536,6 +5536,7 @@ STRINGS = {
     'Calls': 'Wywołuje',
     'Choose valid items and events.': 'Wybierz prawidłowe przedmioty i wydarzenia.',
     'Connected to': 'Połączone z',
+    'Data': 'Dane',
     'Crying': 'Płacz',
     'Event 1 starts started in a new game; unchecked events are left as the game has them.': 'Wydarzenie 1 jest rozpoczęte jak w nowej grze; niezaznaczone wydarzenia zostają takie, jakie ma gra.',
     'Every item (one of each) and every event finished.': 'Każdy przedmiot (po jednym) i każde wydarzenie ukończone.',

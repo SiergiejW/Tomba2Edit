@@ -5369,6 +5369,7 @@ STRINGS = {
     'Called by {0}': 'Izsaukts no {0}',
     'Calls': 'Izsauc',
     'Connected to': 'Pievienots pie',
+    'Data': 'Dati',
     'Filter routines': 'Rutīnu filtri',
     'Label': 'Apzīmējums',
     'Listen to this track': 'Paklausiet šim ierakstam',

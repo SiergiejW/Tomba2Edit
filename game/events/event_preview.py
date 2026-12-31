@@ -833,9 +833,9 @@ def native_code_at(exe, overlay, callback, count=64, tag=None, with_c=True):
     if not c:
         c = native_c(exe, overlay, callback)
         source = _tr('decoded from the machine code (this routine is not in the Ghidra export)')
-    from game.native_code import fun_names
+    from game.native_code import fun_names, game_names
 
-    c = fun_names.rename(c, exe, overlay)
+    c = fun_names.rename(game_names.shown(c, tag), exe, overlay)
     head = (
         (
             _tr("C code, {0}. A routine like this runs every tick until it returns 1:").format(source)

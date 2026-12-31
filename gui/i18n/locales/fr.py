@@ -5381,6 +5381,7 @@ STRINGS = {
     'Called by {0}': 'Appel par {0}',
     'Calls': 'Appelle',
     'Connected to': 'Connecté à',
+    'Data': 'Données',
     'Filter routines': 'Filtres',
     'Label': 'Étiquette',
     'Listen to this track': 'Écouter cette piste',

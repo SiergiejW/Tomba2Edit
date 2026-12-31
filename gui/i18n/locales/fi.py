@@ -5368,6 +5368,7 @@ STRINGS = {
     'Called by {0}': 'Kutsuttu {0}',
     'Calls': 'Kutsuu',
     'Connected to': 'Yhdistetty',
+    'Data': 'Tiedot',
     'Filter routines': 'Suodatusrutiinit',
     'Label': 'Tunniste',
     'Listen to this track': 'Kuuntele tätä kappaletta',

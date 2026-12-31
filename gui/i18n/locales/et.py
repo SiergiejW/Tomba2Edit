@@ -5375,6 +5375,7 @@ STRINGS = {
     'Change cue {0} to {1} for every NPC using handler 0x{2:08X}? ({3} instruction(s) in the area file.)': 'Muuda viidet {0} muutma {1} iga NPC jaoks, kes kasutab käsitlejat 0x{2:08X}? ({3} käsk on piirkonnfailis.)',
     'Choose valid items and events.': 'Valige sobivad esemed ja sündmused.',
     'Connected to': 'Ühendatud',
+    'Data': 'Andmed',
     'Crying': 'Nutab',
     'Event 1 starts started in a new game; unchecked events are left as the game has them.': 'Sündmus 1 algab uues mängus; tühistamata sündmused jäetakse mängu olekuga.',
     'Every item (one of each) and every event finished.': 'Iga ese (üks igaühe kohta) ja iga sündmus lõppes.',

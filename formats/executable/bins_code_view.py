@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from game.native_code import code_index
+from game.native_code import code_index, game_names
 from gui.i18n import tr as _tr
 from gui.level.events import c_syntax
 
@@ -91,7 +91,7 @@ class BinsCodeView(QWidget):
         callers = code_index.callers(tag) if rows else {}
         for name, address in rows:
             used = len(code_index.assets(name, tag))
-            item = QTreeWidgetItem([name, f'{address:08X}' if address else '', str(used) if used else ''])
+            item = QTreeWidgetItem([game_names.shown(name, tag), f'{address:08X}' if address else '', str(used) if used else ''])
             item.setData(0, NAME, name)
             item.setToolTip(0, _tr('Called by {0}').format(len(callers.get(name, ()))))
             self.list.addTopLevelItem(item)
@@ -104,10 +104,12 @@ class BinsCodeView(QWidget):
         return bool(rows)
 
     def _filter(self, text):
-        text = text.lower()
+        text = text.strip().lower()
         for row in range(self.list.topLevelItemCount()):
             item = self.list.topLevelItem(row)
-            item.setHidden(text not in item.text(0).lower())
+            # by the name shown, by Ghidra's own (FUN_...), or by address
+            found = any(text in part.lower() for part in (item.text(0), item.data(0, NAME), item.text(1)))
+            item.setHidden(not found)
 
     def _label(self, kind, number):
         name = self.labeler(kind, number) if self.labeler else None
@@ -121,8 +123,8 @@ class BinsCodeView(QWidget):
             self._history.append(self._current)
         self._current = name
         self.back.setEnabled(bool(self._history))
-        self.title.setText(name)
-        self.code.setPlainText(body)
+        self.title.setText(game_names.shown(name, self.tag))
+        self.code.setPlainText(game_names.shown(body, self.tag))
         self.links.clear()
         used = code_index.assets(name, self.tag)
         if used:
@@ -139,10 +141,16 @@ class BinsCodeView(QWidget):
             if names:
                 top = QTreeWidgetItem([title])
                 for other in names:
-                    row = QTreeWidgetItem([other])
+                    row = QTreeWidgetItem([game_names.shown(other, self.tag)])
                     row.setData(0, NAME, other)
                     top.addChild(row)
                 self.links.addTopLevelItem(top)
+        data = game_names.data_names(body, self.tag)
+        if data:
+            top = QTreeWidgetItem([_tr('Data')])
+            for label, address in data:
+                top.addChild(QTreeWidgetItem([label, f'{address:08X}']))
+            self.links.addTopLevelItem(top)
         self.links.expandAll()
         self.links.resizeColumnToContents(0)
 

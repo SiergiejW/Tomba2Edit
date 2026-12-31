@@ -5365,6 +5365,7 @@ STRINGS = {
     'Called by {0}': '呼び出し元 {0}',
     'Calls': '呼び出し',
     'Connected to': '接続中',
+    'Data': 'データ',
     'Filter routines': 'フィルタールーチン',
     'Label': 'ラベル',
     'Listen to this track': 'このトラックを再生',

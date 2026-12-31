@@ -5365,6 +5365,7 @@ STRINGS = {
     'Called by {0}': 'çağrıldı {0}',
     'Calls': 'Aramalar',
     'Connected to': 'Bağlı',
+    'Data': 'Veri',
     'Filter routines': 'Filtre rutinleri',
     'Label': 'Etiket',
     'Listen to this track': 'Bu parçayı dinle',

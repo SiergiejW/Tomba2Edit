@@ -250,7 +250,7 @@ A01	80122fbc	f_UpdateCapperWithHeadEffect	copy left behind by the compiler, also
 A01	80123078	f_UpdateMoleTalk	read in the code
 A01	8012322c	f_UpdateMoleGranScene	read in the code
 A01	801233a8	f_UpdateMoleActor	handler of Mole
-A01	8012364c	f_MoleGranSceneScriptStep_8012364C	called by the event script of MoleGranScene
+A01	8012364c	f_WaitForMysterySceneScriptStep	starts the scene and waits until src_MysteryProgress is 2
 A01	80123a48	f_AttachSmallFlameToReward	read in the code
 A01	80123aac	f_AttachLargeFlameToReward	read in the code
 A01	80123b40	f_UpdatePipeAreaPersistentSceneryRewardState1	state of f_UpdatePipeAreaPersistentSceneryRewardActor: +4 = 1
@@ -345,7 +345,7 @@ A01	80132f5c	f_InitializeLavaPalettes	read in the code
 A01	80132fd0	f_UpdateSteamColumnActor	steam that rises from a pipe after its Capper is put out; lifts Tomba
 A01	80133574	f_SpawnSteamColumnActor	creates the actor run by f_UpdateSteamColumnActor
 A01	8013362c	f_UpdatePoolWaterStreamActor	water that pours from the pipe and fills the pool again
-A01	80133900	f_UpdateFlameDousedByWaterState6_0	state of f_UpdateFlameDousedByWater: +5 = 6, +6 = 0
+A01	80133900	f_SpawnPoolWaterStreamActor	spawns the actor of the pool's water stream
 A01	80133958	f_UpdateEnemySprayActor	spray of the pink sea anemone (kind 1) and puff behind the Koma Pig (kind 0)
 A01	80133cac	f_SpawnEnemySprayActor	creates the actor run by f_UpdateEnemySprayActor
 A01	80133d74	f_UpdateMinePigMouthSprayActor	read in the code
@@ -850,7 +850,7 @@ A04	8012ab58	f_MoveBallAirborneWithTomba	read in the code
 A04	8012af9c	f_UpdateBallRiding	read in the code
 A04	8012b8b4	f_UpdateBallRollingFree	read in the code
 A04	8012bc40	f_UpdateBallActor	handler of Ball
-A04	8012c658	f_UpdateRanchPigMainStatesState2_3	state of f_UpdateRanchPigMainStates: +5 = 2, +6 = 3
+A04	8012c658	f_SpawnBallActor	spawns the ball
 A04	8012c724	f_SpawnBallActor_8012C724	creates the actor run by f_UpdateBallActor
 A04	8012c7cc	f_UpdateBallMelt	copy left behind by the compiler, also inside UpdateBallActor
 A04	8012c8ac	f_SpawnBallSnowTrail	copy left behind by the compiler, also inside UpdateBallActor
@@ -1279,7 +1279,7 @@ A05	80132be4	f_UpdateRoomKujaraIdle	read in the code
 A05	80132de4	f_MoveRoomKujaraToPoint	read in the code
 A05	8013311c	f_UpdateRoomKujaraMakesWay	read in the code
 A05	801332b0	f_UpdateRoomKujaraSwapsPlace	read in the code
-A05	801335a0	f_UpdateKujaraWashingSceneState3	state of f_UpdateKujaraWashingScene: +5 = 3
+A05	801335a0	f_SpawnReturnedKujaraInteriorActor	spawns the returned Kujara
 A05	801337bc	f_UpdateKujaraWashingTunnelsActor	wooden tunnels of the Kujara washing minigame, between the cages and the pipes that wash them; decoration
 A05	80133878	f_UpdateBundleRopeActor	read in the code
 A05	801339a4	f_SpawnBundleRope	read in the code
@@ -1932,7 +1932,7 @@ A07	80120f38	f_UpdateCircusVillagerTrainingConversation	handler of CircusVillage
 A07	80120fa4	f_UpdateCircusVillagerTrainingState1_2	state of f_UpdateCircusVillagerTrainingActor: +4 = 1, +5 = 2
 A07	80120fd4	f_UpdateVillagerBesideWell	read in the code
 A07	801211b0	f_UpdateVillagerInRoom6BeforeQuest	read in the code
-A07	801214ac	f_VillagerAtWellWithLidScriptStep_801214AC	called by the event script of VillagerAtWellWithLid
+A07	801214ac	f_FallAndLandScriptStep	the script's actor falls, lands and waits
 A07	8012168c	f_UpdateVillagerAtWellWithLid	read in the code
 A07	801218b0	f_UpdateVillagerInRoom6AfterQuest	read in the code
 A07	80121ab4	f_UpdateCircusVillagerWellActor	handler of CircusVillagerWell
@@ -2546,7 +2546,7 @@ A0A	80115df0	f_UpdateHangingChainActor	chain, drawn from a chain texture; linked
 A0A	80115ff4	f_PlaceChainPartOnOwner	read in the code
 A0A	801160c4	f_UpdateHangingChainSway	copy left behind by the compiler, also inside UpdateHangingChainActor
 A0A	80116194	f_UpdateLedgeActor	invisible, makes a ledge that Tomba can stand on
-A0A	80117ec8	f_LowerEvilPigBagScriptStepScriptStep_80117EC8	called by the event script of LowerEvilPigBagScriptStep
+A0A	80117ec8	f_MoveCameraToActorScriptStep	moves the camera to the actor and waits until it is there
 A0A	80117f58	f_LowerEvilPigBagScriptStep	read in the code
 A0A	80118004	f_HideLinkedActorScriptStep	read in the code
 A0A	80118038	f_InitializeFireTrailActor	state of f_UpdateFireTrailActor: +4 = 0
@@ -2626,7 +2626,7 @@ A0B	80114aa8	f_UpdateTiltingBarrelPlatformActor	platform with a barrel at each e
 A0B	80114cec	f_UpdateLedgeActor	invisible, makes a ledge that Tomba can stand on
 A0B	80114de8	f_CopyEvilPigCaptureDeformationVertices	copy of f_CopyEvilPigCaptureDeformationVertices
 A0B	80114ecc	f_UpdateEvilPigCaptureDeformation	copy of f_UpdateEvilPigCaptureDeformation
-A0B	801169e0	f_LowerEvilPigBagScriptStepScriptStep_801169E0	called by the event script of LowerEvilPigBagScriptStep
+A0B	801169e0	f_MoveCameraToActorScriptStep	moves the camera to the actor and waits until it is there
 A0B	80116a70	f_LowerEvilPigBagScriptStep	read in the code
 A0B	80116b1c	f_HideLinkedActorScriptStep	read in the code
 A0B	80116b50	f_InitializeEvilPigBattleProjectileActor	state of f_UpdateEvilPigBattleProjectile: +4 = 0
@@ -2710,7 +2710,7 @@ A0C	80114cf8	f_UpdateLampPostActor	glowing post under the lamp, Tomba can climb 
 A0C	80114e00	f_UpdateTiltingPlatformActor	wooden platform that tilts to the side Tomba stands on
 A0C	80115048	f_UpdateSwingSwordActor	sword stuck in the wall that bends when Tomba hangs on its handle
 A0C	80115228	f_UpdateLampActor	lamp on top of the lamp post
-A0C	80116fac	f_LowerEvilPigBagScriptStepScriptStep_80116FAC	called by the event script of LowerEvilPigBagScriptStep
+A0C	80116fac	f_MoveCameraToActorScriptStep	moves the camera to the actor and waits until it is there
 A0C	8011703c	f_LowerEvilPigBagScriptStep	read in the code
 A0C	801170e8	f_HideLinkedActorScriptStep	read in the code
 A0C	8011711c	f_MoveCaptureControllerOnCircle	copy left behind by the compiler, also inside UpdateEvilPigCaptureControllerActor
@@ -2791,7 +2791,7 @@ A0D	80114560	f_SelectAreaEnvironmentMesh	read in the code
 A0D	8011458c	f_UpdateSwingPoleActor	pole sticking out of the wall that bends when Tomba hangs on it
 A0D	80114760	f_UpdateBridgeState1	state of f_UpdateBridgeActor: +4 = 1
 A0D	801149f0	f_UpdateBridgeActor	handler of Bridge
-A0D	80116810	f_LowerEvilPigBagScriptStepScriptStep_80116810	called by the event script of LowerEvilPigBagScriptStep
+A0D	80116810	f_MoveCameraToActorScriptStep	moves the camera to the actor and waits until it is there
 A0D	801168a0	f_LowerEvilPigBagScriptStep	read in the code
 A0D	8011694c	f_HideLinkedActorScriptStep	read in the code
 A0D	80116980	f_UpdateArenaTiledBackground	read in the code
@@ -2874,7 +2874,7 @@ A0E	80114a78	f_CollectArenaCellsInView	read in the code
 A0E	80114d30	f_CollectMeshCellsInTriangle	copy of f_CollectTrolleyMeshCellsInTriangle
 A0E	80115270	f_SelectAreaEnvironmentMesh	read in the code
 A0E	8011529c	f_UpdateDrumActor	handler of Drum
-A0E	80117254	f_LowerEvilPigBagScriptStepScriptStep_80117254	called by the event script of LowerEvilPigBagScriptStep
+A0E	80117254	f_MoveCameraToActorScriptStep	moves the camera to the actor and waits until it is there
 A0E	801172e4	f_LowerEvilPigBagScriptStep	read in the code
 A0E	80117390	f_HideLinkedActorScriptStep	read in the code
 A0E	801173c4	f_PlayAreaDialogueVoiceSegmentA0E	area of f_PlayAreaDialogueVoiceSegment
@@ -2972,7 +2972,7 @@ A0F	80118378	f_SpawnSecondTabbyScriptStep	read in the code
 A0F	801183b8	f_ClearSharedScriptFlagScriptStep	read in the code
 A0F	801183c8	f_UpdateSecondTabbyActor	read in the code
 A0F	80118534	f_SpawnSecondTabby	read in the code
-A0F	8011a1ec	f_LowerEvilPigBagScriptStepScriptStep_8011A1EC	called by the event script of LowerEvilPigBagScriptStep
+A0F	8011a1ec	f_MoveCameraToActorScriptStep	moves the camera to the actor and waits until it is there
 A0F	8011a27c	f_LowerEvilPigBagScriptStep	read in the code
 A0F	8011a328	f_HideLinkedActorScriptStep	read in the code
 A0F	8011a35c	f_PlayAreaDialogueVoiceSegmentA0F	area of f_PlayAreaDialogueVoiceSegment

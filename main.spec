@@ -219,6 +219,7 @@ a = Analysis(
                            ('decomp/symbols_us.json', 'decomp'),
                            ('decomp/symbols_jp-demo.json', 'decomp'),
                            ('decomp/2Tombi2Decomp.zip', 'decomp'),
+                           ('scripts/ghidra/tomba2_names.tsv', 'scripts/ghidra'),
                            ('decomp/builds', 'decomp/builds')] + _multimedia_plugins(),
     # QtMultimedia is imported inside the functions that play audio, so
     # the analysis does not always see it; naming it here is what gets

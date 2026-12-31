@@ -5368,6 +5368,7 @@ STRINGS = {
     'Called by {0}': 'Voláno z {0}',
     'Calls': 'Volá',
     'Connected to': 'Připojeno k',
+    'Data': 'Data',
     'Filter routines': 'Filtry',
     'Label': 'Popisek',
     'Listen to this track': 'Poslechněte si tuto skladbu',

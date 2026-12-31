@@ -5369,6 +5369,7 @@ STRINGS = {
     'Called by {0}': 'Dipanggil oleh {0}',
     'Calls': 'Memanggil',
     'Connected to': 'Terhubung ke',
+    'Data': 'Data',
     'Filter routines': 'Rutinitas filter',
     'Label': 'Label',
     'Listen to this track': 'Dengarkan trek ini',
