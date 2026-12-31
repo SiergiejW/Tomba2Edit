@@ -32,6 +32,8 @@ REST_CLIP = 0x7B  # in an actor: the animation it goes back to
 SILENT = 60  # ticks a line without a voice is up, at least
 MINER = 0x8011E0C0  # picks the miner by slot
 RANCH_KUJARA = 0x80137748  # leans on a slope
+CAMERA_MODE, CAMERA_STEP = 0x800E806C, 0x800E806E
+CAMERA_ARRIVED, CAMERA_TICKS = 3, 20
 ACT_BUDGET = 400000
 SETTLE = 12  # frames until an actor has built its model
 
@@ -553,9 +555,11 @@ class Stage:
             self._put_tomba(at, start.ahead, start.above)
             if recording is not None:
                 recording.begin(self, actor, models, out)
+            sent = 0
             for _tick in range(start.ticks):
                 if recording is not None:
                     recording.before()
+                sent = self._send_camera(sent)
                 world._run_free(actor, ACT_BUDGET)
                 state = tuple(read(at + 4 + n, 1) for n in range(2))
                 gone = actor.dead or state in start.unseen
@@ -583,6 +587,16 @@ class Stage:
         if not any(out) and not still:
             raise NoModel(_tr('This action could not be shown.'))
         return out
+
+    def _send_camera(self, sent):
+        """The camera does not run here. Code that sends it somewhere waits until it arrives, so that is
+        reported after a moment. `sent`: for how many ticks it has been on its way."""
+        mode, step = map(game_build.current().main, (CAMERA_MODE, CAMERA_STEP))
+        if not self.world.mem.read(mode, 1) & 0x3F:
+            return 0
+        if sent == CAMERA_TICKS:
+            self.world.mem.write(step, 1, CAMERA_ARRIVED)
+        return min(sent + 1, CAMERA_TICKS)
 
     def _put_tomba(self, at, ahead, above):
         """Tomba in front of the actor and in the same part of the level."""

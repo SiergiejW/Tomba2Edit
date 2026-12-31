@@ -22,6 +22,7 @@ It runs as a fresh game, with every progress flag at zero.
 """
 
 import collections
+from bisect import bisect_right
 import math
 import os
 import struct
@@ -2865,7 +2866,8 @@ class World:
                         for address in SPRITE_DRAWERS:
                             cpu.hooks.pop(address, None)
                 cpu.gte.capture = {}
-                cpu.gte.anchors = set()
+                cpu.gte.anchors, cpu.gte.runs = set(), {}
+                cpu.gte.cursor = lambda: self.mem.read(PRIMITIVE_CURSOR, 4)
                 if actor in effects:
                     for address in set(PART_DRAWERS) - set(SPRITE_DRAWERS):
                         cpu.hooks.pop(address, None)
@@ -2877,7 +2879,7 @@ class World:
                 finally:
                     self.running = None
                     cpu.hooks.update({address: _draw_nothing for address in PART_DRAWERS})
-                return self._read_primitives(ot, cpu.gte.capture, cpu.gte.anchors, actor in effects)
+                return self._read_primitives(ot, cpu.gte.capture, cpu.gte.anchors, actor in effects, cpu.gte.runs)
 
             for actor in list(self.actors if actors is None else actors):
                 lines, polys, passes, painters = [], [], [], []
@@ -3091,12 +3093,15 @@ class World:
         return out
 
     @staticmethod
-    def _sprite_corner(points, anchors=()):
+    def _sprite_corner(points, anchors=(), last=()):
         """A resolver for corners no vertex projected to: a screen-space sprite
         piece round the nearest projected point, a pixel a world unit (see
-        capture_lines), or None."""
+        capture_lines), or None. `last` names the points projected just before the piece was drawn."""
         named = list(points.items())
         pinned = [(xy, point) for xy, point in named if xy in anchors]
+        near = [(xy, points[xy]) for xy in last if xy in points]
+        # Pieces of one sprite have different middles, so the nearest point is not always the same.
+        first = [one for one in near if one[0] in anchors][-1:] or near * (len(near) == 1)
 
         def resolve(xy, around=None):
             # A polygon's corners hang from one point, the one nearest
@@ -3104,7 +3109,7 @@ class World:
             # sheared A01's steam puff, one corner caught by the vent's mesh.
             at = xy if around is None else around
             best = None
-            for candidates in (pinned, named):
+            for candidates in (first, pinned, near, named):
                 for (nx, ny), point in candidates:
                     dx, dy = at[0] - nx, at[1] - ny
                     if max(abs(dx), abs(dy)) <= SPRITE_REACH and (
@@ -3120,9 +3125,12 @@ class World:
 
         return resolve
 
-    def _read_primitives(self, ot, points, anchors=(), dots=False):
-        """([line], [textured polygon]) linked into the ordering table. `dots`: with the tile packets."""
+    def _read_primitives(self, ot, points, anchors=(), dots=False, runs=None):
+        """([line], [textured polygon]) linked into the ordering table. `dots`: with the tile packets.
+        `runs`: the points projected before each packet, as the GTE keeps them."""
         out, polys = [], []
+        starts = sorted(((at & 0xFFFFFF, names) for at, names in (runs or {}).items()), key=lambda run: run[0])
+        first = [at for at, _names in starts]
         for head in struct.unpack(f"<{OT_SLOTS}I", self.mem.bytes(ot, OT_SLOTS * 4)):
             address, walked = head & 0xFFFFFF, 0
             # The draw mode (E1) a DR_MODE packet sets ahead of the polygons
@@ -3138,7 +3146,8 @@ class World:
                 except EmuError:
                     break
                 out.extend(line_primitives(words, points))
-                resolve = self._sprite_corner(points, anchors)
+                run = bisect_right(first, address) - 1
+                resolve = self._sprite_corner(points, anchors, starts[run][1] if run >= 0 else ())
                 polys.extend(textured_primitives(words, points, resolve))
                 polys.extend(untextured_primitives(words, points, resolve, mode))
                 if dots:

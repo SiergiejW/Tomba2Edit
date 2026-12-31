@@ -108,6 +108,8 @@ class GTE:
         # The names of points an effect's screen-space pieces hang from, and
         # whether the next point named is one (see actor_sim.EFFECT_ANCHORS).
         self.anchors = set()
+        self.cursor = None  # gives the address of the next packet
+        self.runs = {}  # address of the next packet -> the names projected before it
         self.anchor_next = False
 
     # --- register access ----------------------------------------------
@@ -313,6 +315,8 @@ class GTE:
         n = (len(self.capture) * CAPTURE_STRIDE + 1) % (CAPTURE_WIDTH * CAPTURE_HEIGHT)
         sx, sy = n % CAPTURE_WIDTH, n // CAPTURE_WIDTH
         self.capture[(sx, sy)] = point
+        if self.cursor:
+            self.runs.setdefault(self.cursor(), []).append((sx, sy))
         if self.anchor_next:
             self.anchors.add((sx, sy))
             self.anchor_next = False

@@ -4,7 +4,7 @@ The game's own code draws them. Its GPU packets are read back and become a flat 
 viewer, a world unit for each unit below."""
 
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import pickle
 import struct
 from types import SimpleNamespace
@@ -13,6 +13,7 @@ import numpy as np
 
 from game.builds import game_build
 from game.characters import showcase, sounds, tomba_moves
+from game.objects import warps
 from game.simulation import actor_sim as sim
 from gui.i18n import N_
 from gui.level.scene.shapes import drawn_model
@@ -45,6 +46,7 @@ TERRAIN_STATE = 0x800F2418, 0x20C
 TOMBA_AT = 0x1F800160  # his position in whole units
 LISTS = 0x800FB168, 0x800F2624, 0x800F2738  # the first actors: of the level, of texts and effects, of attacks
 LIST, NEXT_ACTOR = 0x0A, 0x24  # in an actor
+BESIDE = 120  # units between Tomba and an actor
 DISTANCE = 350  # of the projection
 THREADS = 0x80051F14, 0x80052010, 0x80044BD4  # start and end what loads or streams from the disc
 TEMPLE, TEMPLE_TERRAIN, TERRAIN_SLOT = 8, 0x22, 8  # an area, the resource of its first section
@@ -67,6 +69,7 @@ class Screen:
     camera: int | None = None  # its mode
     moves: tuple = ()  # ((first tick, last, buttons), ...) of Tomba in the level
     idle: tuple = ()  # routines that do nothing: the preview does their work
+    beside: str = ''  # where Tomba starts in the level: eN is an entrance, N the Nth kind of actor
     area: int | None = None  # where it exists; the others are in the first level, and the level itself in all
 
     def fits(self, area):
@@ -98,41 +101,51 @@ SCREENS = (
     _pause('status', N_('Pause menu: status'), 2),
     _pause('help', N_('Pause menu: help'), 3),
     _options('options', N_('Options'), 0),
-    _options('message', N_('Options: messages'), 1),
-    _options('sound', N_('Options: sound'), 2),
-    _options('adjust', N_('Options: screen position'), 3),
-    _options('controls', N_('Options: controls'), 4),
+    _options('message', N_('Options'), 1),
+    _options('sound', N_('Options'), 2),
+    _options('adjust', N_('Options'), 3),
+    _options('controls', N_('Options'), 4),
     Screen('start', N_('Start menu'), frame=((0x8007EAE4, ()),), ticks=20),
-    Screen('save', N_('Save?'), frame=((0x8007ED5C, (0,)),), ticks=20),
-    Screen('continue', N_('Continue?'), frame=((0x8007EE74, (0,)),), ticks=20),
-    Screen('quit', N_('Quit game?'), frame=((0x8007EF60, (0,)),), ticks=20),
+    Screen('save', N_('Save point'), frame=((0x8007ED5C, (0,)),), ticks=20),
+    Screen('continue', N_('Start menu'), frame=((0x8007EE74, (0,)),), ticks=20),
+    Screen('quit', N_('Start menu'), frame=((0x8007EF60, (0,)),), ticks=20),
     Screen('loading', N_('Loading'), frame=((0x8007FD54, ()),)),
     Screen('warp', N_('Name of a place'), frame=((0x800737F8, (1,)),), ticks=20),
     Screen('savepoint', N_('Save point'), frame=((0x800738B0, ()),), ticks=20),
     Screen('hud', N_('Status display'), frame=((0x80025D98, ()),), world=HUD),
-    Screen('hint', N_('Movement hint'), start=((0x8007E038, (3, 1)),)),
+    Screen('hint', N_('Message on the screen'), start=((0x8007E038, (3, 1)),)),
     Screen('dialogue', N_('Dialogue'), start=((0x8007DEF8, (3, 0x80, 0)),), ticks=100),
-    Screen('popup', N_('Item message'), start=((0x8004EDDC, (1, 1)),), frame=((0x8004FE84, ()), (0x8004FD30, ())), ticks=100),
+    Screen('popup', N_('Message on the screen'), start=((0x8004EDDC, (1, 1)),), frame=((0x8004FE84, ()), (0x8004FD30, ())), ticks=100),
     Screen('level', N_('Level'), frame=((UPDATE_HUD, ()), (0x8004FE84, ())), world=HUD, level=True, ticks=40),
-    Screen('walk', N_('Level: Tomba walks'), world=HUD, level=True, ticks=60,
+    Screen('walk', N_('Level: Tomba moves'), world=HUD, level=True, ticks=60,
            moves=((2, 28, tomba_moves.RIGHT), (30, 58, tomba_moves.LEFT))),
-    Screen('jump', N_('Level: Tomba jumps and attacks'), world=HUD, level=True, ticks=60,
+    Screen('jump', N_('Level: Tomba moves'), world=HUD, level=True, ticks=60,
            moves=((4, 14, tomba_moves.RIGHT | tomba_moves.JUMP), (30, 34, tomba_moves.ATTACK), (45, 50, tomba_moves.JUMP))),
+    Screen('near', N_('Level: Tomba moves'), world=HUD, level=True, ticks=80,
+           moves=((2, 26, tomba_moves.RIGHT), (28, 31, tomba_moves.ATTACK), (36, 60, tomba_moves.LEFT),
+                  (44, 49, tomba_moves.LEFT | tomba_moves.JUMP), (62, 66, tomba_moves.JUMP), (72, 74, tomba_moves.ATTACK))),
     Screen('intro', N_('Story intro'), start=((START_CAMERA, ()), (INTRO_ROOM, (TERRAIN_STATE[0],))),
            frame=((INTRO_FRAME, ()),), idle=(0x8007B008, 0x80075A80), ticks=100, area=game_build.INTRO),
     Screen('finish', N_('Trolley race: menu'), frame=((0x80111484, ()),), keys=((10, DOWN), (20, DOWN)), ticks=30, area=3),
-    Screen('retry', N_('Trolley race: try again?'), frame=((0x80111688, ()),), keys=((10, DOWN),), ticks=30, area=3),
+    Screen('retry', N_('Trolley race: menu'), frame=((0x80111688, ()),), keys=((10, DOWN),), ticks=30, area=3),
     Screen('berries', N_('Berry game: menu'), frame=((0x80110560, ()),), keys=((10, DOWN), (20, DOWN)), ticks=30, area=20),
     Screen('washing', N_('Kujara washing: menu'), frame=((0x8010A32C, ()),), keys=((10, DOWN), (20, DOWN)), ticks=30, area=5),
-    Screen('event', N_('Event message'), start=((0x80040AA4, (5, 0)),), level=True, ticks=100),
-    Screen('cleared', N_('Event cleared'), start=((0x80040AA4, (5, 1)),), level=True, ticks=100),
-    Screen('health', N_('Health message'), start=((0x80072114, (1,)),), level=True, ticks=50),
-    Screen('lines', N_('Level change: lines'), start=((0x8003FB84, ()),), frame=((0x8003EA88, ()),), ticks=40),
-    Screen('strips', N_('Level change: strips'), start=((0x8003FB94, ()),), frame=((0x8003EBE0, ()),), level=True, ticks=40),
+    Screen('event', N_('Message on the screen'), start=((0x80040AA4, (5, 0)),), level=True, ticks=100),
+    Screen('cleared', N_('Message on the screen'), start=((0x80040AA4, (5, 1)),), level=True, ticks=100),
+    Screen('health', N_('Message on the screen'), start=((0x80072114, (1,)),), level=True, ticks=50),
+    Screen('lines', N_('Level change'), start=((0x8003FB84, ()),), frame=((0x8003EA88, ()),), ticks=40),
+    Screen('strips', N_('Level change'), start=((0x8003FB94, ()),), frame=((0x8003EBE0, ()),), level=True, ticks=40),
     *(Screen(f'camera{mode}', N_('Camera mode {0}'), level=True, camera=mode, ticks=30)
       for mode in range(16)),
 )
 BY_KEY = {screen.key: screen for screen in SCREENS}
+
+
+def find(key):
+    """The Screen of a key, or None. near@12 is the screen near with Tomba at the place 12."""
+    name, _at, place = key.partition('@')
+    screen = BY_KEY.get(name)
+    return replace(screen, key=key, beside=place) if screen and place else screen
 
 
 def read(memory, ot, slots=SLOTS):
@@ -401,6 +414,31 @@ class Player:
                 memory.write(one + NEXT_ACTOR, 4, after)
 
 
+def places(stage):
+    """What `beside` can be in the level that is set up."""
+    entrances = len(warps.spawns(stage.exe, stage.area))
+    return [f'e{n}' for n in range(1, entrances)] + [str(n) for n in range(len(_kinds(stage.world)))]
+
+
+def _kinds(world):
+    """The first actor of each kind that has a place in the level."""
+    first = {}
+    for one in world.actors:
+        if not one.dead and not one.player and one.handler and any(world._position(one.address)):
+            first.setdefault(one.handler, one.address)
+    return list(first.values())
+
+
+def _stand(stage, place):
+    world, kinds = stage.world, _kinds(stage.world)
+    if place.startswith('e'):
+        return tomba_moves.land(stage, stage.exe, int(place[1:]))
+    if tomba_moves.land(stage, stage.exe) is None or not place:
+        return world.by_address.get(sim.PLAYER) if not place else None
+    x, y, z = world._position(kinds[int(place)])
+    return tomba_moves.settle(world, (x - BESIDE, y - BESIDE, z))
+
+
 def set_up(stage, screen):
     """The level with Tomba at its entrance, or only him."""
     stage.state = ()
@@ -408,7 +446,7 @@ def set_up(stage, screen):
         stage._run(next(iter(stage._starts())) if screen.level else list(stage._starts())[-1])
     if screen.level:
         before = stage.world.snapshot()
-        if tomba_moves.land(stage, stage.exe) is None:
+        if _stand(stage, screen.beside) is None and not screen.beside:
             stage.world.restore(before)
     if sim.PLAYER not in stage.world.by_address or not screen.level:
         if not screen.level and screen.area != game_build.INTRO:

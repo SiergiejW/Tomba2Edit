@@ -17,6 +17,7 @@ from game.characters import dialogues, portrait, screens, showcase, stats
 from gui.main_window.character_voice import sound_source, soundtrack
 from gui.i18n import label_compound
 from gui.i18n import tr as _tr
+from gui.main_window.load_sign import LoadSign
 from gui.level.events.decoders import VoiceDecode
 from gui.level.scene.constants import PURIFIED_CHUNKS
 
@@ -237,7 +238,11 @@ class CharacterPreview(QWidget):
         self.timeline.hide()
         self.note = QLabel()
         self.note.setWordWrap(True)
-        layout.addWidget(self.note)
+        self.sign = LoadSign()
+        text = QHBoxLayout()
+        text.addWidget(self.sign, 0, Qt.AlignmentFlag.AlignTop)
+        text.addWidget(self.note, 1)
+        layout.addLayout(text)
         self.timer = QTimer(self)
         self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.setInterval(16)
@@ -329,6 +334,7 @@ class CharacterPreview(QWidget):
         self.view.prepare_buffers()
         self.view.update()
         self.note.clear()
+        self.sign.show_state(LoadSign.IDLE)
 
     def _fail(self, text):
         """Show only `text`: an empty viewer would look like a fault."""
@@ -380,8 +386,8 @@ class CharacterPreview(QWidget):
         self.timer.stop()
         self._stop_sound()
         self.wanted = self.name, number, self._member(), action
-        if not self.result:
-            self.note.setText(_tr('Reading the model…'))
+        self.note.setText(_tr('Reading the model…'))
+        self.sign.show_state(LoadSign.READING)
         self._start()
 
     def _start(self):
@@ -431,11 +437,13 @@ class CharacterPreview(QWidget):
             return  # something else was selected meanwhile
         if isinstance(result, str):
             self.then = None
+            self.sign.show_state(LoadSign.IDLE)
             if action and self.result:
                 self.note.setText(result)
             else:
                 self._fail(result)
             return
+        self.sign.show_state(LoadSign.DONE)
         first = self.result is None
         speech = isinstance(action, Speech)
         # The camera stays from one line to the next.

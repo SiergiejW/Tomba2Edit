@@ -124,14 +124,19 @@ def stand(stage, exe, made=None):
     return land(stage, exe)
 
 
-def land(stage, exe):
-    """Tomba on the ground at the first entrance, or None. The other actors wait."""
+def land(stage, exe, entrance=0):
+    """Tomba on the ground at an entrance, or None. The other actors wait."""
     rows, world = warps.spawns(exe, stage.area), stage.world
     world.add_player()
-    if not rows:
+    if entrance >= len(rows):
         return None
-    for n, value in enumerate(rows[0][1:4]):
-        world.mem.write(sim.PLAYER + sim.POSITION + 2 + 4 * n, 2, value & 0xFFFF)
+    return settle(world, rows[entrance][1:4])
+
+
+def settle(world, position):
+    """Tomba, who falls to the ground from a position; None if there is no ground."""
+    for n, value in enumerate(position):
+        world.mem.write(sim.PLAYER + sim.POSITION + 2 + 4 * n, 2, int(value) & 0xFFFF)
     rest = Move('', (), 0)
     for tick in range(SETTLE):
         press(world, rest, tick)

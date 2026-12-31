@@ -105,6 +105,7 @@ NEEDS = {
     (5, 0x8012CA78): Needs(0x8012D340, 0, world=((0x800BF858, 4, 0x100),), state=(1, 0, 0, 1),
                            put=((0x03, 1, 2), (0x0E, 2, 0), (0x66, 2, 4))),
     (5, 0x8012F8E8): Needs(0x801300F4, 7, world=((0x800BF9C6, 1, 1),), state=(1, 1, 0, 0)),
+    (6, 0x80125D14): Needs(0x80125E4C, world=((sounds.GHOSTS_THROWN, 1, 4),), state=(1, 1, 0, 0)),
     (7, 0x8011BC1C): Needs(0x8011BAB4, 0, first=0x8011BBE4, script=TOMBA),
     (7, 0x80129B68): Needs(0x80129900, put=((0x14, 4, TOMBA),)),
     (8, 0x8011332C): Needs(world=((sim.PLAYER + 0x181, 1, 1),), state=(1, 5, 0, 0), given=(TOMBA, 0, 0)),
@@ -233,7 +234,7 @@ def read_written(stage, text, way):
     _area, path, lead, *rest = text.split(' ')
     path = tuple(tuple(node.split(':')) for node in path.split('>'))
     if lead == 'screen':
-        screen = screens.BY_KEY.get(rest[0])
+        screen = screens.find(rest[0])
         return on_screen(path[-1], screen) if screen and address_of(path[-1]) else None
     effect, slot, state, ahead = rest
     slot, effect = (None if value == '-' else int(value) for value in (slot, effect))

@@ -6,6 +6,7 @@ no fine detail and the march is the expensive part. The colours follow the backg
 chosen for the 3D views, which is by default that of the theme.
 """
 
+from random import choice, uniform
 from time import monotonic
 
 import numpy as np
@@ -19,6 +20,10 @@ from gui.gl_draw import ShaderProgram
 
 SHRINK = 3  # screen pixels in one pixel of the mist
 REPAINT = 40  # ms between frames while nothing else repaints the view
+SHOOTING_REPAINT = 16  # the same while a shooting star is up
+SHOOTING_EVERY = 10., 28.  # seconds between shooting stars
+SHOOTING_FLIGHT = .85  # seconds from one end of the path to the other
+SHOOTING_TIME = 2.4  # seconds until the trail is gone too
 
 VERTEX = """
 #version 330 core
@@ -146,7 +151,9 @@ uniform vec3 ground, glow, mist, lit, grid;
 uniform float floorY, size;
 uniform float layered;  // 1: a sky of five layers of colour with white clouds
 uniform vec3 layer0, layer1, layer2, layer3, layer4;  // from the bottom
-uniform float stars, time;
+uniform float stars, sunny, time;
+uniform vec3 shotFrom, shotTo;  // the ends of a shooting star's path, as directions
+uniform float shotAge, shotFlight;  // seconds since it started (negative: none), and to the end
 
 float hash(vec3 p){
     p = fract(p*vec3(.1031,.1030,.0973));
@@ -179,6 +186,35 @@ vec3 starry(vec3 rgb, vec3 ray, float much){
     }
     return rgb;
 }
+// `rgb` with a shooting star. The trail is widest halfway along the path and thins out to both ends.
+vec3 shooting(vec3 rgb, vec3 ray, float much){
+    vec3 axis = normalize(cross(shotFrom, shotTo));
+    float across = dot(ray, axis), pixel = max(length(vec2(dFdx(across), dFdy(across))), .00001);
+    float along = atan(dot(ray, cross(axis, shotFrom)), dot(ray, shotFrom))
+                / acos(clamp(dot(shotFrom, shotTo), -1., 1.));
+    if(along<=0. || along>=1.) return rgb;
+    float since = shotAge - along*shotFlight;  // since the head was here
+    if(since<=0.) return rgb;
+    float bulge = sin(3.14159*along);
+    float wide = .0018*bulge*bulge*(.35+.65*exp(-1.6*since));
+    // Thinner than a pixel is drawn a pixel wide and fainter.
+    float line = min(wide/pixel, 1.) * (1.-smoothstep(.25, 1.25, abs(across)/max(wide, pixel)));
+    float light = exp(-3.2*since) * smoothstep(0., .02, since);
+    return mix(rgb, mix(vec3(.62,.78,1.), vec3(.95,.98,1.), exp(-5.*since)), line*light*much);
+}
+// How much light falls here in shafts that spread from a point above the view, behind the model.
+float shafts(){
+    float aspect = fwidth(screen.y)/fwidth(screen.x);
+    vec2 d = vec2((screen.x-.12)*aspect, 1.9-screen.y);
+    float a = atan(d.x, d.y);
+    vec4 near = unproject*vec4(0.,0.,-1.,1.), far = unproject*vec4(0.,0.,1.,1.);
+    vec3 ahead = far.xyz/far.w - near.xyz/near.w;
+    float turn = atan(ahead.x, ahead.z+.00001);  // the shafts shift as the camera goes round
+    float broad = .5+.5*sin(a*13.+2.*turn+.11*time+.8*sin(a*5.-.07*time));
+    float fine = .5+.5*sin(a*27.-3.*turn-.16*time+1.3*sin(a*11.+.09*time));
+    float beam = smoothstep(.1,1.,broad)*(.65+.35*fine) + .28*fine*fine;
+    return beam * (1.-smoothstep(.2,.95,abs(a))) * (1.-smoothstep(1.2,3.5,length(d)));
+}
 
 vec3 sky(float height){
     vec3 rgb = mix(layer0, layer1, smoothstep(.05,.30,height));
@@ -195,9 +231,12 @@ void main(){
     if(layered>0.){
         rgb = sky(.5 + .42*screen.y + .3*(ray.y+.17) + (fog.b-.5)*.5);
         shade = mix(rgb, mist, .25) * vec3(.93,.95,.98);
-        if(stars>0.) rgb = starry(rgb, ray, smoothstep(.12,.55,.5+.42*screen.y+.3*(ray.y+.17)));
+        float high = smoothstep(.12,.55,.5+.42*screen.y+.3*(ray.y+.17));
+        if(stars>0.) rgb = starry(rgb, ray, high);
+        if(shotAge>=0.) rgb = shooting(rgb, ray, high);
     }
     rgb = mix(rgb, mix(shade,lit,clamp(fog.g/max(fog.r,.001),0.,1.)), fog.r*mix(1.,.86,layered));
+    if(sunny>0.) rgb = mix(rgb, vec3(1.,.985,.93), .40*shafts());
     if(size>0.){
         float t = (floorY-eye.y)/min(-.0001,ray.y);
         vec2 at = (eye+t*ray).xz, pos = at/size;
@@ -223,6 +262,7 @@ SKIES = {
 }
 CLOUDS = {"modern_pink": ("#f6f3f8", "#ffffff"), "modern_berry": ("#08060f", "#2b2640")}  # in shade, lit
 NIGHTS = {"modern_berry"}  # skies with stars
+SUNNY = {"modern_pink"}  # skies with shafts of light
 
 
 def _rgb(name):
@@ -264,6 +304,8 @@ class Mist:
         self.view, self.epoch = view, monotonic()
         self.buffer = None
         self.failed = False
+        self.shot = None  # (start time, from, to) of the shooting star that is up
+        self.shot_due = self.drawn = 0.
         self.triangle = QOpenGLVertexArrayObject(view)
         self.triangle.create()
         self.cloud, self.scene = self._program(CLOUD), self._program(SCENE)
@@ -288,6 +330,26 @@ class Mist:
         GL.glDrawArrays(GL.GL_TRIANGLES, 0, 3)
         self.triangle.release()
         program.release()
+
+    def _shooting(self, now, unproject):
+        """The uniforms of the shooting star, which now and then starts somewhere in the view and
+        then keeps its place in the sky."""
+        if now - self.drawn > 1.:  # the view was hidden
+            self.shot, self.shot_due = None, now + uniform(*SHOOTING_EVERY)
+        self.drawn = now
+        if self.shot and now - self.shot[0] > SHOOTING_TIME:
+            self.shot, self.shot_due = None, now + uniform(*SHOOTING_EVERY)
+        if self.shot is None and now >= self.shot_due:
+            x, y = uniform(-.85, .85), uniform(.5, .95)
+            way = choice((-1, 1)) if abs(x) < .3 else -1 if x > 0 else 1
+            ends = (x, y), (x + way * uniform(.4, .65), y - uniform(.2, .45))
+            rays = [(unproject.map(QVector3D(*end, 1.)) - unproject.map(QVector3D(*end, -1.))).normalized()
+                    for end in ends]
+            self.shot = now, *rays
+        if self.shot is None:
+            return dict(shotAge=-1.)
+        start, first, last = self.shot
+        return dict(shotAge=float(now - start), shotFlight=SHOOTING_FLIGHT, shotFrom=first, shotTo=last)
 
     def draw(self, still=False, floor=None, size=0.):
         """`floor` and `size` place the grid. A `still` picture is the same each time, for a
@@ -322,7 +384,11 @@ class Mist:
         GL.glViewport(x, y, width, height)
         GL.glActiveTexture(GL.GL_TEXTURE0)
         GL.glBindTexture(GL.GL_TEXTURE_2D, self.buffer.texture())
-        values.update(unproject=unproject, cloud=0, time=now, stars=float(theme.background() in NIGHTS), size=0. if floor is None else float(size),
+        night = theme.background() in NIGHTS
+        values.update(self._shooting(now, unproject) if night and not still else dict(shotAge=-1.))
+        values.update(unproject=unproject, cloud=0, time=now, stars=float(night),
+                      sunny=float(theme.background() in SUNNY),
+                      size=0. if floor is None else float(size),
                       layered=layered,
                       floorY=float(floor or 0.))
         self._fill(self.scene, values)
@@ -330,4 +396,4 @@ class Mist:
         GL.glEnable(GL.GL_BLEND)
         GL.glEnable(GL.GL_DEPTH_TEST)
         if not still and view.isVisible():
-            self.timer.start(REPAINT)
+            self.timer.start(SHOOTING_REPAINT if night and self.shot else REPAINT)
