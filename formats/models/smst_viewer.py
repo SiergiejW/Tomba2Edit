@@ -11,7 +11,7 @@ import numpy as np
 from OpenGL import GL
 from gui import gl_draw
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QAction, QImage, QMatrix4x4, QVector2D, QVector4D
+from PyQt6.QtGui import QAction, QImage, QMatrix4x4, QVector2D, QVector3D, QVector4D
 from PyQt6.QtOpenGL import QOpenGLBuffer, QOpenGLShader, QOpenGLVertexArrayObject
 from PyQt6.QtOpenGLWidgets import QOpenGLWidget
 from PyQt6.QtWidgets import QLabel, QMessageBox, QStyle, QToolBar, QVBoxLayout
@@ -35,7 +35,7 @@ from gui.widgets.origin_axes import OriginAxes
 from formats.blender import gltf_export
 from gui import theme
 from gui.dialogs import export_dialog
-from gui.widgets import polygon_pick
+from gui.widgets import polygon_pick, silhouette
 from game import labels
 from game.objects import placement
 from formats.models.smst_parser import parse_smst, read_smst_bytes
@@ -49,9 +49,6 @@ UNIT_SCALE = 100.0
 
 # Distance between the parts when spread out, as a multiple of the largest part.
 SPREAD_GAP = 1.35
-
-# What the parts that aren't selected fade to while one is highlighted.
-DIMMED_ALPHA = 0.15
 
 # The PSX's four semi-transparency modes, held in bits 5-6 of a face's
 # texture-page byte. B is what is already in the framebuffer, F the
@@ -68,10 +65,9 @@ WEIGHTS = {HALF: 0.5, ADD: 1.0, SUBTRACT: 1.0, QUARTER: 0.25}
 # _draw_pass's blend for every blended range in order, each its own mode.
 ORDERED = "ordered"
 
-# The selection outline, matching formats/level_geometry/mdat_viewer.py: yellow for the picked
-# polygon, a darker amber for the other polygons of its part.
+# The selection: yellow for the picked polygon, orange for the silhouette of its part.
 POLYGON_OUTLINE = (1.0, 1.0, 0.2)
-GROUP_OUTLINE = (0.75, 0.55, 0.1)
+PART_OUTLINE = (1.0, 0.55, 0.0)
 POLYGON_FILL = 0.35  # how strongly the picked polygon is tinted
 
 # Placeholder for a part without geometry in the spread view. Grey, so that it is not mistaken for
@@ -1052,30 +1048,23 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         super().mousePressEvent(event)
 
     def _build_outline(self):
-        """The lines of the picked polygon's part, then the polygon itself, filled and outlined over
-        them. Stored on the CPU, because there may be no GL context yet, and uploaded by paintGL.
+        """The picked polygon, filled and outlined. Stored on the CPU, because there may be no GL context yet, and uploaded by paintGL.
         """
         positions, colors, self.outline_runs = [], [], ()
         polygon = self.picked_polygon()
         if polygon is not None:
             verts = self._pick_vertices if self._pick_vertices is not None else self._positions()
-            group = self.model_data["groups"][polygon["group"]]
-            for i in range(group.first_polygon, group.first_polygon + group.polygon_count):
-                if i != self.selected_polygon:
-                    positions.extend(polygon_pick.outline_segments(self.polygons[i], verts))
-            part = len(positions) // 3
             first = polygon["first_vertex"]
             for n in range(first + 1, first + polygon["vertex_count"] - 1):
                 for corner in (first, n, n + 1):
                     positions.extend(verts[corner])
-            filled = len(positions) // 3 - part
+            filled = len(positions) // 3
             positions.extend(polygon_pick.outline_segments(polygon, verts))
-            ring = len(positions) // 3 - part - filled
-            colors = GROUP_OUTLINE * part + POLYGON_OUTLINE * (filled + ring)
+            ring = len(positions) // 3 - filled
+            colors = POLYGON_OUTLINE * (filled + ring)
             self.outline_runs = (
-                (GL.GL_LINES, 0, part, 1.0),
-                (GL.GL_TRIANGLES, part, filled, POLYGON_FILL),
-                (GL.GL_LINES, part + filled, ring, 1.0),
+                (GL.GL_TRIANGLES, 0, filled, POLYGON_FILL),
+                (GL.GL_LINES, filled, ring, 1.0),
             )
         self._outline_arrays = (np.array(positions, dtype=np.float32), np.array(colors, dtype=np.float32))
 
@@ -1098,6 +1087,49 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             GL.glEnableVertexAttribArray(location)
             GL.glVertexAttribPointer(location, 3, GL.GL_FLOAT, GL.GL_FALSE, 0, None)
         self.outline_vao.release()
+
+    def outlined_part(self):
+        """The part drawn with a silhouette: the highlighted one, or the picked polygon's."""
+        polygon = self.picked_polygon()
+        part = polygon["group"] if polygon is not None else self.highlighted_group
+        return None if part in self.hidden_groups else part
+
+    def _draw_silhouette(self, textured):
+        """A line around the selected part, over everything, as around an object in the level editor."""
+        part = self.outlined_part()
+        ranges = [r for r in self.draw_ranges if r[0] == part]
+        if not ranges:
+            return
+        program = self.shader_program
+        shifts = silhouette.offsets(self.width(), self.height())
+
+        def draw(instanced):
+            program.setUniformValue("outlineInstances", instanced)
+            for group, clut, first, count, *_rest in ranges:
+                program.setUniformValue("uvOffset", QVector2D(*self.uv_offset_for(group, clut)))
+                GL.glBindTexture(GL.GL_TEXTURE_1D, self.clut_map.get(clut) or 0)
+                GL.glDrawElementsInstanced(
+                    GL.GL_TRIANGLES,
+                    count,
+                    GL.GL_UNSIGNED_INT,
+                    ctypes.c_void_p(first),
+                    len(shifts) if instanced else 1,
+                )
+
+        program.setUniformValue("useTextures", textured)
+        program.setUniformValue("useFlat", True)
+        program.setUniformValue("flatColor", QVector3D(*PART_OUTLINE))
+        program.setUniformValueArray("outlineOffsets", shifts)
+        self._set_carry(self.carries.get(part))
+        GL.glActiveTexture(GL.GL_TEXTURE1)
+        self.vao.bind()
+        with silhouette.stencil():
+            silhouette.ring(draw)
+        self.vao.release()
+        self._set_carry(None)
+        program.setUniformValue("uvOffset", QVector2D(0.0, 0.0))
+        program.setUniformValue("outlineInstances", False)
+        program.setUniformValue("useFlat", False)
 
     def _draw_outline(self):
         """The selection, drawn untextured and on top of the model."""
@@ -1618,7 +1650,10 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             self.shader_program.setUniformValue("blendWeight", 1.0)
         self.vao.release()
         self._draw_empty_markers()
-        self._draw_outline()
+        # A saved GIF shows the model without the selection.
+        if not (self.transparent_background or getattr(self, "recording", False)):
+            self._draw_silhouette(textured)
+            self._draw_outline()
         if self.show_origin:
             # Drawn without a texture and at full alpha, because the marker is not part of the
             # model.
@@ -1674,9 +1709,9 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         blended range in buffer order, each with its own mode."""
         carried = None
         bound = None
-        alpha = None
         shifted = None
         mode = None
+        self.shader_program.setUniformValue("alpha", 1.0)
         GL.glActiveTexture(GL.GL_TEXTURE1)
         # Every range in this pass treats the shared palette's STP bit alike.
         if self.shared_palettes:
@@ -1688,14 +1723,13 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 continue
             if blend is not ORDERED and blend is not None and face_blend != blend:
                 continue
-            want = DIMMED_ALPHA if self.highlighted_group not in (None, group_index) else 1.0
             uv = self.uv_offset_for(group_index, clut) if animated else (0.0, 0.0)
             carry = self.carries.get(group_index)
             tex_id = self.clut_map.get(clut)
             change_blend = blend is ORDERED and face_blend != mode
             # Only merge neighbours in the index buffer, in original PSX order.
             if pending:
-                if (offset == first + pending * 4 and not change_blend and want == alpha
+                if (offset == first + pending * 4 and not change_blend
                         and uv == shifted and carry is carried and tex_id == bound):
                     pending += count
                     continue
@@ -1705,9 +1739,6 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
                 self._set_blend(face_blend)
                 self.shader_program.setUniformValue("blendWeight", WEIGHTS[face_blend])
                 mode = face_blend
-            if want != alpha:
-                self.shader_program.setUniformValue("alpha", want)
-                alpha = want
             if uv != shifted:
                 self.shader_program.setUniformValue("uvOffset", QVector2D(*uv))
                 shifted = uv

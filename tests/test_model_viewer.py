@@ -50,7 +50,7 @@ class PartListTests(unittest.TestCase):
         number = viewer.groups[1].first_polygon
         viewer.select(number)
         count = viewer.polygons[number]['vertex_count']
-        _part, fill, ring = viewer.outline_runs
+        fill, ring = viewer.outline_runs
         self.assertEqual((fill[2], ring[2]), ((count - 2) * 3, count * 2))
         self.assertEqual(ring[1] + ring[2], len(viewer._outline_arrays[0]) // 3)
         self.assertEqual(len(viewer._selection_points()), count)
@@ -58,6 +58,27 @@ class PartListTests(unittest.TestCase):
         self.panel.table.selectRow(2)
         self.assertIsNone(viewer.picked_polygon())
         self.assertEqual(len(viewer._selection_points()), viewer.groups[2].vertex_count)
+
+    def test_buttons_change_only_what_is_visible(self):
+        viewer, panel = self.viewer, self.panel
+        self.assertFalse(panel.show_all.isEnabled() or panel.isolate.isEnabled())
+        viewer.select(viewer.groups[1].first_polygon)
+        self.assertEqual(viewer.outlined_part(), 1)
+        panel.isolate.click()
+        self.assertNotIn(1, viewer.hidden_groups)
+        self.assertEqual(len(viewer.hidden_groups), len(viewer.groups) - 1)
+        self.assertFalse(panel.isolate.isEnabled())
+        # Clicking next to the model only deselects.
+        viewer.select(None)
+        self.assertIsNone(viewer.outlined_part())
+        self.assertEqual(len(viewer.hidden_groups), len(viewer.groups) - 1)
+        panel.table.selectRow(1)
+        panel.show_all.click()
+        self.assertEqual((viewer.hidden_groups, viewer.highlighted_group), (set(), 1))
+        self.assertFalse(panel.show_all.isEnabled())
+        self.assertTrue(panel.isolate.isEnabled())
+        viewer.set_group_hidden(1, True)
+        self.assertIsNone(viewer.outlined_part())
 
 
 if __name__ == '__main__':

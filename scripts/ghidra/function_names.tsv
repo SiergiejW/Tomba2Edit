@@ -1,23 +1,33 @@
 A00	8010c740	f_LoadAreaExtraDataWorker	copy of f_LoadAreaExtraDataWorker
+A00	8010c780	f_UpdateTombaClimbOnRotatingSupport	copy left behind by the compiler, also inside UpdateA00TombaVerticalClimb
 A00	8010da70	f_LoadAreaExtraDataWorker_8010DA70	copy of f_LoadAreaExtraDataWorker
 A00	8010dbe4	f_FishermensTownCameraPart_8010DBE4	used only by FishermensTownCamera
 A00	8010dc74	f_FishermensTownCameraPart_8010DC74	used only by FishermensTownCamera
 A00	8010dfd8	f_ClassifyActorCylinderContact	name from the Ghidra project
+A00	801140d0	f_StartTombaHazardReaction	copy left behind by the compiler, also inside HandleFishermensTownTombaHazardsAndBounds
+A00	80114c5c	f_SelectTownSection	read in the code
 A00	80114cd0	f_EnforceA00TombaBoundsAndInteriorExitPart_80114CD0	used only by EnforceA00TombaBoundsAndInteriorExit
 A00	8011534c	f_CurrentAreaTiledBackgroundPart_8011534C	used only by CurrentAreaTiledBackground
 A00	801180cc	f_UpdateRareFishOrBlueBucketPickupState1	state of f_HandleRareFishOrBlueBucketPickup: +4 = 1
 A00	801181bc	f_RareFishOrBlueBucketPickupPart_801181BC	used only by RareFishOrBlueBucketPickup
 A00	801181e0	f_RareFishOrBlueBucketPickupPart_801181E0	used only by RareFishOrBlueBucketPickup
+A00	80119160	f_UpdatePickupBounce	copy left behind by the compiler, also inside UpdateA00PickupHandlerCase6
 A00	8011ab84	f_WinsWindmillCutsceneScriptStep_8011AB84	called by the event script of WinsWindmillCutscene
 A00	8011abf0	f_WinsWindmillCutsceneScriptStep_8011ABF0	called by the event script of WinsWindmillCutscene
 A00	8011ac5c	f_UpdateWinInteractionState1	state of f_BeginWinInteraction: +6 = 1
 A00	8011cdb8	f_NetBridgeRaiseNpcInteractionScriptStep_8011CDB8	called by the event script of NetBridgeRaiseNpcInteraction
 A00	80129100	f_RareFishOrBucketControllerScriptStep_80129100	called by the event script of RareFishOrBucketController
+A00	8012e034	f_InitializeQuestRewardSprite	copy left behind by the compiler, also inside HandleTownQuestRewardVisualActor
+A00	8013aec0	f_SetCarriedChickBounds	copy left behind by the compiler, also inside HandleCurvedSupportContactEmitterActor
+A00	8013aeec	f_ActivateContactEmitter	read in the code
+A00	8013eba0	f_DarkenFireColorByDistance	copy left behind by the compiler, also inside DrawKainenHouseFireSequenceActor
 A00	8013fb4c	f_CurrentAreaEnvironmentPart_8013FB4C	used only by CurrentAreaEnvironment
+A00	80145cd0	f_SetTownCreatureFaceParts	copy left behind by the compiler, also inside SetTownCreatureAnimation
 A01	80109f7c	f_TombaPlayerPart_80109F7C	used only by TombaPlayer
 A01	8010a0f0	f_TombaLedgeHangActionPart_8010A0F0	used only by TombaLedgeHangAction
 A01	8010a32c	f_TombaHangingInCurrentAreaPart_8010A32C	used only by TombaHangingInCurrentArea
 A01	8010a530	f_TombaHangingInCurrentAreaPart_8010A530	used only by TombaHangingInCurrentArea
+A01	8010aa20	f_UpdateTombaBurnedWhileHanging	read in the code
 A01	8010ac3c	f_TombaLedgeHangActionPart_8010AC3C	used only by TombaLedgeHangAction
 A01	8010acb8	f_TombaHangingInCurrentAreaPart_8010ACB8	used only by TombaHangingInCurrentArea
 A01	8010ad08	f_EnterAreaInterior	area of f_EnterCurrentAreaInterior
@@ -46,6 +56,7 @@ A01	8010df24	f_AreaTombaContactsPart_8010DF24	used only by AreaTombaContacts
 A01	8010e0c4	f_AreaTombaContactsPart_8010E0C4	used only by AreaTombaContacts
 A01	8010e1e8	f_AreaTombaContactsPart_8010E1E8	used only by AreaTombaContacts
 A01	8010e338	f_AreaTombaContactsPart_8010E338	used only by AreaTombaContacts
+A01	8010e4b0	f_HandleTombaPushableContact	copy left behind by the compiler, also inside AreaTombaContactsPart_8010E6BC
 A01	8010e6bc	f_AreaTombaContactsPart_8010E6BC	used only by AreaTombaContacts
 A01	8010e8d8	f_AreaTombaContactsPart_8010E8D8	used only by AreaTombaContacts
 A01	8010ed60	f_ClassifyActorCylinderOverlap	copy of f_ClassifyA00ActorCylinderOverlap
@@ -60,37 +71,77 @@ A01	8010fd5c	f_DispatchAttackObjectContacts_8010FD5C	goes through the contact li
 A01	801100a8	f_DispatchAreaTombaContacts	area of f_DispatchCurrentAreaTombaContacts
 A01	80110214	f_FindTombaSupportInteractionTargetInArea	area of f_FindTombaSupportInteractionTarget
 A01	801103c0	f_AreaTombaContactsPart_801103C0	used only by AreaTombaContacts
+A01	80110430	f_HandleActiveColliderPartContact	read in the code
+A01	80110504	f_AttachTombaToSupportPart	read in the code
+A01	801105b8	f_BlockColliderAboveObject	copy left behind by the compiler, also inside DispatchAttackObjectContacts
+A01	8011064c	f_ResolvePartCylinderContact	read in the code
 A01	80110694	f_TestObjectCylinderContact_80110694	compares the radii and heights of two objects
+A01	80110788	f_SelectNearestItemUseTarget	copy left behind by the compiler, also inside FindConfiguredItemUseTargetInArea
 A01	8011080c	f_ClampTombaInInterior	read in the code
+A01	801108d4	f_BlockColliderByObject	read in the code
 A01	80110968	f_ResolveObjectContact	calls the contact routines: f_TestActorCylinderContactWithAngle
+A01	80110a18	f_AttachTombaToMovingSupportPart	read in the code
 A01	80110a94	f_AreaTombaContactsPart_80110A94	used only by AreaTombaContacts
+A01	80110b2c	f_HandleTombaEnemyContact	read in the code
+A01	80110bb8	f_HandleAttackContactWithSwitch	copy left behind by the compiler, also inside DispatchAttackObjectContacts
 A01	80110cb8	f_AreaTombaContactsPart_80110CB8	used only by AreaTombaContacts
 A01	801112c0	f_PipeAreaSceneControllerPart_801112C0	used only by PipeAreaSceneController
+A01	80111be0	f_CopyPaletteRowInVram	read in the code
 A01	80111c58	f_PipeAreaSceneControllerPart_80111C58	used only by PipeAreaSceneController
+A01	80111ccc	f_IsInsideAreaSectionRange	read in the code
+A01	80111d74	f_UpdateBucketFillHandover	read in the code
+A01	80111ecc	f_UpdateBucketFillActor	read in the code
 A01	80111f94	f_InitializePipeAreaQuestPickupActor	state of f_UpdatePipeAreaQuestPickupActor: +4 = 0
 A01	801128b8	f_SpawnPipeAreaQuestPickupActor	creates the actor run by f_UpdatePipeAreaQuestPickupActor
 A01	80112904	f_SpawnPipeAreaQuestPickupActor_80112904	creates the actor run by f_UpdatePipeAreaQuestPickupActor
 A01	80112948	f_SpawnPipeAreaQuestPickupActor_80112948	creates the actor run by f_UpdatePipeAreaQuestPickupActor
+A01	80112990	f_InitializeMudballPickupSprite	read in the code
+A01	80112a20	f_RenderBlinkingPickup	read in the code
+A01	80112a50	f_CollectMudball	read in the code
 A01	80112a8c	f_UpdatePipeAreaQuestPickupState1_0	state of f_UpdatePipeAreaQuestPickupActor: +4 = 1, +5 = 0
 A01	80112bb8	f_UpdatePipeAreaQuestPickupState1_1	state of f_UpdatePipeAreaQuestPickupActor: +4 = 1, +5 = 1
 A01	80112cb8	f_UpdatePipeAreaQuestPickupState1_1_1	state of f_UpdatePipeAreaQuestPickupState1_1: +4 = 1, +5 = 1, +6 = 1
 A01	80112da0	f_PipeAreaQuestPickupScriptStep_80112DA0	called by the event script of PipeAreaQuestPickup
+A01	80112e58	f_InitializeQuestPickupSprite	read in the code
+A01	80112edc	f_QueueRenderOnly	read in the code
+A01	80112f6c	f_InitializePickupForSection1A	read in the code
+A01	80113014	f_RenderBlinkingPickup_80113014	copy of f_RenderBlinkingPickup
+A01	80113044	f_InitializeSpriteQuestReward	read in the code
+A01	80113094	f_RenderBlinkingPickupInFront	read in the code
+A01	801130cc	f_UpdateSceneryRewardCamera	read in the code
+A01	801132b8	f_UpdateSceneryRewardOnPart	read in the code
+A01	801133f4	f_FollowOwnerPartAsPickup	read in the code
+A01	80113490	f_UpdateFallingPickup	read in the code
 A01	80113554	f_UpdatePipeAreaInteriorSceneryAssemblyState1	state of f_UpdatePipeAreaInteriorSceneryAssemblyActor: +4 = 1
+A01	801139d4	f_UpdateCapperHeadEffectActor	read in the code
+A01	80113b40	f_UpdateRisingMarkEffectActor	read in the code
+A01	80113cb4	f_SpawnCapperHeadEffect	copy left behind by the compiler, also inside SpawnPipeAreaScenePropActor_801160A4
+A01	80113d04	f_SpawnRisingMarkEffect	read in the code
+A01	80113d44	f_InitializeTwoPartRewardModel	read in the code
 A01	80113eb8	f_PipeAreaScenePropPart_80113EB8	used only by PipeAreaSceneProp
 A01	80114a28	f_PipeAreaTrolleyCutscenePart_80114A28	used only by PipeAreaTrolleyCutscene
 A01	80114e50	f_PipeAreaScenePropPart_80114E50	used only by PipeAreaSceneProp
 A01	80115088	f_PipeAreaScenePropPart_80115088	used only by PipeAreaSceneProp
 A01	80115278	f_PipeAreaScenePropPart_80115278	used only by PipeAreaSceneProp
+A01	80115428	f_LaunchTombaOutOfAreaByProp	read in the code
+A01	80115bf4	f_RenderBlinkingScaledModel	copy left behind by the compiler, also inside UpdatePipeAreaScenePropActor
+A01	80115c34	f_InitializeScenePropModel1F	read in the code
+A01	80115c74	f_ShowUnscaledModel	read in the code
+A01	80115ca0	f_StopTombaAtAreaEdge	read in the code
+A01	80115d0c	f_SetTrolleyCutsceneModels	copy left behind by the compiler, also inside UpdatePipeAreaTrolleyCutscene
 A01	80115d84	f_SpawnPipeAreaScenePropActor	creates the actor run by f_UpdatePipeAreaScenePropActor
 A01	80115de0	f_PipeAreaScenePropPart_80115DE0	used only by PipeAreaSceneProp
+A01	80115ec0	f_InitializeScenePropModel44	read in the code
 A01	80115f08	f_PipeAreaScenePropPart_80115F08	used only by PipeAreaSceneProp
 A01	80115f70	f_InitializePipeAreaQuestSceneryActor	state of f_UpdatePipeAreaQuestSceneryActor: +4 = 0
+A01	80115fb4	f_InitializeScenePropModel4A	read in the code
 A01	80115fec	f_PipeAreaScenePropPart_80115FEC	used only by PipeAreaSceneProp
 A01	801160a4	f_SpawnPipeAreaScenePropActor_801160A4	creates the actor run by f_UpdatePipeAreaScenePropActor
 A01	801160f8	f_PipeAreaScenePropPart_801160F8	used only by PipeAreaSceneProp
 A01	80116194	f_PipeAreaScenePropPart_80116194	used only by PipeAreaSceneProp
 A01	80116294	f_KomaPigMinePart_80116294	used only by KomaPigMine
 A01	8011638c	f_InitializeKomaPigMineActor	state of f_UpdateKomaPigMineActor: +4 = 0
+A01	80116620	f_MoveKomaPigAlongPitch	read in the code
 A01	80116740	f_KomaPigMinePart_80116740	used only by KomaPigMine
 A01	80116994	f_UpdateKomaPigMineState2	state of f_UpdateKomaPigMineActor: +4 = 2
 A01	80117188	f_KomaPigMinePart_80117188	used only by KomaPigMine
@@ -105,18 +156,40 @@ A01	80119320	f_KomaPigMinePart_80119320	used only by KomaPigMine
 A01	80119778	f_UpdateKomaPigMineActor	handler of KomaPigMine
 A01	801199dc	f_KomaPigMinePart_801199DC	used only by KomaPigMine
 A01	80119aac	f_KomaPigMinePart_80119AAC	used only by KomaPigMine
+A01	80119b80	f_IsKomaPigFacingAwayFromTomba	read in the code
 A01	80119bcc	f_KomaPigMinePart_80119BCC	used only by KomaPigMine
+A01	80119c4c	f_HasTombaPassedKomaPig	copy left behind by the compiler, also inside KomaPigMinePart_80119BCC
+A01	80119cd4	f_GetKomaPigPathHeight	copy left behind by the compiler, also inside KomaPigMinePart_80117290
+A01	80119d84	f_GetKomaPigPathEndSide	read in the code
+A01	80119e28	f_PickRandomKomaPigAction	read in the code
+A01	80119e60	f_PickKomaPigActionByDistance	copy left behind by the compiler, also inside KomaPigMinePart_80117290
+A01	80119f10	f_MoveKomaPigAndStopAtTerrain	copy left behind by the compiler, also inside KomaPigMinePart_80118070
 A01	80119f94	f_KomaPigMinePart_80119F94	used only by KomaPigMine
+A01	80119fc8	f_GetKomaPigLowerHeight	copy left behind by the compiler, also inside KomaPigMinePart_80119320
+A01	80119ff8	f_GetKomaPigUpperHeight	read in the code
+A01	8011a03c	f_IsTombaInKomaPigRange	read in the code
+A01	8011a0a0	f_TurnKomaPigAtHeightLimits	copy left behind by the compiler, also inside KomaPigMinePart_80119320
 A01	8011a168	f_UpdateCharlesState1	state of f_UpdateCharlesActor: +4 = 1
 A01	8011a27c	f_UpdateCharlesActor	handler of Charles
 A01	8011a43c	f_SpawnCharlesActor	creates the actor run by f_UpdateCharlesActor
 A01	8011a984	f_SpawnPipeAreaScenePropActor_8011A984	creates the actor run by f_UpdatePipeAreaScenePropActor
+A01	8011a9c8	f_RunKainenConversationBefore	read in the code
+A01	8011aaa4	f_RunKainenConversationAfter	read in the code
 A01	8011ada0	f_UpdateHiddenVillagerConversation	handler of HiddenVillager
+A01	8011ae9c	f_SetCapperModelByHeightAboveTomba	read in the code
+A01	8011aff0	f_TurnCapperTowardTomba	read in the code
 A01	8011b100	f_UpdateCapperState1_0	state of f_UpdateCapperActor: +4 = 1, +5 = 0
 A01	8011b268	f_UpdateCapperState2_6	state of f_UpdateCapperActor: +4 = 2, +5 = 6
 A01	8011b6b0	f_UpdateCapperPutOut	state of f_UpdateCapperActor: +4 = 2, +5 = 4
 A01	8011c06c	f_InitializeCapperActor	state of f_UpdateCapperActor: +4 = 0
+A01	8011c0e8	f_FindCapperSideTowardTomba	copy left behind by the compiler, also inside CapperPart_80122E3C
+A01	8011c158	f_SetCapperHeightBounds	copy left behind by the compiler, also inside UpdateCapperActor
+A01	8011c19c	f_SpawnCapperAttachedEffect	copy left behind by the compiler, also inside UpdateCapperState1_0
+A01	8011c270	f_RemoveCapperLinkedEffect	read in the code
 A01	8011c290	f_UpdateCapperCaptureState4	state of f_UpdateCapperCaptureSequence: +6 = 4
+A01	8011c314	f_UpdateCapperRecovery	read in the code
+A01	8011c3c0	f_UpdateCapperRecovery_8011C3C0	copy of f_UpdateCapperRecovery
+A01	8011c46c	f_ActivateCapper	read in the code
 A01	8011c4d0	f_UpdatePinkSeaAnemoneActor	handler of PinkSeaAnemone
 A01	8011c854	f_UpdatePinkSeaAnemoneOpens	state of f_UpdatePinkSeaAnemoneActor: +4 = 1, +5 = 0
 A01	8011c998	f_UpdatePinkSeaAnemoneSprays	state of f_UpdatePinkSeaAnemoneActor: +4 = 1, +5 = 1
@@ -129,6 +202,7 @@ A01	8011dba4	f_UpdatePinkSeaAnemoneState1_0_0	state of f_UpdatePinkSeaAnemoneOpe
 A01	8011dc4c	f_SetSeaAnemoneMouthTargetOffset	copy of f_SetSeaAnemoneMouthTargetOffset
 A01	8011dce0	f_PinkSeaAnemonePart_8011DCE0	used only by PinkSeaAnemone
 A01	8011dd38	f_FindSeaAnemoneCaptureTargetActor	copy of f_FindSeaAnemoneCaptureTargetActor
+A01	8011dd88	f_SetAnemonePartModelByScale	copy left behind by the compiler, also inside SetAnemoneAnimationAndTrackedPart
 A01	8011df24	f_PinkSeaAnemonePart_8011DF24	used only by PinkSeaAnemone
 A01	8011e0c0	f_UpdateMinerMineEntranceActor	handler of MinerMineEntrance
 A01	8011e1d4	f_UpdateMinerMineEntranceState1	state of f_UpdateMinerMineEntranceActor: +4 = 1
@@ -149,6 +223,7 @@ A01	801205e4	f_GranScriptStep_801205E4	called by the event script of Gran
 A01	801206d8	f_GranScriptStep_801206D8	called by the event script of Gran
 A01	801207dc	f_GranScriptStep_801207DC	called by the event script of Gran
 A01	80120804	f_CapperPart_80120804	used only by Capper
+A01	801208b4	f_UpdateCapperSquashAnimation	read in the code
 A01	80120c34	f_UpdateCapperState1_7	state of f_UpdateCapperActor: +4 = 1, +5 = 7
 A01	80120da0	f_UpdateCapperState1_0_80120DA0	state of f_UpdateCapperActor: +4 = 1, +5 = 0
 A01	80120f00	f_UpdateCapperLooksAround	state of f_UpdateCapperActor: +4 = 1, +5 = 2
@@ -159,11 +234,19 @@ A01	80121bac	f_UpdateCapperInhales	state of f_UpdateCapperActor: +4 = 1, +5 = 6
 A01	80121f54	f_UpdateCapperState2_7	state of f_UpdateCapperActor: +4 = 2, +5 = 7
 A01	8012212c	f_UpdateCapperState2_3	state of f_UpdateCapperActor: +4 = 2, +5 = 3
 A01	801222fc	f_UpdateCapperActor_801222FC	handler of Capper
+A01	80122a2c	f_SpawnCapperBreathEffect	copy left behind by the compiler, also inside UpdateCapperActor_801222FC
+A01	80122adc	f_MoveCapperBreathEffect	copy left behind by the compiler, also inside UpdateCapperActor_801222FC
+A01	80122b20	f_RemoveCapperBreathEffect	copy left behind by the compiler, also inside UpdateCapperActor_801222FC
+A01	80122b44	f_SetCapperModel	read in the code
 A01	80122b78	f_UpdateCapperState1_6_4	state of f_UpdateCapperInhales: +4 = 1, +5 = 6, +6 = 4
 A01	80122c08	f_UpdateCapperState1_6_6	state of f_UpdateCapperInhales: +4 = 1, +5 = 6, +6 = 6
 A01	80122cac	f_CapperPart_80122CAC	used only by Capper
+A01	80122d4c	f_IsCapperBlockedAhead	read in the code
 A01	80122d70	f_CapperPart_80122D70	used only by Capper
 A01	80122e3c	f_CapperPart_80122E3C	used only by Capper
+A01	80122ea8	f_GetCapperDistanceLevelToTomba	copy left behind by the compiler, also inside UpdateCapperState1_5
+A01	80122f80	f_SetCapperWalkSpeed	read in the code
+A01	80122fbc	f_UpdateCapperWithHeadEffect	copy left behind by the compiler, also inside UpdateCapperActor_801222FC
 A01	80123078	f_MolePart_80123078	used only by Mole
 A01	8012322c	f_MolePart_8012322C	used only by Mole
 A01	801233a8	f_UpdateMoleActor	handler of Mole
@@ -171,19 +254,45 @@ A01	8012364c	f_RunScriptStep	its step counter is the event script one (+0x78)
 A01	80123a48	f_PipeAreaPersistentSceneryRewardPart_80123A48	used only by PipeAreaPersistentSceneryReward
 A01	80123aac	f_PipeAreaPersistentSceneryRewardPart_80123AAC	used only by PipeAreaPersistentSceneryReward
 A01	80123b40	f_UpdatePipeAreaPersistentSceneryRewardState1	state of f_UpdatePipeAreaPersistentSceneryRewardActor: +4 = 1
+A01	80123bd8	f_QueueRenderOnly_80123BD8	read in the code
+A01	80123bf8	f_UpdateSceneryRewardCollected	copy left behind by the compiler, also inside UpdatePipeAreaPersistentSceneryRewardActor
 A01	80123cfc	f_KomaPigMinePart_80123CFC	used only by KomaPigMine
 A01	80123f28	f_UpdateKomaPigMineState2_10	state of f_UpdateKomaPigMineState2: +4 = 2, +5 = 10
+A01	80126140	f_UpdateSceneryDoorTransition	copy left behind by the compiler, also inside UpdatePipeAreaEntranceAndDoorActor
+A01	8012623c	f_UpdateSceneryDoorTransitionWithMarker	copy left behind by the compiler, also inside UpdatePipeAreaBreakableEntrance
+A01	80126354	f_UpdateDoorTransitionWithMarker52	read in the code
+A01	801263d4	f_RestoreEntranceHeightOnce	read in the code
+A01	801264b4	f_UpdateLockedDoorTransition	read in the code
+A01	80126608	f_SpawnChainPulleyAssembly	read in the code
+A01	801267e8	f_UpdateChainPulleyRotation	read in the code
+A01	80126a80	f_InitializeChainPulleyParts	read in the code
 A01	80126c1c	f_UpdateChainPulleyActor	pulley hung from the ceiling, the chain runs over its wheels
+A01	80126d50	f_UpdateSecondChainPulleyActor	read in the code
 A01	80126eb0	f_InitializeChainPulleyActor	state of f_UpdateChainPulleyActor: +4 = 0
+A01	80126f60	f_PlaceSecondChainPulley	read in the code
+A01	8012702c	f_UpdateBridgeChainAxleRotation	read in the code
 A01	80127298	f_UpdateBridgeChainAxleActor	axle with two wheels, the chains of the pipe area bridge run over it
+A01	801273ac	f_UpdateSecondBridgeChainAxleActor	copy left behind by the compiler, also inside UpdateBridgeChainAxleActor
+A01	8012749c	f_InitializeBridgeChainAxle	copy left behind by the compiler, also inside UpdateBridgeChainAxleActor
 A01	8012750c	f_SpawnPipeAreaBridgeActor	creates the actor run by f_UpdatePipeAreaBridgeActor
+A01	80127560	f_PlaceSecondBridgeChainAxle	read in the code
 A01	8012757c	f_PipeAreaBridgeMotionPart_8012757C	used only by PipeAreaBridgeMotion
+A01	80127dc4	f_UpdateBridgeShake	copy left behind by the compiler, also inside PipeAreaBridgeMotionPart_8012757C
+A01	8012866c	f_FollowCarrierWithMudballPickup	copy left behind by the compiler, also inside UpdateMudballAttachedPickupActor
+A01	80128864	f_GetChainColorByHeight	read in the code
+A01	80128b08	f_DrawHangingChainSegments	read in the code
+A01	80129114	f_DrawHangingChain	copy left behind by the compiler, also inside PipeAreaScenePropPart_80114E50
 A01	801291f4	f_PipeAreaInteractiveSceneryPart_801291F4	used only by PipeAreaInteractiveScenery
 A01	80129394	f_InitializePipeAreaInteractiveSceneryActor	state of f_UpdatePipeAreaInteractiveSceneryActor: +4 = 0
 A01	8012ab50	f_SpawnPipeAreaMudballSurpriseCarrierActor	creates the actor run by f_UpdatePipeAreaMudballSurpriseCarrierActor
+A01	8012abb4	f_UpdateHangingChainSway	copy left behind by the compiler, also inside UpdatePipeAreaInteractiveSceneryActor
 A01	8012ac84	f_CapperPart_8012AC84	used only by Capper
 A01	8012b2d8	f_SpawnGranLateSequenceDestructionActor	creates the actor run by f_UpdateGranLateSequenceDestructionActor
-A01	8012b654	f_InitializeRanchHandActor	copy of f_InitializeRanchHandActor
+A01	8012b324	f_UpdateEntranceHintActor	read in the code
+A01	8012b464	f_UpdateInteractionZoneActor	read in the code
+A01	8012b5cc	f_PlaceInteractionZone0	read in the code
+A01	8012b610	f_PlaceInteractionZone1	read in the code
+A01	8012b654	f_SpawnInteractionZoneActor	creates the actor run by f_UpdateInteractionZoneActor
 A01	8012b6cc	f_PipeAreaQuestSceneryPart_8012B6CC	used only by PipeAreaQuestScenery
 A01	8012b86c	f_PipeAreaQuestSceneryPart_8012B86C	used only by PipeAreaQuestScenery
 A01	8012ba60	f_PipeAreaQuestSceneryPart_8012BA60	used only by PipeAreaQuestScenery
@@ -209,6 +318,7 @@ A01	8012e4b4	f_PipeAreaScenePropPart_8012E4B4	used only by PipeAreaSceneProp
 A01	8012e5f8	f_PoolWaterStreamPart_8012E5F8	used only by PoolWaterStream
 A01	8012e6a0	f_UpdateAreaEffect04	effect table, update of number 4
 A01	8012e74c	f_UpdateAreaEffect06	effect table, update of number 6
+A01	8012e868	f_DrawEnemySpray	read in the code
 A01	8012e974	f_EnemySprayPart_8012E974	used only by EnemySpray
 A01	8012ea70	f_UpdateAreaEffect08	effect table, update of number 8
 A01	8012eb1c	f_UpdateAreaEffect10	effect table, update of number 10
@@ -230,6 +340,7 @@ A01	801321c4	f_PipeAreaSceneControllerPart_801321C4	used only by PipeAreaSceneCo
 A01	80132690	f_DrawOverlayGt3Batch_80132690	sends GT3 polygons
 A01	801329c4	f_DrawOverlayGt4Batch_801329C4	sends GT4 polygons
 A01	80132dc0	f_DrawModelPrimitiveStreamForA01	area of f_DrawModelPrimitiveStreamForCurrentArea
+A01	80132efc	f_AddRandomDepthCueToColor	copy left behind by the compiler, also inside DrawOverlayGt3Batch
 A01	80132f5c	f_PipeAreaSceneControllerPart_80132F5C	used only by PipeAreaSceneController
 A01	80132fd0	f_UpdateSteamColumnActor	steam that rises from a pipe after its Capper is put out; lifts Tomba
 A01	80133574	f_SpawnSteamColumnActor	creates the actor run by f_UpdateSteamColumnActor
@@ -238,11 +349,13 @@ A01	80133900	f_SpawnPoolWaterStreamActor	creates the actor run by f_UpdatePoolWa
 A01	80133958	f_UpdateEnemySprayActor	spray of the pink sea anemone (kind 1) and puff behind the Koma Pig (kind 0)
 A01	80133cac	f_SpawnEnemySprayActor	creates the actor run by f_UpdateEnemySprayActor
 A01	80133d74	f_KomaPigMinePart_80133D74	used only by KomaPigMine
+A01	80133f38	f_DrawClippedGt4WithDepthOffset	read in the code
+A01	801341e8	f_ProjectGt4AndGetDepth	read in the code
 A01	801342c8	f_PlayAreaDialogueVoiceSegmentA01	area of f_PlayAreaDialogueVoiceSegment
 A02	8010a528	f_UpdateMovementHintsActor	shows the movement hint for what Tomba touches
 A02	8010a6e8	f_SpawnMovementHintsActor	creates the actor run by f_UpdateMovementHintsActor
 A02	8010a8d0	f_TinyTombaVillagePlayerPart_8010A8D0	used only by TinyTombaVillagePlayer
-A02	8010acb8	f_TinyTombaVillagePlayerPart_8010ACB8	used only by TinyTombaVillagePlayer
+A02	8010acb8	f_UpdateTinyTombaWalkSpeed	copy of f_UpdateTinyTombaWalkSpeed
 A02	8010aec4	f_TinyTombaVillagePlayerPart_8010AEC4	used only by TinyTombaVillagePlayer
 A02	8010b068	f_TinyTombaVillagePlayerPart_8010B068	used only by TinyTombaVillagePlayer
 A02	8010b2d0	f_TinyTombaVillagePlayerPart_8010B2D0	used only by TinyTombaVillagePlayer
@@ -254,6 +367,7 @@ A02	8010bd80	f_UpdateTinyTombaVillagePlayerState4_30	state of f_UpdateTinyTombaV
 A02	8010bebc	f_TinyTombaVillagePlayerPart_8010BEBC	used only by TinyTombaVillagePlayer
 A02	8010c510	f_UpdateTinyTombaVillagePlayerState4_36	state of f_UpdateTinyTombaVillagePlayerState4: +4 = 4, +5 = 36
 A02	8010c6e4	f_UpdateTinyTombaVillagePlayerState4_37	state of f_UpdateTinyTombaVillagePlayerState4: +4 = 4, +5 = 37
+A02	8010c8e4	f_WalkTombaToFixedSpot	read in the code
 A02	8010cfac	f_TombaPlayerPart_8010CFAC	used only by TombaPlayer
 A02	8010d288	f_TinyTombaVillagePlayerPart_8010D288	used only by TinyTombaVillagePlayer
 A02	8010d6b4	f_TinyTombaVillagePlayerPart_8010D6B4	used only by TinyTombaVillagePlayer
@@ -266,8 +380,10 @@ A02	8010eba8	f_TinyTombaVillagePlayerPart_8010EBA8	used only by TinyTombaVillage
 A02	8010ed88	f_UpdateTinyTombaVillagePlayerState1	state of f_UpdateTinyTombaVillagePlayer: +4 = 1
 A02	8010f01c	f_UpdateTinyTombaVillagePlayerState4	state of f_UpdateTinyTombaVillagePlayer: +4 = 4
 A02	8010f63c	f_UpdateTinyTombaVillagePlayer	copy of f_UpdateTinyTombaVillagePlayer
+A02	8010f798	f_StartVillagePlayerState6	copy left behind by the compiler, also inside TinyTombaVillagePlayerPart_8010D6B4
 A02	8010f84c	f_TinyTombaVillagePlayerPart_8010F84C	used only by TinyTombaVillagePlayer
-A02	8010f948	f_TinyTombaVillagePlayerPart_8010F948	used only by TinyTombaVillagePlayer
+A02	8010f8dc	f_StartVillagePlayerState5	copy left behind by the compiler, also inside TinyTombaVillagePlayerPart_8010D6B4
+A02	8010f948	f_UpdateTombaWaitForPause	copy of f_UpdateTombaWaitForPause
 A02	8010f9e4	f_TombaPlayerPart_8010F9E4	used only by TombaPlayer
 A02	8010fab0	f_AreaTombaContactsPart_8010FAB0	used only by AreaTombaContacts
 A02	8010fbfc	f_AreaTombaContactsPart_8010FBFC	used only by AreaTombaContacts
@@ -278,6 +394,11 @@ A02	801101d4	f_AreaTombaContactsPart_801101D4	used only by AreaTombaContacts
 A02	80110370	f_AreaTombaContactsPart_80110370	used only by AreaTombaContacts
 A02	8011053c	f_AreaTombaContactsPart_8011053C	used only by AreaTombaContacts
 A02	801106f0	f_AreaTombaContactsPart_801106F0	used only by AreaTombaContacts
+A02	801108a0	f_LandTombaOnPlatformPartX	read in the code
+A02	80110ab8	f_LandTombaOnPlatformPartNearEnd	read in the code
+A02	80110c7c	f_LandTombaOnPlatformPartZ	read in the code
+A02	80110e20	f_ResolveTombaCornerPlatformPart	read in the code
+A02	80111184	f_ResolveTombaSidePlatformPart	read in the code
 A02	801114b0	f_ResolveObjectContact	calls the contact routines: f_ResolveTombaSolidCylinderContact
 A02	80111640	f_TestObjectCylinderContact	compares the radii and heights of two objects
 A02	801117b0	f_FindConfiguredItemUseTargetInArea	area of f_FindConfiguredItemUseTarget
@@ -289,6 +410,7 @@ A02	801122a4	f_DispatchAreaTombaContacts	area of f_DispatchCurrentAreaTombaConta
 A02	80112738	f_AreaTombaContactsPart_80112738	used only by AreaTombaContacts
 A02	8011281c	f_AreaTombaContactsPart_8011281C	used only by AreaTombaContacts
 A02	80112864	f_AreaTombaContactsPart_80112864	used only by AreaTombaContacts
+A02	80112958	f_ResolveTombaPlatformParts	copy left behind by the compiler, also inside DispatchTombaObjectContacts
 A02	80112a98	f_DispatchTombaObjectContacts_80112A98	goes through the contact lists
 A02	80112b5c	f_AreaTombaContactsPart_80112B5C	used only by AreaTombaContacts
 A02	80112c58	f_AreaTombaContactsPart_80112C58	used only by AreaTombaContacts
@@ -299,12 +421,16 @@ A02	80113bc4	f_CoalMiningTownInteriorSceneryAssemblyPart_80113BC4	used only by C
 A02	80113d08	f_CoalMiningTownInteriorSceneryAssemblyPart_80113D08	used only by CoalMiningTownInteriorSceneryAssembly
 A02	80113e4c	f_CoalMiningTownInteriorSceneryAssemblyPart_80113E4C	used only by CoalMiningTownInteriorSceneryAssembly
 A02	80114024	f_CoalMiningTownInteriorSceneryAssemblyPart_80114024	used only by CoalMiningTownInteriorSceneryAssembly
+A02	80114650	f_StepInteriorDoorPartAngle	copy left behind by the compiler, also inside UpdateCoalMiningTownInteriorDoorPartTransition
 A02	801146d8	f_CoalMiningTownScenePropPart_801146D8	used only by CoalMiningTownSceneProp
 A02	80114cc8	f_SpawnCoalMiningTownScenePropActor	creates the actor run by f_UpdateCoalMiningTownScenePropActor
+A02	80114d54	f_RenderScenePropModel	read in the code
 A02	80114d80	f_CoalMiningTownScenePropPart_80114D80	used only by CoalMiningTownSceneProp
 A02	80114de4	f_CoalMiningTownScenePropPart_80114DE4	used only by CoalMiningTownSceneProp
 A02	80114e9c	f_CoalMiningTownScenePropPart_80114E9C	used only by CoalMiningTownSceneProp
+A02	80114f00	f_ShowTimedFrameSprite	read in the code
 A02	80114f24	f_SpawnCoalMiningTownScenePropActor_80114F24	creates the actor run by f_UpdateCoalMiningTownScenePropActor
+A02	80114f90	f_DoNothing	read in the code
 A02	80114f98	f_CoalMiningTownScenePropPart_80114F98	used only by CoalMiningTownSceneProp
 A02	8011501c	f_CoalMiningTownScenePropPart_8011501C	used only by CoalMiningTownSceneProp
 A02	80115090	f_CoalMiningTownScenePropPart_80115090	used only by CoalMiningTownSceneProp
@@ -322,8 +448,25 @@ A02	80115f58	f_UpdateCameraControllerInArea	area of f_UpdateCameraController
 A02	801167a8	f_ResetCameraDistanceAndPitch	read in the code
 A02	801167c4	f_PlaceCameraBehindTomba	read in the code
 A02	80116918	f_CameraControllerPart_80116918	used only by CameraController
+A02	801169d8	f_UpdateDoorEnterHint	read in the code
+A02	80116c14	f_UpdateDoorOpening	read in the code
 A02	8011718c	f_UpdateDoorActor	turns a door and lets Tomba into the room behind it
+A02	801175d0	f_StepDoorAngle	read in the code
+A02	801176ec	f_GetRoomNumberFromTerrain	read in the code
 A02	8011778c	f_UpdateDoorState1	state of f_UpdateDoorActor: +4 = 1
+A02	801177f8	f_UpdateDoorAfterQuest_801177F8	read in the code
+A02	80117864	f_UpdateDoorAfterQuest_80117864	read in the code
+A02	801178d0	f_UpdateDoorAfterQuest_801178D0	read in the code
+A02	8011793c	f_UpdateDoorAfterQuest_8011793C	read in the code
+A02	801179a8	f_UpdateDoorAfterQuest_801179A8	read in the code
+A02	80117a14	f_UpdateDoorAfterQuest_80117A14	read in the code
+A02	80117a80	f_UpdateDoorAfterQuest_80117A80	read in the code
+A02	80117aec	f_UpdateDoorAfterQuest_80117AEC	read in the code
+A02	80117b58	f_UpdateDoorAfterQuest_80117B58	read in the code
+A02	80117bc4	f_DoNothing_80117BC4	read in the code
+A02	80117bcc	f_QueueRenderOnly	read in the code
+A02	80117bec	f_QueueRenderOnly_80117BEC	read in the code
+A02	80117c0c	f_UpdateDoorHintInState0	read in the code
 A02	80117c3c	f_UpdateOreRockActor	rock with ore veins, only decoration that blocks the way
 A02	80117d64	f_UpdateHammerStakeActor	stake in the ground; kind 1 (green and red) is pounded flat with the hammer, kind 0 (grey) never moves
 A02	80117fc0	f_UpdateMachineFloorButtonActor	floor button that sinks, for the cooking and alloy machines
@@ -354,15 +497,20 @@ A02	8011a280	f_ChooseCookedItem	what each item turns into in the cooking machine
 A02	8011a348	f_UpdateAlloyMachineState2	state of f_UpdateAlloyMachine: +5 = 2
 A02	8011aac0	f_MinerPotScriptStep_8011AAC0	called by the event script of MinerPot
 A02	8011ab34	f_InitializeClayPotAndSpatulaPropActor	state of f_UpdateClayPotAndSpatulaPropActor: +4 = 0
+A02	8011abc8	f_InitializeClayPotSpatulaModel	copy left behind by the compiler, also inside CoalMiningTownScenePropPart_80115148
+A02	8011ac0c	f_RenderClayPotSpatula	read in the code
 A02	8011ac40	f_UpdateBlueMineCartState1	state of f_UpdateBlueMineCartActor: +4 = 1
 A02	8011aef0	f_UpdateBlueMineCartState1_1	state of f_UpdateBlueMineCartActor: +4 = 1, +5 = 1
 A02	8011b1fc	f_UpdateBlueMineCartState1_2	state of f_UpdateBlueMineCartActor: +4 = 1, +5 = 2
 A02	8011b5c4	f_UpdateBlueMineCartActor	its model is a blue mine cart
 A02	8011b8ac	f_SpawnBlueMineCartActor	creates the actor run by f_UpdateBlueMineCartActor
+A02	8011b904	f_UpdateTalkSpotUntilQuestStep3	read in the code
+A02	8011bff4	f_PlaceActorBetweenGranHands	copy left behind by the compiler, also inside UpdateGranLinkedActorByQuestProgress
 A02	8011c810	f_StarvingCharlesScriptStep_8011C810	called by the event script of StarvingCharles
 A02	8011c94c	f_SpawnCharlesActor	creates the actor run by f_UpdateCharlesActor
 A02	8011c9a0	f_CharlesScriptStep_8011C9A0	called by the event script of Charles
 A02	8011d4e8	f_UpdateMinerPassersByActor	handler of MinerPassersBy
+A02	8011dbd8	f_UpdatePasserbyConversation	copy left behind by the compiler, also inside UpdateMinerPassersByActor
 A02	8011dc88	f_MinerPassersByPart_8011DC88	used only by MinerPassersBy
 A02	8011de1c	f_MinerPassersByPart_8011DE1C	used only by MinerPassersBy
 A02	8011df98	f_MinerKilnScriptStep_8011DF98	called by the event script of MinerKiln
@@ -415,6 +563,10 @@ A02	80122728	f_UpdateMoleActor	handler of Mole
 A02	801229d4	f_SpawnMoleActor	creates the actor run by f_UpdateMoleActor
 A02	80122a28	f_MoleScriptStep_80122A28	called by the event script of Mole
 A02	80122ac4	f_UpdateFallingSandActor	sand from the conveyor that Tomba catches with the wheelbarrow to fill the hole to the machine room
+A02	80122ea8	f_SpawnSandLandingDust	copy left behind by the compiler, also inside UpdateFallingSandActor
+A02	80122f6c	f_UpdateMachineMaterialPathA	read in the code
+A02	8012328c	f_UpdateMachineMaterialPathB	read in the code
+A02	80123470	f_UpdateMachineMaterialActor	read in the code
 A02	801236c8	f_InitializePotterActor	state of f_UpdatePotterActor: +4 = 0
 A02	8012383c	f_UpdatePotterState1_0	state of f_UpdatePotterActor: +4 = 1, +5 = 0
 A02	8012396c	f_UpdatePotterState1_2	state of f_UpdatePotterActor: +4 = 1, +5 = 2
@@ -434,6 +586,7 @@ A02	80124db8	f_DrawOverlayGt3Batch_80124DB8	sends GT3 polygons
 A02	80125100	f_DrawOverlayGt4Batch_80125100	sends GT4 polygons
 A02	8012555c	f_DrawModelPrimitiveStreamForA02	area of f_DrawModelPrimitiveStreamForCurrentArea
 A02	801255a4	f_WashingMachinePart_801255A4	used only by WashingMachine
+A02	801255c0	f_ScrollConveyorTexture	read in the code
 A02	80125618	f_PickNearestCollisionTriangle	read in the code
 A02	801258a4	f_ProbeSceneWallTriangles	read in the code
 A02	80125c5c	f_ProbeSceneGroundTriangles	read in the code
@@ -448,6 +601,9 @@ A02	80127170	f_DrawAreaEffect00	effect table, draw of number 0
 A02	80127678	f_UpdateAreaEffect01	effect table, update of number 1
 A02	80127784	f_DrawAreaEffect01	effect table, draw of number 1
 A02	80127860	f_DrawAreaEffect02	effect table, draw of number 2
+A02	80128034	f_UpdateTossedPickupLanding	read in the code
+A03	8010e8f4	f_ClampTrolleySideShort	read in the code
+A03	8010e92c	f_ClampTrolleySideLong	read in the code
 A03	8010f174	f_CurrentAreaEnvironmentPart_8010F174	used only by CurrentAreaEnvironment
 A04	8010a514	f_ResolveTombaType65ActorContact	copy of f_ResolveTombaType65ActorContact
 A04	8010a668	f_ResolveActiveColliderType65Contact	copy of f_ResolveActiveColliderType65Contact
@@ -473,7 +629,7 @@ A04	8010cdb4	f_AreaTombaContactsPart_8010CDB4	used only by AreaTombaContacts
 A04	8010d270	f_AreaTombaContactsPart_8010D270	used only by AreaTombaContacts
 A04	8010d700	f_TombaSupportInteractionTargetInAreaPart_8010D700	used only by TombaSupportInteractionTargetInArea
 A04	8010db48	f_TestModelPartCylinderContact_8010DB48	compares the radii and heights of two objects
-A04	8010def0	f_AreaTombaContactsPart_8010DEF0	used only by AreaTombaContacts
+A04	8010def0	f_HandleTombaPushableContact	copy of f_HandleTombaPushableContact
 A04	8010e0fc	f_AreaTombaContactsPart_8010E0FC	used only by AreaTombaContacts
 A04	8010e2d0	f_AreaTombaContactsPart_8010E2D0	used only by AreaTombaContacts
 A04	8010e554	f_TestObjectCylinderContact_8010E554	compares the radii and heights of two objects
@@ -488,26 +644,65 @@ A04	8010ff6c	f_DispatchAttackObjectContacts_8010FF6C	goes through the contact li
 A04	801103f0	f_FindTombaSupportInteractionTargetInArea	area of f_FindTombaSupportInteractionTarget
 A04	80110608	f_DispatchAreaTombaContacts	area of f_DispatchCurrentAreaTombaContacts
 A04	80110714	f_ResolveTombaSecondaryCircularSupportContact	copy of f_ResolveTombaSecondaryCircularSupportContact
+A04	8011076c	f_LowerTombaUnderObject	read in the code
+A04	80110800	f_ApplyAttackToRanchAnimal	read in the code
+A04	80110900	f_CheckAreaExitOrClampCamera	read in the code
+A04	80110950	f_HandleAttackHitOnObject	read in the code
 A04	801109b0	f_ResolveActorPairImpactContact	copy of f_ResolveActorPairImpactContact
+A04	80110a30	f_BlowTombaAwayByContact	copy left behind by the compiler, also inside DispatchTombaObjectContacts_8010F1CC
+A04	80110ac4	f_HandleAttackOnRanchAnimal	copy left behind by the compiler, also inside AreaTombaContactsPart_8010E6DC
 A04	80110bd0	f_AreaTombaContactsPart_80110BD0	used only by AreaTombaContacts
+A04	80110c58	f_HandleAttackOnBreakable	copy left behind by the compiler, also inside AreaTombaContactsPart_8010E6DC
 A04	80110cd0	f_ResolveObjectContact_80110CD0	calls the contact routines: f_ResolveTombaSolidCylinderContact
+A04	80110d6c	f_HandleTombaSlidingContact	copy left behind by the compiler, also inside DispatchTombaObjectContacts_8010F75C
+A04	80110e20	f_HandleTombaSlidingContactAfterQuest	read in the code
+A04	80110e88	f_HandleTombaKujaraContact	copy left behind by the compiler, also inside DispatchTombaObjectContacts_8010F1CC
+A04	80110f88	f_BlockAttackByObject	read in the code
+A04	80110fd8	f_HandleAttackOnFreezable	copy left behind by the compiler, also inside DispatchAttackObjectContacts_8010FF6C
+A04	801110b8	f_BlockAttackAndMark	read in the code
+A04	80111118	f_HurtTombaByObject	copy left behind by the compiler, also inside ResolveObjectContact_80111560
+A04	8011118c	f_BlockAttackAndMarkObject	read in the code
 A04	801111ec	f_ResolveObjectContact_801111EC	calls the contact routines: f_ResolveTombaSolidCylinderContact
+A04	80111260	f_AttachTombaToPoleSupport	copy left behind by the compiler, also inside FindTombaSupportInteractionTargetInArea
+A04	80111320	f_AttachTombaToSupportKind81	read in the code
+A04	80111398	f_GrabSupportWhileSliding	copy left behind by the compiler, also inside DispatchTombaObjectContacts_8010F75C
+A04	801114a0	f_TestModelPartContact	read in the code
+A04	801114c4	f_HandleTombaObjectContactByState	read in the code
 A04	80111560	f_ResolveObjectContact_80111560	calls the contact routines: f_ResolveTombaSolidCylinderContactAlternate
+A04	801115d0	f_HandleAttackOnKujaraPart	copy left behind by the compiler, also inside DispatchAttackObjectContacts_8010FF6C
 A04	80111710	f_DispatchTombaObjectContacts_80111710	goes through the contact lists
+A04	801117c0	f_PushActorAsideOnContact	read in the code
+A04	80111828	f_PushActorAsideOnContactLevel3	copy left behind by the compiler, also inside DispatchTombaObjectContacts_8010EDB0
+A04	8011187c	f_HandleRanchActorPairContact	read in the code
+A04	80111934	f_HurtTombaByShot	copy left behind by the compiler, also inside DispatchTombaObjectContacts_8010F1CC
 A04	80111a04	f_ResolveObjectContact_80111A04	calls the contact routines: f_TestActorCylinderContactWithAngle
 A04	80111a74	f_EnterAreaInterior	area of f_EnterCurrentAreaInterior
 A04	80111c08	f_LeaveAreaInterior	area of f_LeaveCurrentAreaInterior
+A04	80111d60	f_UpdateRanchCameraHeight	read in the code
 A04	80111ec8	f_CameraControllerInAreaPart_80111EC8	used only by CameraControllerInArea
 A04	80112068	f_UpdateCameraControllerInArea	area of f_UpdateCameraController
 A04	801127ac	f_LoadAreaExtraDataWorker	copy of f_LoadAreaExtraDataWorker
 A04	801127ec	f_TombaPlayerPart_801127EC	used only by TombaPlayer
+A04	801129c0	f_UpdateTombaShiverHeadTurn	read in the code
+A04	80112b50	f_UpdateTombaColdIdle	read in the code
 A04	801131e0	f_TombaHangingInCurrentAreaPart_801131E0	used only by TombaHangingInCurrentArea
 A04	801133cc	f_TombaHangingInCurrentAreaPart_801133CC	used only by TombaHangingInCurrentArea
+A04	801139f4	f_UpdateTombaShedPropSequence	read in the code
+A04	80113fa4	f_TurnTombaOffSupport	read in the code
+A04	8011411c	f_UpdateTombaSlideFromContact	read in the code
+A04	801144fc	f_UpdateTombaIceSlide	read in the code
+A04	801149b8	f_UpdateTombaIceSlideJump	read in the code
+A04	801150c4	f_UpdateTombaIceSlideSteered	read in the code
 A04	80115534	f_UpdateTombaOnRotatedSupport	copy of f_UpdateTombaOnA00RotatedSupport
+A04	80115708	f_SpawnTombaSnowFootstep	read in the code
+A04	80115978	f_SpawnTombaSlideSnow	read in the code
+A04	80115afc	f_UpdateTombaSnowTrail	read in the code
 A04	80115eb0	f_LoadAreaExtraDataWorker_80115EB0	copy of f_LoadAreaExtraDataWorker
 A04	80115ef0	f_TombaHangingInCurrentAreaPart_80115EF0	used only by TombaHangingInCurrentArea
 A04	80115f8c	f_SpawnFreezingTombaIceActor	creates the ice that grows on Tomba
 A04	80115fe0	f_TombaHangingInCurrentAreaPart_80115FE0	used only by TombaHangingInCurrentArea
+A04	8011604c	f_TurnTombaAroundPole	copy left behind by the compiler, also inside TombaHangingInCurrentAreaPart_801133CC
+A04	80116114	f_UpdateTombaSwingOnSupport	copy left behind by the compiler, also inside TombaLedgeHangActionPart_801161EC
 A04	801161ec	f_TombaLedgeHangActionPart_801161EC	used only by TombaLedgeHangAction
 A04	801162e8	f_SpawnWaterSurfaceSplash	read in the code
 A04	80116ccc	f_CurrentAreaEnvironmentPart_80116CCC	used only by CurrentAreaEnvironment
@@ -519,9 +714,14 @@ A04	80117f68	f_EnvironmentA04Part_80117F68	used only by EnvironmentA04
 A04	801181e8	f_EnvironmentA04Part_801181E8	used only by EnvironmentA04
 A04	80118448	f_EnvironmentA04Part_80118448	used only by EnvironmentA04
 A04	801185f0	f_DrawEnvironmentA04	area of f_DrawCurrentAreaEnvironment
+A04	80118858	f_UpdateItemHandoverToObject	read in the code
+A04	801189c4	f_UpdateBucketFillActor	read in the code
 A04	80118e50	f_KujaraQuestPickupPart_80118E50	used only by KujaraQuestPickup
 A04	80118f04	f_KujaraQuestPickupPart_80118F04	used only by KujaraQuestPickup
 A04	80119080	f_KujaraQuestPickupPart_80119080	used only by KujaraQuestPickup
+A04	80119170	f_UpdateThrownRewardFlight	read in the code
+A04	801193d4	f_UpdatePickupTossedFromOwner	read in the code
+A04	80119588	f_SpawnFirstPersistentPickup	read in the code
 A04	801195ac	f_AddFreezingIcePiece	adds the next of four ice pieces
 A04	801196c8	f_UpdateFreezingTombaIceActor	ice that grows on Tomba slowly after he shivers, and shatters when he breaks out
 A04	80119b34	f_UpdateFrozenSeaAnemoneIceActor	ice that grows on the frozen sea anemone and shatters from the top
@@ -533,20 +733,27 @@ A04	8011a6c4	f_ShedPropPart_8011A6C4	used only by ShedProp
 A04	8011a8a0	f_ShedPropPart_8011A8A0	used only by ShedProp
 A04	8011a9e4	f_UpdateShedPropActor	props of the Chimney Shed and Lift Shed by the number at +3, one is the Fire Hammer
 A04	8011afd8	f_ShedPropPart_8011AFD8	used only by ShedProp
+A04	8011b034	f_ShowTimedFrameSprite	read in the code
 A04	8011b058	f_ShedPropPart_8011B058	used only by ShedProp
+A04	8011b0b8	f_ShowTimedFrameSprite_8011B0B8	read in the code
 A04	8011b0dc	f_ShedPropPart_8011B0DC	used only by ShedProp
 A04	8011b11c	f_ShedPropPart_8011B11C	used only by ShedProp
 A04	8011b22c	f_ShedPropPart_8011B22C	used only by ShedProp
+A04	8011b27c	f_UpdateShedPropSmoke	copy left behind by the compiler, also inside UpdateShedPropActor
+A04	8011b378	f_InitializeShedPropModel19	copy left behind by the compiler, also inside UpdateShedPropActor
 A04	8011b460	f_ShedPropPart_8011B460	used only by ShedProp
+A04	8011b4d0	f_QueueRenderOnly	read in the code
 A04	8011b4f0	f_SpawnShedPropActor	creates the actor run by f_UpdateShedPropActor
 A04	8011b538	f_ShedPropPart_8011B538	used only by ShedProp
 A04	8011b57c	f_ShedPropPart_8011B57C	used only by ShedProp
 A04	8011b618	f_ShedPropPart_8011B618	used only by ShedProp
 A04	8011b674	f_UpdateSantaSackActor	Santa's sack, carried by Tomba until the quest reaches step 2
 A04	8011b79c	f_SpawnSantaSackActor	creates the actor run by f_UpdateSantaSackActor
+A04	8011b7f4	f_DrawFireflyThread	read in the code
 A04	8011b958	f_SnowFireflyNestPart_8011B958	used only by SnowFireflyNest
 A04	8011bb48	f_SnowFireflyNestPart_8011BB48	used only by SnowFireflyNest
 A04	8011bdfc	f_SnowFireflyNestPart_8011BDFC	used only by SnowFireflyNest
+A04	8011be5c	f_DrawFireflyNestThread	read in the code
 A04	8011bf00	f_SnowFireflyNestPart_8011BF00	used only by SnowFireflyNest
 A04	8011bf60	f_GreenDwarfPart_8011BF60	used only by GreenDwarf
 A04	8011c204	f_GreenDwarfPart_8011C204	used only by GreenDwarf
@@ -564,20 +771,34 @@ A04	8011d414	f_ConfigureAquaticPlantMotion	copy of f_ConfigureAquaticPlantMotion
 A04	8011d504	f_ClassifyAquaticPlantContact	copy of f_ClassifyAquaticPlantContact
 A04	8011d568	f_UpdateAquaticPlantCollisionBounds	copy of f_UpdateAquaticPlantCollisionBounds
 A04	8011d5bc	f_UpdatePlankActor	handler of Plank
+A04	8011d878	f_UpdateDropInEntranceSequence	read in the code
+A04	8011da24	f_UpdateAreaExitDoor	read in the code
+A04	8011dce4	f_UpdateAreaEntryDoor	read in the code
 A04	8011def4	f_UpdateDoorActor	turns a door and lets Tomba into the room behind it
+A04	8011e4cc	f_UpdateDropInEntranceWithMarker	copy left behind by the compiler, also inside UpdateDoorActor
+A04	8011e528	f_UpdateDoorTransitionWithMarker59	read in the code
+A04	8011e558	f_UpdateLockedDoorTransition	read in the code
+A04	8011e59c	f_UpdateFrozenDoor	copy left behind by the compiler, also inside UpdateDoorActor
+A04	8011e6ac	f_UpdateDoorSceneChange	copy left behind by the compiler, also inside UpdateDoorActor
 A04	8011e764	f_UpdateBarActor	handler of Bar
 A04	8011ecb0	f_UpdateBlueMineCartState0_1	state of f_UpdateBlueMineCartActor: +4 = 0, +5 = 1
 A04	8011f0cc	f_UpdateBlueMineCartState1	state of f_UpdateBlueMineCartActor: +4 = 1
 A04	8011f3cc	f_UpdateBlueMineCartActor	cart that brings Tomba here and takes him to Coal Mining Town
 A04	8011fa5c	f_KujaraRanchPlacementRewardPart_8011FA5C	used only by KujaraRanchPlacementReward
 A04	8011fbd4	f_KujaraRanchPlacementRewardPart_8011FBD4	used only by KujaraRanchPlacementReward
+A04	80120188	f_CountAlignedPlacementReward	read in the code
+A04	801201e0	f_RenderCurrentPlacementReward	read in the code
 A04	80120260	f_SpawnKujarasFavoriteRewardActor	creates the actor run by f_UpdateKujarasFavoriteRewardActor
 A04	801202f8	f_UpdateShedLiftActor	crate in the Lift Shed that goes up when Tomba stands on it
 A04	80120f08	f_UpdateTrampolineActor	trampoline, its skin gives way when Tomba lands on it
 A04	801211e4	f_SpawnTrampolineActor	creates the actor run by f_UpdateTrampolineActor
 A04	8012126c	f_UpdatePotOfLifeActor	gives a Pot of Life once
 A04	801214b4	f_UpdatePullRopeActor	handler of PullRope
+A04	801217f8	f_UpdateSummitIceRevealSequence	read in the code
+A04	80121a58	f_UpdateSummitIceRevealActor	read in the code
 A04	80121b1c	f_UpdateKokkaBirdNestActor	nest of the Blue Kokka Bird
+A04	80121c70	f_QueueRenderUnlessNearSummit	read in the code
+A04	80121fb8	f_UpdateRollingStoneActor	read in the code
 A04	8012296c	f_UpdateZippoActor	handler of Zippo
 A04	80122f08	f_UpdateHolyTreeInteractionState1	state of f_UpdateHolyTreeInteractionSequence: +6 = 1
 A04	80123008	f_InitializeEvilPigDoorActor	copy of f_InitializeEvilPigDoorActor
@@ -618,6 +839,7 @@ A04	80127ef0	f_KomaPigRanchPart_80127EF0	used only by KomaPigRanch
 A04	80127fe8	f_KomaPigRanchPart_80127FE8	used only by KomaPigRanch
 A04	8012807c	f_KomaPigRanchPart_8012807C	used only by KomaPigRanch
 A04	80128bec	f_SeaAnemonePart_80128BEC	used only by SeaAnemone
+A04	80129aa8	f_SetAnemonePartModelByScale	copy left behind by the compiler, also inside StartSeaAnemoneAnimation
 A04	80129d98	f_UpdateLeafTravellerState1	state of f_UpdateLeafTravellerActor: +4 = 1
 A04	8012a180	f_UpdateLeafTravellerActor	handler of LeafTraveller
 A04	8012a480	f_BallPart_8012A480	used only by Ball
@@ -630,6 +852,12 @@ A04	8012b8b4	f_BallPart_8012B8B4	used only by Ball
 A04	8012bc40	f_UpdateBallActor	handler of Ball
 A04	8012c658	f_SpawnBallActor	creates the actor run by f_UpdateBallActor
 A04	8012c724	f_SpawnBallActor_8012C724	creates the actor run by f_UpdateBallActor
+A04	8012c7cc	f_UpdateBallMelt	copy left behind by the compiler, also inside UpdateBallActor
+A04	8012c8ac	f_SpawnBallSnowTrail	copy left behind by the compiler, also inside UpdateBallActor
+A04	8012c934	f_UpdateBallBlink	copy left behind by the compiler, also inside BallPart_8012AF9C
+A04	8012c9e0	f_TestBallWallContact	copy left behind by the compiler, also inside BallPart_8012AF9C
+A04	8012ca80	f_BreakBallOnWall	copy left behind by the compiler, also inside BallPart_8012AF9C
+A04	8012cb18	f_CountButtonPressesToLeaveBall	copy left behind by the compiler, also inside BallPart_8012B8B4
 A04	8012cbd4	f_UpdateBlueKokkaBirdActor	handler of BlueKokkaBird
 A04	8012cf08	f_ResetKokkaBirdAtPerch	read in the code
 A04	8012d05c	f_UpdateBlueKokkaBirdState1_0	state of f_UpdateBlueKokkaBirdActor: +4 = 1, +5 = 0
@@ -645,6 +873,8 @@ A04	8012eaf4	f_KokkaBirdPart_8012EAF4	used only by KokkaBird
 A04	8012ec48	f_KokkaBirdPart_8012EC48	used only by KokkaBird
 A04	8012ee00	f_KokkaBirdPart_8012EE00	used only by KokkaBird
 A04	8012f054	f_KokkaBirdPart_8012F054	used only by KokkaBird
+A04	8012f090	f_TurnKokkaBirdTowardTarget	copy left behind by the compiler, also inside KokkaBirdPart_8012E0A8
+A04	8012f148	f_StartKokkaBirdFlight	copy left behind by the compiler, also inside KokkaBirdPart_8012E0A8
 A04	8012f1e4	f_KokkaBirdPart_8012F1E4	used only by KokkaBird
 A04	8012f298	f_KokkaBirdPart_8012F298	used only by KokkaBird
 A04	8012f32c	f_KokkaBirdPart_8012F32C	used only by KokkaBird
@@ -666,6 +896,7 @@ A04	8013076c	f_RunScriptStep	its step counter is the event script one (+0x78)
 A04	80131848	f_UpdateThirdReadyOrNotKujaraDialogue	name from the Ghidra project
 A04	80131d14	f_ThirdReadyOrNotKujaraDialogueScriptStep_80131D14	called by the event script of ThirdReadyOrNotKujaraDialogue
 A04	80131f6c	f_UpdateRedKokkaBirdActor	handler of RedKokkaBird
+A04	801322a8	f_PlaceActorOnGroundAhead	read in the code
 A04	801323a4	f_UpdateRedKokkaBirdState1_0	state of f_UpdateRedKokkaBirdActor: +4 = 1, +5 = 0
 A04	80133a88	f_UpdateArmadilloActor	handler of Armadillo
 A04	80133e7c	f_UpdateArmadilloState1_0	state of f_UpdateArmadilloActor: +4 = 1, +5 = 0
@@ -698,6 +929,7 @@ A04	801383e8	f_UpdateKujarasFavoriteRewardState2_3	state of f_UpdateKujarasFavor
 A04	80138438	f_InitializeKujarasFavoriteRewardActor	state of f_UpdateKujarasFavoriteRewardActor: +4 = 0
 A04	80139058	f_UpdateSnowFireflyNestState2_1	state of f_UpdateSnowFireflyNestActor: +4 = 2, +5 = 1
 A04	801390ec	f_UpdateSnowFireflyNestState1	state of f_UpdateSnowFireflyNestActor: +4 = 1
+A04	801391a4	f_BurstSnowFireflyNest	read in the code
 A04	8013945c	f_UpdateRanchHandState1	state of f_UpdateRanchHandActor: +4 = 1
 A04	80139614	f_UpdateRanchHandActor	handler of RanchHand
 A04	801397c0	f_KujaraRanchPlacementRewardPart_801397C0	used only by KujaraRanchPlacementReward
@@ -748,6 +980,7 @@ A04	8013dd58	f_DrawRepeatedPrimitiveActorParts	copy of f_DrawA00RepeatedPrimitiv
 A04	8013de84	f_ShedPropPart_8013DE84	used only by ShedProp
 A04	8013decc	f_UpdateIceShardState1	state of f_UpdateIceShardActor: +4 = 1
 A04	8013dfe4	f_UpdateIceShardActor	ice shard that flies and breaks on Tomba
+A04	8013e1dc	f_UpdateIceShardFlight	copy left behind by the compiler, also inside UpdateIceShardActor
 A04	8013e3d4	f_PlayAreaDialogueVoiceSegmentA04	area of f_PlayAreaDialogueVoiceSegment
 A04	8013edd8	f_UpdateSnowFireflyState2_3	state of f_UpdateSnowFireflyActor: +4 = 2, +5 = 3
 A04	8013ee84	f_CurrentAreaTiledBackgroundPart_8013EE84	used only by CurrentAreaTiledBackground
@@ -761,10 +994,11 @@ A05	8010ad64	f_FindConfiguredItemUseTargetInArea	area of f_FindConfiguredItemUse
 A05	8010af84	f_TestObjectCylinderContact	compares the radii and heights of two objects
 A05	8010b424	f_AreaTombaContactsPart_8010B424	used only by AreaTombaContacts
 A05	8010b5e8	f_ResolveObjectContact	calls the contact routines: f_ResolveTombaSolidCylinderContactAlternate
-A05	8010b724	f_AreaTombaContactsPart_8010B724	used only by AreaTombaContacts
+A05	8010b724	f_HandleTombaPushableContact	copy of f_HandleTombaPushableContact
 A05	8010b930	f_AreaTombaContactsPart_8010B930	used only by AreaTombaContacts
 A05	8010bb54	f_TestObjectCylinderContact_8010BB54	compares the radii and heights of two objects
 A05	8010bcb8	f_TestModelPartCylinderContact	compares the radii and heights of two objects
+A05	8010be54	f_TestWashingKujaraContacts	read in the code
 A05	8010bfac	f_ResolveObjectContact_8010BFAC	calls the contact routines: f_ResolveTombaSolidCylinderContact
 A05	8010c410	f_TestObjectCylinderContact_8010C410	compares the radii and heights of two objects
 A05	8010c548	f_AreaTombaContactsPart_8010C548	used only by AreaTombaContacts
@@ -777,37 +1011,58 @@ A05	8010d490	f_DispatchTombaObjectContacts_8010D490	goes through the contact lis
 A05	8010d720	f_DispatchTombaObjectContacts_8010D720	goes through the contact lists
 A05	8010db50	f_DispatchAttackObjectContacts	goes through the contact lists
 A05	8010ddac	f_DispatchAttackObjectContacts_8010DDAC	goes through the contact lists
+A05	8010e240	f_TryHangTombaOnSlopedSupport	read in the code
 A05	8010e36c	f_FindTombaSupportInteractionTargetInArea	area of f_FindTombaSupportInteractionTarget
 A05	8010e4b0	f_DispatchAreaTombaContacts	area of f_DispatchCurrentAreaTombaContacts
 A05	8010e5a8	f_TombaPlayerPart_8010E5A8	used only by TombaPlayer
+A05	8010e5c4	f_AddActorToContactList	read in the code
+A05	8010e604	f_LowerTombaUnderObject	read in the code
 A05	8010e698	f_ClampTombaInInterior	read in the code
+A05	8010e760	f_HandleTombaSpikedObjectContact	read in the code
 A05	8010e7ec	f_AreaTombaContactsPart_8010E7EC	used only by AreaTombaContacts
+A05	8010e88c	f_ShowPushHintNearObject	copy left behind by the compiler, also inside DispatchTombaObjectContacts_8010D720
+A05	8010e974	f_HandleTombaIceBlockPush	copy left behind by the compiler, also inside DispatchTombaObjectContacts_8010D720
 A05	8010ea50	f_AreaTombaContactsPart_8010EA50	used only by AreaTombaContacts
+A05	8010eab4	f_HandleAttackOnIceBlock	copy left behind by the compiler, also inside DispatchAttackObjectContacts_8010DDAC
 A05	8010eba4	f_DispatchTombaObjectContacts_8010EBA4	goes through the contact lists
 A05	8010ec7c	f_AreaTombaContactsPart_8010EC7C	used only by AreaTombaContacts
+A05	8010ed00	f_HandleAttackOnWashingTarget	copy left behind by the compiler, also inside DispatchAttackObjectContacts_8010DDAC
 A05	8010eda8	f_ResolveObjectContact_8010EDA8	calls the contact routines: f_TestActorCylinderContactWithAngle
+A05	8010ee08	f_HandleAttackOnKujaraByWeapon	read in the code
+A05	8010ef30	f_RemoveObjectTouchedByTomba	read in the code
+A05	8010efa0	f_AttachTombaToSupportTop	read in the code
 A05	8010f034	f_TombaActionState21InCurrentAreaPart_8010F034	used only by TombaActionState21InCurrentArea
 A05	8010f0f8	f_TombaPlayerPart_8010F0F8	used only by TombaPlayer
+A05	8010f304	f_WalkTombaThroughScriptedDrop	read in the code
+A05	8010f948	f_UpdateTombaIceSlide	read in the code
 A05	8010ff20	f_TombaHangingInCurrentAreaPart_8010FF20	used only by TombaHangingInCurrentArea
 A05	80110074	f_TombaHangingInCurrentAreaPart_80110074	used only by TombaHangingInCurrentArea
+A05	80110380	f_UpdateTombaFrozenStruggle	read in the code
+A05	801105fc	f_UpdateTombaFrozen	read in the code
 A05	8011099c	f_TombaActionState21InCurrentAreaPart_8011099C	used only by TombaActionState21InCurrentArea
 A05	80110cb8	f_TombaActionState21InCurrentAreaPart_80110CB8	used only by TombaActionState21InCurrentArea
 A05	80110f38	f_LoadAreaExtraDataWorker	copy of f_LoadAreaExtraDataWorker
 A05	80110f78	f_TombaHangingInCurrentAreaPart_80110F78	used only by TombaHangingInCurrentArea
+A05	80110fb4	f_SlowTombaOnIceSlope	read in the code
 A05	8011105c	f_SpawnFreezingTombaIceActor	creates the ice that covers Tomba
 A05	801110a4	f_EnterAreaInterior	area of f_EnterCurrentAreaInterior
 A05	801112b4	f_LeaveAreaInterior	area of f_LeaveCurrentAreaInterior
 A05	80111480	f_UpdateCameraControllerInArea	area of f_UpdateCameraController
 A05	80111a74	f_LoadAreaExtraDataWorker_80111A74	read in the code
+A05	80111ab4	f_UpdateSummitCameraClamped	read in the code
 A05	801121ac	f_DrawKujaraWashingTimer	read in the code
+A05	801124fc	f_UpdateWashingExpertItemHandover	read in the code
+A05	801126c0	f_UpdateItemHandoverProxyActor	read in the code
 A05	80112cd8	f_SpawnKujaraSummitQuestPickupActor	creates the actor run by f_UpdateKujaraSummitQuestPickupActor
 A05	80112d28	f_InitializeKujaraSummitQuestPickupActor	state of f_UpdateKujaraSummitQuestPickupActor: +4 = 0
 A05	80112d8c	f_KujaraSummitQuestPickupPart_80112D8C	used only by KujaraSummitQuestPickup
 A05	80112dbc	f_KujaraSummitQuestPickupPart_80112DBC	used only by KujaraSummitQuestPickup
 A05	80112e38	f_UpdateKujaraSummitQuestPickupState1	state of f_UpdateKujaraSummitQuestPickupActor: +4 = 1
+A05	80112f88	f_UpdatePickupTossedFromOwner	read in the code
 A05	8011318c	f_IcePart_8011318C	used only by Ice
 A05	801131e0	f_ObjectInsideBlockPart_801131E0	used only by ObjectInsideBlock
 A05	80113294	f_UpdateStoneState2	state of f_UpdateStoneActor: +4 = 2
+A05	801132f0	f_UpdateIdleSprite	read in the code
 A05	80113348	f_InitializeCharlesActor	state of f_UpdateCharlesActor: +4 = 0
 A05	80113468	f_UpdateCharlesState1_2_1	state of f_UpdateCharlesState1_2: +4 = 1, +5 = 2, +6 = 1
 A05	801136a8	f_UpdateCharlesState1_2	state of f_UpdateCharlesActor: +4 = 1, +5 = 2
@@ -816,8 +1071,10 @@ A05	80113d24	f_UpdateCharlesActor	handler of Charles
 A05	80114178	f_UpdateCharlesState1_1_0	state of f_UpdateCharlesActor: +4 = 1, +5 = 1, +6 = 0
 A05	801145a0	f_KainenScriptStep_801145A0	called by the event script of Kainen
 A05	801145f0	f_UpdateKainenConversation	handler of Kainen
+A05	801146e8	f_UpdateFallingPropPhysics	read in the code
 A05	80114838	f_IcePart_80114838	used only by Ice
 A05	80114874	f_ObjectInsideBlockPart_80114874	used only by ObjectInsideBlock
+A05	80114934	f_BreakObjectInsideBlock	read in the code
 A05	8011541c	f_RareCollectionPart_8011541C	used only by RareCollection
 A05	80115478	f_RareCollectionItemTurnInScriptStep_80115478	called by the event script of RareCollectionItemTurnIn
 A05	80115498	f_RareCollectionItemTurnInScriptStep_80115498	called by the event script of RareCollectionItemTurnIn
@@ -832,10 +1089,14 @@ A05	80115810	f_RunKujaraWashingExpertCompletedDialogue_80115810	copy of f_RunKuj
 A05	801158e0	f_RunKujaraWashingExpertCompletedDialogue_801158E0	copy of f_RunKujaraWashingExpertCompletedDialogue
 A05	801159b0	f_OilSmearedTravelerItemExchangeScriptStep_801159B0	called by the event script of OilSmearedTravelerItemExchange
 A05	801160cc	f_UpdateToradakoShotActor	shot fired by Toradako
+A05	8011632c	f_SpawnToradakoShot	read in the code
 A05	801164d0	f_UpdateToradakoShotState2_0	state of f_UpdateToradakoShotActor: +4 = 2, +5 = 0
 A05	80116518	f_UpdateToradakoShotState2_1	state of f_UpdateToradakoShotActor: +4 = 2, +5 = 1
 A05	801165bc	f_UpdateToradakoShotState2_2	state of f_UpdateToradakoShotActor: +4 = 2, +5 = 2
+A05	80117154	f_GetLiarResponseLine	read in the code
+A05	80117894	f_RunThreeSistersConversation	copy left behind by the compiler, also inside UpdateThreeSistersCutsceneActorB
 A05	80117984	f_UpdateThreeSistersCutsceneActorC	Rioma, name from the Ghidra project
+A05	801189b4	f_PickLiarScenario	copy left behind by the compiler, also inside UpdateWhosTheLiarSisterActorA
 A05	8011a678	f_StaticExplosionMode0CinematicScriptStep_8011A678	called by the event script of StaticExplosionMode0Cinematic
 A05	8011a7b4	f_StaticExplosionMode0CinematicScriptStep_8011A7B4	called by the event script of StaticExplosionMode0Cinematic
 A05	8011a7d4	f_StaticExplosionMode0CinematicScriptStep_8011A7D4	called by the event script of StaticExplosionMode0Cinematic
@@ -847,6 +1108,7 @@ A05	8011acc4	f_UpdateToradakoState1_0	state of f_UpdateToradakoActor: +4 = 1, +5
 A05	8011ae5c	f_UpdateToradakoState1_1	state of f_UpdateToradakoActor: +4 = 1, +5 = 1
 A05	8011b210	f_UpdateToradakoState1_2	state of f_UpdateToradakoActor: +4 = 1, +5 = 2
 A05	8011b3e8	f_UpdateToradakoShoots	state of f_UpdateToradakoActor: +4 = 1, +5 = 3
+A05	8011b9ec	f_AimAndShootToradako	read in the code
 A05	8011bb94	f_ToradakoPart_8011BB94	used only by Toradako
 A05	8011bcb0	f_ToradakoPart_8011BCB0	used only by Toradako
 A05	8011be44	f_UpdateToradakoState1_1_4	state of f_UpdateToradakoState1_1: +4 = 1, +5 = 1, +6 = 4
@@ -860,8 +1122,15 @@ A05	8011cb08	f_ToradakoPart_8011CB08	used only by Toradako
 A05	8011cb9c	f_UpdateToradakoState1_3_0	state of f_UpdateToradakoShoots: +4 = 1, +5 = 3, +6 = 0
 A05	8011cc1c	f_UpdateToradakoGrabbedByTomba	state of f_UpdateToradakoActor: +4 = 2, +5 = 1
 A05	8011ccbc	f_ToradakoPart_8011CCBC	used only by Toradako
+A05	8011e000	f_PullKujaraToHoldPoint	read in the code
 A05	8011e3ac	f_ObjectInsideBlockPart_8011E3AC	used only by ObjectInsideBlock
+A05	8011e4c4	f_UpdateReturnedKujaraFall	read in the code
 A05	8011e870	f_ObjectInsideBlockPart_8011E870	used only by ObjectInsideBlock
+A05	8011ec58	f_DropKujaraToGround	read in the code
+A05	8011ecec	f_UpdateKujaraWaiting	copy left behind by the compiler, also inside ObjectInsideBlockPart_8011E870
+A05	8011edcc	f_ApproachKujaraCoordinate	read in the code
+A05	8011eebc	f_SetKujaraForwardSpeed	read in the code
+A05	8011eedc	f_AlignKujaraToGround	read in the code
 A05	8011ef40	f_ReturnedKujaraPart_8011EF40	used only by ReturnedKujara
 A05	8011f1bc	f_ReturnedKujaraPart_8011F1BC	used only by ReturnedKujara
 A05	8011f374	f_ReturnedKujaraPart_8011F374	used only by ReturnedKujara
@@ -869,26 +1138,68 @@ A05	8011fb18	f_SpawnReturnedKujaraActor	creates the actor run by f_UpdateReturne
 A05	8011fb88	f_RanchHandPart_8011FB88	used only by RanchHand
 A05	8011fe08	f_RanchHandPart_8011FE08	used only by RanchHand
 A05	8011ff44	f_UpdateRanchHandActor	handler of RanchHand
+A05	80120160	f_UpdateBreakableWithQuestPickupActor	read in the code
 A05	80120378	f_UpdateIceBlockAndSculptureQuestState1_3	state of f_UpdateIceBlockAndSculptureQuestActor: +4 = 1, +5 = 3
+A05	80120b48	f_RunIceSculptureConversation0	read in the code
+A05	80120c64	f_RunIceSculptureConversation1	read in the code
+A05	80120d50	f_RunIceSculptureConversation2	read in the code
+A05	80120e58	f_RunIceSculptureConversation3	read in the code
+A05	80120f34	f_RunIceSculptureConversation4	read in the code
+A05	80121010	f_RunIceSculptureConversation5	read in the code
+A05	801210ec	f_RunIceSculptureConversation6	read in the code
+A05	80122cd4	f_MoveWashingKujaraAndTestWall	read in the code
+A05	80122e10	f_ReplaceWashingKujaraAction	read in the code
+A05	80123108	f_PickWashingKujaraAction	read in the code
+A05	80123318	f_UpdateWashingKujaraDash	read in the code
+A05	80123880	f_UpdateWashingKujaraSpinJump	read in the code
+A05	80123ce8	f_UpdateWashingKujaraLongJump	read in the code
+A05	801240e4	f_UpdateWashingKujaraHoverJump	read in the code
+A05	801244dc	f_UpdateWashingKujaraHighJump	read in the code
+A05	80124828	f_UpdateWashingKujaraKnockback	copy left behind by the compiler, also inside UpdateKujaraWashingMinigameKujaraState2_2
 A05	80124a64	f_UpdateKujaraWashingMinigameKujaraState2_3	state of f_UpdateKujaraWashingMinigameKujaraActor: +4 = 2, +5 = 3
 A05	80124fe4	f_UpdateKujaraWashingMinigameKujaraState2_2	state of f_UpdateKujaraWashingMinigameKujaraActor: +4 = 2, +5 = 2
 A05	80125560	f_UpdateKujaraWashingMinigameKujaraState4_1	state of f_UpdateKujaraWashingMinigameKujaraActor: +4 = 4, +5 = 1
 A05	801257e8	f_UpdateKujaraWashingMinigameKujaraState4_2	state of f_UpdateKujaraWashingMinigameKujaraActor: +4 = 4, +5 = 2
+A05	8012640c	f_TestLaunchedKujaraCollision	copy left behind by the compiler, also inside UpdateKujaraWashingMinigameKujaraState2_3
+A05	801264d0	f_AlignWashingKujaraToGround	read in the code
+A05	80126598	f_MoveLaunchedKujara	copy left behind by the compiler, also inside UpdateKujaraWashingMinigameKujaraState2_3
+A05	80126664	f_GetDistanceBetweenActors	read in the code
+A05	801266e8	f_FaceWashingKujaraToActor	read in the code
+A05	80126788	f_SetWashingKujaraJumpSpeed	read in the code
+A05	80126844	f_SetWashingKujaraForwardSpeed	read in the code
+A05	80126880	f_SetWashingKujaraDashSpeed	read in the code
+A05	80126924	f_UpdateWashingKujaraAnimation9	read in the code
+A05	801269b8	f_UpdateWashingKujaraWait	copy left behind by the compiler, also inside UpdateKujaraWashingMinigameKujaraActor
 A05	80126ab4	f_ReturnedKujaraPart_80126AB4	used only by ReturnedKujara
+A05	80126abc	f_FocusCameraOnLaunchedKujara	copy left behind by the compiler, also inside UpdateKujaraWashingLaunchMotion
+A05	80126b34	f_UpdateRareSquidOnGear	read in the code
+A05	801271cc	f_UpdateRareSquidStates	copy left behind by the compiler, also inside UpdateKujaraSummitRareShrimpActor
+A05	801272ec	f_CollectRareSquid	copy left behind by the compiler, also inside UpdateKujaraSummitRareShrimpActor
 A05	801274f8	f_InitializeAquaticPlantActor	state of f_UpdateAquaticPlantActor: +4 = 0
 A05	80128040	f_UpdateAquaticPlantState1_0	state of f_UpdateAquaticPlantActor: +4 = 1, +5 = 0
+A05	801284f0	f_UpdateDropInEntranceSequence	read in the code
 A05	80128904	f_KujaraInteriorEntrancePart_80128904	used only by KujaraInteriorEntrance
 A05	80128cf0	f_KujaraInteriorEntrancePart_80128CF0	used only by KujaraInteriorEntrance
+A05	801294dc	f_UpdateDoorTransitionWithMarker5C	read in the code
+A05	8012950c	f_QueueRenderOnly	read in the code
+A05	8012952c	f_UpdateMovedDoorTransition	copy left behind by the compiler, also inside UpdateKujaraInteriorEntranceActor
+A05	801295c4	f_UpdateDropInEntranceWithMarker	read in the code
+A05	801295f4	f_UpdateDoorTransitionWithMarker6E	read in the code
+A05	80129624	f_UpdateKujaraEntrancePropActor	read in the code
 A05	80129730	f_UpdateLedgeActor	invisible, makes a ledge that Tomba can stand on
 A05	801297ec	f_RanchHandPart_801297EC	used only by RanchHand
+A05	801298e0	f_PlaceRanchHandZone	copy left behind by the compiler, also inside RanchHandPart_801297EC
 A05	80129924	f_InitializeRanchHandActor	state of f_UpdateRanchHandActor: +4 = 0
 A05	8012999c	f_UpdateSummitLiftState0_1	state of f_UpdateSummitLiftActor: +4 = 0, +5 = 1
 A05	80129bf8	f_UpdateSummitLiftState1	state of f_UpdateSummitLiftActor: +4 = 1
 A05	80129e68	f_UpdateSummitLiftActor	lift that takes Tomba down to the ranch, area 4 arrival 6
 A05	8012a0c8	f_InitializeIceActor	state of f_UpdateIceActor: +4 = 0
+A05	8012a244	f_DropIceBlockToGround	read in the code
+A05	8012a634	f_UpdateIceBlockPushMotion	read in the code
 A05	8012aa64	f_UpdateIceState2_7	state of f_UpdateIceActor: +4 = 2, +5 = 7
 A05	8012abfc	f_UpdateIceActor	handler of Ice
 A05	8012aefc	f_LevelWorkersPart_8012AEFC	used only by LevelWorkers
+A05	8012b118	f_AddActorToContactListInSection	read in the code
 A05	8012b188	f_UpdateStoneState1	state of f_UpdateStoneActor: +4 = 1
 A05	8012b824	f_UpdateStoneActor	handler of Stone
 A05	8012bbdc	f_SetMagicFlowerModelState	copy of f_SetMagicFlowerModelState
@@ -898,6 +1209,7 @@ A05	8012c1f8	f_UpdateHotSpringSignActor	sign at the hot spring; heals Tomba afte
 A05	8012c44c	f_UpdateSwingState0_1	state of f_UpdateSwingActor: +4 = 0, +5 = 1
 A05	8012c628	f_UpdateSwingState1	state of f_UpdateSwingActor: +4 = 1
 A05	8012c858	f_UpdateSwingActor	its model is a swing on ropes
+A05	8012d5b8	f_UpdateWashingTargetHitFrames	copy left behind by the compiler, also inside UpdateKujaraWashingTargetBehavior
 A05	8012d67c	f_UpdateBundleActor	handler of Bundle
 A05	8012d908	f_BundlePart_8012D908	used only by Bundle
 A05	8012dba0	f_BundlePart_8012DBA0	used only by Bundle
@@ -917,13 +1229,30 @@ A05	8012ef0c	f_KujaraSummitMechanismPart_8012EF0C	used only by KujaraSummitMecha
 A05	8012f0f4	f_KujaraSummitMechanismPart_8012F0F4	used only by KujaraSummitMechanism
 A05	8012f280	f_KujaraSummitMechanismPart_8012F280	used only by KujaraSummitMechanism
 A05	8012f404	f_KujaraSummitMechanismPart_8012F404	used only by KujaraSummitMechanism
+A05	8012ff54	f_UpdateRewardThrownByOwner	read in the code
+A05	801307e0	f_InitializeSummitGlintSprite	read in the code
+A05	8013084c	f_ShowTimedFrameSprite	read in the code
 A05	80130870	f_KujaraSummitMechanismPart_80130870	used only by KujaraSummitMechanism
+A05	801308d8	f_UpdateSummitMechanismRise	copy left behind by the compiler, also inside UpdateKujaraSummitMechanismActor
 A05	801309b8	f_SpawnKujaraSummitMechanismActor	creates the actor run by f_UpdateKujaraSummitMechanismActor
 A05	80130a2c	f_SpawnKujaraSummitMechanismActor_80130A2C	creates the actor run by f_UpdateKujaraSummitMechanismActor
 A05	80130aa0	f_StaticExplosionMode0CinematicPart_80130AA0	used only by StaticExplosionMode0Cinematic
 A05	80130afc	f_KujaraSummitMechanismPart_80130AFC	used only by KujaraSummitMechanism
+A05	80130bc8	f_InitializeSummitMechanismModel28	read in the code
+A05	80130c00	f_UpdateSummitMechanismUntilStep15	read in the code
+A05	80130c48	f_InitializeSummitMechanismModel29	read in the code
+A05	80130c80	f_UpdateSummitMechanismUntilStep15_80130C80	copy of f_UpdateSummitMechanismUntilStep15
+A05	80130cc8	f_InitializeSummitPickupSprite	read in the code
+A05	80130d20	f_ShowTimedFrameSprite_80130D20	read in the code
 A05	80130d44	f_SpawnKujaraSummitMechanismActor_80130D44	creates the actor run by f_UpdateKujaraSummitMechanismActor
 A05	80130db4	f_KujaraSummitMechanismPart_80130DB4	used only by KujaraSummitMechanism
+A05	80130e40	f_UpdateThrownSummitReward	read in the code
+A05	80130e88	f_InitializeThrownRewardA	read in the code
+A05	80130f10	f_UpdateThrownSummitReward_80130F10	copy of f_UpdateThrownSummitReward
+A05	80130f58	f_InitializeThrownRewardB	read in the code
+A05	80130fe0	f_UpdateThrownSummitReward_80130FE0	copy of f_UpdateThrownSummitReward
+A05	80131028	f_InitializeThrownRewardC	read in the code
+A05	801310b0	f_UpdateThrownSummitReward_801310B0	copy of f_UpdateThrownSummitReward
 A05	801310f8	f_SpawnKujaraSummitMechanismActor_801310F8	creates the actor run by f_UpdateKujaraSummitMechanismActor
 A05	8013115c	f_WashingShedMechanismPart_8013115C	used only by WashingShedMechanism
 A05	80131274	f_WashingShedMechanismPart_80131274	used only by WashingShedMechanism
@@ -936,11 +1265,15 @@ A05	80131f80	f_WashingShedMechanismPart_80131F80	used only by WashingShedMechani
 A05	80132154	f_WashingShedMechanismPart_80132154	used only by WashingShedMechanism
 A05	801322e0	f_WashingShedMechanismPart_801322E0	used only by WashingShedMechanism
 A05	801326f4	f_SpawnWashingShedMechanismActor	creates the actor run by f_UpdateWashingShedMechanismActor
+A05	80132750	f_ShowModelInInterior3	read in the code
 A05	801327a4	f_UpdateIceBlockAndSculptureQuestState1	state of f_UpdateIceBlockAndSculptureQuestActor: +4 = 1
 A05	801327f8	f_SpawnWashingShedMechanismActor_801327F8	creates the actor run by f_UpdateWashingShedMechanismActor
+A05	801328dc	f_UpdateWashingStartPresentation	copy left behind by the compiler, also inside UpdateKujaraWashingPresentationActor
+A05	801329c0	f_UpdateWashingLevelLabelProp	read in the code
 A05	80132a1c	f_SpawnWashingShedMechanismActor_80132A1C	creates the actor run by f_UpdateWashingShedMechanismActor
 A05	80132a80	f_SpawnWashingShedMechanismActor_80132A80	creates the actor run by f_UpdateWashingShedMechanismActor
 A05	80132ac8	f_WashingShedMechanismPart_80132AC8	used only by WashingShedMechanism
+A05	80132b54	f_ClearWashingShedLink	read in the code
 A05	80132b5c	f_WashingShedMechanismPart_80132B5C	used only by WashingShedMechanism
 A05	80132be4	f_ReturnedKujaraInteriorPart_80132BE4	used only by ReturnedKujaraInterior
 A05	80132de4	f_ReturnedKujaraInteriorPart_80132DE4	used only by ReturnedKujaraInterior
@@ -954,6 +1287,7 @@ A05	80133e8c	f_IcePart_80133E8C	used only by Ice
 A05	80134000	f_InitializeObjectInsideBlockActor	state of f_UpdateObjectInsideBlockActor: +4 = 0
 A05	801344f4	f_UpdateObjectInsideBlockState2	state of f_UpdateObjectInsideBlockActor: +4 = 2
 A05	8013466c	f_UpdateObjectInsideBlockActor	what a block of ice or stone holds
+A05	801347c0	f_PlaceObjectInsideBlock	copy left behind by the compiler, also inside InitializeObjectInsideBlockActor
 A05	8013484c	f_DrawOverlayGt3Batch	sends GT3 polygons
 A05	80134b74	f_DrawOverlayGt4Batch	sends GT4 polygons
 A05	80134f1c	f_KujaraSummitSceneControllerPart_80134F1C	used only by KujaraSummitSceneController
@@ -1006,6 +1340,7 @@ A05	8013a548	f_DrawAreaEffect17	effect table, draw of number 17
 A05	8013a5f0	f_BundlePart_8013A5F0	used only by Bundle
 A05	8013a700	f_DrawAreaEffect21	effect table, draw of number 21
 A05	8013a7b8	f_UpdateAreaEffect22	effect table, update of number 22
+A05	8013a88c	f_UpdateScriptedCameraMove	read in the code
 A05	8013aa50	f_PlayAreaDialogueVoiceSegmentA05	area of f_PlayAreaDialogueVoiceSegment
 A05	8013ac40	f_LoadAreaAudioResourcesA05	area of f_LoadAreaAudioResources
 A06	8010a518	f_ResolveTombaType65ActorContact	copy of f_ResolveTombaType65ActorContact
@@ -1035,8 +1370,9 @@ A06	8010df24	f_TestModelPartCylinderContact_8010DF24	compares the radii and heig
 A06	8010e1c4	f_AreaTombaContactsPart_8010E1C4	used only by AreaTombaContacts
 A06	8010e3dc	f_AreaTombaContactsPart_8010E3DC	used only by AreaTombaContacts
 A06	8010e548	f_AreaTombaContactsPart_8010E548	used only by AreaTombaContacts
+A06	8010e7d4	f_TestTombaCircularPlatformReach	copy left behind by the compiler, also inside CheckTombaCircularPlatformContact
 A06	8010e908	f_TestModelPartCylinderContact_8010E908	compares the radii and heights of two objects
-A06	8010f0f0	f_AreaTombaContactsPart_8010F0F0	used only by AreaTombaContacts
+A06	8010f0f0	f_HandleTombaPushableContact	copy of f_HandleTombaPushableContact
 A06	8010f2e8	f_DispatchTombaObjectContacts	goes through the contact lists
 A06	8010f450	f_PotatoBugPart_8010F450	used only by PotatoBug
 A06	8010f608	f_DispatchTombaObjectContacts_8010F608	goes through the contact lists
@@ -1047,15 +1383,44 @@ A06	801102a4	f_DispatchAttackObjectContacts	goes through the contact lists
 A06	8011065c	f_DispatchAttackObjectContacts_8011065C	goes through the contact lists
 A06	801109f8	f_DispatchAreaTombaContacts	area of f_DispatchCurrentAreaTombaContacts
 A06	80110b7c	f_FindTombaSupportInteractionTargetInArea	area of f_FindTombaSupportInteractionTarget
+A06	80110dd0	f_StartTombaHazardReaction	copy left behind by the compiler, also inside AreaTombaContactsPart_8010B334
+A06	80110e60	f_AttachTombaToMultiPartSupport	read in the code
+A06	80110f28	f_SetForestQuestStepByPosition	read in the code
 A06	80110fe0	f_ClampTombaInInterior	read in the code
+A06	80111084	f_PushActorOutsideAllParts	read in the code
+A06	80111108	f_PushActorOutsideAllParts_80111108	read in the code
+A06	8011118c	f_HandleAttackOnMultiPartObject	read in the code
 A06	80111238	f_ResolveObjectContact	calls the contact routines: f_ResolveTombaSolidCylinderContact
 A06	801112bc	f_AreaTombaContactsPart_801112BC	used only by AreaTombaContacts
+A06	8011130c	f_ResolveContactWithSelectedPart	copy left behind by the compiler, also inside AreaTombaContactsPart_8010C034
+A06	80111350	f_BlowTombaAwayByContact	read in the code
+A06	801113a8	f_TestFirstPartContact	read in the code
+A06	801113ec	f_AttachTombaToTwoPartPlatform	read in the code
 A06	8011146c	f_AreaTombaContactsPart_8011146C	used only by AreaTombaContacts
 A06	8011159c	f_AreaTombaContactsPart_8011159C	used only by AreaTombaContacts
+A06	80111790	f_TestModelPartContact	read in the code
 A06	801117b4	f_ResolveObjectContact_801117B4	calls the contact routines: f_ResolveTombaSolidCylinderContactAlternate
+A06	801118dc	f_HandleTombaObjectContactByState	read in the code
+A06	80111988	f_TestModelPartContact_80111988	read in the code
 A06	801119ac	f_ResolveObjectContact_801119AC	calls the contact routines: f_ResolveTombaSolidCylinderContactAlternate
+A06	80111a80	f_RemoveObjectOnActiveContact	read in the code
+A06	80111ac4	f_HurtTombaOrReboundEnemy	read in the code
+A06	80111b58	f_HandleTombaEnemyContact	read in the code
+A06	80111ba4	f_HandleTombaGrabbedByGhost	copy left behind by the compiler, also inside DispatchTombaObjectContacts_8010F91C
+A06	80111ca4	f_HandleAttackByWeaponElement	copy left behind by the compiler, also inside DispatchAttackObjectContacts
+A06	80111dc4	f_TestActorPartCylinderOverlap	copy left behind by the compiler, also inside AreaTombaContactsPart_8011159C
+A06	80111ed4	f_AttachTombaToCircularPlatform	read in the code
+A06	80111f38	f_HandleAttackWithKnockback	read in the code
+A06	80111fa4	f_TestModelPartContact_80111FA4	read in the code
+A06	80112018	f_BlockAttackLevel2	read in the code
+A06	80112084	f_BlockAttackLevel1	read in the code
+A06	801120f0	f_BlockAttackLevel801	read in the code
+A06	8011215c	f_BlockAttackAndTriggerObject	read in the code
 A06	801121d0	f_AreaTombaContactsPart_801121D0	used only by AreaTombaContacts
+A06	801122a0	f_HandleAttackOnTwoPartObject	read in the code
+A06	80112300	f_HandleAttackAndDefeatObject	read in the code
 A06	80112c60	f_TombaPlayerPart_80112C60	used only by TombaPlayer
+A06	80112e24	f_UpdateTombaSlideJump	read in the code
 A06	80113110	f_TombaHangingInCurrentAreaPart_80113110	used only by TombaHangingInCurrentArea
 A06	80113390	f_UpdateTombaClingOrientation1Input	copy of f_UpdateA00TombaClingOrientation1Input
 A06	801134e4	f_TombaHangingInCurrentAreaPart_801134E4	used only by TombaHangingInCurrentArea
@@ -1063,6 +1428,9 @@ A06	80113c30	f_TombaLedgeHangActionPart_80113C30	used only by TombaLedgeHangActi
 A06	80113e3c	f_TombaActionState21InCurrentAreaPart_80113E3C	used only by TombaActionState21InCurrentArea
 A06	8011403c	f_LevelWorkersPart_8011403C	used only by LevelWorkers
 A06	80114294	f_LevelWorkersPart_80114294	used only by LevelWorkers
+A06	801144f4	f_UpdateTombaWaterHazard	read in the code
+A06	801145ec	f_QueueRenderOnly	read in the code
+A06	8011460c	f_MoveTombaOnWater	read in the code
 A06	80114654	f_TombaHangingInCurrentAreaPart_80114654	used only by TombaHangingInCurrentArea
 A06	80114730	f_TombaHangingInCurrentAreaPart_80114730	used only by TombaHangingInCurrentArea
 A06	80114784	f_TombaLedgeHangActionPart_80114784	used only by TombaLedgeHangAction
@@ -1073,13 +1441,23 @@ A06	80114c1c	f_CameraControllerInAreaPart_80114C1C	used only by CameraController
 A06	801151d8	f_UpdateCameraControllerInArea	area of f_UpdateCameraController
 A06	801153f8	f_LoadAreaExtraDataWorker	copy of f_LoadAreaExtraDataWorker
 A06	80115438	f_LeaveAreaInterior	area of f_LeaveCurrentAreaInterior
+A06	801154d4	f_ApproachInteriorCameraPosition	copy left behind by the compiler, also inside UpdateCameraControllerInArea
+A06	801155c4	f_SelectForestCameraZone	copy left behind by the compiler, also inside UpdateCameraControllerInArea
 A06	80115a04	f_DonglinForestSceneControllerPart_80115A04	used only by DonglinForestSceneController
 A06	80115bc8	f_DonglinForestSceneControllerPart_80115BC8	used only by DonglinForestSceneController
+A06	80115e9c	f_UpdateForestItemHandover	read in the code
+A06	8011600c	f_UpdateBucketFillActor	read in the code
+A06	801160d4	f_UpdatePickupTossedFromOwner	read in the code
+A06	80116288	f_FollowOwnerThirdPart	read in the code
 A06	80116310	f_UpdateDonglinInteriorEnvironmentState1	state of f_UpdateDonglinInteriorEnvironmentActor: +4 = 1
 A06	801168e4	f_DonglinInteriorQuestObjectPart_801168E4	used only by DonglinInteriorQuestObject
 A06	80116af8	f_DonglinInteriorQuestObjectPart_80116AF8	used only by DonglinInteriorQuestObject
 A06	80116d00	f_DonglinInteriorQuestObjectPart_80116D00	used only by DonglinInteriorQuestObject
+A06	80116e48	f_UpdateQuestObjectOpenedByScript	read in the code
 A06	80116fcc	f_DonglinInteriorQuestObjectPart_80116FCC	used only by DonglinInteriorQuestObject
+A06	80117290	f_ShrinkQuestObjectStage1	read in the code
+A06	801174bc	f_ShrinkQuestObjectStage2	read in the code
+A06	801176d4	f_ShrinkQuestObjectStage3	read in the code
 A06	801178a4	f_DonglinInteriorQuestObjectPart_801178A4	used only by DonglinInteriorQuestObject
 A06	80117aac	f_DonglinInteriorQuestObjectPart_80117AAC	used only by DonglinInteriorQuestObject
 A06	80117bd4	f_DonglinInteriorQuestObjectPart_80117BD4	used only by DonglinInteriorQuestObject
@@ -1092,26 +1470,42 @@ A06	80118664	f_DonglinInteriorQuestObjectPart_80118664	used only by DonglinInter
 A06	801188b0	f_DonglinInteriorQuestObjectPart_801188B0	used only by DonglinInteriorQuestObject
 A06	80119674	f_DonglinInteriorQuestObjectPart_80119674	used only by DonglinInteriorQuestObject
 A06	801196e4	f_DonglinInteriorQuestObjectPart_801196E4	used only by DonglinInteriorQuestObject
+A06	80119764	f_InitializeQuestObjectSprite	copy left behind by the compiler, also inside DonglinInteriorQuestObjectPart_80119674
+A06	801197c0	f_ShowUnscaledModel	read in the code
 A06	801197ec	f_SpawnDonglinInteriorQuestObjectActor	creates the actor run by f_UpdateDonglinInteriorQuestObjectActor
+A06	8011983c	f_RenderBlinkingQuestObject	read in the code
+A06	80119874	f_UpdateScriptedQuestObject	copy left behind by the compiler, also inside UpdateDonglinInteriorQuestObjectActor
+A06	80119938	f_InitializeQuestObjectModel26	read in the code
+A06	80119974	f_ShowTimedFrameSprite	read in the code
 A06	80119998	f_SpawnHangingChainActor	creates the actor run by f_UpdateHangingChainActor
+A06	80119a50	f_UpdateQuestObjectRise	copy left behind by the compiler, also inside UpdateDonglinInteriorQuestObjectActor
 A06	80119b20	f_InitializeForestGhostAndRockCrabActor	state of f_UpdateForestGhostAndRockCrabActor: +4 = 0
 A06	80119b64	f_DonglinInteriorQuestObjectPart_80119B64	used only by DonglinInteriorQuestObject
+A06	80119bf0	f_FadeSpriteAboveOwner	copy left behind by the compiler, also inside UpdateDonglinInteriorQuestObjectActor
+A06	80119cc0	f_UpdateShrinkingQuestObject	copy left behind by the compiler, also inside UpdateDonglinInteriorQuestObjectActor
 A06	80119d94	f_UpdateDonglinInteriorQuestObjectState2	state of f_UpdateDonglinInteriorQuestObjectActor: +4 = 2
 A06	80119e88	f_DonglinInteriorQuestObjectPart_80119E88	used only by DonglinInteriorQuestObject
+A06	80119ee8	f_UpdateFireflyBoxModel	read in the code
+A06	80119f44	f_InitializeFireflyBox	read in the code
 A06	8011a024	f_DonglinInteriorQuestObjectPart_8011A024	used only by DonglinInteriorQuestObject
 A06	8011a08c	f_SpawnDonglinInteriorQuestObjectActor_8011A08C	creates the actor run by f_UpdateDonglinInteriorQuestObjectActor
 A06	8011a104	f_DonglinInteriorQuestObjectPart_8011A104	used only by DonglinInteriorQuestObject
+A06	8011a1ac	f_UpdateItemRaisedByOwner	copy left behind by the compiler, also inside UpdateDonglinInteriorQuestObjectActor
 A06	8011a2e8	f_DonglinInteriorQuestObjectPart_8011A2E8	used only by DonglinInteriorQuestObject
 A06	8011a344	f_DonglinInteriorQuestObjectPart_8011A344	used only by DonglinInteriorQuestObject
 A06	8011a3c4	f_DonglinInteriorQuestObjectPart_8011A3C4	used only by DonglinInteriorQuestObject
 A06	8011a410	f_DonglinInteriorQuestObjectPart_8011A410	used only by DonglinInteriorQuestObject
 A06	8011a48c	f_DonglinInteriorQuestObjectPart_8011A48C	used only by DonglinInteriorQuestObject
 A06	8011a4f4	f_DonglinInteriorQuestObjectPart_8011A4F4	used only by DonglinInteriorQuestObject
+A06	8011a564	f_UpdateDriftingSpriteActor	read in the code
+A06	8011a7a8	f_SpawnDriftingSprites	read in the code
+A06	8011a8b8	f_InitializeDriftingSpriteMotion	read in the code
 A06	8011a974	f_HivePart_8011A974	used only by Hive
 A06	8011ab30	f_HivePart_8011AB30	used only by Hive
 A06	8011ac9c	f_HivePart_8011AC9C	used only by Hive
 A06	8011ad34	f_LaughingCryingDoorTriggerPart_8011AD34	used only by LaughingCryingDoorTrigger
 A06	8011ad3c	f_HivePart_8011AD3C	used only by Hive
+A06	8011b90c	f_StartSpiritsEyeSequence	read in the code
 A06	8011b958	f_ScalesPart_8011B958	used only by Scales
 A06	8011bc18	f_InitializeScalesActor	state of f_UpdateScalesActor: +4 = 0
 A06	8011bf84	f_UpdateScalesState1_1	state of f_UpdateScalesActor: +4 = 1, +5 = 1
@@ -1127,6 +1521,9 @@ A06	8011cf8c	f_ApplyBarrelSeesawContactImpulse	copy of f_ApplyBarrelSeesawContac
 A06	8011d014	f_SettleDryingRackGrabHandleRotation	copy of f_SettleDryingRackGrabHandleRotation
 A06	8011d100	f_UpdateLiftState1	state of f_UpdateLiftActor: +4 = 1
 A06	8011d520	f_UpdateLiftActor	handler of Lift
+A06	8011d67c	f_UpdateLiftIdleSway	copy left behind by the compiler, also inside UpdateLiftState1
+A06	8011d748	f_MoveLiftWithTombaSwing	copy left behind by the compiler, also inside UpdateLiftState1
+A06	8011d810	f_UpdateLiftTilt	copy left behind by the compiler, also inside UpdateLiftState1
 A06	8011d8f8	f_UpdateAquaticPlantIdle	copy of f_UpdateAquaticPlantIdle
 A06	8011da10	f_DonglinAquaticPlantPart_8011DA10	used only by DonglinAquaticPlant
 A06	8011dc6c	f_UpdateAquaticPlantGrabMotion	copy of f_UpdateAquaticPlantGrabMotion
@@ -1136,14 +1533,29 @@ A06	8011e248	f_UpdateAquaticPlantRotationKick	copy of f_UpdateAquaticPlantRotati
 A06	8011e3f8	f_ClassifyAquaticPlantContact	copy of f_ClassifyAquaticPlantContact
 A06	8011e45c	f_AquaticPlantPart_8011E45C	used only by AquaticPlant
 A06	8011e4b0	f_UpdateVineActor	handler of Vine
+A06	801205e8	f_QueueRenderOnly_801205E8	read in the code
+A06	80120608	f_UpdateForestDoorTransitionWithMarker	copy left behind by the compiler, also inside UpdateDonglinInteriorEntranceActor
+A06	8012070c	f_QueueRenderOnly_8012070C	read in the code
+A06	8012072c	f_QueueRenderOnly_8012072C	read in the code
+A06	8012074c	f_QueueRenderOnly_8012074C	read in the code
+A06	8012076c	f_QueueRenderOnly_8012076C	read in the code
+A06	8012078c	f_UpdateLaughingDoorWithMarker	read in the code
+A06	801207bc	f_UpdateLockedDoorTransition	copy left behind by the compiler, also inside UpdateDonglinInteriorEntranceActor
 A06	80120954	f_UpdateAntlerActor	handler of Antler
 A06	80120b0c	f_DrawActorTexturedCard	builds one textured quad
+A06	80120d2c	f_DrawHangingChain	copy left behind by the compiler, also inside PipeAreaScenePropPart_80114E50
 A06	80120e0c	f_InitializeHangingChainActor	state of f_UpdateHangingChainActor: +4 = 0
 A06	80120fb4	f_UpdateHangingChainActor	green chain, drawn from a chain texture and not a model
+A06	80122204	f_UpdateGhostStickerMode0	copy left behind by the compiler, also inside UpdateGhostStickerQuestActor
 A06	801222c4	f_UpdateDonglinForestPegState2	state of f_UpdateDonglinForestPegActor: +4 = 2
 A06	80122878	f_UpdateDonglinSwitchState2	state of f_UpdateDonglinSwitchActor: +4 = 2
+A06	80122cac	f_UpdateInteractionZoneActor	read in the code
+A06	80122d64	f_InitializeSwitchModel2B	copy left behind by the compiler, also inside UpdateDonglinSwitchActor
+A06	80122e00	f_UpdateDoorHintInState0	read in the code
+A06	80122e30	f_InitializeSwitchModel46	read in the code
 A06	80122ea0	f_BaronScriptStep_80122EA0	called by the event script of Baron
 A06	80123018	f_UpdateBaronActor	handler of Baron
+A06	80123318	f_TintBaronPrimitives	read in the code
 A06	80123860	f_BaronScriptStep_80123860	called by the event script of Baron
 A06	80123948	f_BaronScriptStep_80123948	called by the event script of Baron
 A06	80123a08	f_BaronScriptStep_80123A08	called by the event script of Baron
@@ -1153,6 +1565,7 @@ A06	80123a60	f_BaronScriptStep_80123A60	called by the event script of Baron
 A06	80123ac4	f_BaronScriptStep_80123AC4	called by the event script of Baron
 A06	80123bb8	f_BaronScriptStep_80123BB8	called by the event script of Baron
 A06	80123be8	f_BaronScriptStep_80123BE8	called by the event script of Baron
+A06	80123c14	f_DrawTintedBaron	read in the code
 A06	80123c64	f_UpdateSwingState0_1	state of f_UpdateSwingActor: +4 = 0, +5 = 1
 A06	80123e30	f_UpdateSwingState1	state of f_UpdateSwingActor: +4 = 1
 A06	80124058	f_UpdateSwingActor	its model is a swing on ropes
@@ -1179,6 +1592,7 @@ A06	80126990	f_OpenEvilPigDoor	copy of f_OpenEvilPigDoor
 A06	80126bd8	f_EnterEvilPigDoor	copy of f_EnterEvilPigDoor
 A06	80126df0	f_DestroyEvilPigDoor	copy of f_DestroyEvilPigDoor
 A06	801271e4	f_UpdateEvilPigDoorAnimatedTexture	copy of f_UpdateEvilPigDoorAnimatedTexture
+A06	80127304	f_UpdateEvilPigDoorActorInForest	read in the code
 A06	8012779c	f_PotatoBugQuestNpcInteractionScriptStep_8012779C	called by the event script of PotatoBugQuestNpcInteraction
 A06	80127c28	f_UpdateCharlesActor	handler of Charles
 A06	80127e18	f_PotatoBugQuestNpcInteractionScriptStep_80127E18	called by the event script of PotatoBugQuestNpcInteraction
@@ -1194,8 +1608,11 @@ A06	8012945c	f_LaughingCryingDoorTriggerPart_8012945C	used only by LaughingCryin
 A06	801296a0	f_UpdateLaughingCryingDoorTriggerState2_6	state of f_UpdateLaughingCryingDoorTriggerActor: +4 = 2, +5 = 6
 A06	80129858	f_UpdateLaughingCryingDoorTriggerState4	state of f_UpdateLaughingCryingDoorTriggerActor: +4 = 4
 A06	80129af8	f_DrawGlowingLine	read in the code
+A06	8012a2b8	f_ShouldDoorTriggerSwitch	copy left behind by the compiler, also inside LaughingCryingDoorTriggerPart_80129218
 A06	8012a384	f_UpdateLaughingCryingDoorTriggerState4_4	state of f_UpdateLaughingCryingDoorTriggerState4: +4 = 4, +5 = 4
 A06	8012a410	f_UpdateLaughingCryingDoorTriggerState4_0	state of f_UpdateLaughingCryingDoorTriggerState4: +4 = 4, +5 = 0
+A06	8012a4b0	f_ApplyLaughingCryingDoorStatus	copy left behind by the compiler, also inside UpdateLaughingCryingDoorTriggerActor
+A06	8012a548	f_AdvanceDoorTriggerStep	read in the code
 A06	8012a900	f_InitializeLiftActor	state of f_UpdateLiftActor: +4 = 0
 A06	8012a958	f_MizunoTheWitchScriptStep_8012A958	called by the event script of MizunoTheWitch
 A06	8012aaf0	f_MizunoTheWitchScriptStep_8012AAF0	called by the event script of MizunoTheWitch
@@ -1207,10 +1624,16 @@ A06	8012d9b4	f_RockCrabItemPickupPart_8012D9B4	used only by RockCrabItemPickup
 A06	8012dbf8	f_RockCrabItemPickupPart_8012DBF8	used only by RockCrabItemPickup
 A06	8012ddc4	f_RockCrabItemPickupPart_8012DDC4	used only by RockCrabItemPickup
 A06	8012e048	f_RockCrabItemPickupPart_8012E048	used only by RockCrabItemPickup
+A06	8012e438	f_SetRockCrabBounds	copy left behind by the compiler, also inside RockCrabItemPickupPart_8012D9B4
+A06	8012e45c	f_SetRockCrabLowBounds	copy left behind by the compiler, also inside RockCrabItemPickupPart_8012D9B4
 A06	8012e4d0	f_UpdateForestGhostAndRockCrabFlies	state of f_UpdateForestGhostAndRockCrabActor: +4 = 1, +5 = 0
 A06	8012e7a8	f_UpdateForestGhostAndRockCrabHovers	state of f_UpdateForestGhostAndRockCrabActor: +4 = 1, +5 = 1
 A06	8012e984	f_UpdateForestGhostAndRockCrabMovement1	state of f_UpdateForestGhostAndRockCrabActor: +4 = 1, +5 = 3
 A06	8012ed0c	f_UpdateForestGhostAndRockCrabState1_4	state of f_UpdateForestGhostAndRockCrabActor: +4 = 1, +5 = 4
+A06	8012f694	f_UpdateForestGhostAppear	copy left behind by the compiler, also inside UpdateForestGhostAndRockCrabActor
+A06	8012f79c	f_UpdateForestGhostBlocksWay	copy left behind by the compiler, also inside UpdateForestGhostAndRockCrabActor
+A06	8012f844	f_CaptureForestGhost	copy left behind by the compiler, also inside UpdateForestGhostAndRockCrabActor
+A06	8012f8e0	f_UpdateForestGhostReappear	copy left behind by the compiler, also inside UpdateForestGhostAndRockCrabActor
 A06	8012f9a8	f_InitializeKomaPigForestActor	state of f_UpdateKomaPigForestActor: +4 = 0
 A06	8012faf0	f_KomaPigForestPart_8012FAF0	used only by KomaPigForest
 A06	8012fbf0	f_UpdateKomaPigForestLooksAround	state of f_UpdateKomaPigForestActor: +4 = 1, +5 = 0
@@ -1221,7 +1644,14 @@ A06	80130bb4	f_UpdateKomaPigForestState1_4	state of f_UpdateKomaPigForestActor: 
 A06	80130d98	f_UpdateKomaPigForestState2_2	state of f_UpdateKomaPigForestActor: +4 = 2, +5 = 2
 A06	80130f1c	f_UpdateKomaPigForestActor	handler of KomaPigForest
 A06	80131650	f_UpdateKomaPigForestState3	state of f_UpdateKomaPigForestActor: +4 = 3
+A06	80131680	f_TestFlyingPigTerrainContact	copy left behind by the compiler, also inside UpdateKomaPigForestFlies
+A06	80131750	f_MoveFlyingPig	copy left behind by the compiler, also inside UpdateKomaPigForestState1_1
+A06	80131870	f_TiltFlyingPigBySpeed	copy left behind by the compiler, also inside UpdateBansheeAttacks
+A06	801318bc	f_BobFlyingPig	copy left behind by the compiler, also inside UpdateKomaPigForestFlies
+A06	80131944	f_TurnFlyingPigAround	copy left behind by the compiler, also inside UpdateKomaPigForestLooksAround
+A06	80131a18	f_UpdateForestPigAppear	copy left behind by the compiler, also inside UpdateKomaPigForestActor
 A06	80131b10	f_UpdateKomaPigForestState1_6	state of f_UpdateKomaPigForestActor: +4 = 1, +5 = 6
+A06	80131bb4	f_ReleaseTombaFromForestPig	copy left behind by the compiler, also inside UpdateKomaPigForestGrabbedByTomba
 A06	80131be8	f_UpdateKomaPigForestGrabbedByTomba	state of f_UpdateKomaPigForestActor: +4 = 2, +5 = 1
 A06	80131cd4	f_UpdateKomaPigForestState2_8	state of f_UpdateKomaPigForestActor: +4 = 2, +5 = 8
 A06	8013203c	f_UpdateTreasureHouseGuardIdle1	state of f_UpdateTreasureHouseGuardActor: +4 = 1, +5 = 1
@@ -1248,6 +1678,7 @@ A06	801363e8	f_UpdateKomaPigForestHandsState1_3	state of f_UpdateKomaPigForestHa
 A06	80136600	f_UpdateKomaPigForestHandsState1_4	state of f_UpdateKomaPigForestHandsActor: +4 = 1, +5 = 4
 A06	80136848	f_UpdateKomaPigForestHandsActor	its model is a pair of hands, created by the forest Koma Pig
 A06	80136c10	f_UpdateKomaPigForestState0_1	state of f_InitializeKomaPigForestActor: +4 = 0, +5 = 1
+A06	80136c6c	f_SpreadForestPigHands	copy left behind by the compiler, also inside UpdateKomaPigForestHandsActor
 A06	80136d84	f_MoreBlueForPictureNpcInteractionScriptStep_80136D84	called by the event script of MoreBlueForPictureNpcInteraction
 A06	80137148	f_MoreBlueForPictureNpcInteractionScriptStep_80137148	called by the event script of MoreBlueForPictureNpcInteraction
 A06	80137284	f_MoreBlueForPictureNpcInteractionScriptStep_80137284	called by the event script of MoreBlueForPictureNpcInteraction
@@ -1258,6 +1689,11 @@ A06	80138000	f_DonglinQuestNpcRiseAndCameraPart_80138000	used only by DonglinQue
 A06	8013b148	f_RockCrabItemHandoffScriptStep_8013B148	called by the event script of RockCrabItemHandoff
 A06	8013b438	f_KomaPigForestPart_8013B438	used only by KomaPigForest
 A06	8013b668	f_UpdateKomaPigForestState2_10	state of f_UpdateKomaPigForestActor: +4 = 2, +5 = 10
+A06	8013b738	f_GetDistanceLevelToPoint	read in the code
+A06	8013b7dc	f_TestTombaSideFromPig	read in the code
+A06	8013b844	f_GetPitchToPoint	read in the code
+A06	8013b8f4	f_MoveActorByPitchAndSpeed	read in the code
+A06	8013b9c0	f_GetDistanceToPoint3D	read in the code
 A06	8013ba44	f_DrawOverlayGt3Batch	sends GT3 polygons
 A06	8013bd40	f_DrawOverlayGt4Batch	sends GT4 polygons
 A06	8013c0d8	f_DrawOverlayFoggedGt3Batch	sends GT3 polygons
@@ -1299,6 +1735,7 @@ A06	80140380	f_UpdateAreaEffect25	effect table, update of number 25
 A06	8014046c	f_DrawAreaEffect25	effect table, draw of number 25
 A06	801404dc	f_PlayAreaDialogueVoiceSegmentA06	area of f_PlayAreaDialogueVoiceSegment
 A06	801406a4	f_CameraControllerInAreaPart_801406A4	used only by CameraControllerInArea
+A06	80141134	f_CollectSnowFirefly	copy left behind by the compiler, also inside UpdateDonglinSnowFireflyPickup
 A06	80141198	f_UpdateDonglinSwitchState2_0	state of f_UpdateDonglinSwitchState2: +4 = 2, +6 = 0
 A06	80141304	f_DonglinSwitchPart_80141304	used only by DonglinSwitch
 A06	80141480	f_DonglinSwitchPart_80141480	used only by DonglinSwitch
@@ -1306,6 +1743,7 @@ A06	80141770	f_DonglinSwitchPart_80141770	used only by DonglinSwitch
 A06	801417c4	f_DonglinSwitchPart_801417C4	used only by DonglinSwitch
 A06	8014183c	f_DonglinSwitchPart_8014183C	used only by DonglinSwitch
 A06	8014189c	f_CurrentAreaTiledBackgroundPart_8014189C	used only by CurrentAreaTiledBackground
+A07	8010a660	f_HandleTombaTalkingNpcContact	copy left behind by the compiler, also inside CircusMovingActorContactsPart_8010C1C8
 A07	8010a7fc	f_AreaTombaContactsPart_8010A7FC	used only by AreaTombaContacts
 A07	8010a8f0	f_CircusActorContactsPart_8010A8F0	used only by CircusActorContacts
 A07	8010aaa8	f_TestObjectCylinderContact	compares the radii and heights of two objects
@@ -1328,9 +1766,10 @@ A07	8010ca60	f_TestObjectCylinderContact_8010CA60	compares the radii and heights
 A07	8010cd8c	f_DispatchAreaTombaContacts	area of f_DispatchCurrentAreaTombaContacts
 A07	8010cedc	f_AreaTombaContactsPart_8010CEDC	used only by AreaTombaContacts
 A07	8010cf30	f_TombaActionPart_8010CF30	used only by TombaAction
+A07	8010cf5c	f_PushTombaOutsideCylinder	copy left behind by the compiler, also inside CircusPaonApproachPart_8010B5BC
 A07	8010d004	f_AreaTombaContactsPart_8010D004	used only by AreaTombaContacts
 A07	8010d0b4	f_TombaActionPart_8010D0B4	used only by TombaAction
-A07	8010d49c	f_TombaActionPart_8010D49C	used only by TombaAction
+A07	8010d49c	f_UpdateTinyTombaWalkSpeed	copy of f_UpdateTinyTombaWalkSpeed
 A07	8010d6a8	f_TombaActionPart_8010D6A8	used only by TombaAction
 A07	8010d84c	f_TombaActionPart_8010D84C	used only by TombaAction
 A07	8010dab4	f_TombaActionPart_8010DAB4	used only by TombaAction
@@ -1343,7 +1782,7 @@ A07	8010e728	f_UpdateCircusTombaActionState30	state of f_UpdateCircusTombaAction
 A07	8010e864	f_TombaActionPart_8010E864	used only by TombaAction
 A07	8010eeb8	f_UpdateCircusTombaActionState36	state of f_UpdateCircusTombaActionState: +5 = 36
 A07	8010f08c	f_UpdateCircusTombaActionState37	state of f_UpdateCircusTombaActionState: +5 = 37
-A07	8010f28c	f_TombaActionPart_8010F28C	used only by TombaAction
+A07	8010f28c	f_WalkTombaToFixedSpot	copy of f_WalkTombaToFixedSpot
 A07	8010f954	f_TombaPlayerPart_8010F954	used only by TombaPlayer
 A07	8010fc30	f_TombaActionPart_8010FC30	used only by TombaAction
 A07	8010ff78	f_TombaActionPart_8010FF78	used only by TombaAction
@@ -1353,15 +1792,20 @@ A07	80110850	f_TombaActionPart_80110850	used only by TombaAction
 A07	80110a30	f_TombaActionPart_80110A30	used only by TombaAction
 A07	801110f8	f_TombaActionPart_801110F8	used only by TombaAction
 A07	80112220	f_UpdateTinyTombaVillagePlayer	copy of f_UpdateTinyTombaVillagePlayer
+A07	8011237c	f_UpdateTombaWaitForPause	copy left behind by the compiler, also inside UpdateCircusRestrictedTombaActionState
 A07	80112428	f_TombaPlayerPart_80112428	used only by TombaPlayer
 A07	80112508	f_EnterAreaInterior	area of f_EnterCurrentAreaInterior
 A07	80112770	f_LeaveAreaInterior	area of f_LeaveCurrentAreaInterior
+A07	801128bc	f_PlaceTombaAtInteriorExit	copy left behind by the compiler, also inside LeaveAreaInterior
 A07	801129a8	f_StepAngleTowards	read in the code
 A07	80112b1c	f_PlaceCameraAroundTomba	read in the code
 A07	80112ce8	f_SetCameraHeight	read in the code
 A07	80112dec	f_UpdateCameraControllerInArea	area of f_UpdateCameraController
 A07	80113394	f_PlaceCameraBehindTomba	read in the code
 A07	80113470	f_ApplyInteriorPlacementTransform	copy of f_ApplyCoalMiningTownInteriorPlacementTransform
+A07	801134e8	f_SetCameraYawByTentPosition	copy left behind by the compiler, also inside UpdateCameraControllerInArea
+A07	80113550	f_PlaceCameraBehindTarget	copy left behind by the compiler, also inside PlaceCameraAroundTomba
+A07	80113644	f_SetCircusCameraDistance	copy left behind by the compiler, also inside UpdateCameraControllerInArea
 A07	80113660	f_CameraControllerPart_80113660	used only by CameraController
 A07	80113d58	f_LevelWorkersPart_80113D58	used only by LevelWorkers
 A07	801140a0	f_DrawTombaMarkerOnMap	read in the code
@@ -1376,6 +1820,7 @@ A07	80115008	f_UpdateAreaEffect04	effect table, update of number 4
 A07	801150dc	f_FlyingPaonPart_801150DC	used only by FlyingPaon
 A07	80115174	f_UpdateMovementHintsActor	shows the movement hint for what Tomba touches
 A07	80115334	f_SpawnMovementHintsActor	creates the actor run by f_UpdateMovementHintsActor
+A07	80115388	f_RunCircusPropApproachScript	read in the code
 A07	8011545c	f_InteriorRoomPart_8011545C	used only by InteriorRoom
 A07	80115618	f_UpdateInteriorRoomActor	its model is a whole room
 A07	80116538	f_CircusPropPart_80116538	used only by CircusProp
@@ -1384,9 +1829,13 @@ A07	80116764	f_CircusPropPart_80116764	used only by CircusProp
 A07	80116a0c	f_CircusPropPart_80116A0C	used only by CircusProp
 A07	80116b88	f_UpdateCircusPropActor	runs a different prop for each number at +3, one is the clown statue
 A07	80117048	f_CircusPropPart_80117048	used only by CircusProp
+A07	8011709c	f_UpdateInteriorLidOpening	copy left behind by the compiler, also inside UpdateCircusPropActor
 A07	8011718c	f_SpawnCircusPropActor	creates the actor run by f_UpdateCircusPropActor
 A07	801171ec	f_CircusPropPart_801171EC	used only by CircusProp
+A07	8011725c	f_RenderPropInsideInterior	read in the code
 A07	80117294	f_CircusPropPart_80117294	used only by CircusProp
+A07	801172f0	f_InitializeCircusPropModel37	read in the code
+A07	80117324	f_QueueRenderOnly	read in the code
 A07	80117344	f_SpawnCircusPropActor_80117344	creates the actor run by f_UpdateCircusPropActor
 A07	801173a8	f_SpawnCircusPropActor_801173A8	creates the actor run by f_UpdateCircusPropActor
 A07	801173ec	f_CircusPropPart_801173EC	used only by CircusProp
@@ -1395,6 +1844,7 @@ A07	801174a4	f_CircusPropPart_801174A4	used only by CircusProp
 A07	801174fc	f_CircusPropPart_801174FC	used only by CircusProp
 A07	801175b8	f_SpawnCircusPropActor_801175B8	creates the actor run by f_UpdateCircusPropActor
 A07	801175fc	f_CircusPropPart_801175FC	used only by CircusProp
+A07	8011765c	f_ShowTimedFrameSprite	read in the code
 A07	80117680	f_UpdateHayBundleActor	tied bundle of hay, carried by Tomba and brought to the Paon at the well
 A07	801178e4	f_SpawnHayBundleActor	creates the actor run by f_UpdateHayBundleActor
 A07	8011793c	f_TightropePart_8011793C	used only by Tightrope
@@ -1402,18 +1852,33 @@ A07	80117ab8	f_TightropePart_80117AB8	used only by Tightrope
 A07	80117d4c	f_TightropePart_80117D4C	used only by Tightrope
 A07	80117fe0	f_TightropePart_80117FE0	used only by Tightrope
 A07	80118184	f_UpdateTightropeActor	rope that sags under the circus villager walking on it
+A07	80118270	f_InitializeTightrope	copy left behind by the compiler, also inside UpdateTightropeActor
 A07	80119070	f_CircusVillagerWomanPart_80119070	used only by CircusVillagerWoman
 A07	8011926c	f_CircusVillagerWomanPart_8011926C	used only by CircusVillagerWoman
 A07	801192f0	f_CircusVillagerWomanPart_801192F0	used only by CircusVillagerWoman
 A07	801193dc	f_CircusVillagerWomanPart_801193DC	used only by CircusVillagerWoman
 A07	80119418	f_UpdateCircusVillagerWomanState1_2_7	state of f_UpdateCircusVillagerWomanState1_2: +4 = 1, +5 = 2, +6 = 7
 A07	80119454	f_CircusVillagerWomanPart_80119454	used only by CircusVillagerWoman
+A07	80119c84	f_UpdateDoorEnterHint	copy left behind by the compiler, also inside DoorPart_8011A174
+A07	80119da0	f_UpdateDoorEnterAndLeave	read in the code
 A07	80119f74	f_DoorPart_80119F74	used only by Door
 A07	8011a174	f_DoorPart_8011A174	used only by Door
 A07	8011a398	f_UpdateDoorActor	turns a door and lets Tomba into the room behind it
+A07	8011a83c	f_QueueRenderOnly_8011A83C	read in the code
+A07	8011a85c	f_QueueRenderOnly_8011A85C	read in the code
+A07	8011a87c	f_QueueRenderOnly_8011A87C	read in the code
+A07	8011a89c	f_UpdateLockedDoorMessage	copy left behind by the compiler, also inside UpdateDoorActor
+A07	8011a980	f_QueueRenderOnly_8011A980	read in the code
+A07	8011a9a0	f_UpdateDoorAfterQuest	copy left behind by the compiler, also inside UpdateDoorActor
+A07	8011a9ec	f_QueueRenderOnly_8011A9EC	read in the code
+A07	8011aa0c	f_UpdateDoorBySwitchFlag	copy left behind by the compiler, also inside UpdateDoorActor
+A07	8011aafc	f_QueueRenderOnly_8011AAFC	read in the code
+A07	8011ab1c	f_QueueRenderOnly_8011AB1C	read in the code
 A07	8011ab3c	f_DrawActorTexturedCard	builds one textured quad
+A07	8011ad44	f_DrawHangingChain	copy left behind by the compiler, also inside PipeAreaScenePropPart_80114E50
 A07	8011ae24	f_InitializeHangingChainActor	state of f_UpdateHangingChainActor: +4 = 0
 A07	8011b030	f_UpdateHangingChainActor	chain, drawn from a chain texture and not a model
+A07	8011b0e0	f_FaceCameraAndTransform	read in the code
 A07	8011b10c	f_UpdateGhostStickerState1	state of f_UpdateGhostStickerActor: +4 = 1
 A07	8011b3b8	f_UpdateGhostStickerActor	ghost picture on the circus wall; starts the quest Ghost Sticker and takes Tomba to another area
 A07	8011b480	f_UpdateClosetKeyActor	gives the Closet Key
@@ -1457,6 +1922,7 @@ A07	8011eff8	f_CircusNpcPart_8011EFF8	used only by CircusNpc
 A07	8011f6a4	f_CircusNpcPart_8011F6A4	used only by CircusNpc
 A07	8011f7f4	f_CircusNpcPart_8011F7F4	used only by CircusNpc
 A07	8011fc50	f_LevelWorkersPart_8011FC50	used only by LevelWorkers
+A07	80120004	f_InitializeCircusNpcBounds	copy left behind by the compiler, also inside UpdateCircusNpcActor
 A07	8012009c	f_CircusNpcPart_8012009C	used only by CircusNpc
 A07	80120c30	f_CircusBridgeGearNpcPreSeesawDialogueScriptStep_80120C30	called by the event script of CircusBridgeGearNpcPreSeesawDialogue
 A07	80120c7c	f_CircusBridgeGearNpcPreSeesawDialogueScriptStep_80120C7C	called by the event script of CircusBridgeGearNpcPreSeesawDialogue
@@ -1472,6 +1938,8 @@ A07	801218b0	f_CircusVillagerWellPart_801218B0	used only by CircusVillagerWell
 A07	80121ab4	f_UpdateCircusVillagerWellActor	handler of CircusVillagerWell
 A07	80121c64	f_RunScriptStep_80121C64	its step counter is the event script one (+0x78)
 A07	80121d58	f_RunScriptStep_80121D58	its step counter is the event script one (+0x78)
+A07	80121e04	f_RemoveLinkedActorScriptStep	copy left behind by the compiler, also inside PigTribeResidentAfterWellLidScriptStep_80129C0C
+A07	80121e18	f_RemovePaonGrassScriptStep	read in the code
 A07	80121e3c	f_CircusNpcPart_80121E3C	used only by CircusNpc
 A07	80121ff8	f_CircusNpcPart_80121FF8	used only by CircusNpc
 A07	801220f8	f_UpdateCircusVillagerWomanActor	handler of CircusVillagerWoman
@@ -1490,11 +1958,21 @@ A07	80123294	f_UpdateCircusVillagerEntranceActor	handler of CircusVillagerEntran
 A07	80125ae0	f_CircusClownPerformanceAndHelpScriptStep_80125AE0	called by the event script of CircusClownPerformanceAndHelp
 A07	80125b20	f_CircusClownPerformanceAndHelpScriptStep_80125B20	called by the event script of CircusClownPerformanceAndHelp
 A07	80125bac	f_RunScriptStep_80125BAC	copy of f_RunScriptStep
+A07	80125ca0	f_MoveClownAlongTightrope	copy left behind by the compiler, also inside UpdateCircusClownPerformanceAndHelpSequence
+A07	80125d68	f_IsTombaBelowTightrope	copy left behind by the compiler, also inside UpdateCircusClownPerformanceAndHelpSequence
+A07	80125dd8	f_DrawClownShadowOnGround	read in the code
 A07	80125e40	f_CircusPaonApproachPart_80125E40	used only by CircusPaonApproach
 A07	80126270	f_FlyingPaonPart_80126270	used only by FlyingPaon
 A07	80126bd8	f_UpdateFlyingPaonActor	handler of FlyingPaon
+A07	80126d6c	f_StartPaonWingFlapEffects	copy left behind by the compiler, also inside UpdateCircusPaonApproach
+A07	80126dcc	f_IsTombaOutsidePaonHeight	read in the code
 A07	80126dec	f_CircusPaonApproachPart_80126DEC	used only by CircusPaonApproach
+A07	80126e80	f_IsTombaNearPaonAtWell	copy left behind by the compiler, also inside UpdateCircusPaonAtWellActor
 A07	80126f1c	f_CircusPaonAtWellScriptStep_80126F1C	called by the event script of CircusPaonAtWell
+A07	80126f84	f_UpdateThrownItemBetweenHandsActor	read in the code
+A07	801271bc	f_StepThrownItemArc	read in the code
+A07	80127358	f_SpawnThrownItemBetweenHands	read in the code
+A07	801273f8	f_SetThrownItemArc	read in the code
 A07	80127690	f_UpdateBasketWomanActor	handler of BasketWoman
 A07	801278f8	f_BasketWomanScriptStep_801278F8	called by the event script of BasketWoman
 A07	8012791c	f_PigSuitKidPart_8012791C	used only by PigSuitKid
@@ -1507,7 +1985,9 @@ A07	80128594	f_PigElderPart_80128594	used only by PigElder
 A07	80128798	f_PigElderPart_80128798	used only by PigElder
 A07	80128980	f_PigElderPart_80128980	used only by PigElder
 A07	80128bac	f_UpdatePigElderActor	handler of PigElder
+A07	80128da0	f_SetPigElderAnimationSet	read in the code
 A07	80129360	f_PigTribeResidentAfterWellLidScriptStep_80129360	called by the event script of PigTribeResidentAfterWellLid
+A07	80129b38	f_SpawnHayBundleScriptStep	read in the code
 A07	80129b68	f_PigTribeResidentAfterWellLidScriptStep_80129B68	called by the event script of PigTribeResidentAfterWellLid
 A07	80129bf4	f_PigTribeResidentAfterWellLidScriptStep_80129BF4	called by the event script of PigTribeResidentAfterWellLid
 A07	80129c0c	f_PigTribeResidentAfterWellLidScriptStep_80129C0C	called by the event script of PigTribeResidentAfterWellLid
@@ -1521,6 +2001,7 @@ A07	8012a90c	f_PigBallItemInteractionScriptStep_8012A90C	called by the event scr
 A07	8012a9dc	f_PigBallItemInteractionScriptStep_8012A9DC	called by the event script of PigBallItemInteraction
 A07	8012ab2c	f_PigBallItemInteractionScriptStep_8012AB2C	called by the event script of PigBallItemInteraction
 A07	8012ab44	f_PigBallItemInteractionScriptStep_8012AB44	called by the event script of PigBallItemInteraction
+A07	8012ab88	f_UpdateTossedPickupLanding	read in the code
 A07	8012b3fc	f_InitializeCircusSeesawLaunchedActor	state of f_UpdateCircusSeesawLaunchedActor: +4 = 0
 A07	8012b44c	f_UpdateClownStatueDestructionState1_4	state of f_UpdateClownStatueDestructionSequence: +5 = 1, +6 = 4
 A07	8012c104	f_SpawnCircusClosetKeyActor	creates the actor run by f_UpdateCircusClosetKeyActor
@@ -1551,6 +2032,7 @@ A07	8012fc50	f_RunScriptStep_8012FC50	its step counter is the event script one (
 A07	8012ffd4	f_RunScriptStep_8012FFD4	its step counter is the event script one (+0x78)
 A07	80130374	f_RunScriptStep_80130374	its step counter is the event script one (+0x78)
 A07	80130730	f_UpdateTinyMouseVillageEntranceActor	copy of f_UpdateTinyMouseVillageEntranceActor
+A07	801309e0	f_UpdateScriptedCameraMove	read in the code
 A07	80130c20	f_ApplyActorInteriorTransitionRequest	copy of f_ApplyActorInteriorTransitionRequest
 A07	80130fb8	f_PlayAreaDialogueVoiceSegmentA07	area of f_PlayAreaDialogueVoiceSegment
 A08	8010a51c	f_ResolveTombaType65ActorContact	copy of f_ResolveTombaType65ActorContact
@@ -1586,10 +2068,23 @@ A08	8010ea88	f_DispatchAttackObjectContacts	goes through the contact lists
 A08	8010ed98	f_DispatchAttackObjectContacts_8010ED98	goes through the contact lists
 A08	8010ef9c	f_DispatchAreaTombaContacts	area of f_DispatchCurrentAreaTombaContacts
 A08	8010f110	f_AreaTombaContactsPart_8010F110	used only by AreaTombaContacts
+A08	8010f214	f_LandTombaOnInteriorFloor	copy left behind by the compiler, also inside AreaTombaContactsPart_8010F288
 A08	8010f288	f_AreaTombaContactsPart_8010F288	used only by AreaTombaContacts
+A08	8010f35c	f_HandleTombaContactAndDefeatObject	read in the code
+A08	8010f3d8	f_TestModelPartContact	read in the code
+A08	8010f47c	f_QueueRenderOnly	read in the code
+A08	8010f49c	f_HandleAttackOnTwoPartTarget	copy left behind by the compiler, also inside DispatchAttackObjectContacts
+A08	8010f590	f_HandleAttackPushingObject	read in the code
+A08	8010f614	f_HurtTombaByShotAndRemoveIt	read in the code
+A08	8010f6a4	f_HandleTombaCrabContact	copy left behind by the compiler, also inside DispatchTombaObjectContacts_8010E4CC
+A08	8010f790	f_BlockAttackByStaticActor	read in the code
+A08	8010f7c0	f_HandleAttackOnKinds1To5	read in the code
 A08	8010f7fc	f_DispatchTombaObjectContacts_8010F7FC	goes through the contact lists
 A08	8010f8d4	f_FindTombaSupportInteractionTargetInArea	area of f_FindTombaSupportInteractionTarget
+A08	80112970	f_SpawnThrownActorFromHeldObject	read in the code
+A08	80112bcc	f_UpdateTombaWaterHazard	read in the code
 A08	80112f84	f_TombaLedgeHangActionPart_80112F84	used only by TombaLedgeHangAction
+A08	80113628	f_StartTombaSwimAndThrowHeldObject	read in the code
 A08	801136c4	f_TombaLedgeHangActionPart_801136C4	used only by TombaLedgeHangAction
 A08	8011399c	f_LeaveAreaInterior	area of f_LeaveCurrentAreaInterior
 A08	80113ad8	f_CameraControllerInAreaPart_80113AD8	used only by CameraControllerInArea
@@ -1597,17 +2092,25 @@ A08	80113ddc	f_CameraControllerInAreaPart_80113DDC	used only by CameraController
 A08	80114118	f_CameraControllerInAreaPart_80114118	used only by CameraControllerInArea
 A08	801144d4	f_CameraControllerInAreaPart_801144D4	used only by CameraControllerInArea
 A08	80114a70	f_UpdateCameraControllerInArea	area of f_UpdateCameraController
+A08	80114b90	f_LoadTempleSectionData	read in the code
+A08	80114c1c	f_RenderInTempleSection	read in the code
 A08	80114c78	f_LoadAreaExtraDataWorker	copy of f_LoadAreaExtraDataWorker
 A08	80114cb8	f_LoadAreaExtraDataWorker_80114CB8	read in the code
 A08	801155d4	f_LevelWorkersPart_801155D4	used only by LevelWorkers
 A08	8011597c	f_LevelWorkersPart_8011597C	used only by LevelWorkers
 A08	801161c4	f_WaterTempleQuestItemPickupPart_801161C4	used only by WaterTempleQuestItemPickup
+A08	80116254	f_CollectTempleCrystal	read in the code
 A08	8011629c	f_SpawnWaterTempleQuestItemPickupActor	creates the actor run by f_UpdateWaterTempleQuestItemPickupActor
 A08	80116330	f_WaterTempleQuestItemPickupPart_80116330	used only by WaterTempleQuestItemPickup
+A08	801163b0	f_RenderBlinkingPickup_801163B0	copy left behind by the compiler, also inside UpdateWaterTempleQuestItemPickupState1
 A08	80116430	f_WaterTempleQuestItemPickupPart_80116430	used only by WaterTempleQuestItemPickup
+A08	801164c0	f_UpdateHoveringPickup	copy left behind by the compiler, also inside UpdateWaterTempleQuestItemPickupActor
+A08	80116518	f_CollectTempleHiddenPickup	read in the code
 A08	8011655c	f_WaterTempleQuestItemPickupPart_8011655C	used only by WaterTempleQuestItemPickup
+A08	801165ec	f_RenderBlinkingPickup	read in the code
 A08	80116674	f_WaterTempleQuestItemPickupPart_80116674	used only by WaterTempleQuestItemPickup
 A08	80116704	f_UpdateWaterTempleQuestItemPickupState1	state of f_UpdateWaterTempleQuestItemPickupActor: +4 = 1
+A08	80116750	f_UpdatePickupTossedFromOwner	read in the code
 A08	80116904	f_DrawAreaEffect01	effect table, draw of number 1
 A08	80116d3c	f_UpdateAreaEffect03	effect table, update of number 3
 A08	80116f70	f_UpdateAreaEffect04	effect table, update of number 4
@@ -1622,6 +2125,7 @@ A08	801187f4	f_DrawAreaEffect11	effect table, draw of number 11
 A08	80118cc4	f_UpdateAreaEffect12	effect table, update of number 12
 A08	8011920c	f_DrawAreaEffect12	effect table, draw of number 12
 A08	80119578	f_DrawAreaEffect13	effect table, draw of number 13
+A08	8011973c	f_DrawPedestalSparkles	read in the code
 A08	801198cc	f_UpdateAreaEffect15	effect table, update of number 15
 A08	80119a48	f_DrawAreaEffect18	effect table, draw of number 18
 A08	80119c84	f_UpdateAreaEffect21	effect table, update of number 21
@@ -1630,6 +2134,7 @@ A08	8011a0f8	f_UpdateAreaEffect24	effect table, update of number 24
 A08	8011a7e8	f_UpdateAreaEffect25	effect table, update of number 25
 A08	8011ad6c	f_DrawAreaEffect20	effect table, draw of number 20,21,22,24,25
 A08	8011b124	f_UpdateFedChickParticleActor	copy of f_UpdateFedChickParticleActor
+A08	8011b344	f_SpawnEffect917	read in the code
 A08	8011b398	f_UpdateAreaEffect01	effect table, update of number 1
 A08	8011b4a8	f_DrawAreaEffect03	effect table, draw of number 3
 A08	8011b510	f_DrawAreaEffect04	effect table, draw of number 4
@@ -1644,6 +2149,7 @@ A08	8011ba90	f_UpdateAreaEffect23	effect table, update of number 23
 A08	8011bb40	f_UpdateAreaEffect13	effect table, update of number 13
 A08	8011bc14	f_TooDarkToSeeCutsceneEffectPart_8011BC14	used only by TooDarkToSeeCutsceneEffect
 A08	8011bcc8	f_UpdateAreaEffect18	effect table, update of number 18
+A08	8011bd98	f_SpawnWaterSplash	copy left behind by the compiler, also inside UpdateAreaEffect25
 A08	8011bf0c	f_UpdateAreaEffect19	effect table, update of number 19
 A08	8011bfa8	f_UpdateAreaEffect20	effect table, update of number 20
 A08	8011c0c0	f_KomaPigWaterTemplePart_8011C0C0	used only by KomaPigWaterTemple
@@ -1658,7 +2164,18 @@ A08	8011ccac	f_AquaticPlantPart_8011CCAC	used only by AquaticPlant
 A08	8011cd00	f_WaterTempleCrankPart_8011CD00	used only by WaterTempleCrank
 A08	8011cea4	f_WaterTempleCrankPart_8011CEA4	used only by WaterTempleCrank
 A08	8011d144	f_UpdateWaterTempleCrankActor	crank machine; kind 0 opens the water gate, kind 1 needs its cogs first
+A08	8011d3a0	f_SetCrankPartModel	read in the code
+A08	8011d458	f_UpdateTempleDoorTransition	copy left behind by the compiler, also inside RunWaterTempleAnimatedInteriorDoorTransition
+A08	8011fc88	f_UpdateMovedDoorTransition	copy left behind by the compiler, also inside UpdateWaterTempleEntranceAndDoorActor
+A08	8011fcf4	f_UpdateMovedDoorWithMarker7D	copy left behind by the compiler, also inside UpdateWaterTempleEntranceAndDoorActor
+A08	8011fd74	f_UpdateBarrierDoorWithMarker7E	copy left behind by the compiler, also inside UpdateWaterTempleEntranceAndDoorActor
+A08	8011fdd0	f_UpdateSceneryDoorTransition	copy left behind by the compiler, also inside UpdateWaterTempleEntranceAndDoorActor
+A08	8011fecc	f_UpdateLockedDoorTransition	read in the code
+A08	8011ff10	f_UpdateMovedDoorWithMarker84	copy left behind by the compiler, also inside UpdateWaterTempleEntranceAndDoorActor
+A08	8011ff9c	f_UpdateDoorOpenedByItem	copy left behind by the compiler, also inside UpdateWaterTempleEntranceAndDoorActor
 A08	80120068	f_SpawnTempleTowerActor	creates the actor run by f_UpdateTempleTowerActor
+A08	801200ac	f_InitializeTempleDoubleDoor	copy left behind by the compiler, also inside UpdateWaterTempleEntranceAndDoorActor
+A08	801201c4	f_UpdateRaftEntrance	copy left behind by the compiler, also inside UpdateWaterTempleEntranceAndDoorActor
 A08	8012022c	f_SetMagicFlowerModelState	copy of f_SetMagicFlowerModelState
 A08	80120338	f_UpdateMagicFlowerWateringSequence	copy of f_UpdateMagicFlowerWateringSequence
 A08	801205f8	f_HandleMagicFlowerActor	copy of f_HandleMagicFlowerActor
@@ -1674,15 +2191,21 @@ A08	80122544	f_UpdateTempleTowerActor	temple tower with a hole for the Pig Nose 
 A08	80122938	f_UpdateWaterTankRoomPropState1	state of f_UpdateWaterTankRoomPropActor: +4 = 1
 A08	80122998	f_GeyserPart_80122998	used only by Geyser
 A08	80122c70	f_InitializeGeyserActor	state of f_UpdateGeyserActor: +4 = 0
+A08	801237a0	f_UpdateCogRotationByStep	read in the code
 A08	8012388c	f_WaterPigBagMechanismScriptStep_8012388C	called by the event script of WaterPigBagMechanism
 A08	801238a0	f_WaterPigBagMechanismScriptStep_801238A0	called by the event script of WaterPigBagMechanism
 A08	801238d0	f_SpawnWaterTempleMechanismActor	creates the actor run by f_UpdateWaterTempleMechanismActor
+A08	80123940	f_UpdateInteriorCogRotation	read in the code
+A08	80123a48	f_PositionMechanismInHands	copy left behind by the compiler, also inside UpdateWaterTempleMechanismActor
+A08	80123ae4	f_UpdateMechanismPartDrop	copy left behind by the compiler, also inside UpdateWaterTempleMechanismActor
 A08	80123bf0	f_InitializeWaterPumpActor	state of f_UpdateWaterPumpActor: +4 = 0
 A08	80123d10	f_ShakeWaterPump	shakes the pump while the pedal is held and plays its sound
 A08	80123e60	f_UpdateWaterPumpState1	state of f_UpdateWaterPumpActor: +4 = 1
 A08	80124074	f_UpdateWaterPumpActor	pump with a pedal that Tomba steps on, gives water once the water gate is open
 A08	80124128	f_UpdateWaterPumpState1_1	state of f_UpdateWaterPumpState1: +4 = 1, +5 = 1
 A08	80124210	f_UpdateHammerActor	handler of Hammer
+A08	80124600	f_InitializeHammer	copy left behind by the compiler, also inside UpdateHammerActor
+A08	80124698	f_GetHammerDistanceToTomba	copy left behind by the compiler, also inside UpdateHammerActor
 A08	801246f0	f_FlyingSpikerPart_801246F0	used only by FlyingSpiker
 A08	801247c4	f_UpdateFlyingSpikerState2	state of f_UpdateFlyingSpikerActor: +4 = 2
 A08	8012485c	f_ClosedClamshellLinkedPart_8012485C	used only by ClosedClamshellLinked
@@ -1690,25 +2213,49 @@ A08	80124a94	f_UpdateLedgeActor	invisible, makes a ledge that Tomba can stand on
 A08	80124c14	f_InitializeEvilPigDoorActor	copy of f_InitializeEvilPigDoorActor
 A08	80125d88	f_WaterTempleInteriorEnvironmentPart_80125D88	used only by WaterTempleInteriorEnvironment
 A08	80125f6c	f_WaterTempleInteriorEnvironmentPart_80125F6C	used only by WaterTempleInteriorEnvironment
+A08	801267d4	f_RunTempleRoomIntroScript	copy left behind by the compiler, also inside UpdateWaterTempleInteriorEnvironmentActor
+A08	80128bf8	f_InitializeTempleQuestPropModel	read in the code
+A08	80128c40	f_QueueRenderAtWaterHeight	read in the code
 A08	80128c78	f_WaterTempleQuestPropPart_80128C78	used only by WaterTempleQuestProp
+A08	80128ce4	f_QueueRenderAtWaterHeight_80128CE4	copy of f_QueueRenderAtWaterHeight
 A08	80128d1c	f_SpawnWaterTempleQuestPropActor	creates the actor run by f_UpdateWaterTempleQuestPropActor
 A08	80128d60	f_WaterTempleQuestPropPart_80128D60	used only by WaterTempleQuestProp
+A08	80128db8	f_UpdateHeldItemUntilGiven	read in the code
 A08	80128e30	f_WaterTempleQuestPropPart_80128E30	used only by WaterTempleQuestProp
+A08	80128e88	f_InitializeQuestPropModel21	read in the code
+A08	80128ec8	f_InitializeQuestPropModel22	read in the code
 A08	80128f08	f_WaterTempleQuestPropPart_80128F08	used only by WaterTempleQuestProp
 A08	80128fa4	f_WaterTempleQuestPropPart_80128FA4	used only by WaterTempleQuestProp
+A08	80128ff0	f_ShowQuestPropFromStep11	copy left behind by the compiler, also inside UpdateWaterTempleQuestPropActor
+A08	80129050	f_SpawnTabooFruitEffect	copy left behind by the compiler, also inside RunTabooFruitPedestalSequence
 A08	801290dc	f_WaterTempleQuestPropPart_801290DC	used only by WaterTempleQuestProp
 A08	801291bc	f_InitializeRaftOwnerActor	state of f_UpdateRaftOwnerActor: +4 = 0
 A08	8012920c	f_WaterTempleQuestPropPart_8012920C	used only by WaterTempleQuestProp
+A08	80129268	f_RenderPropInsideInterior	read in the code
+A08	801292b8	f_InitializeQuestPropModel2B	read in the code
+A08	801292f4	f_MarkActorVisible	read in the code
 A08	80129300	f_WaterTempleQuestPropPart_80129300	used only by WaterTempleQuestProp
+A08	80129374	f_QueueRenderOnly_80129374	read in the code
+A08	80129394	f_PlaceTempleQuestProp	copy left behind by the compiler, also inside WaterTempleQuestPropPart_801293B0
 A08	801293b0	f_WaterTempleQuestPropPart_801293B0	used only by WaterTempleQuestProp
 A08	80129424	f_WaterTempleQuestPropPart_80129424	used only by WaterTempleQuestProp
 A08	801294b4	f_UpdateInsertPigNosePanelIntoTempleTowerState0	state of f_InsertPigNosePanelIntoTempleTower: +6 = 0
+A08	80129508	f_InitializeTempleQuestSprite	copy left behind by the compiler, also inside WaterTempleQuestPropPart_801297E8
+A08	8012955c	f_UpdateInsertedPanelPresentation	read in the code
 A08	801295c4	f_WaterTempleQuestPropPart_801295C4	used only by WaterTempleQuestProp
+A08	801296a0	f_InitializeQuestPropModel6E	read in the code
+A08	801296e0	f_ShowQuestPropUntilStep11	copy left behind by the compiler, also inside WaterTempleQuestPropPart_80128F08
+A08	80129720	f_InitializeQuestPropModel6D	read in the code
+A08	80129760	f_ShowTimedFrameSprite	read in the code
 A08	80129784	f_SpawnWaterTempleQuestPropActor_80129784	creates the actor run by f_UpdateWaterTempleQuestPropActor
 A08	801297e8	f_WaterTempleQuestPropPart_801297E8	used only by WaterTempleQuestProp
+A08	8012983c	f_PositionQuestPropInHands	copy left behind by the compiler, also inside UpdateWaterTempleQuestPropActor
+A08	80129924	f_InitializeQuestPropModel6C	read in the code
 A08	80129960	f_WaterTempleQuestPropPart_80129960	used only by WaterTempleQuestProp
 A08	801299a8	f_WaterTempleQuestPropPart_801299A8	used only by WaterTempleQuestProp
+A08	80129a5c	f_UpdateQuestPropLidOpening	copy left behind by the compiler, also inside UpdateWaterTempleQuestPropActor
 A08	80129b40	f_WaterTempleQuestPropPart_80129B40	used only by WaterTempleQuestProp
+A08	80129b6c	f_ShowQuestPropUntilItemTaken	read in the code
 A08	80129bac	f_DrawOverlayFoggedGt3Batch	sends GT3 polygons
 A08	8012a06c	f_DrawOverlayFoggedGt4Batch	sends GT4 polygons
 A08	8012a638	f_WaterTempleSceneControllerPart_8012A638	used only by WaterTempleSceneController
@@ -1719,10 +2266,13 @@ A08	8012ab30	f_CurrentAreaEnvironmentPart_8012AB30	used only by CurrentAreaEnvir
 A08	8012aec0	f_MarkRoomCellsInTriangle	copy of f_MarkRoomCellsInTriangle
 A08	8012b3e8	f_CurrentAreaEnvironmentPart_8012B3E8	used only by CurrentAreaEnvironment
 A08	8012bc44	f_UpdateTinyMouseActor_8012BC44	handler of TinyMouse
+A08	8012bf5c	f_UpdateTinyMouseLeaving	copy left behind by the compiler, also inside UpdateTinyMouseActor_8012BC44
+A08	8012c018	f_UpdateTinyMouseTalk	copy left behind by the compiler, also inside UpdateTinyMouseActor_8012BC44
 A08	8012c8ac	f_NishikiBirdNestInteractionScriptStep_8012C8AC	called by the event script of NishikiBirdNestInteraction
 A08	8012c8cc	f_NishikiBirdNestInteractionScriptStep_8012C8CC	called by the event script of NishikiBirdNestInteraction
 A08	8012c904	f_NishikiBirdNestInteractionScriptStep_8012C904	called by the event script of NishikiBirdNestInteraction
 A08	8012c918	f_NishikiBirdNestInteractionScriptStep_8012C918	called by the event script of NishikiBirdNestInteraction
+A08	8012c928	f_UpdateNishikiServantTalk	read in the code
 A08	8012ccd4	f_StarvingTravelerPart_8012CCD4	used only by StarvingTraveler
 A08	8012d1c4	f_StarvingTravelerScriptStep_8012D1C4	called by the event script of StarvingTraveler
 A08	8012d270	f_StarvingTravelerScriptStep_8012D270	called by the event script of StarvingTraveler
@@ -1735,12 +2285,27 @@ A08	8012d3d4	f_UpdateBirdEggActor	bird egg that falls and breaks
 A08	8012d560	f_UpdateBirdEggState2_3	state of f_UpdateBirdEggActor: +4 = 2, +5 = 3
 A08	8012d8f4	f_KomaPigWaterTemplePart_8012D8F4	used only by KomaPigWaterTemple
 A08	8012da44	f_KomaPigWaterTemplePart_8012DA44	used only by KomaPigWaterTemple
+A08	8012dc6c	f_FindCeilingAbovePoint	read in the code
+A08	8012de84	f_QueryCeilingAboveActor	read in the code
+A08	8012dfdc	f_IsPlaneVisibleFromTomba	read in the code
+A08	8012e168	f_QueueRenderIfPlaneVisible	read in the code
 A08	8012e1a4	f_UpdateKomaPigWaterTempleState2_10	state of f_UpdateKomaPigWaterTempleActor: +4 = 2, +5 = 10
 A08	8012e274	f_UpdateEnemyShotActor	shot of the Flying Spiker (kind 0) and of the Koma Pig (kinds 1 to 3)
 A08	8012e61c	f_SpawnEnemyShotActor	creates the actor run by f_UpdateEnemyShotActor
 A08	8012e6cc	f_UpdateGeyserState1	state of f_UpdateGeyserActor: +4 = 1
+A08	8012e82c	f_UpdateGeyserHeight	read in the code
 A08	8012ea68	f_UpdateGeyserActor	handler of Geyser
+A08	8012ed44	f_TestTombaOnGeyser	read in the code
+A08	8012ee20	f_UpdateGeyserByPuzzleStep	copy left behind by the compiler, also inside UpdateGeyserActor
+A08	8012eec8	f_UpdateFloatingLogActor	read in the code
+A08	8012f5f0	f_UpdateFloatingLogHit	copy left behind by the compiler, also inside UpdateKomaPigWaterTempleState2_8
 A08	8012f820	f_LevelWorkersPart_8012F820	used only by LevelWorkers
+A08	8012fb28	f_QueueRenderLogIfVisible	read in the code
+A08	8012fb64	f_IsLogSectionVisible	read in the code
+A08	8012fbb4	f_FloatLogOnWater	copy left behind by the compiler, also inside KomaPigWaterTemplePart_80135574
+A08	8012fc74	f_SpawnLogSplash	read in the code
+A08	8012fcd8	f_SpawnFloatingLog	copy left behind by the compiler, also inside LevelWorkersPart_8012F820
+A08	8012fd38	f_FindFreeLogSlot	copy left behind by the compiler, also inside LevelWorkersPart_8012F820
 A08	8012ff00	f_RunScriptStep	its step counter is the event script one (+0x78)
 A08	80130500	f_ClosedClamshellQuestPart_80130500	used only by ClosedClamshellQuest
 A08	80130714	f_ClosedClamshellApproachInteractionScriptStep_80130714	called by the event script of ClosedClamshellApproachInteraction
@@ -1811,6 +2376,7 @@ A08	801379bc	f_CrabPart_801379BC	used only by Crab
 A08	80137a90	f_UpdateCrabState1_1_2	state of f_UpdateCrabState1_1: +4 = 1, +5 = 1, +6 = 2
 A08	80137b18	f_CrabPart_80137B18	used only by Crab
 A08	80137c5c	f_CrabPart_80137C5C	used only by Crab
+A08	8013829c	f_FollowLinkedCrab	copy left behind by the compiler, also inside CrabPart_80137C5C
 A08	80138398	f_InitializeCrabActor	state of f_UpdateCrabActor: +4 = 0
 A08	801383f0	f_UpdateFlyingSpikerActor	handler of FlyingSpiker
 A08	80138784	f_UpdateFlyingSpikerFlies	state of f_UpdateFlyingSpikerActor: +4 = 1, +5 = 0
@@ -1822,6 +2388,7 @@ A08	8013900c	f_FlyingSpikerPart_8013900C	used only by FlyingSpiker
 A08	80139040	f_UpdateFlyingSpikerState1_0_4	state of f_UpdateFlyingSpikerFlies: +4 = 1, +5 = 0, +6 = 4
 A08	8013910c	f_FlyingSpikerPart_8013910C	used only by FlyingSpiker
 A08	801391c4	f_FlyingSpikerPart_801391C4	used only by FlyingSpiker
+A08	801398c0	f_StoreActorPointerScriptStep	read in the code
 A08	801398d0	f_WaterTempleMermaidInteractionScriptStep_801398D0	called by the event script of WaterTempleMermaidInteraction
 A08	801398e0	f_TinyTombaMinaTombaGearInteractionScriptStep_801398E0	called by the event script of TinyTombaMinaTombaGearInteraction
 A08	8013992c	f_TinyTombaMinaTombaGearInteractionScriptStep_8013992C	called by the event script of TinyTombaMinaTombaGearInteraction
@@ -1839,6 +2406,7 @@ A08	8013b9f8	f_WaterTempleBlueBeardPart_8013B9F8	used only by WaterTempleBlueBea
 A08	8013bb64	f_WaterTempleBlueBeardPart_8013BB64	used only by WaterTempleBlueBeard
 A08	8013bcac	f_UpdateWaterTempleBlueBeardActor	handler of WaterTempleBlueBeard
 A08	8013bf30	f_RunScriptStep_8013BF30	its step counter is the event script one (+0x78)
+A08	8013bfd0	f_StartLinkedActorScriptStep	read in the code
 A08	8013bfe4	f_CrystalPanelMakerCraftingInteractionScriptStep_8013BFE4	called by the event script of CrystalPanelMakerCraftingInteraction
 A08	8013c170	f_CrystalPanelMakerCraftingInteractionScriptStep_8013C170	called by the event script of CrystalPanelMakerCraftingInteraction
 A08	8013c860	f_CrystalPanelMakerCraftingInteractionScriptStep_8013C860	called by the event script of CrystalPanelMakerCraftingInteraction
@@ -1874,6 +2442,7 @@ A08	80140730	f_WaitForMaxDataCardRecheck	read in the code
 A08	80140834	f_InitializeMaxDataMenu	read in the code
 A08	8014095c	f_UpdateMaxDataMenu	read in the code
 A08	80140c00	f_ReturnMaxDataMenuToStart	read in the code
+A08	80140c4c	f_UpdateScriptedCameraMove	read in the code
 A09	80109078	f_ResolveTombaType65ActorContact	copy of f_ResolveTombaType65ActorContact
 A09	801091cc	f_ResolveActiveColliderType65Contact	copy of f_ResolveActiveColliderType65Contact
 A09	80109398	f_DispatchTombaObjectContacts	goes through the contact lists
@@ -1889,7 +2458,7 @@ A09	8010d910	f_DrawAreaEffect03	effect table, draw of number 3
 A09	8010de2c	f_UpdateAreaEffect01	effect table, update of number 1
 A09	8010dee0	f_UpdateAreaEffect02	effect table, update of number 2
 A0A	80109314	f_ResolveObjectContact	calls the contact routines: f_TestActorCylinderContactWithAngle
-A0A	8010944c	f_AreaTombaContactsPart_8010944C	used only by AreaTombaContacts
+A0A	8010944c	f_HandleTombaEvilPigContact	copy of f_HandleTombaEvilPigContact
 A0A	80109688	f_TestObjectCylinderContact	compares the radii and heights of two objects
 A0A	801097fc	f_TestModelPartCylinderContact	compares the radii and heights of two objects
 A0A	80109ae0	f_AreaTombaContactsPart_80109AE0	used only by AreaTombaContacts
@@ -1899,6 +2468,9 @@ A0A	8010a0c8	f_DispatchTombaObjectContacts_8010A0C8	goes through the contact lis
 A0A	8010a234	f_DispatchAttackObjectContacts	goes through the contact lists
 A0A	8010a3d8	f_DispatchAttackObjectContacts_8010A3D8	goes through the contact lists
 A0A	8010a554	f_DispatchAreaTombaContacts	area of f_DispatchCurrentAreaTombaContacts
+A0A	8010a788	f_ResolvePartCylinderContact	read in the code
+A0A	8010a7d0	f_HandleColliderPartContact	read in the code
+A0A	8010a824	f_AttachTombaToSupportPart	read in the code
 A0A	8010a8a0	f_DispatchTombaObjectContacts_8010A8A0	goes through the contact lists
 A0A	8010a988	f_FindTombaSupportInteractionTargetInArea	area of f_FindTombaSupportInteractionTarget
 A0A	8010aa94	f_TombaHangingInCurrentAreaPart_8010AA94	used only by TombaHangingInCurrentArea
@@ -1917,6 +2489,7 @@ A0A	8010fd74	f_DrawOverlayGt4Batch	sends GT4 polygons
 A0A	8011024c	f_DrawEnvironmentA0A	area of f_DrawCurrentAreaEnvironment
 A0A	801103f4	f_DrawOverlayGt3Batch_801103F4	sends GT3 polygons
 A0A	80110698	f_DrawOverlayGt4Batch_80110698	sends GT4 polygons
+A0A	801109cc	f_DrawOverlayPrimitiveBatches	read in the code
 A0A	80110a14	f_CurrentAreaEnvironmentPart_80110A14	used only by CurrentAreaEnvironment
 A0A	80110cf8	f_CurrentAreaEnvironmentPart_80110CF8	used only by CurrentAreaEnvironment
 A0A	80111238	f_CurrentAreaEnvironmentPart_80111238	used only by CurrentAreaEnvironment
@@ -1956,19 +2529,29 @@ A0A	80113f84	f_UpdateAreaEffect11	effect table, update of number 11
 A0A	80114020	f_UpdateAreaEffect13	effect table, update of number 13
 A0A	801140d0	f_CurrentAreaTiledBackgroundPart_801140D0	used only by CurrentAreaTiledBackground
 A0A	801142ec	f_DrawTilemapLayerA0A	area of f_DrawCurrentAreaTilemapLayer
+A0A	80114630	f_SpawnChainPulleyAssembly	read in the code
+A0A	80114784	f_UpdateChainPulleyRotation	read in the code
+A0A	801149d8	f_InitializeChainPulleyParts	read in the code
+A0A	80114b38	f_UpdateSecondChainPulleyActor	read in the code
 A0A	80114c6c	f_UpdateChainPulleyActor	pulley hung from the ceiling, the chain runs over its wheels
+A0A	80114d50	f_AlignChainPulleyAndSpawnAssembly	copy left behind by the compiler, also inside UpdateChainPulleyActor
+A0A	80114db0	f_PlaceSecondChainPulley	read in the code
 A0A	80114e64	f_DrawActorTexturedCard	builds one textured quad
+A0A	80115338	f_DrawHangingChain	copy left behind by the compiler, also inside PipeAreaScenePropPart_80114E50
 A0A	80115418	f_InitializeHangingChainActor	state of f_UpdateHangingChainActor: +4 = 0
 A0A	80115700	f_HangingChainPart_80115700	used only by HangingChain
 A0A	80115958	f_HangingChainPart_80115958	used only by HangingChain
 A0A	80115c24	f_HangingChainPart_80115C24	used only by HangingChain
 A0A	80115df0	f_UpdateHangingChainActor	chain, drawn from a chain texture; linked with the chains and wheels beside it
 A0A	80115ff4	f_HangingChainPart_80115FF4	used only by HangingChain
+A0A	801160c4	f_UpdateHangingChainSway	copy left behind by the compiler, also inside UpdateHangingChainActor
 A0A	80116194	f_UpdateLedgeActor	invisible, makes a ledge that Tomba can stand on
 A0A	80117ec8	f_RunScriptStep	its step counter is the event script one (+0x78)
 A0A	80117f58	f_RunScriptStep_80117F58	its step counter is the event script one (+0x78)
+A0A	80118004	f_HideLinkedActorScriptStep	read in the code
 A0A	80118038	f_InitializeFireTrailActor	state of f_UpdateFireTrailActor: +4 = 0
 A0A	80118158	f_UpdateFireTrailActor	flames the Fire Pig sends along the ground, larger one after another
+A0A	801185fc	f_SpawnFireTrail	read in the code
 A0A	80118754	f_FireTrailPart_80118754	used only by FireTrail
 A0A	801187e8	f_FireTrailPart_801187E8	used only by FireTrail
 A0A	801188c0	f_UpdateVolcanoRockState1_0	state of f_UpdateVolcanoRockActor: +4 = 1, +5 = 0
@@ -1978,20 +2561,28 @@ A0A	80118ce0	f_UpdateVolcanoRockState1_1	state of f_UpdateVolcanoRockActor: +4 =
 A0A	80118d40	f_PlayAreaDialogueVoiceSegmentA0A	area of f_PlayAreaDialogueVoiceSegment
 A0A	80118e28	f_LoadAreaAudioResourcesA0A	area of f_LoadAreaAudioResources
 A0B	801092bc	f_ResolveObjectContact	calls the contact routines: f_TestActorCylinderContactWithAngle
+A0B	801093f4	f_HandleTombaEvilPigContact	read in the code
 A0B	80109630	f_AreaTombaContactsPart_80109630	used only by AreaTombaContacts
 A0B	80109acc	f_AreaTombaContactsPart_80109ACC	used only by AreaTombaContacts
 A0B	80109f7c	f_TombaPlayerPart_80109F7C	used only by TombaPlayer
+A0B	8010a3d0	f_HandleTombaBattleProjectileContact	read in the code
 A0B	8010a550	f_AreaTombaContactsPart_8010A550	used only by AreaTombaContacts
 A0B	8010a6e0	f_AreaTombaContactsPart_8010A6E0	used only by AreaTombaContacts
+A0B	8010a93c	f_PushTombaUpByWind	read in the code
 A0B	8010aca8	f_DispatchTombaObjectContacts	goes through the contact lists
 A0B	8010ae50	f_DispatchAttackObjectContacts	goes through the contact lists
 A0B	8010b010	f_DispatchAttackObjectContacts_8010B010	goes through the contact lists
 A0B	8010b128	f_DispatchAreaTombaContacts	area of f_DispatchCurrentAreaTombaContacts
+A0B	8010b444	f_HurtTombaOnHazardTerrain	copy left behind by the compiler, also inside CheckTombaAreaExit
 A0B	8010b4e4	f_CheckTombaAreaExit	read in the code
 A0B	8010b590	f_DispatchTombaObjectContacts_8010B590	goes through the contact lists
 A0B	8010b680	f_DispatchTombaObjectContacts_8010B680	goes through the contact lists
 A0B	8010b734	f_FindTombaSupportInteractionTargetInArea	area of f_FindTombaSupportInteractionTarget
+A0B	8010b73c	f_UpdateTombaFrozenStruggle	read in the code
+A0B	8010b938	f_UpdateTombaFrozen	read in the code
+A0B	8010bc10	f_UpdateTombaTerrainTrail	read in the code
 A0B	8010bd50	f_TombaPlayerPart_8010BD50	used only by TombaPlayer
+A0B	8010bdf4	f_SlowTombaOnIce	read in the code
 A0B	8010be38	f_SpawnFreezingTombaIceActor	creates the ice that covers Tomba
 A0B	8010be80	f_UpdateEvilPigBattleCameraTracking_8010BE80	copy of f_UpdateEvilPigBattleCameraTracking
 A0B	8010c0a4	f_UpdateCameraControllerInArea	area of f_UpdateCameraController
@@ -2023,6 +2614,7 @@ A0B	80112cf0	f_DrawOverlayGt4Batch	sends GT4 polygons
 A0B	80113050	f_DrawTownCreatureModelPrimitives	copy of f_DrawTownCreatureModelPrimitives
 A0B	80113150	f_DrawOverlayGt3Batch_80113150	sends GT3 polygons
 A0B	801133f4	f_DrawOverlayGt4Batch_801133F4	sends GT4 polygons
+A0B	80113728	f_DrawOverlayPrimitiveBatches	read in the code
 A0B	80113770	f_CurrentAreaEnvironmentPart_80113770	used only by CurrentAreaEnvironment
 A0B	80113a28	f_CollectMeshCellsInTriangle	copy of f_CollectTrolleyMeshCellsInTriangle
 A0B	80113f68	f_CurrentAreaEnvironmentPart_80113F68	used only by CurrentAreaEnvironment
@@ -2036,17 +2628,22 @@ A0B	80114de8	f_CopyEvilPigCaptureDeformationVertices	copy of f_CopyEvilPigCaptur
 A0B	80114ecc	f_UpdateEvilPigCaptureDeformation	copy of f_UpdateEvilPigCaptureDeformation
 A0B	801169e0	f_RunScriptStep	its step counter is the event script one (+0x78)
 A0B	80116a70	f_RunScriptStep_80116A70	its step counter is the event script one (+0x78)
+A0B	80116b1c	f_HideLinkedActorScriptStep	read in the code
 A0B	80116b50	f_InitializeEvilPigBattleProjectileActor	state of f_UpdateEvilPigBattleProjectile: +4 = 0
 A0B	80116cb0	f_UpdateEvilPigBattleProjectileState1_0	state of f_UpdateEvilPigBattleProjectile: +4 = 1, +5 = 0
+A0B	80117720	f_SetIceProjectileModelByHits	read in the code
+A0B	80117774	f_TestBattleProjectileWall	copy left behind by the compiler, also inside UpdateEvilPigBattleProjectile
+A0B	80117800	f_MoveBattleProjectile	copy left behind by the compiler, also inside UpdateEvilPigBattleProjectile
 A0B	801178a0	f_PlayAreaDialogueVoiceSegmentA0B	area of f_PlayAreaDialogueVoiceSegment
 A0B	80117988	f_LoadAreaAudioResourcesA0B	area of f_LoadAreaAudioResources
 A0B	801180e8	f_LastEvilPigBattleProjectilePart_801180E8	used only by LastEvilPigBattleProjectile
 A0B	801181ac	f_LastEvilPigBattleProjectilePart_801181AC	used only by LastEvilPigBattleProjectile
 A0C	801092d4	f_ResolveObjectContact	calls the contact routines: f_TestActorCylinderContactWithAngle
-A0C	8010940c	f_AreaTombaContactsPart_8010940C	used only by AreaTombaContacts
+A0C	8010940c	f_HandleTombaEvilPigContact	copy of f_HandleTombaEvilPigContact
 A0C	80109648	f_TestObjectCylinderContact	compares the radii and heights of two objects
 A0C	801097bc	f_TestModelPartCylinderContact	compares the radii and heights of two objects
 A0C	80109aa0	f_TestModelPartCylinderContact_80109AA0	compares the radii and heights of two objects
+A0C	80109e04	f_LandTombaOnTiltedPlatform	copy left behind by the compiler, also inside AreaTombaContactsPart_8010AB14
 A0C	8010a138	f_AreaTombaContactsPart_8010A138	used only by AreaTombaContacts
 A0C	8010a55c	f_TombaSupportInteractionTargetInAreaPart_8010A55C	used only by TombaSupportInteractionTargetInArea
 A0C	8010a870	f_CheckTombaCircularPlatformContact	copy of f_CheckTombaCircularPlatformContact
@@ -2058,9 +2655,16 @@ A0C	8010b174	f_DispatchAttackObjectContacts	goes through the contact lists
 A0C	8010b36c	f_DispatchAttackObjectContacts_8010B36C	goes through the contact lists
 A0C	8010b558	f_DispatchAreaTombaContacts	area of f_DispatchCurrentAreaTombaContacts
 A0C	8010b888	f_FindTombaSupportInteractionTargetInArea	area of f_FindTombaSupportInteractionTarget
-A0C	8010ba30	f_AreaTombaContactsPart_8010BA30	used only by AreaTombaContacts
+A0C	8010ba30	f_HandleTombaTerrainHazard	copy of f_HandleTombaTerrainHazard
 A0C	8010baa4	f_ResolveTombaSecondaryCircularSupportContact	copy of f_ResolveTombaSecondaryCircularSupportContact
+A0C	8010bafc	f_TestModelPartContact	read in the code
+A0C	8010bb20	f_TestModelPartContact_8010BB20	read in the code
 A0C	8010bb44	f_ResolveTombaPrimaryCircularSupportContact	copy of f_ResolveTombaPrimaryCircularSupportContact
+A0C	8010bbb0	f_AttachTombaToCircularPlatform	read in the code
+A0C	8010bc00	f_HurtTombaByObject	read in the code
+A0C	8010bc58	f_HandleTombaEnemyContact	read in the code
+A0C	8010bca4	f_BlockAttackByObject	read in the code
+A0C	8010bcfc	f_MarkObjectTouchedByTomba	read in the code
 A0C	8010bd2c	f_TestModelPartCylinderContact_8010BD2C	compares the radii and heights of two objects
 A0C	8010be10	f_DispatchTombaObjectContacts_8010BE10	goes through the contact lists
 A0C	8010bf40	f_UpdateTombaOnRotatedSupport	copy of f_UpdateTombaOnA00RotatedSupport
@@ -2069,6 +2673,7 @@ A0C	8010c268	f_UpdateTombaClingOrientation1	copy of f_UpdateA00TombaClingOrienta
 A0C	8010c628	f_UpdateTombaClingOrientation0State3	state of f_UpdateTombaClingOrientation0: +7 = 3
 A0C	8010c7ec	f_UpdateTombaClingOrientation0	copy of f_UpdateA00TombaClingOrientation0
 A0C	8010cc28	f_TombaPlayerPart_8010CC28	used only by TombaPlayer
+A0C	8010cccc	f_UpdateTombaSwingOnSupport	copy left behind by the compiler, also inside TombaLedgeHangActionPart_801161EC
 A0C	8010cda4	f_TombaLedgeHangActionPart_8010CDA4	used only by TombaLedgeHangAction
 A0C	8010ce90	f_TombaHangingInCurrentAreaPart_8010CE90	used only by TombaHangingInCurrentArea
 A0C	8010cee4	f_UpdateEvilPigBattleCameraTracking	copy of f_UpdateEvilPigBattleCameraTracking
@@ -2097,6 +2702,7 @@ A0C	80113a54	f_DrawOverlayGt4Batch	sends GT4 polygons
 A0C	80113db4	f_DrawTownCreatureModelPrimitives	copy of f_DrawTownCreatureModelPrimitives
 A0C	80113eb4	f_DrawOverlayGt3Batch_80113EB4	sends GT3 polygons
 A0C	80114158	f_DrawOverlayGt4Batch_80114158	sends GT4 polygons
+A0C	8011448c	f_DrawOverlayPrimitiveBatches	read in the code
 A0C	801144d4	f_CurrentAreaEnvironmentPart_801144D4	used only by CurrentAreaEnvironment
 A0C	8011478c	f_CollectMeshCellsInTriangle	copy of f_CollectTrolleyMeshCellsInTriangle
 A0C	80114ccc	f_CurrentAreaEnvironmentPart_80114CCC	used only by CurrentAreaEnvironment
@@ -2106,6 +2712,8 @@ A0C	80115048	f_UpdateSwingSwordActor	sword stuck in the wall that bends when Tom
 A0C	80115228	f_UpdateLampActor	lamp on top of the lamp post
 A0C	80116fac	f_RunScriptStep	its step counter is the event script one (+0x78)
 A0C	8011703c	f_RunScriptStep_8011703C	its step counter is the event script one (+0x78)
+A0C	801170e8	f_HideLinkedActorScriptStep	read in the code
+A0C	8011711c	f_MoveCaptureControllerOnCircle	copy left behind by the compiler, also inside UpdateEvilPigCaptureControllerActor
 A0C	80117194	f_PlayAreaDialogueVoiceSegmentA0C	area of f_PlayAreaDialogueVoiceSegment
 A0C	8011727c	f_LoadAreaAudioResourcesA0C	area of f_LoadAreaAudioResources
 A0C	801172b0	f_GhostEvilPigRicochetProjectilePart_801172B0	used only by GhostEvilPigRicochetProjectile
@@ -2115,12 +2723,16 @@ A0C	8011796c	f_GhostEvilPigRicochetProjectilePart_8011796C	used only by GhostEvi
 A0C	80117ac8	f_UpdateGhostEvilPigRicochetProjectileState2	state of f_UpdateGhostEvilPigRicochetProjectile: +4 = 2
 A0C	80117b84	f_GhostEvilPigRicochetProjectilePart_80117B84	used only by GhostEvilPigRicochetProjectile
 A0C	80117bf4	f_InitializeGhostEvilPigRicochetProjectileActor	state of f_UpdateGhostEvilPigRicochetProjectile: +4 = 0
+A0C	80118168	f_TestRicochetProjectileTerrain	copy left behind by the compiler, also inside UpdateGhostEvilPigRicochetProjectile
+A0C	801181cc	f_MoveRicochetProjectile	copy left behind by the compiler, also inside UpdateGhostEvilPigRicochetProjectile
 A0C	8011836c	f_UpdateGhostEvilPigGraspState1_1	state of f_UpdateGhostEvilPigGraspActor: +4 = 1, +5 = 1
+A0C	80118b54	f_InitializeGhostEvilPigGrasp	copy left behind by the compiler, also inside UpdateGhostEvilPigGraspActor
 A0D	80109304	f_ResolveObjectContact	calls the contact routines: f_TestActorCylinderContactWithAngle
-A0D	8010943c	f_AreaTombaContactsPart_8010943C	used only by AreaTombaContacts
+A0D	8010943c	f_HandleTombaEvilPigContact	copy of f_HandleTombaEvilPigContact
 A0D	80109678	f_TestModelPartCylinderContact	compares the radii and heights of two objects
 A0D	801099e0	f_AreaTombaContactsPart_801099E0	used only by AreaTombaContacts
 A0D	80109b0c	f_AreaTombaContactsPart_80109B0C	used only by AreaTombaContacts
+A0D	80109c54	f_LandTombaOnPillarParts	read in the code
 A0D	80109ea8	f_DispatchTombaObjectContacts	goes through the contact lists
 A0D	8010a04c	f_DispatchTombaObjectContacts_8010A04C	goes through the contact lists
 A0D	8010a1d4	f_DispatchAttackObjectContacts	goes through the contact lists
@@ -2128,10 +2740,14 @@ A0D	8010a3c0	f_DispatchAttackObjectContacts_8010A3C0	goes through the contact li
 A0D	8010a500	f_DispatchAreaTombaContacts	area of f_DispatchCurrentAreaTombaContacts
 A0D	8010a7b8	f_AreaTombaContactsPart_8010A7B8	used only by AreaTombaContacts
 A0D	8010a830	f_ResolveTombaSecondaryCircularSupportContact	copy of f_ResolveTombaSecondaryCircularSupportContact
+A0D	8010a888	f_TestModelPartContact	read in the code
 A0D	8010a8ac	f_AreaTombaContactsPart_8010A8AC	used only by AreaTombaContacts
+A0D	8010a970	f_HandleTombaEnemyContact	copy left behind by the compiler, also inside AreaTombaContactsPart_8010943C
+A0D	8010a9f0	f_BlockAttackByObject	read in the code
 A0D	8010aa48	f_DispatchTombaObjectContacts_8010AA48	goes through the contact lists
 A0D	8010ab3c	f_FindTombaSupportInteractionTargetInArea	area of f_FindTombaSupportInteractionTarget
 A0D	8010ac1c	f_TombaPlayerPart_8010AC1C	used only by TombaPlayer
+A0D	8010acc0	f_SpawnTombaLandingDust	read in the code
 A0D	8010ad1c	f_UpdateEvilPigBattleCameraTracking	copy of f_UpdateEvilPigBattleCameraTracking
 A0D	8010af40	f_UpdateCameraControllerInArea	area of f_UpdateCameraController
 A0D	8010b100	f_EnterAreaInterior	area of f_EnterCurrentAreaInterior
@@ -2139,6 +2755,7 @@ A0D	8010b108	f_LeaveAreaInterior	area of f_LeaveCurrentAreaInterior
 A0D	8010b480	f_UpdateEvilPigBattleCameraTracking_8010B480	copy of f_UpdateEvilPigBattleCameraTracking
 A0D	80110618	f_SpawnEarthEvilPigSplitActor	creates the actor run by f_UpdateEarthEvilPigSplitActor
 A0D	801106c8	f_UpdateEarthEvilPigSplitState4_2	state of f_UpdateEarthEvilPigSplitActor: +4 = 4, +5 = 2
+A0D	80110740	f_InitializeEarthEvilPigSplit	copy left behind by the compiler, also inside UpdateEarthEvilPigSplitAttack
 A0D	801107b0	f_UpdateAreaEffect00	effect table, update of number 0
 A0D	801108f0	f_DrawAreaEffect00	effect table, draw of number 0
 A0D	80110a98	f_UpdateAreaEffect01	effect table, update of number 1
@@ -2167,6 +2784,7 @@ A0D	801131b0	f_DrawOverlayGt4Batch	sends GT4 polygons
 A0D	80113628	f_DrawEnvironmentA0D	area of f_DrawCurrentAreaEnvironment
 A0D	80113748	f_DrawOverlayGt3Batch_80113748	sends GT3 polygons
 A0D	801139ec	f_DrawOverlayGt4Batch_801139EC	sends GT4 polygons
+A0D	80113d20	f_DrawOverlayPrimitiveBatches	read in the code
 A0D	80113d68	f_CurrentAreaEnvironmentPart_80113D68	used only by CurrentAreaEnvironment
 A0D	80114020	f_CollectMeshCellsInTriangle	copy of f_CollectTrolleyMeshCellsInTriangle
 A0D	80114560	f_CurrentAreaEnvironmentPart_80114560	used only by CurrentAreaEnvironment
@@ -2175,6 +2793,7 @@ A0D	80114760	f_UpdateBridgeState1	state of f_UpdateBridgeActor: +4 = 1
 A0D	801149f0	f_UpdateBridgeActor	handler of Bridge
 A0D	80116810	f_RunScriptStep	its step counter is the event script one (+0x78)
 A0D	801168a0	f_RunScriptStep_801168A0	its step counter is the event script one (+0x78)
+A0D	8011694c	f_HideLinkedActorScriptStep	read in the code
 A0D	80116980	f_CurrentAreaTiledBackgroundPart_80116980	used only by CurrentAreaTiledBackground
 A0D	80116b9c	f_DrawTilemapLayerA0D	area of f_DrawCurrentAreaTilemapLayer
 A0D	80116ee0	f_PlayAreaDialogueVoiceSegmentA0D	area of f_PlayAreaDialogueVoiceSegment
@@ -2183,7 +2802,8 @@ A0D	80116ffc	f_UpdateFallingStalactiteActor	falls from above Tomba's place and s
 A0D	80117378	f_UpdateEarthEvilPigDetachedPartsState1_2	state of f_UpdateEarthEvilPigDetachedPartsActor: +4 = 1, +5 = 2
 A0D	801173cc	f_UpdateLedgeActor	invisible, makes a ledge that Tomba can stand on
 A0E	80109308	f_ResolveObjectContact	calls the contact routines: f_TestActorCylinderContactWithAngle
-A0E	80109440	f_AreaTombaContactsPart_80109440	used only by AreaTombaContacts
+A0E	80109440	f_HandleTombaEvilPigContact	copy of f_HandleTombaEvilPigContact
+A0E	8010967c	f_HandleTombaTerrainHazards	read in the code
 A0E	80109870	f_TestObjectCylinderContact	compares the radii and heights of two objects
 A0E	80109b30	f_DispatchTombaObjectContacts	goes through the contact lists
 A0E	80109cec	f_DispatchTombaObjectContacts_80109CEC	goes through the contact lists
@@ -2191,17 +2811,30 @@ A0E	80109db8	f_DispatchTombaObjectContacts_80109DB8	goes through the contact lis
 A0E	80109f44	f_DispatchAttackObjectContacts	goes through the contact lists
 A0E	8010a0c0	f_DispatchAttackObjectContacts_8010A0C0	goes through the contact lists
 A0E	8010a1d4	f_DispatchAreaTombaContacts	area of f_DispatchCurrentAreaTombaContacts
+A0E	8010a3dc	f_StartTombaHazardReaction	read in the code
+A0E	8010a448	f_ClampTombaAtBattleEdge	read in the code
+A0E	8010a49c	f_CheckTerrainHazardsUnlessPaused	read in the code
+A0E	8010a4c8	f_BlowTombaAwayByContact	read in the code
+A0E	8010a520	f_HurtTombaByShotAndRemoveIt	read in the code
 A0E	8010a59c	f_DispatchTombaObjectContacts_8010A59C	goes through the contact lists
 A0E	8010a660	f_FindTombaSupportInteractionTargetInArea	area of f_FindTombaSupportInteractionTarget
 A0E	8010a668	f_UpdateTombaWaterSurfaceMotion	copy of f_UpdateA00TombaWaterSurfaceMotion
 A0E	8010ab24	f_UpdateTombaSwimming	copy of f_UpdateA00TombaSwimming
+A0E	8010af4c	f_UpdateTombaLeapFromWater	read in the code
+A0E	8010b09c	f_SpawnTombaWaterFootstep	read in the code
+A0E	8010b238	f_UpdateTombaWaterTrail	read in the code
+A0E	8010b3e8	f_QueueRenderOnly	read in the code
+A0E	8010b408	f_MoveTombaOnWater	read in the code
 A0E	8010b450	f_TombaPlayerPart_8010B450	used only by TombaPlayer
 A0E	8010b4f4	f_SpawnWaterSurfaceSplash	read in the code
 A0E	8010b568	f_UpdateEvilPigBattleCameraTracking	copy of f_UpdateEvilPigBattleCameraTracking
 A0E	8010b78c	f_UpdateCameraControllerInArea	area of f_UpdateCameraController
 A0E	8010bcb8	f_EnterAreaInterior	area of f_EnterCurrentAreaInterior
 A0E	8010bcc0	f_LeaveAreaInterior	area of f_LeaveCurrentAreaInterior
+A0E	8010bcc8	f_ClampCameraDuringBattle	copy left behind by the compiler, also inside UpdateCameraControllerInArea
 A0E	8010c0b8	f_UpdateEvilPigBattleCameraTracking_8010C0B8	copy of f_UpdateEvilPigBattleCameraTracking
+A0E	801100b0	f_SpawnWaterEvilPigSprayTimed	copy left behind by the compiler, also inside UpdateWaterEvilPigSpinningLeapAttack
+A0E	80110128	f_DoNothing	read in the code
 A0E	80110130	f_DrawAreaEffect01	effect table, draw of number 1
 A0E	80110268	f_UpdateAreaEffect03	effect table, update of number 3
 A0E	801104d0	f_AreaEffect03Part_801104D0	used only by AreaEffect03
@@ -2211,6 +2844,7 @@ A0E	80111548	f_UpdateAreaEffect05	effect table, update of number 5
 A0E	801117cc	f_DrawAreaEffect06	effect table, draw of number 6
 A0E	80111ca8	f_UpdateAreaEffect10	effect table, update of number 10
 A0E	80111e14	f_EnvironmentA0EPart_80111E14	used only by EnvironmentA0E
+A0E	80111fd8	f_DrawWaterEvilPigWave	read in the code
 A0E	80112260	f_UpdateAreaEffect12	effect table, update of number 12
 A0E	80112400	f_UpdateAreaEffect13	effect table, update of number 13
 A0E	80112600	f_UpdateAreaEffect07	effect table, update of number 7
@@ -2235,16 +2869,21 @@ A0E	80114178	f_EnvironmentA0EPart_80114178	used only by EnvironmentA0E
 A0E	80114320	f_DrawEnvironmentA0E	area of f_DrawCurrentAreaEnvironment
 A0E	80114458	f_DrawOverlayGt3Batch_80114458	sends GT3 polygons
 A0E	801146fc	f_DrawOverlayGt4Batch_801146FC	sends GT4 polygons
+A0E	80114a30	f_DrawOverlayPrimitiveBatches	read in the code
 A0E	80114a78	f_CurrentAreaEnvironmentPart_80114A78	used only by CurrentAreaEnvironment
 A0E	80114d30	f_CollectMeshCellsInTriangle	copy of f_CollectTrolleyMeshCellsInTriangle
 A0E	80115270	f_CurrentAreaEnvironmentPart_80115270	used only by CurrentAreaEnvironment
 A0E	8011529c	f_UpdateDrumActor	handler of Drum
 A0E	80117254	f_RunScriptStep	its step counter is the event script one (+0x78)
 A0E	801172e4	f_RunScriptStep_801172E4	its step counter is the event script one (+0x78)
+A0E	80117390	f_HideLinkedActorScriptStep	read in the code
 A0E	801173c4	f_PlayAreaDialogueVoiceSegmentA0E	area of f_PlayAreaDialogueVoiceSegment
 A0E	801174ac	f_LoadAreaAudioResourcesA0E	area of f_LoadAreaAudioResources
+A0E	80117adc	f_InitializeWaterEvilPigProjectile	copy left behind by the compiler, also inside UpdateWaterEvilPigProjectileActor
+A0E	80117be0	f_TestWaterProjectileWall	copy left behind by the compiler, also inside UpdateWaterEvilPigProjectileActor
+A0E	80117c78	f_MoveWaterProjectile	copy left behind by the compiler, also inside UpdateWaterEvilPigProjectileActor
 A0F	80109320	f_ResolveObjectContact	calls the contact routines: f_TestActorCylinderContactWithAngle
-A0F	80109458	f_AreaTombaContactsPart_80109458	used only by AreaTombaContacts
+A0F	80109458	f_HandleTombaEvilPigContact	copy of f_HandleTombaEvilPigContact
 A0F	80109694	f_TestObjectCylinderContact	compares the radii and heights of two objects
 A0F	80109808	f_TestModelPartCylinderContact	compares the radii and heights of two objects
 A0F	80109aec	f_CheckTombaRotatedCircularContact	copy of f_CheckTombaRotatedCircularContact
@@ -2255,7 +2894,12 @@ A0F	8010a47c	f_DispatchAttackObjectContacts	goes through the contact lists
 A0F	8010a5f8	f_DispatchAttackObjectContacts_8010A5F8	goes through the contact lists
 A0F	8010a7a8	f_DispatchAreaTombaContacts	area of f_DispatchCurrentAreaTombaContacts
 A0F	8010ab94	f_FindTombaSupportInteractionTargetInArea	area of f_FindTombaSupportInteractionTarget
+A0F	8010ace4	f_HandleTombaTerrainHazard	copy left behind by the compiler, also inside DispatchAreaTombaContacts
 A0F	8010ad58	f_ResolveTombaRotatedCircularSupportContact	copy of f_ResolveTombaRotatedCircularSupportContact
+A0F	8010ada8	f_AttachTombaToSupportPart	read in the code
+A0F	8010ae24	f_ResolvePartCylinderContact	read in the code
+A0F	8010ae6c	f_HandleColliderPartContact	read in the code
+A0F	8010aec0	f_TestModelPartContact	read in the code
 A0F	8010aee4	f_AreaTombaContactsPart_8010AEE4	used only by AreaTombaContacts
 A0F	8010af60	f_DispatchTombaObjectContacts_8010AF60	goes through the contact lists
 A0F	8010b078	f_DispatchTombaObjectContacts_8010B078	goes through the contact lists
@@ -2270,11 +2914,20 @@ A0F	8010be48	f_UpdateCameraControllerInArea	area of f_UpdateCameraController
 A0F	8010c098	f_EnterAreaInterior	area of f_EnterCurrentAreaInterior
 A0F	8010c0a0	f_LeaveAreaInterior	area of f_LeaveCurrentAreaInterior
 A0F	8010d924	f_LastEvilPigCopiedPart_8010D924	used only by LastEvilPigCopied
+A0F	8010d94c	f_SetCopiedWeaponLifetime	copy left behind by the compiler, also inside UpdateLastEvilPigCopiedCloseRangeWeaponActor
+A0F	8010d968	f_IsCopiedWeaponBlocked	read in the code
+A0F	8010d98c	f_TestCopiedWeaponFlightEnd	copy left behind by the compiler, also inside UpdateLastEvilPigCopiedCloseRangeWeaponFlightState2
 A0F	8010da1c	f_UpdateLastEvilPigCopiedCloseRangeWeaponFlightState2	state of f_UpdateLastEvilPigCopiedCloseRangeWeaponFlight: +6 = 2
 A0F	8010dac4	f_LastEvilPigCopiedCloseRangeWeaponFlightPart_8010DAC4	used only by LastEvilPigCopiedCloseRangeWeaponFlight
+A0F	8010db90	f_PlaceCopiedWeaponInHand	copy left behind by the compiler, also inside LastEvilPigCopiedCloseRangeWeaponFlightPart_8010DAC4
+A0F	8010dc48	f_EndCopiedWeaponAfterHit	copy left behind by the compiler, also inside UpdateLastEvilPigCopiedBoomerangFlight
 A0F	8010dc78	f_UpdateLastEvilPigCopiedHammerAttackState1	state of f_UpdateLastEvilPigCopiedHammerAttackActor: +4 = 1
 A0F	8010e15c	f_UpdateEvilPigBattleCameraTracking_8010E15C	copy of f_UpdateEvilPigBattleCameraTracking
 A0F	80111044	f_EvilPigBattleScriptStep_80111044	called by the event script of EvilPigBattle
+A0F	80112b80	f_SetHeldCopiedWeaponModel	copy left behind by the compiler, also inside UpdateLastEvilPigCopiedWeaponAttack
+A0F	80112be8	f_PickThrowAnimationByPitch	copy left behind by the compiler, also inside SelectLastEvilPigCopiedWeaponAnimation
+A0F	80112cb4	f_PickCopiedWeapon	copy left behind by the compiler, also inside UpdateLastEvilPigCopiedWeaponAttack
+A0F	80112ce0	f_ThrowCopiedWeapon	read in the code
 A0F	80112d10	f_DrawGouraudRibbonSegment	copy of f_DrawA00GouraudRibbonSegment
 A0F	80113068	f_UpdateAreaEffect05	effect table, update of number 5
 A0F	80113330	f_InitializeEvilPigBattleSceneControllerActor	state of f_UpdateEvilPigBattleSceneController: +4 = 0
@@ -2295,6 +2948,7 @@ A0F	80114e70	f_DrawOverlayGt4Batch	sends GT4 polygons
 A0F	80115364	f_DrawEnvironmentA0F	area of f_DrawCurrentAreaEnvironment
 A0F	801157cc	f_DrawOverlayGt3Batch_801157CC	sends GT3 polygons
 A0F	80115a70	f_DrawOverlayGt4Batch_80115A70	sends GT4 polygons
+A0F	80115da4	f_DrawOverlayPrimitiveBatches	read in the code
 A0F	80115dec	f_CurrentAreaEnvironmentPart_80115DEC	used only by CurrentAreaEnvironment
 A0F	80115ff4	f_CollectMeshCellsInTriangle	copy of f_CollectTrolleyMeshCellsInTriangle
 A0F	80116534	f_CurrentAreaEnvironmentPart_80116534	used only by CurrentAreaEnvironment
@@ -2305,8 +2959,12 @@ A0F	80116c2c	f_UpdateRopeRollerActor	handle under three wheels; Tomba hangs on i
 A0F	80116e5c	f_RopeRollerPart_80116E5C	used only by RopeRoller
 A0F	801175b8	f_RopeRollerPart_801175B8	used only by RopeRoller
 A0F	801175c0	f_DrawActorTexturedCard	builds one textured quad
+A0F	80117984	f_DrawHangingChain	copy left behind by the compiler, also inside PipeAreaScenePropPart_80114E50
 A0F	80117a64	f_InitializeHangingChainActor	state of f_UpdateHangingChainActor: +4 = 0
 A0F	80117c70	f_UpdateHangingChainActor	chain, drawn from a chain texture and not a model
+A0F	80117e40	f_FaceCameraAndTransform	read in the code
+A0F	80117e6c	f_UpdateHangingChainTouch	copy left behind by the compiler, also inside UpdateHangingChainActor
+A0F	80117f08	f_UpdateHangingChainSway	copy left behind by the compiler, also inside UpdateHangingChainActor
 A0F	80117fa4	f_UpdateTabbyActor	handler of Tabby
 A0F	80118250	f_TabbyScriptStep_80118250	called by the event script of Tabby
 A0F	80118264	f_TabbyScriptStep_80118264	called by the event script of Tabby
@@ -2316,15 +2974,18 @@ A0F	801183c8	f_TabbyPart_801183C8	used only by Tabby
 A0F	80118534	f_TabbyPart_80118534	used only by Tabby
 A0F	8011a1ec	f_RunScriptStep	its step counter is the event script one (+0x78)
 A0F	8011a27c	f_RunScriptStep_8011A27C	its step counter is the event script one (+0x78)
+A0F	8011a328	f_HideLinkedActorScriptStep	read in the code
 A0F	8011a35c	f_PlayAreaDialogueVoiceSegmentA0F	area of f_PlayAreaDialogueVoiceSegment
 A0F	8011a428	f_LoadAreaAudioResourcesA0F	area of f_LoadAreaAudioResources
+A0F	8011a45c	f_UpdateScriptedCameraMove	read in the code
 A0F	8011a620	f_RunScriptStep_8011A620	its step counter is the event script one (+0x78)
-A0G	80109180	f_CourageTowerTombaContactsPart_80109180	used only by CourageTowerTombaContacts
+A0G	80109180	f_HandleTombaPushableContact	copy of f_HandleTombaPushableContact
 A0G	80109378	f_CourageTowerTombaContactsPart_80109378	used only by CourageTowerTombaContacts
 A0G	8010959c	f_DispatchTombaObjectContacts	goes through the contact lists
 A0G	801096e0	f_DispatchTombaObjectContacts_801096E0	goes through the contact lists
 A0G	8010978c	f_DispatchAttackObjectContacts	goes through the contact lists
-A0G	80109d28	f_CourageTowerTombaContactsPart_80109D28	used only by CourageTowerTombaContacts
+A0G	80109cc8	f_LandTombaOnFloorLimit	copy left behind by the compiler, also inside CourageTowerTombaContactsPart_80109D28
+A0G	80109d28	f_LandTombaOnInteriorFloor	copy of f_LandTombaOnInteriorFloor
 A0G	80109d98	f_DispatchTombaObjectContacts_80109D98	goes through the contact lists
 A0G	80109e70	f_DispatchTombaObjectContacts_80109E70	goes through the contact lists
 A0G	80109f34	f_DispatchTombaObjectContacts_80109F34	goes through the contact lists
@@ -2335,50 +2996,65 @@ A0G	8010a4f4	f_CourageTowerInteriorEntrancePart_8010A4F4	used only by CourageTow
 A0G	8010ac00	f_CourageTowerInteriorEntrancePart_8010AC00	used only by CourageTowerInteriorEntrance
 A0G	8010adc4	f_CourageTowerInteriorEntrancePart_8010ADC4	used only by CourageTowerInteriorEntrance
 A0G	8010b08c	f_CourageTowerInteriorEntrancePart_8010B08C	used only by CourageTowerInteriorEntrance
-A0G	8010b91c	f_CourageTowerInteriorEntrancePart_8010B91C	used only by CourageTowerInteriorEntrance
+A0G	8010b91c	f_UpdateEntranceHintTimer	copy of f_UpdateEntranceHintTimer
 A0G	8010bc40	f_DrawOverlayGt3Batch	sends GT3 polygons
 A0G	8010bf28	f_DrawOverlayGt4Batch	sends GT4 polygons
 A0G	8010c2a4	f_DrawTownCreatureModelPrimitives	copy of f_DrawTownCreatureModelPrimitives
 A0G	8010c3a4	f_DrawOverlayGt3Batch_8010C3A4	sends GT3 polygons
 A0G	8010c664	f_DrawOverlayGt4Batch_8010C664	sends GT4 polygons
+A0G	8010c9b4	f_DrawOverlayPrimitiveBatches	read in the code
 A0G	8010c9fc	f_CurrentAreaEnvironmentPart_8010C9FC	used only by CurrentAreaEnvironment
 A0G	8010ccdc	f_CurrentAreaEnvironmentPart_8010CCDC	used only by CurrentAreaEnvironment
 A0G	8010d21c	f_CurrentAreaEnvironmentPart_8010D21C	used only by CurrentAreaEnvironment
+A0H	801090dc	f_HandleTombaPushableContact	read in the code
 A0H	801092d4	f_StrengthTowerTombaContactsPart_801092D4	used only by StrengthTowerTombaContacts
 A0H	801094f8	f_DispatchTombaObjectContacts	goes through the contact lists
 A0H	8010963c	f_DispatchTombaObjectContacts_8010963C	goes through the contact lists
 A0H	801096e8	f_DispatchAttackObjectContacts	goes through the contact lists
+A0H	80109cc4	f_LandTombaOnFloorLimit	copy left behind by the compiler, also inside CourageTowerTombaContactsPart_80109D28
+A0H	80109d24	f_LandTombaOnInteriorFloor	read in the code
+A0H	80109d94	f_HandleAttackAndDefeatObject	read in the code
 A0H	80109e10	f_DispatchTombaObjectContacts_80109E10	goes through the contact lists
 A0H	80109ee8	f_DispatchTombaObjectContacts_80109EE8	goes through the contact lists
 A0H	80109fac	f_DispatchTombaObjectContacts_80109FAC	goes through the contact lists
 A0H	8010a0ac	f_DispatchAttackObjectContacts_8010A0AC	goes through the contact lists
 A0H	8010a1ac	f_FindTombaSupportInteractionTargetInArea	area of f_FindTombaSupportInteractionTarget
+A0H	8010a854	f_UpdateEntranceHintTimer	copy left behind by the compiler, also inside UpdateStrengthTowerInteriorEntranceActor
 A0H	8010af58	f_DrawOverlayGt3Batch	sends GT3 polygons
 A0H	8010b240	f_DrawOverlayGt4Batch	sends GT4 polygons
 A0H	8010b5bc	f_DrawTownCreatureModelPrimitives	copy of f_DrawTownCreatureModelPrimitives
 A0H	8010b6bc	f_DrawOverlayGt3Batch_8010B6BC	sends GT3 polygons
 A0H	8010b960	f_DrawOverlayGt4Batch_8010B960	sends GT4 polygons
+A0H	8010bc94	f_DrawOverlayPrimitiveBatches	read in the code
 A0H	8010bcdc	f_CurrentAreaEnvironmentPart_8010BCDC	used only by CurrentAreaEnvironment
 A0H	8010bfbc	f_CurrentAreaEnvironmentPart_8010BFBC	used only by CurrentAreaEnvironment
 A0H	8010c4fc	f_CurrentAreaEnvironmentPart_8010C4FC	used only by CurrentAreaEnvironment
+A0I	801090f0	f_HandleTombaPushableContact	read in the code
 A0I	801092e8	f_DispatchAttackObjectContacts	goes through the contact lists
 A0I	8010949c	f_WisdomTowerTombaContactsPart_8010949C	used only by WisdomTowerTombaContacts
+A0I	80109ad8	f_LandTombaOnFloorLimit	copy left behind by the compiler, also inside CourageTowerTombaContactsPart_80109D28
+A0I	80109b38	f_LandTombaOnInteriorFloor	read in the code
 A0I	80109ba8	f_DispatchTombaObjectContacts	goes through the contact lists
 A0I	80109c6c	f_DispatchTombaObjectContacts_80109C6C	goes through the contact lists
 A0I	80109d6c	f_DispatchAttackObjectContacts_80109D6C	goes through the contact lists
 A0I	80109e6c	f_DispatchTombaObjectContacts_80109E6C	goes through the contact lists
 A0I	80109f44	f_FindTombaSupportInteractionTargetInArea	area of f_FindTombaSupportInteractionTarget
+A0I	8010aca0	f_UpdateEntranceHintTimer	copy left behind by the compiler, also inside UpdateStrengthTowerInteriorEntranceActor
 A0I	8010b3dc	f_DrawOverlayGt3Batch	sends GT3 polygons
 A0I	8010b6c4	f_DrawOverlayGt4Batch	sends GT4 polygons
 A0I	8010ba40	f_DrawTownCreatureModelPrimitives	copy of f_DrawTownCreatureModelPrimitives
 A0I	8010bb40	f_DrawOverlayGt3Batch_8010BB40	sends GT3 polygons
 A0I	8010bde4	f_DrawOverlayGt4Batch_8010BDE4	sends GT4 polygons
+A0I	8010c118	f_DrawOverlayPrimitiveBatches	read in the code
 A0I	8010c160	f_CurrentAreaEnvironmentPart_8010C160	used only by CurrentAreaEnvironment
 A0I	8010c440	f_CurrentAreaEnvironmentPart_8010C440	used only by CurrentAreaEnvironment
 A0I	8010c980	f_CurrentAreaEnvironmentPart_8010C980	used only by CurrentAreaEnvironment
+A0J	801090c4	f_ShowPushHintNearObject	read in the code
 A0J	80109238	f_GoldenTowerTombaContactsPart_80109238	used only by GoldenTowerTombaContacts
 A0J	8010945c	f_DispatchTombaObjectContacts	goes through the contact lists
 A0J	801095a0	f_DispatchAttackObjectContacts	goes through the contact lists
+A0J	80109ad4	f_LandTombaOnFloorLimit	copy left behind by the compiler, also inside CourageTowerTombaContactsPart_80109D28
+A0J	80109b34	f_LandTombaOnInteriorFloor	read in the code
 A0J	80109ba4	f_DispatchTombaObjectContacts_80109BA4	goes through the contact lists
 A0J	80109c7c	f_DispatchTombaObjectContacts_80109C7C	goes through the contact lists
 A0J	80109d40	f_DispatchTombaObjectContacts_80109D40	goes through the contact lists
@@ -2389,6 +3065,7 @@ A0J	8010a69c	f_DrawOverlayGt4Batch	sends GT4 polygons
 A0J	8010aa20	f_DrawTownCreatureModelPrimitives	copy of f_DrawTownCreatureModelPrimitives
 A0J	8010ab20	f_DrawOverlayGt3Batch_8010AB20	sends GT3 polygons
 A0J	8010adc4	f_DrawOverlayGt4Batch_8010ADC4	sends GT4 polygons
+A0J	8010b0f8	f_DrawOverlayPrimitiveBatches	read in the code
 A0J	8010b140	f_CurrentAreaEnvironmentPart_8010B140	used only by CurrentAreaEnvironment
 A0J	8010b420	f_CurrentAreaEnvironmentPart_8010B420	used only by CurrentAreaEnvironment
 A0J	8010b960	f_InitializeSceneCellGrid	read in the code
@@ -2398,8 +3075,13 @@ A0J	8010c1d4	f_GoldenTowerPigElderScriptStep_8010C1D4	called by the event script
 A0J	8010c218	f_GoldenTowerPigElderScriptStep_8010C218	called by the event script of GoldenTowerPigElder
 A0J	8010c228	f_GoldenTowerPigElderScriptStep_8010C228	called by the event script of GoldenTowerPigElder
 A0J	8010c23c	f_GoldenTowerPigElderScriptStep_8010C23C	called by the event script of GoldenTowerPigElder
+A0J	8010c320	f_RunTowerConversation0	read in the code
+A0J	8010c3d4	f_RunTowerConversation1	read in the code
 A0J	8010c488	f_LevelWorkersPart_8010C488	used only by LevelWorkers
+A0J	8010c53c	f_RunTowerConversation2	copy left behind by the compiler, also inside LevelWorkersPart_8010C488
+A0J	8010c958	f_UpdateEntranceHintTimer	copy left behind by the compiler, also inside UpdateStrengthTowerInteriorEntranceActor
 A0J	8010cdcc	f_SpawnGoldenPowderPresentationActor	creates the actor run by f_UpdateGoldenPowderPresentationActor
+A0J	8010ce6c	f_QueueRenderOnly	read in the code
 A0J	8010ce8c	f_GoldenPowderPresentationPart_8010CE8C	used only by GoldenPowderPresentation
 A0J	8010ceec	f_GoldenPowderPresentationPart_8010CEEC	used only by GoldenPowderPresentation
 A0J	8010cf3c	f_GoldenPowderPresentationPart_8010CF3C	used only by GoldenPowderPresentation
@@ -2410,14 +3092,18 @@ A0J	8010d1f0	f_GoldenPowderPresentationPart_8010D1F0	used only by GoldenPowderPr
 A0K	801095c8	f_UpdateMovementHintsActor	shows the movement hint for what Tomba touches
 A0K	80109788	f_SpawnMovementHintsActor	creates the actor run by f_UpdateMovementHintsActor
 A0K	801097dc	f_AreaTombaContactsPart_801097DC	used only by AreaTombaContacts
+A0K	8010996c	f_HandleTombaTalkingNpcContact	copy left behind by the compiler, also inside AreaTombaContactsPart_801097DC
+A0K	80109ac8	f_HandleTombaItemUseContact	read in the code
 A0K	80109c0c	f_AreaTombaContactsPart_80109C0C	used only by AreaTombaContacts
 A0K	80109dbc	f_DispatchTombaObjectContacts	goes through the contact lists
 A0K	8010a1f8	f_DispatchAreaTombaContacts	area of f_DispatchCurrentAreaTombaContacts
+A0K	8010a498	f_DoNothing	read in the code
 A0K	8010a4a0	f_AreaTombaContactsPart_8010A4A0	used only by AreaTombaContacts
 A0K	8010a62c	f_DispatchTombaObjectContacts_8010A62C	goes through the contact lists
 A0K	8010a6f0	f_DispatchTombaObjectContacts_8010A6F0	goes through the contact lists
 A0K	8010a828	f_StepAngleTowards	read in the code
 A0K	8010a99c	f_PlaceCameraAroundTomba	read in the code
+A0K	8010ab3c	f_UpdateBerryNutsFieldCamera	read in the code
 A0K	8010ad0c	f_UpdateCameraControllerInArea	area of f_UpdateCameraController
 A0K	8010b2f0	f_CameraControllerPart_8010B2F0	used only by CameraController
 A0K	8010b460	f_EnterAreaInterior	area of f_EnterCurrentAreaInterior
@@ -2425,7 +3111,10 @@ A0K	8010b468	f_LeaveAreaInterior	area of f_LeaveCurrentAreaInterior
 A0K	8010b470	f_PlaceCameraBehindTomba	copy of f_PlaceCameraBehindTomba
 A0K	8010b54c	f_CameraControllerInAreaPart_8010B54C	used only by CameraControllerInArea
 A0K	8010b5ec	f_CameraControllerInAreaPart_8010B5EC	used only by CameraControllerInArea
+A0K	8010b6d0	f_FollowTombaWithCameraYaw	read in the code
+A0K	8010b744	f_SetVillageCameraDistance	copy left behind by the compiler, also inside UpdateCameraControllerInArea
 A0K	8010b760	f_TinyTombaVillagePlayerPart_8010B760	used only by TinyTombaVillagePlayer
+A0K	8010bb48	f_UpdateTinyTombaWalkSpeed	copy left behind by the compiler, also inside TinyTombaVillagePlayerPart_8010B760
 A0K	8010bd54	f_TinyTombaVillagePlayerPart_8010BD54	used only by TinyTombaVillagePlayer
 A0K	8010bef8	f_TinyTombaVillagePlayerPart_8010BEF8	used only by TinyTombaVillagePlayer
 A0K	8010c160	f_TinyTombaVillagePlayerPart_8010C160	used only by TinyTombaVillagePlayer
@@ -2438,6 +3127,7 @@ A0K	8010cc34	f_UpdateTinyTombaVillagePlayerState4_30	state of f_UpdateTinyTombaV
 A0K	8010cd70	f_TinyTombaVillagePlayerPart_8010CD70	used only by TinyTombaVillagePlayer
 A0K	8010d3c4	f_UpdateTinyTombaVillagePlayerState4_36	state of f_UpdateTinyTombaVillagePlayerState4: +4 = 4, +5 = 36
 A0K	8010d550	f_UpdateTinyTombaVillagePlayerState4_37	state of f_UpdateTinyTombaVillagePlayerState4: +4 = 4, +5 = 37
+A0K	8010d750	f_WalkTombaToFixedSpot	read in the code
 A0K	8010de18	f_TinyTombaVillagePlayerPart_8010DE18	used only by TinyTombaVillagePlayer
 A0K	8010e0f4	f_TinyTombaVillagePlayerPart_8010E0F4	used only by TinyTombaVillagePlayer
 A0K	8010e3b8	f_TinyTombaVillagePlayerPart_8010E3B8	used only by TinyTombaVillagePlayer
@@ -2447,6 +3137,9 @@ A0K	8010eb6c	f_TinyTombaVillagePlayerPart_8010EB6C	used only by TinyTombaVillage
 A0K	8010ed6c	f_UpdateTinyTombaVillagePlayerState1	state of f_UpdateTinyTombaVillagePlayer: +4 = 1
 A0K	8010ef80	f_UpdateTinyTombaVillagePlayerState4	state of f_UpdateTinyTombaVillagePlayer: +4 = 4
 A0K	8010f7b0	f_ClampPointToBerryNutsField	read in the code
+A0K	8010f830	f_UpdateTombaWaitForPause	copy left behind by the compiler, also inside UpdateTinyTombaVillagePlayerState1
+A0K	801100b4	f_IsBerryNutsFieldFlagClear	read in the code
+A0K	8011014c	f_UpdateApLockedBlockActor	read in the code
 A0K	80110938	f_RunBerryNutsPauseMenu	read in the code
 A0K	80111074	f_UpdateTinyMouseVillageEntranceActor_80111074	its model is a whole room, name from the Ghidra project
 A0K	80111e70	f_TinyMouseRewardHintPresentationPart_80111E70	used only by TinyMouseRewardHintPresentation
@@ -2466,12 +3159,17 @@ A0K	801125fc	f_TinyMouseVillageRewardPart_801125FC	used only by TinyMouseVillage
 A0K	8011273c	f_TinyMouseVillageRewardPart_8011273C	used only by TinyMouseVillageReward
 A0K	801127c0	f_TinyMouseVillageRewardPart_801127C0	used only by TinyMouseVillageReward
 A0K	80112810	f_TinyMouseVillageRewardPart_80112810	used only by TinyMouseVillageReward
+A0K	80112f70	f_DoNothing_80112F70	read in the code
+A0K	80112f78	f_SpawnTinyTombaFootDust	copy left behind by the compiler, also inside UpdateTinyTombaVillageAvatarActor
+A0K	80114eac	f_CarryTombaWithNpcScriptStep	read in the code
 A0K	80114f1c	f_DrawOverlayGt3Batch	sends GT3 polygons
 A0K	8011562c	f_DrawOverlayGt4Batch	sends GT4 polygons
 A0K	80115f1c	f_DrawEnvironmentA0K	area of f_DrawCurrentAreaEnvironment
 A0K	801160a4	f_ActiveBerryNutsFieldEntriesPart_801160A4	used only by ActiveBerryNutsFieldEntries
+A0K	8011626c	f_DarkenColorByVillageDistance	copy left behind by the compiler, also inside ActiveBerryNutsFieldEntriesPart_801160A4
 A0K	801163e0	f_DrawOverlayGt3Batch_801163E0	sends GT3 polygons
 A0K	80116708	f_DrawOverlayGt4Batch_80116708	sends GT4 polygons
+A0K	80116ae8	f_ApplyDepthCueToColor	read in the code
 A0K	80116b14	f_DrawModelPrimitiveStreamForA0K	area of f_DrawModelPrimitiveStreamForCurrentArea
 A0K	80116b9c	f_CurrentAreaEnvironmentPart_80116B9C	used only by CurrentAreaEnvironment
 A0K	80116e68	f_CollectMeshCellsInTriangle	copy of f_CollectTrolleyMeshCellsInTriangle
@@ -2483,9 +3181,13 @@ A0K	8011778c	f_TinyTombaVillagePlayerPart_8011778C	used only by TinyTombaVillage
 A0K	80117b24	f_ProbeSceneGroundTriangles	copy of f_ProbeSceneGroundTriangles
 A0K	80117de8	f_ProbeSceneTriangleGrid	read in the code
 A0K	80118054	f_RunScriptStep	its step counter is the event script one (+0x78)
+A0L	80109208	f_LandTombaOnFloorLimit	copy left behind by the compiler, also inside CourageTowerTombaContactsPart_80109D28
+A0L	80109268	f_LandTombaOnInteriorFloor	read in the code
 A0L	801092d8	f_FindTombaSupportInteractionTargetInArea	area of f_FindTombaSupportInteractionTarget
 A0L	801092e8	f_TombaPlayerPart_801092E8	used only by TombaPlayer
+A0L	801094b8	f_SetEndingTombaPartModels	copy left behind by the compiler, also inside TombaPlayerPart_801092E8
 A0L	8010a680	f_UpdateCameraControllerInArea	area of f_UpdateCameraController
+A0L	8010a768	f_InitializeEndingCamera	copy left behind by the compiler, also inside UpdateCameraControllerInArea
 A0L	8010a7d0	f_EnterAreaInterior	area of f_EnterCurrentAreaInterior
 A0L	8010a7d8	f_LeaveAreaInterior	area of f_LeaveCurrentAreaInterior
 A0L	8010aa4c	f_DrawOverlayGt3Batch	sends GT3 polygons
@@ -2503,8 +3205,10 @@ A0L	8010be30	f_DrawEndingTiledBackground	read in the code
 A0L	8010c1d8	f_DrawOverlayGt4Batch_8010C1D8	sends GT4 polygons
 A0L	8010c7f4	f_DrawAreaEffect00	effect table, draw of number 0
 A0L	8010cf6c	f_UpdateAreaEffect00	effect table, update of number 0
+A0L	8010d058	f_AddDrawModeAtDepth	read in the code
 A0L	8010d460	f_EndingScriptControllerScriptStep_8010D460	called by the event script of EndingScriptController
 A0L	8010d474	f_EndingScriptControllerScriptStep_8010D474	called by the event script of EndingScriptController
+A0L	8010d558	f_RunEndingScriptThenRemove	copy left behind by the compiler, also inside UpdateEndingArea4Script
 A0L	8010d590	f_UpdateSteamColumnActor	steam from the pipes in the ending, same as in the Pipe Area
 A0L	8010d8f0	f_UpdateEndingZippoActor	character shown in the ending
 A0L	8010db44	f_EndingScriptControllerScriptStep_8010DB44	called by the event script of EndingScriptController
@@ -2513,9 +3217,14 @@ A0L	8010df90	f_EndingZippoScriptStep_8010DF90	called by the event script of Endi
 A0L	8010dfb4	f_EndingZippoScriptStep_8010DFB4	called by the event script of EndingZippo
 A0L	8010dfc4	f_EndingZippoScriptStep_8010DFC4	called by the event script of EndingZippo
 A0L	8010dfec	f_UpdateTabbyActor	handler of Tabby
+A0L	8010e3d4	f_SetTabbyAnimationSet	read in the code
+A0L	8010e438	f_SetTabbyAnimation1	read in the code
 A0L	8010e45c	f_TabbyPart_8010E45C	used only by Tabby
+A0L	8010e51c	f_StoreEndingValueScriptStep	read in the code
 A0L	8010e530	f_TabbyPart_8010E530	used only by Tabby
+A0L	8010e598	f_RunEndingScriptOnce	copy left behind by the compiler, also inside UpdateEndingArea2Script
 A0L	8010e5f0	f_TabbyPart_8010E5F0	used only by Tabby
+A0L	8010e650	f_UpdateTabbyFacingTomba	copy left behind by the compiler, also inside UpdateTabbyActor
 A0L	8010eb90	f_EndingCompletionBranchScriptStep_8010EB90	called by the event script of EndingCompletionBranch
 A0L	8010ebf0	f_EndingCompletionBranchScriptStep_8010EBF0	called by the event script of EndingCompletionBranch
 A0L	8010ec30	f_WinScriptStep_8010EC30	called by the event script of Win
@@ -2530,6 +3239,7 @@ A0L	8010ff10	f_UpdateEndingKomaActor	character shown in the ending
 A0L	80110094	f_UpdateEndingImaActor	character shown in the ending
 A0L	80110218	f_UpdateEndingRiomaActor	character shown in the ending
 A0L	8011039c	f_UpdateEndingPhamActor	character shown in the ending
+A0L	80110548	f_UpdateEndingSisterActor	copy left behind by the compiler, also inside UpdateEndingRiomaActor
 A0L	80110774	f_LoadAreaAudioResourcesA0L	area of f_LoadAreaAudioResources
 A0L	801107dc	f_EndingPropPart_801107DC	used only by EndingProp
 A0L	80110918	f_EndingPropPart_80110918	used only by EndingProp
@@ -2551,6 +3261,7 @@ A0L	80111f3c	f_SpawnEndingPropActor	creates the actor run by f_UpdateEndingPropA
 A0L	80111fa4	f_EndingPropPart_80111FA4	used only by EndingProp
 A0L	8011208c	f_EndingPropPart_8011208C	used only by EndingProp
 A0L	80112130	f_EndingPropPart_80112130	used only by EndingProp
+A0L	80112180	f_MarkActorVisible	read in the code
 A0L	801122b4	f_RunScriptStep	its step counter is the event script one (+0x78)
 A0L	80112660	f_PlayEndingMovie	read in the code
 A0L	80112cdc	f_DecodeNextEndingStrFramePart_80112CDC	used only by DecodeNextEndingStrFrame
@@ -2584,6 +3295,7 @@ BOOT	800145b4	f_EncodeGpuDrawAreaBottomRightCommand	copy of f_EncodeGpuDrawAreaB
 BOOT	8001464c	f_EncodeGpuDrawOffsetCommand	read in the code
 BOOT	80014668	f_EncodeGpuTextureWindowCommand	copy of f_EncodeGpuTextureWindowCommand
 BOOT	800146e8	f_ReadGpuStatus	read in the code
+BOOT	80014700	f_ClearOrderingTableByDma	read in the code
 BOOT	800147e0	f_FillVramRectangle	copy of f_FillVramRectangle
 BOOT	80014a10	f_TransferImageToVram	copy of f_TransferImageToVram
 BOOT	80014c4c	f_TransferImageFromVram	copy of f_TransferImageFromVram
@@ -2744,6 +3456,7 @@ MAIN	80022a80	f_DispatchCurrentAreaTombaContacts	read in the code
 MAIN	80022ac8	f_ApplyActiveColliderPartImpact	read in the code
 MAIN	80023238	f_AttachActorToTargetIfFree	read in the code
 MAIN	800232f4	f_ClampTombaHealthAtZero	read in the code
+MAIN	80023320	f_RecordActiveColliderHit	copy left behind by the compiler, also inside ApplyActiveColliderImpactResponse
 MAIN	8002343c	f_SetActorHitReactionState5	read in the code
 MAIN	80023454	f_SetActorHitReactionState7	read in the code
 MAIN	80023470	f_SetActorHitReactionState8	read in the code
@@ -2820,10 +3533,21 @@ MAIN	8002dbe4	f_DrawTransientEffect26	effect table, draw of number 26
 MAIN	8002dd88	f_DrawTransientEffect27	effect table, draw of number 27
 MAIN	8002df68	f_DrawTransientEffect28	effect table, draw of number 28
 MAIN	8002e1e8	f_UpdateTransientEffect30	effect table, update of number 30
+MAIN	8002e458	f_DrawTwoSizeQuadEffect	read in the code
+MAIN	8002e680	f_DrawEllipseRing	read in the code
+MAIN	8002ecd8	f_DrawSpinningRingEffect	read in the code
 MAIN	8002ef58	f_UpdateTransientEffect32	effect table, update of number 32
 MAIN	8002f230	f_UpdateTransientEffect33	effect table, update of number 33
 MAIN	8002f36c	f_DrawTransientEffect34	effect table, draw of number 34
+MAIN	8002f738	f_UpdateHealthDrainEffect	read in the code
+MAIN	8002f8dc	f_DrawHealthDrainRibbon	read in the code
+MAIN	8002fc40	f_UpdateRobeHitEffectShort	read in the code
+MAIN	8002fdd0	f_DrawRobeHitEffectQuads	read in the code
+MAIN	800300d8	f_UpdateRobeHitEffectLong	read in the code
+MAIN	80030264	f_DrawRobeHitEffectBurst	read in the code
 MAIN	800308c0	f_UpdateTransientEffect42	effect table, update of number 42
+MAIN	80030a3c	f_UpdateWeaponSparkleEffect	read in the code
+MAIN	80030d68	f_DrawFourQuadFadeEffect	read in the code
 MAIN	80031ac4	f_SetEffectTransformRotatedX	read in the code
 MAIN	80031d24	f_SetEffectTransformRotatedY	read in the code
 MAIN	80031f84	f_GeyserPart_80031F84	used only by Geyser
@@ -2841,7 +3565,9 @@ MAIN	80033080	f_DrawEffectSpriteAndModel	read in the code
 MAIN	800330ac	f_UpdateTransientEffect06	effect table, update of number 6
 MAIN	80033278	f_UpdateTransientEffect35	effect table, update of number 35
 MAIN	80033380	f_UpdateTransientEffect26	effect table, update of number 26
+MAIN	80033450	f_UpdateGrowingRingEffect	read in the code
 MAIN	80033560	f_UpdateTransientEffect34	effect table, update of number 34
+MAIN	80033630	f_UpdateSixFrameEffect	read in the code
 MAIN	800336dc	f_PauseMenuFramePart_800336DC	used only by PauseMenuFrame
 MAIN	8003499c	f_UpdateConfiguredItemUseTargetState3	state of f_FindConfiguredItemUseTarget: +area = 3
 MAIN	80037894	f_PauseMenuItemsTabPart_80037894	used only by PauseMenuItemsTab
@@ -2902,6 +3628,7 @@ MAIN	8004cc88	f_Class5ActorRenderQueuePart_8004CC88	used only by Class5ActorRend
 MAIN	8004d0d4	f_TestPlacementAlreadyCollected	read in the code
 MAIN	8004d298	f_EvilPigDefeatAndRewardPart_8004D298	used only by EvilPigDefeatAndReward
 MAIN	8004d8b0	f_GameOverPart_8004D8B0	used only by GameOver
+MAIN	8004dbb0	f_IsItemMenuClosed	read in the code
 MAIN	8004dbc0	f_GetPauseMenuItemEffectId	read in the code
 MAIN	8004dc84	f_SpawnPauseMenuItemEffect	read in the code
 MAIN	8004dd90	f_UpdateHealthItemGrant	read in the code
@@ -3011,6 +3738,7 @@ MAIN	8006e228	f_CameraControllerPart_8006E228	used only by CameraController
 MAIN	8006e294	f_SnapCameraPositionAndRebuildViewTransform	read in the code
 MAIN	8006e2fc	f_CameraControllerPart_8006E2FC	used only by CameraController
 MAIN	8006e360	f_CameraControllerPart_8006E360	used only by CameraController
+MAIN	8006e464	f_UpdateCameraLookAhead	read in the code
 MAIN	8006e918	f_SetCameraTargetBesideTomba	read in the code
 MAIN	8006ea7c	f_CameraControllerPart_8006EA7C	used only by CameraController
 MAIN	8006ef38	f_UpdateOrbitingCamera	read in the code
@@ -3054,6 +3782,7 @@ MAIN	80077acc	f_TestPointVisibilityAndQueueActor	read in the code
 MAIN	80077d64	f_PromoteNextPopupRequestPart_80077D64	used only by PromoteNextPopupRequest
 MAIN	80077d8c	f_UpdateTwoPartSound	read in the code
 MAIN	80077e3c	f_TombaGroundMovementAnimationPart_80077E3C	used only by TombaGroundMovementAnimation
+MAIN	80078738	f_GetWarpSectionFlags	copy left behind by the compiler, also inside GetWarpSectionDisplayName
 MAIN	80078770	f_PauseMenuEquipmentIconPart_80078770	used only by PauseMenuEquipmentIcon
 MAIN	80079014	f_QueueSmallVramUpload	read in the code
 MAIN	800794c8	f_UpdateDemoInputPlayback	read in the code
@@ -3188,9 +3917,15 @@ OPN	8018ab78	f_AimOpeningCameraAtPathPoint	read in the code
 OPN	8018ac84	f_FollowOpeningCameraPath	read in the code
 OPN	8018b924	f_UpdateOpeningCamera	read in the code
 OPN	8018bd30	f_UpdateOpeningTombaAction	read in the code
+OPN	8018be40	f_WaitForOpeningTombaAnimation	read in the code
+OPN	8018bf08	f_UpdateOpeningCharacterScene	read in the code
+OPN	8018c574	f_UpdateOpeningItemHandover	read in the code
 OPN	8018c7d8	f_SpawnOpeningChildActor	read in the code
+OPN	8018c820	f_UpdateOpeningModelPartHinge	read in the code
 OPN	8018ca1c	f_BreakOpeningModelPartsInTurn	read in the code
 OPN	8018ccfc	f_BreakOpeningModelPart	read in the code
+OPN	8018cdc4	f_WaitForOpeningModelBreak	read in the code
+OPN	8018ce40	f_RunOpeningCharacterTurnScript	read in the code
 SOP	80109164	f_LoadStoryIntroDataWorker	read in the code
 SOP	801092b4	f_UpdateStoryIntroFrame	read in the code
 SOP	80109450	f_UpdateStoryIntro	read in the code

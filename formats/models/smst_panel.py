@@ -35,8 +35,8 @@ class SMSTPanel(QWidget):
     """Part list beside the 3D view.
 
     The file has no names for parts, so the columns show what can be measured: number of polygons,
-    size, and offset in the blob. Unticking a row hides the part and selecting it fades the others,
-    which is how to find out what it is.
+    size, and offset in the blob. Unticking a row hides the part and selecting it draws a line around
+    it, which is how to find out what it is.
     """
 
     def __init__(self, viewer: SMSTViewer, parent=None):
@@ -87,10 +87,11 @@ class SMSTPanel(QWidget):
         # the export.
         self.img_written = None
 
-        show_all = QPushButton(_tr("Show all"), self)
-        show_all.clicked.connect(self._show_all)
-        isolate = QPushButton(_tr("Isolate selected"), self)
-        isolate.clicked.connect(self._isolate_selected)
+        # Both change only which parts are visible, and are off when they would do nothing.
+        self.show_all = QPushButton(_tr("Show all"), self)
+        self.show_all.clicked.connect(self._show_all)
+        self.isolate = QPushButton(_tr("Isolate selected"), self)
+        self.isolate.clicked.connect(self._isolate_selected)
         self.migrate = QPushButton(_tr("Textures..."), self)
         self.migrate.setToolTip(
             _tr(
@@ -104,8 +105,8 @@ class SMSTPanel(QWidget):
 
         buttons = QHBoxLayout()
         buttons.setContentsMargins(0, 0, 0, 0)
-        buttons.addWidget(show_all)
-        buttons.addWidget(isolate)
+        buttons.addWidget(self.show_all)
+        buttons.addWidget(self.isolate)
         buttons.addWidget(self.migrate)
 
         self.details = QLabel(_tr("Click a polygon in the view."), self)
@@ -190,6 +191,7 @@ class SMSTPanel(QWidget):
         self.viewer.set_hidden_groups(())
         self.viewer.set_highlighted_group(None)
         self._show_polygon(None)
+        self._update_buttons()
 
     def _on_item_changed(self, item):
         if self._filling:
@@ -202,6 +204,13 @@ class SMSTPanel(QWidget):
         self.viewer.set_group_hidden(
             item.data(Qt.ItemDataRole.UserRole), item.checkState() != Qt.CheckState.Checked
         )
+        self._update_buttons()
+
+    def _update_buttons(self):
+        hidden, part = self.viewer.hidden_groups, self.viewer.highlighted_group
+        others = {group.index for group in self.viewer.groups} - {part}
+        self.show_all.setEnabled(bool(hidden))
+        self.isolate.setEnabled(part is not None and hidden != others)
 
     def _content(self):
         """The identity of the model on screen: a hash of its bytes, used as the key for part names.
@@ -234,10 +243,12 @@ class SMSTPanel(QWidget):
         rows = self.table.selectionModel().selectedRows()
         if not rows:
             self.viewer.set_highlighted_group(None)
+            self._update_buttons()
             return
         item = self.table.item(rows[0].row(), PART_COLUMN)
         index = item.data(Qt.ItemDataRole.UserRole)
         self.viewer.set_highlighted_group(index)
+        self._update_buttons()
         polygon = self.viewer.picked_polygon()
         if polygon is not None and polygon["group"] != index:
             self.viewer.drop_polygon()
@@ -445,7 +456,7 @@ class SMSTPanel(QWidget):
         """
         self._show_polygon(polygon_index)
         if group is None:
-            self._show_all()
+            self.table.clearSelection()
             return
         self._filling = True
         for row in range(self.table.rowCount()):
@@ -486,15 +497,8 @@ class SMSTPanel(QWidget):
         self.texture.show_polygon(polygon)
 
     def _show_all(self):
-        # Two things make a part invisible: its tick, and the highlight
-        # that fades everything except the selected row. Clearing only
-        # the ticks left a selected model still faded, which read as the
-        # button doing nothing at all.
+        """Tick every part. The selection stays."""
         self._set_checks(lambda _row: True)
-        self.table.clearSelection()
-        self.viewer.set_highlighted_group(None)
-        self.viewer.drop_polygon()
-        self._show_polygon(None)
 
     def _isolate_selected(self):
         rows = {index.row() for index in self.table.selectionModel().selectedRows()}
@@ -513,3 +517,4 @@ class SMSTPanel(QWidget):
                 hidden.add(item.data(Qt.ItemDataRole.UserRole))
         self._filling = False
         self.viewer.set_hidden_groups(hidden)
+        self._update_buttons()

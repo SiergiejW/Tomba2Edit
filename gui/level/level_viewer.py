@@ -26,6 +26,7 @@ from game.visuals import depth_cue
 from formats.audio import transport_icons
 from gui.widgets.camera_controls import GLIDE_FRAMES, LEVEL_HEADING, LEVEL_PITCH, scene_of
 from formats.models.smst_viewer import SMSTViewer, WEIGHTS
+from gui.widgets import silhouette
 from gui import gl_profile, gl_draw
 from gui import theme
 from gui.widgets import collision_overlay, polygon_pick
@@ -51,10 +52,7 @@ SELECTION_WIDTH = 2.0
 # A selection box is drawn in the colour of its instance (level_scene.instance_color), and the box
 # around one part in white.
 #
-# An object with geometry gets an outline instead: its shape goes into the stencil buffer and is
-# drawn again in the class colour, moved OUTLINE_WIDTH pixels each way, outside that shape only.
-OUTLINE_WIDTH = 2.0
-OUTLINE_STEPS = 16
+# An object with geometry gets a silhouette in the class colour instead (gui/widgets/silhouette.py).
 PART_COLOR = (1.0, 1.0, 1.0)
 # The object's own ring while one of its parts is picked.
 PARENT_OUTLINE = (0.55, 0.55, 0.55)
@@ -1360,29 +1358,20 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
         from gui.level.scene.instance import instance_color
 
         mesh, billboard = self.shader_program, self.sprite_program
-        width, height = max(self.width(), 1), max(self.height(), 1)
         textured = self.texture_mode_enabled and bool(self.vram_raw_bytes) and self.index_texture is not None
         camera = self._camera_axes()
         part_spans = self._selected_part_spans(instance) if ranges and index == self.selected else []
         state = {"colour": QVector3D(*instance_color(instance)), "keep": []}
 
-        offsets = [
-            QVector2D(
-                math.cos(step * 2 * math.pi / OUTLINE_STEPS) * distance * 2 / width,
-                math.sin(step * 2 * math.pi / OUTLINE_STEPS) * distance * 2 / height,
-            )
-            for distance in (OUTLINE_WIDTH * 0.5, OUTLINE_WIDTH)
-            for step in range(OUTLINE_STEPS)
-        ]
+        offsets = silhouette.offsets(self.width(), self.height())
 
-        def draw_mesh(offset, instanced=False):
+        def draw_mesh(instanced):
             if not ranges or not mesh.bind():
                 return
             mesh.setUniformValue("useFlat", True)
             mesh.setUniformValue("flatColor", state["colour"])
             mesh.setUniformValue("useTextures", textured)
             mesh.setUniformValue("texelClass", 0)
-            mesh.setUniformValue("clipOffset", offset)
             mesh.setUniformValue("outlineInstances", instanced)
             if instanced:
                 mesh.setUniformValueArray("outlineOffsets", offsets)
@@ -1416,7 +1405,7 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
             mesh.setUniformValue("outlineInstances", False)
             mesh.release()
 
-        def draw_billboards(offset, instanced=False):
+        def draw_billboards(instanced):
             if not sprites or part_spans or self.sprite_texture is None or not billboard.bind():
                 return
             right, up = camera
@@ -1426,7 +1415,6 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
             billboard.setUniformValue("atlas", 0)
             billboard.setUniformValue("useFlat", True)
             billboard.setUniformValue("flatColor", state["colour"])
-            billboard.setUniformValue("clipOffset", offset)
             billboard.setUniformValue("outlineInstances", instanced)
             if instanced:
                 billboard.setUniformValueArray("outlineOffsets", offsets)
@@ -1444,45 +1432,20 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
             billboard.setUniformValue("outlineInstances", False)
             billboard.release()
 
-        def draw(offset, instanced=False):
-            draw_mesh(offset, instanced)
-            draw_billboards(offset, instanced)
+        def draw(instanced):
+            draw_mesh(instanced)
+            draw_billboards(instanced)
 
         def ring(colour, keep):
-            """One silhouette, masked then ringed."""
             state["colour"], state["keep"] = colour, keep
-            GL.glClear(GL.GL_STENCIL_BUFFER_BIT)
-            GL.glStencilFunc(GL.GL_ALWAYS, 1, 0xFF)
-            GL.glStencilOp(GL.GL_KEEP, GL.GL_KEEP, GL.GL_REPLACE)
-            GL.glColorMask(GL.GL_FALSE, GL.GL_FALSE, GL.GL_FALSE, GL.GL_FALSE)
-            draw(QVector2D(0.0, 0.0))
-            GL.glColorMask(GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE)
-            # The same shapes shifted every way, where the silhouette is not.
-            GL.glStencilFunc(GL.GL_NOTEQUAL, 1, 0xFF)
-            GL.glStencilOp(GL.GL_KEEP, GL.GL_KEEP, GL.GL_KEEP)
-            draw(QVector2D(0.0, 0.0), instanced=True)
+            silhouette.ring(draw)
 
-        depth = GL.glIsEnabled(GL.GL_DEPTH_TEST)
-        cull = GL.glIsEnabled(GL.GL_CULL_FACE)
-        blend = GL.glIsEnabled(GL.GL_BLEND)
-        GL.glDisable(GL.GL_DEPTH_TEST)
-        GL.glDisable(GL.GL_CULL_FACE)
-        GL.glDisable(GL.GL_BLEND)
-        GL.glClearStencil(0)
-        GL.glEnable(GL.GL_STENCIL_TEST)
-        GL.glStencilMask(0xFF)
-        if part_spans:
-            ring(QVector3D(*PARENT_OUTLINE), [])
-            ring(QVector3D(*instance_color(instance)), part_spans)
-        else:
-            ring(QVector3D(*instance_color(instance)), [])
-        GL.glDisable(GL.GL_STENCIL_TEST)
-        if depth:
-            GL.glEnable(GL.GL_DEPTH_TEST)
-        if cull:
-            GL.glEnable(GL.GL_CULL_FACE)
-        if blend:
-            GL.glEnable(GL.GL_BLEND)
+        with silhouette.stencil():
+            if part_spans:
+                ring(QVector3D(*PARENT_OUTLINE), [])
+                ring(QVector3D(*instance_color(instance)), part_spans)
+            else:
+                ring(QVector3D(*instance_color(instance)), [])
         # The caller finishes with the mesh shader bound.
         mesh.bind()
         gl_draw.check_errors()
