@@ -1626,6 +1626,12 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
             self.shader_program.setUniformValue("alpha", 1.0)
             self.origin_axes.draw(radius)
         self.shader_program.release()
+        if not self.transparent_background:
+            # Blending leaves holes in the alpha, which show as wrong colours.
+            GL.glColorMask(GL.GL_FALSE, GL.GL_FALSE, GL.GL_FALSE, GL.GL_TRUE)
+            GL.glClearColor(0.0, 0.0, 0.0, 1.0)
+            GL.glClear(GL.GL_COLOR_BUFFER_BIT)
+            GL.glColorMask(GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE)
 
     def _draw_between_passes(self):
         """Hook for a view that draws its own objects between the solid and the blended faces. It
