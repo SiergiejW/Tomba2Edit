@@ -6321,7 +6321,6 @@ STRINGS = {
     'Climb up': 'Wspinanie w górę',
     'Cry in place': 'Płacz w miejscu',
     'Cry while moving': 'Płacz w ruchu',
-    'Click a part in bold to open it': 'Kliknięcie pogrubionego fragmentu otwiera go',
     'Nothing moves: the routine waits for something that does not happen in the preview.': 'Nic się nie rusza: procedura czeka na coś, co w podglądzie się nie dzieje.',
     'Double-click to open it': 'Kliknij dwukrotnie, aby otworzyć',
     'Grapple release flip': 'Salto po puszczeniu haka',

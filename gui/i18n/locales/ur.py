@@ -6281,7 +6281,6 @@ STRINGS = {
     'Climb up': 'اوپر چڑھنا',
     'Cry in place': 'ایک جگہ رونا',
     'Cry while moving': 'چلتے ہوئے رونا',
-    'Click a part in bold to open it': 'موٹے حروف والے حصے پر کلک کر کے اسے کھولیں',
     'Nothing moves: the routine waits for something that does not happen in the preview.': 'کچھ حرکت نہیں کرتا: روٹین کسی ایسی چیز کا انتظار کر رہی ہے جو پیش نظارہ میں نہیں ہوتی۔',
     'Double-click to open it': 'کھولنے کے لیے ڈبل کلک کریں',
     'Grapple release flip': 'ہک چھوڑنے کی قلابازی',

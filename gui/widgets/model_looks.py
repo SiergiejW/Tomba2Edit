@@ -89,7 +89,7 @@ class ModelLooks:
 
     def _show_texts(self, on):
         for label in (self.viewer.stats_label, self.viewer.controls_label):
-            label.setVisible(on)
+            label.setVisible(on and not getattr(self.viewer, 'without_texts', False))
 
     @property
     def lines_only(self):

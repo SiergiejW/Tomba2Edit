@@ -6310,7 +6310,6 @@ STRINGS = {
     'Climb up': 'Hochklettern',
     'Cry in place': 'Weinen im Stehen',
     'Cry while moving': 'Weinen in Bewegung',
-    'Click a part in bold to open it': 'Klick auf einen fett gedruckten Teil öffnet ihn',
     'Nothing moves: the routine waits for something that does not happen in the preview.': 'Nichts bewegt sich: Die Routine wartet auf etwas, das in der Vorschau nicht passiert.',
     'Double-click to open it': 'Zum Öffnen doppelklicken',
     'Grapple release flip': 'Salto beim Loslassen des Hakens',

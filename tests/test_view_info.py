@@ -59,6 +59,35 @@ class ViewInfoTest(unittest.TestCase):
         cc.place_info(self.stats, self.hint, 1000, 500)
         self.assertEqual(self.hint.text(), 'd\ncc\neeeeee')
 
+    def test_level_camera_text_is_live_without_relaying_out_the_editor(self):
+        from gui.level.level_viewer import LevelViewer
+
+        view = LevelViewer(self.box)
+        # Match the transparent background of QLabel#viewerOverlay in gui/theme.py.
+        view.setStyleSheet('QLabel#viewerOverlay { background-color: transparent; }')
+        view.resize(1500, 800)
+        view.info_action.setChecked(True)
+        view.views.choose(5)
+        stats, hint = view.stats_label, view.controls_label
+        # A hidden child of the main window still prepares the editor's layout
+        # on grab(). Only the layout window should own the rasterized labels.
+        for label in (stats, hint):
+            self.assertIsNot(label.window(), view.window())
+            self.assertTrue(label.window().isHidden())
+            self.assertFalse(label.isHidden())
+        view._update_stats_label()
+        first = stats.graphicsEffect().pixmap()
+        controls = hint.graphicsEffect().pixmap()
+        self.assertFalse(first.isNull())
+        view.camera_controls.camera_angle_h += 12
+        view._update_stats_label()
+        self.assertNotEqual(first.toImage(), stats.graphicsEffect().pixmap().toImage())
+        self.assertEqual(controls.cacheKey(), hint.graphicsEffect().pixmap().cacheKey())
+        for mode in (6, 0, 5):
+            view.views.choose(mode)
+            self.assertEqual(stats.isHidden(), mode != 5)
+            self.assertEqual(hint.isHidden(), mode != 5)
+
 
 if __name__ == '__main__':
     unittest.main()

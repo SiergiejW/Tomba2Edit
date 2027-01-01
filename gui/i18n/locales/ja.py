@@ -6293,7 +6293,6 @@ STRINGS = {
     'Climb up': 'つかまって登る',
     'Cry in place': 'その場で泣く',
     'Cry while moving': '動きながら泣く',
-    'Click a part in bold to open it': '太字の部分をクリックすると開きます',
     'Nothing moves: the routine waits for something that does not happen in the preview.': '何も動きません。ルーチンは、プレビューでは起こらないことを待っています。',
     'Double-click to open it': 'ダブルクリックで開く',
     'Grapple release flip': 'グラップルを離して宙返り',

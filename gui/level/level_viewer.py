@@ -19,7 +19,7 @@ from OpenGL import GL
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QAction, QActionGroup, QColor, QIcon, QVector2D, QVector3D
 from PyQt6.QtOpenGL import QOpenGLBuffer, QOpenGLShader, QOpenGLVertexArrayObject
-from PyQt6.QtWidgets import QStyle, QToolBar
+from PyQt6.QtWidgets import QStyle, QToolBar, QWidget
 
 from game.simulation import walks
 from game.visuals import depth_cue
@@ -155,6 +155,17 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
                 action.setText(_tr("Frame Level"))
                 self.frame_action = action
         self.controls_label.setText(controls_text())
+        # Keep Qt's font metrics, translation and wrapping, but never dirty the
+        # main window's backing store for a change of camera coordinates.
+        # QWidget.grab() prepares the layout of its containing window, even
+        # when hidden. Give the two labels their own offscreen layout root.
+        self._info_layout = QWidget(self, Qt.WindowType.Tool)
+        self._info_layout.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        self._info_layout.hide()
+        for label in (self.stats_label, self.controls_label):
+            label.setParent(self._info_layout)
+            label.graphicsEffect().setEnabled(False)
+            label.show()
 
         # Progress of a load, and the result of an edit.
         from gui.level.drawing.status_stack import StatusStack
@@ -2323,10 +2334,37 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
 
     def _place_labels(self):
         super()._place_labels()
+        self._stats_widths = None
+        # Text can change on the trailing stats timer after navigation stops.
+        self.update()
         if getattr(self, "status", None) is not None:
             self.status.place()
         if getattr(self, "busy_ring", None) is not None:
             self.busy_ring.place()
+
+    def _set_stats_text(self, text):
+        """A new tick or angle usually fits the exact same lines as the last one."""
+        label = self.stats_label
+        given, shown, order = getattr(label, "arranged", (None, None, ()))
+        if given == text:
+            return
+        if given and not label.wordWrap() and label.text() == shown:
+            lines = text.split("\n")
+            if len(lines) == len(order):
+                metrics = label.fontMetrics()
+                old = given.split("\n")
+                if self._stats_widths is None:
+                    self._stats_widths = [metrics.horizontalAdvance(line) for line in old]
+                if all(
+                    line == previous or metrics.horizontalAdvance(line) == width
+                    for line, previous, width in zip(lines, old, self._stats_widths)
+                ):
+                    shown = "\n".join(lines[i] for i in order)
+                    label.setText(shown)
+                    label.arranged = text, shown, order
+                    self.update()
+                    return
+        super()._set_stats_text(text)
 
     def _update_stats_label(self):
         """Counts the objects of the level, and how many of them can be drawn. The SMST viewer

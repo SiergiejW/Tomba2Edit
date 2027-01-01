@@ -6292,7 +6292,6 @@ STRINGS = {
     'Climb up': 'Մագլցում վերև',
     'Cry in place': 'Լաց տեղում',
     'Cry while moving': 'Լաց շարժվելիս',
-    'Click a part in bold to open it': 'Սեղմեք թավ մասի վրա՝ այն բացելու համար',
     'Nothing moves: the routine waits for something that does not happen in the preview.': 'Ոչինչ չի շարժվում․ ռուտինը սպասում է մի բանի, որը նախադիտման մեջ տեղի չի ունենում։',
     'Double-click to open it': 'Կրկնակի սեղմեք՝ բացելու համար',
     'Grapple release flip': 'Սալտո կեռիկը բաց թողնելիս',

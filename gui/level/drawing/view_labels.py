@@ -4,7 +4,7 @@ import time
 
 from OpenGL import GL
 from OpenGL.raw.GL.VERSION.GL_1_1 import glReadPixels as read_pixels_to_buffer
-from PyQt6.QtCore import QRect, QTimer, Qt
+from PyQt6.QtCore import QPoint, QRect, QTimer, Qt
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter
 from PyQt6.QtOpenGL import QOpenGLBuffer, QOpenGLPaintDevice
 import numpy as np
@@ -14,6 +14,7 @@ from gui import gl_draw
 from gui.level.drawing.map_symbols import Symbol, symbol_size
 from gui.level.drawing.view_constants import BADGE_REACH, UNIT_SCALE
 from gui.level.drawing.view_tags import FAR, distance_opacity
+from gui.widgets.halo import REACH
 
 
 EASE = 48 / 255  # the most a warp's text fades in one frame
@@ -280,8 +281,11 @@ class ViewLabelsMixin:
         tags = self.__dict__.get('_tag_overlay')
         tags = tags if tags is not None and tags.visible else None
         warps = getattr(self, '_warp_texts', ())
-        if not (badges or tags or warps):
+        info = [label for label in (self.stats_label, self.controls_label) if not label.isHidden() and label.text()]
+        if not (badges or tags or warps or info):
             return
+        # Build any changed raster text before starting the OpenGL painter.
+        pictures = [(label.pos() - QPoint(REACH, REACH), label.graphicsEffect().pixmap()) for label in info]
         ratio = self.devicePixelRatioF()
         device = QOpenGLPaintDevice(round(self.width() * ratio), round(self.height() * ratio))
         device.setDevicePixelRatio(ratio)
@@ -299,6 +303,9 @@ class ViewLabelsMixin:
                 tags.paint(painter)
             for label in warps:
                 label.paint(painter)
+            painter.setOpacity(1.0)
+            for position, picture in pictures:
+                painter.drawPixmap(position, picture)
         finally:
             painter.end()
             # What the painter changes and the level's drawing counts on.

@@ -6293,7 +6293,6 @@ STRINGS = {
     'Climb up': 'Omhoog klimmen',
     'Cry in place': 'Huilen op de plaats',
     'Cry while moving': 'Huilen tijdens het bewegen',
-    'Click a part in bold to open it': 'Klik op een vetgedrukt deel om het te openen',
     'Nothing moves: the routine waits for something that does not happen in the preview.': 'Er beweegt niets: de routine wacht op iets dat in het voorbeeld niet gebeurt.',
     'Double-click to open it': 'Dubbelklik om te openen',
     'Grapple release flip': 'Salto bij loslaten van de haak',

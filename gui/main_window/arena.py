@@ -10,6 +10,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QMatrix4x4
 
 from formats.models.smst_viewer import HALF, SMSTViewer, UNIT_SCALE, WEIGHTS
+from gui.widgets.busy_ring import BusyRing
 from gui.widgets.camera_controls import view_rotation
 
 
@@ -18,16 +19,26 @@ class Arena(SMSTViewer):
     ghost = frozenset()
     cards = {}  # {group: the point each of its vertices turns about, nan for a solid shape}
     fades = {}  # {group: the colour the game draws it in while it appears or vanishes}
+    without_texts = True  # too small for the camera's numbers and the list of its controls
     flat = False  # a picture of the screen is shown: no perspective and no floor
     _fading = None  # that of the group being drawn
     _faced = None  # what the cards were last turned for
 
     def __init__(self, parent):
         super().__init__(parent)
+        self.busy_ring = BusyRing(self)
         self.toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        self._place_labels()
+
+    def _place_labels(self):
         self.stats_label.hide()
         self.controls_label.hide()
-        self.setToolTip(self.controls_label.text())
+        if hasattr(self, 'busy_ring'):
+            self.busy_ring.place()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._place_labels()
 
     def _model_view_projection(self):
         if not self.flat:

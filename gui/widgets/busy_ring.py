@@ -22,13 +22,14 @@ class BusyRing(QWidget):
         self._timer.setInterval(TICK_MS)
         self._timer.timeout.connect(self._tick)
         self.busy, self._done_at = False, 0.0
+        self.painted = False  # since it began to turn
         self.hide()
 
     def set_busy(self, busy, done=True):
         """Turn, or stop: with the tick when it is `done`, at once when it failed."""
         if busy == self.busy:
             return
-        self.busy, self._done_at = busy, time.monotonic()
+        self.busy, self._done_at, self.painted = busy, time.monotonic(), False
         if busy or done:
             self.place()
             self.show()
@@ -60,6 +61,7 @@ class BusyRing(QWidget):
         self.move(MARGIN, max(0, bottom - SIZE))
 
     def paintEvent(self, _event):
+        self.painted = True
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         if not self.busy:

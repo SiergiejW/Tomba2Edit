@@ -6293,7 +6293,6 @@ STRINGS = {
     'Climb up': 'الصعود تسلقًا',
     'Cry in place': 'البكاء في المكان',
     'Cry while moving': 'البكاء أثناء الحركة',
-    'Click a part in bold to open it': 'انقر على جزء بخط عريض لفتحه',
     'Nothing moves: the routine waits for something that does not happen in the preview.': 'لا شيء يتحرك: ينتظر الروتين أمرًا لا يحدث في المعاينة.',
     'Double-click to open it': 'انقر نقرًا مزدوجًا للفتح',
     'Grapple release flip': 'شقلبة ترك الخطاف',

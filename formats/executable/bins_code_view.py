@@ -147,7 +147,6 @@ class BinsCodeView(QWidget):
         self.about.hide()
         self.code = CodeText()
         self.code.followed.connect(self._follow_link)
-        self.code.setToolTip(_tr('Click a part in bold to open it'))
         self.code.setReadOnly(True)
         self.code.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         font = QFont('Consolas')

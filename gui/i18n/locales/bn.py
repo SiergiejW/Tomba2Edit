@@ -6289,7 +6289,6 @@ STRINGS = {
     'Climb up': 'বেয়ে ওঠা',
     'Cry in place': 'এক জায়গায় কান্না',
     'Cry while moving': 'চলতে চলতে কান্না',
-    'Click a part in bold to open it': 'মোটা হরফের অংশে ক্লিক করলে তা খোলে',
     'Nothing moves: the routine waits for something that does not happen in the preview.': 'কিছুই নড়ে না: রুটিনটি এমন কিছুর অপেক্ষায় আছে যা প্রিভিউতে ঘটে না।',
     'Double-click to open it': 'খুলতে ডাবল-ক্লিক করুন',
     'Grapple release flip': 'গ্র্যাপল ছাড়ার ডিগবাজি',

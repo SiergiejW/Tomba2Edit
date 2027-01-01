@@ -11,7 +11,7 @@ from game.characters import dialogues, portrait, routine_run, sounds, tomba_move
 from game.native_code import game_names, routine_users
 from gui.i18n import tr as _tr
 from gui.level.scene.constants import PURIFIED_CHUNKS, PURIFIED_OFFSET
-from gui.main_window.load_sign import LoadSign
+from gui.widgets.busy_ring import BusyRing
 from gui.main_window.character_preview import CharacterPreview, Reader
 
 # Actors that start these characters' lines and are something else: the Holy Tree and a save stone.
@@ -169,8 +169,8 @@ def _role_name(area, role):
 
 
 class RoutinePreview(CharacterPreview):
-    def __init__(self, owner, sign=None):
-        super().__init__(owner, RoutineReader(), enemy=True, sign=sign)
+    def __init__(self, owner):
+        super().__init__(owner, RoutineReader(), enemy=True)
         self.area = None
         self.member_box.hide()
         self.bar.hide()
@@ -287,8 +287,6 @@ class RoutinePlayer(QWidget):
         bar = QHBoxLayout()
         bar.addWidget(self.button)
         bar.addWidget(self.auto)
-        self.sign = LoadSign()
-        bar.addWidget(self.sign)
         bar.addStretch(1)
         self.space = QWidget()
         layout = QVBoxLayout(self)
@@ -318,9 +316,10 @@ class RoutinePlayer(QWidget):
         """A routine of MAIN.EXE is run in the open level."""
         self.wait.stop()
         if self.preview is None:
-            self.sign.show_state(LoadSign.READING)
-            self.sign.repaint()  # the first 3D view takes a while
-            self.preview = RoutinePreview(self.window_, self.sign)
+            ring = BusyRing(self.space)  # the first 3D view takes a while
+            ring.set_busy(True)
+            ring.repaint()
+            self.preview = RoutinePreview(self.window_)
             self.layout().replaceWidget(self.space, self.preview)
             self.space.deleteLater()
             self.layout().setStretchFactor(self.preview, 1)

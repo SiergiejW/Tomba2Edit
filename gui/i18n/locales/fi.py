@@ -6293,7 +6293,6 @@ STRINGS = {
     'Climb up': 'Kiipeäminen ylös',
     'Cry in place': 'Itku paikallaan',
     'Cry while moving': 'Itku liikkeessä',
-    'Click a part in bold to open it': 'Avaa lihavoitu kohta napsauttamalla sitä',
     'Nothing moves: the routine waits for something that does not happen in the preview.': 'Mikään ei liiku: rutiini odottaa jotain, mitä esikatselussa ei tapahdu.',
     'Double-click to open it': 'Avaa kaksoisnapsautuksella',
     'Grapple release flip': 'Voltti koukusta irrottaessa',

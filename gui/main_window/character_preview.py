@@ -17,12 +17,11 @@ from game.characters import dialogues, portrait, screens, showcase, stats
 from gui.main_window.character_voice import sound_source, soundtrack
 from gui.i18n import label_compound
 from gui.i18n import tr as _tr
-from gui.main_window.load_sign import LoadSign
 from gui.level.events.decoders import VoiceDecode
 from gui.level.scene.constants import PURIFIED_CHUNKS
 
 SOUND_BUFFER = 44100 * 4 * 3 // 10  # 0.3 s: the window's thread fills it, and drawing holds that up
-PATIENCE = 25  # looks, 60 ms apart, for the sign to be painted
+PATIENCE = 25  # looks, 60 ms apart, for the ring to be painted
 REST = 30  # ticks a still character is shown after a line; only these repeat
 
 
@@ -183,8 +182,7 @@ class ReadJob(VoiceDecode):
 
 
 class CharacterPreview(QWidget):
-    def __init__(self, owner, reader, enemy=False, sign=None):
-        """`sign`: the LoadSign of the window around it, instead of its own."""
+    def __init__(self, owner, reader, enemy=False):
         super().__init__()
         self.owner, self.reader, self.enemy = owner, reader, enemy
         self.sink = self.audio_buffer = None
@@ -240,12 +238,7 @@ class CharacterPreview(QWidget):
         self.timeline.hide()
         self.note = QLabel()
         self.note.setWordWrap(True)
-        self.sign = sign or LoadSign()
-        text = QHBoxLayout()
-        if sign is None:
-            text.addWidget(self.sign, 0, Qt.AlignmentFlag.AlignTop)
-        text.addWidget(self.note, 1)
-        layout.addLayout(text)
+        layout.addWidget(self.note)
         self.timer = QTimer(self)
         self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.setInterval(16)
@@ -338,7 +331,7 @@ class CharacterPreview(QWidget):
         self.view.prepare_buffers()
         self.view.update()
         self.note.clear()
-        self.sign.show_state(LoadSign.IDLE)
+        self.view.busy_ring.set_busy(False, done=False)
 
     def _fail(self, text):
         """Show only `text`: an empty viewer would look like a fault."""
@@ -391,7 +384,8 @@ class CharacterPreview(QWidget):
         self._stop_sound()
         self.wanted = self.name, number, self._member(), action
         self.note.setText(_tr('Reading the model…'))
-        self.sign.show_state(LoadSign.READING)
+        self.view.show()
+        self.view.busy_ring.set_busy(True)
         self.patience = PATIENCE
         self._start()
 
@@ -400,8 +394,8 @@ class CharacterPreview(QWidget):
         if self.wanted is None or not self.isVisible():
             return
         self.patience -= 1
-        # The sign is painted first: the reader leaves the window little time.
-        if self.reader.busy or not self.sign.painted and self.patience > 0:
+        # The ring is painted first: the reader leaves the window little time.
+        if self.reader.busy or not self.view.busy_ring.painted and self.patience > 0:
             self.retry.start()
             return
         (name, number, member, action), self.wanted = self.wanted, None
@@ -444,13 +438,13 @@ class CharacterPreview(QWidget):
             return  # something else was selected meanwhile
         if isinstance(result, str):
             self.then = None
-            self.sign.show_state(LoadSign.IDLE)
+            self.view.busy_ring.set_busy(False, done=False)
             if action and self.result:
                 self.note.setText(result)
             else:
                 self._fail(result)
             return
-        self.sign.show_state(LoadSign.DONE)
+        self.view.busy_ring.set_busy(False)
         first = self.result is None
         speech = isinstance(action, Speech)
         # The camera stays from one line to the next.

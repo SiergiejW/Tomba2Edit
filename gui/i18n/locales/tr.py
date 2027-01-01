@@ -6293,7 +6293,6 @@ STRINGS = {
     'Climb up': 'Yukarı tırmanma',
     'Cry in place': 'Yerinde ağlama',
     'Cry while moving': 'Hareket ederken ağlama',
-    'Click a part in bold to open it': 'Kalın yazılmış bir bölümü açmak için tıklayın',
     'Nothing moves: the routine waits for something that does not happen in the preview.': 'Hiçbir şey hareket etmiyor: rutin, önizlemede gerçekleşmeyen bir şeyi bekliyor.',
     'Double-click to open it': 'Açmak için çift tıklayın',
     'Grapple release flip': 'Kancayı bırakınca takla',

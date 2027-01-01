@@ -6293,7 +6293,6 @@ STRINGS = {
     'Climb up': 'Klättra upp',
     'Cry in place': 'Gråta på stället',
     'Cry while moving': 'Gråta i rörelse',
-    'Click a part in bold to open it': 'Klicka på en del i fetstil för att öppna den',
     'Nothing moves: the routine waits for something that does not happen in the preview.': 'Inget rör sig: rutinen väntar på något som inte händer i förhandsvisningen.',
     'Double-click to open it': 'Dubbelklicka för att öppna',
     'Grapple release flip': 'Volt när kroken släpps',

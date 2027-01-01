@@ -6293,7 +6293,6 @@ STRINGS = {
     'Climb up': 'Подъём лазанием',
     'Cry in place': 'Плач на месте',
     'Cry while moving': 'Плач в движении',
-    'Click a part in bold to open it': 'Щёлкните по части, выделенной жирным, чтобы открыть её',
     'Nothing moves: the routine waits for something that does not happen in the preview.': 'Ничего не движется: подпрограмма ждёт того, что в предпросмотре не происходит.',
     'Double-click to open it': 'Двойной щелчок, чтобы открыть',
     'Grapple release flip': 'Сальто при отпускании крюка',

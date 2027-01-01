@@ -6293,7 +6293,6 @@ STRINGS = {
     'Climb up': 'Lezení nahoru',
     'Cry in place': 'Pláč na místě',
     'Cry while moving': 'Pláč za pohybu',
-    'Click a part in bold to open it': 'Kliknutím na tučnou část ji otevřete',
     'Nothing moves: the routine waits for something that does not happen in the preview.': 'Nic se nehýbe: rutina čeká na něco, co se v náhledu nestane.',
     'Double-click to open it': 'Otevřete dvojklikem',
     'Grapple release flip': 'Salto při puštění háku',

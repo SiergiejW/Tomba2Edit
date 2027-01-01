@@ -6295,7 +6295,6 @@ STRINGS = {
     'Climb up': 'Memanjat naik',
     'Cry in place': 'Menangis di tempat',
     'Cry while moving': 'Menangis sambil bergerak',
-    'Click a part in bold to open it': 'Klik bagian yang dicetak tebal untuk membukanya',
     'Nothing moves: the routine waits for something that does not happen in the preview.': 'Tidak ada yang bergerak: rutin menunggu sesuatu yang tidak terjadi di pratinjau.',
     'Double-click to open it': 'Klik dua kali untuk membukanya',
     'Grapple release flip': 'Salto saat melepas kait',

@@ -6293,7 +6293,6 @@ STRINGS = {
     'Climb up': 'Üles ronimine',
     'Cry in place': 'Paigal nutmine',
     'Cry while moving': 'Liikudes nutmine',
-    'Click a part in bold to open it': 'Klõpsa paksus kirjas osal, et see avada',
     'Nothing moves: the routine waits for something that does not happen in the preview.': 'Miski ei liigu: rutiin ootab midagi, mida eelvaates ei juhtu.',
     'Double-click to open it': 'Avamiseks topeltklõpsake',
     'Grapple release flip': 'Salto haagist lahti laskmisel',
