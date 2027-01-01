@@ -7,7 +7,7 @@ import numpy as np
 
 from formats.audio.sounds import sfx_uses
 from game.builds import game_build
-from game.characters import sounds
+from game.characters import audio, sounds
 from game.simulation import actor_sim as sim, actor_assembly
 from gui.level.scene.axes import VIEW_AXES
 from gui.level.scene.shapes import camera_facing_frames, drawn_model
@@ -274,10 +274,16 @@ class Take:
             if address:
                 self.held[address] = w.cpu.hooks.get(address)
                 w.cpu.hooks[address] = lambda cpu, only=pitched: self.sound(cpu, only)
+        for address, hook in audio.listen(w, self.played).items():
+            self.held[address] = before = w.cpu.hooks.get(address)
+            w.cpu.hooks[address] = audio.after(before, hook)
 
     def before(self):
         if self.hold:
             self.hold.before()
+
+    def played(self, number):
+        self.events.append((self.tick, number, 0, 0))
 
     def sound(self, cpu, pitched):
         if not self.drawing:

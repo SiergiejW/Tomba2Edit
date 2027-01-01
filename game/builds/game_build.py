@@ -740,6 +740,48 @@ def _unsettled(images, anchors=None):
     return out
 
 
+def _begins(words, n):
+    """Whether a routine starts at word n: it opens a frame, or another one returns before it."""
+    return words[n] >> 16 == 0x27BD and words[n] & 0x8000 or JR_RA in words[max(0, n - 3):n]
+
+
+def _settle_by_calls(images, unsettled):
+    """Pairs routines by the calls that line up, where the code alone gave no start or another routine's: a build
+    can have another beginning, for example an early return. They are taken out of `unsettled`."""
+    us_starts = {name: _starts(image.a, image.us_base, found) for (name, image), found in zip(images.items(), _targets(images).values())}
+    starts = {name: set(_starts(image.b, image.base, found)) for (name, image), found in zip(images.items(), _targets(images, us=False).values())}
+    votes = collections.defaultdict(collections.Counter)
+    for name, image in images.items():
+        for i, j in image.pairs.items():
+            if image.a[i] >> 26 == 3 and image.b[j] >> 26 == 3:
+                us, there = _jal(image.a[i], image.us_base), _jal(image.b[j], image.base)
+                votes[name if name != MAIN and image.holds(us) else MAIN, us][there] += 1
+    for name, image in images.items():
+        found = []
+        for us in us_starts[name]:
+            if not votes[name, us]:
+                continue
+            there, count = votes[name, us].most_common(1)[0]
+            i, j = (us - image.us_base) // 4, (there - image.base) // 4
+            paired, total = image.pairs.get(i), sum(votes[name, us].values())
+            if paired == j or there not in starts[name] or count * 2 <= total:
+                continue
+            if not (_begins(image.a, i) and _begins(image.b, j)):
+                continue  # data that looks like a call
+            near = any(0 < image.pairs.get(i + n, j) - j <= EARLY_RETURN for n in range(1, 9))
+            # A word or two can match by chance.
+            alike = paired is not None and sum(image.pairs.get(i + n) == paired + n for n in range(8))
+            settled = alike and alike >= 4 and image.base + paired * 4 in starts[name]
+            if near and not settled or count >= SURE_CALLS and count * 4 >= total * 3:
+                found.append((count, i, j, us))
+        for _count, i, j, us in sorted(found):  # of two for one routine, the one with more calls stays
+            image.pairs = {a: b for a, b in image.pairs.items() if b != j or a == i}
+            image.pairs[i] = j
+            image.starts.add(i)
+            if us in unsettled.get(name, ()):
+                unsettled[name].remove(us)
+
+
 class _Image:
     """One image of both builds, and the word pairs lining them up."""
 
@@ -769,6 +811,8 @@ def _starts(words, base, targets):
 
 
 JR_RA = 0x03E00008
+EARLY_RETURN = 24  # words that a build may have added at the start of a routine
+SURE_CALLS = 3  # calls that outweigh the comparison of the code
 # Rounds of routine realignment.
 CALL_ROUNDS = 3
 # How many of a routine's first words are compared, the minimum similarity, and how much better a
@@ -949,6 +993,7 @@ def generate(reference_dir, build_dir, name, out_dir=MAPS, anchors=None):
             images[image] = _Image(_words(_read(us_path)), US_OVERLAY_BASE, _words(_read(path)), loaded)
     _realign_routines(images, anchors)
     unsettled = _unsettled(images, anchors)
+    _settle_by_calls(images, unsettled)
 
     tables = {}
     main_votes = collections.defaultdict(collections.Counter)

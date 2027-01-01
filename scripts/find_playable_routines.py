@@ -7,7 +7,8 @@ DISC_FOLDER holds the files of the US disc. Every actor of a level runs from man
 that run are noted. A routine is shown with the first actor that looks or sounds different without it. One
 that no actor needs is then tried as in the program, which also calls it directly. Routines that already
 have an actor in the table are skipped, except with --all. The menus, the messages and the level itself, which
-the game draws without an actor, are tried in between.
+the game draws without an actor, are tried in between, each routine first on the screen that the table had for it:
+the screens with arguments (see screens.find) were written into the table by hand.
 
 What is left gets no preview. The reasons go to routines_without_preview.tsv next to the table, and to
 --report FILE."""
@@ -132,8 +133,8 @@ def look_at_screens(job):
 
 def check_screens(job):
     """[(image, routine, way, screen, seconds)] of routines without which the screen changes."""
-    disc, area, key, names = job
-    stage, out = stage_of(disc, area, False), []
+    disc, area, key, names, *purified = job
+    stage, out = stage_of(disc, area, any(purified)), []
     for node in names:
         began = monotonic()
         role, plan = routine_run.on_screen(node, screens.find(key))
@@ -213,6 +214,24 @@ def of_library(node):
     return node[0] == 'MAIN' and not game_names.shown(node[1], 'MAIN').startswith('f_')
 
 
+def check_known(given, pool, names, known, rows, tell):
+    """Tries the routines on the screens that the table had for them. Returns the others."""
+    jobs = {}
+    for node in names:
+        way, actor = known.get(node, ('', ''))
+        if way == routine_run.SCREEN_WAY and actor:
+            area, purified = routine_run.written_area(actor)
+            jobs.setdefault((given.disc, area, actor.split(' ')[3], purified), []).append(node)
+    done = set()
+    for out in pool.imap_unordered(check_screens, [(*job[:3], nodes, job[3]) for job, nodes in jobs.items()]):
+        shown = {(image, name): (way, screen) for image, name, way, screen, _took in out if way}
+        rows.update(shown)
+        done.update(shown)
+    save(given.table, rows)
+    tell(f'known screens: {len(done)} of {sum(map(len, jobs.values()))} change something')
+    return [node for node in names if node not in done]
+
+
 def find_screens(given, areas, pool, names, rows, tell):
     """The screens for the routines that no actor shows. Each is shown on the one that runs the fewest others."""
     looks, done = [], set()
@@ -255,6 +274,7 @@ def main():
     areas = {game_build.area_image(area): area for area in range(game_build.INTRO, AREAS)}
     images = given.images or [*areas, 'MAIN']
     rows = read(given.table)
+    known = dict(rows)
     wanted = {(image, name) for image in images for name, at in code_index.routines(image) if at}
     if not given.all:
         done = lambda way='', actor='': way == routine_run.MOVE_WAY or way in (*OWN_CODE, routine_run.SCREEN_WAY) and actor
@@ -300,7 +320,8 @@ def main():
             jobs = [(given.disc, *place, some[n : n + PART]) for place, some in groups.items() for n in range(0, len(some), PART)]
             still = sorted(node for out in pool.imap_unordered(stand_still, jobs) for node in out)
             tell(f'nothing moves in the previews of {len(still)} routines')
-            find_screens(given, areas, pool, sorted({*missing(), *still}), rows, tell)
+            names = check_known(given, pool, sorted({*missing(), *still}), known, rows, tell)
+            find_screens(given, areas, pool, names, rows, tell)
         left = [node for node in missing() if not of_library(node)]
         reasons = {node: UNSEEN for node in left if node in places}  # it runs, and nothing depends on it
         if DIRECT in given.steps:

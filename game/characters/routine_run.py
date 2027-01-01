@@ -1100,6 +1100,8 @@ def _show_screen(stage, role, way, case=None):
         cut = begins.at
         frames, ran = frames[cut:], [tick - cut for tick in ran if tick >= cut]
         events = [(tick - cut, *sound) for tick, *sound in events if tick >= cut]
+    if role.screen.call and role.screen.call[0] == screens.HEARD:
+        frames += frames[-1:] * (screens.HEARD_TICKS - len(frames))
     return stage.world.by_address[sim.PLAYER], [[] for _tick in frames], screens.ScreenTake(frames, events), ran, way
 
 

@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import (QComboBox, QMenu, QHBoxLayout, QLabel, QVBoxLayout,
 
 from game.builds import game_build
 from formats.audio import transport_icons
-from game.characters import dialogues, portrait, screens, showcase, stats
+from game.characters import audio, dialogues, portrait, screens, showcase, stats
 from gui.main_window.character_voice import sound_source, soundtrack
 from gui.i18n import label_compound
 from gui.i18n import tr as _tr
@@ -484,9 +484,9 @@ class CharacterPreview(QWidget):
         self.timeline.setVisible(end > 0)
         self._follow(0)
         if action and not speech:
-            self.heard[self.name, action] = [(n, pitch) for _tick, n, pitch, _volume in result['events']]
+            self.heard[self.name, action] = [(n, pitch) for _tick, n, pitch, _volume in result['events'] if isinstance(n, int)]
             self.danced[self.name, action] = list(dict.fromkeys(playing for _tick, playing in result['animations']))
-        cues = [f'{t} · 0x{n:02X}' for t, n, *_ in result['events']]
+        cues = [f'{t} · {audio.label(n)}' for t, n, *_ in result['events']]
         self.slider.setToolTip('\n'.join(cues))
         area = self.owner._area_names().get(result['chunk'], f"AREA_{result['chunk']:02X}")
         self.note.setText(
@@ -513,7 +513,7 @@ class CharacterPreview(QWidget):
             facts.append(f'step 0x{step:08X}')
         facts.append(f"{len(result['poses'])} ticks")
         if result['events']:
-            facts.append('sounds ' + ', '.join(f'0x{n:02X}@{t}' for t, n, *_ in result['events']))
+            facts.append('sounds ' + ', '.join(f'{audio.label(n)}@{t}' for t, n, *_ in result['events']))
         print('loaded: ' + ' | '.join(facts))
 
     def _frame(self, moves):

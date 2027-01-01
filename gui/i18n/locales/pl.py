@@ -6422,4 +6422,5 @@ STRINGS = {
     'No preview: nothing in the game calls this routine.': 'Brak podglądu: nic w grze nie wywołuje tej procedury.',
     'No preview: the situation in which this routine shows something could not be set up.': 'Brak podglądu: nie udało się odtworzyć sytuacji, w której ta procedura coś pokazuje.',
     'No preview: running this routine changed no picture or sound.': 'Brak podglądu: uruchomienie tej procedury nie zmieniło obrazu ani dźwięku.',
+    'Called in the level': 'Wywołana w poziomie',
 }

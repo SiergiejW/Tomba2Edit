@@ -300,10 +300,17 @@ class Stage:
         except (OSError, ValueError):
             self.records = []
         self.empty = world.snapshot()
+        self.registers = [(each, list(each)) for each in (world.cpu.r, world.cpu.gte.c, world.cpu.gte.d)]
         self.parsed = {}
         self.tables = {}  # {routine: its table of animations, when only its code names it}
         self.seen = {}  # {state: {routine: [start that made it]}}
         self.state = ()  # ((address, value), ...) set before the actors are made
+
+    def _clear_registers(self):
+        """What the last run left in them would change the next one: some routines read a register before they
+        set it."""
+        for registers, values in self.registers:
+            registers[:] = values
 
     def _starts(self):
         """The ways the game fills the area: its placement table and each of its scenes."""
@@ -326,6 +333,7 @@ class Stage:
         """An empty actor with this routine, for one that only an event makes."""
         world = self.world
         address = world._bare_world(self.empty)
+        self._clear_registers()
         if room_file is not None:
             world._load_group(SimpleNamespace(r={4: room_file, 5: ROOM_SLOT}))
         self._set_state()
@@ -346,6 +354,7 @@ class Stage:
         """Every actor `start` makes that has a model: [(routine it began with, actor)]."""
         world = self.world
         world.restore(self.empty)
+        self._clear_registers()
         world.pool_used.clear()
         self._set_state()
         start()

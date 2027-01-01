@@ -1,30 +1,38 @@
 """Plays the recording of a line, or the sound of an action, clicked in the Characters tab."""
 
 from pathlib import Path
+from typing import NamedTuple
 
 from PyQt6.QtCore import QBuffer, QByteArray, QIODevice, QObject
 from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
 
 from formats.text import txtd
+from game.characters import audio
 from gui.i18n import tr as _tr
 from gui.level.events.decoders import VoiceDecode
 
 
+class SoundSource(NamedTuple):
+    snd: object  # TOMBA2.SND: its bytes, its path, or the path of the disc image as text
+    image: str | None  # the disc, for the streamed songs and voices
+
+
 def sound_source(owner):
     """Snapshot pending edits on the GUI thread. Unmodified banks can be read in the worker."""
-    edits = owner.snd_edits
+    edits, image = owner.snd_edits, owner.voice_image_path()
+    image = str(image) if image else None
     if edits.loaded():
-        return edits.rebuild()
+        return SoundSource(edits.rebuild(), image)
     beside = Path(owner.dat_file).with_name('TOMBA2.SND')
     if beside.is_file():
-        return beside
-    image = owner.voice_image_path()
+        return SoundSource(beside, image)
     if not image:
         raise ValueError(_tr('TOMBA2.SND was not found; attach the source disc to preview audio.'))
-    return str(image)
+    return SoundSource(image, image)
 
 
 def read_snd(source):
+    source = source.snd if isinstance(source, SoundSource) else source
     if isinstance(source, Path):
         return source.read_bytes()
     if isinstance(source, str):
@@ -35,26 +43,8 @@ def read_snd(source):
 
 def soundtrack(source, exe, overlay, area, events, ticks):
     """Stereo PCM, with the game's calls mixed at exact tick boundaries, including overlaps."""
-    import numpy as np
-    from game.events.event_preview import sound_samples
-
-    snd, exe = read_snd(source), exe.read_bytes()
-    mix = np.zeros((ticks * 1470, 2), dtype=np.int32)  # 44100 / 30
-    clips = {}
-    for tick, number, pitch, volume in events:
-        key = number, pitch, volume
-        if key not in clips:
-            try:
-                clips[key] = sound_samples(exe, overlay, snd, area, *key)[0]
-            except ValueError:  # this level has no such sound: the game plays nothing either
-                clips[key] = np.zeros((0, 2), dtype=np.int32)
-        samples = clips[key]
-        start = tick * 1470
-        if getattr(samples, 'forever', False) and len(samples):
-            samples = np.resize(samples, mix[start:].shape)
-        target = mix[start:start + len(samples)]
-        target += samples[:len(target)]
-    return np.clip(mix, -32768, 32767).astype('<i2').tobytes()
+    image = source.image if isinstance(source, SoundSource) else None
+    return audio.mix(read_snd(source), exe.read_bytes(), overlay, area, events, ticks, image)
 
 
 class LineDecode(VoiceDecode):
