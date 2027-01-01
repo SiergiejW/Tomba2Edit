@@ -64,6 +64,7 @@ class _Reader:
         self.text = code_index.text(name, tag) or ''
         self.arguments = _arguments(self.text)
         self.globals = {re.sub(r' .*', '', label): address for label, address in game_names.data_names(self.text, tag)}
+        self.areas = {}  # {line: the level a `case` is for}
         self.values = {}  # {a local variable: the expression it was last set to}
 
     def place(self, text, depth=0):
@@ -120,10 +121,12 @@ class _Reader:
             case, test = _CASE.match(line), _IF.match(line)
             switch = re.match(r'^\s*switch ?\((.*)\) \{', line)
             if switch:
-                frames.append((indent, False, None, '', self.place(switch[1])))
+                frames.append((indent, False, None, '', 'src_CurrentArea' in switch[1] or self.place(switch[1])))
             elif case:
                 above = next((frame for frame in reversed(frames) if frame[3] == ''), None)
                 place = above[4] if above else None
+                if place is True:
+                    self.areas[n], place = _number(case[1]), None
                 self._add(out, frames, n, indent, False, place, _number(case[1]), body=True)
             elif test:
                 parts = [_TEST.match(_bare(part)) for part in test[1].split(' && ')] if '||' not in test[1] else []
@@ -172,9 +175,32 @@ def _whole(text):
 
 
 @functools.lru_cache(maxsize=64)
+def _read(name, tag):
+    reader = _Reader(name, tag)
+    return tuple(reader.read()), reader.areas
+
+
 def cases(name, tag):
     """[Case] of a routine, in the order of its code."""
-    return tuple(_Reader(name, tag).read())
+    return _read(name, tag)[0]
+
+
+def areas(name, tag):
+    """{line: number} of the levels that the cases of `switch (src_CurrentArea)` are for."""
+    return _read(name, tag)[1]
+
+
+def body(lines, line):
+    """The lines of a `case`, from its own up to the end of its code. Cases that share their code have it all."""
+    indent = lambda text: len(text) - len(text.lstrip())
+    edge, n, started = indent(lines[line]), line + 1, False
+    while n < len(lines) and (not lines[n].strip() or indent(lines[n]) > edge or indent(lines[n]) == edge):
+        label = re.match(r'\s*(case .*|default):', lines[n]) and indent(lines[n]) == edge
+        if label and started or lines[n].strip() == '}' and indent(lines[n]) <= edge:
+            break
+        started = started or not label and bool(lines[n].strip())
+        n += 1
+    return range(line, n)
 
 
 def span(line):

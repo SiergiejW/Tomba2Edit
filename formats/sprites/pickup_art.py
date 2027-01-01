@@ -299,6 +299,15 @@ def exe_text(raw):
     return "".join(out)
 
 
+def item_name_offset(exe_path, item):
+    """Where the name of an item is in the file MAIN.EXE, or None."""
+    data, base = _image(exe_path)
+    try:
+        return _at(data, base, ITEM.unpack_from(data, _at(data, base, ITEM_TABLE + item * ITEM.size, ITEM.size))[4])
+    except PickupArtError:
+        return None
+
+
 def item_names(exe_path):
     """{item id: name} out of MAIN.EXE.
 

@@ -22,13 +22,14 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from game.native_code import code_index, descriptions, game_names, routine_groups, routine_users
+from game.native_code import code_index, descriptions, game_names, routine_cases, routine_groups, routine_users
 from gui.i18n import tr as _tr
 from gui.level.events import c_syntax
 
 NAME, KIND = Qt.ItemDataRole.UserRole, Qt.ItemDataRole.UserRole + 1
 LINE, ASSET = Qt.ItemDataRole.UserRole + 2, Qt.ItemDataRole.UserRole + 3
-OPENED = {'Sound effect', 'Tomba animation', 'Animation', 'Model', 'Animation file', 'Effect', 'Pickup table'}  # kinds with a tab of their own
+OPENED = {'Sound effect', 'Tomba animation', 'Animation', 'Model', 'Animation file', 'Effect', 'Pickup table', 'Music',
+          'Song', 'Voice line', 'Item', 'Event', 'Message', 'Level'}  # kinds with a tab of their own
 USES, PREVIEW = 2, 3  # columns
 GROUPED = 'binsCode/grouped'  # the setting
 
@@ -125,6 +126,7 @@ class BinsCodeView(QWidget):
     find_actor = pyqtSignal(str, str)  # image, routine
     play_routine = pyqtSignal(str, str)
     open_asset = pyqtSignal(str, str, str, int, int)  # image, routine, kind, number, part of a model or -1
+    play_case = pyqtSignal(int)  # the line of the case in the routine that is shown
     routine_shown = pyqtSignal(str, str)  # the routine is '' when none is selected
 
     def __init__(self):
@@ -436,16 +438,45 @@ class BinsCodeView(QWidget):
             for word in re.finditer(r'\b[A-Za-z_]\w*', line):
                 if word.group() in called and n:
                     out.setdefault(n, []).append((*word.span(), called[word.group()]))
-        for kind, number, n in code_index.assets(name, self.tag, each=True):
-            if kind in OPENED and n < len(lines):
-                for found in re.finditer(_number_in_code(number), lines[n], re.IGNORECASE):
+        used = [each for each in code_index.assets(name, self.tag, each=True) if each[0] in OPENED and each[2] < len(lines)]
+        for kind, number, n in used:
+            if kind != 'Level' or 'src_WarpDestination' not in lines[n]:
+                pattern = rf'\bAREA_{number}\b(?: /\*.*?\*/)?' if kind == 'Level' else _number_in_code(number)
+                for found in re.finditer(pattern, lines[n], re.IGNORECASE):
                     if not any(start < found.end() and found.start() < end for start, end, _to in out.get(n, ())):
                         out.setdefault(n, []).append((*found.span(), (kind, number, n)))
+            else:
+                found = re.search(r'src_WarpDestination = ([^;]+);', lines[n])
+                if found:
+                    out.setdefault(n, []).append((*found.span(1), (kind, number, n)))
+        self._link_cases(out, lines, name, used)
         return out
+
+    def _link_cases(self, out, lines, name, used):
+        """A case opens the music that its code plays, or the level it is for. Others play in the preview, or
+        open the first thing that their code names when the routine has none."""
+        targets, image = {}, self.image_of(name)
+        if (image, name) in routine_users.playable():
+            targets = {case.line: case.line for case in routine_cases.cases(name, image)}
+        for n, area in routine_cases.areas(name, image).items():
+            targets[n] = 'Level', area, n
+        for n, line in enumerate(lines):
+            if re.match(r'\s*case ', line):
+                inside = routine_cases.body(lines, n)
+                named = [each for each in used if each[2] in inside]
+                music = [each for each in named if each[0] in ('Music', 'Song')]
+                if music or named and n not in targets:
+                    targets[n] = (music or named)[0]
+        for n, target in targets.items():
+            span = routine_cases.span(lines[n]) if n < len(lines) else None
+            if span and not any(start < span[1] and span[0] < end for start, end, _to in out.get(n, ())):
+                out.setdefault(n, []).append((*span, target))
 
     def _follow_link(self, target):
         if isinstance(target, str):
             self.show_routine(target)
+        elif isinstance(target, int):
+            self.play_case.emit(target)
         else:
             self._open(*target)
 

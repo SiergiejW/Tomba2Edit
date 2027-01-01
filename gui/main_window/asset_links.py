@@ -1,15 +1,20 @@
-"""Opens the sounds, animations, models and effects that a routine names, each in the tab that shows it."""
+"""Opens what a routine names, such as a sound, a model or a quest, each in the tab that shows it."""
 
 from pathlib import Path
 import struct
 
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import QBuffer, QIODevice, Qt, QTimer
+from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
+from formats.audio import xa
+from formats.sprites import pickup_art
+from formats.text import system_messages
 from game.builds import game_build
 from game.characters import character_swap, portrait, routine_run
 from game.native_code import code_index
 from gui.i18n import tr as _tr
+from gui.level.events.decoders import ResidentVoiceDecode
 from gui.level.scene.files import area_files
 
 TOMBA_ANIMATIONS = character_swap.SYSTEM_CHUNK, 4  # the chunk and file of his ANMP
@@ -43,6 +48,23 @@ class AssetLinksMixin:
             opened = self._open_tomba_animation(number)
         elif kind == 'Effect':
             opened = self._open_effect(area, number)
+        elif kind in ('Music', 'Song'):
+            self.main_tabs.setCurrentWidget(self.music_panel)
+            panel = self.music_panel
+            opened = panel.play_song(number) if kind == 'Song' else panel.play_sequence(number & 0x7F, image)
+        elif kind == 'Voice line':
+            self._play_voice_line(number)
+            opened = True
+        elif kind == 'Event':
+            opened = self._open_quest(number)
+        elif kind in ('Item', 'Message'):
+            opened = self._open_text(kind, number)
+        elif kind == 'Level':
+            there = next((chunk for chunk in self.level_panel._level_names if self.level_panel._area_of(chunk) == number), None)
+            opened = there is not None
+            if opened:
+                self.main_tabs.setCurrentWidget(self.level_panel)
+                self.level_panel.go_to(there)
         elif kind == 'Pickup table':
             self.main_tabs.setCurrentWidget(self.level_panel)
             opened = chunk is not None
@@ -52,6 +74,47 @@ class AssetLinksMixin:
             opened = self._open_level_file(area, image, routine, kind, number, part)
         if not opened:
             raise ValueError(_tr('This could not be found in the level.'))
+
+    def _play_voice_line(self, number):
+        image = self.voice_image_path()
+        if not image:
+            raise ValueError(_tr('Attach the source disc to preview this voice line.'))
+        job = self._voice_line_job = ResidentVoiceDecode(Path(self.level_panel.main_path).read_bytes(), str(image), number, self)
+        job.decoded.connect(self._voice_line_ready)
+        job.start()
+
+    def _voice_line_ready(self, result):
+        samples, rate, note = result
+        if samples is None:
+            QMessageBox.information(self, _tr('Open'), note)
+            return
+        if getattr(self, '_voice_line_player', None) is None:
+            self._voice_line_player = QMediaPlayer(self)
+            self._voice_line_player.setAudioOutput(QAudioOutput(self))
+        self._voice_line_player.stop()
+        self._voice_line_buffer = QBuffer(self)
+        self._voice_line_buffer.setData(xa.wav_bytes(samples, rate))
+        self._voice_line_buffer.open(QIODevice.OpenModeFlag.ReadOnly)
+        self._voice_line_player.setSourceDevice(self._voice_line_buffer)
+        self._voice_line_player.play()
+
+    def _open_quest(self, number):
+        dialog = self.open_quests()
+        if dialog is None or not 1 <= number <= dialog.table.rowCount():
+            return dialog is None
+        dialog.table.selectRow(number - 1)
+        dialog.table.scrollToItem(dialog.table.item(number - 1, 0))
+        return True
+
+    def _open_text(self, kind, number):
+        """Show the text of an item's name or of a message where it is edited."""
+        if kind == 'Item':
+            at = pickup_art.item_name_offset(self.level_panel.main_path, number)
+            self.mainexe_viewer.tabs.setCurrentIndex(0)
+            return at is not None and self.show_text_entry(f'mainexe:{at:X}') is not False
+        start, files = area_files(str(Path(self.dat_file).with_name('TOMBA2.IDX')), system_messages.RESIDENT_CHUNK)
+        at = next((start + offset for _index, number_, offset, _size in files if number_ == system_messages.FILE_ID), None)
+        return at is not None and self.show_text_entry(f'txt2:{at:X}:{number}') is not False
 
     def _open_tomba_animation(self, number):
         paths = self._swap_paths()

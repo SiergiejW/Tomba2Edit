@@ -552,6 +552,25 @@ class MusicPanel(QWidget):
 
     # --- playing ------------------------------------------------------
 
+    def play_sequence(self, slot, overlay):
+        """Select and play the sequence that the game keeps under a number. `overlay`: the program it is
+        looked for first, such as 'A05'. Returns whether there is one."""
+        found = [key for key, (_data, _at, _bank, number, _origin) in self._seqs.items() if number == slot]
+        found.sort(key=lambda key: self._seqs[key][4] != overlay)
+        return bool(found) and self._go(found[0])
+
+    def play_song(self, number):
+        """Select and play a streamed song by the game's number for it."""
+        ending = f":{number >> 3 & 7}:{(number & 7) + 1}"
+        key = next((key for key in self._by_key if key.endswith(ending)), None)
+        return bool(key) and self._go(key)
+
+    def _go(self, key):
+        if self.transport.select_key(key) < 0:
+            return False
+        self._wanted(key)
+        return True
+
     def _wanted(self, key):
         if key in self._seqs:
             self._seq_wanted(key)

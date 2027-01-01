@@ -3,12 +3,12 @@ actor that uses it, and with the effects and other actors it creates."""
 
 from pathlib import Path
 
-from PyQt6.QtCore import QTimer
-from PyQt6.QtWidgets import QCheckBox, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from game.builds import game_build
 from game.characters import dialogues, portrait, routine_run, sounds, tomba_moves
-from game.native_code import game_names, routine_users
+from game.native_code import game_names, routine_cases, routine_groups, routine_users
 from gui.i18n import tr as _tr
 from gui.level.scene.constants import PURIFIED_CHUNKS, PURIFIED_OFFSET
 from gui.widgets.busy_ring import BusyRing
@@ -88,7 +88,8 @@ class RoutineReader(Reader):
                   for move in routine_run.moves(ground, exe, *name, others=True)]
         return choices + others + named
 
-    def read(self, files, name, number, member=0, action=None, source=None):
+    def read(self, files, name, case, member=0, action=None, source=None):
+        """`case`: the routine_cases.Case to begin in, or None."""
         area = next(iter(files))
         if self._changed(files):
             self.ground, self.found = {}, {}
@@ -97,10 +98,12 @@ class RoutineReader(Reader):
         if self.more and member >= len(self.found[name]):
             self._find_others(files, name, area)
             member = min(member, len(self.found[name]) - 1)
-        found = self._first(name, member)
-        if found is None and self.more:
+        found = self._first(name, member, case)
+        if found is None and self.more and (case is None or self.found[name][0][1].asset or self.found[name][0][1].screen):
             self._find_others(files, name, area)
-            found = self._first(name, -1)
+            found = self._first(name, -1, case)
+        if found is None and case:
+            raise ValueError(_tr('Nothing to show in this case: {0}').format(case.label))
         if found is None and member < 0 and name[0] == 'MAIN' and area != tomba_moves.AREA:
             area = tomba_moves.AREA
             self.found = {name: self._roles({area: files[area]}, name, area)}
@@ -115,17 +118,17 @@ class RoutineReader(Reader):
         if still:
             for key in ('poses', 'hidden', 'fades'):
                 result[key] = result[key][-1:]
-        result.update(still=still, roles=names, more=self.more, role=index, chosen=role, ran=ran, way=way)
+        result.update(still=still, case=case, roles=names, more=self.more, role=index, chosen=role, ran=ran, way=way)
         return result
 
-    def _first(self, name, member):
+    def _first(self, name, member, case=None):
         """(stage, index, role, what routine_run.play gives) of the first actor that shows something."""
         choices = self.found[name]
         last = [n for n, choice in enumerate(choices) if choice[1].asset or choice[1].check]
         for index in [n for n in range(len(choices)) if n not in last][:TRIED] + last if member < 0 else [member]:
             stage, role, way = choices[index]
             try:
-                return stage, index, role, routine_run.play(stage, role, way)
+                return stage, index, role, routine_run.play(stage, role, way, case)
             except portrait.NoModel:
                 pass
         return None
@@ -171,13 +174,13 @@ def _role_name(area, role):
 class RoutinePreview(CharacterPreview):
     def __init__(self, owner):
         super().__init__(owner, RoutineReader(), enemy=True)
-        self.area = None
+        self.area = self.case = None
         self.member_box.hide()
         self.bar.hide()
         self.view.setMinimumSize(200, 120)
 
-    def show_routine(self, image, name, area):
-        self.area = area
+    def show_routine(self, image, name, area, case=None):
+        self.area, self.case = area, case
         self.name = image, name
         self.member_box.blockSignals(True)
         self.member_box.clear()
@@ -195,7 +198,7 @@ class RoutinePreview(CharacterPreview):
         if self.name:
             self._clear()
             self.play.setChecked(True)
-            self._ask(None, sounds.Action(game_names.shown(self.name[1], self.name[0]), start=START))
+            self._ask(self.case, sounds.Action(game_names.shown(self.name[1], self.name[0]), start=START))
 
     def _member(self):
         return self.member_box.currentIndex()  # -1: the best one
@@ -251,6 +254,8 @@ class RoutinePreview(CharacterPreview):
             how = _tr("The actor's own code runs the routine, from state {0}.").format(', '.join(map(str, way.start.state)))
         else:
             how = _tr("The actor's own code runs the routine.")
+        if result['case']:
+            how += ' ' + _tr('It begins in this case: {0}.').format(result['case'].label)
         if role.made is None and not role.tomba and not role.asset and not role.screen:
             how += ' ' + _tr('No scene of the level places this actor, so it was set up on its own.')
         if result['still'] and not role.screen and not role.asset:
@@ -284,14 +289,26 @@ class RoutinePlayer(QWidget):
         self.auto.setToolTip(_tr('Play each routine when it is selected in the list'))
         self.auto.setChecked(True)
         self.auto.toggled.connect(self._later)
+        self.cases = QComboBox()
+        self.cases.setToolTip(_tr('The case of the code in which the preview begins'))
+        self.cases.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.cases.setMinimumContentsLength(12)
+        self.cases.activated.connect(lambda: self.play(*self.selected))
+        self.cases.hide()
         bar = QHBoxLayout()
         bar.addWidget(self.button)
         bar.addWidget(self.auto)
-        bar.addStretch(1)
+        bar.addWidget(self.cases, 1)
+        bar.addStretch(0)
+        self.none = QLabel()  # why there is no preview
+        self.none.setWordWrap(True)
+        self.none.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.none.hide()
         self.space = QWidget()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(bar)
+        layout.addWidget(self.none, 1)
         layout.addWidget(self.space, 1)
         self.wait = QTimer(self)  # so that going through the list does not start each one
         self.wait.setSingleShot(True)
@@ -302,14 +319,50 @@ class RoutinePlayer(QWidget):
         """The code view shows another routine."""
         self.wait.stop()
         self.selected = (image, name) if name else None
-        self.button.setEnabled(bool(name))
         if self.preview and self.played != self.selected:
             self.played = None
             self.preview.stop()
+        why = self._why_none()
+        self.button.setEnabled(bool(name) and not (why and self._in_library()))
+        self._show_none(why)
+        self._list_cases()
         self._later()
 
+    def _in_library(self):
+        return routine_groups.group(self.selected[1], self.selected[0])[0] == routine_groups.LIBRARY
+
+    def _why_none(self):
+        """The reason why the selected routine has no preview, or ''."""
+        if not self.selected or self.selected in routine_users.playable():
+            return ''
+        if self._in_library():
+            return _tr("No preview: this is a function of Sony's library.")
+        return _tr('No preview is known for this routine. Play Routine searches the level for one.')
+
+    def _show_none(self, why):
+        self.none.setText(why)
+        self.none.setVisible(bool(why))
+        (self.preview or self.space).setVisible(not why)
+
+    def _list_cases(self):
+        cases = routine_cases.cases(self.selected[1], self.selected[0]) if self.selected in routine_users.playable() else ()
+        labels = [case.label for case in cases]
+        self.cases.clear()
+        self.cases.addItem(_tr('From the start'), None)
+        for case in cases:
+            line = ' ' + _tr('(line {0})').format(case.line + 1) if labels.count(case.label) > 1 else ''
+            self.cases.addItem(case.label + line, case)
+        self.cases.setVisible(bool(cases))
+
+    def play_case(self, line):
+        """Play the selected routine from the case in a line of its code."""
+        for index in range(1, self.cases.count()):
+            if self.cases.itemData(index).line == line:
+                self.cases.setCurrentIndex(index)
+                self.play(*self.selected)
+
     def _later(self):
-        if self.auto.isChecked() and self.selected and self.selected != self.played:
+        if self.auto.isChecked() and self.selected and self.selected != self.played and not self._why_none():
             self.wait.start()
 
     def play(self, image, name):
@@ -323,6 +376,11 @@ class RoutinePlayer(QWidget):
             self.layout().replaceWidget(self.space, self.preview)
             self.space.deleteLater()
             self.layout().setStretchFactor(self.preview, 1)
-        self.selected = self.played = image, name
+        if self.selected != (image, name):
+            self.selected = image, name
+            self._list_cases()
+        self.played = self.selected
+        self._show_none('')
         chunk = self.window_._chunk_of_image(image)
-        self.preview.show_routine(image, name, 0 if chunk is None else self.window_.level_panel._area_of(chunk))
+        self.preview.show_routine(image, name, 0 if chunk is None else self.window_.level_panel._area_of(chunk),
+                                  self.cases.currentData())

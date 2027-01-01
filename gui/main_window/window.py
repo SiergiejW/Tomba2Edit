@@ -30,6 +30,7 @@ from PyQt6.QtWidgets import (
 from formats.animation.anmp_viewer import ANMPViewer
 from formats.archive.idx_parser import LabelNameDelegate, area_index_of
 from formats.audio.sounds import snd_edit
+from formats.audio.music import seq
 from formats.audio.music.music_panel import MusicPanel
 from formats.audio.sounds.sfx_panel import SfxPanel
 from formats.audio.voices.voice_edit import VoiceEditStore
@@ -42,6 +43,7 @@ from formats.executable.mainbin_editor import MainBinEditError
 from formats.executable.mainbin_viewer import MainExeViewer
 from formats.level_geometry.mdat_panel import MDATPanel
 from formats.level_geometry.mdat_viewer import MDATViewer
+from formats.text import system_messages
 from formats.textures.img_browser import IMGBrowser
 from formats.textures.img_viewer import IMGViewer
 from formats.models import smst_parser
@@ -257,6 +259,7 @@ class MainWindow(
             player = viewer.code_view.player = RoutinePlayer(self)
             viewer.code_view.set_player(player)
             viewer.code_view.routine_shown.connect(player.select)
+            viewer.code_view.play_case.connect(player.play_case)
         self.main_tabs = QTabWidget()
         self.level_panel = LevelEditorPanel()
         self.main_tabs.addTab(self.level_panel, _tr("Level Editor"))
@@ -894,7 +897,7 @@ class MainWindow(
         """
         # The Level Editor needs it too: its code decides which model an object has.
         self.mainexe_path = exe_path
-        self._code_titles = None
+        self._code_titles = self._code_messages = None
         self._tomba_clips = None
         # The build decides where every routine and variable is.
         build = game_build.use(exe_path)
@@ -943,6 +946,19 @@ class MainWindow(
                 except (OSError, ValueError, struct.error):
                     self._code_titles = {"Item": {}, "Event": {}}
             return self._code_titles[kind].get(number)
+        if kind == "Level":
+            panel = self.level_panel
+            return next((name for chunk, name in panel._level_names.items() if panel._area_of(chunk) == number), None)
+        if kind == "Music":
+            return _tr({**seq.RESIDENT_USES, **seq.AREA_USES}.get(number & 0x7F, "")) or None
+        if kind == "Message" and self.dat_file:
+            if getattr(self, "_code_messages", None) is None:
+                try:
+                    idx = os.path.join(os.path.dirname(self.dat_file), "TOMBA2.IDX")
+                    self._code_messages = system_messages.load(self.dat_file, idx)
+                except (OSError, ValueError, struct.error):
+                    self._code_messages = []
+            return self._code_messages[number].strip() if 0 <= number < len(self._code_messages) else None
         if kind != "Tomba animation":
             return None
         try:

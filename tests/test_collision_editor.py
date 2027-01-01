@@ -30,7 +30,7 @@ app = QCoreApplication.instance() or QCoreApplication([])
 def ridge():
     """A Ground 700 high that rises to 900 at x = 5000."""
     corners = np.array(
-        [(x, y, z) for x, y in ((4000, -700), (5000, -900), (6000, -700)) for z in (0, 9000)], dtype=float
+        [(z, -y, x) for x, y in ((4000, -700), (5000, -900), (6000, -700)) for z in (0, 9000)], dtype=float
     )
     return Ground(corners, np.array([(0, 1, 2), (1, 3, 2), (2, 3, 4), (3, 5, 4)]))
 
@@ -135,6 +135,101 @@ class Drawing(unittest.TestCase):
         self.assertEqual(doc.extend(1, 'middle', 1)[0], 2)
         self.assertAlmostEqual(doc.collision.planes[0].length, 1600, delta=2)
         self.assertEqual(check(doc.collision.data()), [])
+
+    def test_a_crossroad_has_both_directions_and_turns_him_the_right_way(self):
+        for z2 in (4000, 5200):  # straight and diagonal
+            doc = empty()
+            doc.add_path(Spot(4000, -1000, 4000), Spot(5600, -1000, z2), (4000, 0))
+            doc.pick(1)
+            self.assertTrue(doc.crossroad())
+            main, up, down = doc.collision.planes
+            self.assertEqual({s.way: s.dest for s in doc.things(1)[2]}, {'up': 2, 'down': 3})
+            x, z = main.at(main.length / 2)
+            self.assertLess(np.hypot(up.x1 - x, up.z1 - z), 2)
+            self.assertLess(np.hypot(down.x2 - x, down.z2 - z), 2)
+            self.assertEqual((main.side_of(up.x2, up.z2), main.side_of(down.x1, down.z1)), ('up', 'down'))
+            self.assertEqual((up.turns(), down.turns()), ({'start': 1}, {'end': 1}))
+            # the bit is "forwards" for Up and "backwards" for Down, and both are meant here
+            self.assertTrue(all(c.link[0] & 0x10 for c in main.cells if c.link))
+            data = doc.collision.data()
+            self.assertEqual(check(data), [])
+            self.assertFalse(doc.crossroad())  # taken
+            self.assertEqual(doc.collision.data(), data)
+            doc.undo()
+            self.assertEqual(len(doc.collision.planes), 1)
+
+    def test_a_crossroad_is_at_the_active_point(self):
+        doc = one_path()
+        doc.add_knot(doc.things(1)[0][0], 400)
+        s = doc.thing.knots[doc.knot][0]
+        self.assertTrue(doc.crossroad())
+        self.assertAlmostEqual(doc.collision.planes[1].x1, doc.collision.planes[0].at(s)[0], delta=1)
+
+    def test_only_the_active_thing_goes_to_the_ground(self):
+        doc = empty()
+        doc.ground = ridge()
+        doc.add_path(Spot(4100, -800, 4000), Spot(5900, -800, 4000))
+        doc.pick(1)
+        doc.add_knot(doc.things(1)[0][0], 900)
+        s = doc.thing.knots[doc.knot][0]
+        self.assertTrue(doc.active_to_ground())
+        knots = doc.things(1)[0][0].knots
+        self.assertEqual([knots[0][1], knots[-1][1]], [-800, -800])
+        self.assertAlmostEqual(
+            min(k[1] for k in knots), -900 + abs(doc.plane.at(s)[0] - 5000) / 5, delta=2
+        )
+        doc.pick(1, end='start')
+        self.assertTrue(doc.active_to_ground())
+        self.assertAlmostEqual(doc.end_spot(1, 'start').y, -720, delta=2)
+        doc.draw_wall(900, -1000, -1200)
+        doc.pick(1, doc.things()[1][0])
+        self.assertTrue(doc.active_to_ground())
+        self.assertEqual(doc.thing.low - doc.thing.high, 200)
+        self.assertAlmostEqual(doc.thing.low, doc.ground.at(*doc.plane.at(doc.thing.s), -900), delta=1)
+
+    def test_a_segment_is_added_at_a_free_end(self):
+        for end, other in (('start', 'end'), ('end', 'start')):
+            doc = one_path()
+            doc.pick(1)
+            self.assertTrue(doc.add_segment(end))
+            first, made = doc.collision.planes
+            self.assertEqual((getattr(first, end), getattr(made, other), doc.number), (2, 1, 2))
+            self.assertEqual(check(doc.collision.data()), [])
+
+    def test_a_segment_between_two_leaves_the_collision_as_it_was(self):
+        for active, end in ((1, 'end'), (2, 'start')):
+            doc = one_path()
+            doc.parts = 1
+            doc.add_path(doc.end_spot(1, 'end'), Spot(7200, -1400, 4600))
+            doc.pick(2)
+            x, z = doc.plane.at(300)
+            doc.add_path(Spot(x, -1080, z, 2, 'middle'), Spot(x, -1080, z + 1200))
+            doc.pick(1)
+            x, z = doc.plane.at(1400)
+            doc.add_path(Spot(x, -1000, z, 1, 'middle'), Spot(x, -1000, z - 1200))
+            before = [doc.y_at(2, s) for s in (200, 1200)], [doc.y_at(1, s) for s in (200, 1200)]
+            places = [doc.collision.planes[n - 1].at(s) for n in (2, 1) for s in (200, 1200)]
+            forks = sorted((s.way, s.dest) for n in (1, 2) for s in doc.things(n)[2])
+            doc.pick(active)
+            self.assertTrue(doc.add_segment(end))
+            planes = doc.collision.planes
+            self.assertEqual(
+                (planes[0].end, planes[4].start, planes[4].end, planes[1].start), (5, 1, 2, 5)
+            )
+            self.assertEqual(doc.number, 5)
+            self.assertEqual(
+                sorted((s.way, s.dest) for n in (1, 2, 5) for s in doc.things(n)[2]), forks
+            )
+            self.assertEqual(len(doc.things(5)[2]), 1)  # the switch on the part that was cut off
+            fork = next(iter(doc.things(5)[2])).dest
+            self.assertIn(5, planes[fork - 1].turns().values())  # and the way back
+            for (x, z), y in zip(places, [*before[0], *before[1]]):
+                near = min(
+                    (1, 2, 5), key=lambda n: abs(planes[n - 1].s_of(x, z) - planes[n - 1].length / 2)
+                    + 9 * np.hypot(*np.subtract(planes[n - 1].at(np.clip(planes[n - 1].s_of(x, z), 0, planes[n - 1].length)), (x, z)))
+                )
+                self.assertAlmostEqual(doc.y_at(near, planes[near - 1].s_of(x, z)), y, delta=3)
+            self.assertEqual(check(doc.collision.data()), [])
 
 
 class Axes(unittest.TestCase):

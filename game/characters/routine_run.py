@@ -860,6 +860,11 @@ def choose(stage, found):
     return own + reached + [(role, None) for role in called] + [each for each in without_model if not each[1]]
 
 
+def _writable(address):
+    """In memory, where the simulation also has room for actors, or in the scratchpad."""
+    return 0x80010000 <= address < 0x80800000 or 0x1F800000 <= address < 0x1F800400
+
+
 class InCase:
     """Puts a routine into one case of its code (routine_cases.Case) when it is called."""
 
@@ -877,7 +882,7 @@ class InCase:
         for one in self.case.sets:
             if one.base != 'argument':
                 address = one.at if one.base == 'global' else cpu.r[4 + one.base] + one.at
-                if not 0x80010000 <= address < 0x80200000 and not 0x1F800000 <= address < 0x1F800400:
+                if not _writable(address):
                     return
                 self.mem.write(address, one.size, one.value & (1 << 8 * one.size) - 1)
         self.at = tick
@@ -887,7 +892,7 @@ class InCase:
         if self.calls > SETS_UP or not any(STATE < at for at in self.wanted) and not self.wanted.get(STATE):
             return False
         actor = cpu.r[4]
-        return (0x80010000 <= actor < 0x801FFF00 and self.wanted.get(STATE) != 0
+        return (_writable(actor) and self.wanted.get(STATE) != 0
                 and self.mem.read(actor + STATE, 1) == 0)
 
 

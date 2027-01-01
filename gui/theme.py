@@ -1098,6 +1098,10 @@ QGroupBox QTextEdit {{
 QGroupBox QPushButton {{
     background-color: {c["raised"]};
 }}
+/* the open list of a drop-down is a child of the group too, but covers what is under it */
+QGroupBox QComboBoxPrivateContainer, QGroupBox QComboBox QAbstractItemView {{
+    background-color: {c["card"]};
+}}
 
 QScrollArea {{
     border: none;

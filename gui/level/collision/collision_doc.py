@@ -30,6 +30,7 @@ FLAT = 6  # largest distance of the ground from a straight line before another p
 WALL = 400  # a wall made out of a floor
 DEEP = 400  # under a pit or a sea with no bottom: a floor closer than this is in the way
 REACH = 700  # a segment made with the + is this long, and its end finds ground this far up or down
+CLEAR = 64  # a crossroad keeps this far from other switches: it takes two cells
 BLOCK = 192  # a wall for both sides is this thick: the game's walls are three cells deep
 
 
@@ -649,6 +650,43 @@ class Doc(QObject):
 
         return self.change(work)
 
+    def active_to_ground(self):
+        """Put what is picked on the level's mesh: a point, a surface, a wall's foot, an end, or the path's floors."""
+        plane, thing, knot = self.plane, self.thing, self.knot
+        if plane is None:
+            return False
+        if isinstance(thing, Strip):
+            if thing.role == "slope" or surfaces.passes(thing.kind):
+                self.said.emit(_tr("Only floors, ceilings, walls and path ends can be placed on the geometry."))
+                return False
+            if knot is None:
+                return self.to_ground([thing])
+            s, y = thing.knots[knot]
+        elif isinstance(thing, Wall):
+            s, y = thing.s, thing.low
+        elif self.end and thing is None:
+            s, y = (0.0 if self.end == "start" else plane.length), self.end_spot(self.number, self.end).y
+        elif thing is None:
+            return self.to_ground(
+                [t for t in self.things()[0] if t.role == "floor" and not surfaces.passes(t.kind)]
+            )
+        else:
+            self.said.emit(_tr("Only floors, ceilings, walls and path ends can be placed on the geometry."))
+            return False
+        x, z = plane.at(s)
+        found = self.ground.at(x, z, y, REACH)
+        if found is None:
+            self.said.emit(_tr("There is no geometry above or below it."))
+            return False
+        found = int(round(found))
+        if isinstance(thing, Strip):
+            return self.reshape(thing, [(s, found) if n == knot else k for n, k in enumerate(thing.knots)])
+        if isinstance(thing, Wall):
+            return self.change(
+                lambda: plane.change_wall(thing, low=found, high=thing.high + found - thing.low)
+            )
+        return self.place(self.number, self.end, (x, found, z))
+
     def turn_into(self, role):
         """The picked surface or wall as something else."""
         plane, thing = self.plane, self.thing
@@ -792,6 +830,136 @@ class Doc(QObject):
             return None
         self.pick(made.number)
         return made.number, made.end
+
+    def active_place(self):
+        """(s, y) of what is picked on the path: its point, wall, switch or end, else the middle. y may be None."""
+        plane, thing = self.plane, self.thing
+        near = None
+        if isinstance(thing, Strip):
+            if self.knot is not None:
+                s, near = thing.knots[self.knot]
+            else:
+                s = (thing.knots[0][0] + thing.knots[-1][0]) / 2
+                near = _height(thing.knots, s)
+        elif isinstance(thing, Wall):
+            s, near = thing.s, thing.low
+        elif isinstance(thing, Switch):
+            s, near = thing.s, thing.height
+        elif self.end:
+            s = 0.0 if self.end == "start" else plane.length
+        else:
+            s = plane.length / 2
+        return s, self.y_at(self.number, s, near)
+
+    def crossroad(self):
+        """Two new paths that meet the picked one at the active place, one on each side: Up and Down lead to them.
+
+        A cell has one bit for the way he turns, and Down reads it the other way round. So both run in
+        the same direction: the one for Up starts at the crossing, the one for Down ends there."""
+        main, number = self.plane, self.number
+        if main is None:
+            return False
+        s, y = self.active_place()
+
+        def work():
+            if y is None:
+                raise CollisionError(_tr("There is no floor at this place of the path."))
+            if any(
+                min(main.places()[id(c)]) - CLEAR < s < max(main.places()[id(c)]) + CLEAR
+                for switch in main.switch_list()
+                for c in switch.cells
+                if id(c) in main.places()
+            ):
+                raise CollisionError(_tr("There is already a way to another path here."))
+            (x, z), (hx, hz) = main.at(s), main.heading
+            here = Spot(x, y, z)
+            for side, end in ((1, "start"), (-1, "end")):
+                fx, fz = x - hz * REACH * side, z + hx * REACH * side
+                fy = self.ground.at(fx, fz, y, REACH / 2) if self.snap else None
+                far = Spot(fx, y if fy is None else fy, fz)
+                one, two = (here, far) if end == "start" else (far, here)
+                plane = Plane.new(*(int(round(v)) for v in (one.x, one.z, two.x, two.z)))
+                plane.add_strip(self.surface.top | FLOOR, self.heights_for(plane, one.y, two.y))
+                self.collision.join(self.collision.add(plane), end, number, how=self.how)
+
+        return self.change(work)
+
+    def add_segment(self, end):
+        """A new segment before ("start") or after ("end") the picked path. At a free end it goes straight on.
+        Where another path is linked, that one's near part becomes the new segment."""
+        if self.plane is None:
+            return False
+        joint = self.joint(self.number, end)
+        if len(joint) < 2:
+            if getattr(self.plane, end):
+                self.said.emit(_tr("One of these ends is already connected to another path."))
+                return False
+            return self.extend(self.number, end) is not None
+        (_n, _e), (other, back) = joint
+
+        def work():
+            made = self._split(other, back)
+            self.number, self.thing, self.knot, self.end = made, None, None, None
+
+        return self.change(work)
+
+    def _split(self, number, end):
+        """Cut a path in two. The part at its "start" or "end" gets the new number, which is returned;
+        surfaces, walls and switches stay where they are."""
+        planes, old = self.collision.planes, self.collision.planes[number - 1]
+        size = min(REACH, old.length / 2)
+        cut = old.stop_near(size if end == "start" else old.length - size)
+        if min(cut, old.length - cut) < 128:
+            raise CollisionError(_tr("This segment is too short."))
+        x, z = (int(round(v)) for v in old.at(cut))
+        first = Plane.new(old.x1, old.z1, x, z, old.start, 0)
+        second = Plane.new(x, z, old.x2, old.z2, 0, old.end)
+        new = self.collision.add(first if end == "start" else second)
+        planes[number - 1] = second if end == "start" else first
+        one, two = (new, number) if end == "start" else (number, new)
+        Collision.set_link(first, "end", two)
+        Collision.set_link(second, "start", one)
+        beyond = old.start if end == "start" else old.end
+        if 0 < beyond <= len(planes) and getattr(planes[beyond - 1], "end" if end == "start" else "start") == number:
+            Collision.set_link(planes[beyond - 1], "end" if end == "start" else "start", new)
+
+        for plane, low, high in ((first, 0.0, cut), (second, cut, old.length)):
+            for strip in old.strips():
+                a, b = max(low, strip.knots[0][0]), min(high, strip.knots[-1][0])
+                if b - a < 32:
+                    continue
+                inside = [k for k in strip.knots if a < k[0] < b]
+                knots = [(a, _height(strip.knots, a)), *inside, (b, _height(strip.knots, b))]
+                plane.add_strip(strip.kind, [(s - low, y) for s, y in knots])
+            for wall in old.walls():
+                if low <= wall.s < high or wall.s >= high == old.length:
+                    plane.add_wall(wall.s - low, wall.low, wall.high, wall.against, wall.kind, len(wall.recs))
+            for s in old.switch_list():
+                if s.way != "auto" and 0 < s.dest <= len(planes) and low <= s.s < high:
+                    plane.add_switch(
+                        s.s - low, s.way, s.dest, planes[s.dest - 1], s.how, s.height, len(s.cells)
+                    )
+        for side, dest in old.turns().items():
+            if 0 < dest <= len(planes):
+                (first if side == "start" else second).turn(side, dest, planes[dest - 1])
+
+        # the ways onto the part with the new number
+        part = planes[new - 1]
+        for n, p in enumerate(planes, 1):
+            for s in p.switch_list():
+                at = old.s_of(*p.at(s.s))
+                if s.dest != number or n in (new, number) or (at < cut) != (end == "start"):
+                    continue
+                if s.way == "auto":
+                    p.turn("end" if s.s > p.length / 2 else "start", new, part, hop=s.how != "walk")
+                else:
+                    p.drop_switch(s)
+                    p.add_switch(s.s, s.way, new, part, s.how, s.height, len(s.cells))
+        if self.start and self.start[0] == number:
+            s = self.start[1]
+            on = one if s < cut else two
+            self.start, self.start_changed = (on, s if s < cut else s - cut), True
+        return new
 
     def reverse(self, number):
         """Reverse a path and all paths connected to it, which shows them from the other side."""

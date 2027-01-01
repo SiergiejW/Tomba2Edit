@@ -18,6 +18,15 @@ collision in code and can't be edited.
   of it (Shift: up and down). Paths linked to an end come along.
 - **Join paths** connects end to end, an end to a path, or two paths that
   cross. Drawing from an end or a path joins by itself.
+- **Crossroad from active** adds a path on each side of the selected point, surface,
+  wall or path end, or of the middle of the path: Up leads to one, Down to the other,
+  and walking off them leads back. It needs a place without another switch.
+- **Add segment before / after** continues the path at its left or right end. Between two
+  connected paths, the nearest part of the neighbour becomes the new segment, with
+  everything on it left in place. That part gets a new path number, so check objects
+  placed there: they refer to paths by number.
+- **Active to geometry** places only what is selected on the level's mesh, where
+  **Floors to geometry** places every floor of the path.
 - **Select**: click a path, an end, or a surface or point on it, and move it
   with the Level Editor's gizmo: X runs along the path, Z crosses it, a square
   moves along two of them. Drag points and ends, double-click a line for a new point,

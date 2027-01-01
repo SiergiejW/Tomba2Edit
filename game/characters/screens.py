@@ -435,6 +435,8 @@ def _stand(stage, place):
         return tomba_moves.land(stage, stage.exe, int(place[1:]))
     if tomba_moves.land(stage, stage.exe) is None or not place:
         return world.by_address.get(sim.PLAYER) if not place else None
+    if int(place) >= len(kinds):
+        raise EmuError('the level has no such actor')
     x, y, z = world._position(kinds[int(place)])
     return tomba_moves.settle(world, (x - BESIDE, y - BESIDE, z))
 

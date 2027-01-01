@@ -431,11 +431,43 @@ class CollisionEditor(QDialog):
                 _tr("Place every floor of this path on the level's mesh."),
             ),
             button(
+                _tr("Active to geometry"),
+                self.doc.active_to_ground,
+                _tr(
+                    "Place only the selected point, surface, wall or path end on the level's mesh. "
+                    "With just the path selected, all its floors."
+                ),
+            ),
+            button(
                 _tr("See from the other side"),
                 lambda: self.doc.reverse(self.doc.number),
                 _tr(
                     "The game uses the right side of a path. This reverses the path and all "
                     "paths connected to it."
+                ),
+            ),
+            button(
+                _tr("Crossroad from active"),
+                self.doc.crossroad,
+                _tr(
+                    "Add a path on each side of the selected point, surface, wall or path end, "
+                    "reached with Up and Down. With just the path selected, at its middle."
+                ),
+            ),
+            button(
+                _tr("Add segment before"),
+                lambda: self.doc.add_segment("start"),
+                _tr(
+                    "Add a segment at the left end of this path. If another path is connected there, "
+                    "its nearest part becomes the new segment."
+                ),
+            ),
+            button(
+                _tr("Add segment after"),
+                lambda: self.doc.add_segment("end"),
+                _tr(
+                    "Add a segment at the right end of this path. If another path is connected there, "
+                    "its nearest part becomes the new segment."
                 ),
             ),
             button(_tr("Delete path"), self._delete_path),
@@ -448,7 +480,7 @@ class CollisionEditor(QDialog):
             _tr("Click Tomba's starting position on a path."),
         )
         self.start_button.setVisible(self.level is not None)
-        row.addWidget(self.start_button, 1, 1)
+        row.addWidget(self.start_button, 3, 1)
         form.addRow(row)
         column.addWidget(path_box)
 

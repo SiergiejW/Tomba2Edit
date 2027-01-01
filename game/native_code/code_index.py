@@ -5,6 +5,7 @@ Everything is read out of the export (decomp_view) by pattern - nothing here
 is a written description. SOP and OPN are not in the export; theirs comes from
 2Tombi2Decomp. US retail only, like both."""
 
+import ast
 from functools import lru_cache
 import re
 
@@ -39,7 +40,20 @@ ASSET_CALLS = {
     'f_StartIndexedAreaPoolLoad': (0, 'Area file'),
     'f_LoadIndexedDiscResource': (1, 'Disc file'),
     'f_SpawnPersistentPickupPlacementTable': (0, 'Pickup table'),
+    'f_PlaySequencedMusic': (0, 'Music'),
+    'f_StartStreamedAudioTrack': (0, 'Song'),
+    'f_ControlStreamedAudioTrack': (0, 'Song'),
+    'f_QueueBackgroundTrackAfterFade': (0, 'Song'),
+    'f_PlayOrStopVoiceLine': (0, 'Voice line'),
+    'f_QueueResourceMessage': (0, 'Message'),
+    **dict.fromkeys(('f_AddItemWithMessage', 'f_AddItemWithoutMessage', 'f_RemoveItemWithMessage', 'f_RemoveItemWithoutMessage',
+                     'f_RemoveItemWithAltMessage', 'f_QueueItemMessage', 'f_FindConfiguredItemUseTarget'), (0, 'Item')),
+    **dict.fromkeys(('f_StartEvent', 'f_UpdateEvent', 'f_CompleteEvent', 'f_GetEventAPReward'), (0, 'Event')),
+    'f_UnlockWarpDestinationAndAreaDoor': (0, 'Level'),
 }
+NO_ASSET = {'Song': (0xFE, 0xFF), 'Music': (0xFF,)}  # numbers that stop what plays
+_LEVEL = re.compile(r"\bsrc_CurrentArea\b[^=!&|]{0,3}[=!]= (0x[0-9a-fA-F]+|\d+|'(?:\\x?\w+|[^'])')")
+_WARP = re.compile(r'\bsrc_WarpDestination = (0x[0-9a-fA-F]+|\d+);')
 _CALL = re.compile(r'\b([A-Za-z_]\w*)\s*\(')
 _NOT_CALLS = {'if', 'while', 'for', 'switch', 'return', 'sizeof'}
 _cache = {}
@@ -204,11 +218,21 @@ def assets(name, tag=None, each=False):
             args = _split_args(line[m.end() :])
             if spec[0] < len(args):
                 value = _constant(args[spec[0]])
+                if value in NO_ASSET.get(spec[1], ()):
+                    continue
                 if value is None and spec[1] == 'Model':
                     value = _file_slot(args[spec[0]])
                 if value is not None and (each or (spec[1], value) not in [(k, v) for k, v, _ in out]):
                     out.append((spec[1], value, n))
+        levels = [('Level', _character(m[1])) for m in _LEVEL.finditer(line)]
+        levels += [('Level', int(m[1], 0) >> 8) for m in _WARP.finditer(line)]
+        out += [(*level, n) for level in levels if each or level not in [(k, v) for k, v, _ in out]]
     return out
+
+
+def _character(text):
+    """The number that a C constant stands for: 0x0f or '\\x0f'."""
+    return ord(ast.literal_eval(text.replace("'\\0'", "'\\x00'"))) if text[0] == "'" else int(text, 0)
 
 
 # How many tables of effects there are, by the high byte of an effect number: table 0 is in MAIN.EXE,
