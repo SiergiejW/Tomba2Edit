@@ -8,7 +8,9 @@ that run are noted. A routine is shown with the first actor that looks or sounds
 that no actor needs is then tried as in the program, which also calls it directly. Routines that already
 have an actor in the table are skipped, except with --all. The menus, the messages and the level itself, which
 the game draws without an actor, are tried in between, each routine first on the screen that the table had for it:
-the screens with arguments (see screens.find) were written into the table by hand.
+the screens with arguments (see screens.find) were written into the table by hand. The rest is tried with the
+preview of a routine that uses it, or with an actor whose code leads to it, while the conditions on the way are
+taken as met (see steering).
 
 What is left gets no preview. The reasons go to routines_without_preview.tsv next to the table, and to
 --report FILE."""
@@ -29,7 +31,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from game.builds import game_build
-from game.characters import portrait, routine_census, routine_run, screens, tomba_moves
+from game.characters import (audio, call_graph, portrait, routine_census, routine_run, screens, steering,
+                             tomba_moves)
 from game.native_code import code_index, game_names, routine_users
 from gui.level.scene.constants import PURIFIED_CHUNKS, PURIFIED_OFFSET
 from gui.main_window.routine_player import RoutineReader
@@ -39,8 +42,11 @@ TABLE = ROOT / 'data' / 'labels' / 'playable_routines.tsv'
 NONE = 'routines_without_preview.tsv'  # next to the table
 AREAS = 22
 PART = 24  # routines in one job
-STEPS = ACTORS, SCREENS, DIRECT = 'actors', 'screens', 'direct'
+STEPS = ACTORS, SCREENS, STEERED, DIRECT = 'actors', 'screens', 'steered', 'direct'
 TURNS = 5  # screens tried for a routine
+LEADS = 24  # users of a routine whose previews are tried
+REPEATS = 3  # sounds repeated so often are not a reason to look further
+STEER_TIME = 60  # seconds for a routine
 OWN_CODE = (routine_run.IDLE_WAY, routine_run.STATE_WAY, routine_run.MOVE_WAY)
 NOTHING, UNUSED, UNSEEN = 'nothing', 'unused', 'unseen'
 SITUATION = 'situation'  # it should show something, but no situation that was tried makes it
@@ -133,17 +139,85 @@ def look_at_screens(job):
 
 def check_screens(job):
     """[(image, routine, way, screen, seconds)] of routines without which the screen changes."""
-    disc, area, key, names, *purified = job
-    stage, out = stage_of(disc, area, any(purified)), []
+    disc, area, key, names = job
+    stage, out = stage_of(disc, area, False), []
     for node in names:
         began = monotonic()
-        role, plan = routine_run.on_screen(node, screens.find(key))
+        role, plan = routine_run.on_screen((node,), screens.find(key))
         try:
             shown = routine_run.changes(stage, role, plan)
         except (EmuError, portrait.NoModel):
             shown = False
         out.append((*node, *((plan.way, routine_run.written(stage, role, plan)) if shown else ('', '')), monotonic() - began))
     return out
+
+
+def check_written(job):
+    """[(image, routine, way, actor, seconds)] of routines that still change what the table has for them."""
+    disc, area, purified, written = job
+    stage, out = stage_of(disc, area, purified), []
+    for node, way, text in written:
+        began = monotonic()
+        try:
+            shown = routine_run.changes(stage, *routine_run.read_written(stage, text, way))
+        except (EmuError, portrait.NoModel, TypeError):
+            shown = False
+        out.append((*node, *((way, text) if shown else ('', '')), monotonic() - began))
+    return out
+
+
+def lead(job):
+    """[(image, routine, way, actor, seconds)] of routines that are shown when the code is led on to them."""
+    disc, area, names, rows = job
+    stage, out = stage_of(disc, area, False), []
+    graph = call_graph.Graph(stage)
+    for node in names:
+        began, best = monotonic(), None
+        for role, plan in _leads(stage, graph, node, rows):
+            if monotonic() - began > STEER_TIME:
+                break
+            try:
+                if not routine_run.changes(stage, role, plan):
+                    continue
+                _actor, frames, take, _ran, _way = routine_run.play(stage, role, plan)
+            except (EmuError, portrait.NoModel):
+                continue
+            if not role.screen and sum(bool(f) or bool(take.polys.get(n)) for n, f in enumerate(frames)) < len(frames) / 2:
+                continue  # hardly ever in the picture
+            repeated = len({tick for tick, *_rest in audio.repeated([e for e in take.events if isinstance(e[1], int)])})
+            if best is None or repeated < best[0]:
+                best = repeated, plan.way, routine_run.written(stage, role, plan)
+            if repeated <= REPEATS:
+                break
+        out.append((*node, *(best[1:] if best else ('', '')), monotonic() - began))
+    return out
+
+
+def _leads(stage, graph, node, rows):
+    """(role, plan) of the previews of routines that use this one, then of actors whose code leads to it."""
+    target = routine_run.address_of(node)
+    if target not in graph.names:
+        return
+    users = [(user,) for user in sorted(graph.users.get(target, ()))]
+    users += [(first, *rest) for rest in users for first in sorted(graph.users.get(rest[0], ())) if first != target]
+    for user, *between in users[:LEADS]:
+        way, text = rows.get(graph.names[user], ('', ''))
+        if not text or routine_run.written_area(text) != (stage.area, False):
+            continue
+        found = routine_run.read_written(stage, text, way)
+        if found:
+            role, plan = found
+            role = replace(role, path=(*role.path, *(graph.names[at] for at in between), node))
+            for steer in (steering.EACH, steering.ONCE):
+                yield role, replace(plan, steer=steer, toward=None)
+    screens.set_up(stage, screens.BY_KEY['near'])
+    kinds = {}
+    for n, address in enumerate(screens.kinds_of(stage.world)):
+        kinds.setdefault(stage.world.by_address[address].handler, n)
+    for path in graph.paths(target, set(kinds)):
+        screen = screens.find('call:runs:K{0}@{0}'.format(kinds[path[0]]))
+        for steer in (steering.EACH, steering.ONCE):
+            yield routine_run.on_screen([graph.names[at] for at in path], screen, steer=steer)
 
 
 def ask(job):
@@ -220,10 +294,10 @@ def check_known(given, pool, names, known, rows, tell):
     for node in names:
         way, actor = known.get(node, ('', ''))
         if way == routine_run.SCREEN_WAY and actor:
-            area, purified = routine_run.written_area(actor)
-            jobs.setdefault((given.disc, area, actor.split(' ')[3], purified), []).append(node)
+            jobs.setdefault((given.disc, *routine_run.written_area(actor)), []).append((node, way, actor))
     done = set()
-    for out in pool.imap_unordered(check_screens, [(*job[:3], nodes, job[3]) for job, nodes in jobs.items()]):
+    parts = [(*job, some[n : n + PART]) for job, some in jobs.items() for n in range(0, len(some), PART)]
+    for out in pool.imap_unordered(check_written, parts):
         shown = {(image, name): (way, screen) for image, name, way, screen, _took in out if way}
         rows.update(shown)
         done.update(shown)
@@ -259,6 +333,22 @@ def find_screens(given, areas, pool, names, rows, tell):
             done.update(shown)
         save(given.table, rows)
         tell(f'screens, turn {turn + 1}: {len(done)} of {len(places)} change something')
+
+
+def find_leads(given, areas, pool, names, rows, tell):
+    """The routines that are shown once the conditions on the way to them are taken as met."""
+    jobs = []
+    for image in sorted({node[0] for node in names}):
+        nodes, area = [node for node in names if node[0] == image], areas.get(image, tomba_moves.AREA)
+        if area >= 0:
+            jobs += [(given.disc, area, nodes[n : n + 4], rows) for n in range(0, len(nodes), 4)]
+    done = 0
+    for out in pool.imap_unordered(lead, jobs):
+        shown = {(image, name): (way, actor) for image, name, way, actor, _took in out if way}
+        rows.update(shown)
+        done += len(shown)
+        save(given.table, rows)
+    tell(f'led on: {done} of {len(names)} change something')
 
 
 def main():
@@ -322,6 +412,8 @@ def main():
             tell(f'nothing moves in the previews of {len(still)} routines')
             names = check_known(given, pool, sorted({*missing(), *still}), known, rows, tell)
             find_screens(given, areas, pool, names, rows, tell)
+        if STEERED in given.steps:
+            find_leads(given, areas, pool, [node for node in missing() if not of_library(node)], rows, tell)
         left = [node for node in missing() if not of_library(node)]
         reasons = {node: UNSEEN for node in left if node in places}  # it runs, and nothing depends on it
         if DIRECT in given.steps:

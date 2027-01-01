@@ -250,7 +250,6 @@ class BinsCodeView(QWidget):
         self.back.setEnabled(False)
         rows = code_index.routines(tag)
         callers = code_index.callers(tag) if rows else {}
-        playable = routine_users.playable()
         self.list.setSortingEnabled(False)
         for name, address in rows:
             used = len(code_index.assets(name, tag))
@@ -260,12 +259,7 @@ class BinsCodeView(QWidget):
             called = _tr('Called by {0}').format(len(callers.get(name, ())))
             item.setToolTip(0, f'<p>{escape(unescape(about))}</p><p>{escape(called)}</p>' if about else called)
             self._items[name] = item
-            if (tag, name) in playable:
-                only_asset = playable[tag, name] == 'asset'
-                item.setText(PREVIEW, '▷' if only_asset else '▶')
-                item.setToolTip(PREVIEW, _tr('Play Routine can show an asset that it names') if only_asset
-                                else _tr('Play Routine can show it'))
-                item.setTextAlignment(PREVIEW, Qt.AlignmentFlag.AlignCenter)
+        self.mark_previews()
         self._arrange()
         for column in (1, 2, PREVIEW):
             self.list.resizeColumnToContents(column)
@@ -276,6 +270,16 @@ class BinsCodeView(QWidget):
         self.about.hide()
         self.routine_shown.emit(tag, '')
         return bool(rows)
+
+    def mark_previews(self):
+        """Mark the routines that have a preview in the release in use."""
+        playable = routine_users.playable()
+        for name, item in self._items.items():
+            way = playable.get((self.tag, name))
+            item.setText(PREVIEW, {None: '', 'asset': '▷'}.get(way, '▶'))
+            item.setToolTip(PREVIEW, '' if not way else _tr('Play Routine can show an asset that it names') if way == 'asset'
+                            else _tr('Play Routine can show it'))
+            item.setTextAlignment(PREVIEW, Qt.AlignmentFlag.AlignCenter)
 
     def _menu(self, tree, at):
         item = tree.itemAt(at)

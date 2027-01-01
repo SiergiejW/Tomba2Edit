@@ -258,6 +258,8 @@ class RoutinePreview(CharacterPreview):
             how = _tr("The actor's own code runs the routine.")
         if result['case']:
             how += ' ' + _tr('It begins in this case: {0}.').format(result['case'].label)
+        if way.steer:
+            how += ' ' + _tr('The conditions that the code checks on the way to it were taken as met.')
         if role.made is None and not role.tomba and not role.asset and not role.screen:
             how += ' ' + _tr('No scene of the level places this actor, so it was set up on its own.')
         if result['still'] and not role.screen and not role.asset:
@@ -325,7 +327,8 @@ class RoutinePlayer(QWidget):
             self.played = None
             self.preview.stop()
         why = self._why_none()
-        self.button.setEnabled(bool(name) and not (why and (self._in_library() or self.selected in routine_users.without_preview())))
+        self.button.setEnabled(bool(name) and not (why and (self._in_library() or self.selected in routine_users.without_preview()
+                                                               or routine_users.is_missing(*self.selected))))
         self._show_none(why)
         self._list_cases()
         self._later()
@@ -339,6 +342,8 @@ class RoutinePlayer(QWidget):
             return ''
         if self._in_library():
             return _tr("No preview: this is a function of Sony's library.")
+        if routine_users.is_missing(*self.selected):
+            return _tr('No preview: this version of the game lacks the routine or the object that shows it.')
         found = routine_users.without_preview().get(self.selected)
         if found == 'unused':
             return _tr('No preview: nothing in the game calls this routine.')

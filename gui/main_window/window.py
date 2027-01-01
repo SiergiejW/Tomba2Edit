@@ -102,6 +102,7 @@ from gui.main_window.patches import PatchMixin
 from gui.main_window.autosave import Autosave, AutosaveMixin
 from gui.main_window.last_view import LastViewMixin
 from gui import i18n
+from gui.dialogs import background_colours
 from gui.i18n import tr as _tr, N_
 
 
@@ -840,11 +841,20 @@ class MainWindow(
         for name, label in {"": N_("Same as the theme"), **theme.BACKGROUNDS}.items():
             action = QAction(_tr(label), self, checkable=True)
             action.setChecked(name == background)
+            action.setData(name)
             action.triggered.connect(lambda checked, b=name: self._choose_background(b))
             background_group.addAction(action)
             background_menu.addAction(action)
             if not name:
                 background_menu.addSeparator()
+        background_menu.addSeparator()
+        background_menu.addAction(_tr("Change the colours..."), self._change_background_colours)
+        grid_action = background_menu.addAction(_tr("Show the grid"))
+        grid_action.setCheckable(True)
+        background_colours.restore(self._theme_settings)
+        grid_action.setChecked(theme.show_grid)
+        grid_action.toggled.connect(lambda shown: background_colours.show_grid(self._theme_settings, shown))
+        self.background_actions = background_group.actions()
         theme.set_background(QApplication.instance(), background)
 
         language_menu = settings_menu.addMenu(_tr("Language"))
@@ -902,6 +912,8 @@ class MainWindow(
         # The build decides where every routine and variable is.
         build = game_build.use(exe_path)
         print(f"Code build: {build.label}")
+        for viewer in (self.bins_viewer, self.mainexe_viewer):
+            viewer.code_view.mark_previews()
         if not exe_path:
             self.mainexe_viewer.clear_cache()
             return
@@ -1043,6 +1055,17 @@ class MainWindow(
     def _choose_background(self, name):
         theme.set_background(QApplication.instance(), name)
         self._theme_settings.setValue("background", name)
+
+    def _change_background_colours(self):
+        chosen = self._theme_settings.value("background", "")
+        before = theme.background()
+        dialog = background_colours.BackgroundColours(self._theme_settings, self)
+        if dialog.exec() and dialog.name() != before:
+            chosen = dialog.name()
+            self._theme_settings.setValue("background", chosen)
+        theme.set_background(QApplication.instance(), chosen)
+        for action in self.background_actions:
+            action.setChecked(action.data() == chosen)
 
     def setup_widgets(self):
         self.txtd_viewer = TXTDViewer()

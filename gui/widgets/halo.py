@@ -4,7 +4,7 @@ from functools import lru_cache
 
 import numpy as np
 from PyQt6.QtCore import QPoint, QRectF, Qt
-from PyQt6.QtGui import QImage, QPixmap
+from PyQt6.QtGui import QColor, QImage, QPixmap
 from PyQt6.QtWidgets import QGraphicsEffect
 
 from gui import theme
@@ -66,7 +66,10 @@ class Halo(QGraphicsEffect):
         """Also usable by a GL view that paints the label itself with this effect disabled."""
         label = self.label
         usual = (LIGHT, DARK) if sum(theme.view_background()) < 1.5 else (DARK, LIGHT)
-        colours = OWN.get(theme.background(), usual)
+        chosen = theme.own_colours.get(theme.background(), {})
+        if 'layer4' in chosen:  # the top of a sky, where most labels are
+            usual = (DARK, LIGHT) if QColor(chosen['layer4']).lightnessF() > .5 else (LIGHT, DARK)
+        colours = usual if chosen else OWN.get(theme.background(), usual)
         # A view repaints its labels with every frame, and their text changes rarely.
         key = label.text(), label.size(), label.alignment(), label.font().key(), label.devicePixelRatioF(), colours
         if key != self.key:

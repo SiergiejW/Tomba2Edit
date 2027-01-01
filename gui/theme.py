@@ -51,7 +51,10 @@ BACKGROUNDS = {
     "modern_bright": N_("Bright mist"),
     "modern_pink": N_("Colourful sky"),
     "modern_berry": N_("Night sky"),
+    "white": N_("Plain white"),
+    "black": N_("Plain black"),
 }
+PLAIN = {"white": (1.0, 1.0, 1.0), "black": (0.0, 0.0, 0.0)}  # without mist or sky
 
 _native_palette = None
 _native_style = None
@@ -60,6 +63,8 @@ _style_in_use = None
 _current_theme = DEFAULT_THEME
 _OWN_BACKGROUND = {"grey": "modern_pink"}  # theme -> one of BACKGROUNDS, where it is not its own
 _background = ""  # one of BACKGROUNDS, or that of the theme
+own_colours = {}  # {background: {part of it: "#rrggbb"}}, see gui/dialogs/background_colours.py
+show_grid = True  # the grid on the floor of the 3D views
 
 # Object names the stylesheets below key on.
 VIEWER_TOOLBAR = "viewerToolbar"
@@ -1345,6 +1350,16 @@ ROOM_VIEW = (0.0, 0.0, 0.0)
 
 def view_background(dark=(0.1, 0.1, 0.1)):
     """(r, g, b) to clear a 3D view to: `dark` unless the background has another colour."""
+    chosen = own_colours.get(background(), {}).get("ground")
+    if chosen:
+        return QColor(chosen).getRgbF()[:3]
+    return usual_background(dark)
+
+
+def usual_background(dark):
+    """The same without the colours that the user has chosen."""
+    if background() in PLAIN:
+        return PLAIN[background()]
     if background() == "bright":
         return BRIGHT_VIEW
     return _VIEW_GROUND.get(background(), dark)
@@ -1359,6 +1374,10 @@ def set_background(app, name):
     """Give the 3D views one of BACKGROUNDS under every theme, or with "" that of the theme."""
     global _background
     _background = name if name in BACKGROUNDS else ""
+    repaint_views(app)
+
+
+def repaint_views(app):
     for widget in app.allWidgets():
         widget.update()
 

@@ -11,6 +11,7 @@ import struct
 
 import numpy as np
 
+from game.builds import game_build
 from game.native_code import code_index
 import resources
 
@@ -22,10 +23,36 @@ _WORD = re.compile(r'\b[A-Za-z_]\w*|\b0x80[0-9a-f]{6}\b')
 _PLACE = re.compile(r'_?(?:LAB|DAT|UNK|PTR(?:_\w+?)?)_(?:[A-Z0-9]+__)?(80[0-9a-f]{6})(?:_(\d))?|(0x80[0-9a-f]{6})')
 
 
-@lru_cache(maxsize=None)
 def playable():
-    """{(image, routine): how Play Routine runs it} of the routines that show something."""
-    return {key: way for key, (way, _actor) in _playable_rows().items()}
+    """{(image, routine): how Play Routine runs it} of the routines that show something in the release in use."""
+    return _playable_in(game_build.current().name)
+
+
+@lru_cache(maxsize=None)
+def _playable_in(release):
+    missing = _missing().get(release, ())
+    return {key: way for key, (way, _actor) in _playable_rows().items() if key not in missing}
+
+
+def is_missing(image, name):
+    """Whether the routine has a preview, but not in the release in use."""
+    return (image, name) in _missing().get(game_build.current().name, ())
+
+
+@lru_cache(maxsize=None)
+def _missing():
+    """{release: {(image, routine)}} of the previews that a release does not have: the demos, for example, lack
+    many actors."""
+    out = {}
+    for release, *node in _rows('previews_missing_in_releases.tsv'):
+        out.setdefault(release, set()).add(tuple(node))
+    return out
+
+
+def _rows(file):
+    path = Path(resources.bundled('data', 'labels', file))
+    lines = path.read_text(encoding='utf-8').splitlines() if path.is_file() else ()
+    return [line.split('\t') for line in lines if line and line[0] != '#']
 
 
 def runs(image, name):
@@ -43,21 +70,13 @@ def without_preview():
     """{(image, routine): why} of the routines that scripts/find_playable_routines.py found nothing to show for:
     'unused' (nothing calls it), 'situation' (its code shows or plays something, but in no situation that was
     tried), or 'nothing' and 'unseen' (running it changed no picture or sound)."""
-    path = Path(resources.bundled('data', 'labels', 'routines_without_preview.tsv'))
-    if not path.is_file():
-        return {}
-    rows = (line.split('\t') for line in path.read_text(encoding='utf-8').splitlines() if line and line[0] != '#')
-    return {(image, name): why for image, name, why in rows}
+    return {(image, name): why for image, name, why in _rows('routines_without_preview.tsv')}
 
 
 @lru_cache(maxsize=None)
 def _playable_rows():
     """{(image, routine): (way, actor)}"""
-    path = Path(resources.bundled('data', 'labels', 'playable_routines.tsv'))
-    if not path.is_file():
-        return {}
-    rows = (line.split('\t') for line in path.read_text(encoding='utf-8').splitlines() if line and line[0] != '#')
-    return {(image, name): (way, *actor, '')[:2] for image, name, way, *actor in rows}
+    return {(image, name): (way, *actor, '')[:2] for image, name, way, *actor in _rows('playable_routines.tsv')}
 
 
 def is_unused(programs, own, address):

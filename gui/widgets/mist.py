@@ -170,7 +170,8 @@ void main(){
 
 SCENE = RAY + """
 uniform sampler2D cloud;
-uniform vec3 ground, glow, mist, lit, grid;
+uniform vec3 ground, glow, mist, lit, grid, star, shot, beam;
+uniform float plain;  // 1: one colour
 uniform float floorY, size;
 uniform float layered;  // 1: a sky of five layers of colour with white clouds
 uniform vec3 layer0, layer1, layer2, layer3, layer4;  // from the bottom
@@ -205,7 +206,7 @@ vec3 starry(vec3 rgb, vec3 ray, float much){
             shape += .25*sparkle(vec2(dot(off,side), dot(off,top))/size);
         }
         float light = (.5+.5*spread.y)*(.72+.28*sin(time*(.7+1.9*spread.z)+40.*spread.x));
-        rgb = mix(rgb, mix(vec3(.60,.77,1.),vec3(.82,.91,1.),spread.z), min(shape*light*(1.+1.1*bold),1.)*much);
+        rgb = mix(rgb, mix(star*vec3(.73,.85,1.),star,spread.z), min(shape*light*(1.+1.1*bold),1.)*much);
     }
     return rgb;
 }
@@ -223,7 +224,7 @@ vec3 shooting(vec3 rgb, vec3 ray, float much){
     // Thinner than a pixel is drawn a pixel wide and fainter.
     float line = min(wide/pixel, 1.) * (1.-smoothstep(.25, 1.25, abs(across)/max(wide, pixel)));
     float light = exp(-3.2*since) * smoothstep(0., .02, since);
-    return mix(rgb, mix(vec3(.62,.78,1.), vec3(.95,.98,1.), exp(-5.*since)), line*light*much);
+    return mix(rgb, mix(shot*vec3(.65,.80,1.), shot, exp(-5.*since)), line*light*much);
 }
 vec3 sky(float height){
     vec3 rgb = mix(layer0, layer1, smoothstep(.05,.30,height));
@@ -235,7 +236,8 @@ void main(){
     vec3 eye, ray;
     look(eye, ray);
     vec3 fog = texture(cloud, screen*.5+.5).rgb;
-    vec3 rgb = mix(ground, glow, .55*exp(-1.7*dot(screen,screen)));
+    if(plain>0.) fog = vec3(0.);
+    vec3 rgb = mix(ground, plain>0. ? ground : glow, .55*exp(-1.7*dot(screen,screen)));
     vec3 shade = mist;
     if(layered>0.){
         rgb = sky(.5 + .42*screen.y + .3*(ray.y+.17) + (fog.b-.5)*.5);
@@ -245,7 +247,7 @@ void main(){
         if(shotAge>=0.) rgb = shooting(rgb, ray, high);
     }
     rgb = mix(rgb, mix(shade,lit,clamp(fog.g/max(fog.r,.001),0.,1.)), fog.r*mix(1.,.86,layered));
-    if(sunny>0.) rgb = mix(rgb, vec3(1.,.985,.93), .62*texture(cloud, screen*.5+.5).a);
+    if(sunny>0.) rgb = mix(rgb, beam, .62*texture(cloud, screen*.5+.5).a);
     if(size>0.){
         float t = (floorY-eye.y)/min(-.0001,ray.y);
         vec2 at = (eye+t*ray).xz, pos = at/size;
@@ -256,7 +258,7 @@ void main(){
             rgb = mix(rgb, grid, exp(-.009*dot(pos,pos))*min(1.,line*.13+point*.27));
         }
     }
-    rgb *= 1.-.12*(1.-layered)*dot(screen,screen);
+    rgb *= 1.-.12*(1.-layered)*(1.-plain)*dot(screen,screen);
     // Less than one step of colour, so that the soft gradients show no bands.
     float grain = fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     color = vec4(rgb + (grain-.5)/255., 1.);
@@ -271,6 +273,8 @@ SKIES = {
 }
 CLOUDS = {"modern_pink": ("#f6f3f8", "#ffffff"), "modern_berry": ("#08060f", "#2b2640")}  # in shade, lit
 NIGHTS = {"modern_berry"}  # skies with stars
+PLAIN_GRID = {"white": (.35, .35, .4), "black": (.6, .6, .65)}
+STAR, SHOT, BEAM = (.82, .91, 1.), (.95, .98, 1.), (1., .985, .93)
 SUNNY = {"modern_pink"}  # skies with shafts of light
 
 
@@ -280,18 +284,31 @@ def _rgb(name):
 
 
 def colours():
-    """{uniform: (r, g, b)} for the background in use."""
+    """{uniform: (r, g, b)} for the background in use, with the colours that the user has chosen."""
+    own = theme.own_colours.get(theme.background(), {})
+    return {part: _rgb(own[part]) if part in own else rgb for part, rgb in usual_colours().items()}
+
+
+def usual_colours():
+    """The same without the colours that the user has chosen."""
     name = theme.background()
     c = theme.colours(name)
     first, second = _rgb(c['accent']), _rgb(c['accent2'])
-    ground = np.array(theme.view_background((.03, .03, .045)))
+    ground = np.array(theme.usual_background((.03, .03, .045)))
+    if name in theme.PLAIN:
+        return dict(ground=ground, grid=np.array(PLAIN_GRID[name]))
     mix = lambda a, b, part: a + (b - a) * part
     sky = SKIES.get(name)
     if sky:
         shade, lit = map(_rgb, CLOUDS[name])
         line = np.ones(3) if name in NIGHTS else np.zeros(3)
-        return dict({f'layer{n}': _rgb(colour) for n, colour in enumerate(sky)}, ground=ground, glow=ground,
-                    mist=shade, lit=lit, grid=mix(first, line, .45))
+        out = dict({f'layer{n}': _rgb(colour) for n, colour in enumerate(sky)}, ground=ground,
+                   mist=shade, lit=lit, grid=mix(first, line, .45))
+        if name in NIGHTS:
+            out.update(star=np.array(STAR), shot=np.array(SHOT))
+        if name in SUNNY:
+            out.update(beam=np.array(BEAM))
+        return out
     if ground.mean() > .5:
         return dict(ground=mix(ground, first, .05), glow=mix(ground, np.ones(3), .6),
                     mist=mix(ground, first, .34), lit=mix(np.ones(3), second, .12),
@@ -384,14 +401,16 @@ class Mist:
         sunny = float(theme.background() in SUNNY)
         unproject = view._model_view_projection().inverted()[0]
         now = 20. if still else float(monotonic() - self.epoch + 20.)
-        self.buffer.bind()
-        GL.glViewport(0, 0, small.width(), small.height())
-        self._fill(self.cloud, dict(
-            unproject=unproject, time=now,
-            layered=layered, sunny=sunny,
-            foot=QVector3D(float(middle[0]), float(floor or 0.), float(middle[1])),
-            reach=float(view.camera_controls.orbit_distance),
-            scale=float(view.scene_radius or 5.)))
+        plain = theme.background() in theme.PLAIN
+        if not plain:
+            self.buffer.bind()
+            GL.glViewport(0, 0, small.width(), small.height())
+            self._fill(self.cloud, dict(
+                unproject=unproject, time=now,
+                layered=layered, sunny=sunny,
+                foot=QVector3D(float(middle[0]), float(floor or 0.), float(middle[1])),
+                reach=float(view.camera_controls.orbit_distance),
+                scale=float(view.scene_radius or 5.)))
         GL.glBindFramebuffer(GL.GL_FRAMEBUFFER, int(target))
         GL.glViewport(x, y, width, height)
         GL.glActiveTexture(GL.GL_TEXTURE0)
@@ -399,13 +418,13 @@ class Mist:
         night = theme.background() in NIGHTS
         values.update(self._shooting(now, unproject) if night and not still else dict(shotAge=-1.))
         values.update(unproject=unproject, cloud=0, time=now, stars=float(night),
-                      sunny=sunny,
-                      size=0. if floor is None else float(size),
+                      sunny=sunny, plain=float(plain),
+                      size=0. if floor is None or not theme.show_grid else float(size),
                       layered=layered,
                       floorY=float(floor or 0.))
         self._fill(self.scene, values)
         GL.glBindTexture(GL.GL_TEXTURE_2D, 0)
         GL.glEnable(GL.GL_BLEND)
         GL.glEnable(GL.GL_DEPTH_TEST)
-        if not still and view.isVisible():
+        if not still and not plain and view.isVisible():
             self.timer.start(SHOOTING_REPAINT if night and self.shot else REPAINT)

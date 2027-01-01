@@ -4,7 +4,7 @@ The actor's own code runs. Its state bytes are tried one after another until the
 routine; if it never does, the routine is called directly for the actor on every tick."""
 
 from collections import Counter
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
 import pickle
 import re
@@ -14,7 +14,7 @@ from time import monotonic
 import numpy as np
 
 from game.builds import game_build
-from game.characters import portrait, screens, showcase, sounds, tomba_moves
+from game.characters import portrait, screens, showcase, sounds, steering, tomba_moves
 from game.native_code import code_index, game_names, routine_users
 from game.simulation import actor_sim as sim
 from gui.i18n import tr as _tr
@@ -43,6 +43,7 @@ EFFECTS = 64  # effects of an area, at most
 TRIED_STATES = 3  # of those from which a direct call changes the actor
 NEXT_TO = 0x1800  # bytes between a routine and that of an actor it may belong to
 TESTED = 60  # ticks, to see what a routine changes
+TESTED_STEERED = 90  # the same when its code is steered
 MOVES_CHECKED = 3  # moves of Tomba that are tried for a routine not named after him
 ENOUGH = 8  # actors that are looked at after SEARCH_TIME
 SLOTS = 20  # kinds of an actor that are tried
@@ -126,6 +127,8 @@ class Plan:
     once: bool = False  # on the first tick only
     steps: bool = False  # it is a step of a script: until it returns 1
     given: tuple = (0, 0, 0)  # what it is called with after the actor
+    steer: str = ''  # steering.ONCE or EACH: the actor's code is made to go to the routine
+    toward: tuple | None = None  # and from there to this (image, routine), which it calls
 
 
 def address_of(node):
@@ -216,14 +219,26 @@ def written(stage, role, way):
     purified), the routines from the actor's own to the shown one, the effect, the kind, the state, and how
     far Tomba is. '' for Tomba, an asset, and what NEEDS has."""
     if role.screen:
-        return f"{stage.area}{'p' if stage.purified else ''} {':'.join(role.path[-1])} screen {role.screen.key}"
+        path = '>'.join(':'.join(node) for node in role.path)
+        return f"{stage.area}{'p' if stage.purified else ''} {path} screen {role.screen.key}{_steer_text(way)}"
     if role.move or role.tomba or role.asset or role.needs:
         return ''
     path = '>'.join(':'.join(node) for node in role.path if node[1])
+    steer = _steer_text(way)
     slot, effect = ('-' if value is None else value for value in (role.slot, role.effect))
     state = '.'.join(map(str, way.start.state))
     lead = 'empty' if not role.handler and role.effect is None else 'near' if role.near else 'runs'
-    return f"{stage.area}{'p' if stage.purified else ''} {path} {lead} {effect} {slot} {state} {way.start.ahead}"
+    return f"{stage.area}{'p' if stage.purified else ''} {path} {lead} {effect} {slot} {state} {way.start.ahead}{steer}"
+
+
+def _steer_text(way):
+    return ''.join(f' {word}' for word in (way.steer, way.toward and ':'.join(way.toward)) if word)
+
+
+def _read_steer(words):
+    """The same the other way: what it changes in a Plan."""
+    steer, toward = (*words, '', '')[:2]
+    return dict(steer=steer, toward=tuple(toward.split(':')) if toward else None)
 
 
 def written_area(text):
@@ -238,8 +253,9 @@ def read_written(stage, text, way):
     path = tuple(tuple(node.split(':')) for node in path.split('>'))
     if lead == 'screen':
         screen = screens.find(rest[0])
-        return on_screen(path[-1], screen) if screen and address_of(path[-1]) else None
-    effect, slot, state, ahead = rest
+        return on_screen(path, screen, **_read_steer(rest[1:])) if screen and all(map(address_of, path)) else None
+    effect, slot, state, ahead, *steer = rest
+    steer = _read_steer(steer)
     slot, effect = (None if value == '-' else int(value) for value in (slot, effect))
     handler = 0 if lead == 'empty' or effect is not None else address_of(path[0])
     if handler is None or not address_of(path[-1]):
@@ -247,14 +263,15 @@ def read_written(stage, text, way):
     role = Role(handler, slot, path, cast(stage).get((handler, slot)), effect=effect, near=lead == 'near')
     state = tuple(map(int, state.split('.')))
     if way != DIRECT_WAY:
-        return role, _life(state, int(ahead), way)
+        return role, replace(_life(state, int(ahead), way), **steer)
     actor = set_up(stage, role)
-    return actor and (role, direct(stage, actor, role, state))
+    return actor and (role, replace(direct(stage, actor, role, state), **steer))
 
 
-def on_screen(node, screen):
-    """(role, plan) of a routine that a screen runs."""
-    return Role(0, None, (node,), screen=screen), Plan(SCREEN_WAY, sounds.Start((0, 0, 0, 0), ticks=screen.ticks))
+def on_screen(path, screen, **steer):
+    """(role, plan) of a routine that a screen runs, or that the first routine of the path leads to."""
+    start = sounds.Start((0, 0, 0, 0), ticks=screen.ticks)
+    return Role(0, None, tuple(path), screen=screen), Plan(SCREEN_WAY, start, **steer)
 
 
 def _runners(stage, found):
@@ -737,6 +754,29 @@ def _life(state, ahead, way=STATE_WAY):
     return Plan(way, sounds.Start(state, ticks=LONGEST, ahead=ahead, through=ALL_STATES))
 
 
+def steered(stage, role, way):
+    """While it is open, the code on the path of the role goes to its last routine (see steering.py)."""
+    if not way.steer:
+        return nullcontext()
+    nodes = role.path[-1:] if way.call else role.path
+    path = [address_of(node) for node in (*nodes, *filter(None, (way.toward,)))]
+    held = lambda at: held_at(stage, at)
+    if not all(path) or not steering.can(stage.world, path, held):
+        raise portrait.NoModel(_tr('This action could not be shown.'))
+    return steering.steer(stage.world, path, way.steer == steering.EACH, held)
+
+
+def held_at(stage, address):
+    """Where the scripts and tables of the level and of MAIN.EXE hold an address."""
+    word, out = struct.pack('<I', address), []
+    main = struct.unpack_from('<I', stage.exe, 0x18)[0]
+    for program, base in ((stage.overlay, game_build.current().overlay_base), (stage.exe[0x800:], main)):
+        at = -1
+        while (at := program.find(word, at + 1)) >= 0:
+            out.append(base + at)
+    return out
+
+
 def _now(stage, actor):
     return tuple(stage.world.mem.read(actor.address + STATE + n, 1) for n in range(4))
 
@@ -897,9 +937,10 @@ class InCase:
                 and self.mem.read(actor + STATE, 1) == 0)
 
 
-def _shoot(stage, actor, target, way, ticks, move=None, call=True, skip=False, case=None):
+def _shoot(stage, actor, role, way, ticks, call=True, skip=False, case=None):
     """(frames, take, [ticks the routine ran at]). With `skip`, the routine returns at once."""
-    world, start, ran = stage.world, way.start, []
+    world, start, ran, move = stage.world, way.start, [], role.move
+    target = address_of(role.path[-1])
     handler, value = _direct(stage, actor, way.call, call, arguments=way.given) if way.call else (None, None)
     start = sounds.Start(start.state, ticks=ticks, ahead=start.ahead, through=start.through)
     action = sounds.Action('', start=start)
@@ -918,7 +959,7 @@ def _shoot(stage, actor, target, way, ticks, move=None, call=True, skip=False, c
         ran.append(take.tick)
         return 0 if skip else PASS
 
-    with Watch(world, target) as watch:
+    with steered(stage, role, way), Watch(world, target) as watch:
         world.cpu.hooks[target] = lambda cpu: run(cpu) if watch.before is None or skip else run(cpu) and watch.before(cpu)
         frames = stage.act(actor, start, ((), 0), take, handler, still=take.draws)
     return frames, take, ran
@@ -1095,7 +1136,8 @@ def _show_screen(stage, role, way, case=None):
     begins = case and InCase(stage.world, case)
     try:
         screens.set_up(stage, role.screen)
-        frames, events, ran = screens.record(stage, role.screen, address_of(role.path[-1]), begins=begins)
+        with steered(stage, role, way):
+            frames, events, ran = screens.record(stage, role.screen, address_of(role.path[-1]), begins=begins)
     except EmuError as error:
         raise portrait.NoModel(_tr('This action could not be shown.')) from error
     if not any(frames) or begins and begins.at is None:
@@ -1114,7 +1156,8 @@ def changes(stage, role, way):
     cannot be shown."""
     target = address_of(role.path[-1])
     if role.screen:
-        return screens.changes(stage, role.screen, target)
+        with steered(stage, role, way):
+            return screens.changes(stage, role.screen, target)
     looks = []
     for skip in (False, True):
         actor = set_up(stage, role)
@@ -1122,7 +1165,7 @@ def changes(stage, role, way):
             raise portrait.NoModel(_tr('This action could not be shown.'))
         before = stage.world.snapshot()
         try:
-            shot = _shoot(stage, actor, target, way, TESTED, role.move, skip=skip)
+            shot = _shoot(stage, actor, role, way, TESTED_STEERED if way.steer else TESTED, skip=skip)
             looks.append(_looks(*shot[:2]))
             if not skip and (not shot[2] or not any(shot[0]) and not any(shot[1].polys.values())):
                 return False
@@ -1170,8 +1213,7 @@ def _play(stage, role, actor, way, case=None):
     begins = case and InCase(stage.world, case)
     try:
         with tomba_moves.attacks(stage.world):
-            shoot = lambda call: _shoot(stage, actor, address_of(role.path[-1]), way, way.start.ticks, role.move, call,
-                                        case=begins)
+            shoot = lambda call: _shoot(stage, actor, role, way, way.start.ticks, call, case=begins)
             frames, take, ran = shoot(True)
             if way.call:
                 stage.world.restore(before)

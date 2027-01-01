@@ -8,8 +8,10 @@ from dataclasses import dataclass, replace
 import pickle
 import struct
 from types import SimpleNamespace
+import zlib
 
 import numpy as np
+from PIL import Image, ImageDraw
 
 from formats.text.font import biosfont
 from game.builds import game_build
@@ -49,6 +51,7 @@ FIRST_PAGE = 0x1F  # that of the font, set by the game for each frame
 START_CAMERA, RUN_CAMERA, CAMERA_MODE = 0x80078610, 0x8006EC44, 0x800E806C
 BACKDROP, TERRAIN, DRAW_ALL = 0x8001CAC0, 0x80050DE4, 0x8003F9A8
 TERRAIN_STATE = 0x800F2418, 0x20C
+CLEAR_PARTICLES, UPDATE_PARTICLES = 0x8007AD40, 0x80026C88  # splinters of things that break
 TOMBA_AT = 0x1F800160  # his position in whole units
 LISTS = 0x800FB168, 0x800F2624, 0x800F2738  # the first actors: of the level, of texts and effects, of attacks
 LIST, NEXT_ACTOR = 0x0A, 0x24  # in an actor
@@ -167,17 +170,20 @@ def find(key):
     the routine that is shown on every tick, with Tomba and 3; see Player._argument. call:once:T:800BF9C6/1=5 writes
     5 to that address of the US release before the call. A small address is an offset in the actor.
     items:800BF883/1=3 is the screen items that begins with 3 there; level:8007FD7C/8=J801109CC the one in which
-    the routine at the second address runs instead of the first. M801109CC as a value is that address."""
+    the routine at the second address runs instead of the first. M801109CC as a value is that address. With ! before
+    it, an address is written before the level starts, for an actor that looks at it while it sets itself up."""
     name, _at, place = key.partition('@')
     name, *rest = name.split(':')
     put = [part.replace('=', '/').split('/') for part in filter(None, ''.join(rest[2 * (name == 'call'):]).split(','))]
-    put = tuple((int(at, 16), int(size), value if value[0] in 'JM' else int(value, 0)) for at, size, value in put)
+    value = lambda text: text if text[0] in 'JM' else int(text, 0)
+    early, put = (tuple((int(at.strip('!'), 16), int(size), value(text)) for at, size, text in put if at.startswith('!') == first)
+                  for first in (True, False))
     screen = BY_KEY.get(name)
     if screen and put:
         screen = replace(screen, world=screen.world + put)
     if name == 'call':
         how, arguments = rest[:2]
-        screen = Screen(key, N_('Called in the level'), world=HUD, level=True, ticks=CALL_TICKS[how], frame=POPUPS,
+        screen = Screen(key, N_('Called in the level'), world=HUD + early, level=True, ticks=CALL_TICKS[how], frame=POPUPS,
                         call=(how, tuple(filter(None, arguments.split(',')))), moves=TO_AND_FRO if how == WALKS else (),
                         put=put)
     return screen and replace(screen, key=key, beside=place or screen.beside)
@@ -419,6 +425,7 @@ class Player:
         world = self.world
         control = world.cpu.gte.c
         control[24], control[25], control[29], control[30] = WIDTH // 2 << 16, HEIGHT // 2 << 16, 0x155, 0x100
+        self.call(CLEAR_PARTICLES, ())
         self.call(START_CAMERA, ())
         control[sim.GTE_H] = DISTANCE
         world.cpu.hooks.pop(sim.VISIBILITY, None)  # the simulator's own answer is that all can be seen
@@ -528,7 +535,7 @@ class Player:
             return self._address(int(text[1:], 16))
         if text[0] == 'K':
             if self.kinds is None:
-                self.kinds = [one for one in _kinds(self.world)]
+                self.kinds = [one for one in kinds_of(self.world)]
             kind = int(text[1:].split('/')[0])
             if kind >= len(self.kinds):
                 raise EmuError('the level has no such actor')
@@ -565,6 +572,7 @@ class Player:
                 self.tick == CALLED_AT or screen.call[0] == EACH and self.tick > CALLED_AT):
             self._call_target()
         if screen.level:
+            self.call(UPDATE_PARTICLES, ())
             self.call(DRAW_ALL, ())
         self.tick += 1
         drawn = read(memory, self.table, last=self.last)
@@ -600,10 +608,10 @@ class Player:
 def places(stage):
     """What `beside` can be in the level that is set up."""
     entrances = len(warps.spawns(stage.exe, stage.area))
-    return [f'e{n}' for n in range(1, entrances)] + [str(n) for n in range(len(_kinds(stage.world)))]
+    return [f'e{n}' for n in range(1, entrances)] + [str(n) for n in range(len(kinds_of(stage.world)))]
 
 
-def _kinds(world):
+def kinds_of(world):
     """The first actor of each kind that has a place in the level."""
     first = {}
     for one in world.actors:
@@ -613,7 +621,7 @@ def _kinds(world):
 
 
 def _stand(stage, place):
-    world, kinds = stage.world, _kinds(stage.world)
+    world, kinds = stage.world, kinds_of(stage.world)
     if place.startswith('e'):
         return tomba_moves.land(stage, stage.exe, int(place[1:]))
     if tomba_moves.land(stage, stage.exe) is None or not place:
@@ -666,6 +674,7 @@ def _pad(keys):
 # Krom2RawAdd, by release: the address of a kanji in the console's BIOS, which the simulator does not have.
 KANJI = {'jp-retail': 0x80084C40, 'jp-demo': 0x8007F2A8}
 ENOUGH = 15  # ticks of a recording that an error ended
+VISIBLE = 300  # pixels that change, summed over the ticks; fewer are not noticed
 GLYPHS_AT, GLYPHS, GLYPH_SIZE = 0x80001000, 512, 32  # in the memory of the BIOS, which is free here
 SPACE = 0x8140
 
@@ -729,6 +738,34 @@ def record(stage, screen, target=None, skip=False, ticks=None, seen=None, begins
     return frames, events, ran
 
 
+def _fingerprint(polygons):
+    """An array with a number for each pixel, which depends on the polygons that can be seen there."""
+    image = np.zeros((HEIGHT, WIDTH), np.uint32)
+    for corners, uvs, colours, clut, blended, *_own in polygons:
+        corners = [(round(x), round(y)) for x, y in corners]
+        if len(corners) == 4:
+            corners[2:] = corners[:1:-1]
+        if len(corners) < 3:
+            continue
+        left, top = (max(0, min(corner[n] for corner in corners)) for n in range(2))
+        right, bottom = (min(size, max(corner[n] for corner in corners) + 1) for n, size in enumerate((WIDTH, HEIGHT)))
+        if left >= right or top >= bottom:
+            continue
+        mask = Image.new('1', (right - left, bottom - top))
+        ImageDraw.Draw(mask).polygon([(x - left, y - top) for x, y in corners], fill=1)
+        mask, part = np.asarray(mask), image[top:bottom, left:right]
+        look = zlib.crc32(pickle.dumps((tuple(uvs), tuple(map(tuple, colours)), clut, blended)))
+        part[mask] = part[mask] * np.uint32(31) + np.uint32(look) if blended else np.uint32(look)
+    return image
+
+
+def different_pixels(before, after):
+    """In how many pixels two frames differ. What is behind something solid does not count."""
+    if pickle.dumps(list(before)) == pickle.dumps(list(after)):
+        return 0
+    return int((_fingerprint(before) != _fingerprint(after)).sum())
+
+
 def changes(stage, screen, target):
     """Whether the screen looks or sounds different when a routine does nothing."""
     set_up(stage, screen)
@@ -737,18 +774,17 @@ def changes(stage, screen, target):
     if not ran or not any(frames):
         return False
     stage.world.restore(before)
-    ticks, different = iter(frames), []
+    ticks, pixels = iter(frames), [0]
 
     def compare(polygons, _events):
-        if pickle.dumps(polygons) != pickle.dumps(next(ticks)):
-            different.append(True)
-        return bool(different)
+        pixels[0] += different_pixels(next(ticks), polygons)
+        return pixels[0] >= VISIBLE
 
     try:
         _frames, other, _ran = record(stage, screen, target, True, seen=compare)
     except EmuError:
         return True  # the screen does not work without it
-    return bool(different) or other != events
+    return pixels[0] >= VISIBLE or not audio.sounds_alike(events, other)
 
 
 CORNERS = [(0, 0), (WIDTH, 0), (0, HEIGHT), (WIDTH, HEIGHT)]

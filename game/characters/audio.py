@@ -139,7 +139,7 @@ def _signed(value):
 def mix(snd, exe, overlay, area, events, ticks, image=None):
     """Stereo PCM with the game's calls at exact tick boundaries, including overlaps."""
     out, clips, sounds = np.zeros((ticks * TICK, 2)), {}, 0
-    channels, playing = Channels(events), []
+    channels, playing, again = Channels(events), [], repeated(events)
     for tick, number, pitch, volume in events:
         if isinstance(number, tuple) and number[0] in (STOP, LEVEL, END):
             continue
@@ -153,7 +153,7 @@ def mix(snd, exe, overlay, area, events, ticks, image=None):
         if isinstance(number, int):
             _shape(piece, start, sounds, events)
             group = _group(snd, exe, overlay, area, number)
-            plays = group and channels.take(sounds, tick, *group, len(piece))
+            plays = group and (tick, number, pitch) not in again and channels.take(sounds, tick, *group, len(piece))
             sounds += 1
             if not plays:
                 continue
@@ -284,16 +284,30 @@ def _streamed(exe, image, number, seconds):
     return np.stack([np.interp(at, np.arange(len(sound)), sound[:, n % speakers]) for n in (0, 1)], axis=1)
 
 
+def repeated(events):
+    """{(tick, number, pitch)} of the sound effects that started on the tick before too. The game plays them once,
+    on a hit for example, but a preview runs the routine that starts them on every tick."""
+    started = {(tick, number, pitch) for tick, number, pitch, _volume in events if isinstance(number, int)}
+    return {(tick, number, pitch) for tick, number, pitch in started if (tick - 1, number, pitch) in started}
+
+
 def audible(events):
-    """The events of `mix` that can be heard: without sounds that the code turns down at once."""
-    out, sounds = [], 0
+    """The events of `mix` that can be heard: without repeated sounds and those that the code turns down at once."""
+    out, sounds, again = [], 0, repeated(events)
     for tick, number, left, right in events:
         if isinstance(number, int):
             levels = [(l, r) for _t, other, l, r in events if other == (LEVEL, sounds)]
             sounds += 1
-            if levels and not any(map(any, levels)):
+            if (tick, number, left) in again or levels and not any(map(any, levels)):
                 continue
         elif number[0] in (STOP, LEVEL, END):
             continue
         out.append((tick, number, left, right))
     return out
+
+
+def sounds_alike(events, others):
+    """Whether two recordings sound the same. Where nothing can be heard, stops and volumes make no difference."""
+    first, second = audible(events), audible(others)
+    controls = lambda every: [e for e in every if not isinstance(e[1], int) and e[1][0] in (STOP, LEVEL, END)]
+    return first == second and (not first or controls(events) == controls(others))

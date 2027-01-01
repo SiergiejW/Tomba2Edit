@@ -709,7 +709,7 @@ class SCLDViewer(CameraEventMixin, QOpenGLWidget):
 
             self.mesh_vao.release()
 
-        if self.grid_vertex_count:
+        if self.grid_vertex_count and theme.show_grid:
             self.grid_vao.bind()
             GL.glDrawArrays(GL.GL_LINES, 0, self.grid_vertex_count)
             self.grid_vao.release()
