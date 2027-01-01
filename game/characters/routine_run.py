@@ -48,6 +48,7 @@ ENOUGH = 8  # actors that are looked at after SEARCH_TIME
 SLOTS = 20  # kinds of an actor that are tried
 CALL_WINDOW = 24  # instructions before a call that are read for its arguments
 OF_HANDLER = re.compile('^f_(Handle|Update)[A-Za-z0-9]*Actor$')  # the update routine of an actor
+SETS_UP = 60  # calls that an actor may take to set itself up before a case begins
 SETTLED = 3  # ticks
 STATE_WAY, IDLE_WAY, DIRECT_WAY, MOVE_WAY, ASSET_WAY, SCREEN_WAY = 'state', 'idle', 'direct', 'move', 'asset', 'screen'
 SHOWN = {'Tomba animation', 'Animation', 'Effect', 'Model'}  # assets that can be shown without the routine
@@ -859,7 +860,38 @@ def choose(stage, found):
     return own + reached + [(role, None) for role in called] + [each for each in without_model if not each[1]]
 
 
-def _shoot(stage, actor, target, way, ticks, move=None, call=True, skip=False):
+class InCase:
+    """Puts a routine into one case of its code (routine_cases.Case) when it is called."""
+
+    def __init__(self, world, case):
+        self.mem, self.case, self.calls, self.at = world.mem, case, 0, None  # `at`: the tick it was done at
+        self.wanted = {one.at: one.value for one in case.sets if one.base == 0}
+
+    def enter(self, cpu, tick):
+        self.calls += 1
+        for one in self.case.sets:
+            if one.base == 'argument':
+                cpu.r[4 + one.at] = one.value & 0xFFFFFFFF
+        if self.at is not None or self._unready(cpu):
+            return
+        for one in self.case.sets:
+            if one.base != 'argument':
+                address = one.at if one.base == 'global' else cpu.r[4 + one.base] + one.at
+                if not 0x80010000 <= address < 0x80200000 and not 0x1F800000 <= address < 0x1F800400:
+                    return
+                self.mem.write(address, one.size, one.value & (1 << 8 * one.size) - 1)
+        self.at = tick
+
+    def _unready(self, cpu):
+        """Whether the actor still sets itself up, in state 0. Its model is made there."""
+        if self.calls > SETS_UP or not any(STATE < at for at in self.wanted) and not self.wanted.get(STATE):
+            return False
+        actor = cpu.r[4]
+        return (0x80010000 <= actor < 0x801FFF00 and self.wanted.get(STATE) != 0
+                and self.mem.read(actor + STATE, 1) == 0)
+
+
+def _shoot(stage, actor, target, way, ticks, move=None, call=True, skip=False, case=None):
     """(frames, take, [ticks the routine ran at]). With `skip`, the routine returns at once."""
     world, start, ran = stage.world, way.start, []
     handler, value = _direct(stage, actor, way.call, call, arguments=way.given) if way.call else (None, None)
@@ -875,6 +907,8 @@ def _shoot(stage, actor, target, way, ticks, move=None, call=True, skip=False):
         done = done or bool(ran) and (way.once or script and world.mem.read(value, 4) == 1)
         if way.call and done:
             return 0
+        if case:
+            case.enter(cpu, take.tick)
         ran.append(take.tick)
         return 0 if skip else PASS
 
@@ -1085,10 +1119,12 @@ def changes(stage, role, way):
     return looks[0] != looks[1]
 
 
-def play(stage, role, way=None):
+def play(stage, role, way=None, case=None):
     """(actor, [parts of each tick], the take with the effects, [ticks at which the routine ran],
     plan). Without a plan the routine is called directly. NoModel if nothing is drawn, or if a routine
-    that is called directly changes nothing."""
+    that is called directly changes nothing. `case`: the routine_cases.Case to begin in."""
+    if case and (role.asset or role.screen):
+        raise portrait.NoModel(_tr('This action could not be shown.'))
     if role.asset:
         return _show_asset(stage, role, way)
     if role.screen:
@@ -1106,18 +1142,20 @@ def play(stage, role, way=None):
                  for state in _states(stage, actor, ways[0].call, ways[0].given) if state != ways[0].start.state]
         for way in ways:
             try:
-                return _play(stage, role, actor, way)
+                return _play(stage, role, actor, way, case)
             except portrait.NoModel:
                 actor = set_up(stage, role)
         raise portrait.NoModel(_tr('This action could not be shown.'))
-    return _play(stage, role, actor, way)
+    return _play(stage, role, actor, way, case)
 
 
-def _play(stage, role, actor, way):
+def _play(stage, role, actor, way, case=None):
     before = stage.world.snapshot()
+    begins = case and InCase(stage.world, case)
     try:
         with tomba_moves.attacks(stage.world):
-            shoot = lambda call: _shoot(stage, actor, address_of(role.path[-1]), way, way.start.ticks, role.move, call)
+            shoot = lambda call: _shoot(stage, actor, address_of(role.path[-1]), way, way.start.ticks, role.move, call,
+                                        case=begins)
             frames, take, ran = shoot(True)
             if way.call:
                 stage.world.restore(before)
@@ -1126,6 +1164,12 @@ def _play(stage, role, actor, way):
                     raise portrait.NoModel(_tr('This action could not be shown.'))
     finally:
         stage.world.restore(before)
+    if begins and begins.at is None:
+        raise portrait.NoModel(_tr('This action could not be shown.'))
+    if begins and begins.at:
+        del frames[:begins.at]
+        take.cut(begins.at)
+        ran = [tick - begins.at for tick in ran if tick >= begins.at]
     ticks = way.start.ticks if role.move else max(SHORTEST, max(ran, default=0) + AFTER)
     del frames[ticks:]
     take.polys = {tick: mesh for tick, mesh in take.polys.items() if tick < ticks}

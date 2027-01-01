@@ -1,5 +1,6 @@
 """Labels and badges over the level view."""
 
+import math
 import time
 
 from OpenGL import GL
@@ -274,10 +275,32 @@ class ViewLabelsMixin:
         if self._warp_easing:
             QTimer.singleShot(16, self.update)
 
+    def _draw_gpu_labels(self):
+        """Warps need CPU opacity for picking. Other annotations can stay on the GPU."""
+        from gui.level.drawing.label_pass import LabelPass
+        from gui.widgets import collision_overlay
+
+        self._sync_badges(gpu=True)
+        self._sync_collider_ids(gpu=True)
+        icons = [s for s in self._badge_symbols if s.visible]
+        names = getattr(getattr(self, '_tag_overlay', None), 'names', ())
+        if not (icons or names):
+            return True
+        if len(names) > 32 or len(names) + len(icons) > 64:
+            return False
+        if self._label_pass is None:
+            try:
+                self._label_pass = LabelPass()
+            except RuntimeError as error:
+                print(f"Label shader unavailable, using the painter: {error}")
+                self._label_pass = False
+                return False
+        return self._label_pass.draw(self, icons, names, collision_overlay.BURIED / UNIT_SCALE)
+
     def draw_labels(self):
         """Paint the badges, names and warps into the frame. As widgets each of them that moved made Qt
         put the whole window together again, which took longer than drawing the level."""
-        badges = [s for s in getattr(self, '_badge_symbols', ()) if s.visible]
+        badges = [] if self._labels_drawn else [s for s in getattr(self, '_badge_symbols', ()) if s.visible]
         tags = self.__dict__.get('_tag_overlay')
         tags = tags if tags is not None and tags.visible else None
         warps = getattr(self, '_warp_texts', ())
@@ -361,9 +384,12 @@ class ViewLabelsMixin:
                 corners = np.array([(x, y, z, 1.0) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)])
                 out.append((instance.index, corners, kind))
             self._badge_cache = out
+            if out:
+                self._badge_boxes = np.stack([corners for _, corners, _ in out])
+                self._badge_centres = self._badge_boxes[:, :, :3].mean(axis=1).tolist()
         return self._badge_cache
 
-    def _sync_badges(self):
+    def _sync_badges(self, gpu=False):
         """The pixel hourglass (timed), "!" (signpost) and floppy (save point) at the top right of
         each such instance, sized by distance and hidden behind geometry like the warp doors."""
         pool = self.__dict__.setdefault('_badge_symbols', [])
@@ -375,11 +401,12 @@ class ViewLabelsMixin:
         )
         if badges:
             mvp = self._label_matrix()
-            eye = np.asarray(self.camera_controls._eye())
-            focal = np.linalg.norm(mvp[1, :3])
+            eye = self.camera_controls._eye()
+            focal = math.hypot(*mvp[1, :3])
             width, height = max(self.width(), 1), max(self.height(), 1)
-            points = np.array([corners for _index, corners, _kind in badges])
+            points = self._badge_boxes
             if self._walkers:
+                points = points.copy()
                 for n, (index, corners, _kind) in enumerate(badges):
                     points[n, :, :3] = self._walked(corners[:, :3], index)
             clips = points @ mvp.T
@@ -390,30 +417,20 @@ class ViewLabelsMixin:
                 index, corners, kind = badges[n]
                 if index in self.hidden_groups:
                     continue
-                clip = clips[n]
-                front = clip[:, 3] > 1e-6
-                if not front.any():
+                # Only eight corners per surviving box. Do the small reductions
+                # together instead of allocating several masked arrays per icon.
+                front = [(x/w, y/w, z/w, w) for x, y, z, w in clips[n].tolist() if w > 1e-6]
+                if not front:
                     continue
-                ndc = clip[front, :3] / clip[front, 3:4]
-                if (
-                    ndc[:, 0].max() < -1
-                    or ndc[:, 0].min() > 1
-                    or ndc[:, 1].max() < -1
-                    or ndc[:, 1].min() > 1
-                    or ndc[:, 2].min() > 1
-                ):
+                xs, ys, zs, ws = zip(*front)
+                if max(xs) < -1 or min(xs) > 1 or max(ys) < -1 or min(ys) > 1 or min(zs) > 1:
                     continue
-                size = symbol_size(focal, height, float(np.mean(clip[front, 3])), 0.11, 26)
+                size = symbol_size(focal, height, sum(ws) / len(ws), 0.11, 26)
                 if size < 3:
                     continue
-                middle = ndc.mean(axis=0)
-                x = round(
-                    ((middle[0] + (min(ndc[:, 0].max(), 1.0) - middle[0]) * BADGE_REACH) + 1) * 0.5 * width
-                )
-                y = round(
-                    (1 - ((middle[1] + (min(ndc[:, 1].max(), 1.0) - middle[1]) * BADGE_REACH) + 1) * 0.5)
-                    * height
-                )
+                mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+                x = round((mx + (min(max(xs), 1.) - mx) * BADGE_REACH + 1) * .5 * width)
+                y = round((1 - (my + (min(max(ys), 1.) - my) * BADGE_REACH)) * .5 * height)
                 if used == len(pool):
                     pool.append(Symbol(self))
                 # Tested at the box's nearest corner, so the object does not hide its own badge.
@@ -423,9 +440,9 @@ class ViewLabelsMixin:
                     min(max(y - size // 2, 0), height - size),
                     size,
                     size,
-                    ndc[:, 2].min() * 0.5 + 0.5,
-                    float(np.linalg.norm(corners[:, :3].mean(axis=0) - eye)),
-                    self._visible_symbol_depth(),
+                    min(zs) * 0.5 + 0.5,
+                    math.dist(self._badge_centres[n], eye),
+                    None if gpu else self._visible_symbol_depth(),
                 )
                 used += 1
         for symbol in pool[used:]:

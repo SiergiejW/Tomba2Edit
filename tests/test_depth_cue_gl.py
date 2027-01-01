@@ -187,6 +187,81 @@ class DepthCueGLTests(unittest.TestCase):
             v._warp_depth_key = None  # scene change with a transfer in flight
             np.testing.assert_allclose(sample(.8, 6, 32), .8, atol=1e-6)
 
+    def test_gpu_badge_fades_as_one_and_reuses_its_tile(self):
+        from gui.level.drawing.label_pass import LabelPass
+        from gui.level.drawing.map_symbols import Symbol
+
+        view = self.viewer
+        self.fbo.bind()
+        GL.glViewport(0, 0, 64, 64)
+        GL.glDepthMask(GL.GL_TRUE)
+        GL.glClearColor(0, 0, 0, 1)
+        self.addCleanup(GL.glClearDepth, 1.0)
+        self.addCleanup(setattr, view, '_label_mvp', view._label_mvp)
+        view._label_mvp = None
+        labels = LabelPass()
+        icon = Symbol(view)
+        icon.place('timed', 24, 24, 16, 16, .95, 12, None)
+
+        def draw(covered):
+            GL.glClearDepth(1)
+            GL.glClear(GL.GL_COLOR_BUFFER_BIT | GL.GL_DEPTH_BUFFER_BIT)
+            GL.glEnable(GL.GL_SCISSOR_TEST)
+            try:
+                GL.glScissor(24, 24, covered, 16)
+                GL.glClearDepth(.9)
+                GL.glClear(GL.GL_DEPTH_BUFFER_BIT)
+            finally:
+                GL.glDisable(GL.GL_SCISSOR_TEST)
+            self.assertTrue(labels.draw(view, [icon], [], .22))
+            pixels = GL.glReadPixels(24, 24, 16, 16, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE)
+            return np.frombuffer(pixels, np.uint8).reshape(16, 16, 4)[:, :, :3]
+
+        full = draw(6)  # Just the first column of samples is occluded.
+        self.assertGreater(full.max(), 200)
+        np.testing.assert_allclose(draw(10), full * icon.fade, atol=1)
+        self.assertEqual(len(labels.tiles), 1)
+
+    def test_gpu_label_overlap_and_current_frame_depth(self):
+        from gui.level.drawing.label_pass import LabelPass
+
+        view = self.viewer
+        self.fbo.bind()
+        GL.glViewport(0, 0, 64, 64)
+        GL.glDepthMask(GL.GL_TRUE)
+        GL.glClearColor(0, 0, 0, 1)
+        self.addCleanup(GL.glClearDepth, 1.0)
+        self.addCleanup(setattr, view, '_label_mvp', view._label_mvp)
+        view._label_mvp = np.array([
+            [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, -1, -0.02], [0, 0, -1, 0],
+        ])
+        labels = LabelPass()
+        names = [(19, 32, 3, 1, 'AAA', (1, 0, 0)), (44, 32, 4, 1, 'BBB', (0, 1, 0))]
+
+        def draw():
+            with patch.object(GL, 'glReadPixels', side_effect=AssertionError("GPU readback")):
+                self.assertTrue(labels.draw(view, [], names, 0.22))
+            pixels = GL.glReadPixels(0, 0, 64, 64, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE)
+            return np.frombuffer(pixels, np.uint8).reshape(-1, 4).max(axis=0)
+
+        GL.glClearDepth(1)
+        GL.glClear(GL.GL_COLOR_BUFFER_BIT | GL.GL_DEPTH_BUFFER_BIT)
+        red, green, *_ = draw()
+        self.assertGreater(red, 100)
+        self.assertEqual(green, 0)
+        # Cover the front label only. Its neighbour must appear right away.
+        GL.glClear(GL.GL_COLOR_BUFFER_BIT)
+        GL.glEnable(GL.GL_SCISSOR_TEST)
+        try:
+            GL.glScissor(0, 0, 32, 64)
+            GL.glClearDepth(.99)
+            GL.glClear(GL.GL_DEPTH_BUFFER_BIT)
+        finally:
+            GL.glDisable(GL.GL_SCISSOR_TEST)
+        red, green, *_ = draw()
+        self.assertEqual(red, 0)
+        self.assertGreater(green, 100)
+
     def test_texture_haze_with_constant_neutral_vertex_colour(self):
         def sample(depth, area=4, alpha=255, flags=depth_cue.PALETTE, on=True):
             return self.render(depth, area, flags=flags, texel=(8, 80, 240, alpha), on=on)

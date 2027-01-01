@@ -286,6 +286,18 @@ class Take:
             self.events.append((self.tick, cpu.r[4] & 255, pitch, volume))
         return 0
 
+    def cut(self, ticks):
+        """Forget the first ticks."""
+        self.polys, self.centres = ({tick - ticks: value for tick, value in kept.items() if tick >= ticks}
+                                    for kept in (self.polys, self.centres))
+        del self.shadows[:ticks]
+        self.events, self.impacts = ([(each[0] - ticks, *each[1:]) for each in kept if each[0] >= ticks]
+                                     for kept in (self.events, self.impacts))
+        before = [each for each in self.animations if each[0] <= ticks][-1:]
+        self.animations = [(max(0, tick - ticks), playing)
+                           for tick, playing in before + [each for each in self.animations if each[0] > ticks]]
+        self.playing = self.animations[0][1] if self.animations else self.playing
+
     def restore(self):
         if not self.held:
             return

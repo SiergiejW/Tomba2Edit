@@ -70,6 +70,7 @@ class Symbol:
         view = self.view
         fraction = obstruction_fraction(depth, left, top, width, height, z, view.width(), view.height())
         opacity = obstructed_opacity(distance)
+        self.depth, self.fade = z, opacity
         self.rect = QRect(left, top, width, height)
         self.opacity = opacity if fraction > 0.5 else 1.0
         self.visible = self.opacity > 0

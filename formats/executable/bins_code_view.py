@@ -4,9 +4,10 @@ the assets it names, the routines it calls and the ones that call it."""
 from html import escape, unescape
 import re
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import QSettings, Qt, pyqtSignal
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import (
+    QCheckBox,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -21,7 +22,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from game.native_code import code_index, descriptions, game_names, routine_users
+from game.native_code import code_index, descriptions, game_names, routine_groups, routine_users
 from gui.i18n import tr as _tr
 from gui.level.events import c_syntax
 
@@ -29,16 +30,41 @@ NAME, KIND = Qt.ItemDataRole.UserRole, Qt.ItemDataRole.UserRole + 1
 LINE, ASSET = Qt.ItemDataRole.UserRole + 2, Qt.ItemDataRole.UserRole + 3
 OPENED = {'Sound effect', 'Tomba animation', 'Animation', 'Model', 'Animation file', 'Effect', 'Pickup table'}  # kinds with a tab of their own
 USES, PREVIEW = 2, 3  # columns
+GROUPED = 'binsCode/grouped'  # the setting
 
 
 class RoutineItem(QTreeWidgetItem):
     def __lt__(self, other):
         """Uses is sorted as a number."""
         column = self.treeWidget().sortColumn()
+        if isinstance(self, GroupItem) and isinstance(other, GroupItem):  # always from A to Z
+            descending = self.treeWidget().header().sortIndicatorOrder() == Qt.SortOrder.DescendingOrder
+            return (self.place < other.place) != descending
         mine, others = self.text(column), other.text(column)
         if column == USES:
             return int(mine or 0) < int(others or 0)
         return mine < others
+
+
+class GroupItem(RoutineItem):
+    """A group of routines. `last` puts it under the others."""
+
+    def __init__(self, name, last):
+        super().__init__([name])
+        self.name, self.place = name, (last, name.casefold())
+        self.setFlags(Qt.ItemFlag.ItemIsEnabled)
+        font = self.font(0)
+        font.setBold(True)
+        self.setFont(0, font)
+
+    def count(self):
+        """The routines in it that the filter lets through. Hides the group when there are none."""
+        found = 0
+        for child in map(self.child, range(self.childCount())):
+            found += child.count() if isinstance(child, GroupItem) else not child.isHidden()
+        self.setText(0, f'{self.name} ({found})')
+        self.setHidden(not found)
+        return found
 
 
 def _number_in_code(number):
@@ -112,6 +138,9 @@ class BinsCodeView(QWidget):
         self.filter = QLineEdit()
         self.filter.setPlaceholderText(_tr('Filter routines'))
         self.filter.textChanged.connect(self._filter)
+        self.grouped = QCheckBox(_tr('Group by subject'))
+        self.grouped.setChecked(QSettings('Tomba2Edit', 'Tomba2Edit').value(GROUPED, True, type=bool))
+        self.grouped.toggled.connect(self._group)
         self.list = QTreeWidget()
         self.list.setHeaderLabels([_tr('Routine'), _tr('Address'), _tr('Uses'), '▶'])
         self.list.headerItem().setToolTip(PREVIEW, _tr('Preview'))
@@ -120,17 +149,19 @@ class BinsCodeView(QWidget):
         header.setStretchLastSection(False)
         header.setMinimumSectionSize(24)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.list.setRootIsDecorated(False)
+        self.list.setExpandsOnDoubleClick(False)  # a click opens a group
+        self.list.itemClicked.connect(lambda item, _: isinstance(item, GroupItem) and item.setExpanded(not item.isExpanded()))
         self.list.setUniformRowHeights(True)
         self.list.setSortingEnabled(True)
         self.list.sortByColumn(1, Qt.SortOrder.AscendingOrder)
-        self.list.currentItemChanged.connect(lambda item, _: item and self.show_routine(item.data(0, NAME)))
+        self.list.currentItemChanged.connect(lambda item, _: item and item.data(0, NAME) and self.show_routine(item.data(0, NAME)))
         self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.list.customContextMenuRequested.connect(lambda at: self._menu(self.list, at))
         left = QWidget()
         ll = QVBoxLayout(left)
         ll.setContentsMargins(0, 0, 0, 0)
         ll.addWidget(self.filter)
+        ll.addWidget(self.grouped)
         ll.addWidget(self.list)
 
         self.back = QPushButton(_tr('Back'))
@@ -197,6 +228,7 @@ class BinsCodeView(QWidget):
         self.list.blockSignals(True)
         if item:
             item.setHidden(False)
+            self._count()
         self.list.setCurrentItem(item)
         self.list.blockSignals(False)
         if item:
@@ -224,7 +256,7 @@ class BinsCodeView(QWidget):
             item.setData(0, NAME, name)
             about = descriptions.describe(name, tag)
             called = _tr('Called by {0}').format(len(callers.get(name, ())))
-            item.setToolTip(0, f'<p>{escape(about)}</p><p>{escape(called)}</p>' if about else called)
+            item.setToolTip(0, f'<p>{escape(unescape(about))}</p><p>{escape(called)}</p>' if about else called)
             self._items[name] = item
             if (tag, name) in playable:
                 only_asset = playable[tag, name] == 'asset'
@@ -232,8 +264,7 @@ class BinsCodeView(QWidget):
                 item.setToolTip(PREVIEW, _tr('Play Routine can show an asset that it names') if only_asset
                                 else _tr('Play Routine can show it'))
                 item.setTextAlignment(PREVIEW, Qt.AlignmentFlag.AlignCenter)
-            self.list.addTopLevelItem(item)
-        self.list.setSortingEnabled(True)
+        self._arrange()
         for column in (1, 2, PREVIEW):
             self.list.resizeColumnToContents(column)
         self.list.setColumnWidth(1, self.list.columnWidth(1) + 24)  # the sort arrow
@@ -263,11 +294,62 @@ class BinsCodeView(QWidget):
 
     def _filter(self, text):
         text = text.strip().lower()
-        for row in range(self.list.topLevelItemCount()):
-            item = self.list.topLevelItem(row)
+        for item in self._items.values():
             # by the name shown, by Ghidra's own (FUN_...), or by address
             found = any(text in part.lower() for part in (item.text(0), item.data(0, NAME), item.text(1)))
             item.setHidden(not found)
+        self._count()
+        if text:
+            self.list.expandAll()
+        else:
+            self.list.collapseAll()
+            if self.list.currentItem():
+                self.list.scrollToItem(self.list.currentItem())
+
+    def _group(self, on):
+        QSettings('Tomba2Edit', 'Tomba2Edit').setValue(GROUPED, on)
+        current = self.list.currentItem()
+        self.list.blockSignals(True)
+        self._arrange()
+        self._filter(self.filter.text())
+        self.list.setCurrentItem(current)
+        self.list.blockSignals(False)
+        if current:
+            self.list.scrollToItem(current)
+
+    def _arrange(self):
+        """Put the rows in the list: in their groups, or in one long list."""
+        self.list.setSortingEnabled(False)
+        for item in self._items.values():  # a row survives the removal of its group only outside of it
+            if item.parent():
+                item.parent().removeChild(item)
+            elif item.treeWidget():
+                self.list.takeTopLevelItem(self.list.indexOfTopLevelItem(item))
+        self.list.clear()
+        self.list.setRootIsDecorated(self.grouped.isChecked())
+        if self.grouped.isChecked():
+            groups, rows = {}, {}
+            for name, item in self._items.items():
+                rows.setdefault(routine_groups.group(name, self.tag), []).append(item)
+            for path, items in rows.items():
+                for depth in range(1, len(path) + 1):
+                    if path[:depth] not in groups:
+                        part = path[depth - 1]
+                        last = (routine_groups.OTHER, routine_groups.LIBRARY).index(part) + 1 if part in (
+                            routine_groups.OTHER, routine_groups.LIBRARY) else 0
+                        group = groups[path[:depth]] = GroupItem(_tr(part), last)
+                        above = groups.get(path[:depth - 1])
+                        above.addChild(group) if above else self.list.addTopLevelItem(group)
+                groups[path].addChildren(items)
+            self._count()
+        else:
+            self.list.addTopLevelItems(list(self._items.values()))
+        self.list.setSortingEnabled(True)
+
+    def _count(self):
+        for item in map(self.list.topLevelItem, range(self.list.topLevelItemCount())):
+            if isinstance(item, GroupItem):
+                item.count()
 
     def _label(self, kind, number):
         name = self.labeler(kind, number) if self.labeler else None

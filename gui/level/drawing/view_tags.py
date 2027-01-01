@@ -51,9 +51,10 @@ class TagOverlay:
         self.view = view
         self.visible = False
         self.shown = []  # (x, y, text, rgb, opacity)
+        self.names = []
         self._tags = self._language = None
 
-    def sync(self, tags, scale, mvp, width, height, depth=None, reach=1.0):
+    def sync(self, tags, scale, mvp, width, height, depth=None, reach=1.0, gpu=False):
         """A rebuild of the collision lines supplies a new list of labels. `depth()` is the scene's, bottom row
         first: a name `reach` behind it has half its opacity."""
         if tags is not self._tags or self._language != i18n.language:
@@ -61,7 +62,7 @@ class TagOverlay:
             self._points = np.array([(*p, scale) for p, _, _ in tags], dtype=np.float64) / scale
             self._labels = [(_text(t), rgb) for _, t, rgb in tags]
             self._projection = None
-        projection = mvp.tobytes(), width, height
+        projection = mvp.tobytes(), width, height, gpu
         now = time.monotonic()
         if self._projection == projection and now - self._looked < REFRESH:
             self.visible = bool(self.shown)
@@ -71,9 +72,23 @@ class TagOverlay:
         clip = self._points @ mvp.T
         x, y, z, w = clip.T
         visible = (w > 1e-6) & (np.abs(x) <= w) & (np.abs(y) <= w) & (z <= w)
-        opacity = self._opacity(mvp, x, y, w, visible, depth, reach)
+        if gpu:
+            eye = self.view.camera_controls._eye()
+            opacity = distance_opacity(np.linalg.norm(self._points[:, :3] - eye, axis=1))
+        else:
+            opacity = self._opacity(mvp, x, y, w, visible, depth, reach)
         visible &= opacity >= FAINTEST
         order = np.argsort(w)
+        if gpu:
+            # Keep even the overlapping candidates. Only the shader knows
+            # which of the nearer names will be hidden by the scene.
+            self.names = [
+                ((x[n] / w[n] + 1) * .5 * width, (1 - y[n] / w[n]) * .5 * height,
+                 w[n], opacity[n], *self._labels[n])
+                for n in order[visible[order]]
+            ]
+            self.shown, self.visible = [], False
+            return
         # A tag can only overlap another in the same 15px strip or its neighbours.
         strips = [[] for _ in range(height // 15 + 3)]
         for n in order[visible[order]]:
@@ -94,6 +109,8 @@ class TagOverlay:
 
     def hide(self):
         self.visible = False
+        self.names = []
+        self._projection = None
 
     def invalidate(self):
         self._projection = None

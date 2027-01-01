@@ -830,7 +830,7 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
         self.show_collider_ids = checked
         self.update()
 
-    def _sync_collider_ids(self):
+    def _sync_collider_ids(self, gpu=False):
         lines = getattr(self, "_collision_lines", None)
         overlay = self.__dict__.get("_tag_overlay")
         if (
@@ -853,8 +853,9 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
             mvp,
             max(self.width(), 1),
             max(self.height(), 1),
-            self._visible_symbol_depth,
+            None if gpu else self._visible_symbol_depth,
             collision_overlay.BURIED / UNIT_SCALE,
+            gpu=gpu,
         )
 
     def set_face_mode(self, checked):
@@ -1583,6 +1584,7 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
     def initializeGL(self):
         super().initializeGL()
         self._overlay_gl = gl_draw.overlay_functions()
+        self._label_pass = None
         self.marker_vao.create()
         self.marker_vbo = QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer)
         self.marker_cbo = QOpenGLBuffer(QOpenGLBuffer.Type.VertexBuffer)
@@ -2186,11 +2188,20 @@ class LevelViewer(ViewLabelsMixin, PickingMixin, ViewExportMixin, SMSTViewer):
         falling = getattr(self, 'native_snow', None)
         if falling is not None and self.views.weather is not None and not self._grabbing:
             self.views.draw_pane(5, falling.draw_gl)
-        # Share one depth read, and only request it once a symbol is on screen.
+        # A single perspective with no warp picking can draw the labels
+        # directly. The painter fallback shares a single depth sample.
         self._symbol_depth = None
         self._label_mvp = None
-        self._sync_badges()
-        self._sync_collider_ids()
+        self._labels_drawn = False
+        if (
+            not self._grabbing and self.views.mode == 5 and not self._warps
+            and self._overlay_gl is not GL and self._label_pass is not False
+            and self.devicePixelRatioF() == 1
+        ):
+            self._labels_drawn = self._draw_gpu_labels()
+        if not self._labels_drawn:
+            self._sync_badges()
+            self._sync_collider_ids()
         self._sync_warp_labels()
 
     def _visible_symbol_depth(self):
