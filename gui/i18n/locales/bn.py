@@ -6391,4 +6391,5 @@ STRINGS = {
     'X to': 'X পর্যন্ত',
     'Z from': 'Z থেকে',
     'Z to': 'Z পর্যন্ত',
+    'Nothing to show: this version of the game does not have this routine.': 'দেখানোর কিছু নেই: গেমের এই সংস্করণে এই রুটিনটি নেই।',
 }

@@ -6395,4 +6395,5 @@ STRINGS = {
     'X to': 'X（上限）',
     'Z from': 'Z（下限）',
     'Z to': 'Z（上限）',
+    'Nothing to show: this version of the game does not have this routine.': '表示できるものがありません。このバージョンのゲームにはこのルーチンがありません。',
 }

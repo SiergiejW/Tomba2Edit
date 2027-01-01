@@ -6395,4 +6395,5 @@ STRINGS = {
     'X to': 'X (en çok)',
     'Z from': 'Z (en az)',
     'Z to': 'Z (en çok)',
+    'Nothing to show: this version of the game does not have this routine.': 'Gösterilecek bir şey yok: oyunun bu sürümünde bu yordam yok.',
 }

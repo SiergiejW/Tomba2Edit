@@ -6395,4 +6395,5 @@ STRINGS = {
     'X to': 'X 到',
     'Z from': 'Z 从',
     'Z to': 'Z 到',
+    'Nothing to show: this version of the game does not have this routine.': '没有可显示的内容：此版本的游戏没有这个例程。',
 }

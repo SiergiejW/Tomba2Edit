@@ -6395,4 +6395,5 @@ STRINGS = {
     'X to': 'X asti',
     'Z from': 'Z alkaen',
     'Z to': 'Z asti',
+    'Nothing to show: this version of the game does not have this routine.': 'Ei mitään näytettävää: tässä pelin versiossa ei ole tätä rutiinia.',
 }

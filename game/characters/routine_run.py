@@ -132,7 +132,7 @@ def address_of(node):
     """The address of a routine in the build in use, or None."""
     image, name = node
     at = code_index._address(name, image)
-    if not at or image == 'MAIN' and at >= sim.OVERLAY_BASE:  # a name for what an overlay puts there
+    if not at or image == 'MAIN' and at >= game_build.US_OVERLAY_BASE:  # a name for what an overlay puts there
         return None
     return game_build.current().address(at, image) or None
 
@@ -352,7 +352,8 @@ def roles(stage, image, name):
                 first.append(Role(address_of(path[0]), None, tuple(path), effect=known[path[0]]))
     near = _neighbours(stage, image, name) if not first and not found else []
     # An empty actor, for a routine that builds a model itself or creates others.
-    return first + found + near + [Role(0, None, ((image, name),))]
+    here = [role for role in first + found + near if role.handler is not None]  # None: not in this release
+    return here + [Role(0, None, ((image, name),))]
 
 
 def _neighbours(stage, image, name):
@@ -970,7 +971,10 @@ class AssetTake(showcase.Take):
 
 
 def _main(name):
-    return address_of(('MAIN', name))
+    at = address_of(('MAIN', name))
+    if not at:
+        raise portrait.NoModel(f'{name} is not in this release')
+    return at
 
 
 def _asset_actor(stage, role):

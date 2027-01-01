@@ -93,6 +93,8 @@ class RoutineReader(Reader):
         area = next(iter(files))
         if self._changed(files):
             self.ground, self.found = {}, {}
+        if not routine_run.address_of(name):
+            raise ValueError(_tr('Nothing to show: this version of the game does not have this routine.'))
         if name not in self.found:
             self.found = {name: self._roles(files, name, area)}
         if self.more and member >= len(self.found[name]):

@@ -6395,4 +6395,5 @@ STRINGS = {
     'X to': 'X tot',
     'Z from': 'Z van',
     'Z to': 'Z tot',
+    'Nothing to show: this version of the game does not have this routine.': 'Niets te tonen: deze versie van het spel heeft deze routine niet.',
 }

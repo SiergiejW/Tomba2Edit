@@ -9,6 +9,7 @@ A00	f_ClampA00TombaToInteriorFloor	unused
 A00	f_ClassifyA00ActorCylinderOverlap	nothing
 A00	f_ClearA00InteriorState	nothing
 A00	f_CompleteCrabBasketRewardEvent	unused
+A00	f_ConfigureSegmentedTownActorMorph	unseen
 A00	f_DarkenFireColorByDistance	unused
 A00	f_DrawA00RepeatedPrimitiveActorParts	situation
 A00	f_DrawA00RepeatedPrimitiveColumn	situation
@@ -210,6 +211,8 @@ A01	FUN_A01__8011d754	situation
 A01	FUN_A01__8011dd88	unused
 A01	FUN_A01__8011e6d0	nothing
 A01	FUN_A01__8011e9e8	situation
+A01	FUN_A01__8011ea60	unseen
+A01	FUN_A01__8011eb00	unseen
 A01	FUN_A01__80122b78	unused
 A01	FUN_A01__80122c08	unused
 A01	FUN_A01__80122cac	unused
@@ -265,6 +268,7 @@ A01	f_UpdateMythicalTowerEntranceEffect	unused
 A01	f_UpdatePairedAreaDoorTransition	nothing
 A01	f_UpdatePipeAreaAmbientSoundController	situation
 A01	f_UpdatePipeAreaEntranceBreakCameraPlane	nothing
+A01	f_UpdatePipeAreaTrolleyNpcActor	unseen
 A01	f_UpdatePullAndOpenGateSegment	situation
 A01	f_UpdatePullAndOpenGateSegmentTransform	nothing
 A01	f_UpdateSceneryRewardCollected	unused
@@ -320,6 +324,7 @@ A02	FUN_A02__80117c0c	unused
 A02	FUN_A02__80118280	situation
 A02	FUN_A02__8011903c	nothing
 A02	FUN_A02__80119390	nothing
+A02	FUN_A02__801199ec	unseen
 A02	FUN_A02__80119dec	situation
 A02	FUN_A02__80119f78	nothing
 A02	FUN_A02__8011a10c	nothing
@@ -458,6 +463,7 @@ A04	FUN_A04__8012ca80	unused
 A04	FUN_A04__8012cb18	unused
 A04	FUN_A04__8012ee00	nothing
 A04	FUN_A04__8012f090	unused
+A04	FUN_A04__8012f734	unseen
 A04	FUN_A04__80136ac8	nothing
 A04	FUN_A04__8013a218	nothing
 A04	FUN_A04__8013a230	nothing
@@ -563,6 +569,7 @@ A05	FUN_A05__801189b4	unused
 A05	FUN_A05__8011a7b4	nothing
 A05	FUN_A05__8011a930	nothing
 A05	FUN_A05__8011e3ac	nothing
+A05	FUN_A05__8011e870	unseen
 A05	FUN_A05__8011ec58	unused
 A05	FUN_A05__8011edcc	unused
 A05	FUN_A05__8011eebc	unused
@@ -605,6 +612,7 @@ A05	FUN_A05__801310b0	unused
 A05	FUN_A05__80132750	unused
 A05	FUN_A05__80132b54	unused
 A05	FUN_A05__80132b5c	unused
+A05	FUN_A05__8013466c	unseen
 A05	FUN_A05__801347c0	unused
 A05	FUN_A05__80134f1c	nothing
 A05	FUN_A05__801350b4	nothing
@@ -636,6 +644,7 @@ A05	f_UpdateAquaticPlantGrabMotion	nothing
 A05	f_UpdateKujaraSummitQuestPickupState1	unused
 A05	f_UpdateSummitMechanismUntilStep15	unseen
 A05	f_UpdateSummitMechanismUntilStep15_80130C80	unused
+A05	f_UpdateWhosTheLiarRoundMarkerMotion	unseen
 A05	f_WaitForSummitPhamMaskAndSetStage8	nothing
 A06	FUN_A06__8010a518	nothing
 A06	FUN_A06__8010a838	nothing
@@ -761,6 +770,7 @@ A06	FUN_A06__80138000	situation
 A06	FUN_A06__80139f58	nothing
 A06	FUN_A06__8013a3d0	nothing
 A06	FUN_A06__8013a598	nothing
+A06	FUN_A06__8013a81c	unseen
 A06	FUN_A06__8013ae18	nothing
 A06	FUN_A06__8013ae38	nothing
 A06	FUN_A06__8013ae88	nothing
@@ -1688,6 +1698,7 @@ MAIN	f_BuildDrawEnvironmentPacket	nothing
 MAIN	f_CanTombaTakeDamage	nothing
 MAIN	f_CheckGpuTimeout	nothing
 MAIN	f_ClampTombaHealthAtZero	nothing
+MAIN	f_ClassifyActorTerrainAlongFacing	unseen
 MAIN	f_ClassifyTombaSupportOrbitDirection	nothing
 MAIN	f_ClearBackItem	nothing
 MAIN	f_ClearSecondaryItemUseStateCommand	nothing

@@ -6394,4 +6394,5 @@ STRINGS = {
     'X to': 'X մինչև',
     'Z from': 'Z սկսած',
     'Z to': 'Z մինչև',
+    'Nothing to show: this version of the game does not have this routine.': 'Ցուցադրելու ոչինչ չկա. խաղի այս տարբերակում այս ենթածրագիրը չկա։',
 }

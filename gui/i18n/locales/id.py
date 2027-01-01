@@ -6397,4 +6397,5 @@ STRINGS = {
     'X to': 'X sampai',
     'Z from': 'Z dari',
     'Z to': 'Z sampai',
+    'Nothing to show: this version of the game does not have this routine.': 'Tidak ada yang ditampilkan: versi game ini tidak memiliki rutin ini.',
 }

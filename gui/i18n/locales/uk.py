@@ -6395,4 +6395,5 @@ STRINGS = {
     'X to': 'X до',
     'Z from': 'Z від',
     'Z to': 'Z до',
+    'Nothing to show: this version of the game does not have this routine.': 'Нічого показати: у цій версії гри немає цієї процедури.',
 }

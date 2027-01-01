@@ -6395,4 +6395,5 @@ STRINGS = {
     'X to': 'X līdz',
     'Z from': 'Z no',
     'Z to': 'Z līdz',
+    'Nothing to show: this version of the game does not have this routine.': 'Nav ko rādīt: šajā spēles versijā šīs rutīnas nav.',
 }
