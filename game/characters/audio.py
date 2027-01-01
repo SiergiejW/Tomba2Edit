@@ -10,6 +10,7 @@ one of the tuples below:
     (LEVEL, handle)              sets the volume of a sound effect: left in `pitch`, right in `volume`
     (END, handle)                ends a sound effect"""
 
+import math
 import struct
 
 import numpy as np
@@ -30,6 +31,8 @@ SONG_TABLES = 0x8001005C  # pointers to the (first sector, sectors) of each chan
 SONGS = 0xF0  # greater numbers are commands
 SET_VOLUME, STOP_SOUND, STOP_SOUNDS = 0x8007496C, 0x80074AF0, 0x80074B44
 KEY_ON, DEFINITIONS, SOUNDS = 0x80092660, 0x800A4D18, 128
+CHANNELS = {0: 6, 1: 8, 2: 4, 3: 4, 4: 2}  # {group of sounds: how many of them play at once}
+FADE = 132  # samples: where a sound is cut off, so that it does not click
 HANDLE = 0xA500  # of the first sound that a preview plays
 
 
@@ -136,6 +139,7 @@ def _signed(value):
 def mix(snd, exe, overlay, area, events, ticks, image=None):
     """Stereo PCM with the game's calls at exact tick boundaries, including overlaps."""
     out, clips, sounds = np.zeros((ticks * TICK, 2)), {}, 0
+    channels, playing = Channels(events), []
     for tick, number, pitch, volume in events:
         if isinstance(number, tuple) and number[0] in (STOP, LEVEL, END):
             continue
@@ -148,7 +152,13 @@ def mix(snd, exe, overlay, area, events, ticks, image=None):
         piece = np.array(samples[:len(out) - start], dtype=float).reshape(-1, 2)
         if isinstance(number, int):
             _shape(piece, start, sounds, events)
+            group = _group(snd, exe, overlay, area, number)
+            plays = group and channels.take(sounds, tick, *group, len(piece))
             sounds += 1
+            if not plays:
+                continue
+            playing.append((start, piece))
+            continue
         else:
             kind = MUSIC if number[0] == MUSIC else SONG  # one sequence and one stream play at a time
             following = [t for t, other, *_ in events if t > tick and isinstance(other, tuple)
@@ -156,7 +166,55 @@ def mix(snd, exe, overlay, area, events, ticks, image=None):
             if following:
                 piece = piece[:(min(following) - tick) * TICK]
         out[start:start + len(piece)] += piece
+    for n, (start, piece) in enumerate(playing):
+        end = channels.ends[n]
+        if end is not None:
+            piece = _cut(piece, end * TICK - start)
+        out[start:start + len(piece)] += piece
     return np.clip(out, -32768, 32767).astype('<i2').tobytes()
+
+
+class Channels:
+    """Which sounds play at once, as f_QueueSoundEffectVoice decides: each group has a few channels, and a new sound
+    takes the one of the least important sound there, or of the oldest among equals."""
+
+    def __init__(self, events):
+        self.stopped = {number[1]: tick for tick, number, *_ in events if isinstance(number, tuple) and number[0] == END}
+        self.groups, self.ends = {}, []  # the tick at which another sound cut each one off, or None
+
+    def take(self, sound, tick, group, priority, length):
+        """Whether the sound gets a channel. `length` is in samples."""
+        slots = self.groups.setdefault(group, [None] * CHANNELS.get(group, 1))
+        rank = lambda slot: (0, -1) if slot is None or slot[2] <= tick else (slot[1], slot[0])
+        at = min(range(len(slots)), key=lambda n: rank(slots[n]))
+        held, since = rank(slots[at])
+        if held > priority or held == priority and since == tick:
+            return False
+        if since >= 0:
+            self.ends[slots[at][3]] = tick
+        until = min(tick + -(-length // TICK), self.stopped.get(sound, math.inf))
+        slots[at] = tick, priority, until, len(self.ends)
+        self.ends.append(None)
+        return True
+
+
+def _group(snd, exe, overlay, area, number):
+    """(group of channels, priority) of a sound, or None if the level does not have it."""
+    from game.events.event_preview import sound_definition
+
+    try:
+        found = sound_definition(exe, overlay, snd, area, number)
+    except ValueError:
+        return None
+    return found['partition'], found['priority']
+
+
+def _cut(piece, length):
+    """The sound up to there, faded out at the end."""
+    piece = piece[:length].copy()
+    fade = min(FADE, len(piece))
+    piece[len(piece) - fade:] *= np.linspace(1, 0, fade)[:, None]
+    return piece
 
 
 def _shape(piece, start, number, events):

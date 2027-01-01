@@ -892,7 +892,7 @@ def sound_definition(exe, overlay, snd, area, sound_id, pitch_offset=0):
     entry = blob[at : at + sfx.DEFINITION_SIZE] if at >= 0 else b''
     if len(entry) != 8:
         raise ValueError(_tr('Sound definition is outside its native table.'))
-    partition, _, program, tone, note, fine, volume, spare = entry
+    partition, priority, program, tone, note, fine, volume, spare = entry
     if spare:
         raise ValueError(_tr('Sound definition is not verified.'))
     if number & 0x80 or tone & sfx.AREA_TONE:
@@ -918,6 +918,7 @@ def sound_definition(exe, overlay, snd, area, sound_id, pitch_offset=0):
         'vag': vag,
         'sample': sample,
         'partition': partition,
+        'priority': priority,
         'volume': volume,
         'pitch': sfx.pitch_register((note + pitch_offset) & 0xFF, fine, center, shift),
         'vab_volume': snd[start + 24],

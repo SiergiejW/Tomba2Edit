@@ -629,6 +629,7 @@ class Stage:
                 recording.begin(self, actor, models, out)
             waits.begin()
             for _tick in range(start.ticks):
+                write(actor_sim.ANIMATION_FRAME, 2, _tick)  # some code acts on every 8th frame, for example
                 if recording is not None:
                     recording.before()
                 waits.step()
