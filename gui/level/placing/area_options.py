@@ -189,7 +189,7 @@ class AreaOptionsMixin:
                 self, _tr("Level geometry"), _tr("The mesh could not be located in the Indexed View.")
             )
 
-    def _set_clone_environment(self, track=None, weather=None, controls=None, tracks=None, mask=None):
+    def _set_clone_environment(self, track=None, weather=None, controls=None, tracks=None, mask=None, where=None):
         from game.levels import area_settings, clone_environment, town_clone
 
         path = self.scene.overlay_path
@@ -219,6 +219,7 @@ class AreaOptionsMixin:
             area=None if clone else area,
             tracks=tracks,
             mask=mask or current_mask,
+            where=where,
         )
         self._placement_files.update(self._write_placement_files({self.exe_path: main, path: edited}))
         self.scene.overlay_data = edited
@@ -332,8 +333,18 @@ class AreaOptionsMixin:
         self._sync_motion_animation(self.viewer.animate_action.isChecked())
         self.viewer.update()
 
+    def _view_middle(self):
+        """(x, height, z) of the place the level view looks at, in the game's units."""
+        from gui.level.level_viewer import UNIT_SCALE
+
+        camera = self.viewer.camera_controls
+        eye, forward = camera._eye(), camera._forward()
+        z, height, x = ((e + f * camera.orbit_distance) * UNIT_SCALE for e, f in zip(eye, forward))
+        return tuple(max(-30000, min(30000, round(v))) for v in (x, height, z))
+
     def _clone_weather_dialog(self, overlay):
         from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QSpinBox
+        from gui.level.placing.weather_areas import WeatherAreas
         from game.levels import clone_environment, area_settings
 
         dialog = QDialog(self)
@@ -362,7 +373,9 @@ class AreaOptionsMixin:
         form.addRow(_tr('Intensity'), density)
         form.addRow(_tr('Wind adjustment'), drift)
         form.addRow(_tr('Version'), versions)
-        for control in (density, drift, versions):
+        where = WeatherAreas(*clone_environment.areas(overlay), self._view_middle)
+        form.addRow(_tr('Where'), where)
+        for control in (density, drift, versions, where):
             control.setEnabled(bool(effect.currentIndex()))
             effect.currentIndexChanged.connect(lambda index, widget=control: widget.setEnabled(bool(index)))
         buttons = QDialogButtonBox(
@@ -376,6 +389,7 @@ class AreaOptionsMixin:
                 weather=effect.currentIndex(),
                 controls=(density.currentIndex(), drift.value()),
                 mask=versions.currentIndex() + 1,
+                where=where.value() if effect.currentIndex() else (clone_environment.EVERYWHERE, []),
             )
             self.viewer.show_status(_tr('Level weather set to {0}.').format(effect.currentText()), done=True)
 

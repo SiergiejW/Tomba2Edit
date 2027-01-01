@@ -479,7 +479,11 @@ class LoadingMixin:
             try:
                 _, selected, mask = clone_environment.settings(overlay, self.scene.area_index)
                 if selected and mask & (2 if chunk in PURIFIED_CHUNKS else 1):
-                    clone_weather = (selected, *clone_environment.controls(overlay))
+                    clone_weather = (
+                        selected,
+                        *clone_environment.controls(overlay),
+                        clone_environment.areas(overlay),
+                    )
             except ValueError:
                 clone_weather = 0
             if (enabled is None and native is None) or clone_weather:

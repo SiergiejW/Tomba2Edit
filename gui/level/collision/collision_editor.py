@@ -341,7 +341,7 @@ class CollisionEditor(QDialog):
         views.setStretchFactor(1, 1)
         views.setSizes([560, 220])
         middle.addWidget(views)
-        scroll = QScrollArea()
+        scroll = self.side_scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setWidget(self._side())
@@ -600,6 +600,21 @@ class CollisionEditor(QDialog):
         return side
 
     # --- what the panel does ------------------------------------------------
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        # As wide as its widest group, also a hidden one; that depends on the theme.
+        side = self.side_scroll.widget()
+        for widget in side.findChildren(QWidget):
+            widget.ensurePolished()
+        groups = (self.path_group, self.strip_group, self.wall_group, self.switch_group)
+        margins = side.layout().contentsMargins()
+        self.side_scroll.setMinimumWidth(
+            max(300, *(group.minimumSizeHint().width() for group in groups))
+            + margins.left()
+            + margins.right()
+            + self.side_scroll.verticalScrollBar().sizeHint().width()
+        )
 
     def _use(self, tool):
         self.doc.use(tool)

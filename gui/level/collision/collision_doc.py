@@ -22,6 +22,7 @@ from formats.level_collision.scld_edit import (
     _height,
 )
 from formats.level_collision.scld_geometry import CEILING, FLOOR
+from formats.level_collision.scld_parser import CELL
 from gui.i18n import tr as _tr
 
 UNDO = 100
@@ -908,9 +909,18 @@ class Doc(QObject):
         surfaces, walls and switches stay where they are."""
         planes, old = self.collision.planes, self.collision.planes[number - 1]
         size = min(REACH, old.length / 2)
-        cut = old.stop_near(size if end == "start" else old.length - size)
-        if min(cut, old.length - cut) < 128:
-            raise CollisionError(_tr("This segment is too short."))
+        # only on a line of the old cells, so both parts keep the same cells
+        by_x = abs(old.x2 - old.x1) >= abs(old.z2 - old.z1)
+        here, there = (old.x1, old.x2) if by_x else (old.z1, old.z2)
+        cuts = [
+            old.length * abs(line - here) / abs(there - here)
+            for line in range(min(here, there) + CELL, max(here, there), CELL)
+        ]
+        cuts = [s for s in cuts if min(s, old.length - s) >= 128]
+        if not cuts:
+            raise CollisionError(_tr("The connected path is too short to be divided."))
+        target = size if end == "start" else old.length - size
+        cut = min(cuts, key=lambda s: abs(s - target))
         x, z = (int(round(v)) for v in old.at(cut))
         first = Plane.new(old.x1, old.z1, x, z, old.start, 0)
         second = Plane.new(x, z, old.x2, old.z2, 0, old.end)

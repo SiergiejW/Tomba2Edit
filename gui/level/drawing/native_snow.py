@@ -235,7 +235,7 @@ class WeatherOverlay(QObject):
             from game.levels import clone_environment
 
             if getattr(self.effect, 'settings', None) != clone_weather:
-                weather, intensity, wind = clone_weather
+                weather, intensity, wind, _areas = clone_weather
                 count = clone_environment.COUNTS[weather][intensity]
                 drift = clone_environment.drift(weather, wind)
                 if weather == 1:
@@ -285,6 +285,15 @@ class WeatherOverlay(QObject):
             self._rooms = scene, [(v.min(axis=0), v.max(axis=0)) for v in map(np.concatenate, rooms.values())]
         return self._rooms[1]
 
+    def _falls_at(self, place):
+        """Whether the level's weather areas have weather at (x, y down, z). The game asks it of Tomba's place."""
+        how, areas = (getattr(self.effect, 'settings', None) or (0, 0, 0, (0, ())))[3]
+        inside = any(
+            x1 <= place[0] <= x2 and y1 <= place[1] <= y2 and z1 <= place[2] <= z2
+            for x1, x2, y1, y2, z1, z2 in areas
+        )
+        return not how or inside == (how == 1)
+
     def _shapes(self):
         """(corners, colours) of what falls in front of the camera, as flake_shapes() gives them but in
         clip space, or None."""
@@ -297,6 +306,8 @@ class WeatherOverlay(QObject):
         e, f = cam._eye(), cam._forward()
         camera = (e[2] * UNIT_SCALE, -e[1] * UNIT_SCALE, e[0] * UNIT_SCALE)  # GL -> game axes
         forward = (f[2], -f[1], f[0])
+        if not self._falls_at([c + 0x400 * f for c, f in zip(camera, forward)]):
+            return None
         rain = isinstance(self.effect, TempleRain)
         shapes = (
             self.effect.drops(camera, forward)

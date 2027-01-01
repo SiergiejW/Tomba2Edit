@@ -1,13 +1,22 @@
-"""Private clone settings and runtime hooks for XA playback and world weather."""
+"""Private clone settings and runtime hooks for XA playback and world weather.
+
+The settings are 32 bytes at CONFIG: SETTINGS, then from byte 24 a 1, three tracks, the version mask,
+how the areas are used, their number, and the KB a frame may have drawn beyond 68 for the weather to fit."""
 
 import hashlib
 import struct
 
 from game.builds import build_layouts, game_build
-from game.levels import area_settings, town_clone
+from game.levels import area_settings, primitive_buffer, town_clone
 from gui.i18n import N_, tr as _tr
 
 WEATHER = (N_('Clear'), N_('Snow'), N_('Rain'))
+COUNTS = ((0, 0, 0), (170, 342, 684), (16, 32, 64))
+EVERYWHERE, ONLY_IN, NOT_IN = range(3)  # what the areas are for
+AREA = struct.Struct('<6h')  # x, y (down) and z, each from and to
+MAX_AREAS = 8
+FREE_KB = 68  # what a frame may have drawn at most, before the weather
+PACKET = (0, 16, 40)  # the most bytes one flake or drop draws
 LEGACY = 'f1e98c35898b6846815557ace03638c318fda26f44a327592dba2b29f99975a1'
 SNOW, RAIN = 0x8013AD90, 0x80116904
 DRAW_WORLD, PLAY_TRACK = 0x80081560, 0x800750D8
@@ -17,11 +26,13 @@ FRAME_CALL = 0x80050D60
 
 
 def _rebind(build):
-    global START, DRAW, ACTOR, HISTORY, SOURCES, CONFIG, OFFSET, DRAW_END, RETAIL_DIGEST
+    global START, DRAW, ACTOR, HISTORY, INSIDE, AREAS, SOURCES, CONFIG, OFFSET, DRAW_END, RETAIL_DIGEST
     START = town_clone.START - 0x800
     DRAW = START + 0x100
     ACTOR = START + 0x580
     HISTORY = ACTOR + 0x60
+    INSIDE = HISTORY + 4 * max(COUNTS[2])
+    AREAS = town_clone.START - MAX_AREAS * AREA.size
     CONFIG = town_clone.START + 0x150
     OFFSET = CONFIG - town_clone.BASE
     DRAW_END = UNUSED_DRAW_OTAG2 + 0xFC
@@ -35,7 +46,6 @@ _BUILD = game_build.Addresses(
     overlay={'SNOW': 'A04', 'RAIN': 'A08'},
 )
 game_build.on_change(_rebind)
-COUNTS = ((0, 0, 0), (170, 342, 684), (16, 32, 64))
 
 
 def drift(weather, wind):
@@ -82,7 +92,60 @@ def read(overlay):
     return track, weather
 
 
-def _effect(weather, intensity, wind, donor, mask=3):
+def areas(overlay):
+    """(how they are used, [(x1, x2, y1, y2, z1, z2)]) of the places with weather, y down as in the game."""
+    how, count = overlay[OFFSET + 29 : OFFSET + 31] or (0, 0)
+    if not how:
+        return EVERYWHERE, []
+    if how not in (ONLY_IN, NOT_IN) or count > MAX_AREAS:
+        raise ValueError(_tr('Invalid weather controls.'))
+    at = AREAS - town_clone.BASE
+    return how, [AREA.unpack_from(overlay, at + n * AREA.size) for n in range(count)]
+
+
+def _inside():
+    """v0 = whether there is weather where Tomba is."""
+    from game.playtest.test_state import _asm
+
+    config, listed = game_build.halves(CONFIG), game_build.halves(AREAS)
+    tomba = [game_build.halves(game_build.here(game_build.TOMBA + at)) for at in (0x2E, 0x32, 0x36)]
+    rows = [
+        f'lui t0,{config[0]}',
+        f'lbu t1,{config[1] + 29}(t0)',
+        f'lbu t2,{config[1] + 30}(t0)',
+        'beq t1,zero,done',
+        'addiu v0,zero,1',
+        'srl t8,t1,1',
+    ]
+    for register, (high, low) in zip(('t4', 't5', 't6'), tomba):
+        rows += [f'lui {register},{high}', f'lh {register},{low}({register})']
+    rows += [f'lui t7,{listed[0]}', f'addiu t7,t7,{listed[1]}', 'each:', 'beq t2,zero,out', 'addiu t2,t2,-1']
+    for n, register in enumerate(('t4', 't5', 't6')):
+        rows += [
+            f'lh a0,{4 * n}(t7)',
+            f'lh a1,{4 * n + 2}(t7)',
+            f'slt a0,{register},a0',
+            f'slt a1,a1,{register}',
+            'or a0,a0,a1',
+            'bne a0,zero,further',
+            'nop',
+        ]
+    rows += [
+        'jr ra',  # in this one
+        'xori v0,t8,1',
+        'further:',
+        'beq zero,zero,each',
+        f'addiu t7,t7,{AREA.size}',
+        'out:',
+        'addu v0,t8,zero',
+        'done:',
+        'jr ra',
+        'nop',
+    ]
+    return _asm(rows, INSIDE)
+
+
+def _effect(weather, intensity, wind, donor, mask=3, where=(EVERYWHERE, ())):
     """Relocate the selected retail draw function and give it private actor state."""
     block = bytearray(town_clone.START - START)
     if not weather:
@@ -130,6 +193,10 @@ def _effect(weather, intensity, wind, donor, mask=3):
         'andi t5,t5,1',
         f'beq t5,zero,{START+0xc0}',
         'nop',
+        f'jal {INSIDE}',
+        'nop',
+        f'beq v0,zero,{START+0xc0}',
+        'nop',
         f'lui a0,{game_build.halves(ACTOR)[0]}',
         f'addiu a0,a0,{game_build.halves(ACTOR)[1]}',
     ]
@@ -137,13 +204,23 @@ def _effect(weather, intensity, wind, donor, mask=3):
         rows.extend([f'lh t0,{field}(a0)', 'nop', f'addiu t0,t0,{delta}', f'sh t0,{field}(a0)'])
     rows.extend([f'jal {DRAW}', 'nop', 'lw a0,16(sp)', 'lw ra,20(sp)', f'j {DRAW_WORLD}', 'addiu sp,sp,24'])
     code = town_clone._code(START, rows)
+    assert len(code) <= 0xC0
     block[: len(code)] = code
-    block[0xC0:0xC8] = town_clone._code(START + 0xC0, [f'j {DRAW_WORLD}', 'addiu sp,sp,24'])
+    code = _inside()
+    assert INSIDE + len(code) <= AREAS
+    block[INSIDE - START : INSIDE - START + len(code)] = code
+    for n, area in enumerate(where[1]):
+        AREA.pack_into(block, AREAS - START + n * AREA.size, *area)
+    none = ['lw a0,16(sp)', 'lw ra,20(sp)', f'j {DRAW_WORLD}', 'addiu sp,sp,24']
+    block[0xC0:0xD0] = town_clone._code(START + 0xC0, none)
     return block
 
 
-def _runtime():
-    """Only call the loaded effect outside rooms and with free GPU packet space."""
+def _runtime(first=False):
+    """Only call the loaded effect outside rooms and with free GPU packet space.
+
+    `first` is the version that took the buffer in use from the frame's number. With primitive_buffer's
+    patch the two stop taking turns after a frame that needed both, and the weather was gone from then on."""
     high, base = game_build.halves(CONFIG)
     guard = [
         f'lui t0,{high}',
@@ -179,7 +256,39 @@ def _runtime():
     frame = music + len(select_track) * 4
     assert play == frame - 8
     draw = DRAW_END - 8
+    buffer = (0, 0) if first else game_build.halves(game_build.here(0x800BFE68) & 0x1FFFFFFF)
+    used = [  # t3: KB drawn in this half of the buffer
+        f'beq t6,zero,{draw}',
+        'lw t4,at@800BF544(t1)',
+        f'lui t2,{buffer[0]}',
+        f'addiu t2,t2,{buffer[1]}',
+        'subu t3,t4,t2',
+        'lui t2,1',
+        'ori t2,t2,0x4000',
+        'sltu t4,t3,t2',
+        f'bne t4,zero,{frame + (len(guard) + 16) * 4}',
+        f'lbu t5,{base+31}(t0)',
+        'subu t3,t3,t2',
+        'srl t3,t3,10',
+        f'addiu t5,t5,{FREE_KB}',
+        'sltu t3,t3,t5',
+        f'beq t3,zero,{draw}',
+        f'lhu t4,{START + 2 - (high << 16)}(t0)',
+        'ori t3,zero,0x27bd',
+        f'bne t4,t3,{draw}',
+        'nop',
+        f'j {START}',
+        'nop',
+    ]
     setup = guard + [
+        'lbu t5,at@800BF816(t1)',
+        f'bne t3,t4,{draw}',
+        f'lbu t6,{base+5}(t0)',
+        f'bne t5,zero,{draw}',
+        'nop',
+        *used,
+    ]
+    before = guard + [
         'lbu t5,at@800BF816(t1)',
         f'bne t3,t4,{draw}',
         f'lbu t6,{base+5}(t0)',
@@ -206,7 +315,7 @@ def _runtime():
         f'j {START}',
         'nop',
     ]
-    code = town_clone._code(music, select_track + setup)
+    code = town_clone._code(music, select_track + (before if first else setup))
     assert music + len(code) <= draw, len(code)
     code = code.ljust(draw - music, b'\0') + town_clone._code(draw, [f'j {DRAW_WORLD}', 'nop'])
     return code, music, frame
@@ -235,7 +344,9 @@ def settings(overlay, area):
     return tracks, weather, block[28]
 
 
-def edit(exe, overlay, track, weather, donor=None, intensity=1, wind=0, *, area=None, tracks=None, mask=3):
+def edit(
+    exe, overlay, track, weather, donor=None, intensity=1, wind=0, *, area=None, tracks=None, mask=3, where=None
+):
     is_clone = area is None
     if is_clone:
         read(overlay)
@@ -243,6 +354,13 @@ def edit(exe, overlay, track, weather, donor=None, intensity=1, wind=0, *, area=
     elif area not in range(9) or town_clone.side(overlay) == 1:
         raise ValueError(_tr('Select a main area.'))
     _, previous, previous_mask = settings(overlay, area)
+    had = areas(overlay)
+    how, boxes = had if where is None else where
+    boxes = [tuple(box) for box in boxes] if how else []
+    if how not in (EVERYWHERE, ONLY_IN, NOT_IN) or len(boxes) > MAX_AREAS or how and not boxes:
+        raise ValueError(_tr('Add from 1 to {0} areas.').format(MAX_AREAS))
+    if any(not -0x8000 <= low <= high <= 0x7FFF for box in boxes for low, high in zip(box[::2], box[1::2])):
+        raise ValueError(_tr('An area has to go from a lower to a higher number.'))
     if tracks is None:
         tracks = (track,) * 3
     if (
@@ -273,7 +391,7 @@ def edit(exe, overlay, track, weather, donor=None, intensity=1, wind=0, *, area=
         LEGACY,
         'de263d3d06fba4b743003e4f1c24411c14ebf44d2e8b7f502d4282bcdaa00218',
     )
-    installed = current == code or older
+    installed = older or current in (code, _runtime(first=True)[0])
     if not installed and hashlib.sha256(current).hexdigest() != RETAIL_DIGEST:
         raise ValueError(_tr('The clone runtime space has been modified.'))
     main = bytearray(exe)
@@ -298,13 +416,25 @@ def edit(exe, overlay, track, weather, donor=None, intensity=1, wind=0, *, area=
         if (
             weather != previous
             or mask != previous_mask
+            or (how, boxes) != had
             or overlay[OFFSET + 2 : OFFSET + 4] != b'FW'
             or controls(overlay) != (intensity, wind)
         ):
             raise ValueError(_tr('Missing weather source.'))
     else:
-        clone[region] = _effect(weather, intensity, wind, donor, mask)
+        clone[region] = _effect(weather, intensity, wind, donor, mask, (how, boxes))
     SETTINGS.pack_into(clone, OFFSET, MAGIC + area, track, weather, 0, *TILES[weather])
     struct.pack_into('<Bb', clone, OFFSET + 6, intensity, wind)
-    struct.pack_into('<BbbbB', clone, OFFSET + 24, 1, *tracks, mask)
+    need = COUNTS[weather][intensity] * PACKET[weather] + 64
+    spare = (primitive_buffer.STOCK_BYTES - need) // 1024 - FREE_KB
+    struct.pack_into('<BbbbBBBB', clone, OFFSET + 24, 1, *tracks, mask, how, len(boxes), spare)
     return bytes(main), bytes(clone)
+
+
+def upgrade(exe):
+    """MAIN.EXE with the present runtime in place of the first one; any other is returned as it is."""
+    start = UNUSED_DRAW_OTAG2 - EXE_BASE
+    if not DRAW_WORLD or exe[start : DRAW_END - EXE_BASE] != _runtime(first=True)[0]:
+        return exe
+    code = _runtime()[0]
+    return bytes(exe[:start]) + code + bytes(exe[start + len(code) :])

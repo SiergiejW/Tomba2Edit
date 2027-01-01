@@ -99,7 +99,7 @@ class RoutineReader(Reader):
             self._find_others(files, name, area)
             member = min(member, len(self.found[name]) - 1)
         found = self._first(name, member, case)
-        if found is None and self.more and (case is None or self.found[name][0][1].asset or self.found[name][0][1].screen):
+        if found is None and self.more and (case is None or self.found[name][0][1].asset):
             self._find_others(files, name, area)
             found = self._first(name, -1, case)
         if found is None and case:
@@ -323,7 +323,7 @@ class RoutinePlayer(QWidget):
             self.played = None
             self.preview.stop()
         why = self._why_none()
-        self.button.setEnabled(bool(name) and not (why and self._in_library()))
+        self.button.setEnabled(bool(name) and not (why and (self._in_library() or self.selected in routine_users.without_preview())))
         self._show_none(why)
         self._list_cases()
         self._later()
@@ -337,6 +337,13 @@ class RoutinePlayer(QWidget):
             return ''
         if self._in_library():
             return _tr("No preview: this is a function of Sony's library.")
+        found = routine_users.without_preview().get(self.selected)
+        if found == 'unused':
+            return _tr('No preview: nothing in the game calls this routine.')
+        if found == 'situation':
+            return _tr('No preview: the situation in which this routine shows something could not be set up.')
+        if found:
+            return _tr('No preview: running this routine changed no picture or sound.')
         return _tr('No preview is known for this routine. Play Routine searches the level for one.')
 
     def _show_none(self, why):
@@ -345,7 +352,8 @@ class RoutinePlayer(QWidget):
         (self.preview or self.space).setVisible(not why)
 
     def _list_cases(self):
-        cases = routine_cases.cases(self.selected[1], self.selected[0]) if self.selected in routine_users.playable() else ()
+        runs = self.selected and routine_users.runs(*self.selected)
+        cases = routine_cases.cases(self.selected[1], self.selected[0]) if runs else ()
         labels = [case.label for case in cases]
         self.cases.clear()
         self.cases.addItem(_tr('From the start'), None)

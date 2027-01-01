@@ -194,12 +194,15 @@ class Tools:
                     best = d, (strip, n)
         if best[1]:
             return best[1]
-        best = NEAR * 0.8, None
+        best, nearest = (NEAR * 0.8, None), (math.inf, None)
         for switch in doc.things()[2]:
             y = doc.y_at(doc.number, switch.s, switch.height)
             at = self.on_screen(switch.s, (y or 0) - 60)
-            if at and math.dist(p, at) < NEAR * 1.4:
-                return switch, None
+            d = math.dist(p, (at[0], at[1] + APART.get(switch.way, 0))) if at else NEAR * 1.4
+            if d < NEAR * 1.4 and d < nearest[0]:
+                nearest = d, (switch, None)
+        if nearest[1]:
+            return nearest[1]
         for wall, (s, low, high) in self.shown_walls():
             a, b = self.on_screen(s, low), self.on_screen(s, high)
             if a and b and _off(p, a, b) < best[0]:
@@ -210,6 +213,9 @@ class Tools:
                 if a and b and _off(p, a, b) < best[0]:
                     best = _off(p, a, b), (strip, None)
         return best[1]
+
+
+APART = {"up": -9, "down": 9}  # pixels: a crossroad has both marks at one place
 
 
 def _switch_mark(painter, at, way, picked):
@@ -226,6 +232,7 @@ def _switch_mark(painter, at, way, picked):
         painter.drawEllipse(QPointF(x, y), 6, 6)
     else:
         d = 1 if way == "down" else -1
+        y += APART[way]
         painter.drawPolygon(
             QPolygonF([QPointF(x - 7, y - 5 * d), QPointF(x + 7, y - 5 * d), QPointF(x, y + 7 * d)])
         )
@@ -1386,7 +1393,7 @@ class ProfileView(Tools, QWidget):
             at = self.on_screen(switch.s, (y or 0) - 60)
             _switch_mark(painter, at, switch.way, switch is doc.thing)
             painter.setPen(QColor(230, 230, 235))
-            painter.drawText(QPointF(at[0] + 10, at[1] + 4), str(switch.dest))
+            painter.drawText(QPointF(at[0] + 10, at[1] + 4 + APART.get(switch.way, 0)), str(switch.dest))
         if doc.start and doc.start[0] == doc.number:
             y = doc.y_at(doc.number, doc.start[1])
             if y is not None:

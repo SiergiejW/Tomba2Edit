@@ -1087,14 +1087,19 @@ def _show_asset(stage, role, way):
     return actor, frames, take, [], way
 
 
-def _show_screen(stage, role, way):
+def _show_screen(stage, role, way, case=None):
+    begins = case and InCase(stage.world, case)
     try:
         screens.set_up(stage, role.screen)
-        frames, events, ran = screens.record(stage, role.screen, address_of(role.path[-1]))
+        frames, events, ran = screens.record(stage, role.screen, address_of(role.path[-1]), begins=begins)
     except EmuError as error:
         raise portrait.NoModel(_tr('This action could not be shown.')) from error
-    if not any(frames):
+    if not any(frames) or begins and begins.at is None:
         raise portrait.NoModel(_tr('This action could not be shown.'))
+    if begins:
+        cut = begins.at
+        frames, ran = frames[cut:], [tick - cut for tick in ran if tick >= cut]
+        events = [(tick - cut, *sound) for tick, *sound in events if tick >= cut]
     return stage.world.by_address[sim.PLAYER], [[] for _tick in frames], screens.ScreenTake(frames, events), ran, way
 
 
@@ -1128,12 +1133,12 @@ def play(stage, role, way=None, case=None):
     """(actor, [parts of each tick], the take with the effects, [ticks at which the routine ran],
     plan). Without a plan the routine is called directly. NoModel if nothing is drawn, or if a routine
     that is called directly changes nothing. `case`: the routine_cases.Case to begin in."""
-    if case and (role.asset or role.screen):
+    if case and role.asset:
         raise portrait.NoModel(_tr('This action could not be shown.'))
     if role.asset:
         return _show_asset(stage, role, way)
     if role.screen:
-        return _show_screen(stage, role, way)
+        return _show_screen(stage, role, way, case)
     if role.check and not changes(stage, role, way):
         raise portrait.NoModel(_tr('This action could not be shown.'))
     actor = set_up(stage, role)

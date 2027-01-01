@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import functools
 import re
 
-from game.native_code import code_index, game_names
+from game.native_code import code_index, game_names, local_names
 
 # The bytes of an actor that hold its state. The pickup and the player layout name them differently.
 OFFSETS = {'field_0x2': 2, 'reward_type': 3, 'lifecycle_state': 4, 'pickup_phase': 5, 'special_phase': 6, 'effect_phase': 7,
@@ -105,7 +105,7 @@ class _Reader:
             name = self.values[name]
         if at is None or size is None or name not in self.arguments or self.arguments[name][0] > 3:
             return None
-        return self.arguments[name][0], at, size, NAMES.get(at, f'+{at:02X}')
+        return self.arguments[name][0], at, size, NAMES.get(at) or local_names.ACTOR.get(at, f'+{at:02X}').replace('_', ' ')
 
     def read(self):
         lines = self.text.split('\n')

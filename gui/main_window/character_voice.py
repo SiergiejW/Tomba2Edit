@@ -44,8 +44,10 @@ def soundtrack(source, exe, overlay, area, events, ticks):
     for tick, number, pitch, volume in events:
         key = number, pitch, volume
         if key not in clips:
-            samples, _, _ = sound_samples(exe, overlay, snd, area, *key)
-            clips[key] = samples
+            try:
+                clips[key] = sound_samples(exe, overlay, snd, area, *key)[0]
+            except ValueError:  # this level has no such sound: the game plays nothing either
+                clips[key] = np.zeros((0, 2), dtype=np.int32)
         samples = clips[key]
         start = tick * 1470
         if getattr(samples, 'forever', False) and len(samples):

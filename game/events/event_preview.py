@@ -984,7 +984,12 @@ def sound_samples(exe, overlay, snd, area, sound_id, pitch_offset=0, volume_offs
     )
 
 
+STORY_CHANNELS = 8  # of DEMO.XA, whose sectors take turns
+STORY_CLIPS = 15
+
+
 def resident_voice_samples(exe, image, voice_id):
+    """(samples, rate, text) of one of the 15 clips of the story, which are in DEMO.XA."""
     from formats.audio import xa
     from formats.audio.voices import voice
     from game.builds import game_build
@@ -1000,12 +1005,13 @@ def resident_voice_samples(exe, image, voice_id):
     if at < 0 or at + 6 > len(exe):
         raise ValueError(_tr('Resident voice descriptor is outside the executable.'))
     channel, flags, start, length = struct.unpack_from('<BBHH', exe, at)
-    lba, sectors = voice.find_track(image)
-    if channel >= 32 or flags > 1 or not length or (start + length) * voice.BLOCK > sectors:
+    lba, sectors = voice.find_file(image, 'DEMO.XA') or (0, 0)
+    if voice_id >= STORY_CLIPS or channel >= STORY_CHANNELS or not length or (start + length - 2) * STORY_CHANNELS > sectors:
         raise ValueError(_tr('This voice ID does not resolve to a verified resident XA range.'))
-    selected = voice.clip_sectors((start, length), channel, sectors)
+    selected = [n for n in range(start * STORY_CHANNELS + channel, (start + length - 2) * STORY_CHANNELS, STORY_CHANNELS)]
     with open(image, 'rb') as source:
-        samples, rate = xa.decode_channel(source, lba, selected, frame=xa.framing(image) or xa.RAW)
+        samples, rate, channels = xa.decode_channel(source, lba, selected, frame=xa.framing(image) or xa.RAW)
+    samples = np.asarray(samples, dtype=np.int32).reshape(-1, channels).mean(axis=1).astype(np.int16)
     return (
         samples,
         rate,

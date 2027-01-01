@@ -9,7 +9,8 @@ that no actor needs is then tried as in the program, which also calls it directl
 have an actor in the table are skipped, except with --all. The menus, the messages and the level itself, which
 the game draws without an actor, are tried in between.
 
-What is left has nothing to show. --report FILE writes a list of those, with the reason."""
+What is left gets no preview. The reasons go to routines_without_preview.tsv next to the table, and to
+--report FILE."""
 
 import argparse
 from collections import Counter
@@ -18,6 +19,7 @@ from dataclasses import replace
 from multiprocessing import Pool
 import os
 from pathlib import Path
+import re
 import sys
 from time import monotonic, process_time
 from types import SimpleNamespace
@@ -33,12 +35,14 @@ from gui.main_window.routine_player import RoutineReader
 from psx.cpu import EmuError
 
 TABLE = ROOT / 'data' / 'labels' / 'playable_routines.tsv'
+NONE = 'routines_without_preview.tsv'  # next to the table
 AREAS = 22
 PART = 24  # routines in one job
 STEPS = ACTORS, SCREENS, DIRECT = 'actors', 'screens', 'direct'
 TURNS = 5  # screens tried for a routine
 OWN_CODE = (routine_run.IDLE_WAY, routine_run.STATE_WAY, routine_run.MOVE_WAY)
 NOTHING, UNUSED, UNSEEN = 'nothing', 'unused', 'unseen'
+SITUATION = 'situation'  # it should show something, but no situation that was tried makes it
 
 
 def files_of(disc, area):
@@ -164,6 +168,27 @@ def ask(job):
             way = NOTHING
         out.append((*node, way, actor, monotonic() - began))
     return out
+
+
+# What a routine calls, or is named after, when it should show or play something.
+_SHOWS = re.compile(r'Play\w*(Sound|Music|Voice|Effect)|QueueActorForRender|SetActorAnimation|SetTombaAnimation|SetActorModel|'
+                    r'^f_(Draw|Render|Spawn|Create|Queue\w*(Sound|Message|Dialogue|Text))|AdvanceActorAnimation|'
+                    r'UpdateActor\w*Transform|StartEvent|Fade')
+_SHOWN = re.compile(r'^f_(Draw|Render|Spawn|Play(?!back))|Projectile|Popup|Effect|Shard|Particle|Sprite|State\d')
+
+
+def should_show(node):
+    """Whether the code says that the routine shows or plays something, although no preview did."""
+    image, name = node
+    calls = (game_names.shown(other, image) for other in code_index.callees(name, image))
+    return bool(code_index.assets(name, image) or _SHOWN.search(game_names.shown(name, image)) or any(map(_SHOWS.search, calls)))
+
+
+def save_reasons(path, reasons):
+    reasons = {node: SITUATION if why == NOTHING and should_show(node) else why for node, why in reasons.items()}
+    lines = ['# image, routine, why Play Routine has nothing to show (scripts/find_playable_routines.py)']
+    lines += ['\t'.join((*node, why)) for node, why in sorted(reasons.items())]
+    path.write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
 
 
 def low_priority():
@@ -292,6 +317,10 @@ def main():
                         reasons.pop((image, name), None)
                 save(given.table, rows)
                 tell(f'called directly, {done}/{len(jobs)}')
+    if DIRECT in given.steps:
+        path = given.table.with_name(NONE)
+        kept = {node: way for node, (way, _actor) in read(path).items() if node not in rows and node not in wanted}
+        save_reasons(path, {**kept, **reasons})
     if given.report:
         lines = [f'{image}\t{name}\t{game_names.shown(name, image)}\t{why}' for (image, name), why in sorted(reasons.items())]
         given.report.write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')

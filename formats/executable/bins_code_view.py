@@ -456,7 +456,7 @@ class BinsCodeView(QWidget):
         """A case opens the music that its code plays, or the level it is for. Others play in the preview, or
         open the first thing that their code names when the routine has none."""
         targets, image = {}, self.image_of(name)
-        if (image, name) in routine_users.playable():
+        if routine_users.runs(image, name):
             targets = {case.line: case.line for case in routine_cases.cases(name, image)}
         for n, area in routine_cases.areas(name, image).items():
             targets[n] = 'Level', area, n

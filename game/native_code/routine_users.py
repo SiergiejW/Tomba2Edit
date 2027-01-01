@@ -28,9 +28,26 @@ def playable():
     return {key: way for key, (way, _actor) in _playable_rows().items()}
 
 
+def runs(image, name):
+    """Whether a preview runs the routine, and not only an asset that it names."""
+    return playable().get((image, name), 'asset') != 'asset'
+
+
 def shown_with(image, name):
     """The actor for a routine as routine_run.written gives it, or '' if any search finds one."""
     return _playable_rows().get((image, name), ('', ''))[1]
+
+
+@lru_cache(maxsize=None)
+def without_preview():
+    """{(image, routine): why} of the routines that scripts/find_playable_routines.py found nothing to show for:
+    'unused' (nothing calls it), 'situation' (its code shows or plays something, but in no situation that was
+    tried), or 'nothing' and 'unseen' (running it changed no picture or sound)."""
+    path = Path(resources.bundled('data', 'labels', 'routines_without_preview.tsv'))
+    if not path.is_file():
+        return {}
+    rows = (line.split('\t') for line in path.read_text(encoding='utf-8').splitlines() if line and line[0] != '#')
+    return {(image, name): why for image, name, why in rows}
 
 
 @lru_cache(maxsize=None)

@@ -471,9 +471,10 @@ def _hooks(world):
         world.cpu.gte.c[:] = control
 
 
-def record(stage, screen, target=None, skip=False, ticks=None, seen=None):
+def record(stage, screen, target=None, skip=False, ticks=None, seen=None, begins=None):
     """([polygons of each tick], [(tick, sound, pitch, volume)], [ticks at which `target` ran]). With `skip`,
-    `target` returns at once. `seen` is called after each tick; the recording ends when it returns True."""
+    `target` returns at once. `seen` is called after each tick; the recording ends when it returns True. `begins`: the
+    routine_run.InCase that `target` is put into."""
     world, frames, events, ran, player = stage.world, [], [], [], None
     now = lambda: player.tick if player else 0
     signed = lambda value: ((value + 128) & 255) - 128
@@ -483,6 +484,8 @@ def record(stage, screen, target=None, skip=False, ticks=None, seen=None):
         return 0
 
     def reached(cpu):
+        if begins:
+            begins.enter(cpu, now())
         ran.append(now())
         return 0 if skip else held(cpu) if held else PASS
 

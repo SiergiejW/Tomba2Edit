@@ -76,16 +76,28 @@ class AssetLinksMixin:
             raise ValueError(_tr('This could not be found in the level.'))
 
     def _play_voice_line(self, number):
+        """Plays one of the story's clips. A second click stops it."""
+        player = getattr(self, '_voice_line_player', None)
+        if player and player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            player.stop()
+            self.statusBar().clearMessage()
+            if self._voice_line == number:
+                return
+        self._voice_line = number
         image = self.voice_image_path()
         if not image:
             raise ValueError(_tr('Attach the source disc to preview this voice line.'))
         job = self._voice_line_job = ResidentVoiceDecode(Path(self.level_panel.main_path).read_bytes(), str(image), number, self)
-        job.decoded.connect(self._voice_line_ready)
+        job.decoded.connect(lambda result: self._voice_line_ready(number, result))
+        self.statusBar().showMessage(_tr('Reading the voice line…'))
         job.start()
 
-    def _voice_line_ready(self, result):
+    def _voice_line_ready(self, number, result):
+        if number != self._voice_line:
+            return  # another one was clicked since
         samples, rate, note = result
         if samples is None:
+            self.statusBar().clearMessage()
             QMessageBox.information(self, _tr('Open'), note)
             return
         if getattr(self, '_voice_line_player', None) is None:
@@ -97,6 +109,9 @@ class AssetLinksMixin:
         self._voice_line_buffer.open(QIODevice.OpenModeFlag.ReadOnly)
         self._voice_line_player.setSourceDevice(self._voice_line_buffer)
         self._voice_line_player.play()
+        seconds = len(samples) / rate
+        self.statusBar().showMessage(
+            _tr('Voice line {0}, {1:.0f} s. Click it again to stop it.').format(number, seconds), int(seconds * 1000))
 
     def _open_quest(self, number):
         dialog = self.open_quests()

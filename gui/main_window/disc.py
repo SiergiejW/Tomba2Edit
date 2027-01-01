@@ -676,8 +676,10 @@ class DiscMixin:
         """Added objects can draw more than a frame's buffer holds, which freezes the game. An area
         program longer than the disc's own has some: put primitive_buffer's patch into MAIN.EXE."""
         from disc.iso9660 import ISO9660Reader
-        from game.levels import primitive_buffer
+        from game.levels import clone_environment, primitive_buffer
 
+        if "MAIN.EXE" in replacements:
+            replacements["MAIN.EXE"] = clone_environment.upgrade(replacements["MAIN.EXE"])
         areas = {name: data for name, data in replacements.items() if re.fullmatch(r"A0\w\.BIN", name)}
         if not areas or not primitive_buffer.supported():
             return
