@@ -116,6 +116,10 @@ def main():
     except Exception:
         pass
     app.exec()
+    try:
+        faulthandler.cancel_dump_traceback_later()  # a slow exit is not a freeze
+    except Exception:
+        pass
     crash_report.mark_seen(crash_log)
 
 

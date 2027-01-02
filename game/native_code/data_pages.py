@@ -220,7 +220,7 @@ def listing(address, tag, data):
             row = b''
 
     while at < len(data):
-        text = _TEXT.match(data, at) if not row else None
+        text = _TEXT.match(data, at) if (address + at) % 4 == 0 or not row else None
         target = None
         if (address + at) % 4 == 0 and at + 4 <= len(data):
             pointer = struct.unpack_from('<I', data, at)[0]
@@ -233,6 +233,7 @@ def listing(address, tag, data):
             lines.append(f'{start}&{label}')
             at += 4
         elif text:
+            finish()
             lines.append(f'{address + at:08X}  "{text[0][:-1].decode("ascii")}"')
             at = text.end()
         else:
