@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw
 
 from formats.text.font import biosfont
 from game.builds import game_build
-from game.characters import audio, showcase, sounds, tomba_moves
+from game.characters import audio, showcase, sounds, subject, tomba_moves
 from game.objects import warps
 from game.simulation import actor_sim as sim
 from gui.i18n import N_
@@ -114,6 +114,12 @@ CALL_TICKS = {ONCE: 80, EACH: 50, HEARD: 8, RUNS: 80, WALKS: 80, SHOT: 180}
 TO_AND_FRO = (8, 40, tomba_moves.RIGHT), (42, 78, tomba_moves.LEFT)
 FOLLOWED = ((6, 50, tomba_moves.RIGHT), (26, 31, tomba_moves.RIGHT | tomba_moves.JUMP), (62, 106, tomba_moves.LEFT),
             (80, 85, tomba_moves.LEFT | tomba_moves.JUMP))  # what Tomba does while the camera is shown
+CAMERA = 0x800E8008  # its record, with the point that a script sends it to
+CAMERA_POINT = 0x38
+SNAPPED, SENT = (2, 3, 7, 14, 17), (1, 4, 8)  # modes that need this point: the camera is at it at once, or goes there
+SENT_TICKS = range(24, 76)  # when the point is the nearest actor and not Tomba
+OWN_OVERVIEW = 2, 7, 20  # areas that have a routine of their own for the mode 1
+FAR_ENOUGH, TOO_FAR = 400, 4000
 HEARD_TICKS = 300  # the last picture of HEARD stays for this long
 HUD = (0x800ED061, 1, 3), (0x800ED059, 1, 1), (0x800ED065, 1, 1)  # health, weapon and robe gauge are shown
 POPUPS = (0x8004FE84, ()), (0x8004FD30, ())  # update and draw them
@@ -190,7 +196,7 @@ def find(key):
         screen = replace(screen, held=put) if name.startswith('follow') else replace(screen, world=screen.world + put)
     if name == 'call':
         how, arguments = rest[:2]
-        screen = Screen(key, N_('Called in the level'), world=HUD + early, level=True, ticks=CALL_TICKS[how], frame=POPUPS,
+        screen = Screen(key, N_('Called in the level'), world=early if how == SHOT else HUD + early, level=True, ticks=CALL_TICKS[how], frame=POPUPS,
                         call=(how, tuple(filter(None, arguments.split(',')))), moves=TO_AND_FRO if how == WALKS else (),
                         put=put)
     return screen and replace(screen, key=key, beside=place or screen.beside)
@@ -212,6 +218,7 @@ def read(memory, ot, slots=SLOTS, last=()):
             except EmuError:
                 break
             page = _packet(words, page, clip, out)
+            out.places += [address] * (len(out) - len(out.places))
             address = tag & 0xFFFFFF
     return out
 
@@ -222,6 +229,7 @@ class Drawn(list):
     def __init__(self, last=()):
         super().__init__()
         self.last, self.own, self.copied = last, [], 0
+        self.places = []  # the address of the packet of each polygon
 
     def end(self):
         """Closes the stretch of polygons that the frame draws itself."""
@@ -394,12 +402,20 @@ def in_front(polygons):
     return out
 
 
+class Frame(list):
+    """The polygons of a tick. `marked`: the indexes of those that the routine draws, and of those that belong to
+    the actors it is about (subject.Subject)."""
+
+    marked = frozenset(), frozenset()
+
+
 class Player:
     """Runs a Screen in a stage whose level is set up."""
 
-    def __init__(self, stage, screen, target=None):
+    def __init__(self, stage, screen, target=None, about=None):
         self.stage, self.screen, self.tick, self.target = stage, screen, 0, target
-        self.kinds = self.made = None
+        self.about = about  # the subject.Subject to keep
+        self.kinds = self.made = self.aim = None
         self.last = ()
         world = self.world = stage.world
         self.table, self.packets = world._alloc(SLOTS * 4), world._alloc(PACKETS) & 0x7FFFFFFF
@@ -463,6 +479,11 @@ class Player:
 
     def call(self, routine, arguments):
         self.world.cpu.call(self._address(routine), arguments, budget=BUDGET, sp=sim.STACK)
+        self._returned()
+
+    def _returned(self):
+        if self.about:
+            self.about.returned()
 
     def _make(self, text):
         """The actor for an argument H or E."""
@@ -525,6 +546,7 @@ class Player:
         world, first = self.world, len(self.world.actors)
         arguments = [self._argument(text) for text in self.screen.call[1]]
         world.cpu.call(self.target, arguments, budget=BUDGET, sp=sim.STACK)
+        self._returned()
         for one in world.actors[first:]:
             one.handler = world.mem.read(one.address + sim.CALLBACK, 4)
 
@@ -565,10 +587,12 @@ class Player:
         if screen.level:
             tomba_moves.press(world, self.moves, self.tick)
             world._run_player()
+            self._returned()
         for one in world.actors[self.first :]:
             if not one.dead and not one.player:
                 one.handler = one.handler or memory.read(one.address + sim.CALLBACK, 4)
                 world._run_free(one, BUDGET)
+                self._returned()
         if screen.level:
             self._place_level()
         elif screen.idle:
@@ -591,7 +615,10 @@ class Player:
         drawn = read(memory, self.table, last=self.last)
         drawn.end()
         self.last = drawn.own or self.last
-        return list(drawn)
+        frame = Frame(drawn)
+        if self.about:
+            frame.marked = self.about.take(drawn.places)
+        return frame
 
     def _place_level(self):
         """The camera, the terrain it sees, and the lists of actors to draw."""
@@ -600,6 +627,8 @@ class Player:
         # The mode 0 changes by itself: a level takes it over when a fight begins, for example.
         if self.screen.camera is not None and self.tick and (self.screen.camera or not self.screen.moves):
             memory.write(main(CAMERA_MODE), 1, self.screen.camera)
+        if self.screen.camera in SNAPPED + SENT and self.screen.moves:
+            self._aim()
         self.call(RUN_CAMERA, ())
         for n in range(3):
             memory.write(TOMBA_AT + 2 * n, 2, memory.read(sim.PLAYER + sim.POSITION + 2 + 4 * n, 2))
@@ -607,6 +636,18 @@ class Player:
         self.call(TERRAIN, ())
         self._link_actors()
         self.call(CONTACTS, ())
+
+    def _aim(self):
+        """Gives the camera the point that a script would give it."""
+        world, memory = self.world, self.world.mem
+        if self.screen.camera == 1 and self.stage.area in OWN_OVERVIEW:
+            return
+        if self.aim is None:
+            here = world._position(sim.PLAYER)
+            away = [(abs(world._position(at) - here).max(), at) for at in kinds_of(world)]
+            self.aim = min([one for one in away if FAR_ENOUGH < one[0] < TOO_FAR], default=(0, sim.PLAYER))[1]
+        at = self.aim if self.screen.camera in SENT and self.tick in SENT_TICKS else sim.PLAYER
+        memory.load(self._address(CAMERA) + CAMERA_POINT, memory.bytes(at + sim.POSITION, 12))
 
     def _link_actors(self):
         world, memory, main = self.world, self.world.mem, game_build.current().main
@@ -714,7 +755,7 @@ def record(stage, screen, target=None, skip=False, ticks=None, seen=None, begins
     """([polygons of each tick], [(tick, sound, pitch, volume)], [ticks at which `target` ran]). With `skip`,
     `target` returns at once. `seen` is called after each tick; the recording ends when it returns True. `begins`: the
     routine_run.InCase that `target` is put into."""
-    world, frames, events, ran, player = stage.world, [], [], [], None
+    world, frames, events, ran, player, about = stage.world, [], [], [], None, None
     now = lambda: player.tick if player else 0
     signed = lambda value: ((value + 128) & 255) - 128
 
@@ -729,6 +770,8 @@ def record(stage, screen, target=None, skip=False, ticks=None, seen=None, begins
         if begins:
             begins.enter(cpu, now())
         ran.append(now())
+        if about:
+            about.called(cpu)
         return 0 if skip else held(cpu) if held else PASS
 
     with _hooks(world) as hooks:
@@ -740,7 +783,8 @@ def record(stage, screen, target=None, skip=False, ticks=None, seen=None, begins
         if target:
             held = hooks.get(target)
             hooks[target] = reached
-        player = Player(stage, screen, target)
+            about = None if skip else subject.Subject(world, hooks, target)
+        player = Player(stage, screen, target, about)
         for _tick in range(ticks or screen.ticks):
             try:
                 frames.append(player.step())
@@ -817,8 +861,14 @@ class ScreenTake(showcase.Take):
 
     def __init__(self, frames, events):
         super().__init__(sounds.Action('', start=sounds.Start((0,))))
-        self.draws, self.events = True, events
+        self.draws, self.events, self.outlines = True, events, {}
+        others = not any(frame.marked[0] for frame in frames)  # it draws nothing itself
         for tick, polygons in enumerate(frames):
-            if polygons:
+            if tick and polygons is frames[tick - 1]:  # one mesh serves all ticks of a picture that stays
+                for kept in (self.polys, self.centres, self.outlines):
+                    if tick - 1 in kept:
+                        kept[tick] = kept[tick - 1]
+            elif polygons:
+                self.outlines[tick] = subject.line(polygons, polygons.marked[others], WIDTH, HEIGHT)
                 self.polys[tick] = mesh = drawn_model(in_front([BLACK, *polygons]), lambda point: point)
                 self.centres[tick] = np.full((len(mesh['vertices']), 3), np.nan)

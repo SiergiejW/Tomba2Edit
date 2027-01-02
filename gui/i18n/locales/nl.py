@@ -6432,4 +6432,6 @@ STRINGS = {
     'Used by': 'Gebruikt door',
     "The picture is what the game's own camera sees.": 'Het beeld is wat de eigen camera van het spel ziet.',
     'A structure of {0} bytes. The numbers are the offsets of its fields.': 'Een structuur van {0} bytes. De getallen zijn de offsets van de velden.',
+    'The orange line is around what the routine draws or works on.': 'De oranje lijn staat om wat de routine tekent of bewerkt.',
+    'Nothing is outlined: the routine draws nothing itself, and no object it works on is in the picture.': 'Er is niets omlijnd: de routine tekent zelf niets en geen object dat ze bewerkt is in beeld.',
 }

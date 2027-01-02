@@ -31,6 +31,7 @@ from formats.animation import pairings
 from game.labels import content_key
 from formats.animation import skeleton_tree as skeleton
 from gui.dialogs import export_dialog
+from gui.widgets.steady_label import SteadyLabel
 from gui.widgets import panel_title
 from gui.widgets import view_gif
 from formats.audio.transport_icons import set_glyph
@@ -275,8 +276,9 @@ class ANMPViewer(QWidget):
         )
         self.steps_box.valueChanged.connect(self._on_steps_changed)
 
-        self.frame_label = QLabel("-")
+        self.frame_label = SteadyLabel()
         self.frame_label.setMinimumWidth(130)
+        self.frame_label.setText("-")
 
         self._timer = QTimer(self)
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)

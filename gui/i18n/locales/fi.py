@@ -6432,4 +6432,6 @@ STRINGS = {
     'Used by': 'Käyttäjät',
     "The picture is what the game's own camera sees.": 'Kuva näyttää, mitä pelin oma kamera näkee.',
     'A structure of {0} bytes. The numbers are the offsets of its fields.': '{0} tavun rakenne. Numerot ovat sen kenttien siirtymät.',
+    'The orange line is around what the routine draws or works on.': 'Oranssi viiva ympäröi sitä, mitä rutiini piirtää tai käsittelee.',
+    'Nothing is outlined: the routine draws nothing itself, and no object it works on is in the picture.': 'Mitään ei ole rajattu: rutiini ei itse piirrä mitään, eikä mikään sen käsittelemä kohde ole kuvassa.',
 }

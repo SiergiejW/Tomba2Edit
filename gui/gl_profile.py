@@ -12,6 +12,13 @@ widest line the driver takes.
 
 import sys
 
+import OpenGL
+
+# Otherwise PyOpenGL asks the driver for an error after every call, and each question waits until the
+# driver has caught up. On a busy computer that made a frame take 100 ms. gl_draw.check_errors() still
+# asks once per pass. This has to be set before OpenGL.GL is imported, so main.py imports this file first.
+OpenGL.ERROR_CHECKING = False
+
 from OpenGL import GL
 from PyQt6.QtGui import QSurfaceFormat
 
@@ -66,10 +73,13 @@ def set_line_width(width):
         low, high = 1.0, 1.0
     try:
         GL.glLineWidth(min(max(float(width), float(low)), float(high)))
+        if WANTS_CORE_PROFILE and GL.glGetError() != GL.GL_NO_ERROR:
+            raise ValueError("line width")
     except Exception:
         # Some drivers reject even the width they report. One pixel is tried then, and if that fails
         # too, the current width stays. An exception in paintGL would close the program.
         try:
             GL.glLineWidth(1.0)
+            GL.glGetError()  # so that the next check does not find this one
         except Exception:
             pass

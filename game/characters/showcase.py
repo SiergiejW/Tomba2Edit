@@ -533,13 +533,16 @@ class Take:
     def add_effects(self, model, hidden):
         """One static mesh per captured frame. The same hidden mask works when seeking backwards.
         Returns {group: the points its vertices turn about}."""
-        cards = {}
+        cards, ticks = {}, {}
         if self.still:
             self.polys = {None: self.still}
             self.centres = {None: np.full((len(self.still['vertices']), 3), np.nan)}
         for tick, mesh in self.polys.items():
-            if not mesh:
+            ticks.setdefault(id(mesh), set()).add(tick)
+        for tick, mesh in self.polys.items():
+            if not mesh or id(mesh) not in ticks:
                 continue
+            shown = ticks.pop(id(mesh))  # a picture that stays is one mesh in several ticks
             group = mesh['groups'][0]
             group.index, group.centre, group.radius = len(model['groups']), (0.0, 0.0, 0.0), 0.0
             group.first_vertex = len(model['vertices'])
@@ -553,6 +556,6 @@ class Take:
             model['quad_count'] += group.quads
             cards[group.index] = np.array(self.centres[tick])
             for index, mask in enumerate(hidden):
-                if tick is not None and index != tick:
+                if tick is not None and index not in shown:
                     mask.add(group.index)
         return cards

@@ -6432,4 +6432,6 @@ STRINGS = {
     'Used by': 'Kasutajad',
     "The picture is what the game's own camera sees.": 'Pilt näitab seda, mida näeb mängu enda kaamera.',
     'A structure of {0} bytes. The numbers are the offsets of its fields.': '{0}-baidine struktuur. Arvud on selle väljade nihked.',
+    'The orange line is around what the routine draws or works on.': 'Oranž joon ümbritseb seda, mida rutiin joonistab või töötleb.',
+    'Nothing is outlined: the routine draws nothing itself, and no object it works on is in the picture.': 'Midagi pole piiritletud: rutiin ise ei joonista midagi ja ükski objekt, mida ta töötleb, pole pildil.',
 }

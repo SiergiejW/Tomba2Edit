@@ -6432,4 +6432,6 @@ STRINGS = {
     'Used by': 'Izmanto',
     "The picture is what the game's own camera sees.": 'Attēlā redzams tas, ko redz pašas spēles kamera.',
     'A structure of {0} bytes. The numbers are the offsets of its fields.': '{0} baitu struktūra. Skaitļi ir tās lauku nobīdes.',
+    'The orange line is around what the routine draws or works on.': 'Oranžā līnija apvelk to, ko rutīna zīmē vai apstrādā.',
+    'Nothing is outlined: the routine draws nothing itself, and no object it works on is in the picture.': 'Nekas nav apvilkts: rutīna pati neko nezīmē, un neviens tās apstrādātais objekts nav attēlā.',
 }

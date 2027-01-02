@@ -20,7 +20,7 @@ from gui.i18n import tr as _tr
 from gui.level.events.decoders import VoiceDecode
 from gui.level.scene.constants import PURIFIED_CHUNKS
 
-SOUND_BUFFER = 44100 * 4 * 3 // 10  # 0.3 s: the window's thread fills it, and drawing holds that up
+SOUND_BUFFER = 44100 * 4  # a second: the window's thread fills it, and drawing holds that up
 PATIENCE = 25  # looks, 60 ms apart, for the ring to be painted
 REST = 30  # ticks a still character is shown after a line; only these repeat
 
@@ -137,6 +137,7 @@ class Reader:
             number=number, vram=self._textures(files[stage.area], chunk, take.flat), chunk=chunk, flat=take.flat,
             playing=take.playing or stage.playing(actor, number), animations=take.animations,
             ghost=ghost, cards=cards, floor=take.floor, events=take.events, impacts=take.impacts, pcm=pcm, audio_error=error,
+            outlines=getattr(take, 'outlines', {}),
         )
 
 
@@ -471,6 +472,7 @@ class CharacterPreview(QWidget):
         view.pose_pivots = result['pivots']
         view.cards = result['cards']
         view.prepare_buffers()
+        view.mark(result.get('outlines', {}).get(0))
         view.set_pose(result['poses'][0], result['pivots'])
         if reframe or self.enemy and not speech:
             self._frame(action and (action.start or action.motion))
@@ -524,11 +526,7 @@ class CharacterPreview(QWidget):
 
         view, poses = self.view, self.result['poses']
         if view.flat:
-            view.camera_controls.stop_glide()
-            shape = screens.WIDTH / screens.HEIGHT / max(view.width() / max(view.height(), 1), .1)
-            radius = screens.HEIGHT / 2 * screens.UNIT / UNIT_SCALE * max(1, shape)
-            view.camera_controls.frame((0, 0, 0), radius, 0., 0., margin=2.1)
-            view.update()
+            view.frame_model()
             return
         if not self.enemy:
             if not moves:
@@ -636,6 +634,7 @@ class CharacterPreview(QWidget):
                 control.setValue(tick)
         self.view.hidden_groups = set(self.result['hidden'][tick])
         self.view.fades = self.result['fades'][tick]
+        self.view.mark(self.result.get('outlines', {}).get(tick))
         self.view.set_pose(self.result['poses'][tick], self.result['pivots'])
         self._follow(tick)
 

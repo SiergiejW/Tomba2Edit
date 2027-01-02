@@ -6432,4 +6432,6 @@ STRINGS = {
     'Used by': 'Používají',
     "The picture is what the game's own camera sees.": 'Obraz ukazuje to, co vidí vlastní kamera hry.',
     'A structure of {0} bytes. The numbers are the offsets of its fields.': 'Struktura o velikosti {0} bajtů. Čísla jsou posuny jejích polí.',
+    'The orange line is around what the routine draws or works on.': 'Oranžová čára obklopuje to, co rutina kreslí nebo s čím pracuje.',
+    'Nothing is outlined: the routine draws nothing itself, and no object it works on is in the picture.': 'Nic není obtaženo: rutina sama nic nekreslí a žádný objekt, se kterým pracuje, není v obraze.',
 }

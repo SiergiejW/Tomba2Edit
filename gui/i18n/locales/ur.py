@@ -6420,4 +6420,6 @@ STRINGS = {
     'Used by': 'استعمال کنندہ',
     "The picture is what the game's own camera sees.": 'تصویر وہی ہے جو گیم کا اپنا کیمرا دیکھتا ہے۔',
     'A structure of {0} bytes. The numbers are the offsets of its fields.': '{0} بائٹ کا ایک اسٹرکچر۔ نمبر اس کے فیلڈز کے آفسیٹ ہیں۔',
+    'The orange line is around what the routine draws or works on.': 'نارنجی لکیر اس کے گرد ہے جسے روٹین بناتا ہے یا جس پر کام کرتا ہے۔',
+    'Nothing is outlined: the routine draws nothing itself, and no object it works on is in the picture.': 'کسی چیز کے گرد لکیر نہیں: روٹین خود کچھ نہیں بناتا، اور جس چیز پر وہ کام کرتا ہے وہ تصویر میں نہیں ہے۔',
 }

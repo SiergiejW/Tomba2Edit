@@ -4,13 +4,14 @@ import re
 from game.native_code import code_index, game_names, matching_sources
 from gui.i18n import N_
 
+CAMERA = N_('Camera')
 # The first group with a word of the name has the routine: "DrawPauseMenuItem" is in Menus and saving.
 SUBJECTS = (
     (N_('Sound and music'), 'Audio Sound Music Sequencer Sequenced Spu Voice Sfx Song Cue Reverb Mute'),
     (N_('Menus and saving'), 'Menu Pause Tab Save Options Option Cursor Card Quit Popup Max'),
     (N_('Text and dialogue'), 'Dialogue Text Glyph Glyphs Message Conversation Hint Font Letter String Kanji Digits'),
     (N_('Status display'), 'Hud Gauge Meter'),
-    (N_('Camera'), 'Camera Orbit'),
+    (CAMERA, 'Camera Orbit'),
     (N_('Weapons and attacks'), 'Weapon Attack Attacks Boomerang Grapple Blackjack Hammer Projectile Charge'),
     (N_('Items, clothes and rewards'), 'Suit Clothes Costume Inventory Item Items Equipment Pickup Pickups Chest Reward Rewards Persistent Robe Pants Crystal Apple'),
     (N_('Characters and animals'), 'Npc Enemy Pig Koma Ima Rioma Pham Kujara Capper Charles Kainen Toradako Kokka Yan Zippo Tabby '

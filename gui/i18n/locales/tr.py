@@ -6432,4 +6432,6 @@ STRINGS = {
     'Used by': 'Kullananlar',
     "The picture is what the game's own camera sees.": 'Görüntü, oyunun kendi kamerasının gördüğüdür.',
     'A structure of {0} bytes. The numbers are the offsets of its fields.': '{0} baytlık bir yapı. Sayılar alanlarının ofsetleridir.',
+    'The orange line is around what the routine draws or works on.': 'Turuncu çizgi, rutinin çizdiği veya işlediği şeyi çevreler.',
+    'Nothing is outlined: the routine draws nothing itself, and no object it works on is in the picture.': 'Hiçbir şey çevrelenmedi: rutin kendisi bir şey çizmiyor ve işlediği hiçbir nesne görüntüde yok.',
 }

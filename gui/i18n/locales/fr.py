@@ -6449,4 +6449,6 @@ STRINGS = {
     'Used by': 'Utilisé par',
     "The picture is what the game's own camera sees.": "L'image montre ce que voit la caméra du jeu.",
     'A structure of {0} bytes. The numbers are the offsets of its fields.': 'Une structure de {0} octets. Les nombres sont les décalages de ses champs.',
+    'The orange line is around what the routine draws or works on.': 'La ligne orange entoure ce que la routine dessine ou traite.',
+    'Nothing is outlined: the routine draws nothing itself, and no object it works on is in the picture.': "Rien n'est entouré : la routine ne dessine rien elle-même et aucun objet qu'elle traite n'est dans l'image.",
 }

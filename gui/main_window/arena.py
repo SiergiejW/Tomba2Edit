@@ -9,7 +9,8 @@ from OpenGL import GL
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QMatrix4x4
 
-from formats.models.smst_viewer import HALF, SMSTViewer, UNIT_SCALE, WEIGHTS
+from formats.models.smst_viewer import HALF, MODEL_HEADING, MODEL_PITCH, PART_OUTLINE, SMSTViewer, UNIT_SCALE, WEIGHTS
+from game.characters import screens
 from gui.widgets.busy_ring import BusyRing
 from gui.widgets.camera_controls import view_rotation
 
@@ -20,11 +21,12 @@ class Arena(SMSTViewer):
     cards = {}  # {group: the point each of its vertices turns about, nan for a solid shape}
     fades = {}  # {group: the colour the game draws it in while it appears or vanishes}
     without_texts = True  # too small for the camera's numbers and the list of its controls
-    flat = False  # a picture of the screen is shown: no perspective and no floor
+    marked = None  # [(left, top, right, bottom)] of the line around a part of a flat picture, in its pixels
     _fading = None  # that of the group being drawn
     _faced = None  # what the cards were last turned for
 
     def __init__(self, parent):
+        self._flat = False
         super().__init__(parent)
         self.busy_ring = BusyRing(self)
         self.toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
@@ -40,11 +42,65 @@ class Arena(SMSTViewer):
         super().resizeEvent(event)
         self._place_labels()
 
+    @property
+    def flat(self):
+        """Whether a picture of the screen is shown: no perspective, no floor, and the camera does not turn."""
+        return self._flat
+
+    @flat.setter
+    def flat(self, on):
+        self._flat = on
+        self.camera_controls.turns = not on
+        for action in (self.orbit_action, self.orbit_view_action, self.camera_action):
+            action.setVisible(not on)
+
+    def frame_model(self, heading=MODEL_HEADING, pitch=MODEL_PITCH):
+        if not self.flat:
+            super().frame_model(heading, pitch)
+            return
+        camera = self.camera_controls
+        camera.stop_glide()
+        shape = screens.WIDTH / screens.HEIGHT / max(self.width() / max(self.height(), 1), .1)
+        radius = screens.HEIGHT / 2 * screens.UNIT / UNIT_SCALE * max(1, shape)
+        camera.frame((0, 0, 0), radius, 0., 0., margin=2.1)
+        self.update()
+
+    def frame_selection(self):
+        if self.flat:
+            self.frame_model()
+        else:
+            super().frame_selection()
+
+    def sight_distance(self, eye, forward):
+        return abs(eye[2]) if self.flat else super().sight_distance(eye, forward)
+
+    def refresh_positions(self):
+        # The ticks of a flat picture differ only in the parts that are shown.
+        if not self.flat or self._arrays is None:
+            super().refresh_positions()
+
+    def mark(self, line):
+        self.marked = line
+        self._build_outline()
+
+    def _build_outline(self):
+        super()._build_outline()
+        if self.outline_runs or self.marked is None or not len(self.marked):
+            return
+        left, top, right, bottom = np.asarray(self.marked, np.float32).T
+        x = lambda at: (at - screens.WIDTH / 2) * screens.UNIT / UNIT_SCALE
+        y = lambda at: (screens.HEIGHT / 2 - at) * screens.UNIT / UNIT_SCALE
+        a, b, c, d = ((x(h), y(v), 0 * h) for h, v in ((left, top), (right, top), (left, bottom), (right, bottom)))
+        points = np.array((a, b, c, b, d, c), np.float32).transpose(2, 0, 1).reshape(-1)
+        count = len(points) // 3
+        self._outline_arrays = points, np.tile(np.array(PART_OUTLINE, np.float32), count)
+        self.outline_runs = (GL.GL_TRIANGLES, 0, count, 1.0),
+
     def _model_view_projection(self):
         if not self.flat:
             return super()._model_view_projection()
         camera, aspect = self.camera_controls, self.width() / max(self.height(), 1)
-        away = np.linalg.norm((camera.camera_x, camera.camera_y, camera.camera_z))
+        away = max(abs(camera.camera_z), .01)
         high = away * np.tan(np.radians(22.5))  # as large as with the perspective
         matrix = QMatrix4x4()
         matrix.ortho(-high * aspect, high * aspect, -high, high, .01, away * 2 + 1)
@@ -63,6 +119,8 @@ class Arena(SMSTViewer):
 
     def _face_camera(self):
         """Turn the visible cards to the camera."""
+        if self.flat:
+            return
         shown = [g for g in self.groups if g.index in self.cards and g.index not in self.hidden_groups]
         camera = self.camera_controls
         angles = camera.camera_angle_h, camera.camera_angle_v

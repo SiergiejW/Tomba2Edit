@@ -6432,4 +6432,6 @@ STRINGS = {
     'Used by': '使用者',
     "The picture is what the game's own camera sees.": '画面是游戏自身摄像机所看到的内容。',
     'A structure of {0} bytes. The numbers are the offsets of its fields.': '{0} 字节的结构。数字是其字段的偏移。',
+    'The orange line is around what the routine draws or works on.': '橙色线条圈出该例程绘制或处理的内容。',
+    'Nothing is outlined: the routine draws nothing itself, and no object it works on is in the picture.': '没有圈出任何内容：该例程本身不绘制任何东西，画面中也没有它处理的对象。',
 }

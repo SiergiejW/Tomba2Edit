@@ -6432,4 +6432,6 @@ STRINGS = {
     'Used by': 'इनमें उपयोग',
     "The picture is what the game's own camera sees.": 'तस्वीर वही है जो गेम का अपना कैमरा देखता है।',
     'A structure of {0} bytes. The numbers are the offsets of its fields.': '{0} बाइट की एक संरचना। संख्याएँ इसके फ़ील्ड के ऑफ़सेट हैं।',
+    'The orange line is around what the routine draws or works on.': 'नारंगी रेखा उसके चारों ओर है जिसे रूटीन बनाता है या जिस पर काम करता है।',
+    'Nothing is outlined: the routine draws nothing itself, and no object it works on is in the picture.': 'कुछ भी रेखांकित नहीं है: रूटीन स्वयं कुछ नहीं बनाता, और जिस वस्तु पर वह काम करता है वह चित्र में नहीं है।',
 }

@@ -6432,4 +6432,6 @@ STRINGS = {
     'Used by': '使用元',
     "The picture is what the game's own camera sees.": '画像はゲーム自身のカメラに映るものです。',
     'A structure of {0} bytes. The numbers are the offsets of its fields.': '{0} バイトの構造体。数字はフィールドのオフセットです。',
+    'The orange line is around what the routine draws or works on.': 'オレンジ色の線は、このルーチンが描画または処理するものを囲んでいます。',
+    'Nothing is outlined: the routine draws nothing itself, and no object it works on is in the picture.': '囲まれているものはありません。このルーチン自体は何も描画せず、処理対象のオブジェクトも画面にありません。',
 }

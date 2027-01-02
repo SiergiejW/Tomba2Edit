@@ -279,6 +279,7 @@ class CameraControls:
         # of looking around.
         self.orbit_view = False
         self.orbit_centre = None
+        self.turns = True  # False for a flat picture: every drag moves it
 
         # Key states
         self.keys_pressed = {
@@ -529,6 +530,10 @@ class CameraControls:
         if self.camera_mode:
             return  # the freecam has the mouse
         self.orbit_mode = "pan" if panning else "orbit"
+        if not self.turns:
+            self.orbit_mode, self._orbit_pivot = "pan", self.orbit_pivot()
+            self.widget.setCursor(QCursor(Qt.CursorShape.SizeAllCursor))
+            return
         target = self.orbit_target() if (self.orbit_target and not panning) else None
         if target is not None:
             # Circle the named point: turned to face it, at the distance it
@@ -561,7 +566,7 @@ class CameraControls:
         if self.camera_mode:
             return
         self.stop_glide()
-        if panning:
+        if panning or not self.turns:
             self.begin_orbit(panning=True)
             return
         pivot = self.orbit_target() if self.orbit_target else None
@@ -867,6 +872,8 @@ class CameraControls:
             self.stop_glide()
             if navigating(event):
                 self.begin_dolly()
+            elif not self.turns:
+                self.begin_orbit(panning=True)
             elif self.orbit_view:
                 self.begin_turn(panning=panning)
             else:
@@ -885,7 +892,7 @@ class CameraControls:
         if event.button() == Qt.MouseButton.RightButton:
             self.end_dolly()
             self.end_look()
-            if self.orbit_view:
+            if self.orbit_view or not self.turns:
                 self.end_orbit()
         elif event.button() in (Qt.MouseButton.MiddleButton, Qt.MouseButton.LeftButton):
             self.end_orbit()

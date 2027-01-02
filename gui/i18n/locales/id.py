@@ -6434,4 +6434,6 @@ STRINGS = {
     'Used by': 'Digunakan oleh',
     "The picture is what the game's own camera sees.": 'Gambar ini adalah yang dilihat kamera gim itu sendiri.',
     'A structure of {0} bytes. The numbers are the offsets of its fields.': 'Struktur berukuran {0} byte. Angka-angka itu adalah offset bidangnya.',
+    'The orange line is around what the routine draws or works on.': 'Garis oranye mengelilingi apa yang digambar atau diolah rutin ini.',
+    'Nothing is outlined: the routine draws nothing itself, and no object it works on is in the picture.': 'Tidak ada yang diberi garis: rutin ini sendiri tidak menggambar apa pun, dan tidak ada objek yang diolahnya di dalam gambar.',
 }

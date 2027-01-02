@@ -6432,4 +6432,6 @@ STRINGS = {
     'Used by': 'Використовується в',
     "The picture is what the game's own camera sees.": 'На зображенні те, що бачить камера самої гри.',
     'A structure of {0} bytes. The numbers are the offsets of its fields.': 'Структура, розмір у байтах: {0}. Числа - це зсуви її полів.',
+    'The orange line is around what the routine draws or works on.': 'Помаранчева лінія обводить те, що процедура малює або обробляє.',
+    'Nothing is outlined: the routine draws nothing itself, and no object it works on is in the picture.': "Нічого не обведено: сама процедура нічого не малює, і на зображенні немає об'єкта, який вона обробляє.",
 }

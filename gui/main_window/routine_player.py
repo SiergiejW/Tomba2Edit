@@ -271,6 +271,10 @@ class RoutinePreview(CharacterPreview):
             how = _tr('The game draws this on the screen, and the routine runs while it does.')
             if role.screen.level and routine_groups.group(self.name[1], self.name[0])[0] == routine_groups.CAMERA:
                 how += ' ' + _tr("The picture is what the game's own camera sees.")
+            elif any(map(len, result['outlines'].values())):
+                how += ' ' + _tr('The orange line is around what the routine draws or works on.')
+            else:
+                how += ' ' + _tr('Nothing is outlined: the routine draws nothing itself, and no object it works on is in the picture.')
         elif role.asset:
             how = _tr('An asset that the routine names: {0}. The routine itself is not running.').format(_asset_name(role))
         elif role.near and way.way == routine_run.DIRECT_WAY:

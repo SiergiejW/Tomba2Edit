@@ -6431,4 +6431,6 @@ STRINGS = {
     'Used by': 'Օգտագործում են',
     "The picture is what the game's own camera sees.": 'Պատկերը ցույց է տալիս այն, ինչ տեսնում է խաղի սեփական տեսախցիկը։',
     'A structure of {0} bytes. The numbers are the offsets of its fields.': '{0} բայթանոց կառուցվածք։ Թվերը դրա դաշտերի շեղումներն են։',
+    'The orange line is around what the routine draws or works on.': 'Նարնջագույն գիծը շրջապատում է այն, ինչ ռուտինը նկարում է կամ մշակում։',
+    'Nothing is outlined: the routine draws nothing itself, and no object it works on is in the picture.': 'Ոչինչ եզրագծված չէ. ռուտինն ինքը ոչինչ չի նկարում, և նրա մշակած ոչ մի օբյեկտ պատկերում չէ։',
 }

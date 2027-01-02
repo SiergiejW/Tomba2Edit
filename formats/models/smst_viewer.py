@@ -132,6 +132,7 @@ def _palette_layout(cluts, ranges, indices, vertex_count, max_width):
 
 
 class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
+    _rest_of = _rest_vertices = None  # the vertex list of the model, and the same as an array
     # (group index, polygon index), either of which may be None, so a
     # list beside the view can follow a pick in it.
     selection_changed = pyqtSignal(object, object)
@@ -568,7 +569,10 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
 
     def _positions(self):
         """Every vertex in GL units, with the spread or the pose applied."""
-        verts = np.array(self.model_data["vertices"], dtype=np.float32)
+        vertices = self.model_data["vertices"]
+        if self._rest_of is not vertices:  # converting the list takes longer than posing it
+            self._rest_of, self._rest_vertices = vertices, np.array(vertices, dtype=np.float32)
+        verts = self._rest_vertices.copy()
         if self.pose is not None:
             for group in self.groups:
                 if not group.vertex_count:
@@ -601,7 +605,7 @@ class SMSTViewer(ClutAnimationMixin, CameraEventMixin, QOpenGLWidget):
         Uploading them is _sync_gl()'s job, since there may not be a
         context yet when a file is picked in the tree."""
         self.draw_ranges = []
-        self._arrays = None
+        self._arrays = self._rest_of = None
         self._geometry_dirty = self._positions_dirty = False  # an earlier model may not have been drawn yet
         self._invalidate_pick_cache()
         # The spread grid is worked out in here, so the placeholders
