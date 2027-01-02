@@ -312,6 +312,8 @@ class ObjectListMixin:
         parts = getattr(self.scene, "area_parts", None) or []
         if parts:
             for part, name in enumerate(parts):
+                if not self.scene.part_used(part):
+                    continue
                 self.view_box.addItem(
                     _tr('Area - {0}').format(name) if name else _tr('Area - Part {0}').format(part + 1),
                     ('part', part),
@@ -324,7 +326,9 @@ class ObjectListMixin:
         # The gaps between rooms with something in them; an area whose only
         # table is an empty one (the bosses) has no rooms at all.
         last = max(found, default=0)
-        scenes = sorted(found | {s for s in tables if s <= last})
+        scenes = sorted(
+            s for s in found | {s for s in tables if s <= last} if not s or self.scene.room_used(s)
+        )
         for scene in scenes:
             rows = [i for i in instances if i.scene == scene and i.flip is None]
             names = [label_text(room_row_name(i)) for i in rows]
@@ -382,6 +386,10 @@ class ObjectListMixin:
                 shown = instance.scene is None
             else:
                 shown = instance.scene == view or instance.index in floors
+            if shown and instance.scene is None:
+                shown = self.scene.part_used(instance.area_part)
+            elif shown:
+                shown = self.scene.room_used(instance.scene)
             if not shown or (
                 progress is not None and instance.states is not None and progress not in instance.states
             ):

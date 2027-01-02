@@ -1,7 +1,10 @@
 """Rooms and named parts of an area."""
 
+import math
+
 import numpy as np
 
+from game.objects import stopped_time
 from gui.i18n import tr as _tr
 from gui.level.scene.constants import (
     FIRST_AREA_CHUNK,
@@ -9,9 +12,13 @@ from gui.level.scene.constants import (
     PURIFIED_CHUNKS,
     PURIFIED_OFFSET,
     ROOM_SLACK,
+    TIME_STOPPED,
 )
 from gui.level.scene.instance import file_label
 from gui.level.scene.shapes import _bounds, _mostly_outside
+
+
+PART_REACH = 500  # how far Tomba stands at most from the nearest vertex of his map, at any arrival
 
 
 class AreasMixin:
@@ -116,6 +123,36 @@ class AreasMixin:
             if len(meshes[n])
         }
         return min(near, key=near.get, default=0)
+
+    def part_used(self, part):
+        """Whether the game uses part `part` of the Area view in this version of the level."""
+        if getattr(self, "progress", None) != TIME_STOPPED:
+            return True
+        return stopped_time.part_used(self.area_index, part, len(self.area_parts or ()))
+
+    def room_used(self, scene):
+        """The same for the interior with scene index `scene`."""
+        if getattr(self, "progress", None) != TIME_STOPPED or len(self.area_parts or ()) != 4:
+            return True
+        return stopped_time.room_used(self.area_index, scene - 1)
+
+    def placement_table_at(self, point, part=None):
+        """The placement table of the section that view-space `point` is in, or None if the area
+        has only one. Where the Water Temple's maps meet, `part` decides, the one on screen."""
+        from game.objects import warps
+
+        if self.area_index == warps.TEMPLE and len(self.area_parts or ()) == 4:
+            if part is None and getattr(self, "progress", None) == TIME_STOPPED:
+                part = stopped_time.PARTS[warps.TEMPLE][0]
+            if part is not None:
+                vertices = np.asarray(self.rooms[part][1].get("vertices") or (), dtype=float)
+                if np.min(np.linalg.norm(vertices - point, axis=1)) > PART_REACH:
+                    part = None
+            return warps.TEMPLE_MAPS.index(self._part_at(point) if part is None else part)
+        rows = [i for i in self.instances if i.placement is not None and i.scene is None]
+        if self.area_index not in (1, 5, 6) or len({i.placement.table for i in rows}) != 2:
+            return None
+        return min(rows, key=lambda i: math.dist((i.x, i.y, i.z), point)).placement.table
 
     def arrival_part(self, arrival, point):
         """Which part of the Area view arrival `arrival`, at view `point`, is in; None if it is not split."""

@@ -652,6 +652,7 @@ class Stage:
                 if recording is not None:
                     recording.capture(shift, out)
             if recording is not None:
+                recording.failed = actor.failed
                 recording.finish(gone, shift, out)
         finally:
             if recording is not None:

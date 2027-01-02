@@ -31,6 +31,7 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 
 from game.builds import game_build
+from game.objects import stopped_time
 from game.playtest import test_state
 from game.visuals import depth_cue
 from psx import cpu as psx_cpu
@@ -537,6 +538,7 @@ class Actor:
     turn: tuple = None  # its three angles then, 4096 to a turn
     error: str = ""
     dead: bool = False
+    failed: bool = False  # its code could not go on: a call or an address that the simulation lacks
     revived: int = 0  # how often its code tried to destroy it
     shown: bool = False  # a run of it queued it to be drawn
     # Destroyed by its code after building, before any run drew it: in a fresh
@@ -677,6 +679,8 @@ class World:
         self.time_stopped = time_stopped
         if time_stopped:
             mem.write(AREA_NUMBER + 3, 1, 1)
+            # The scene spawners choose their table by the arrival.
+            mem.write(AREA_NUMBER + 1, 1, stopped_time.ENTRANCES.get(area_number, 0))
         self.purified = purified
         self.area_number = area_number
         self.finished = tuple(finished)
@@ -936,7 +940,9 @@ class World:
 
     def spawns(self, record):
         """FUN_80072a78's test: condition 1 is skipped once this area is
-        purified, 2 while time is stopped."""
+        purified, 2 while time is stopped. A table of a part that is closed then is not read."""
+        if self.time_stopped and not stopped_time.record_used(self.area_number, record.table):
+            return False
         if record.condition == ARG_CURSED_ONLY:
             return not self.mem.read(PURIFIED_AREAS, 2) >> self.area_number & 1
         return not (record.condition == ARG_TIME_RUNNING and self.time_stopped)
@@ -1063,7 +1069,7 @@ class World:
                 self.cpu.call(pose, (PLAYER,), budget=budget, sp=STACK)
         except EmuError as e:
             player.error = str(e)
-            player.dead = True
+            player.dead = player.failed = True
         finally:
             self.running = None
 
@@ -1936,7 +1942,7 @@ class World:
         try:
             self.cpu.call(handler, (actor.address, 0, 0), budget=budget, sp=STACK)
         except EmuError:
-            actor.dead = True
+            actor.dead = actor.failed = True
         finally:
             self.running = None
         if actor.dead or read(actor.address + LIFECYCLE, 1) == DESTROY_STATE:
@@ -2474,6 +2480,7 @@ class World:
         self.pool_used = collections.Counter(pool_used)
         self.mem.ram[:] = ram
         self.mem.scratch[:] = scratch
+        self.cpu._cache.clear()  # the code in free memory may be another one now
         self.actors = [copy.copy(a) for a in actors]
         self.by_address = {a.address: a for a in self.actors}
         self.heap, self.files = heap, dict(files)
@@ -2687,8 +2694,11 @@ class World:
 
     def spawn_area_gated(self, spawner, frames=FRAMES, budget=BUDGET):
         """Scene 0's records that a fresh game skips (cursed Donglin's ghost guardians), created as
-        gated next to the area's own actors, and run.
+        gated next to the area's own actors, and run. None while time is stopped: every event
+        before it is over, so what the spawner skips never comes.
         """
+        if self.time_stopped:
+            return []
         controller = self._alloc(ACTOR_SIZE + MAX_PARTS * 4)
         # Shown together with actors that the game never has at the same time, so they use separate
         # pools.
@@ -2702,6 +2712,8 @@ class World:
     def run_rooms(self, spawner, area_number, frames=FRAMES, record=True):
         """Every room the area's scene spawner has a table for, each run
         from the state the area opened in, into `rooms`."""
+        section = self.mem.read(AREA_NUMBER + 1, 1)
+        self.mem.write(AREA_NUMBER + 1, 1, 0)  # from 15 on, A01's spawner has one list for every scene
         base = self.snapshot()
         self.room_entry = {}
         self.room_entry_flags = {}
@@ -2727,6 +2739,7 @@ class World:
             rooms[scene] = [self.by_address[a.address] for a in room if a.address in self.by_address]
             self.room_trails[scene] = dict(self.trail_slots)
         self.restore(base)
+        self.mem.write(AREA_NUMBER + 1, 1, section)
         self.rooms = rooms
         last = max((s for s, n in tables.items() if n is not None), default=0)
         self.room_tables = {s: n for s, n in tables.items() if s <= last}

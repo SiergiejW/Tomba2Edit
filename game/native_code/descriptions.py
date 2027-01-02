@@ -47,8 +47,16 @@ def _of_library(name):
     return f"{_library().get(name, '')} A function of Sony's Psy-Q library{f' ({subject})' if subject else ''}.".strip()
 
 
+EMPTY = 'This routine is empty in the game too: it returns at once.'
+
+
 def describe(name, tag):
     """The description of a routine of the code view, or None. English only, like the code."""
+    about = _describe(name, tag)
+    return ' '.join(filter(None, (about, EMPTY))) if code_index.has_no_code(name, tag) else about
+
+
+def _describe(name, tag):
     piece = game_names.library_owners().get(name) if tag == 'MAIN' else None
     if piece:
         shown, (_address, owner) = game_names.shown(name, tag), piece

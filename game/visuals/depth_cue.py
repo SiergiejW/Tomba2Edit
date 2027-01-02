@@ -281,6 +281,10 @@ float hazeAmount(vec3 point, float cameraDepth, int faceFlags) {
         distance = largest * (15.0/16.0)
                  + (delta.x + delta.y + delta.z - largest) * (3.0/8.0);
     }
-    return clamp((distance / hazeScale - hazeRange.x) / hazeRange.y, 0.0, 1.0);
+    float amount = clamp((distance / hazeScale - hazeRange.x) / hazeRange.y, 0.0, 1.0);
+    // The caller multiplies by weatherOpacity. With time stopped that is undone with distance, so
+    // that the far end is completely black and only the near part is thinned for the preview.
+    if (hazeMode == 2) amount *= mix(1.0, 1.0 / max(weatherOpacity, 0.01), amount);
+    return amount;
 }
 """

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from game.builds import game_build
 from game.levels import area_settings, new_levels, town_clone
-from game.objects import warps
+from game.objects import stopped_time, warps
 from game.playtest import skip_intro, test_state
 from game.builds.run_layouts import SERIALS
 from gui.i18n import tr as _tr
@@ -98,9 +98,14 @@ def arrivals_for(main, area):
 SCRIPTED = {4: (0, 7, 8), 5: (0, 3, 4), 6: (0, 2), 8: (3, 17)}
 
 
-def outdoor_arrival(entries, area, point, plane=None):
-    """Choose a free-control entry, preferring the object's collision lane."""
+def outdoor_arrival(entries, area, point, plane=None, table=None):
+    """Choose a free-control entry, preferring the object's collision lane. `table`: the placement
+    table of that place. It decides where no entry is on the lane, and always in the Water
+    Temple, where the game loads another map with it."""
     candidates = [r for r in entries if not r[4] & 0x800 and r[0] not in SCRIPTED.get(area, ())]
+    on_lane = plane and any((r[4] & 0x7F) == plane for r in candidates)
+    if table is not None and (area == warps.TEMPLE or not on_lane):
+        candidates = [r for r in candidates if warps.placement_table(area, r[0]) == table] or candidates
     if not candidates:
         raise ValueError(_tr('No outdoor entrance is available here.'))
 
@@ -328,7 +333,9 @@ class LevelRun:
             if self.interior is not None and self.position is not None:
                 arrival = room_arrival(arrivals, self.area, self.interior + 1, self.position)
             elif self.position is not None and arrival in SCRIPTED.get(self.area, ()):
-                arrival = outdoor_arrival(arrivals, self.area, self.position, self.plane)
+                arrival = outdoor_arrival(
+                    arrivals, self.area, self.position, self.plane, warps.placement_table(self.area, arrival)
+                )
             start, _ = _table(main, self.area)
             offset = start + arrival * warps.RECORD
             main = bytearray(main)
@@ -409,7 +416,12 @@ class LevelRun:
                 'sb t1,3(t0)',
             ]
             if self.version == 2:
-                rows += ['addiu t1,zero,255', 'sb t1,388(t0)']  # Cappers removed (0x800BF9F4)
+                rows += [
+                    'addiu t1,zero,255',
+                    'sb t1,388(t0)',  # Cappers removed (0x800BF9F4)
+                    f'addiu t1,zero,{stopped_time.HUB_DOORS}',
+                    f'sb t1,{stopped_time.UNLOCKED_DOORS}(t0)',
+                ]
         if skip_boss:
             rows += [f'addiu t1,zero,{1 << self.area - BOSSES[0]}', f'sb t1,{FIGHTS_STARTED}(t0)']
         room = self.interior

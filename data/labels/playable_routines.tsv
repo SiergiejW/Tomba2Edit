@@ -173,7 +173,7 @@ A00	f_OpenEvilPigDoor	screen	0 A00:f_OpenEvilPigDoor screen call:once:H0/0
 A00	f_RandomizeContactParticleMotion	idle	0 A00:f_HandleContactParticleActor>A00:f_RandomizeContactParticleMotion runs - 0 1.0.0.0 600
 A00	f_RecenterBarrelSeesaw	state	0 A00:f_HandleTownBarrelSeesawController>A00:f_RecenterBarrelSeesaw runs - 4 1.3.0.0 600
 A00	f_ReleaseAquaticPlantGrab	state	0 A00:f_HandleAquaticPlantActor>A00:f_ReleaseAquaticPlantGrab runs - 1 1.4.0.0 600
-A00	f_RemoveGoldFishhookForQuest	direct	0 A00:f_HandleFishermensTownQuestActor>A00:f_HandleStuckFishhookQuestNpc>A00:f_FinishStuckFishhookLineSequence>A00:f_RemoveGoldFishhookForQuest runs - 0 1.1.0.0 600
+A00	f_RemoveGoldFishhookForQuest	screen	0 A00:f_RemoveGoldFishhookForQuest screen call:once:
 A00	f_ResolveActiveColliderActorContacts	screen	0 A00:f_ResolveActiveColliderActorContacts screen near@4
 A00	f_ResolveActiveColliderBasicActorContact	idle	0 A00:f_ResolveActiveColliderBasicActorContact runs - - 0.0.0.0 600
 A00	f_ResolveActiveColliderBasicContact	direct	0 A00:f_ResolveActiveColliderBasicContact empty - - 0.0.0.0 600
@@ -632,7 +632,7 @@ A01	f_RestoreEntranceHeightOnce	direct	1 A01:FUN_A01__80126c1c>A01:f_RestoreEntr
 A01	f_ReturnThirstyMinerToIdleScript	state	1 A01:f_UpdateThirstyMinerActor>A01:f_ReturnThirstyMinerToIdleScript runs - - 1.2.0.0 600
 A01	f_RunKainenDoorUnlockEffect	direct	1 A01:f_UpdatePipeAreaEntranceAndDoorActor>A01:f_UpdateKainenDoorEntrance>A01:f_RunKainenDoorUnlockEffect runs - 0 1.0.0.0 600
 A01	f_RunPipeAreaEntranceObstructionBreakSequence	direct	1 A01:f_UpdatePipeAreaEntranceAndDoorActor>A01:f_UpdatePipeAreaBreakableEntrance>A01:f_RunPipeAreaEntranceObstructionBreakSequence runs - 0 1.0.0.0 600
-A01	f_RunPullAndOpenEntranceCompletionSequence	direct	1 A01:f_UpdatePipeAreaEntranceAndDoorActor>A01:f_RunPullAndOpenEntranceCompletionSequence runs - 0 1.0.0.0 600
+A01	f_RunPullAndOpenEntranceCompletionSequence	screen	1 A01:f_RunPullAndOpenEntranceCompletionSequence screen call:once:
 A01	f_SetAnemoneAnimationAndTrackedPart	idle	1 A01:FUN_A01__8011c4d0>A01:f_SetAnemoneAnimationAndTrackedPart runs - 0 1.0.0.0 600
 A01	f_SpawnAnemoneBurningDregsEffect	direct	1 A01:FUN_A01__8011c4d0>A01:f_InitializeAnemoneActor>A01:f_SpawnAnemoneBurningDregsEffect runs - - 1.0.0.0 600
 A01	f_SpawnAnemoneCaptureQuestPickup	direct	1 A01:f_SpawnAnemoneCaptureQuestPickup empty - - 0.0.0.0 600
@@ -665,7 +665,7 @@ A01	f_UpdatePipeAreaAmbientSoundController	screen	1 A01:f_UpdatePipeAreaAmbientS
 A01	f_UpdatePipeAreaBreakableEntrance	idle	1 A01:f_UpdatePipeAreaEntranceAndDoorActor>A01:f_UpdatePipeAreaBreakableEntrance runs - 1 1.0.0.0 600
 A01	f_UpdatePipeAreaBridgeActor	idle	1 A01:f_UpdatePipeAreaBridgeActor runs - 0 1.1.0.0 600
 A01	f_UpdatePipeAreaBridgeMotion	idle	1 A01:f_UpdatePipeAreaBridgeActor>A01:f_UpdatePipeAreaBridgeMotion runs - 0 1.1.0.0 600
-A01	f_UpdatePipeAreaBridgeRevealCamera	state	1 A01:f_UpdatePipeAreaBridgeActor>A01:f_UpdatePipeAreaBridgeRevealCamera runs - 0 1.2.0.0 600
+A01	f_UpdatePipeAreaBridgeRevealCamera	screen	1 A01:f_UpdatePipeAreaBridgeRevealCamera screen call:once:
 A01	f_UpdatePipeAreaEntranceAndDoorActor	idle	1 A01:f_UpdatePipeAreaEntranceAndDoorActor runs - 0 1.0.0.0 600
 A01	f_UpdatePipeAreaGranActor	idle	1 A01:f_UpdatePipeAreaGranActor runs - - 1.0.0.0 600
 A01	f_UpdatePipeAreaInteractiveSceneryActor	direct	1 A01:FUN_A01__80126c1c>A01:FUN_A01__80126608>A01:f_UpdatePipeAreaInteractiveSceneryActor runs - 0 1.0.0.0 600
@@ -924,8 +924,8 @@ A03	f_ApplyTrolleyBankingTransformAdjustment	idle	3 A03:f_UpdatePlayerTrolleyAct
 A03	f_CollectNearbyTrolleySeeds	state	3 A03:f_UpdatePlayerTrolleyActor>A03:f_CollectNearbyTrolleySeeds runs - 0 1.6.0.0 600
 A03	f_DrawTrolleyMeshQuads	screen	3 A03:f_DrawTrolleyMeshQuads screen call:runs:H8010B328/0
 A03	f_DrawTrolleyMeshTriangles	screen	3 A03:f_DrawTrolleyMeshTriangles screen call:runs:H8010B328/0
-A03	f_DrawTrolleyRaceHud	direct	3 A03:f_UpdatePlayerTrolleyActor>A03:f_DrawTrolleyRaceHud near - 0 1.1.0.0 600
-A03	f_DrawTrolleyRaceOverlayFrame	direct	3 A03:f_UpdatePlayerTrolleyActor>A03:f_DrawTrolleyRaceOverlayFrame near - 0 1.1.0.0 600
+A03	f_DrawTrolleyRaceHud	screen	3 A03:f_DrawTrolleyRaceHud screen call:runs:H8010B328/0
+A03	f_DrawTrolleyRaceOverlayFrame	screen	3 A03:f_DrawTrolleyRaceOverlayFrame screen call:once:
 A03	f_DrawTrolleyTrailActor	idle	3 A03:f_DrawTrolleyTrailActor runs 1024 - 0.0.0.0 600
 A03	f_DrawVisibleTrolleyMeshCells	screen	3 A03:f_DrawVisibleTrolleyMeshCells screen call:runs:H8010B328/0
 A03	f_HasTrolleyPassedFinishTrackNode	idle
@@ -1250,7 +1250,7 @@ A04	f_RunKujarasFavoritePostLiftExitSequence	direct	4 A04:f_UpdateKujarasFavorit
 A04	f_SetSeaAnemoneMouthTargetOffset	state	4 A04:f_UpdateSeaAnemoneActor>A04:f_SetSeaAnemoneMouthTargetOffset runs - 2 1.1.0.0 600
 A04	f_ShatterKujaraSummitIceAndSpawnRevealActor	idle
 A04	f_SpawnKujaraRanchPlacementReward	state	4 A04:f_UpdateKujaraRanchPlacementRewardActor>A04:f_SpawnKujaraRanchPlacementReward runs - 1 2.0.0.0 600
-A04	f_SpawnKujaraRanchSceneActorsFromPlacementTable	direct	4 A04:f_UpdateKujaraRanchSceneController>A04:f_SpawnKujaraRanchSceneActorsFromPlacementTable runs - - 1.0.0.0 600
+A04	f_SpawnKujaraRanchSceneActorsFromPlacementTable	screen	4 A04:f_SpawnKujaraRanchSceneActorsFromPlacementTable screen call:each:H0/0:800E7E86/1=2
 A04	f_SpawnKujaraReflectorRewardPickup	state	4 A04:f_UpdateKujaraReflectorPegActor>A04:f_SpawnKujaraReflectorRewardPickup runs - 0 2.2.0.0 600
 A04	f_SpawnSeaAnemoneDefeatQuestPickup	direct	4 A04:f_SpawnSeaAnemoneDefeatQuestPickup empty - - 0.0.0.0 600
 A04	f_SpawnSeaAnemoneProgressEffectActor	direct	4 A04:f_UpdateSeaAnemoneActor>A04:f_InitializeSeaAnemoneActor>A04:f_SpawnSeaAnemoneProgressEffectActor runs - 2 1.0.0.0 600
@@ -1667,7 +1667,6 @@ A06	FUN_A06__8010dd58	direct	6 A06:FUN_A06__801109f8>A06:FUN_A06__801102a4>A06:F
 A06	FUN_A06__8010df24	screen	6 A06:FUN_A06__801109f8>A06:FUN_A06__8010fecc>A06:FUN_A06__8010df24 screen camera11 steer
 A06	FUN_A06__8010e548	direct	6 A06:FUN_A06__801109f8>A06:FUN_A06__801102a4>A06:FUN_A06__8010e548 runs - - 0.0.0.0 600
 A06	FUN_A06__8010f450	idle	6 A06:f_UpdatePotatoBugEatsLeavesActor>A06:FUN_A06__8010f450 runs - 0 1.0.0.0 600
-A06	FUN_A06__801109f8	screen	6 A06:FUN_A06__801109f8 screen camera11
 A06	FUN_A06__80110b7c	move
 A06	FUN_A06__80111a80	direct	6 A06:FUN_A06__80111a80 empty - - 0.0.0.0 600
 A06	FUN_A06__80111f38	direct	6 A06:FUN_A06__80111f38 empty - - 0.0.0.0 600
@@ -1781,7 +1780,7 @@ A06	FUN_A06__801222c4	state	6 A06:f_UpdateDonglinForestPegActor>A06:FUN_A06__801
 A06	FUN_A06__80122878	state	6 A06:f_UpdateDonglinSwitchActor>A06:FUN_A06__80122878 runs - 3 2.0.0.0 600
 A06	FUN_A06__80122d64	asset
 A06	FUN_A06__80122e30	asset
-A06	FUN_A06__80122ea0	direct	6 A06:FUN_A06__80123018>A06:FUN_A06__80122ea0 runs - 0 1.0.0.0 600
+A06	FUN_A06__80122ea0	screen	6 A06:FUN_A06__80122ea0 screen call:each:
 A06	FUN_A06__80123018	idle	6 A06:FUN_A06__80123018 runs - 0 1.0.0.0 600
 A06	FUN_A06__80123318	idle	6 A06:FUN_A06__80123018>A06:FUN_A06__80123318 runs - 0 1.0.0.0 600
 A06	FUN_A06__80123860	direct	6 A06:FUN_A06__80123018>A06:FUN_A06__80123860 runs - 0 1.0.0.0 600
@@ -1806,7 +1805,7 @@ A06	FUN_A06__801251e8	idle	6 A06:FUN_A06__801251e8 runs - 2 1.0.0.0 600
 A06	FUN_A06__80125284	idle	6 A06:FUN_A06__80125284 runs - 0 1.0.0.0 600
 A06	FUN_A06__801259f8	screen	6 A06:FUN_A06__801259f8 screen call:runs:H/0
 A06	FUN_A06__80125fc8	direct	6 A06:f_UpdateForestEntranceGhostGateActor>A06:f_RunForestEntranceGhostGateCompletionSequence>A06:f_RunForestEntranceGhostGateCompletionScript>A06:FUN_A06__80125fc8 runs - 0 1.0.0.0 600
-A06	FUN_A06__80126334	direct	6 A06:f_UpdateDeepForestSeesawActor>A06:FUN_A06__80126334 runs - 0 1.0.0.0 600
+A06	FUN_A06__80126334	screen	6 A06:FUN_A06__80126334 screen call:once:
 A06	FUN_A06__801265e4	asset
 A06	FUN_A06__8012665c	direct	6 A06:FUN_A06__8012665c empty - - 0.0.0.0 600
 A06	FUN_A06__80126990	screen	6 A06:FUN_A06__80126990 screen call:once:H0/0
@@ -1815,7 +1814,6 @@ A06	FUN_A06__80127304	screen	6 A06:FUN_A06__80127304 screen call:each:H0/0/1.0.0
 A06	FUN_A06__8012779c	direct	6 A06:f_UpdatePotatoBugQuestNpcActor>A06:f_RunPotatoBugQuestNpcInteraction>A06:FUN_A06__8012779c runs - 0 1.1.1.0 600
 A06	FUN_A06__80127ef8	direct	6 A06:f_UpdatePotatoBugQuestNpcActor>A06:f_RunPotatoBugQuestNpcInteraction>A06:FUN_A06__80127ef8 runs - 0 1.1.1.0 600
 A06	FUN_A06__80127fec	idle	6 A06:f_UpdatePotatoBugQuestNpcActor>A06:f_RunPotatoBugQuestNpcInteraction>A06:FUN_A06__80127fec runs - 0 1.1.1.0 600
-A06	FUN_A06__80128028	screen	6 A06:f_UpdateDonglinForestSceneController>A06:f_SpawnDonglinForestSceneActorsFromPlacementTable>A06:FUN_A06__80128028 screen call:runs:H80115D3C/0 steer
 A06	FUN_A06__80128d30	direct	6 A06:f_UpdateLaughingTravelerActor>A06:f_RunLaughingTravelerItemUseExchange>A06:FUN_A06__80128d30 runs - 0 1.0.0.0 600
 A06	FUN_A06__80128df0	idle	6 A06:f_UpdateLaughingCryingDoorTriggerActor>A06:FUN_A06__80128df0 runs - 1 1.1.1.0 600
 A06	FUN_A06__80128f98	idle	6 A06:f_UpdateLaughingCryingDoorTriggerActor>A06:FUN_A06__80128f98 runs - 2 1.1.1.0 600
@@ -1912,7 +1910,7 @@ A06	FUN_A06__8013b24c	direct	6 A06:FUN_A06__8013aa14>A06:FUN_A06__80139c84>A06:F
 A06	FUN_A06__8013b274	direct	6 A06:FUN_A06__8013aa14>A06:FUN_A06__80139c84>A06:FUN_A06__80139a28>A06:FUN_A06__8013b274 runs - 0 1.1.0.0 600
 A06	FUN_A06__8013b30c	screen	6 A06:FUN_A06__8013b30c screen call:runs:H/0
 A06	FUN_A06__8013b38c	direct	6 A06:FUN_A06__8013aa14>A06:FUN_A06__8013a81c>A06:FUN_A06__8013a598>A06:FUN_A06__8013b38c runs - 0 1.1.0.0 600
-A06	FUN_A06__8013b3d0	direct	6 A06:FUN_A06__8013aa14>A06:FUN_A06__8013a81c>A06:FUN_A06__8013a598>A06:FUN_A06__8013b3d0 runs - 0 1.1.0.0 600
+A06	FUN_A06__8013b3d0	screen	6 A06:FUN_A06__8013b3d0 screen call:once:
 A06	FUN_A06__8013b400	direct	6 A06:FUN_A06__8013aa14>A06:FUN_A06__8013a81c>A06:FUN_A06__8013a598>A06:FUN_A06__8013b400 runs - 0 1.1.0.0 600
 A06	FUN_A06__8013b438	direct	6 A06:FUN_A06__80130f1c>A06:FUN_A06__8013b668>A06:FUN_A06__8013b438 runs - 0 1.5.0.0 600
 A06	FUN_A06__8013b668	direct	6 A06:FUN_A06__80130f1c>A06:FUN_A06__8013b668 runs - 0 1.5.0.0 600
@@ -1930,7 +1928,6 @@ A06	FUN_A06__8013cf00	idle	6 A06:FUN_A06__8013cf00 runs 1805 - 0.0.0.0 600
 A06	FUN_A06__8013d1e4	screen	6 A06:FUN_A06__8013d1e4 screen camera15
 A06	FUN_A06__8013d568	idle	6 A06:FUN_A06__8013d568 runs 1805 - 0.0.0.0 600
 A06	FUN_A06__8013d668	state	6 A06:f_UpdateDonglinForestSceneController>A06:FUN_A06__8013d668 runs - - 0.0.0.0 600
-A06	FUN_A06__8013d670	screen	6 MAIN:f_HandleScriptedPresentationActor>MAIN:f_BuildDialogueGlyphBuffer>MAIN:f_InitializeDialoguePageLayout>MAIN:f_PlayAreaDialogueVoiceSegment>A06:FUN_A06__8013d670 screen call:runs:H8007DA50/0 steer
 A06	FUN_A06__8013d6bc	idle	6 A06:FUN_A06__80134564>A06:FUN_A06__8013d6bc runs - 0 1.0.1.0 600
 A06	FUN_A06__8013d6d8	screen	6 A06:FUN_A06__8013d6d8 screen camera11
 A06	FUN_A06__8013da8c	screen	6 A06:FUN_A06__8013da8c screen camera11
@@ -2413,7 +2410,7 @@ A08	FUN_A08__801205f8	idle	8 A08:FUN_A08__801205f8 runs - 4 1.0.0.0 600
 A08	FUN_A08__80120848	screen	8 A08:FUN_A08__80120848 screen call:each:
 A08	FUN_A08__80120998	state	8 A08:FUN_A08__80120bc8>A08:FUN_A08__80120998 runs - 0 1.3.0.0 600
 A08	FUN_A08__80120bc8	idle	8 A08:FUN_A08__80120bc8 runs - 0 0.1.0.0 600
-A08	FUN_A08__80121040	direct	8 A08:FUN_A08__80120bc8>A08:FUN_A08__80121040 near - 0 0.1.0.0 600
+A08	FUN_A08__80121040	screen	8 A08:FUN_A08__80121040 screen call:each::800BF498/1=0x65,800BF4A4/4=0x80155000,800BF4A8/4=0x80155100,800BF4D9/1=0xFF,800BF4E2/1=0,800BF4E3/1=0,800BF4B0/2=0,800BF4B2/2=0,800BF4DC/1=1,8013E038/4=0x03E00008,8013E03C/4=0
 A08	FUN_A08__80121208	idle	8 A08:FUN_A08__801214fc>A08:FUN_A08__80121208 runs - 0 1.0.0.0 600
 A08	FUN_A08__801214fc	idle	8 A08:FUN_A08__801214fc runs - 0 1.0.0.0 600
 A08	FUN_A08__80121ad8	state	8 A08:FUN_A08__80121c2c>A08:FUN_A08__80121ad8 runs - 0 1.2.0.0 600
@@ -2477,7 +2474,7 @@ A08	FUN_A08__8012c8ac	direct	8 A08:f_UpdateNishikiBirdNestActor>A08:f_RunNishiki
 A08	FUN_A08__8012ccd4	idle	8 A08:FUN_A08__8012ccd4 runs - - 1.0.0.0 600
 A08	FUN_A08__8012d1c4	direct	8 A08:f_UpdateStarvingTravelerActor>A08:f_AdvanceStarvingTravelerResponseScript>A08:FUN_A08__8012d1c4 runs - - 1.0.0.0 600
 A08	FUN_A08__8012d298	direct	8 A08:f_UpdateStarvingTravelerActor>A08:f_AdvanceStarvingTravelerResponseScript>A08:FUN_A08__8012d298 runs - - 1.0.0.0 600
-A08	FUN_A08__8012d320	direct	8 A08:f_UpdateStarvingTravelerActor>A08:f_AdvanceStarvingTravelerResponseScript>A08:FUN_A08__8012d320 runs - - 1.0.0.0 600
+A08	FUN_A08__8012d320	screen	8 A08:FUN_A08__8012d320 screen call:once:
 A08	FUN_A08__8012d398	direct	8 A08:f_UpdateStarvingTravelerActor>A08:f_AdvanceStarvingTravelerResponseScript>A08:FUN_A08__8012d298>A08:FUN_A08__8012d398 runs - - 1.0.0.0 600
 A08	FUN_A08__8012d3d4	idle	8 A08:FUN_A08__8012d3d4 runs - 0 1.0.0.0 600
 A08	FUN_A08__8012d560	state	8 A08:FUN_A08__8012d3d4>A08:FUN_A08__8012d560 runs - 0 2.2.0.0 600
@@ -2608,7 +2605,7 @@ A08	FUN_A08__8013ddd4	direct	8 A08:FUN_A08__80121c2c>A08:FUN_A08__8013ddd4 runs 
 A08	FUN_A08__8013f150	screen	8 A08:FUN_A08__8013f150 screen call:runs:H8013F6E4/0
 A08	FUN_A08__8013f40c	screen	8 A08:FUN_A08__8013f40c screen call:once:K6@6
 A08	FUN_A08__8013f57c	screen	8 A08:FUN_A08__8013f57c screen call:once:H0/0
-A08	FUN_A08__8013f6e4	direct	8 A08:f_UpdateWaterPigBagPickupActor>A08:FUN_A08__8013f6e4 near - 0 1.0.0.0 600
+A08	FUN_A08__8013f6e4	screen	8 A08:FUN_A08__8013f6e4 screen call:once:
 A08	FUN_A08__8013fa00	screen	8 A08:FUN_A08__8013fa00 screen call:runs:H8014095C/0:!800BF498/1=0x65,!800BF4A4/4=0x80155000,!800BF4A8/4=0x80155100,!800BF4D9/1=0xFF,!800BF4E2/1=0,!800BF4E3/1=0,!800BF4B0/2=0,!800BF4B2/2=0,!800BF4DC/1=1,!8013E038/4=0x03E00008,!8013E03C/4=0
 A08	FUN_A08__8013feec	screen	8 A08:FUN_A08__8013feec screen call:runs:H8014095C/0:!800BF498/1=0x69,!800BF4A4/4=0x80155000,!800BF4A8/4=0x80155100,!800BF4D9/1=0xFF,!800BF4E2/1=0,!800BF4E3/1=0,!800BF4B0/2=0,!800BF4B2/2=0,!800BF4DC/1=1,!8013E038/4=0x03E00008,!8013E03C/4=0,!800BF4E2/1=1
 A08	FUN_A08__80140608	screen	8 A08:FUN_A08__80140608 screen call:runs:H8014095C/0:!800BF498/1=0x6C,!800BF4A4/4=0x80155000,!800BF4A8/4=0x80155100,!800BF4D9/1=0xFF,!800BF4E2/1=0,!800BF4E3/1=0,!800BF4B0/2=0,!800BF4B2/2=0,!800BF4DC/1=1,!8013E038/4=0x03E00008,!8013E03C/4=0,!800BF4E2/1=1
@@ -2623,7 +2620,7 @@ A08	f_AppendWaterTempleActorModelPart	state	8 A08:FUN_A08__80124074>A08:f_Append
 A08	f_BeginClosedClamshellLinkedInteraction	idle	8 A08:f_UpdateClosedClamshellQuestActor>A08:f_BeginClosedClamshellLinkedInteraction runs - 1 1.0.0.0 600
 A08	f_BeginStarvingTravelerInteraction	idle	8 A08:f_UpdateStarvingTravelerActor>A08:f_BeginStarvingTravelerInteraction runs - - 1.0.0.0 600
 A08	f_ClassifyWaterTempleTombaSurfaceContactEffect	asset
-A08	f_CompleteOpenWaterGateInstrumentSet	direct	8 A08:f_UpdateWaterTempleQuestItemPickupActor>A08:f_CompleteOpenWaterGateInstrumentSet near - 0 1.0.0.0 600
+A08	f_CompleteOpenWaterGateInstrumentSet	screen	8 A08:f_CompleteOpenWaterGateInstrumentSet screen call:once:
 A08	f_ConfigureAquaticPlantMotion	state	8 A08:f_UpdateWaterTempleAquaticPlantActor>A08:f_ConfigureAquaticPlantMotion runs - 0 1.4.0.0 600
 A08	f_DestroyWaterTempleAquaticPlant	screen	8 A08:f_DestroyWaterTempleAquaticPlant screen call:each:H0/0
 A08	f_FinishStarvingTravelerInteraction	state	8 A08:f_UpdateStarvingTravelerActor>A08:f_FinishStarvingTravelerInteraction runs - - 1.3.0.0 600
@@ -3461,7 +3458,7 @@ A0L	FUN_A0L__80110918	state	21 A0L:FUN_A0L__80111744>A0L:FUN_A0L__80110918 runs 
 A0L	FUN_A0L__80110a44	asset
 A0L	FUN_A0L__80110ba0	direct	21 A0L:FUN_A0L__80111744>A0L:FUN_A0L__80111094>A0L:FUN_A0L__80110ba0 runs - 0 1.0.0.0 600
 A0L	FUN_A0L__80111094	screen	21 A0L:FUN_A0L__80111094 screen level:800BF871/1=5
-A0L	FUN_A0L__80111298	direct	21 A0L:FUN_A0L__80111744>A0L:FUN_A0L__80111298 runs - 0 1.0.0.0 600
+A0L	FUN_A0L__80111298	screen	21 A0L:FUN_A0L__80111298 screen call:each:H8010A958/0
 A0L	FUN_A0L__801115a4	direct	21 A0L:FUN_A0L__80111744>A0L:FUN_A0L__801115a4 runs - 0 1.0.0.0 600
 A0L	FUN_A0L__80111744	idle	21 A0L:FUN_A0L__80111744 runs - 0 1.0.0.0 600
 A0L	FUN_A0L__80111bf4	asset
@@ -3718,7 +3715,6 @@ MAIN	FUN_8007fdb0	idle	10 MAIN:FUN_8007fdb0 runs 2821 - 0.0.0.0 600
 MAIN	FUN_80080000	idle	10 MAIN:FUN_80080000 runs 2821 - 0.0.0.0 600
 MAIN	FUN_8008007c	screen	7 MAIN:FUN_8008007c screen camera10
 MAIN	FUN_800803dc	idle	10 MAIN:FUN_800803dc runs 2821 - 0.0.0.0 600
-MAIN	FUN_80088dbc	direct	0 A00:f_HandleTownCreatureActor>MAIN:f_SpawnTransientEffectAtFixedPosition>MAIN:main>MAIN:f_InitializeControllerInput>MAIN:PadInitDirect>MAIN:FUN_80088dbc runs - 0 1.0.0.2 600
 MAIN	FUN_8009a1f0	screen	0 MAIN:FUN_8009a1f0 screen cleared
 MAIN	FUN_8009a600	screen	0 MAIN:FUN_8009a600 screen continue
 MAIN	GEO_00_OBJ_2C	screen	3 MAIN:GEO_00_OBJ_2C screen camera11
@@ -3727,9 +3723,7 @@ MAIN	GEO_01_OBJ_98	idle	1 MAIN:GEO_01_OBJ_98 runs 31 - 0.0.0.0 600
 MAIN	LoadImage	idle	0 A00:f_HandleKainenHouseFireEffectActor>MAIN:LoadImage runs - 0 1.1.1.0 600
 MAIN	MulMatrix	idle	1 MAIN:MulMatrix runs 54 - 0.0.0.0 600
 MAIN	MulMatrix0	screen	3 MAIN:MulMatrix0 screen camera11
-MAIN	OpenTh	state	8 A08:FUN_A08__801214fc>MAIN:OpenTh runs - 0 1.6.1.0 600
 MAIN	PLAYMODE_OBJ_108	screen	0 MAIN:PLAYMODE_OBJ_108 screen events
-MAIN	PutDrawEnv	direct	0 A00:f_HandleTownCreatureActor>MAIN:f_SpawnTransientEffectAtFixedPosition>MAIN:main>MAIN:PutDrawEnv runs - 0 1.0.0.2 600
 MAIN	RATAN_OBJ_13C	idle	10 MAIN:RATAN_OBJ_13C runs 2819 - 0.0.0.0 600
 MAIN	RATAN_OBJ_150	idle	10 MAIN:RATAN_OBJ_150 runs 2819 - 0.0.0.0 600
 MAIN	RATAN_OBJ_B4	idle	4 A04:FUN_A04__8012296c>MAIN:RATAN_OBJ_B4 runs - 99 1.0.1.0 120
@@ -3761,12 +3755,11 @@ MAIN	SquareRoot0	screen	-1 MAIN:SquareRoot0 screen intro
 MAIN	TODIGIT_OBJ_60	screen	0 MAIN:TODIGIT_OBJ_60 screen cleared
 MAIN	VSYNC_OBJ_164	idle	0 A00:f_HandleKainenHouseFireEffectActor>MAIN:VSYNC_OBJ_164 runs - 0 1.1.1.0 600
 MAIN	VSync	idle	0 A00:f_HandleKainenHouseFireEffectActor>MAIN:VSync runs - 0 1.1.1.0 600
-MAIN	_putchar	direct	0 A00:f_HandleTownCreatureActor>MAIN:f_SpawnTransientEffectAtFixedPosition>MAIN:main>MAIN:CdInit>MAIN:printf>MAIN:prnt>MAIN:_putchar runs - 0 1.0.0.2 600
 MAIN	_qin	idle	0 A00:f_HandleKainenHouseFireEffectActor>MAIN:_qin runs - 0 1.1.1.0 600
 MAIN	f_AccelerateTombaClingTurn	screen	0 MAIN:f_AccelerateTombaClingTurn screen call:each:H0/0
 MAIN	f_AddEvilPigRobePower	state	0 A00:f_HandleFeedChicksSceneActor>A00:f_UpdateFeedChicksSceneActorPhase1>MAIN:f_AddEvilPigRobePower runs - - 2.1.0.0 600
 MAIN	f_AddInventoryQuantity	screen	0 MAIN:f_AddInventoryQuantity screen events
-MAIN	f_AddItemWithMessage	direct	0 A00:f_HandleKainenOrCrabBasketQuestItemActor>MAIN:f_AddItemWithMessage runs - 1 1.0.0.0 600
+MAIN	f_AddItemWithMessage	screen	0 MAIN:f_AddItemWithMessage screen call:once:5,1
 MAIN	f_AddItemWithoutMessage	state	0 A00:f_HandleRareFishOrBlueBucketPickup>MAIN:f_AddItemWithoutMessage runs - 1 2.0.0.0 600
 MAIN	f_AdvanceActorAnimationAndStoreCompletion	idle	7 A07:FUN_A07__80126bd8>MAIN:f_AdvanceActorAnimationAndStoreCompletion runs - 0 1.0.0.0 600
 MAIN	f_AdvanceActorScriptCursor	idle	6 A06:f_UpdateMoreBlueForPictureNpcActor>MAIN:f_AdvanceActorScriptCursor runs - 0 1.1.1.0 600
@@ -4040,7 +4033,6 @@ MAIN	f_MovePauseMenuHintCursorDown	screen	0 MAIN:f_MovePauseMenuHintCursorDown s
 MAIN	f_MovePauseMenuHintCursorUp	screen	0 MAIN:f_MovePauseMenuHintCursorUp screen helplist
 MAIN	f_MovePauseMenuItemCursorDown	screen	0 MAIN:f_MovePauseMenuItemCursorDown screen items
 MAIN	f_MovePauseMenuItemCursorUp	screen	0 MAIN:f_MovePauseMenuItemCursorUp screen itemlist
-MAIN	f_OpenCooperativeWorkerThread	state	8 A08:FUN_A08__801214fc>MAIN:f_OpenCooperativeWorkerThread runs - 0 1.6.1.0 600
 MAIN	f_OpenInteriorDoorPart	state	8 A08:f_UpdateWaterTempleInteriorEnvironmentActor>MAIN:f_OpenInteriorDoorPart runs - 3 1.4.0.0 600
 MAIN	f_OpenInteriorEntranceDoor	idle	16 A0G:f_UpdateCourageTowerInteriorEntranceActor>MAIN:f_OpenInteriorEntranceDoor runs - 15 1.0.0.0 600
 MAIN	f_PagePauseMenuEventCursorDown	screen	0 MAIN:f_PagePauseMenuEventCursorDown screen eventlist
@@ -4077,10 +4069,10 @@ MAIN	f_PromoteNextPopupRequest	screen	0 MAIN:f_PromoteNextPopupRequest screen po
 MAIN	f_QueryActorTerrainSurface	screen	0 MAIN:f_UpdateLinkedActorShadow>A00:f_UpdateA00TombaSurfaceContactEffectActor>A00:f_ClassifyA00TombaSurfaceContactEffect>MAIN:f_QueryActorTerrainSurface screen camera11 steer
 MAIN	f_QueueClass2Or9ActorForRender	state	0 A00:f_HandleKainenNpcActor>MAIN:f_QueueClass2Or9ActorForRender runs - 0 1.1.0.0 600
 MAIN	f_QueueClass5ActorForRender	screen	0 MAIN:f_QueueClass5ActorForRender screen strips
-MAIN	f_QueueItemMessage	direct	0 A00:f_HandleKainenOrCrabBasketQuestItemActor>MAIN:f_AddItemWithMessage>MAIN:f_QueueItemMessage runs - 1 1.0.0.0 600
+MAIN	f_QueueItemMessage	screen	0 MAIN:f_QueueItemMessage screen call:once:5,2
 MAIN	f_QueueItemMessageMode0	screen	0 MAIN:f_QueueItemMessageMode0 screen call:once:5
 MAIN	f_QueueItemMessageMode3	screen	0 MAIN:f_QueueItemMessageMode3 screen call:once:5
-MAIN	f_QueuePopupMessage	direct	0 A00:f_HandleFishermensTownEntranceActor>MAIN:f_QueueResourceMessage>MAIN:f_QueuePopupMessage runs - 0 1.0.0.0 600
+MAIN	f_QueuePopupMessage	screen	0 MAIN:f_QueuePopupMessage screen popup
 MAIN	f_QueueResourceMessage	state	0 MAIN:f_HandleBackEquipmentProxyActor>MAIN:f_FillEquippedBucketFromSource>MAIN:f_QueueResourceMessage runs - - 2.2.0.0 600
 MAIN	f_RandomIntegerInRange	idle	0 MAIN:f_RandomIntegerInRange runs 257 - 0.0.0.0 600
 MAIN	f_ReadTombaDirectionalInput	idle
@@ -4091,11 +4083,10 @@ MAIN	f_RefreshTombaBackEquipmentActor	idle	8 MAIN:f_RefreshTombaBackEquipmentAct
 MAIN	f_ReleaseActorModelParts	state	0 A00:f_HandleGoldFishhookScenePropActor>MAIN:f_ReleaseActorModelParts runs - 0 3.0.0.0 600
 MAIN	f_ReleaseTombaInteractionTarget	move
 MAIN	f_RemoveItemWithAltMessage	screen	0 MAIN:f_RemoveItemWithAltMessage screen call:once:5,1
-MAIN	f_RemoveItemWithMessage	direct	0 A00:f_HandleWindmillNpcActor>A00:f_HandleWinConversationState>A00:f_SubmitPendingGoldenCrabs>MAIN:f_RemoveItemWithMessage runs - 0 1.0.0.0 600
+MAIN	f_RemoveItemWithMessage	screen	0 MAIN:f_RemoveItemWithMessage screen call:once:5,1
 MAIN	f_RemoveItemWithoutMessage	state	0 MAIN:f_HandleBackEquipmentProxyActor>MAIN:f_FillEquippedBucketFromSource>MAIN:f_RemoveItemWithoutMessage runs - - 2.2.0.0 600
 MAIN	f_RemoveOldestPopupDisplayEntry	screen	0 MAIN:f_RemoveOldestPopupDisplayEntry screen call:each:K2@2
 MAIN	f_RequestStreamedAudioStop	screen	0 MAIN:f_UpdateDialogueTextAnimation>MAIN:f_RequestStreamedAudioStop screen dialogue steer
-MAIN	f_ResetControllerVibration	screen	8 MAIN:f_ResetControllerVibration screen near@e34
 MAIN	f_ResetFishermensTownCameraOrbit	screen	0 A00:f_UpdateFishermensTownCamera>MAIN:f_ResetFishermensTownCameraOrbit screen near@9 steer-each
 MAIN	f_ResetPopupDisplayEntry	screen	0 MAIN:f_ResetPopupDisplayEntry screen call:each:H80043720/0
 MAIN	f_ResetPopupRequest	direct	0 A00:f_HandleFishermensTownEntranceActor>MAIN:f_QueueResourceMessage>MAIN:f_QueuePopupMessage>MAIN:f_ResetPopupRequest runs - 0 1.0.0.0 600
@@ -4166,7 +4157,7 @@ MAIN	f_SetActorModelResources	state	2 A02:f_UpdateCharlesActor>MAIN:f_SetActorMo
 MAIN	f_SetActorPartModel	idle	13 A0D:FUN_A0D__80116ffc>MAIN:f_SetActorPartModel runs - 0 1.0.0.0 600
 MAIN	f_SetActorRenderTint	state	0 A00:f_HandleFeedChicksSceneActor>A00:f_InitializeFeedChicksSceneActor>MAIN:f_SetActorRenderTint runs - - 2.4.0.0 600
 MAIN	f_SetCameraFocusPosition	state	0 A00:f_HandleStuckFishhookLineActor>MAIN:f_SetCameraFocusPosition runs - 0 2.3.0.0 600
-MAIN	f_SetCameraMode	state	1 A01:f_UpdatePipeAreaBridgeActor>MAIN:f_SetCameraMode runs - 0 1.2.0.0 600
+MAIN	f_SetCameraMode	screen	0 MAIN:f_SetCameraMode screen call:once:5
 MAIN	f_SetCameraPositionHorizontal	screen	3 MAIN:f_SetCameraPositionHorizontal screen camera14
 MAIN	f_SetCameraPositionVertical	screen	3 MAIN:f_SetCameraPositionVertical screen camera14
 MAIN	f_SetDialogueCharacterDelay	screen	0 MAIN:f_SetDialogueCharacterDelay screen dialogue
@@ -4224,7 +4215,6 @@ MAIN	f_StartActorSkeletalAnimationBlend	idle	4 A04:f_UpdateSeaAnemoneActor>MAIN:
 MAIN	f_StartActorTimedFrameSequence	idle	0 A00:f_HandleGoldenCrabAndWindmillActor>MAIN:f_StartActorTimedFrameSequence runs - 0 1.0.0.0 600
 MAIN	f_StartCameraTransformInterpolation	state	8 A08:f_UpdateWaterTempleMechanismActor>MAIN:f_StartCameraTransformInterpolation runs - 7 1.2.0.0 600
 MAIN	f_StartControllerVibration	state	8 A08:FUN_A08__801214fc>MAIN:f_StartControllerVibration runs - 0 1.0.2.0 600
-MAIN	f_StartCooperativeDiscRead	state	8 A08:FUN_A08__801214fc>MAIN:f_StartCooperativeDiscRead runs - 0 1.6.1.0 600
 MAIN	f_StartCurrentScriptActorConversation	state	0 A00:f_HandleWindmillNpcActor>A00:f_HandleWinConversationState>A00:f_HandleGoldenCrabDialogueFirstVisit>MAIN:f_StartCurrentScriptActorConversation runs - 0 1.3.5.0 600
 MAIN	f_StartEvent	idle	6 A06:f_UpdateDonglinInteriorEntranceActor>MAIN:f_StartEvent runs - 2 1.0.0.0 600
 MAIN	f_StartStreamedAudioTrack	screen	0 MAIN:f_PlayAreaBackgroundTrack>MAIN:f_ControlStreamedAudioTrack>MAIN:f_StartStreamedAudioTrack screen call:heard:0 steer-each
@@ -4236,7 +4226,6 @@ MAIN	f_StepWrappedAngleToward	state	0 A00:f_HandleWindmillNpcActor>MAIN:f_StepWr
 MAIN	f_StopAllSoundEffectVoices	screen	0 MAIN:f_StopAllSoundEffectVoices screen call:heard:S
 MAIN	f_StopSequencedMusic	screen	0 MAIN:f_PlaySequencedMusic>MAIN:f_StopSequencedMusic screen itemnote steer-each
 MAIN	f_StopSoundEffectHandle	idle	0 A00:f_HandleA00PendulumPlatformActor>MAIN:f_StopSoundEffectHandle runs - 0 1.0.0.0 600
-MAIN	f_StopVoicePlayback	state	8 A08:FUN_A08__801214fc>MAIN:f_StopVoicePlayback runs - 0 1.2.0.0 600
 MAIN	f_SynchronizeTombaAndGrabTarget	move
 MAIN	f_SynchronizeTombaDamageState	asset
 MAIN	f_TestActorAgainstPartCylinderBounds	idle	0 A00:f_ResolveActorPairImpactContact>MAIN:f_TestActorAgainstPartCylinderBounds runs - - 0.0.0.0 600
@@ -4428,9 +4417,6 @@ MAIN	f_UpdateUsedItemEffectActor	screen	0 MAIN:f_UpdateUsedItemEffectActor scree
 MAIN	f_UpdateWeaponSparkleEffect	idle	0 MAIN:f_UpdateWeaponSparkleEffect runs 44 - 0.0.0.0 600
 MAIN	f_UsePauseMenuRecoveryItem	screen	0 MAIN:f_UsePauseMenuRecoveryItem screen call:once:T,0x5A,0:800E7FEE/2=4,800BF87D/1=8
 MAIN	f_UsePauseMenuTravelItem	direct	0 MAIN:f_UsePauseMenuTravelItem empty - - 0.0.0.0 600
-MAIN	func_80088CC8	direct	0 A00:f_HandleTownCreatureActor>MAIN:f_SpawnTransientEffectAtFixedPosition>MAIN:main>MAIN:f_InitializeControllerInput>MAIN:PadInitDirect>MAIN:func_80088CC8 runs - 0 1.0.0.2 600
-MAIN	func_80088E88	direct	0 A00:f_HandleTownCreatureActor>MAIN:f_SpawnTransientEffectAtFixedPosition>MAIN:main>MAIN:f_InitializeControllerInput>MAIN:PadInitDirect>MAIN:func_80088E88 runs - 0 1.0.0.2 600
-MAIN	func_80089194	direct	0 A00:f_HandleTownCreatureActor>MAIN:f_SpawnTransientEffectAtFixedPosition>MAIN:main>MAIN:f_InitializeControllerInput>MAIN:PadInitDirect>MAIN:FUN_80089160>MAIN:func_80089194 runs - 1 1.0.0.0 600
 MAIN	memmove	screen	0 MAIN:memmove screen adjust
 MAIN	rand	idle	9 MAIN:rand runs 0 - 0.0.0.0 600
 MAIN	ratan2	idle	1 A01:f_UpdateCapperActor>MAIN:ratan2 runs - 0 1.0.1.1 600
@@ -4468,5 +4454,5 @@ SOP	f_UpdateStoryIntroHeldActor	direct	-1 SOP:f_UpdateStoryIntroHeldActor empty 
 SOP	f_UpdateStoryIntroSecondActor	idle	-1 SOP:f_UpdateStoryIntroSecondActor runs - 1 1.0.1.0 600
 SOP	f_UpdateStoryIntroSecondPhases	idle	-1 SOP:f_UpdateStoryIntroSecondActor>SOP:f_UpdateStoryIntroSecondPhases runs - 1 1.0.1.0 600
 SOP	f_UpdateStoryIntroThirdActor	idle	-1 SOP:f_UpdateStoryIntroThirdActor runs - 0 1.0.0.0 600
-SOP	f_UpdateStoryIntroTiledBackground	direct	-1 SOP:f_UpdateStoryIntroThirdActor>SOP:f_UpdateStoryIntroTiledBackground near - 0 1.0.0.0 600
+SOP	f_UpdateStoryIntroTiledBackground	screen	-1 SOP:f_UpdateStoryIntroTiledBackground screen intro
 SOP	f_UpdateStoryIntroTombaActor	idle	-1 SOP:f_UpdateStoryIntroTombaActor runs - 0 1.0.0.0 600

@@ -29,6 +29,7 @@ class RoutineReader(Reader):
         self.ground = {}  # {area: the stage for Tomba's moves}
         self.more = False  # only the actor from the table was read
         self.shown = None  # the stage of the last result
+        self.plain = None, None  # (the routine and its actor, what they look like from the start)
 
     def _roles(self, files, name, area):
         """The actor that scripts/find_playable_routines.py found, or all of them if it found none."""
@@ -39,8 +40,19 @@ class RoutineReader(Reader):
             if found:
                 self.more = True
                 return [(stage, *found)]
+        if self._only_named(name):
+            stage = self.stages.stage(area, False)
+            named = routine_run.assets(stage, files[area][0].read_bytes(), *name)
+            if named:
+                self.more = True
+                return [(stage, *each) for each in named]
         self.more = False
         return self._search(files, name, area)
+
+    @staticmethod
+    def _only_named(name):
+        """Whether the table says that no actor shows the routine, only an asset that it names."""
+        return routine_users.playable().get(name) == routine_run.ASSET_WAY
 
     def _find_others(self, files, name, area):
         """Add the other actors for a routine that so far has only the one from the table."""
@@ -116,6 +128,7 @@ class RoutineReader(Reader):
         result = self._packed({stage.area: files[stage.area]}, stage, actor, take, frames, 0, source=source)
         names = [_role_name(where.area, role) for where, role, _way in self.found[name]]
         self.shown = stage
+        result['same'] = bool(case and case.call) and self._looks_plain(name, index) == routine_run.all_seen(frames, take)
         still = routine_run.still(frames, take)
         if still:
             for key in ('poses', 'hidden', 'fades'):
@@ -127,13 +140,28 @@ class RoutineReader(Reader):
         """(stage, index, role, what routine_run.play gives) of the first actor that shows something."""
         choices = self.found[name]
         last = [n for n, choice in enumerate(choices) if choice[1].asset or choice[1].check]
-        for index in [n for n in range(len(choices)) if n not in last][:TRIED] + last if member < 0 else [member]:
+        order = [n for n in range(len(choices)) if n not in last][:TRIED] + last
+        if case is None and self._only_named(name):
+            order.sort(key=lambda n: not choices[n][1].asset)  # the others were tried when the table was made
+        for index in order if member < 0 else [member]:
             stage, role, way = choices[index]
             try:
                 return stage, index, role, routine_run.play(stage, role, way, case)
             except portrait.NoModel:
                 pass
         return None
+
+    def _looks_plain(self, name, index):
+        """What the routine looks like from the start, to tell whether a call changes anything."""
+        stage, role, way = self.found[name][index]
+        key = name, index, id(stage)
+        if self.plain[0] != key:
+            try:
+                _actor, frames, take, _ran, _way = routine_run.play(stage, role, way)
+                self.plain = key, routine_run.all_seen(frames, take)
+            except portrait.NoModel:
+                self.plain = key, None
+        return self.plain[1]
 
     @staticmethod
     def _why_nothing(paths, name):
@@ -241,6 +269,8 @@ class RoutinePreview(CharacterPreview):
         role, way = result['chosen'], result['way']
         if role.screen:
             how = _tr('The game draws this on the screen, and the routine runs while it does.')
+            if role.screen.level and routine_groups.group(self.name[1], self.name[0])[0] == routine_groups.CAMERA:
+                how += ' ' + _tr("The picture is what the game's own camera sees.")
         elif role.asset:
             how = _tr('An asset that the routine names: {0}. The routine itself is not running.').format(_asset_name(role))
         elif role.near and way.way == routine_run.DIRECT_WAY:
@@ -256,14 +286,20 @@ class RoutinePreview(CharacterPreview):
             how = _tr("The actor's own code runs the routine, from state {0}.").format(', '.join(map(str, way.start.state)))
         else:
             how = _tr("The actor's own code runs the routine.")
-        if result['case']:
+        if result['case'] and result['case'].call:
+            how += ' ' + _tr('It is led to this call: {0}.').format(result['case'].label)
+            if result['same']:
+                how += ' ' + _tr('Nothing looks different from the start. The called routine may have conditions of its own: click its name in the code.')
+        elif result['case']:
             how += ' ' + _tr('It begins in this case: {0}.').format(result['case'].label)
-        if way.steer:
+        if way.steer or result['case'] and result['case'].call:
             how += ' ' + _tr('The conditions that the code checks on the way to it were taken as met.')
         if role.made is None and not role.tomba and not role.asset and not role.screen:
             how += ' ' + _tr('No scene of the level places this actor, so it was set up on its own.')
-        if result['still'] and not role.screen and not role.asset:
+        if result['still'] and not role.screen and not role.asset and not result['same']:
             how += ' ' + _tr('Nothing moves: the routine waits for something that does not happen in the preview.')
+            if routine_cases.cases(self.name[1], self.name[0]):
+                how += ' ' + _tr('Choose a condition or a call in the list to see what else it does.')
         if result['audio_error']:
             how += '\n' + result['audio_error']
         area = self.owner._area_names().get(result['chunk'], f"AREA_{result['chunk']:02X}")
@@ -365,8 +401,9 @@ class RoutinePlayer(QWidget):
         self.cases.clear()
         self.cases.addItem(_tr('From the start'), None)
         for case in cases:
-            line = ' ' + _tr('(line {0})').format(case.line + 1) if labels.count(case.label) > 1 else ''
-            self.cases.addItem(case.label + line, case)
+            line = _tr('(line {0})').format(case.line + 1) if case.call or labels.count(case.label) > 1 else ''
+            # Names of routines are long, and the line must be seen in the narrow list.
+            self.cases.addItem(' '.join(filter(None, (line, case.label) if case.call else (case.label, line))), case)
         self.cases.setVisible(bool(cases))
 
     def play_case(self, line):

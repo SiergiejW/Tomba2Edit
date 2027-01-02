@@ -621,6 +621,7 @@ A06	FUN_A06__8010f91c	nothing
 A06	FUN_A06__8010fecc	nothing
 A06	FUN_A06__801102a4	nothing
 A06	FUN_A06__8011065c	nothing
+A06	FUN_A06__801109f8	nothing
 A06	FUN_A06__80110dd0	nothing
 A06	FUN_A06__80110e60	nothing
 A06	FUN_A06__80110f28	nothing
@@ -690,6 +691,7 @@ A06	FUN_A06__80126834	nothing
 A06	FUN_A06__80126bd8	nothing
 A06	FUN_A06__801271e4	nothing
 A06	FUN_A06__80127e18	nothing
+A06	FUN_A06__80128028	situation
 A06	FUN_A06__80128780	nothing
 A06	FUN_A06__8012a2b8	unused
 A06	FUN_A06__8012a384	unused
@@ -717,6 +719,7 @@ A06	FUN_A06__8013b148	nothing
 A06	FUN_A06__8013b29c	nothing
 A06	FUN_A06__8013b37c	nothing
 A06	FUN_A06__8013cba0	situation
+A06	FUN_A06__8013d670	situation
 A06	FUN_A06__8014183c	unused
 A06	f_ApproachInteriorCameraPosition	unused
 A06	f_CheckTombaRotatedCircularContact	nothing
@@ -1384,6 +1387,7 @@ A0L	FUN_A0L__8010a768	unused
 A0L	FUN_A0L__8010b200	nothing
 A0L	FUN_A0L__8010b4ec	nothing
 A0L	FUN_A0L__8010b61c	nothing
+A0L	FUN_A0L__8010c1d8	situation
 A0L	FUN_A0L__8010d058	unused
 A0L	FUN_A0L__8010d558	unused
 A0L	FUN_A0L__8010d590	situation
@@ -1493,6 +1497,7 @@ MAIN	FUN_80088a88	nothing
 MAIN	FUN_80088aa8	nothing
 MAIN	FUN_80088ac8	nothing
 MAIN	FUN_80088ae8	nothing
+MAIN	FUN_80088dbc	nothing
 MAIN	FUN_80096a70	nothing
 MAIN	FUN_8009bd84	nothing
 MAIN	FUN_8009bdfc	nothing
@@ -1532,6 +1537,8 @@ MAIN	INTR_OBJ_69C	nothing
 MAIN	INTR_VB_OBJ_58	nothing
 MAIN	INTR_VB_OBJ_C4	nothing
 MAIN	INTR_VB_OBJ_F0	nothing
+MAIN	OpenTh	nothing
+MAIN	PutDrawEnv	nothing
 MAIN	SPU_OBJ_280	nothing
 MAIN	SPU_OBJ_390	nothing
 MAIN	SPU_OBJ_424	unseen
@@ -1551,6 +1558,7 @@ MAIN	VSYNC_OBJ_178	nothing
 MAIN	VSYNC_OBJ_200	nothing
 MAIN	VS_VH2_OBJ_34	nothing
 MAIN	VS_VH_OBJ_68	nothing
+MAIN	_putchar	nothing
 MAIN	f_AddCenteredColorClamped	nothing
 MAIN	f_AddColorClamped	nothing
 MAIN	f_AdvanceActorFixedStepMotion	nothing
@@ -1653,6 +1661,7 @@ MAIN	f_NormalizeAnalogAxis	nothing
 MAIN	f_NotifyCdCommandCompleteEvent	nothing
 MAIN	f_NotifyCdDataReadyEvent	nothing
 MAIN	f_NotifyCdReadCompleteEvent	nothing
+MAIN	f_OpenCooperativeWorkerThread	nothing
 MAIN	f_OpenSequencedMusicSlot	nothing
 MAIN	f_PositionTombaAroundSupportAnchor	nothing
 MAIN	f_PrepareTombaCollisionFrame	nothing
@@ -1682,6 +1691,7 @@ MAIN	f_RequestInteriorTransitionGateMode1	nothing
 MAIN	f_RequestInteriorTransitionGateMode2	nothing
 MAIN	f_ResetAreaTransientState	nothing
 MAIN	f_ResetAudioMixerState	situation
+MAIN	f_ResetControllerVibration	nothing
 MAIN	f_ResetGpuBackend	nothing
 MAIN	f_ResetResidentRuntimeSystems	nothing
 MAIN	f_ResolveActorAgainstPartCylinderContact	nothing
@@ -1749,12 +1759,14 @@ MAIN	f_SetTombaScriptedLocationAndPosition	nothing
 MAIN	f_SetWorldOrOtherPickupCollectedBit	nothing
 MAIN	f_SnapActorOntoCylinderTop	nothing
 MAIN	f_SnapshotCurrentWarpSpawnForSave	nothing
+MAIN	f_StartCooperativeDiscRead	nothing
 MAIN	f_StartCooperativeWorker	situation
 MAIN	f_StartIndexedAreaPoolLoad	nothing
 MAIN	f_StartScriptedControllerVibration	nothing
 MAIN	f_StartStreamedAudioRange	nothing
 MAIN	f_StopAllAudioPlayback	nothing
 MAIN	f_StopNonReservedSequencedMusic	nothing
+MAIN	f_StopVoicePlayback	nothing
 MAIN	f_SyncApproximateLocationFromTomba	nothing
 MAIN	f_SynchronizeGpuQueue	nothing
 MAIN	f_TerminateCurrentCooperativeWorker	nothing
@@ -1820,9 +1832,12 @@ MAIN	func_80088840	nothing
 MAIN	func_800889A0	nothing
 MAIN	func_800889F4	nothing
 MAIN	func_80088C60	nothing
+MAIN	func_80088CC8	nothing
 MAIN	func_80088DCC	nothing
+MAIN	func_80088E88	nothing
 MAIN	func_80089104	nothing
 MAIN	func_8008913C	nothing
+MAIN	func_80089194	nothing
 MAIN	func_800892A4	nothing
 MAIN	func_800895E8	nothing
 MAIN	func_8008B818	nothing

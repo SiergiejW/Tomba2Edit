@@ -56,7 +56,7 @@ from formats.text.txt2_viewer import TXT2Viewer
 from formats.text.txtd_viewer import TXTDViewer
 from formats.audio.voices.voice_panel import VoicePanel
 from game.builds import game_build
-from gui import crash_report, theme, updater
+from gui import console, crash_report, theme, updater
 from gui.level.level_panel import LevelEditorPanel
 from gui.widgets import panel_title
 from icons.icons import (
@@ -257,6 +257,7 @@ class MainWindow(
             viewer.code_view.find_actor.connect(self.find_actor)
             viewer.code_view.play_routine.connect(self.play_routine)
             viewer.code_view.open_asset.connect(self.open_asset)
+            viewer.code_view.file_of = self._program_path
             player = viewer.code_view.player = RoutinePlayer(self)
             viewer.code_view.set_player(player)
             viewer.code_view.routine_shown.connect(player.select)
@@ -891,6 +892,9 @@ class MainWindow(
             send_crashes.toggled.connect(crash_report.set_automatic)
         settings_menu.addSeparator()
         settings_menu.addAction(autosave_action)
+        settings_menu.addSeparator()
+        console_action = settings_menu.addAction(_tr("Console"), lambda: console.show(self))
+        console_action.setToolTip(_tr("Shows the messages that the program prints while it works"))
 
         self.folder_info_label = QLabel(_tr("Select a Tomba! 2 ISO file to begin"))
         self.statusBar().addPermanentWidget(self.folder_info_label)

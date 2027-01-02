@@ -115,6 +115,17 @@ class Code:
         target = address >> 2 & 0x3FFFFFF
         return [at for at, word in self.words.items() if word >> 26 in (2, 3) and word & 0x3FFFFFF == target]
 
+    def is_timed(self, at, clock):
+        """Whether the branch at `at` tests what was last read from the address `clock`."""
+        for place in range(at - 4, max(self.start, at - 4 * NEAR_JUMP) - 4, -4):
+            word = self.words.get(place) or self.slots.get(place, 0)
+            if 32 <= word >> 26 <= 37:
+                high = (clock + 0x8000) >> 16 & 0xFFFF
+                return word & 0xFFFF == clock & 0xFFFF and any(
+                    self.words.get(place - 4 * n, self.slots.get(place - 4 * n, 0)) == 0x3C000000 | high
+                    | (word >> 21 & 31) << 16 for n in range(1, PAIR))
+        return False
+
     def turns(self, goals):
         """({address of a branch: the instruction that always goes towards the goals},
         {address of a jump through a table: (register, {place: the next place to use instead})})"""
@@ -140,6 +151,80 @@ class Code:
             if good and len(good) < len(places):
                 tables[at] = register, set(good), min(good, key=leads.get)
         return words, tables
+
+
+CROWD = 24  # new actors: a branch that the game enters once would create one in every frame
+
+
+class Call:
+    """Makes a routine go to one of the calls in its code. Tests of the frame counter stay, so what the game does
+    on every 8th frame is still done on every 8th."""
+
+    def __init__(self, world, start, callee, place, count, clock, each):
+        """The call is number `place` of the `count` calls of `callee` in the C code. If the program has
+        another number of them, any of them will do. Without `each`, the routine goes there once, unless the
+        frame counter decides how often."""
+        self.world, self.start, self.kept = world, start, {}
+        code = Code(world.mem.read, start)
+        goals = sorted(code.calls(callee))
+        if len(goals) == count:
+            goals = goals[place : place + 1]
+        found = goals and code.turns(goals)
+        self.goals = goals if found else []
+        self.turned, self.tables = found or ({}, {})
+        timed = {at for at in self.turned if code.is_timed(at, clock)}
+        self.turned = {at: word for at, word in self.turned.items() if at not in timed}
+        self.each, self.done = each or bool(timed), False
+        self.usual = {at: world.mem.read(at, 4) for at in self.turned}
+        self.on, self.actors = False, self._actors()
+
+    def _actors(self):
+        return sum(not actor.dead for actor in self.world.actors)
+
+    def _write(self, words):
+        for at, word in words.items():
+            self.world.mem.write(at, 4, word)
+            self.world.cpu._cache.pop(at, None)
+
+    def turn(self):
+        """Do it in the call of the routine that now begins."""
+        if self.each and self._actors() > self.actors + CROWD:
+            self.each, self.done = False, True
+        self.on = self.each or not self.done
+        self._write(self.turned if self.on else self.usual)
+
+    @contextmanager
+    def hooked(self, reached):
+        """While it is open, `reached` is called at the call."""
+        hooks = self.world.cpu.hooks
+
+        def arrive(cpu, before):
+            if self.on:
+                self.on, self.done = False, True
+                self._write(self.usual)
+                reached()
+            return PASS if before is None else before(cpu)
+
+        def choose(cpu, before, register, good, best):
+            if self.on and cpu.r[register] not in good:
+                cpu.r[register] = best
+            return PASS if before is None else before(cpu)
+
+        runs = {at: (choose, table) for at, table in self.tables.items()}
+        runs.update({at: (arrive, ()) for at in self.goals})
+        kept = {at: hooks.get(at) for at in runs}
+        for at, (run, more) in runs.items():
+            hooks[at] = lambda cpu, run=run, before=kept[at], more=more: run(cpu, before, *more)
+        try:
+            yield
+        finally:
+            self.on = False
+            self._write(self.usual)
+            for at, before in kept.items():
+                if before is None:
+                    hooks.pop(at, None)
+                else:
+                    hooks[at] = before
 
 
 def _stations(read, path, held):

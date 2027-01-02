@@ -8,7 +8,7 @@ import numpy as np
 
 from formats.sprites import object_sprites
 from game.characters import new_npc
-from game.objects import machines, placement as placement_module, props, warp_doors
+from game.objects import machines, placement as placement_module, props, stopped_time, warp_doors
 from game.simulation import actor_assembly, actor_sim, environment_meshes
 from gui.i18n import tr as _tr
 from gui.level.scene import addresses
@@ -336,7 +336,10 @@ class BuildObjectsMixin:
             if hidden:
                 if skipped:
                     note = (
-                        _tr("not placed while time is stopped (scene record condition 2)")
+                        _tr("not placed: this part of the level is closed while time is stopped")
+                        if world.time_stopped
+                        and not stopped_time.record_used(world.area_number, record.table)
+                        else _tr("not placed while time is stopped (scene record condition 2)")
                         if record.condition == actor_sim.ARG_TIME_RUNNING
                         else _tr("not placed once the area is purified (scene record condition 1)")
                     )

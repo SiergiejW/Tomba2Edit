@@ -11,6 +11,7 @@ from formats.animation import clut_anim
 from formats.animation.clut_animation import TICK_HZ
 from formats.level_background import bgmp_render
 from formats.level_background.bgmp_parser import PALETTE_STRIDE, load_bgmp
+from game.objects import stopped_time
 from game.playtest.level_run import NATIVE_STOPPED
 from gui import i18n
 from gui.i18n import tr as _tr
@@ -150,6 +151,15 @@ class LoadingMixin:
             self._shutdown_hook = True
         loader.start()
 
+    @staticmethod
+    def _first_arrival(scene, level):
+        """The arrival whose view opens the level; `level`: one the project adds, or None."""
+        if level is not None:
+            return min(level.arrivals) if level.arrivals else 0
+        if getattr(scene, "progress", None) == TIME_STOPPED:
+            return stopped_time.ENTRANCES.get(scene.area_index, 0)
+        return 0
+
     def go_to(self, chunk, version=None, match=None, then=None):
         """Open a level, select its first object that match(instance) accepts, move the camera to it
         and call then()."""
@@ -268,7 +278,7 @@ class LoadingMixin:
             and target[0] == self.chunk
             and target[1] == scene.area_index
             and target[2] >= 0
-            else (min(level.arrivals) if level is not None and level.arrivals else 0, False)
+            else (self._first_arrival(scene, level), False)
         )
         self.viewer.load_scene(
             scene, frame=not self._stage_seen and not self._stage_keep_camera, prepared=prepared[:4]

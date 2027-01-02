@@ -53,6 +53,7 @@ ASSET_CALLS = {
 }
 NO_ASSET = {'Song': (0xFE, 0xFF), 'Music': (0xFF,)}  # numbers that stop what plays
 _LEVEL = re.compile(r"\bsrc_CurrentArea\b[^=!&|]{0,3}[=!]= (0x[0-9a-fA-F]+|\d+|'(?:\\x?\w+|[^'])')")
+_FILE = re.compile(r'(?<![&\w])DAT_(800ec[0-9a-f]{3}|800ed0[0-4][0-9a-f])\b(?!\)?\[)')
 _WARP = re.compile(r'\bsrc_WarpDestination = (0x[0-9a-fA-F]+|\d+);')
 _CALL = re.compile(r'\b([A-Za-z_]\w*)\s*\(')
 _NOT_CALLS = {'if', 'while', 'for', 'switch', 'return', 'sizeof'}
@@ -140,7 +141,32 @@ def routines(tag):
 
 def text(name, tag=None):
     rows = _rows(name, tag)
-    return None if rows is None else local_names.readable(dv._defined('\n'.join(rows)), tag)
+    if rows is None:
+        return None
+    ends = ends_only(tag)
+    if ends:
+        rows = [f'{row}  // the end of this function' if n and any(m[1] in ends for m in _CALL.finditer(row)) else row
+                for n, row in enumerate(rows)]
+    return local_names.readable(dv._defined('\n'.join(rows)), tag)
+
+
+def has_no_code(name, tag):
+    """Whether the C of a routine only returns."""
+    code = re.sub(r'//[^\n]*|/\*.*?\*/', '', '\n'.join(_rows(name, tag) or ()), flags=re.DOTALL)
+    return ''.join(code.partition('{')[2].split()) in ('}', 'return;}')
+
+
+@lru_cache(maxsize=None)
+def ends_only(tag):
+    """Pieces of MAIN.EXE's functions that Ghidra cut off and that only restore registers and return."""
+    if tag != 'MAIN':
+        return frozenset()
+    from game.native_code import game_names  # it imports this module
+
+    pieces = game_names.library_owners()
+    return frozenset(name for name, _at in routines(tag) if has_no_code(name, tag)
+                     and ('_Part' in game_names.shown(name, tag) if name in pieces
+                          else game_names.shown(name, tag).endswith('_Rest') or 'caseD_' in name))
 
 
 def _resolve(name, outside):
@@ -162,7 +188,7 @@ def callees(name, tag=None):
     for line in rows[head + 1 :]:
         for m in _CALL.finditer(line):
             callee = None if m[1] in _NOT_CALLS else _resolve(m[1], outside)
-            if callee and callee != name and callee not in out:
+            if callee and callee != name and callee not in out and callee not in ends_only(tag):
                 out.append(callee)
     return out
 
@@ -224,6 +250,10 @@ def assets(name, tag=None, each=False):
                     value = _file_slot(args[spec[0]])
                 if value is not None and (each or (spec[1], value) not in [(k, v) for k, v, _ in out]):
                     out.append((spec[1], value, n))
+        slots = [('Level file', (int(m[1], 16) - FILE_TABLE) // 4) for m in _FILE.finditer(line)] if n else []
+        for kind, slot in slots:
+            if 0 <= slot < 64 and ('Model', slot, n) not in out and (each or (kind, slot) not in [(k, v) for k, v, _ in out]):
+                out.append((kind, slot, n))
         levels = [('Level', _character(m[1])) for m in _LEVEL.finditer(line)]
         levels += [('Level', int(m[1], 0) >> 8) for m in _WARP.finditer(line)]
         out += [(*level, n) for level in levels if each or level not in [(k, v) for k, v, _ in out]]
@@ -279,9 +309,13 @@ def skeleton_of_model(name, tag, line):
     return (count, int(table[1], 16)) if table else None
 
 
-def part_of_model(name, tag, line):
-    """The part of the model that the call on this line of the routine names, or None."""
+def part_of_model(name, tag, line, slot=None):
+    """The part of the model that this line of the routine names, or None. `slot`: that of a level file, whose
+    offsets of the parts come after their number."""
     rows = _rows(name, tag) or ()
+    if slot is not None:
+        m = re.search(rf'DAT_{FILE_TABLE + 4 * slot:08x} \+ (0x[0-9a-f]+|\d+)\)', rows[line]) if line < len(rows) else None
+        return int(m[1], 0) // 4 - 1 if m and int(m[1], 0) % 4 == 0 and int(m[1], 0) else None
     m = re.search(r'\bf_(?:SetActorPart|InitializeSinglePartActor)Model\s*\(', rows[line]) if line < len(rows) else None
     args = _split_args(rows[line][m.end():]) if m else ()
     return _constant(args[2]) if len(args) > 2 else None

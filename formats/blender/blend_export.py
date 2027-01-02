@@ -238,6 +238,7 @@ def blend_to_glb(blend, out=None, blender=None, timeout=300, pictures=(), allow_
             encoding="utf8",
             errors="replace",
             timeout=timeout,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         if "BLEND_PICTURES_MISSING" in done.stdout:
             raise PicturesMissing(blend, json.loads(report.read_text(encoding="utf8"))["missing"])

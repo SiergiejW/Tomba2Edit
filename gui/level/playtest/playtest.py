@@ -9,6 +9,7 @@ import tempfile
 import threading
 from pathlib import Path
 
+import numpy as np
 from PyQt6.QtCore import QPoint, pyqtSignal
 from PyQt6.QtGui import QVector3D
 from PyQt6.QtWidgets import (
@@ -30,6 +31,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 from game.levels import town_clone
+from game.objects import stopped_time
 from game.playtest import test_state
 from game.builds.run_layouts import SERIALS
 from game.playtest.typical_state import typical
@@ -50,6 +52,7 @@ from gui.level.playtest import quick_start
 from gui.level.playtest import playtest_state
 from gui.level.drawing.view_constants import UNIT_SCALE
 from gui.level.scene.axes import view_point
+from gui.level.scene.constants import TIME_STOPPED
 from gui.level.playtest.start_picker import Figure, StartPicker
 
 PICK = 2  # the window's result when it closes for a click in the level
@@ -220,8 +223,19 @@ def clicked_start(scene, point, room=None):
     return x, height - 140, z
 
 
-def custom_start(scene, entries, point, room, flags=0, plane=None):
-    """Resolve the same coordinates, room and collision for dialog and F5."""
+def _table(scene, point, part=None):
+    """The placement table of the section `point` (game axes) is in, or None."""
+    find = getattr(scene, 'placement_table_at', None)
+    table = find(np.array(view_point(point), dtype=float), part) if find is not None else None
+    if table is not None and scene.progress == TIME_STOPPED:
+        if not stopped_time.record_used(scene.area_index, table):
+            raise ValueError(_tr('This part of the level is closed while time is stopped.'))
+    return table
+
+
+def custom_start(scene, entries, point, room, flags=0, plane=None, part=None):
+    """Resolve the same coordinates, room and collision for dialog and F5. `part`: the part of the
+    Area view they are in, if known."""
     floor = _floor(scene, point, room, preferred=plane)
     if floor:
         (x, height, z), lane = floor
@@ -236,7 +250,8 @@ def custom_start(scene, entries, point, room, flags=0, plane=None):
             None,
             (flags & 0x780) | (plane or 0),
         )
-    return outdoor_arrival(entries, scene.area_index, point, plane), point, plane, None
+    table = _table(scene, point, part)
+    return outdoor_arrival(entries, scene.area_index, point, plane, table), point, plane, None
 
 
 def object_start(scene, selected, entries):
@@ -250,7 +265,8 @@ def object_start(scene, selected, entries):
         if 1 <= record.plane <= 127:
             plane = record.plane
     plane = plane or collision_plane(scene, point)
-    return outdoor_arrival(entries, scene.area_index, point, plane), point, plane
+    table = _table(scene, point, getattr(selected, 'area_part', None))
+    return outdoor_arrival(entries, scene.area_index, point, plane, table), point, plane
 
 
 def options(panel):
@@ -352,9 +368,15 @@ def _options(panel, figure):
         key += '_experimental'
         default = EXPERIMENTAL_STOPPED[area]
         form.addRow(QLabel(_tr('Forced time stop. Some effects and characters may remain active.')))
+    elif version == 2 and not made and area in stopped_time.ENTRANCES:
+        key += '_stopped'
+        default = stopped_time.ENTRANCES[area]
+        for number, *_ in entries:
+            arrival.model().item(number).setEnabled(stopped_time.arrival_used(area, number))
     saved = settings.value(key, default, int)
     current_view = panel.view_box.currentData()
     room = current_view if isinstance(current_view, int) else None
+    part = current_view[1] if isinstance(current_view, tuple) and current_view[0] == 'part' else None
     if room is not None:
         form.addRow(_tr("Current interior"), QLabel(panel.view_box.currentText()))
     arrival.setCurrentIndex(saved if 0 <= saved < arrival.count() else default)
@@ -416,7 +438,7 @@ def _options(panel, figure):
             return
         point = tuple(box.value() for box in boxes)
         try:
-            number, point, *_ = custom_start(scene, entries, point, room, room_flags)
+            number, point, *_ = custom_start(scene, entries, point, room, room_flags, part=part)
         except ValueError:
             if figure is not None:
                 figure.remove()
@@ -433,7 +455,7 @@ def _options(panel, figure):
     def place(clicked):
         """A click in the level: the custom coordinates become the floor there."""
         point = clicked_start(scene, clicked, room)
-        custom_start(scene, entries, point, room, room_flags)
+        custom_start(scene, entries, point, room, room_flags, part=part)
         show_point(point)
         manual_plane()
 
@@ -538,7 +560,8 @@ def _options(panel, figure):
             preferred = object_start(scene, selected, entries)[2] if kind == 'object' else None
             try:
                 number, position, plane, interior_flags = custom_start(
-                    scene, entries, position, room, room_flags, preferred
+                    scene, entries, position, room, room_flags, preferred,
+                    getattr(selected, 'area_part', None) if kind == 'object' else part,
                 )
             except ValueError as exc:
                 QMessageBox.warning(dialog, _tr('Test run'), str(exc))
@@ -680,7 +703,8 @@ def launch(panel, *, repeat=False):
                 number, point, plane = object_start(panel.scene, selected, entries)
                 room = previous.interior + 1 if previous.interior is not None else None
                 number, point, plane, flags = custom_start(
-                    panel.scene, entries, point, room, previous.interior_flags or 0, plane
+                    panel.scene, entries, point, room, previous.interior_flags or 0, plane,
+                    getattr(selected, 'area_part', None),
                 )
                 selection = executable, replace(
                     previous, arrival=number, position=point, plane=plane, interior_flags=flags

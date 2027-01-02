@@ -3,9 +3,11 @@
 The actor's own code runs. Its state bytes are tried one after another until the code gets to the
 routine; if it never does, the routine is called directly for the actor on every tick."""
 
+from bisect import bisect_left
 from collections import Counter
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
+from functools import lru_cache
 import pickle
 import re
 import struct
@@ -137,7 +139,28 @@ def address_of(node):
     at = code_index._address(name, image)
     if not at or image == 'MAIN' and at >= game_build.US_OVERLAY_BASE:  # a name for what an overlay puts there
         return None
-    return game_build.current().address(at, image) or None
+    return game_build.current().address(at, image) or _between(at, image)
+
+
+def _between(at, image):
+    """The address of a second part of a routine, which the maps of the releases lack: as far behind the routine
+    before it as in the US release, if the next one is too. The demos have other code in between."""
+    if game_build.current().demo:
+        return None
+    starts = _starts(image)
+    n = bisect_left(starts, at)
+    here = lambda address: game_build.current().address(address, image)
+    before = next(((start, here(start)) for start in reversed(starts[max(0, n - 3):n]) if here(start)), None)
+    after = next(((start, here(start)) for start in starts[n + 1:n + 4] if here(start)), None)
+    if before and after and after[1] - before[1] == after[0] - before[0]:
+        return at - before[0] + before[1]
+    return None
+
+
+@lru_cache(maxsize=None)
+def _starts(image):
+    limit = game_build.US_OVERLAY_BASE if image == 'MAIN' else 1 << 32
+    return sorted({at for _name, at in code_index.routines(image) if at and at < limit})
 
 
 @contextmanager
@@ -906,27 +929,59 @@ def _writable(address):
     return 0x80010000 <= address < 0x80800000 or 0x1F800000 <= address < 0x1F800400
 
 
-class InCase:
-    """Puts a routine into one case of its code (routine_cases.Case) when it is called."""
+EVERY_TICK = re.compile(r'f_(Update|Draw|Advance|Move|Render|Submit|Track|Follow|Run)')  # calls that go on
 
-    def __init__(self, world, case):
+
+class InCase:
+    """Puts a routine into one case of its code (routine_cases.Case) when it is called, or leads it to a call."""
+
+    def __init__(self, world, case, target, wait=steering.SET_UP):
+        """`wait`: calls in which an actor in state 0 may set itself up first."""
         self.mem, self.case, self.calls, self.at = world.mem, case, 0, None  # `at`: the tick it was done at
         self.wanted = {one.at: one.value for one in case.sets if one.base == 0}
+        self.wait, self.tick, self.lead, self.led_once = wait, 0, None, False
+        if case.call:
+            node, place, count = case.call
+            callee = address_of(node)
+            self.lead = callee and steering.Call(
+                world, target, callee, place, count, game_build.current().main(sim.ANIMATION_FRAME),
+                bool(EVERY_TICK.match(game_names.shown(node[1], node[0]))))
+            if not self.lead or not self.lead.goals:
+                raise portrait.NoModel(_tr('This action could not be shown.'))
+
+    def led(self):
+        """While it is open, the routine goes to the call of the case."""
+        return self.lead.hooked(self._reached) if self.lead else nullcontext()
+
+    def _reached(self):
+        if self.at is None:
+            self.at = self.tick
 
     def enter(self, cpu, tick):
         self.calls += 1
+        if self.lead:
+            self.tick, actor = tick, cpu.r[4]
+            if self.calls > self.wait or not _writable(actor) or self.mem.read(actor + STATE, 1):
+                if not self.led_once:
+                    self._set(cpu)
+                self.led_once = True
+                self.lead.turn()
+            return
         for one in self.case.sets:
             if one.base == 'argument':
                 cpu.r[4 + one.at] = one.value & 0xFFFFFFFF
-        if self.at is not None or self._unready(cpu):
-            return
+        if self.at is None and not self._unready(cpu) and self._set(cpu):
+            self.at = tick
+
+    def _set(self, cpu):
+        """Write the values that the case asks for. False if one has no place in memory."""
         for one in self.case.sets:
             if one.base != 'argument':
                 address = one.at if one.base == 'global' else cpu.r[4 + one.base] + one.at
                 if not _writable(address):
-                    return
+                    return False
                 self.mem.write(address, one.size, one.value & (1 << 8 * one.size) - 1)
-        self.at = tick
+        return True
 
     def _unready(self, cpu):
         """Whether the actor still sets itself up, in state 0. Its model is made there."""
@@ -965,9 +1020,25 @@ def _shoot(stage, actor, role, way, ticks, call=True, skip=False, case=None):
     return frames, take, ran
 
 
-def _looks(frames, take):
+def all_seen(frames, take):
     """All that is seen and heard, to compare two recordings."""
     return pickle.dumps((frames, take.polys, take.events))
+
+
+def alike(one, other):
+    """Whether two recordings (frames, take) look and sound the same. A recording that ended because the
+    code failed is compared as far as it goes."""
+    if any(getattr(take, 'failed', False) for _frames, take in (one, other)):
+        length = min(len(frames) for frames, _take in (one, other))
+        if length:
+            one, other = (_first_ticks(frames, take, length) for frames, take in (one, other))
+            return pickle.dumps(one) == pickle.dumps(other)
+    return all_seen(*one) == all_seen(*other)
+
+
+def _first_ticks(frames, take, length):
+    return (frames[:length], {tick: mesh for tick, mesh in take.polys.items() if tick < length},
+            [event for event in take.events if event[0] < length])
 
 
 def still(frames, take):
@@ -1121,7 +1192,7 @@ def _show_asset(stage, role, way):
         frames = stage.act(actor, start, ((), 0), take, poser, still=True)
         if kind == 'Effect':
             alone = AssetTake(None)
-            if _looks(frames, take) == _looks(stage.act(actor, start, ((), 0), alone, poser, still=True), alone):
+            if alike((frames, take), (stage.act(actor, start, ((), 0), alone, poser, still=True), alone)):
                 frames = []  # nothing comes of it here
     except EmuError as error:
         raise portrait.NoModel(_tr('This action could not be shown.')) from error
@@ -1132,11 +1203,27 @@ def _show_asset(stage, role, way):
     return actor, frames, take, [], way
 
 
-def _show_screen(stage, role, way, case=None):
-    begins = case and InCase(stage.world, case)
+def _each_wait(show):
+    """Shows a case. Some routines run only once, so if the call was not reached there is no wait for the set up."""
+
+    def both(stage, role, *rest, case=None):
+        for wait in (steering.SET_UP, 0) if case and case.call else (steering.SET_UP,):
+            try:
+                return show(stage, role, *rest, case=case, wait=wait)
+            except portrait.NoModel:
+                if not wait or not case or not case.call:
+                    raise
+
+    return both
+
+
+@_each_wait
+def _show_screen(stage, role, way, case=None, wait=0):
+    begins = None
     try:
         screens.set_up(stage, role.screen)
-        with steered(stage, role, way):
+        begins = case and InCase(stage.world, case, address_of(role.path[-1]), wait)
+        with steered(stage, role, way), begins.led() if begins else nullcontext():
             frames, events, ran = screens.record(stage, role.screen, address_of(role.path[-1]), begins=begins)
     except EmuError as error:
         raise portrait.NoModel(_tr('This action could not be shown.')) from error
@@ -1166,7 +1253,7 @@ def changes(stage, role, way):
         before = stage.world.snapshot()
         try:
             shot = _shoot(stage, actor, role, way, TESTED_STEERED if way.steer else TESTED, skip=skip)
-            looks.append(_looks(*shot[:2]))
+            looks.append(shot[:2])
             if not skip and (not shot[2] or not any(shot[0]) and not any(shot[1].polys.values())):
                 return False
         except (EmuError, portrait.NoModel):
@@ -1175,7 +1262,7 @@ def changes(stage, role, way):
             return True  # the actor does not work without it
         finally:
             stage.world.restore(before)
-    return looks[0] != looks[1]
+    return not alike(*looks)
 
 
 def play(stage, role, way=None, case=None):
@@ -1187,7 +1274,7 @@ def play(stage, role, way=None, case=None):
     if role.asset:
         return _show_asset(stage, role, way)
     if role.screen:
-        return _show_screen(stage, role, way, case)
+        return _show_screen(stage, role, way, case=case)
     if role.check and not changes(stage, role, way):
         raise portrait.NoModel(_tr('This action could not be shown.'))
     actor = set_up(stage, role)
@@ -1201,24 +1288,25 @@ def play(stage, role, way=None, case=None):
                  for state in _states(stage, actor, ways[0].call, ways[0].given) if state != ways[0].start.state]
         for way in ways:
             try:
-                return _play(stage, role, actor, way, case)
+                return _play(stage, role, actor, way, case=case)
             except portrait.NoModel:
                 actor = set_up(stage, role)
         raise portrait.NoModel(_tr('This action could not be shown.'))
-    return _play(stage, role, actor, way, case)
+    return _play(stage, role, actor, way, case=case)
 
 
-def _play(stage, role, actor, way, case=None):
+@_each_wait
+def _play(stage, role, actor, way, case=None, wait=0):
     before = stage.world.snapshot()
-    begins = case and InCase(stage.world, case)
+    begins = case and InCase(stage.world, case, address_of(role.path[-1]), wait)
     try:
-        with tomba_moves.attacks(stage.world):
+        with tomba_moves.attacks(stage.world), begins.led() if begins else nullcontext():
             shoot = lambda call: _shoot(stage, actor, role, way, way.start.ticks, call, case=begins)
             frames, take, ran = shoot(True)
             if way.call:
                 stage.world.restore(before)
                 still, without, _ran = shoot(False)
-                if _looks(frames, take) == _looks(still, without):
+                if alike((frames, take), (still, without)):
                     raise portrait.NoModel(_tr('This action could not be shown.'))
     finally:
         stage.world.restore(before)

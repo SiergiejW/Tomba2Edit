@@ -14,6 +14,7 @@ from game.native_code import code_index, matching_sources
 from game.native_code import decomp_view as dv
 import resources
 
+OVERLAY = 0x80108F9C  # where the overlays are loaded
 _PATH = Path(resources.bundled('scripts', 'ghidra', 'tomba2_names.tsv'))
 # FUN_A0E__80114720, LAB_A0C__80124548, DAT_1f80024c, func_80109450. LAB_A0E__80125062_2 is 2 bytes further.
 _ADDRESS = re.compile(
@@ -124,7 +125,8 @@ def name_at(address, tag=None):
     lists = _lists()
     for image in ((tag,) if tag == 'BOOT' else (tag, 'MAIN')):
         name = lists.get(image, {}).get(address)
-        if name:
+        # MAIN.EXE calls into the overlays, and names what one of them has at the address.
+        if name and not (image != tag and tag and name.startswith('f_') and address >= OVERLAY):
             return name
     return None
 

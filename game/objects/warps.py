@@ -477,6 +477,20 @@ def temple_part(arrival):
     return TEMPLE_MAPS[sum(arrival >= first for first in TEMPLE_ARRIVALS)]
 
 
+def placement_table(area, arrival):
+    """Which of the overlay's placement tables the game places after `arrival`
+    (FUN_80072a78), or None for none."""
+    if area == 1:
+        return int(arrival >= 15)
+    if area == 5:
+        return int(1 <= arrival <= 3)
+    if area == 6:
+        return 0 if arrival < 6 else 1 if arrival >= 9 else None
+    if area == TEMPLE:
+        return sum(arrival >= first for first in TEMPLE_ARRIVALS)
+    return 0
+
+
 def came_rows(exe, area, came):
     """The arrival records of `area` that a passage watched after `came` belongs to."""
     return [r for r in spawns(exe, area) if came[0] <= r[0] <= came[1]]

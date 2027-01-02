@@ -56,6 +56,27 @@ def _comments_above(source):
     return out
 
 
+_HEADER_STRUCT = re.compile(r'^typedef struct \w* ?\{\n(.*?)^\} (\w+);', re.M | re.S)
+_HEADER_FIELD = re.compile(r'\s*/\* (?:0x)?([0-9A-Fa-f]+) \*/ +([^;/]+);\s*(?:/\*\s*(.*?)\s*(?:\*/)?)?$')
+
+
+@lru_cache(maxsize=1)
+def structures():
+    """{name: [(offset, declaration, note)]} of the structures whose fields have offsets."""
+    out = {}
+    try:
+        with zipfile.ZipFile(_PATH) as archive:
+            for path in sorted(archive.namelist()):
+                if path.startswith('include/') and path.endswith('.h'):
+                    for body, name in _HEADER_STRUCT.findall(archive.read(path).decode('utf-8')):
+                        found = [m.groups('') for m in map(_HEADER_FIELD.match, body.split('\n')) if m]
+                        if found:
+                            out.setdefault(name, [(int(at, 16), ' '.join(what.split()), note) for at, what, note in found])
+    except (OSError, zipfile.BadZipFile):
+        pass
+    return out
+
+
 @lru_cache(maxsize=None)
 def _image(tag):
     """({address: (name, C)}, {name: address}, {address: comment}) of an image."""

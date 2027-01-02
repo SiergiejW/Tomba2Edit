@@ -5,6 +5,7 @@ viewer, a world unit for each unit below."""
 
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
+from functools import lru_cache
 import pickle
 import struct
 from types import SimpleNamespace
@@ -76,6 +77,7 @@ class Screen:
     items: tuple = ()  # that Tomba has, and then also events
     level: bool = False  # it is drawn over the level
     camera: int | None = None  # its mode
+    held: tuple = ()  # as world, but written again on every tick
     moves: tuple = ()  # ((first tick, last, buttons), ...) of Tomba in the level
     idle: tuple = ()  # routines that do nothing: the preview does their work
     beside: str = ''  # where Tomba starts in the level: eN is an entrance, N the Nth kind of actor, x/y/z a point
@@ -103,12 +105,15 @@ def _options(key, name, mode):
 
 # How a routine is called: HEARD is once, for one that only plays something. RUNS: an actor is put into a state
 # from which its own code runs the routine. WALKS: the same, and Tomba runs to and fro.
-ONCE, EACH, HEARD, RUNS, WALKS = 'once', 'each', 'heard', 'runs', 'walks'
+# SHOT: as RUNS, for as long as a move of the camera takes.
+ONCE, EACH, HEARD, RUNS, WALKS, SHOT = 'once', 'each', 'heard', 'runs', 'walks', 'shot'
 MADE_AT, CALLED_AT = 0, 4  # the ticks when an actor for it is made, and of the first call
 MADE_BESIDE = 300  # units from Tomba
 SOUND = 0x10  # one that all levels have
-CALL_TICKS = {ONCE: 80, EACH: 50, HEARD: 8, RUNS: 80, WALKS: 80}
+CALL_TICKS = {ONCE: 80, EACH: 50, HEARD: 8, RUNS: 80, WALKS: 80, SHOT: 180}
 TO_AND_FRO = (8, 40, tomba_moves.RIGHT), (42, 78, tomba_moves.LEFT)
+FOLLOWED = ((6, 50, tomba_moves.RIGHT), (26, 31, tomba_moves.RIGHT | tomba_moves.JUMP), (62, 106, tomba_moves.LEFT),
+            (80, 85, tomba_moves.LEFT | tomba_moves.JUMP))  # what Tomba does while the camera is shown
 HEARD_TICKS = 300  # the last picture of HEARD stays for this long
 HUD = (0x800ED061, 1, 3), (0x800ED059, 1, 1), (0x800ED065, 1, 1)  # health, weapon and robe gauge are shown
 POPUPS = (0x8004FE84, ()), (0x8004FD30, ())  # update and draw them
@@ -161,6 +166,8 @@ SCREENS = (
     Screen('strips', N_('Level change'), start=((0x8003FB94, ()),), frame=((0x8003EBE0, ()),), level=True, ticks=40),
     *(Screen(f'camera{mode}', N_('Camera mode {0}'), level=True, camera=mode, ticks=30)
       for mode in range(16)),
+    *(Screen(f'follow{mode}', N_('Camera mode {0}'), level=True, camera=mode, ticks=120, moves=FOLLOWED)
+      for mode in range(18)),
 )
 BY_KEY = {screen.key: screen for screen in SCREENS}
 
@@ -180,7 +187,7 @@ def find(key):
                   for first in (True, False))
     screen = BY_KEY.get(name)
     if screen and put:
-        screen = replace(screen, world=screen.world + put)
+        screen = replace(screen, held=put) if name.startswith('follow') else replace(screen, world=screen.world + put)
     if name == 'call':
         how, arguments = rest[:2]
         screen = Screen(key, N_('Called in the level'), world=HUD + early, level=True, ticks=CALL_TICKS[how], frame=POPUPS,
@@ -248,6 +255,11 @@ def _on_screen(code, page):
     return code & 4 and page >> 7 & 3 >= 2 and (page & 15) * 64 < WIDTH
 
 
+@lru_cache(maxsize=65536)
+def _colour(word, full):
+    return tuple((word >> shift & 255) / full for shift in (0, 8, 16))
+
+
 def _packet(words, page, clip, out):
     """Adds the primitives of one packet to `out`; returns the page that the next ones use."""
     k, size = 0, len(words)
@@ -266,7 +278,8 @@ def _packet(words, page, clip, out):
             continue
         blended, k = bool(code & 2), k + 1
         plain = bool(code & 4) and bool(code & 1)  # the texture without a colour
-        tint = lambda w: (1.0,) * 3 if plain else tuple((w >> s & 255) / (128 if code & 4 else 255) for s in (0, 8, 16))
+        full = 128 if code & 4 else 255
+        tint = lambda w: (1.0,) * 3 if plain else _colour(w & 0xFFFFFF, full)
         if code < 0x40:
             corners, uvs, colours, clut, own = [], [], [], sim.SOLID_CLUT, page
             for n in range(4 if code & 8 else 3):
@@ -568,7 +581,7 @@ class Player:
                     self._make(text)
         if screen.call and self.target and self.tick == CALLED_AT:
             self._prepare()
-        if screen.call and self.target and screen.call[0] not in (RUNS, WALKS) and (
+        if screen.call and self.target and screen.call[0] not in (RUNS, WALKS, SHOT) and (
                 self.tick == CALLED_AT or screen.call[0] == EACH and self.tick > CALLED_AT):
             self._call_target()
         if screen.level:
@@ -583,7 +596,9 @@ class Player:
     def _place_level(self):
         """The camera, the terrain it sees, and the lists of actors to draw."""
         memory, main = self.world.mem, game_build.current().main
-        if self.screen.camera is not None and self.tick:
+        self._put(self.screen.held)
+        # The mode 0 changes by itself: a level takes it over when a fight begins, for example.
+        if self.screen.camera is not None and self.tick and (self.screen.camera or not self.screen.moves):
             memory.write(main(CAMERA_MODE), 1, self.screen.camera)
         self.call(RUN_CAMERA, ())
         for n in range(3):
@@ -777,13 +792,17 @@ def changes(stage, screen, target):
     ticks, pixels = iter(frames), [0]
 
     def compare(polygons, _events):
-        pixels[0] += different_pixels(next(ticks), polygons)
+        drawn = next(ticks, None)
+        if drawn is None:  # the code failed here with the routine
+            return True
+        pixels[0] += different_pixels(drawn, polygons)
         return pixels[0] >= VISIBLE
 
     try:
         _frames, other, _ran = record(stage, screen, target, True, seen=compare)
     except EmuError:
         return True  # the screen does not work without it
+    other = [event for event in other if event[0] < len(frames)]
     return pixels[0] >= VISIBLE or not audio.sounds_alike(events, other)
 
 

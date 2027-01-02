@@ -115,6 +115,7 @@ def _through_blender(path, importers):
                 encoding='utf8',
                 errors='replace',
                 timeout=300,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
             if 'NO_IMPORTER' not in done.stdout:
                 break

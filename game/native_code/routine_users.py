@@ -61,8 +61,9 @@ def runs(image, name):
 
 
 def shown_with(image, name):
-    """The actor for a routine as routine_run.written gives it, or '' if any search finds one."""
-    return _playable_rows().get((image, name), ('', ''))[1]
+    """The actor for a routine as routine_run.written gives it, or '' if any search finds one or the release
+    in use lacks it."""
+    return '' if is_missing(image, name) else _playable_rows().get((image, name), ('', ''))[1]
 
 
 @lru_cache(maxsize=None)

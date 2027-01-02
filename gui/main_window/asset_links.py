@@ -142,6 +142,10 @@ class AssetLinksMixin:
         address = next((base + offset for index, _id, offset, _size in files if index == file_id), None)
         return bool(clip) and address is not None and self.show_animation(chunk, address, clip.steps[0].address)
 
+    def _program_path(self, image):
+        """The file of MAIN.EXE or of an overlay, or None."""
+        return self.level_panel.main_path if image == 'MAIN' else self.bin_file_path(image + '.BIN')
+
     def _open_effect(self, area, number):
         """Show the routine that runs an effect."""
         found = code_index.effect_entry(number)
@@ -149,7 +153,7 @@ class AssetLinksMixin:
             return False
         build, (image, entry) = game_build.current(), found
         image = image or game_build.area_image(area)
-        path = self.level_panel.main_path if image == 'MAIN' else self.bin_file_path(image + '.BIN')
+        path = self._program_path(image)
         data, base = Path(path).read_bytes(), build.overlay_base
         at = build.address(entry, image)
         if image == 'MAIN':

@@ -71,6 +71,9 @@ def _install_crash_report():
 
 
 def main():
+    from gui import console
+
+    console.capture()
     print(f"Tomba2Edit ver{version}")
     _install_crash_report()
     from gui import gl_profile, i18n
@@ -116,15 +119,25 @@ def main():
     crash_report.mark_seen(crash_log)
 
 
+def _run(function, *args):
+    """Run it with errors printed: in a program without a console PyInstaller opens a message
+    window for them, and a background process would wait there."""
+    try:
+        return function(*args)
+    except Exception:
+        sys.excepthook(*sys.exc_info())
+        return 1
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--voice-channel-worker":
         from formats.audio.voices import voice_worker
 
-        sys.exit(voice_worker.main(sys.argv[2]))
+        sys.exit(_run(voice_worker.main, sys.argv[2]))
     if len(sys.argv) > 1 and sys.argv[1] == "--level-load-worker":
         from gui.level.loading import load_worker
 
-        sys.exit(load_worker.main(sys.argv[2:]))
+        sys.exit(_run(load_worker.main, sys.argv[2:]))
     # A built exe has no `python -m`, so the level editor's events-done run
     # (gui/level/loading/done_worker.py) starts this same exe with a flag instead.
     from gui.level.scene.constants import DONE_WORKER_FLAG
@@ -132,5 +145,5 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == DONE_WORKER_FLAG:
         from gui.level.loading import done_worker
 
-        sys.exit(done_worker.main(sys.argv[2:]))
-    main()
+        sys.exit(_run(done_worker.main, sys.argv[2:]))
+    sys.exit(_run(main))

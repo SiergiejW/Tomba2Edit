@@ -292,13 +292,22 @@ class DepthCueGLTests(unittest.TestCase):
     def test_preview_opacity_blends_complete_weather_result(self):
         for area, kwargs in [
             (4, dict(flags=depth_cue.PALETTE, texel=(8, 80, 240, 255))),
-            (6, dict(stopped=True)),
             (1, {}),
         ]:
             clear = self.render(5.0, area, on=False, **kwargs)
             full = self.render(5.0, area, **kwargs)
             preview = self.render(5.0, area, opacity=0.70, **kwargs)
             np.testing.assert_allclose(preview, 0.30 * clear + 0.70 * full, atol=1)
+
+    def test_stopped_preview_is_black_far_away_and_thinned_nearby(self):
+        for area in (1, 5, 6, 7, 8):
+            clear = self.render(1.0, area, stopped=True, on=False)
+            for z in (0.2, 1.0, 1.8, 2.5, 5.0):
+                full = self.render(z, area, stopped=True) / clear  # what the game shows
+                expected = 1 - (1 - full) * (0.70 + 0.30 * (1 - full))
+                got = self.render(z, area, stopped=True, opacity=0.70) / clear
+                np.testing.assert_allclose(got, expected, atol=0.03)
+            self.assertEqual(self.render(5.0, area, stopped=True, opacity=0.70).max(), 0)
 
     def test_preview_range_scales_geometry_and_palette_together(self):
         self.assertEqual(depth_cue.PREVIEW_SCALE, 9.0)
